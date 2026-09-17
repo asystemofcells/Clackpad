@@ -126,4 +126,57 @@ class CasingRulesTest {
         assertNull(rules.microslopFor("micro"))
         assertNull(rules.microslopFor("apple"))
     }
+
+    // ── NEVER_RECASE stoplist (round10/item15) ─────────────────────────────
+
+    @Test
+    fun `parseTable drops a line whose typed key is a closed-class stopword`() {
+        val poisoned = CasingRules.parseTable(
+            """
+            of	Of	always
+            the	The	context
+            usa	USA	always
+            """.trimIndent()
+        )
+        assertFalse(poisoned.containsKey("of"))
+        assertFalse(poisoned.containsKey("the"))
+        // A non-stoplist line on either side of a dropped one must still parse.
+        assertTrue(poisoned.containsKey("usa"))
+    }
+
+    @Test
+    fun `casingFixFor never re-cases a stoplist word even if it reaches the table`() {
+        // Bypasses parseTable's own filter to prove casingFixFor holds the
+        // line on its own (belt-and-suspenders — see the class doc).
+        val poisonedRules = CasingRules(
+            mapOf(
+                "of" to CasingRules.Entry("Of", CasingRules.Flag.ALWAYS),
+                "the" to CasingRules.Entry("The", CasingRules.Flag.CONTEXT),
+            )
+        )
+        assertNull(poisonedRules.casingFixFor("of", prevWordSignal = false))
+        assertNull(poisonedRules.casingFixFor("of", prevWordSignal = true))
+        assertNull(poisonedRules.casingFixFor("the", prevWordSignal = true))
+    }
+
+    @Test
+    fun `NEVER_RECASE covers every closed-class word item 15 named`() {
+        val expected = setOf(
+            "of", "and", "but", "or", "nor", "in", "on", "at", "to",
+            "a", "an", "the", "is", "as", "it", "its",
+        )
+        assertEquals(expected, CasingRules.NEVER_RECASE)
+    }
+
+    @Test
+    fun `of has no live table entry today (no repro found, guard is defensive only)`() {
+        // Documents the investigation result from the class doc: the
+        // bundled asset (mirrored here as an empty table, same as the no-arg
+        // constructor default) has no entry for "of" at all, so
+        // casingFixFor already returns null for it independent of the new
+        // guard — there is currently no CasingRules code path that would
+        // capitalise it.
+        val emptyTableRules = CasingRules()
+        assertNull(emptyTableRules.casingFixFor("of", prevWordSignal = true))
+    }
 }

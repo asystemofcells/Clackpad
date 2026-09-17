@@ -147,6 +147,29 @@ class NativeTypingEngineTest {
         assertNull(engine.pendingChoice)
     }
 
+    // ── round-10/item6 — [ContractionRules], checked ahead of [Autocorrect] ──
+
+    @Test
+    fun `cant still autocorrects to can't now that ContractionRules is checked first`() {
+        host.field.append("cant ")
+        engine.onWordFinalised("cant", " ")
+        assertEquals("can’t ", host.field.toString())
+    }
+
+    @Test
+    fun `howve autocorrects to how've -- the one fix ContractionRules actually adds`() {
+        host.field.append("howve ")
+        engine.onWordFinalised("howve", " ")
+        assertEquals("how’ve ", host.field.toString())
+    }
+
+    @Test
+    fun `id is deliberately left uncorrected -- too common a real word in this app's own contexts`() {
+        host.field.append("id ")
+        engine.onWordFinalised("id", " ")
+        assertTrue(host.appliedOps.isEmpty())
+    }
+
     @Test
     fun `word too short is never corrected`() {
         host.field.append("i ")

@@ -393,3 +393,71 @@ object NativeSuggest {
             .take(500)
     }
 }
+
+/**
+ * round10/item6 — high-confidence, EXACT-MATCH contraction corrections
+ * ("cant" -> "can't", etc). Deliberately NOT part of [Autocorrect]: that
+ * class's own header requires it stay a byte-for-byte port of
+ * keyboard.html's TYPO map (AutocorrectTest dumps and compares the whole
+ * map against the JS source), and none of the entries below exist in
+ * keyboard.html's TYPO object — adding them there would break that parity
+ * contract for words the JS build never had. This is instead NEW, Kotlin-only
+ * behaviour, same category as [CasingRules]' round7 items 5/6 (its own doc:
+ * "NEW behaviour with no keyboard.html equivalent to port").
+ *
+ * Investigation note on the reported bug ("cant" not autocorrecting to
+ * "can't" on-device): [Autocorrect.TYPO] in this codebase ALREADY maps
+ * "cant" -> "can't" (curly apostrophe) unconditionally — that lookup is the
+ * very first thing [Autocorrect.correctionFor] does, before any
+ * dictionary-membership or edit-distance logic runs, so it does not matter
+ * that "cant" is also a real dictionary word. 23 of the 24 words this round
+ * asked for are therefore ALREADY live via [Autocorrect.TYPO] (cant, dont,
+ * wont, im, ive, youre, theyre, isnt, arent, wasnt, werent, hasnt, havent,
+ * hadnt, couldnt, wouldnt, shouldnt, lets, thats, whats, hes, shes, wheres).
+ * Only "howve" -> "how've" was genuinely missing from that map. [MAP] is
+ * wired into [NativeTypingEngine]'s correction cascade, checked BEFORE
+ * [Autocorrect.correctionFor] (see that class's `onWordFinalised`, right
+ * alongside [CasingRules.casingFixFor]/[CasingRules.microslopFor]) — an
+ * exact-match, high-confidence contraction fix should never be shadowed by
+ * edit-distance scoring finding some other "closer" word first.
+ *
+ * Deliberately SKIPPED (would clobber a common non-contracted word):
+ *  - its/it's — "its" (possessive) is at least as common as "it's".
+ *  - your/you're — "your" is far too common a real word to guess as "you're".
+ *  - were/we're — "were" (past tense of "are") is an ordinary common word.
+ *  - whos/whose — "whose" (possessive) already owns this spelling; "whos"
+ *    alone is too likely a genuine typo of either "whose" or "who's" to
+ *    guess one way.
+ *  - id/I'd — "id" is a real, common word in this keyboard's own tech-adjacent
+ *    contexts (a user id, an OTP/order id, "id" in psychology) — a request
+ *    the round's own brief asked for, but too collision-prone once actually
+ *    wired in to force unconditionally, same reasoning as the four above.
+ *
+ * All replacement text uses U+2019 RIGHT SINGLE QUOTATION MARK (’), matching
+ * [Autocorrect.TYPO]'s own convention (the curly apostrophe keyboard.html
+ * emits, not ASCII '), so a contraction fixed via this table reads no
+ * differently from one fixed via the TYPO map. "I'm"/"I'd"/"I've" keep the
+ * capital I baked into the replacement, same as [Autocorrect.TYPO]'s
+ * existing "im"->"I’m"/"ive"->"I’ve" entries — nothing here needs to fight
+ * [CasingRules] or any other capitalisation gate.
+ */
+object ContractionRules {
+    @JvmField
+    val MAP: Map<String, String> = mapOf(
+        "cant" to "can’t", "dont" to "don’t", "wont" to "won’t",
+        "im" to "I’m", "ive" to "I’ve",
+        "youre" to "you’re", "theyre" to "they’re",
+        "isnt" to "isn’t", "arent" to "aren’t",
+        "wasnt" to "wasn’t", "werent" to "weren’t",
+        "hasnt" to "hasn’t", "havent" to "haven’t", "hadnt" to "hadn’t",
+        "couldnt" to "couldn’t", "wouldnt" to "wouldn’t", "shouldnt" to "shouldn’t",
+        "lets" to "let’s", "thats" to "that’s", "whats" to "what’s",
+        "hes" to "he’s", "shes" to "she’s", "wheres" to "where’s",
+        "howve" to "how’ve",
+    )
+
+    /** Exact-match lookup only — no fuzzy/edit-distance scoring, by design
+     *  (see the class doc). [lowerWord] must already be lowercased, same
+     *  contract as every other lookup in this file/[Autocorrect]. */
+    fun fixFor(lowerWord: String): String? = MAP[lowerWord]
+}

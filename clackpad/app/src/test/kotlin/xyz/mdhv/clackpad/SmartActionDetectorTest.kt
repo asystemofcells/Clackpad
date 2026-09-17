@@ -95,4 +95,87 @@ class SmartActionDetectorTest {
         assertEquals("email", m?.type)
         assertEquals("me@x.com", m?.text)
     }
+
+    // ── R10-11 — floating app-launch icons for a SELECTED phone number ────
+
+    @Test
+    fun `matchSelectedPhone accepts a selection that IS the whole phone number`() {
+        // The request's own worked example.
+        assertEquals("+91-8817837644", SmartActionDetector.matchSelectedPhone("+91-8817837644"))
+    }
+
+    @Test
+    fun `matchSelectedPhone tolerates surrounding whitespace from the selection`() {
+        assertEquals("(555) 123-4567", SmartActionDetector.matchSelectedPhone("  (555) 123-4567  "))
+    }
+
+    @Test
+    fun `matchSelectedPhone rejects a selection that only CONTAINS a phone number`() {
+        // Selecting a whole sentence that happens to have a phone-shaped run
+        // of digits in it must NOT surface the overlay — only selecting the
+        // number itself does (see the method's own doc).
+        assertNull(SmartActionDetector.matchSelectedPhone("call me at 555-123-4567 ok?"))
+    }
+
+    @Test
+    fun `matchSelectedPhone rejects blank or non-phone selections`() {
+        assertNull(SmartActionDetector.matchSelectedPhone(""))
+        assertNull(SmartActionDetector.matchSelectedPhone("   "))
+        assertNull(SmartActionDetector.matchSelectedPhone("just some words"))
+    }
+
+    @Test
+    fun `matchSelectedPhone reuses the SAME regex detect() uses (short runs rejected)`() {
+        // Fewer than the 10 digits SMART_PATTERNS' own phone regex requires.
+        assertNull(SmartActionDetector.matchSelectedPhone("12345"))
+    }
+
+    @Test
+    fun `appLaunchChips reuses the existing tel URI builder for Call`() {
+        val chips = SmartActionDetector.appLaunchChips("+91-8817837644")
+        val call = chips.first { it.key == 'p' }
+        assertEquals("tel:+918817837644", call.uri)
+        // Exactly what uri(Match("phone",...)) already returns for this text.
+        assertEquals(SmartActionDetector.uri(SmartActionDetector.Match("phone", "Call", "+91-8817837644")), call.uri)
+    }
+
+    @Test
+    fun `appLaunchChips builds WhatsApp with bare digits, no plus or punctuation`() {
+        val wa = SmartActionDetector.appLaunchChips("+91-8817837644").first { it.key == 'w' }
+        assertEquals("https://wa.me/918817837644", wa.uri)
+    }
+
+    @Test
+    fun `appLaunchChips builds SMS with the number AS TYPED`() {
+        val sms = SmartActionDetector.appLaunchChips("+91-8817837644").first { it.key == 'm' }
+        assertEquals("sms:+91-8817837644", sms.uri)
+    }
+
+    @Test
+    fun `appLaunchChips builds Telegram with a literal leading plus over bare digits`() {
+        val tg = SmartActionDetector.appLaunchChips("+91-8817837644").first { it.key == 't' }
+        assertEquals("https://t.me/+918817837644", tg.uri)
+    }
+
+    @Test
+    fun `appLaunchChips builds Signal with a literal leading plus over bare digits`() {
+        val sig = SmartActionDetector.appLaunchChips("+91-8817837644").first { it.key == 's' }
+        assertEquals("https://signal.me/#p/+918817837644", sig.uri)
+    }
+
+    @Test
+    fun `appLaunchChips strips spaces dashes and parens for the digits-only schemes`() {
+        val chips = SmartActionDetector.appLaunchChips("(555) 123-4567")
+        assertEquals("https://wa.me/5551234567", chips.first { it.key == 'w' }.uri)
+        assertEquals("https://t.me/+5551234567", chips.first { it.key == 't' }.uri)
+        assertEquals("https://signal.me/#p/+5551234567", chips.first { it.key == 's' }.uri)
+        // SMS keeps the original punctuation untouched.
+        assertEquals("sms:(555) 123-4567", chips.first { it.key == 'm' }.uri)
+    }
+
+    @Test
+    fun `appLaunchChips returns exactly the five P W M T S keys`() {
+        val keys = SmartActionDetector.appLaunchChips("555-123-4567").map { it.key }
+        assertEquals(listOf('p', 'w', 'm', 't', 's'), keys)
+    }
 }

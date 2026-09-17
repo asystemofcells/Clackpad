@@ -43,8 +43,9 @@ import kotlin.math.min
  * sym/punct glyph sits on a solid `.cpqg-pill` box there too. That's a
  * deliberate deviation FROM keyboard.html, not a porting gap: [onDraw] skips
  * the pill fill whenever [bigText] is set (emoji/sym/punct — see [setState]'s
- * own doc), leaving a bare glyph over the veil, while the clip/hand text pill
- * (`bigText=false`) keeps its box unchanged, matching `.cpqg-pill` faithfully.
+ * own doc), leaving a bare glyph over the veil. At the time this landed the
+ * clip/hand text pill (`bigText=false`) kept its box unchanged, matching
+ * `.cpqg-pill` faithfully — see R10-8 below, which removes that box too.
  *
  * R6-7 (long clipboard content): the clip/hand pill's label used a single
  * `drawText`, which just ran text off the pill for a long clip. [onDraw] now
@@ -54,6 +55,24 @@ import kotlin.math.min
  * before layout so an enormous paste can't grow the layout pass unbounded.
  * The emoji/sym/punct glyph is always one short codepoint, so it keeps the
  * plain single-line `drawText` path untouched.
+ *
+ * R10-8 (unify clipboard vs emoji quick-pull visuals): two visible
+ * mismatches, one straightforward and one a genuine root-cause bug.
+ * (1) R5-15 above only silenced the pill fill for [bigText] pulls, so the
+ * clip/hand pull (`bigText=false`) kept drawing its `pillPaint` box — [onDraw]
+ * now never fills a pill for ANY trigger kind, so clip/hand matches the
+ * already-box-free emoji/sym/punct look exactly.
+ * (2) The "Release to cancel" dim state ([QuickPullMath.IDX_CANCEL]) looked
+ * different sizes per trigger NOT because two code paths formatted it
+ * differently on purpose, but because [bigText] is [setState]'s `big` param
+ * verbatim — a property of the PULLED ITEM's own style — and it stays `true`
+ * for an emoji/sym/punct pull even once the gesture slides up into cancel.
+ * So cancel's fixed `"Release to cancel"` string was still being routed
+ * through the 78px single-glyph path for those triggers, vs the 34px wrapped
+ * [StaticLayout] path for clip/hand. [onDraw] now checks `dim` ahead of
+ * [bigText] so cancel ALWAYS renders through the one shared text path
+ * regardless of the pull's own big/wide style — same size, padding and font
+ * for every trigger kind.
  */
 class NativeQuickPullOverlay @JvmOverloads constructor(
     context: Context
@@ -154,7 +173,9 @@ class NativeQuickPullOverlay @JvmOverloads constructor(
 
     // ── paints ───────────────────────────────────────────────────────────
     private val veilPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    // R10-8 — no trigger kind fills a pill behind its label any more (see the
+    // class doc's R10-8 entry), so the old clip/hand-only `pillPaint` box
+    // fill is gone; nothing in [onDraw] paints a pill background any more.
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
@@ -228,11 +249,18 @@ class NativeQuickPullOverlay @JvmOverloads constructor(
         val pillCx = w / 2f
         val pillRect: RectF
 
-        if (bigText) {
+        if (bigText && !dim) {
             // Emoji/sym/punct glyph — .cpqg-pill.big .cpqg-text{font-size:78px}
             // vs the plain .cpqg-text's 34px (a 78/34 ratio on this view's own
             // base size). R5-15: bare glyph, no pill fill behind it — see the
             // class doc for why this deliberately departs from keyboard.html.
+            // R10-8: gated on `!dim` too — [bigText] is the PULLED ITEM's own
+            // style and stays true for an emoji/sym/punct pull even once the
+            // gesture reaches [QuickPullMath.IDX_CANCEL], but the cancel
+            // state's fixed "Release to cancel" string must render through
+            // the ONE shared path below regardless of trigger kind (that was
+            // the actual root cause of the reported per-trigger size/format
+            // mismatch, not a difference in the shared path itself).
             textPaint.color = textColor
             textPaint.textSize = dp(15f) * (78f / 34f)
             val textW = min(w * 0.78f - dp(46f) * 2, textPaint.measureText(itemLabel))
@@ -246,8 +274,16 @@ class NativeQuickPullOverlay @JvmOverloads constructor(
                 textPaint,
             )
         } else {
-            // Clip/hand text — R6-7: wrap instead of overflowing, cap lines
-            // and hard-truncate the source so a huge paste stays bounded.
+            // Shared plain-text path — clip/hand's own normal-item label
+            // (R6-7: wrap instead of overflowing, cap lines and hard-truncate
+            // the source so a huge paste stays bounded), AND now (R10-8) the
+            // "Release to cancel" dim state for EVERY trigger kind, including
+            // an emoji/sym/punct pull that would otherwise have used the
+            // bigText branch above — see the `!dim` guard on that branch and
+            // the class doc's R10-8 entry. R10-8 also drops the pill fill
+            // here (`pillPaint` is gone) so clip/hand's normal items and every
+            // trigger's cancel state render bare text over the veil, matching
+            // the already-box-free emoji/sym/punct glyph look from R5-15.
             clipTextPaint.color = textColor
             val maxTextW = (w * MAX_LABEL_WIDTH_PCT - dp(46f) * 2).toInt().coerceAtLeast(dp(40f).toInt())
             val layout = buildClipLayout(itemLabel, maxTextW)
@@ -255,8 +291,6 @@ class NativeQuickPullOverlay @JvmOverloads constructor(
             val pillW = min(w * MAX_LABEL_WIDTH_PCT, actualTextW + dp(46f) * 2).coerceAtLeast(dp(80f))
             val pillH = dp(26f) * 2 + layout.height.toFloat()
             pillRect = RectF(pillCx - pillW / 2f, pillTop, pillCx + pillW / 2f, pillTop + pillH)
-            pillPaint.color = withAlpha(qgGlow, 0.95f)
-            canvas.drawRoundRect(pillRect, dp(22f), dp(22f), pillPaint)
             canvas.save()
             canvas.translate(pillCx - layout.width / 2f, pillRect.centerY() - layout.height / 2f)
             layout.draw(canvas)

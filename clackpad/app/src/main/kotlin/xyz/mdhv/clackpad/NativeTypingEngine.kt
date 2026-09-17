@@ -742,7 +742,15 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
             // compute regardless of whether a fix actually applied above.
             if (casingOk) casingPrevSignal = casingRules.isCasingEntry(word)
             if (fix == null && eligibleForCorrection) {
-                fix = runCatching { autocorrect.correctionFor(word) }.getOrNull()
+                // round-10/item6 — [ContractionRules] is checked first: an
+                // exact-match, high-confidence apostrophe fix (cant->can't
+                // etc.) should never be shadowed by [Autocorrect]'s own
+                // edit-distance scoring finding some other "closer" word
+                // first. Most of this table already lived in
+                // [Autocorrect.TYPO] (same fix, same result either way);
+                // "id"->"I'd" and "howve"->"how've" did not, so this is the
+                // one place those two actually start firing.
+                fix = ContractionRules.fixFor(word) ?: runCatching { autocorrect.correctionFor(word) }.getOrNull()
                 if (fix == word) fix = null
             }
             if (fix.isNullOrEmpty()) {

@@ -90,4 +90,75 @@ object SmartActionDetector {
 
     /** keyboard.html's `{type,label,text}` match result. */
     data class Match(val type: String, val label: String, val text: String)
+
+    // ── R10-11 — floating per-key app-launch icons for a SELECTED phone
+    // number ──────────────────────────────────────────────────────────────
+    // A NEW trigger, deliberately separate from [detect]/[dismissed]'s own
+    // realBefore(200)-window machinery above: the request is explicit that
+    // this fires off a text SELECTION, not the cursor-adjacent smart chip,
+    // so there is no dismissal state to thread through here and no
+    // "first pattern wins" priority against email/date/address — this only
+    // ever asks "is the SELECTION, as a whole, one phone number?".
+
+    /** Reuses the exact SAME "phone" [Regex] [detect] matches against
+     *  (`PATTERNS[0]`, same priority-ordered list, never a duplicated
+     *  pattern literal) but against a full SELECTED string with an
+     *  effectively ANCHORED match — [Regex.find] still walks the string
+     *  looking for the first match, but this only returns non-null when
+     *  that match consumes the ENTIRE trimmed [selection], so selecting a
+     *  whole sentence that merely CONTAINS a phone-shaped run of digits
+     *  ("call me at 555-123-4567 ok?") does not surface the overlay; only
+     *  selecting the number itself (optionally with surrounding
+     *  whitespace) does. Returns the matched text, e.g. for the request's
+     *  own example `"+91-8817837644"` selected verbatim, this returns that
+     *  same string unchanged (leading `+`/dashes intact — [appLaunchChips]'
+     *  own builders decide per-scheme whether to keep or strip them). */
+    fun matchSelectedPhone(selection: String): String? {
+        val trimmed = selection.trim()
+        if (trimmed.isEmpty()) return null
+        val phoneRegex = PATTERNS[0].third
+        val m = phoneRegex.find(trimmed) ?: return null
+        return if (m.value == trimmed) m.value else null
+    }
+
+    /** One floating chip's key + destination URI — [key] is the LOWER-CASE
+     *  letter key [NativeAppSuggestOverlay] floats its icon above (matches
+     *  the request's own "p for phone, w for whatsapp, m for sms/messages,
+     *  t for telegram, s for signal"), [uri] is the exact
+     *  `Intent.ACTION_VIEW`/`tel:` target [HorizKeebService] fires on a tap. */
+    data class AppLaunchChip(val key: Char, val uri: String)
+
+    /** Builds the five [AppLaunchChip]s for [phoneText] (a
+     *  [matchSelectedPhone] result — this never re-validates the shape
+     *  itself, same "detector decides, builder just builds" split [uri]
+     *  already has with [detect]). Call's own `tel:` URI is NOT rebuilt
+     *  here — it's [uri] applied to a synthetic "phone" [Match], reusing
+     *  that existing builder verbatim per the R10-11 spec ("Call's tel:
+     *  URI already exists — reuse it") rather than duplicating its
+     *  digit-and-plus filter. The other four are new builders, each
+     *  stripping punctuation exactly as their scheme needs:
+     *  - WhatsApp (`wa.me`) and Telegram (`t.me`) both want BARE digits,
+     *    no leading `+` (wa.me expects the country code with no `+`;
+     *    t.me's own leading `+` below is a literal the scheme adds, not
+     *    part of the number);
+     *  - Signal (`signal.me/#p/`) wants BARE digits behind its own literal
+     *    `+`, same shape as Telegram;
+     *  - SMS (`sms:`) is the one scheme every dialer/messaging app already
+     *    parses punctuation out of itself, so this keeps [phoneText] AS
+     *    TYPED (dashes, parens, spaces and leading `+` all intact) per the
+     *    R10-11 spec's own "SMS ... number as typed". */
+    fun appLaunchChips(phoneText: String): List<AppLaunchChip> {
+        val digits = phoneText.filter { it.isDigit() }
+        return listOf(
+            // uri() always returns non-null for a "phone" Match (its own
+            // `when` only falls through to null for an UNKNOWN type) — the
+            // !! documents that rather than silently duplicating the tel:
+            // builder as a dead fallback.
+            AppLaunchChip('p', uri(Match("phone", "Call", phoneText))!!),
+            AppLaunchChip('w', "https://wa.me/$digits"),
+            AppLaunchChip('m', "sms:$phoneText"),
+            AppLaunchChip('t', "https://t.me/+$digits"),
+            AppLaunchChip('s', "https://signal.me/#p/+$digits"),
+        )
+    }
 }

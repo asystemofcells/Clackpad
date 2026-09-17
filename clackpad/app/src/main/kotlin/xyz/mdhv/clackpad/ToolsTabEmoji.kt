@@ -251,6 +251,11 @@ class EmojiTabView(
     internal fun visibleEmojiCountForTest(): Int = grid.childCount
     internal fun tapGridEmojiForTest(index: Int) = grid.getChildAt(index).performClick()
     internal fun gridVisibleForTest(): Boolean = gridScroll.visibility == VISIBLE
+    /** round-10/item2 — a laid-out cell's own measured (real-px) side
+     *  length, for asserting it never drops under [EmojiGridView]'s
+     *  `MIN_CELL_DP` floor. Requires a prior [tapCategoryForTest]/layout
+     *  pass so the grid actually has a child to measure. */
+    internal fun gridCellSizeForTest(): Int = grid.getChildAt(0)?.measuredWidth ?: 0
 }
 
 /**
@@ -271,10 +276,32 @@ private class EmojiGridView(
         private const val TARGET_CELL = 110f
         private const val GAP = 6f
         private const val PAD_V = 16f
+        /** Only the pre-first-measure placeholder for [cols] now — see
+         *  round-10/item2's doc on [onMeasure] for why this is no longer a
+         *  column-count floor. */
         private const val MIN_COLS = 4
         private const val CELL_FONT = 46f
+        /**
+         * round-10/item2 — hard floor on cell size in REAL device pixels,
+         * independent of `scale`. [TARGET_CELL]`*scale` is a DESIGN-unit size
+         * (same `viewWidthPx / KBW` convention every native surface uses —
+         * see [ToolsTabEnv.scale]'s own doc); at a small `scale` (a narrow
+         * panel, a shrunk/floating board, split-screen, …) that alone can
+         * render far below any comfortable tap target, which is exactly what
+         * produced the "dozen tiny emoji crammed into one row" screenshot the
+         * owner flagged. 48dp mirrors the accessibility floor
+         * [NativeEditOverlay.minTarget] already enforces the same way
+         * (`resources.displayMetrics.density`-based, NOT `scale`-based) —
+         * that class's own doc calls 48dp its prior, un-shrunk default, only
+         * reduced to 40dp there to fit a FIXED-height sheet. Nothing here
+         * forces that same trade-off, since the grid below already scrolls
+         * (see [onMeasure]'s own doc for why growing rows, not shrinking
+         * cells, is the fix the owner asked for).
+         */
+        private const val MIN_CELL_DP = 48f
     }
 
+    private val density = context.resources.displayMetrics.density
     private var cols = MIN_COLS
 
     fun setEmoji(list: List<String>) {
@@ -293,11 +320,34 @@ private class EmojiGridView(
         requestLayout()
     }
 
+    /**
+     * round-10/item2 — `cols` used to be `(w / target).coerceAtLeast(MIN_COLS)`:
+     * a floor on the COLUMN COUNT, not on the cell's own pixel size. That cut
+     * two ways, both shrinking cells the owner's screenshot showed:
+     *  1. [TARGET_CELL]`*scale` itself had no floor, so at a small `scale`
+     *     `target` was already tiny — and since `cols` naturally grows as
+     *     `target` shrinks (more of a small size fit across the same width),
+     *     the grid packed in MORE, tinier columns instead of fewer
+     *     comfortable ones (the "dozen tiny emoji crammed into one row").
+     *  2. on a narrow width the `coerceAtLeast(MIN_COLS)` floor forced 4
+     *     columns even when only 1-3 comfortably-sized ones fit, shrinking
+     *     every cell to `w/4` regardless of [TARGET_CELL].
+     * The fix inverts which side is floored: [MIN_CELL_DP] (real device px,
+     * via [density] — NOT `scale`) is now the floor, and `cols` is instead
+     * CAPPED at whatever fits without any cell dropping under it. Fewer
+     * columns just means more ROWS — [EmojiTabView] already wraps this view
+     * in a [ScrollView] (`gridScroll`), so the panel scrolls further / grows
+     * taller rather than cramming more, tinier columns into a fixed height,
+     * per the owner's explicit call.
+     */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec).coerceAtLeast(1)
-        val target = (TARGET_CELL * scale).roundToInt().coerceAtLeast(1)
-        cols = (w / target).coerceAtLeast(MIN_COLS)
         val gapI = (GAP * scale).roundToInt()
+        val minCellPx = MIN_CELL_DP * density
+        val target = (TARGET_CELL * scale).coerceAtLeast(minCellPx)
+        // floor(), not round: guarantees cols*target + (cols-1)*gapI <= w, i.e.
+        // the resulting cellSize below can never fall under `target`.
+        cols = (((w + gapI) / (target + gapI)).toInt()).coerceAtLeast(1)
         val cellSize = ((w - (cols - 1) * gapI) / cols).coerceAtLeast(1)
         val childSpec = MeasureSpec.makeMeasureSpec(cellSize, MeasureSpec.EXACTLY)
         for (i in 0 until childCount) getChildAt(i).measure(childSpec, childSpec)

@@ -133,8 +133,10 @@ class SpaceBarFx {
      *  shown while dragging past the 10px dead zone and for 140ms after release
      *  (`setTimeout(()=>well.classList.remove('show'),140)`, ~6996) — brightened
      *  `1.18x` once [armed]. A no-op with nothing to show otherwise. [capRect] is
-     *  DESIGN units. */
-    fun drawBehind(canvas: Canvas, capRect: RectF, scale: Float, nowMs: Long) {
+     *  DESIGN units. [offset] is the SAME value the caller is about to translate
+     *  the cap's own draw by ([capOffset], design-unit px) — round-10/item7, see
+     *  its own doc just below for why this method now needs it. */
+    fun drawBehind(canvas: Canvas, capRect: RectF, scale: Float, nowMs: Long, offset: PointF) {
         val showDragging = dragging && SpaceBarFxMath.capOffset(dragDx, dragDy, capRect.width().toDouble(), capRect.height().toDouble()) != (0.0 to 0.0)
         val showReleaseFade = releasing && (nowMs - releaseStartMs) < 140L
         val glyph = armedGlyph
@@ -149,8 +151,35 @@ class SpaceBarFx {
         canvas.drawRoundRect(r, corner, corner, wellPaint)
         wellTextPaint.textSize = 46f * scale
         val fm = wellTextPaint.fontMetrics
-        val baseline = r.centerY() - (fm.ascent + fm.descent) / 2f
-        canvas.drawText(glyph, r.centerX(), baseline, wellTextPaint)
+        // round-10/item7 — "sliding has to quickly reveal what would get
+        // triggered": the well div in keyboard.html is the SAME size as the
+        // cap (`well.style.cssText=...geo.w...geo.h...`) with the glyph
+        // centred in it by flexbox, which this used to copy literally
+        // (`r.centerX()`/`r.centerY()`). But the cap's own live offset never
+        // exceeds `0.45*capW`/`1.05*capH` (SpaceBarFxMath.capOffset's own
+        // clamp) — short of the 50% mark the glyph sits at — so the cap's own
+        // body sat on TOP of the glyph for the ENTIRE drag, not just its
+        // first few px: the user never saw more than a sliver of it even at
+        // the clamp. Anchoring it at the midpoint of
+        // whichever sliver is ALREADY exposed — using this same [offset]
+        // rather than the well's own static centre — means it reads clearly
+        // moments after the 10px dead zone clears instead of needing the
+        // full pull. [SpacebarPullDetector]'s own release thresholds
+        // (28px/34px) are untouched by this — only where the glyph is drawn.
+        val offXpx = offset.x * scale
+        val offYpx = offset.y * scale
+        val cx = when {
+            offXpx > 0f -> r.left + offXpx / 2f
+            offXpx < 0f -> r.right + offXpx / 2f
+            else -> r.centerX()
+        }
+        val cy = when {
+            offYpx > 0f -> r.top + offYpx / 2f
+            offYpx < 0f -> r.bottom + offYpx / 2f
+            else -> r.centerY()
+        }
+        val baseline = cy - (fm.ascent + fm.descent) / 2f
+        canvas.drawText(glyph, cx, baseline, wellTextPaint)
     }
 
     private fun scaleBrightness(color: Int, mul: Float): Int {

@@ -187,6 +187,58 @@ class NativeDefineSheetTest {
         assertEquals(NativeDefineSheet.Mode.DEFINE, v.currentMode())
     }
 
+    /**
+     * ROUND 10 / item 4 — closes the gap the brief asked to verify: flipping
+     * the header must actually REDISPLAY the body for the mode it just
+     * switched to, not merely flip [NativeDefineSheet.currentMode]'s own
+     * enum while the drawn content stays whatever it was. The test above
+     * already proves there is no second network/lookup round-trip (and
+     * there must not be — a single [DefineLookup.Query] already carries both
+     * halves); this one proves the DRAWN BODY still tracks the mode, for the
+     * SAME word, on every flip.
+     *
+     * [NativeDefineSheet.synonymHitsForTest] is NOT the right signal here —
+     * `drawBody` attaches a sense's `also`/`opposite` rows whenever that
+     * sense HAS them, in BOTH modes (matching [ToolsTabDefine]'s own
+     * `.cpdef-*` port, which the class doc promises to stay identical to);
+     * DEFINE is the FULL entry (gloss + those rows), SIMILAR is the same
+     * rows with the gloss PROSE dropped and gloss-free senses skipped. So
+     * the one thing guaranteed to differ for any real entry is total drawn
+     * height — DEFINE's extra gloss text always makes it the taller of the
+     * two — which is exactly what [NativeDefineSheet.bodyHeightForTest]
+     * exposes; a flip that only toggled a visual flag without redrawing the
+     * body would leave that number frozen.
+     */
+    @Test
+    fun `flipping the header mode redisplays the body for the current word, not just a visual flag`() {
+        val v = sheet()
+        v.open("happy", NativeDefineSheet.Mode.DEFINE)
+        settle(v)
+        frame(v)
+        val defineHeight = v.bodyHeightForTest()
+        assertTrue("a real entry must draw SOMETHING", defineHeight > 0f)
+        val glossHits = v.synonymHitsForTest().map { it.first }
+        assertTrue("DEFINE must still surface its 'also' synonyms, got $glossHits", "glad" in glossHits)
+
+        v.setMode(NativeDefineSheet.Mode.SIMILAR)
+        frame(v)
+        val similarHeight = v.bodyHeightForTest()
+        assertTrue(
+            "SIMILAR drops the gloss prose DEFINE just drew — the body must actually shrink " +
+                "(define=$defineHeight, similar=$similarHeight), not just flip a flag",
+            similarHeight < defineHeight,
+        )
+        val similarHits = v.synonymHitsForTest().map { it.first }
+        assertTrue("SIMILAR keeps the same tappable synonyms, got $similarHits", "glad" in similarHits)
+
+        v.setMode(NativeDefineSheet.Mode.DEFINE)
+        frame(v)
+        assertEquals(
+            "flipping back to DEFINE must redraw the full body again, matching the first pass",
+            defineHeight, v.bodyHeightForTest(), 0.01f,
+        )
+    }
+
     // ── close ───────────────────────────────────────────────────────────
 
     @Test

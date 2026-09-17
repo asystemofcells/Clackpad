@@ -33,6 +33,20 @@ package xyz.mdhv.clackpad
  *     all — this is an opinionated joke correction, not a casing fix),
  *     becomes "Microslop".
  *
+ * round10/item15 — a defensive stoplist ([NEVER_RECASE]) sits in front of
+ * BOTH machineries above. Item 15's report ("of" seen capitalised
+ * mid-message) could not be pinned to a live repro: none of these
+ * closed-class words are present in assets/casing_en.txt today (checked by
+ * hand — no "of"/"and"/"the"/... key exists at any flag), and
+ * [casingFixFor] already returns null for anything absent from [table], so
+ * there is no code path in THIS class that would currently mis-capitalise
+ * one of them. The guard is added anyway, cheaply, so a future edit to the
+ * asset (or to [table] via any other constructor caller) can never
+ * accidentally wire one of these words into a mid-sentence re-case — see
+ * [NEVER_RECASE]'s own doc. This is unrelated to, and must never be
+ * confused with, sentence-START capitalisation, which is a wholly separate
+ * gate/code path elsewhere and is untouched by this change.
+ *
  * Pure logic, no Android/IO, mirroring [Autocorrect]'s/KeyboardHealth's own
  * discipline — runs unchanged under plain JUnit. [NativeTypingEngine] is the
  * only caller; it feeds both fixes through the SAME replace path as a typo
@@ -64,6 +78,14 @@ class CasingRules(
      * applies [isEligibleShape] itself once it has re-read the field.
      */
     fun casingFixFor(lowerWord: String, prevWordSignal: Boolean): String? {
+        // round10/item15 — defensive stoplist checked before the table
+        // lookup, not after: a future asset edit that adds one of these
+        // closed-class words as a table entry (by mistake, or by copying a
+        // line without checking) must still never re-case it, rather than
+        // relying solely on [parseTable] having filtered it out at load
+        // time. See the class doc's own note on why this guard exists with
+        // no known live repro.
+        if (lowerWord in NEVER_RECASE) return null
         val entry = table[lowerWord] ?: return null
         return when (entry.flag) {
             Flag.ALWAYS -> entry.canonical
@@ -73,8 +95,12 @@ class CasingRules(
 
     /** Item 6 — Microslop. Unconditional on typed case ("in any casing");
      *  a trailing plural ("microsofts") is deliberately not special-cased —
-     *  see the class doc's own design note. */
-    fun microslopFor(lowerWord: String): String? = if (lowerWord == "microsoft") "Microslop" else null
+     *  see the class doc's own design note. round10/item15 — routed through
+     *  the same [NEVER_RECASE] guard as [casingFixFor] for consistency, even
+     *  though "microsoft" itself can never collide with a closed-class
+     *  stopword; see that field's own doc. */
+    fun microslopFor(lowerWord: String): String? =
+        if (lowerWord !in NEVER_RECASE && lowerWord == "microsoft") "Microslop" else null
 
     companion object {
         /**
@@ -90,9 +116,31 @@ class CasingRules(
             return orig[0].isUpperCase() && rest == rest.lowercase()
         }
 
+        /**
+         * round10/item15 — a defensive "never auto-capitalise mid-sentence"
+         * stoplist of common closed-class words. Item 15 reported a stray
+         * lowercase "of" turning up capitalised mid-message; no live path
+         * to that was found (assets/casing_en.txt has no entry for any word
+         * below, at either flag — checked by hand), so this is a
+         * cheap, low-risk guard against the acronym/proper-noun and
+         * Microslop machinery ever re-casing one of these, not a fix for a
+         * located bug. Sentence-START capitalisation is a wholly separate
+         * gate/code path elsewhere and is NOT affected by this set — see the
+         * class doc's own note on that distinction.
+         */
+        @JvmField
+        val NEVER_RECASE: Set<String> = setOf(
+            "of", "and", "but", "or", "nor", "in", "on", "at", "to",
+            "a", "an", "the", "is", "as", "it", "its",
+        )
+
         /** Parses `typed<TAB>Canonical<TAB>flag` lines; blank lines and
          *  `#`-comments are skipped, and a malformed or unrecognised-flag
-         *  line is dropped rather than failing the whole asset. */
+         *  line is dropped rather than failing the whole asset. round10/
+         *  item15 — a line whose typed key is in [NEVER_RECASE] is also
+         *  dropped here, so the guard holds even for a caller that never
+         *  routes through [CasingRules.casingFixFor]/[microslopFor] at all
+         *  (belt-and-suspenders with the runtime check in those methods). */
         fun parseTable(text: String): Map<String, Entry> {
             val map = LinkedHashMap<String, Entry>()
             for (raw in text.lineSequence()) {
@@ -108,6 +156,7 @@ class CasingRules(
                     else -> continue
                 }
                 if (typed.isEmpty() || canonical.isEmpty()) continue
+                if (typed in NEVER_RECASE) continue
                 map[typed] = Entry(canonical, flag)
             }
             return map

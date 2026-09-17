@@ -100,9 +100,8 @@ class ToolsTabEmojiTest {
         )
     }
 
-    private class FakeEnv(override val host: ToolsHost) : ToolsTabEnv {
+    private class FakeEnv(override val host: ToolsHost, override val scale: Float = 1f) : ToolsTabEnv {
         override val theme: SkinTheme = SkinTheme()
-        override val scale: Float = 1f
         override fun closePanel() {}
         override fun switchTab(id: String) {}
     }
@@ -194,5 +193,49 @@ class ToolsTabEmojiTest {
 
         assertTrue(view.visibleEmojiCountForTest() > 0)
         assertTrue(view.gridVisibleForTest())
+    }
+
+    // ── round-10/item2 — hard minimum emoji cell size ────────────────────
+
+    /**
+     * round-10/item2 — `EmojiGridView`'s cell size used to be a bare
+     * `TARGET_CELL(110f) * scale` with no floor, so a small `env.scale`
+     * shrank every emoji cell proportionally with nothing to stop it — the
+     * "dozen tiny emoji crammed into one row" the owner's screenshot showed.
+     * `0.28f` here mirrors `HorizKeebService`'s own floating-keyboard floor
+     * (`FLOAT_MIN_W_DP = 260f`, the smallest width a resizable floating board
+     * is ever let shrink to) at a real-phone `xxhdpi` density: `260dp * 3.0
+     * (density) / 1637 (KBW) ≈ 0.4765`; `0.28f` is smaller still, standing in
+     * for an even more cramped host (split-screen, a heavily one-handed
+     * layout, …) than that floor alone guarantees, so this exercises the
+     * floor at a scale well past where [EmojiGridView]'s own
+     * `TARGET_CELL * scale` would otherwise collapse toward zero.
+     */
+    @Test
+    fun `emoji cells never shrink below the 48dp floor at a tiny scale`() {
+        // xxhdpi (density 3.0) is the same "real-phone" density
+        // NativeEditOverlayRenderTest's own 40dp-floor test forces, for the
+        // same reason: a dp floor has to survive at real device density, not
+        // just at Robolectric's 1.0 default.
+        org.robolectric.RuntimeEnvironment.setQualifiers("w1637dp-h3000dp-xxhdpi")
+        val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+        val tinyScaleHost = FakeHost(true)
+        val tinyScaleView = EmojiTabView(
+            RuntimeEnvironment.getApplication(), tinyScaleHost, FakeEnv(tinyScaleHost, scale = 0.28f),
+        )
+        val g = PortraitLayout.compute(PortraitGeometryInput())
+        tinyScaleView.measure(
+            MeasureSpec.makeMeasureSpec(g.kbw, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(g.kbh, MeasureSpec.EXACTLY),
+        )
+        tinyScaleView.layout(0, 0, g.kbw, g.kbh)
+
+        assertTrue("the starting category should have emoji to show", tinyScaleView.visibleEmojiCountForTest() > 0)
+        val cellPx = tinyScaleView.gridCellSizeForTest()
+        val cellDp = cellPx / density
+        assertTrue(
+            "cell is ${cellDp}dp wide (${cellPx}px @ density=$density), want >= 48dp",
+            cellDp >= 48f - 0.5f,
+        )
     }
 }

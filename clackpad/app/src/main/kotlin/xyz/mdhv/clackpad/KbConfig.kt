@@ -83,12 +83,15 @@ object KbConfig {
      *  They have NO keyboard.html counterpart at all — unlike every style above,
      *  which ports a real CSS/JS rule, these three are Clackpad-only, so the
      *  skin-parity harness (SkinParityRenderTest/scripts/skin_parity_diff.py) has no
-     *  reference PNG to diff them against. "chalk" and now "slate" (this stage,
-     *  R8-10) are fully wired; "katli" is only REGISTERED here (clamp/picker) so
-     *  the Settings UI and prefs round-trip correctly — its own case/keycap
-     *  painting is a follow-up and today falls back to the plain default
-     *  ("soft"-shaped) dark-board rendering every unhandled style already falls
-     *  back to. */
+     *  reference PNG to diff them against. All three are now fully wired in BOTH
+     *  orientations: "chalk"/"slate" landed portrait+case/keycap painting in R8-10
+     *  itself, and "katli"'s own case/keycap painting (portrait) plus its landport
+     *  diamond lattice, hit-testing and tools-token wiring (landscape) landed in
+     *  R9-4 — see KatliStyleRenderTest/NativeLandscapeStyleRenderTest/
+     *  LandportKatliTest/NativeLandscapeKatliInputTest for the pixel- and
+     *  geometry-level coverage of all three, in both orientations. (R10-3 audit:
+     *  this comment previously said katli was only REGISTERED here pending that
+     *  follow-up painting — stale since R9-4 shipped it.) */
     val KEY_STYLES = setOf("soft", "sharp", "angled", "candy", "jelly", "holo", "stone", "chalk", "slate", "katli")
 
     /** Styles that hide the fret bars (keyboard.html fretsOn()). For these the row

@@ -444,6 +444,11 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
+    // round-10/item9 — mirrors [NativeKeyboardView.glideTrailPath]'s own doc:
+    // [drawGlideTrail] below used to allocate a brand-new Path every onDraw
+    // call for as long as a glide gesture was live; reuse one instance via
+    // `Path.reset()` instead.
+    private val glideTrailPath = android.graphics.Path()
 
     private val pointerKeys = SparseIntArray()
     private var longPressPointer = -1
@@ -2740,7 +2745,9 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                             )
                         }
                         glideSample(toDesignX(event.getX(gpi)), toDesignY(event.getY(gpi)))
-                        if (!reducedMotion) setGlideTrail(glidePath.map { PointF(it.x.toFloat(), it.y.toFloat()) })
+                        // round-10/item9 — was `setGlideTrail(glidePath.map {
+                        // PointF(...) })`; see [refreshGlideTrailFromPath]'s doc.
+                        if (!reducedMotion) refreshGlideTrailFromPath()
                         changed = true
                     }
                 }
@@ -3029,6 +3036,28 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         invalidate()
     }
 
+    // round-10/item9 — mirrors [NativeKeyboardView.glideTrailScratch]'s own
+    // doc: backs [refreshGlideTrailFromPath], replacing an O(n^2)-per-swipe
+    // `glidePath.map { PointF(...) }` rebuilt from scratch on every
+    // ACTION_MOVE with a pooled list mutated in place.
+    private val glideTrailScratch = ArrayList<PointF>()
+
+    private fun refreshGlideTrailFromPath() {
+        val n = glidePath.size
+        while (glideTrailScratch.size < n) glideTrailScratch.add(PointF())
+        while (glideTrailScratch.size > n) glideTrailScratch.removeAt(glideTrailScratch.size - 1)
+        for (i in 0 until n) {
+            val gp = glidePath[i]
+            glideTrailScratch[i].set(gp.x.toFloat(), gp.y.toFloat())
+        }
+        setGlideTrail(glideTrailScratch)
+    }
+
+    /** Test seam — round-10/item9: mirrors
+     *  [NativeKeyboardView.glideTrailForTest]'s own doc. */
+    internal fun glideTrailForTest(): List<PointF>? = glideTrail
+    internal fun glidePathSizeForTest(): Int = glidePath.size
+
     /**
      * Landscape typing parity — the deliberateness gate (keyboard.html:
      * 14839-14843: `glideVisited.length>=2 && (glideLen>=KEY_W_CUR*0.9||
@@ -3093,10 +3122,12 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         glideTrailPaint.color = glideColor
         glideTrailPaint.alpha = 190
         glideTrailPaint.strokeWidth = 10f
-        val path = android.graphics.Path()
-        path.moveTo(pts[0].x, pts[0].y)
-        for (i in 1 until pts.size) path.lineTo(pts[i].x, pts[i].y)
-        canvas.drawPath(path, glideTrailPaint)
+        // round-10/item9 — reuse [glideTrailPath] instead of allocating a new
+        // Path every frame (see that field's own doc).
+        glideTrailPath.reset()
+        glideTrailPath.moveTo(pts[0].x, pts[0].y)
+        for (i in 1 until pts.size) glideTrailPath.lineTo(pts[i].x, pts[i].y)
+        canvas.drawPath(glideTrailPath, glideTrailPaint)
         canvas.restore()
     }
 

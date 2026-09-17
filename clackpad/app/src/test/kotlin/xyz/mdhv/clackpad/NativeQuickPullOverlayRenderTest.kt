@@ -15,9 +15,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * R5-15 ("quick-select shows a box behind emojis/symbols — remove it") and
- * R6-7 (wrap/truncate long clipboard content) — actual-pixel / actual-layout
- * coverage for [NativeQuickPullOverlay.onDraw], which [NativeQuickPullOverlayTest]'s
+ * R5-15 ("quick-select shows a box behind emojis/symbols — remove it"),
+ * R6-7 (wrap/truncate long clipboard content) and R10-8 (unify clipboard vs
+ * emoji quick-pull visuals) — actual-pixel / actual-layout coverage for
+ * [NativeQuickPullOverlay.onDraw], which [NativeQuickPullOverlayTest]'s
  * reflection-on-private-fields style can't see (it only proves the fields
  * driving onDraw's branch land right, not what onDraw then paints).
  *
@@ -29,7 +30,9 @@ import org.robolectric.annotation.GraphicsMode
  * grey `(202,204,214)`), so "was a box painted here" is a simple red-channel
  * threshold on the sampled pixel rather than a fragile near-identical-colour
  * comparison (fog/glow's own tokens are all near-white and wouldn't
- * discriminate a fill from the veil beneath it).
+ * discriminate a fill from the veil beneath it). R10-8 removed the pill fill
+ * everywhere, so every test below now expects the SAME dark-veil red-channel
+ * reading regardless of trigger kind or state.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -74,15 +77,76 @@ class NativeQuickPullOverlayRenderTest {
     }
 
     @Test
-    fun `clip-hand text (not bigText) keeps its pill fill`() {
+    fun `clip-hand text (not bigText) also has no filled pill behind it`() {
+        // R10-8: the clip/hand pill used to keep its box after R5-15 only
+        // removed it for the emoji/sym/punct (bigText) pill — both trigger
+        // kinds must now render identically box-free.
         val view = overlay()
         view.setSkin(SkinTokens.case("black"), "material")
         view.setState(0, listOf("#"), "empty", "empty hint", "hint", wide = false, big = false)
 
         val px = sampleInsidePillOffCentre(view)
         assertTrue(
-            "expected the light pill fill behind clip/hand text (red=${Color.red(px)})",
-            Color.red(px) > 150,
+            "expected the dark qgMat veil, not a light pill fill (red=${Color.red(px)})",
+            Color.red(px) < 100,
+        )
+    }
+
+    @Test
+    fun `emoji and clip-hand normal items render the identical box-free look`() {
+        // R10-8 — pin that the two trigger kinds aren't just "both box-free"
+        // by coincidence of two different code paths, but agree on the exact
+        // same sampled pixel for the same skin.
+        val viewBig = overlay()
+        viewBig.setSkin(SkinTokens.case("black"), "material")
+        viewBig.setState(0, listOf("#"), "empty", "empty hint", "hint", wide = true, big = true)
+
+        val viewPlain = overlay()
+        viewPlain.setSkin(SkinTokens.case("black"), "material")
+        viewPlain.setState(0, listOf("#"), "empty", "empty hint", "hint", wide = false, big = false)
+
+        assertEquals(sampleInsidePillOffCentre(viewBig), sampleInsidePillOffCentre(viewPlain))
+    }
+
+    @Test
+    fun `cancel state renders identically regardless of trigger's big-glyph style`() {
+        // R10-8 — before this fix, [QuickPullMath.IDX_CANCEL]'s fixed
+        // "Release to cancel" string still rendered through the bigText
+        // (78px single-glyph) path for an emoji/sym/punct pull, vs the
+        // clip/hand pull's 34px wrapped StaticLayout path — a real size/
+        // format mismatch, not just a leftover pill fill. Use the SAME
+        // itemCount for both (it's the only other onDraw input besides
+        // idx/dim that can affect layout below the pill — see the dot-row
+        // branch — and IDX_CANCEL toggles every dot off regardless of its
+        // contents) so a full pixel-for-pixel bitmap diff isolates exactly
+        // the fix under test.
+        val items = (1..5).map { "x$it" }
+
+        val viewBig = overlay()
+        viewBig.setSkin(SkinTokens.case("black"), "material")
+        viewBig.setState(QuickPullMath.IDX_CANCEL, items, "empty", "empty hint", "hint", wide = true, big = true)
+
+        val viewPlain = overlay()
+        viewPlain.setSkin(SkinTokens.case("black"), "material")
+        viewPlain.setState(QuickPullMath.IDX_CANCEL, items, "empty", "empty hint", "hint", wide = false, big = false)
+
+        val bmpBig = Bitmap.createBitmap(viewBig.measuredWidth, viewBig.measuredHeight, Bitmap.Config.ARGB_8888)
+        viewBig.draw(Canvas(bmpBig))
+        val bmpPlain = Bitmap.createBitmap(viewPlain.measuredWidth, viewPlain.measuredHeight, Bitmap.Config.ARGB_8888)
+        viewPlain.draw(Canvas(bmpPlain))
+
+        assertEquals(bmpBig.width, bmpPlain.width)
+        assertEquals(bmpBig.height, bmpPlain.height)
+        var mismatches = 0
+        for (y in 0 until bmpBig.height step 3) {
+            for (x in 0 until bmpBig.width step 3) {
+                if (bmpBig.getPixel(x, y) != bmpPlain.getPixel(x, y)) mismatches++
+            }
+        }
+        assertEquals(
+            "expected pixel-identical cancel-state rendering across trigger kinds, got $mismatches sampled mismatches",
+            0,
+            mismatches,
         )
     }
 

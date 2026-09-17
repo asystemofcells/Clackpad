@@ -2,6 +2,8 @@ package xyz.mdhv.clackpad
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.MotionEvent
 import android.view.View
 import org.junit.Assert.assertEquals
@@ -373,6 +375,152 @@ class NativeStripDefineTest {
         down(view, define.centerX(), define.centerY(), 1_000L)
         up(view, define.centerX(), define.centerY(), 1_020L)
         assertEquals(listOf("happy" to false), listener.defineRequests)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // round-10/item4 — swipe, the SECOND way onto the pinned actions
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** The tap this redesign started with must still work verbatim — this
+     *  is [NativeKeyboardView.onDefineRequest]'s pre-round-10 own test,
+     *  duplicated here only to anchor "swipe is IN ADDITION TO, not INSTEAD
+     *  OF" for the section below. */
+    @Test
+    fun `a plain tap on Define still opens the sheet exactly as before`() {
+        val (view, listener) = buildView()
+        typeAndSuggest(view, "happy", listOf("happier"))
+        val d = view.stripActionsForTest()[0].second
+
+        down(view, d.centerX(), d.centerY(), 1_000L)
+        up(view, d.centerX(), d.centerY(), 1_020L)
+
+        assertEquals(listOf("happy" to false), listener.defineRequests)
+    }
+
+    @Test
+    fun `a vertical swipe down off Define opens the sheet, same as a tap`() {
+        val (view, listener) = buildView()
+        typeAndSuggest(view, "happy", listOf("happier"))
+        val d = view.stripActionsForTest()[0].second
+
+        down(view, d.centerX(), d.centerY(), 1_000L)
+        move(view, d.centerX(), d.centerY() + 90f, 1_030L)
+        up(view, d.centerX(), d.centerY() + 90f, 1_060L)
+
+        assertEquals(listOf("happy" to false), listener.defineRequests)
+    }
+
+    @Test
+    fun `a vertical swipe up off Similar asks for synonyms too`() {
+        val (view, listener) = buildView()
+        typeAndSuggest(view, "happy", listOf("happier"))
+        val s = view.stripActionsForTest()[1].second
+
+        down(view, s.centerX(), s.centerY(), 1_000L)
+        move(view, s.centerX(), s.centerY() - 90f, 1_030L)
+        up(view, s.centerX(), s.centerY() - 90f, 1_060L)
+
+        assertEquals(listOf("happy" to true), listener.defineRequests)
+    }
+
+    /** A small vertical wobble that NEVER leaves the rect (it is as tall as
+     *  the whole strip band, see [NativeKeyboardView.stripActionRects]'s own
+     *  doc) is not a swipe at all — it is still an ordinary, slightly
+     *  imprecise TAP, and must keep opening the sheet exactly like one. */
+    @Test
+    fun `a small vertical wobble that stays on the rect is still an ordinary tap`() {
+        val (view, listener) = buildView()
+        typeAndSuggest(view, "happy", listOf("happier"))
+        val d = view.stripActionsForTest()[0].second
+
+        down(view, d.centerX(), d.centerY(), 1_000L)
+        move(view, d.centerX(), d.centerY() + 15f, 1_030L)
+        up(view, d.centerX(), d.centerY() + 15f, 1_060L)
+
+        assertEquals(listOf("happy" to false), listener.defineRequests)
+    }
+
+    /** The real dead zone: a movement that leaves the rect (cancelling the
+     *  tap, same as before round-10) via a SIDEWAYS nudge too small to be a
+     *  deliberate drag toward the candidates, and with no vertical
+     *  component at all to qualify as a swipe. Same "mis-press to cancel"
+     *  outcome the pinned actions always had. */
+    @Test
+    fun `sliding just off the rect sideways, with no vertical swipe, still fires nothing`() {
+        val (view, listener) = buildView()
+        typeAndSuggest(view, "happy", listOf("happier"))
+        val d = view.stripActionsForTest()[0].second
+
+        down(view, d.centerX(), d.centerY(), 1_000L)
+        move(view, d.right + 30f, d.centerY(), 1_030L)
+        up(view, d.right + 30f, d.centerY(), 1_060L)
+
+        assertTrue(listener.defineRequests.isEmpty())
+    }
+
+    /** THE regression the swipe gate exists to avoid: a swipe is only ever
+     *  recognised while VERTICAL displacement dominates — exactly why the
+     *  pre-existing "slides off before release fires nothing" test (a big
+     *  purely-HORIZONTAL slide) has to keep firing nothing even though it
+     *  travels far past [NativeKeyboardView.STRIP_ACTION_SWIPE_PX]. */
+    @Test
+    fun `a swipe that travels more sideways than down does not open the sheet`() {
+        val (view, listener) = buildView()
+        typeAndSuggest(view, "happy", listOf("happier"))
+        val d = view.stripActionsForTest()[0].second
+
+        down(view, d.centerX(), d.centerY(), 1_000L)
+        move(view, d.centerX() + 200f, d.centerY() + 60f, 1_030L)
+        up(view, d.centerX() + 200f, d.centerY() + 60f, 1_060L)
+
+        assertTrue(listener.defineRequests.isEmpty())
+    }
+
+    /**
+     * round-10/item4 — the plain-text "Define"/"Similar" labels became
+     * hand-drawn book icons ([NativeKeyboardView.drawStripActionIcon]); this
+     * only smoke-tests that the new [android.graphics.Path]-based glyph
+     * actually renders (a bad path/paint-state bug here would throw or
+     * corrupt the canvas, not fail a hit-test — none of the tests above
+     * would ever catch it since they never call [View.draw]). Both pressed
+     * and unpressed states run, since [drawStripActionIcon] branches on
+     * that flag for both alpha and the highlight pill behind it.
+     */
+    @Test
+    fun `the pinned actions render as icons without throwing, pressed or not`() {
+        val (view, _) = buildView()
+        typeAndSuggest(view, "happy", listOf("happier"))
+        val bmp = Bitmap.createBitmap(PortraitLayout.KBW, 400, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+
+        view.draw(canvas)
+
+        val d = view.stripActionsForTest()[0].second
+        down(view, d.centerX(), d.centerY(), 1_000L)
+        view.draw(canvas)
+        up(view, d.centerX(), d.centerY(), 1_020L)
+        view.draw(canvas)
+
+        bmp.recycle()
+        // Reaching here at all is the assertion: the icon paints (fill,
+        // stroke, spine line and mark) never blow up mid-frame.
+    }
+
+    /** A swipe must resolve against the word that was current when the
+     *  gesture STARTED — the same "resolved at release" discipline the tap
+     *  path already has (see [NativeKeyboardView.onStripUp]'s own doc). */
+    @Test
+    fun `a swipe never also commits a candidate underneath it`() {
+        val (view, listener) = buildView()
+        typeAndSuggest(view, "happy", listOf("happier", "happiness"))
+        val d = view.stripActionsForTest()[0].second
+
+        down(view, d.centerX(), d.centerY(), 1_000L)
+        move(view, d.centerX(), d.centerY() + 90f, 1_030L)
+        up(view, d.centerX(), d.centerY() + 90f, 1_060L)
+
+        assertEquals(listOf("happy" to false), listener.defineRequests)
+        assertTrue("a Define swipe must never also commit a word", listener.suggestionsPicked.isEmpty())
     }
 
     /** The mirror case: a RIGHT rail must not swallow the trailing end of the

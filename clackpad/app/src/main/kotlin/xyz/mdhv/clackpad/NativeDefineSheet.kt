@@ -272,6 +272,17 @@ class NativeDefineSheet(context: Context) : View(context) {
         synWords.indices.map { synWords[it] to RectF(synRects[it]) }
     /** The header's three hit boxes: [0] Define, [1] Similar, [2] ✕. */
     internal fun headerRectsForTest(): List<RectF> = headerRects().map { RectF(it) }
+    /** round-10/item4 — the scrollable body's total drawn height from the
+     *  last frame ([drawBody]'s own return value, cached in [contentH]).
+     *  Zero until [onDraw] has run at least once. [setMode] never re-runs
+     *  [runLookup] (a single [DefineLookup.Query] already carries both
+     *  DEFINE's glosses and SIMILAR's syn/ant lists — see [setMode]'s own
+     *  doc) — this seam is what proves the flip is not a no-op past that:
+     *  DEFINE's extra gloss prose makes it strictly the taller of the two
+     *  for any entry with real senses, so a flip that only toggled a visual
+     *  flag without redrawing the body would leave this UNCHANGED, which a
+     *  test can catch and this call couldn't otherwise observe. */
+    internal fun bodyHeightForTest(): Float = contentH
 
     // ─────────────────────────────────────────────────────────────────────
     // Lookup

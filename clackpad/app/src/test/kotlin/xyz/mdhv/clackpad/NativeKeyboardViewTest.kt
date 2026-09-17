@@ -507,6 +507,66 @@ class NativeKeyboardViewTest {
         assertTrue("the best suggestion must sit RIGHT of the divider (got $best vs $divider)", best > divider)
     }
 
+    /**
+     * R10-1 — round-8/item3 moved [NativeKeyboardView]'s dock-magnify FOCUS
+     * onto the divider itself (see [stripMagFocusX]'s own doc), which made
+     * index 0 (the typed word) and index 1 (the best suggestion) — the two
+     * items the divider always sits directly between — the ones nearest
+     * that focus. keyboard.html's own magnify scale pivots each item on its
+     * OWN centre, correct for a divider-less strip but not this one: a long
+     * best suggestion ("trackpad") scaled up around its own centre grows
+     * across the divider into the typed word's half, which is the exact
+     * on-device report this pins ("trackpad" rendered visibly LEFT of the
+     * divider). [magnifyPivotXForTest] must instead land on each item's
+     * divider-FACING edge — never past the divider itself — rather than its
+     * geometric centre, so scaling can only ever grow it deeper into its
+     * OWN half.
+     */
+    @Test
+    fun `the magnify pivot for the typed word and best suggestion never crosses the divider`() {
+        val (view, _) = buildView()
+        "tr".forEach { view.commitForTest(it.toString(), breaksWord = false) }
+        view.setSuggestions(listOf("trackpad", "trained", "tracked"))
+
+        val divider = view.stripDividerXForTest!!
+        val typedCenter = view.suggestionCenterXForTest(0)!!
+        val bestCenter = view.suggestionCenterXForTest(1)!!
+        val typedPivot = view.magnifyPivotXForTest(0)!!
+        val bestPivot = view.magnifyPivotXForTest(1)!!
+
+        assertTrue(
+            "the typed word's pivot must sit AT OR LEFT of the divider (got $typedPivot vs $divider)",
+            typedPivot <= divider,
+        )
+        assertTrue(
+            "the best suggestion's pivot must sit AT OR RIGHT of the divider (got $bestPivot vs $divider)",
+            bestPivot >= divider,
+        )
+        assertTrue(
+            "the typed word's pivot must have moved off its own centre onto its divider-facing edge",
+            typedPivot != typedCenter,
+        )
+        assertTrue(
+            "the best suggestion's pivot must have moved off its own centre onto its divider-facing edge",
+            bestPivot != bestCenter,
+        )
+    }
+
+    /** R10-1 twin of the above — the REST state (nothing typed, no divider
+     *  at all — see [stripDividerXForTest]) has no boundary any item could
+     *  cross, so [magnifyPivotXForTest] must fall back to the plain
+     *  geometric-centre pivot keyboard.html itself uses, unchanged. */
+    @Test
+    fun `the magnify pivot falls back to the item's own centre when there is no divider to respect`() {
+        val (view, _) = buildView()
+        view.setSuggestions(listOf("i", "the", "a"))
+
+        assertNull("sanity: the REST state has no divider", view.stripDividerXForTest)
+        val center = view.suggestionCenterXForTest(0)!!
+        val pivot = view.magnifyPivotXForTest(0)!!
+        assertEquals(center, pivot, 0.01f)
+    }
+
     /** Showing the identical word twice, adjacent, would be redundant — the
      *  fixSpec's own resolved openQuestion: when the top suggestion already
      *  IS the typed word (case-insensitively), skip the prepend and treat

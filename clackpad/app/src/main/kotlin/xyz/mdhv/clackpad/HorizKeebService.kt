@@ -481,6 +481,25 @@ class HorizKeebService : InputMethodService() {
     // Timestamp of the last text edit WE made (commit/delete) so onUpdateSelection
     // can tell our own typing apart from a user moving the caret.
     @Volatile private var lastSelfEditMs = 0L
+    // R10-1/5 — a bare timestamp can't tell "the framework echoing back OUR
+    // OWN edit" apart from "a genuinely separate external caret move that
+    // happens to land inside the same grace window" — the report this widens
+    // round-8/item4's stale-candidate clear for: finish typing a FULLY typed
+    // word (not only a half-typed one, which round-8 already covered), then
+    // immediately tap elsewhere or press a hardware arrow key. Both that
+    // edit's own echo AND the unrelated external move's onUpdateSelection
+    // call land inside the old 250ms window below, so a bare time check
+    // swallowed the external one too, leaving the just-abandoned word's
+    // candidates on screen. Set ONLY by the two ordinary native-typing edits
+    // cheap to predict here — a plain letter commit, a plain backspace (see
+    // [nativeListener]'s onChar/onBackspace) — to the exact caret shift
+    // (end-start) THAT edit is about to cause; left `null` everywhere else
+    // (paste, macro replay, a suggestion pick, Enter, a trackpad-drag step,
+    // …), so those fall back to the plain time-only heuristic exactly as
+    // before. [onUpdateSelection] consumes this at most once (reads it, then
+    // nulls it), so a stale value from an earlier edit can never be mistaken
+    // for a later, unrelated one's.
+    @Volatile private var lastSelfEditNetDelta: Int? = null
     // moveCursor/moveCursorVert mark themselves as self-edits (see there) so a
     // trackpad drag doesn't fire onCursorContext on every single step — but that
     // means shift/autocap never got re-synced for wherever the cursor actually
@@ -649,6 +668,35 @@ class HorizKeebService : InputMethodService() {
                 else -> "letters"
             }
         }
+
+        /** round-10/item13-14 — pure decision extracted out of
+         *  [activateNativeKeyboard] and [onStartInputView]'s native reuse
+         *  gate: does THIS field, in THIS orientation, want the dedicated
+         *  [NativeNumericKeypad] instead of the ordinary QWERTY board?
+         *  [adaptiveMode] is [computeAdaptiveInputMode]'s own output (the
+         *  SAME `TYPE_CLASS_NUMBER`/`TYPE_CLASS_PHONE` check, not a re-derived
+         *  copy of it — see this item's own task doc), and [isLandscape] is
+         *  the scope limit: landscape numeric fields keep
+         *  [NativeLandscapeKeyboardView]'s existing R9-2 adaptive-row-only
+         *  handling (that file is out of bounds for this item). */
+        internal fun wantsNumericKeypad(adaptiveMode: String, isLandscape: Boolean): Boolean =
+            !isLandscape && adaptiveMode == "numeric"
+
+        /** round-10/item13-14 — ROOT-CAUSE fix, extracted for direct unit
+         *  testing: [onStartInputView]'s native reuse gate must rebuild
+         *  (tear down [nativeView]/[nativeNumericView] and reattach the right
+         *  one) exactly when the field's numeric-ness actually CHANGED since
+         *  the last build, never merely because the same field re-entered
+         *  [onStartInputView] (restarting=true, e.g. a PIN box committing
+         *  through "next"/"send" on every digit) with the SAME [wantsNumericNow].
+         *  Without this check the gate had no numeric-aware condition at all,
+         *  so a naive numeric-keypad build could rebuild on every keystroke —
+         *  exactly the "keyboard returns to normal after every number
+         *  entered" report — the same class of needless-rebuild bug the
+         *  WebView engine's own `builtLandscape`/`pushConfig` reuse-path
+         *  comments already guard against, just for this new axis. */
+        internal fun numericBoardNeedsRebuild(wantsNumericNow: Boolean, currentlyShowingNumericKeypad: Boolean): Boolean =
+            wantsNumericNow != currentlyShowingNumericKeypad
 
         /** per-keystroke-ipc-smart-chip-probe — pure decision extracted out of
          *  [nativeListener]'s `onPrefixChanged`: whether it's even worth
@@ -4243,6 +4291,14 @@ class HorizKeebService : InputMethodService() {
         usingNative = false
         nativeView = null
         nativeLandscapeView = null
+        // round-10/item13-14 — same drop as the two lines above: the lifeboat
+        // has no numeric keypad of its own (see NativeNumericKeypad's own
+        // scope doc), and leaving [usingNumericKeypad] stale here would make
+        // [onStartInputView]'s reuse gate's `numericnessChanged` compare
+        // against a keypad that no longer exists once the native keyboard
+        // eventually comes back.
+        nativeNumericView = null
+        usingNumericKeypad = false
         hideOverlay()
         // Any existing docked WebView is either absent or presumed broken — drop it.
         // FIX-CRASHES F7 — detach before destroy (see [retireWebView]).
@@ -4643,6 +4699,18 @@ class HorizKeebService : InputMethodService() {
      *  without touching them. [activeBoardView] is the one place that picks
      *  between the two by [isLandscape]. */
     private var nativeLandscapeView: NativeLandscapeKeyboardView? = null
+    /** round-10/item13-14 — the dedicated numeric keypad shown INSTEAD of
+     *  [nativeView] for a `TYPE_CLASS_NUMBER`/`TYPE_CLASS_PHONE` field (see
+     *  [NativeNumericKeypad]'s own doc). Portrait-only, same scope limit as
+     *  [activateNativeKeyboard]'s own comment on the point — landscape numeric
+     *  fields still get [nativeLandscapeView]'s ordinary adaptive-row swap. */
+    private var nativeNumericView: NativeNumericKeypad? = null
+    /** True while [nativeNumericView] (not [nativeView]) is the docked
+     *  portrait board — the ONE piece of state [onStartInputView]'s native
+     *  reuse gate needs to tell "same numeric field, keep reusing the pad"
+     *  apart from "the field's numeric-ness just changed, rebuild" (see that
+     *  gate's own comment). Meaningless in landscape. */
+    private var usingNumericKeypad = false
     /** WAVE E — the native tools panel's own last-opened tab, for the
      *  `"tools"` function-row token (mirrors `keyboard.html`'s own
      *  `panelTab` default-to-last-tab behaviour — see [ToolsTabs.tabForToken]'s
@@ -4978,6 +5046,10 @@ class HorizKeebService : InputMethodService() {
     private val nativeListener = object : NativeKeyboardListener {
         override fun onChar(ch: String) {
             lastSelfEditMs = System.currentTimeMillis()
+            // R10-1/5 — see [lastSelfEditNetDelta]'s own doc: a plain
+            // commitText(ch) at a collapsed caret always advances it by
+            // exactly ch.length.
+            lastSelfEditNetDelta = ch.length
             // item2/item15 — commit directly via ic.commitText(), exactly like
             // keyboard.html's own onLetter() (`bridge.commitText(out)`,
             // assets/keyboard.html:9269) and fixLoneI()'s own
@@ -5028,6 +5100,11 @@ class HorizKeebService : InputMethodService() {
             // trusted, inside noteSelectionLoss itself — this call site never
             // reads the field for content, only for its LENGTH/identity), an
             // ordinary single-char delete reports one character lost.
+            // R10-1/5 — see [lastSelfEditNetDelta]'s own doc: a cleared
+            // selection collapses the caret to its own start (net shift =
+            // minus its length); an ordinary delete removes exactly 1
+            // character before the caret.
+            lastSelfEditNetDelta = if (sel.isNullOrEmpty()) -1 else -sel.length
             if (!sel.isNullOrEmpty()) {
                 ic.commitText("", 1)   // clear the selection
                 noteSelectionLoss(sel.toString())
@@ -5145,6 +5222,22 @@ class HorizKeebService : InputMethodService() {
             runCatching {
                 val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 cm.setPrimaryClip(android.content.ClipData.newPlainText("clackpad", text))
+            }
+        }
+        // R10-11 — one of the floating P/W/M/T/S app-launch chips was
+        // tapped; [uri] is already [SmartActionDetector.appLaunchChips]'
+        // final `tel:`/`https://wa.me/`/`sms:`/`https://t.me/`/
+        // `https://signal.me/` target. Same guarded shape as [onSmartChipOpen]
+        // just above (runCatching, not an explicit resolveActivity check) so
+        // a device with WhatsApp/Telegram/Signal not installed just fails
+        // quietly instead of crashing the IME process — startActivity throws
+        // ActivityNotFoundException for a URI no installed app can view,
+        // and that's the ONLY exception this needs to swallow here.
+        override fun onAppSuggestOpen(uri: String) {
+            runCatching {
+                val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(uri))
+                intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(intent)
             }
         }
         override fun onSmartChipDismiss(matchText: String) {
@@ -5308,6 +5401,24 @@ class HorizKeebService : InputMethodService() {
             when (action) { "volume" -> hostVolumeAdjust(dir); "wordjump" -> hostWordJump(dir) }
         }
         override fun onOneHandChanged(mult: Int, side: String) = hostSetOneHand(mult, side)
+    }
+
+    /**
+     * round-10/item13-14 — [NativeNumericKeypad]'s tiny listener, wired onto
+     * the SAME [nativeListener] methods every other board's key presses
+     * already funnel through (onChar/onBackspace/onEnter), rather than a
+     * second copy of their InputConnection/ledger/macro-recorder bodies. A
+     * digit tap is dispatched exactly like an ordinary [NativeKeyboardView]
+     * letter key — [nativeListener.onChar] does not care that a digit came
+     * from a different board — and Confirm is dispatched exactly like the
+     * QWERTY board's own Enter key, so it carries the field's real action
+     * (search/go/send/done/next/prev/return) via [performEnter] unchanged.
+     */
+    private val numericKeypadListener = object : NativeNumericKeypadListener {
+        override fun onDigit(ch: Char) = nativeListener.onChar(ch.toString())
+        override fun onBackspace() = nativeListener.onBackspace()
+        override fun onConfirm() = nativeListener.onEnter()
+        override fun onFeedback(type: String) = doVibrate(type)
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -6054,10 +6165,20 @@ class HorizKeebService : InputMethodService() {
         floatWindowPx = 0
         c.removeAllViews()
         val landscape = isLandscape()
+        // round-10/item13-14 — a number/phone field gets the dedicated
+        // [NativeNumericKeypad] instead of the QWERTY board with just its
+        // adaptive row swapped (see that class's own doc for the "still on
+        // the ?123 symbols keyboard" screen recording this fixes).
+        // LANDSCAPE IS OUT OF SCOPE for this item: [NativeLandscapeKeyboardView]
+        // is off-limits to this wave (see [nativeLandscapeView]'s own doc), so
+        // a numeric field rotated to landscape keeps its existing R9-2
+        // adaptive-row-only handling, unchanged, below.
+        val wantsNumeric = wantsNumericKeypad(currentAdaptiveMode, landscape)
+        usingNumericKeypad = wantsNumeric
         // WAVE E — landscape gets its own board view (see [nativeLandscapeView]'s
         // own doc for why this is a second field rather than a widened
         // [nativeView] type); everything below the branch (tools panel, macro
-        // badge, geometry/nav/theme pushes) is shared by both.
+        // badge, geometry/nav/theme pushes) is shared by all three.
         val view: View = if (landscape) {
             (nativeLandscapeView ?: NativeLandscapeKeyboardView(this).also {
                 it.listener = nativeListener
@@ -6067,6 +6188,17 @@ class HorizKeebService : InputMethodService() {
                 it.applyPrefs(prefs(), resolveGlowOverride())
                 it.enterLabel = fieldActionName(currentInputEditorInfo)
                 it.onFieldStart(realFieldBefore())
+                c.addView(it, FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+        } else if (wantsNumeric) {
+            (nativeNumericView ?: NativeNumericKeypad(this).also {
+                it.listener = numericKeypadListener
+                nativeNumericView = it
+            }).also {
+                (it.parent as? ViewGroup)?.removeView(it)
+                it.applyPrefs(prefs(), resolveGlowOverride())
+                it.enterLabel = fieldActionName(currentInputEditorInfo)
                 c.addView(it, FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             }
@@ -6125,7 +6257,12 @@ class HorizKeebService : InputMethodService() {
         // (that file is off-limits to this wave) and no inline-autofill surface
         // of its own — [onCreateInlineSuggestionsRequest] already only fires
         // while [nativeView] is non-null, so this is a matching, not a new, gap.
-        if (!landscape) {
+        // round-10/item13-14 — likewise excluded for the numeric keypad: `view`
+        // is a [NativeNumericKeypad] there, not a [NativeKeyboardView], so the
+        // cast below would crash; [onCreateInlineSuggestionsRequest]'s own
+        // `nativeView ?: return null` already makes "no autofill strip while a
+        // numeric field is focused" the existing, safe behaviour either way.
+        if (!landscape && !wantsNumeric) {
             val nv = view as NativeKeyboardView
             val strip = inlineSuggestionStrip ?: InlineSuggestionStrip(this).also { inlineSuggestionStrip = it }
             (strip.parent as? ViewGroup)?.removeView(strip)
@@ -8010,6 +8147,11 @@ class HorizKeebService : InputMethodService() {
         usingNative = false
         nativeView = null
         nativeLandscapeView = null
+        // round-10/item13-14 — see the matching reset in
+        // [activateFallbackKeyboard]: the WebView engine has no numeric
+        // keypad of its own either, so this must drop the same two fields.
+        nativeNumericView = null
+        usingNumericKeypad = false
         // Destroy the outgoing WebView (live JS + a live bridge holding a
         // reference to this service) instead of leaking one per rotation/re-dock.
         // Adopted from the parallel line of work at merge time — this path
@@ -8749,8 +8891,39 @@ class HorizKeebService : InputMethodService() {
             // doc), and checking it unconditionally would force a rebuild on
             // every single field focus while in landscape instead of ever
             // taking the cheap "reuse" branch below.
-            val nv = activeBoardView()
-            if (nv == null || builtLandscape != isLandscape() || !nativeWanted) {
+            //
+            // round-10/item13-14 — ROOT CAUSE of "the keyboard returns to
+            // normal after every number entered in a PIN field": this gate
+            // used to have no notion of numeric-ness at all, only orientation
+            // and the native-keyboard pref. A field that re-enters
+            // [onStartInputView] on every keystroke (restarting=true, SAME
+            // inputType — a PIN/OTP box committing through "send"/"next" is
+            // exactly this shape) recomputes [currentAdaptiveMode] to the
+            // identical "numeric" value each time, but with no
+            // [numericnessChanged] check below, whether that recompute
+            // actually agrees with what is CURRENTLY DOCKED ([usingNumericKeypad])
+            // was never asked — so a naive numeric-keypad build could end up
+            // toggling between [nativeNumericView] and [nativeView] on every
+            // single digit, tearing the pad down and rebuilding the ordinary
+            // QWERTY board (or vice versa) each time, which reads exactly
+            // like "goes back to normal". [numericnessChanged] mirrors the
+            // `builtLandscape != isLandscape()` and `!nativeWanted` checks
+            // already on this same line — one more "did the thing that
+            // decides which view we need actually change?" guard — and
+            // [activeBoardView] itself is deliberately left untouched (its
+            // other call sites — the tools panel, inline autofill — have no
+            // numeric-keypad surface to resolve; see that function's own
+            // doc), so the numeric-aware view is resolved locally here
+            // instead of through it.
+            val landscapeNow = isLandscape()
+            val wantsNumericNow = wantsNumericKeypad(currentAdaptiveMode, landscapeNow)
+            val nv: View? = when {
+                landscapeNow -> nativeLandscapeView
+                wantsNumericNow -> nativeNumericView
+                else -> nativeView
+            }
+            val numericnessChanged = numericBoardNeedsRebuild(wantsNumericNow, usingNumericKeypad)
+            if (nv == null || builtLandscape != landscapeNow || !nativeWanted || numericnessChanged) {
                 runCatching { populateInputView() }.onFailure {
                     android.util.Log.e("Clackpad", "populateInputView failed during onStartInputView", it)
                     runCatching { activateFallbackKeyboard("start_input_view_failed") }
@@ -8762,6 +8935,11 @@ class HorizKeebService : InputMethodService() {
                     when (nv) {
                         is NativeKeyboardView -> { nv.applyPrefs(prefs(), glowOverride); nv.setInputMode(currentAdaptiveMode); nv.enterLabel = fieldActionName(info); nv.onFieldStart(realFieldBefore()) }
                         is NativeLandscapeKeyboardView -> { nv.applyPrefs(prefs(), glowOverride); nv.enterLabel = fieldActionName(info); nv.onFieldStart(realFieldBefore()) }
+                        // round-10/item13-14 — no onFieldStart(): the numeric
+                        // keypad carries no prefix/suggestion/shift state to
+                        // reset (see [NativeNumericKeypad]'s own doc on why
+                        // it has none of that machinery at all).
+                        is NativeNumericKeypad -> { nv.applyPrefs(prefs(), glowOverride); nv.enterLabel = fieldActionName(info) }
                     }
                 }.onFailure {
                     android.util.Log.e("Clackpad", "native keyboard re-apply failed", it)
@@ -8953,6 +9131,30 @@ class HorizKeebService : InputMethodService() {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         // Mirror the live caret/selection for drag-select (setSelection-based).
         selStart = newSelStart; selEnd = newSelEnd
+        // R10-11 — floating P/W/M/T/S app-launch chips for a SELECTED phone
+        // number. Deliberately runs UNCONDITIONALLY, ahead of every self-edit
+        // skip/early-return below: those all guard against mistaking OUR OWN
+        // commit/backspace/etc. for a user caret move, but none of this
+        // service's own edit paths ever SELECT text (newSelStart!=newSelEnd),
+        // so a call reporting a real selection is always the user's own
+        // deliberate one — there is nothing here to mistake. Native-only
+        // ([usingNative] + portrait-only, matching [NativeAppSuggestOverlay]'s
+        // scope — see this feature's own task note) and gated behind the SAME
+        // private-mode/sensitive-field check [onPrefixChanged]'s own
+        // detectSmartAction() probe uses just below, so a password or
+        // no-personalized-learning field never gets a getSelectedText() read
+        // for this either. Hides on every non-matching call (an empty/plain
+        // selection, or the selection just cleared back to a caret) — item 5
+        // of the spec ("dismiss... when the selection changes or clears").
+        if (usingNative && !isLandscape()) {
+            val eligibleField = !currentPrivateMode && !isSensitiveField(currentInputEditorInfo)
+            val phoneMatch = if (eligibleField && newSelStart != newSelEnd) {
+                val selected = runCatching { currentInputConnection?.getSelectedText(0)?.toString() }.getOrNull() ?: ""
+                SmartActionDetector.matchSelectedPhone(selected)
+            } else null
+            if (phoneMatch != null) nativeView?.showAppSuggestOverlay(phoneMatch)
+            else nativeView?.hideAppSuggestOverlay()
+        }
         // P8.1 — the caret moved. Unless one of OUR OWN ledger-affecting edits just
         // caused it, we no longer know what precedes it, so the ledger is dropped.
         // Uses the recovery block's own clock, NOT lastSelfEditMs: deleteWord /
@@ -8974,7 +9176,30 @@ class HorizKeebService : InputMethodService() {
         // disarmed (all three note* hooks share this gate), and disarming via
         // refreshRecoveryTtl() wipes, so there is provably nothing to clear.
         if (recoveryArmed() && System.currentTimeMillis() - lastLedgerEditMs >= 250) clearAuthored()
-        if (System.currentTimeMillis() - lastSelfEditMs < 250) return   // our own edit
+        // R10-1/5 — see [lastSelfEditNetDelta]'s own doc: consumed HERE, at
+        // most once, so a value left over from an earlier edit can never be
+        // mistaken for this call's. When it is set (a plain onChar/
+        // onBackspace just ran), the actual (oldSelStart,oldSelEnd)->
+        // (newSelStart,newSelEnd) shift must match it EXACTLY — both ends a
+        // plain caret, moved by precisely the predicted amount — for this
+        // call to be that edit's own framework echo. Any OTHER shift (a tap,
+        // a hardware arrow key, anything else) falls straight through to the
+        // clear below, no matter how little time has passed — the round-10
+        // report this widens round-8/item4's guard for: finish typing a
+        // FULLY typed word, then immediately move the caret away, both
+        // inside the old 250ms-only window. An edit kind this doesn't model
+        // (paste, macro replay, a suggestion pick, Enter, a trackpad-drag
+        // step, …) leaves [lastSelfEditNetDelta] null and keeps the old
+        // bare time-window behaviour, unchanged.
+        val predictedSelfEditDelta = lastSelfEditNetDelta
+        lastSelfEditNetDelta = null
+        val withinSelfEditWindow = System.currentTimeMillis() - lastSelfEditMs < 250
+        val matchesPredictedSelfEdit = predictedSelfEditDelta != null &&
+            oldSelStart == oldSelEnd && newSelStart == newSelEnd &&
+            newSelStart - oldSelStart == predictedSelfEditDelta
+        if (withinSelfEditWindow && (predictedSelfEditDelta == null || matchesPredictedSelfEdit)) {
+            return   // our own edit
+        }
         selAnchor = -1   // the user moved the caret themselves: drop any drag-select anchor
         // round-8/item4 — this used to fall straight through to the
         // WebView-only sync below, a silent no-op in native mode (mainView
@@ -9222,6 +9447,7 @@ class HorizKeebService : InputMethodService() {
         nativeSuggestExec = null
         nativeView = null
         nativeLandscapeView = null
+        nativeNumericView = null
         // typing-1 — beside the existing NativeSuggest.release(): the engine
         // holds the Autocorrect instance (and its own baseWords reference),
         // nothing here should outlive the IME either.

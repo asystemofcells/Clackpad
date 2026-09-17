@@ -9,6 +9,7 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.Shader
@@ -438,6 +439,17 @@ interface NativeKeyboardListener {
      *  `smartChipDismissed=match.text`, :5220) so the SAME match doesn't
      *  reappear at the very next keystroke. */
     fun onSmartChipDismiss(matchText: String) {}
+
+    /** R10-11 — one of the floating P/W/M/T/S app-launch chips
+     *  ([NativeAppSuggestOverlay], armed by
+     *  [NativeKeyboardView.showAppSuggestOverlay]) was tapped; [uri] is the
+     *  already-resolved [SmartActionDetector.AppLaunchChip.uri] for that
+     *  key (`tel:`/`https://wa.me/`/`sms:`/`https://t.me/`/
+     *  `https://signal.me/`) — this view never decides WHICH app, only that
+     *  a chip was tapped. Default-bodied for the same reason as
+     *  [onGlideAlternativeTap]/[onSmartChipOpen]: an existing implementor
+     *  compiled before this method existed keeps working unchanged. */
+    fun onAppSuggestOpen(uri: String) {}
 }
 
 /**
@@ -642,6 +654,21 @@ class NativeKeyboardView @JvmOverloads constructor(
          *  scrolling viewport starts here, and candidates are CLIPPED to it
          *  so a dragged candidate can never slide over "Define". */
         const val STRIP_ACTION_EDGE = 14f
+        /** round-10/item4 — a SECOND way onto the pinned actions: a vertical
+         *  swipe, in addition to the plain tap they always had. Same
+         *  direction-dominant, distance-at-release SHAPE [SpacebarPullDetector]
+         *  already uses for the space key's own pull gestures (`ady>=X &&
+         *  ady>adx`), reused here rather than invented fresh — see
+         *  [onStripUp]'s own doc for why VERTICAL dominance specifically
+         *  matters: it is what keeps a big horizontal slide-off (the
+         *  pre-existing "press cancel" behaviour every other pinned-action
+         *  test relies on) from being reinterpreted as a swipe-open. Sized
+         *  a little past [STRIP_DRAG_SLOP]/the alt-gesture's own 24px swipe
+         *  gate — big enough that an ordinary tap's finger wobble (or the
+         *  MOVE handler's own press-cancel jitter) never fires it by
+         *  accident, small enough that it never demands dragging halfway
+         *  down the board. */
+        const val STRIP_ACTION_SWIPE_PX = 40f
         /** The centre divider's width, matching `.cprbn-sep` (1px) doubled so
          *  it reads as a deliberate separator rather than one more of the
          *  hairlines already sitting between every adjacent candidate. */
@@ -979,6 +1006,15 @@ class NativeKeyboardView @JvmOverloads constructor(
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
+    // round-10/item9 — [drawGlideTrail] used to `android.graphics.Path()` a
+    // brand-new Path on every single call, and it's called from [onDraw]
+    // (every frame) for as long as a glide gesture is live — on a 60Hz+
+    // digitiser that's a fresh heap object every ~16ms for the whole
+    // duration of every swipe-typed word, exactly the kind of onDraw
+    // allocation churn the perf audit was looking for. `Path.reset()` clears
+    // the point list without freeing the native path, so one instance
+    // serves every frame; see [drawGlideTrail]'s own call site.
+    private val glideTrailPath = android.graphics.Path()
 
     // ── one-handed mode — a geometry input, never View padding ───────────
     private var oneHandMult = 0            // 0 (off) | 2 | 3 | 4
@@ -1247,6 +1283,17 @@ class NativeKeyboardView @JvmOverloads constructor(
     /** Mirrors [pressedSugg]'s "was the DOWN over this target" bookkeeping
      *  for [stripActionRects]: -1 none, 0 Define, 1 Similar. */
     private var pressedStripAction = -1
+    /** round-10/item4 — the swipe-to-open twin of [pressedStripAction].
+     *  Captured once in [onStripDown] alongside it and read once in
+     *  [onStripUp]; unlike [pressedStripAction] (which the ACTION_MOVE
+     *  handler blanks the instant the finger leaves the tiny action rect —
+     *  see that handler's own comment), this trio survives the finger
+     *  moving anywhere at all, because a swipe is BY DEFINITION a gesture
+     *  that leaves the rect it started on. -1/0/0f/0f when no pinned action
+     *  is currently being pressed. */
+    private var stripActionSwipeIndex = -1
+    private var stripActionSwipeDownX = 0f
+    private var stripActionSwipeDownY = 0f
     /** round-5/item5 — the boundary between "the word you typed" and "the
      *  best suggestion", in the SAME unshifted layout space as [suggRects]
      *  (add [stripScrollX] for a screen coordinate). Null when there is no
@@ -1336,6 +1383,14 @@ class NativeKeyboardView @JvmOverloads constructor(
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
         color = Color.parseColor("#cfcdda")
     }
+    /** round-10/item4 — the pinned actions' hand-drawn "book" glyph, reused
+     *  every frame (same reason [KeycapPainter]'s own shape paths, e.g. its
+     *  `diamondPath`, are fields rather than a per-draw allocation): a
+     *  simple flat-bottomed pentagon (two "pages" meeting in a V notch at
+     *  top-centre, over a shared spine line) rather than a real book
+     *  silhouette — legible at the strip's own tiny scale is the only bar,
+     *  see [drawStripActionIcon]. */
+    private val stripActionBookPath = Path()
     // ── round-5/item1 — the in-keyboard query mode's paints. Deliberately
     //    the SAME family the strip already uses (bold sans, `#cfcdda` legend
     //    grey, `#7a7a82` placeholder) so the query readout reads as the
@@ -1448,6 +1503,22 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  punct set both, clip/hand set neither) — passed straight through to
      *  [NativeQuickPullOverlay.setState]'s own same-named params. */
     private var quickPullWide = false
+
+    // R10-11 — floating P/W/M/T/S app-launch chips for a selected phone
+    // number (see [NativeAppSuggestOverlay]'s own class doc). Unlike
+    // [editOverlay]/[quickPullOverlay], which cover the BOARD's own centred
+    // sub-rect, this one is measured/laid out to this view's FULL bounds
+    // (see [onMeasure]/[onLayout]) so its own canvas coordinate space is
+    // identical to [letterKeyScreenCenter]'s return value with no xOffset
+    // conversion needed on either side.
+    private val appSuggestOverlay = NativeAppSuggestOverlay(context)
+    private var appSuggestVisible = false
+    /** The phone text CURRENTLY shown, or null — lets
+     *  [showAppSuggestOverlay] no-op on a repeat call for the same text
+     *  (mirrors [setSmartChip]'s own `if (x==y) return`), so a stray extra
+     *  onUpdateSelection callback for an unchanged selection can't
+     *  re-show/flicker the overlay. */
+    private var appSuggestShownFor: String? = null
 
     private fun contentWidth(w: Int): Int = (w - paddingLeft - paddingRight).coerceAtLeast(0)
 
@@ -2012,6 +2083,42 @@ class NativeKeyboardView @JvmOverloads constructor(
         invalidate()
     }
 
+    // round-10/item9 — backs [refreshGlideTrailFromPath]. That call site used
+    // to be `setGlideTrail(glidePath.map { PointF(it.x.toFloat(),
+    // it.y.toFloat()) })` fired on every ACTION_MOVE for as long as a glide
+    // is live: a brand-new List AND a brand-new PointF for EVERY sample in
+    // the stroke so far, rebuilt from scratch on every single move event —
+    // O(n) work per move for an O(n)-sample gesture, i.e. O(n^2) total for
+    // one swipe (n capped at [GLIDE_MAX_SAMPLES] = 2048, so a long swipe was
+    // materializing millions of PointF instances across its own lifetime).
+    // This pooled list instead keeps PointF objects across calls, mutating
+    // existing ones with [PointF.set] and only appending fresh instances for
+    // samples that are new since the last move — O(1) amortized allocation
+    // per call — and is the SAME object every time, so [setGlideTrail]'s
+    // `glideTrail = points` assignment never observes stale content (it's
+    // read synchronously by [drawGlideTrail] at draw time, never retained).
+    private val glideTrailScratch = ArrayList<PointF>()
+
+    private fun refreshGlideTrailFromPath() {
+        val n = glidePath.size
+        while (glideTrailScratch.size < n) glideTrailScratch.add(PointF())
+        while (glideTrailScratch.size > n) glideTrailScratch.removeAt(glideTrailScratch.size - 1)
+        for (i in 0 until n) {
+            val gp = glidePath[i]
+            glideTrailScratch[i].set(gp.x.toFloat(), gp.y.toFloat())
+        }
+        setGlideTrail(glideTrailScratch)
+    }
+
+    /** Test seam — round-10/item9: exposes the live [glideTrail]/[glidePath]
+     *  state so a test can drive real touch events through [onTouchEvent] and
+     *  confirm [refreshGlideTrailFromPath] tracks [glidePath] AND reuses the
+     *  SAME [glideTrailScratch] list identity across calls (the whole point
+     *  of the fix — see that field's own doc) rather than reverting to a
+     *  fresh allocation per move. See NativeKeyboardViewGlideTrailPerfTest. */
+    internal fun glideTrailForTest(): List<PointF>? = glideTrail
+    internal fun glidePathSizeForTest(): Int = glidePath.size
+
     /** The ✓ chip's hit/draw box — a fixed-width zone at the trailing
      *  (right) end of the suggestion band, deliberately NOT part of
      *  [suggRects]/[updateSuggestionLayout]'s dock-magnify centring (that
@@ -2253,6 +2360,17 @@ class NativeKeyboardView @JvmOverloads constructor(
                 MeasureSpec.makeMeasureSpec((h - topPx).coerceAtLeast(0), MeasureSpec.EXACTLY)
             )
         }
+        if (appSuggestVisible) {
+            // R10-11 — this view's FULL bounds (w x h), not the board's own
+            // centred boardW sub-rect the two overlays above use, so its
+            // canvas is the exact same coordinate space
+            // [letterKeyScreenCenter] returns points in (see the field's
+            // own class doc / [NativeAppSuggestOverlay]'s doc).
+            appSuggestOverlay.measure(
+                MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY)
+            )
+        }
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -2275,6 +2393,11 @@ class NativeKeyboardView @JvmOverloads constructor(
             val topPx = Math.round(geometry.suggH * scale)
             quickPullOverlay.layout(left, topPx, left + boardW, topPx + quickPullOverlay.measuredHeight)
         }
+        if (appSuggestVisible) {
+            // R10-11 — (0,0) to this view's own measured bounds, matching
+            // the full-bounds [MeasureSpec]s in [onMeasure] above.
+            appSuggestOverlay.layout(0, 0, appSuggestOverlay.measuredWidth, appSuggestOverlay.measuredHeight)
+        }
     }
 
     private fun rebuildKeys() {
@@ -2289,6 +2412,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         pressedGlideAlt = -1
         pressedSmartChip = -1
         pressedStripAction = -1
+        stripActionSwipeIndex = -1
         stripDragging = false
         popupKey = null
 
@@ -2719,6 +2843,44 @@ class NativeKeyboardView @JvmOverloads constructor(
         maxOf(SUGG_MAG_R_FLOOR, SUGG_MAG_R_FRAC * stripViewport().width())
 
     /**
+     * R10-1 — [drawSuggestionStrip]'s magnify-scale pivot for candidate [i]
+     * (unshifted layout space, matching [box]/[suggRects] themselves).
+     * Ordinarily the item's own geometric centre ([RectF.centerX]) —
+     * `transform-origin:center`, exactly like keyboard.html's own
+     * `applyMag`, which was written for a strip with no divider to respect
+     * at all. But [stripMagFocusX] now sits exactly ON [stripDividerX]
+     * (round-8/item3), so the two items it puts on either side of that line
+     * — index 0 (the typed word, ending right at the divider) and index 1
+     * (the best suggestion, starting right after it — see [bestSuggIndex]'s
+     * own doc for why it is always 1) — are the ones nearest the focus and
+     * so scale up the MOST, by [magScale]'s own curve. Scaling either one
+     * around its own centre grows it in BOTH directions at once, including
+     * straight across the divider: [box]'s divider-facing edge starts only
+     * [SUGG_SEP_W]/2 away from it, so even a modest scale-up crosses —
+     * the round-10 report ("trackpad", the best suggestion, rendered
+     * visibly LEFT of the divider it must never sit across).
+     *
+     * Pivoting on the divider-facing edge instead — [RectF.right] for index
+     * 0, [RectF.left] for index 1 — keeps THAT edge exactly where the
+     * unscaled layout already put it (never past the divider) and lets the
+     * scale grow only the other way: deeper into the item's own half,
+     * rather than across the boundary it shares with its neighbour.
+     */
+    private fun magnifyPivotX(i: Int, box: RectF): Float = when {
+        stripDividerX == null -> box.centerX()
+        i == 0 -> box.right
+        i == 1 -> box.left
+        else -> box.centerX()
+    }
+
+    /** TEST-ONLY — [magnifyPivotX], in the SAME shifted (screen) space
+     *  [suggestionCenterXForTest]/[stripDividerXForTest] already report in,
+     *  so a test can compare them directly. `null` when [i] names no laid-
+     *  out candidate. */
+    internal fun magnifyPivotXForTest(i: Int): Float? =
+        suggRects.getOrNull(i)?.let { magnifyPivotX(i, it) + stripScrollX }
+
+    /**
      * keyboard.html's word-suggestion ribbon (`refreshSugg`'s default `cands`
      * path → `.cprbn.sc` + `.cprbn-sc` items — ~5082-5147 — NOT the
      * `.cprbn-item` flex:1 rows, which are reserved for one-off single/dual
@@ -3114,7 +3276,36 @@ class NativeKeyboardView @JvmOverloads constructor(
         // backdrops and below the keys, which the band never overlaps.
         if (searchActive) drawSearchResults(canvas, g)
 
-        for ((i, k) in keys.withIndex()) drawKey(canvas, k, isKeyPressed(i), nowMs)
+        // round-10/item7 — [keys] paints in array order (left-to-right, same
+        // order the layout planner lays out each row); once the slide
+        // ([spaceBarFx.capOffset]) pushes the cap's drawn body PAST its own
+        // rest rect — by design, up to 0.45*capW/1.05*capH — a naive
+        // unconditional loop lets whichever neighbour sits LATER in [keys]
+        // paint its own (unmoved) art straight over that overlap, clipping
+        // the slid cap back down to its rest-rect footprint no matter how far
+        // it actually moved. keyboard.html guards the exact same exposure
+        // with `.cpspace.sliding{z-index:6}` (~2458) — bumped above every
+        // sibling for exactly as long as the touch is dragging it; this ports
+        // that by PAINT ORDER instead (Canvas has no z-index): defer the
+        // space key to the END of this loop whenever it is visually offset,
+        // so it always lands on top of whatever it now overlaps. Extended
+        // past the JS's own window to cover the 160ms snap-back too
+        // ([capOffset] answers non-zero there as well) — the JS's `end()`
+        // drops `sliding` immediately on release, which would leave this
+        // exact class of clipping for the retreat itself; nothing about the
+        // fix below is JS-specific enough to reproduce that gap on purpose.
+        // Harmless at rest (offset (0,0)): [deferredSpaceIndex] stays -1 and
+        // every key paints in its normal, original order — verified
+        // byte-identical against a fresh board by
+        // [NativeKeyboardViewSpaceSlideRenderTest]'s own rest-vs-rest check.
+        val spaceOffsetNow = spaceBarFx.capOffset(nowMs)
+        val spaceIsOffset = spaceOffsetNow.x != 0f || spaceOffsetNow.y != 0f
+        var deferredSpaceIndex = -1
+        for ((i, k) in keys.withIndex()) {
+            if (spaceIsOffset && k.kind == PortraitKeyPlan.Kind.SPACE) { deferredSpaceIndex = i; continue }
+            drawKey(canvas, k, isKeyPressed(i), nowMs)
+        }
+        if (deferredSpaceIndex >= 0) drawKey(canvas, keys[deferredSpaceIndex], isKeyPressed(deferredSpaceIndex), nowMs)
         popupKey?.let { drawPopup(canvas, it) }
         drawCtrlPopup(canvas, g)
         drawGlideTrail(canvas)
@@ -3245,7 +3436,7 @@ class NativeKeyboardView @JvmOverloads constructor(
             // DESIGN units but `canvas` here is raw view px (this view only
             // translates by `xOffset`, never scales — see the class's COORDINATE
             // SYSTEM note), so the offset has to be scaled to match.
-            spaceBarFx.drawBehind(canvas, r, scale, nowMs)
+            spaceBarFx.drawBehind(canvas, r, scale, nowMs, offset)
             canvas.save()
             canvas.translate(offset.x * scale, offset.y * scale)
             keycapPainter.draw(canvas, r, kind, k.col, k.right, pressed, legend, alt, iconRes, shiftState != SHIFT_OFF, extraFilter, nowMs, ctrlHi)
@@ -3282,10 +3473,12 @@ class NativeKeyboardView @JvmOverloads constructor(
         glideTrailPaint.color = glideColor
         glideTrailPaint.alpha = 190
         glideTrailPaint.strokeWidth = 10f
-        val path = android.graphics.Path()
-        path.moveTo(pts[0].x, pts[0].y)
-        for (i in 1 until pts.size) path.lineTo(pts[i].x, pts[i].y)
-        canvas.drawPath(path, glideTrailPaint)
+        // round-10/item9 — reuse [glideTrailPath] instead of allocating a new
+        // Path every frame (see that field's own doc).
+        glideTrailPath.reset()
+        glideTrailPath.moveTo(pts[0].x, pts[0].y)
+        for (i in 1 until pts.size) glideTrailPath.lineTo(pts[i].x, pts[i].y)
+        canvas.drawPath(glideTrailPath, glideTrailPaint)
         canvas.restore()
     }
 
@@ -3401,9 +3594,19 @@ class NativeKeyboardView @JvmOverloads constructor(
             ribbonPaint.setShadowLayer(if (isSelected) 10f else 6f, 0f, if (isSelected) 3f else 2f, shadow)
 
             // transform-origin:center — scale the glyph from the item box's
-            // own geometric centre, matching CSS's `transform:scale(sc)`.
+            // own geometric centre, matching CSS's `transform:scale(sc)` —
+            // EXCEPT for whichever item [magnifyPivotX] says flanks the
+            // divider (see its own doc): [stripMagFocusX] sits exactly ON
+            // that divider, so scaling one of those two around its own
+            // centre grows it across the line it must never cross (round-8/
+            // item3 moved the focus there; this is the drift that leaves
+            // behind — the report: the best suggestion rendered visibly LEFT
+            // of the divider). Pivoting on the divider-facing edge instead
+            // keeps that edge exactly where the unscaled layout put it and
+            // lets the magnify grow only the other way, deeper into the
+            // item's own half.
             canvas.save()
-            canvas.scale(sc, sc, cx, cy)
+            canvas.scale(sc, sc, magnifyPivotX(i, box), cy)
             drawCenteredDesign(canvas, ellipsize(word, box.width() - 2 * SUGG_PAD_X, ribbonPaint), box, ribbonPaint)
             canvas.restore()
         }
@@ -3445,18 +3648,24 @@ class NativeKeyboardView @JvmOverloads constructor(
      * leading end of the band. NEW BEHAVIOUR, not a port: keyboard.html's
      * ribbon has no dictionary affordance at all (its Define surface is the
      * tools-panel tab, `renderDefineTab()`), and the owner asked for one
-     * reachable without leaving the keyboard. Styled as plain labels in the
-     * strip's own legend colour rather than as pills — the band already
-     * carries enough boxes, and chrome here must not compete with the word
-     * the user is typing. Never drawn when another mode owns the band or
-     * there is nothing to look up (see [stripActionLabels]).
+     * reachable without leaving the keyboard. Styled in the strip's own
+     * legend colour rather than as pills — the band already carries enough
+     * boxes, and chrome here must not compete with the word the user is
+     * typing. Never drawn when another mode owns the band or there is
+     * nothing to look up (see [stripActionLabels]).
+     *
+     * round-10/item4 — VISUALS ONLY changed: [labels] still comes from
+     * [stripActionLabels] and still drives both the loop and (via
+     * [updateSuggestionLayout], untouched) the hit-test rect widths — a
+     * tiny book icon just gets drawn in the middle of that same box instead
+     * of the word being spelled out, via [drawStripActionIcon]. [stripActionAt]
+     * and every rect a11y/test surface keeps reading are exactly as before.
      */
     private fun drawStripActions(canvas: Canvas) {
         val labels = stripActionLabels()
         if (labels.isEmpty() || stripActionRects.isEmpty()) return
         canvas.save()
         canvas.scale(scale, scale)
-        stripActionPaint.textSize = STRIP_ACTION_FONT_PX * suggSizeVal
         for (i in labels.indices) {
             val box = stripActionRects.getOrNull(i) ?: continue
             if (pressedStripAction == i) {
@@ -3466,18 +3675,74 @@ class NativeKeyboardView @JvmOverloads constructor(
                     14f, 14f, ribbonFillPaint,
                 )
             }
-            stripActionPaint.color = Color.parseColor("#cfcdda")
-            stripActionPaint.alpha = if (pressedStripAction == i) 255 else 216
-            val fm = stripActionPaint.fontMetrics
-            canvas.drawText(labels[i], box.centerX(), box.centerY() - (fm.ascent + fm.descent) / 2f, stripActionPaint)
+            drawStripActionIcon(canvas, box, i, pressedStripAction == i)
         }
-        stripActionPaint.alpha = 255
         // A hairline closing the pinned block off from the scrolling half,
         // so the two never read as one run of words.
         val edge = stripActionRects.last().right + STRIP_ACTION_GAP
         ribbonFillPaint.color = Color.argb(18, 255, 255, 255)
         canvas.drawRect(edge, STRIP_DIVIDER_INSET, edge + SUGG_SEP_W, geometry.suggH - STRIP_DIVIDER_INSET, ribbonFillPaint)
         canvas.restore()
+    }
+
+    /**
+     * round-10/item4 — a hand-drawn "book" glyph in place of the plain
+     * "Define"/"Similar" TEXT [drawStripActions] used to spell out: a small
+     * flat-bottomed pentagon (two pages meeting a V notch at top-centre,
+     * split by a spine line) plus a single mark on top — "D" for Define, an
+     * "≈" (approximately-equal — the ordinary thesaurus/synonym mark) for
+     * Similar. Same shape/Path house style as [KeycapPainter]'s own small
+     * hand-drawn glyphs (its diamond keycap, its holo space rune —
+     * `moveTo`/`lineTo`/`close` on a reused [Path] field, no drawable
+     * resource); kept deliberately this simple because at
+     * [STRIP_ACTION_FONT_PX]'s scale a busier silhouette just reads as a
+     * blob. [index]/[pressed] pick the mark and the legend-grey alpha,
+     * exactly like the text draw this replaces.
+     */
+    private fun drawStripActionIcon(canvas: Canvas, box: RectF, index: Int, pressed: Boolean) {
+        val iconH = STRIP_ACTION_FONT_PX * suggSizeVal
+        val iconW = iconH * 1.3f
+        val cx = box.centerX()
+        val cy = box.centerY()
+        val top = cy - iconH / 2f
+        val bottom = cy + iconH / 2f
+        val left = cx - iconW / 2f
+        val right = cx + iconW / 2f
+        val notch = iconH * 0.3f
+
+        stripActionBookPath.reset()
+        stripActionBookPath.moveTo(left, top)
+        stripActionBookPath.lineTo(cx, top + notch)
+        stripActionBookPath.lineTo(right, top)
+        stripActionBookPath.lineTo(right, bottom)
+        stripActionBookPath.lineTo(left, bottom)
+        stripActionBookPath.close()
+
+        val alpha = if (pressed) 255 else 216
+        stripActionPaint.color = Color.parseColor("#cfcdda")
+
+        // The cover, faintly filled so the mark on top of it stays legible.
+        stripActionPaint.style = Paint.Style.FILL
+        stripActionPaint.alpha = (alpha * 0.22f).toInt()
+        canvas.drawPath(stripActionBookPath, stripActionPaint)
+
+        // The outline, plus a spine line down from the notch — the two
+        // "pages" the notch implies.
+        stripActionPaint.style = Paint.Style.STROKE
+        stripActionPaint.strokeWidth = 2.5f
+        stripActionPaint.alpha = alpha
+        canvas.drawPath(stripActionBookPath, stripActionPaint)
+        canvas.drawLine(cx, top + notch, cx, bottom, stripActionPaint)
+
+        // The mark, centred a touch below the notch so it never collides
+        // with it.
+        stripActionPaint.style = Paint.Style.FILL
+        stripActionPaint.textSize = iconH * 0.68f
+        stripActionPaint.alpha = alpha
+        val mark = if (index == 1) "≈" else "D"
+        val markCy = cy + notch * 0.3f
+        val fm = stripActionPaint.fontMetrics
+        canvas.drawText(mark, cx, markCy - (fm.ascent + fm.descent) / 2f, stripActionPaint)
     }
 
     /**
@@ -4456,7 +4721,9 @@ class NativeKeyboardView @JvmOverloads constructor(
                             )
                         }
                         glideSample(toDesignX(event.getX(gpi)), toDesignY(event.getY(gpi)))
-                        if (!reducedMotion) setGlideTrail(glidePath.map { PointF(it.x.toFloat(), it.y.toFloat()) })
+                        // round-10/item9 — was `setGlideTrail(glidePath.map {
+                        // PointF(...) })`; see [refreshGlideTrailFromPath]'s doc.
+                        if (!reducedMotion) refreshGlideTrailFromPath()
                         changed = true
                     }
                 }
@@ -4555,7 +4822,15 @@ class NativeKeyboardView @JvmOverloads constructor(
                 // early-out as the ACTION_MOVE branch above.
                 if (id == searchPointerId) { onSearchUp(uxd, uyd); return true }
                 if ((pressedSugg >= 0 || pressedPrimaryChip || pressedPendingChoice >= 0 ||
-                        pressedGlideAlt >= 0 || pressedSmartChip >= 0 || pressedStripAction >= 0) &&
+                        pressedGlideAlt >= 0 || pressedSmartChip >= 0 || pressedStripAction >= 0 ||
+                        // round-10/item4 — a swipe off the pinned action rect
+                        // already zeroes [pressedStripAction] up in the
+                        // ACTION_MOVE branch above (the same "slid onto
+                        // another chip" press-cancel every other strip chip
+                        // gets); without this, [onStripUp] — the only place
+                        // that still knows how to resolve a swipe — would
+                        // never even be called for one.
+                        stripActionSwipeIndex >= 0) &&
                     event.actionMasked == MotionEvent.ACTION_UP
                 ) {
                     onStripUp(uxd, uyd)
@@ -4638,6 +4913,7 @@ class NativeKeyboardView @JvmOverloads constructor(
                 pressedGlideAlt = -1
                 pressedSmartChip = -1
                 pressedStripAction = -1
+                stripActionSwipeIndex = -1
                 stripDragging = false
                 // round-5/item1 — a cancelled query-mode touch drops its press
                 // and its drag, exactly like every other pressed* above; the
@@ -4765,9 +5041,22 @@ class NativeKeyboardView @JvmOverloads constructor(
         if (primaryChipRect()?.contains(xd, yd) == true) { pressedPrimaryChip = true; return }
         // round-5/item5 — the pinned actions are checked BEFORE candidates
         // and never arm a scroll: they do not move, so a drag starting on
-        // one is a mis-press to cancel, not a fling.
+        // one is a mis-press to cancel, not a fling — round-10/item4 is the
+        // one exception: a genuine vertical SWIPE off this exact rect now
+        // also opens the sheet (see [onStripUp]/[STRIP_ACTION_SWIPE_PX]), so
+        // the down-point is captured here too, independent of
+        // [pressedStripAction] (which the MOVE handler below still blanks
+        // the instant the finger leaves the rect — that only ever cancels
+        // the PRESS VISUAL now, not the swipe itself).
         val ai = stripActionAt(xd, yd)
-        if (ai >= 0) { pressedStripAction = ai; invalidate(); return }
+        if (ai >= 0) {
+            pressedStripAction = ai
+            stripActionSwipeIndex = ai
+            stripActionSwipeDownX = xd
+            stripActionSwipeDownY = yd
+            invalidate()
+            return
+        }
         val si = suggAt(xd, yd)
         if (si >= 0 && suggestions.getOrNull(si) != null) { pressedSugg = si }
         // typing-2/item G — arm drag tracking whenever the strip has
@@ -4854,10 +5143,39 @@ class NativeKeyboardView @JvmOverloads constructor(
         // strip chip above. The word is resolved HERE, at release, so a
         // keystroke landing between press and release can never open the
         // sheet on a word that is no longer the one under the caret.
-        if (pressedStripAction >= 0) {
-            val idx = pressedStripAction
+        if (pressedStripAction >= 0 || stripActionSwipeIndex >= 0) {
+            val tapIdx = pressedStripAction
+            val swipeIdx = stripActionSwipeIndex
+            val downX = stripActionSwipeDownX
+            val downY = stripActionSwipeDownY
             pressedStripAction = -1
-            if (stripActionAt(xd, yd) == idx) {
+            stripActionSwipeIndex = -1
+            // round-10/item4 — TWO ways in, resolved in priority order: an
+            // ordinary tap (release still on the exact rect the down armed —
+            // unchanged from round-5), or failing that, a genuine SWIPE off
+            // it. [tapIdx] going -1 the instant the finger leaves the rect
+            // (the ACTION_MOVE handler above) is exactly why the swipe check
+            // needs its OWN [swipeIdx]/[downX]/[downY], captured once in
+            // [onStripDown] and untouched by that blanking.
+            //
+            // The swipe gate mirrors [SpacebarPullDetector]'s own shape —
+            // direction-dominant, resolved once at release against the down
+            // point — rather than [tryFireAltGesture]'s direction-agnostic
+            // one: `ady>adx` is what keeps a big horizontal slide-off (the
+            // pre-existing "press cancel" behaviour — see
+            // "a press on Define that slides off before release fires
+            // nothing" in NativeStripDefineTest) from being reinterpreted as
+            // a swipe-open just because it travelled far enough.
+            val idx = when {
+                tapIdx >= 0 && stripActionAt(xd, yd) == tapIdx -> tapIdx
+                swipeIdx >= 0 -> {
+                    val dx = xd - downX; val dy = yd - downY
+                    val adx = kotlin.math.abs(dx); val ady = kotlin.math.abs(dy)
+                    if (ady >= STRIP_ACTION_SWIPE_PX && ady > adx) swipeIdx else -1
+                }
+                else -> -1
+            }
+            if (idx >= 0) {
                 val target = defineTarget()
                 if (target.isNotEmpty()) {
                     listener?.onFeedback("suggest")
@@ -5448,6 +5766,31 @@ class NativeKeyboardView @JvmOverloads constructor(
         return m
     }
 
+    /**
+     * R10-11 — the current ON-SCREEN centre of a live LETTER key, in this
+     * view's OWN px coordinate space: the SAME `*scale (+xOffset on X only)`
+     * convention [keyRectPx] already uses for its own key hit-test rects
+     * (see that method's own doc), so a caller comparing this against a raw
+     * touch event's `(x,y)` — or, as [NativeAppSuggestOverlay] does, drawing
+     * directly at the returned point on an overlay mounted to this view's
+     * own full bounds — needs no further conversion either way.
+     *
+     * Deliberately reuses [letterKeyCenters]'s existing DESIGN-unit map (the
+     * SAME centres [onGlide] hands the glide decoder) rather than
+     * re-deriving key geometry a second time — a skin change, cap-size
+     * change or rotation that moves [scale]/[xOffset] moves this accessor's
+     * answer with it automatically, the same way it already moves
+     * [keyRectPx]'s.
+     *
+     * Returns null when [c] (case-insensitively) isn't a LETTER key on the
+     * CURRENTLY visible layer — a symbol/number layer, or a custom layout
+     * missing that letter entirely — rather than a stale/guessed point.
+     */
+    fun letterKeyScreenCenter(c: Char): PointF? {
+        val p = letterKeyCenters()[c.lowercaseChar()] ?: return null
+        return PointF((p.x * scale + xOffset).toFloat(), (p.y * scale).toFloat())
+    }
+
     private fun tapShift() {
         val now = System.currentTimeMillis()
         shiftState = when {
@@ -5710,9 +6053,31 @@ class NativeKeyboardView @JvmOverloads constructor(
      * cost a synchronous IPC per keystroke (see the PERF note on
      * HorizKeebService's own delete path). The host re-syncs it by calling
      * [onFieldStart] whenever the caret's history stops being ours.
+     *
+     * round-10/item10 (video-confirmed) — `!symLayer` joins the existing
+     * SHIFT_LOCKED guard for the same reason: [shiftState] is double-booked.
+     * Off the symbols layer it is purely "is the next LETTER capitalised";
+     * on it, [outputChar]/[displayChar]/[altFor] read it as "show the
+     * SYM_VAR shifted page" (the `& № € … ¬` layer). Every character commit
+     * funnels through [commit] -> here (SPACE included — [fireKey]'s SPACE
+     * branch is a bare `commit(" ", breaksWord = true)`, same as any other
+     * word-breaking key), so with no [symLayer] gate a plain space typed
+     * after terminal punctuation (`WordPrefixRules.sentenceStartArmed`
+     * matching the tail it just extended) armed [SHIFT_ON] regardless of
+     * which layer was showing — silently flipping the visible symbols page
+     * to its ALT/shifted set and leaving it there (nothing un-arms a
+     * one-shot shift except the NEXT commit's own [spendOneShotShift]) even
+     * though the user only meant to type a space. Symbols mode has no
+     * letter-casing concept for this to ever legitimately serve, so it is
+     * simplest and safest to have autocap never touch [shiftState] at all
+     * while [symLayer] is on — the deliberate "tap shift to preview the alt
+     * symbols page" gesture ([tapShift]) is untouched, and re-entering
+     * symbols mode still always resets to the primary page (`"sym"`/
+     * `"punct"` in [handleFunctionToken] forces [SHIFT_OFF] on every ?123
+     * toggle, unless caps-locked).
      */
     private fun autoCapFromTail() {
-        if (!autocap || shiftState == SHIFT_LOCKED) return
+        if (!autocap || symLayer || shiftState == SHIFT_LOCKED) return
         val armed = WordPrefixRules.sentenceStartArmed(tail)
         val want = if (armed) SHIFT_ON else SHIFT_OFF
         if (want != shiftState) { shiftState = want; syncFunctionRowState(); invalidate(); notifyA11yKeysChanged() }
@@ -5865,6 +6230,73 @@ class NativeKeyboardView @JvmOverloads constructor(
         quickPullHandValues = emptyList()
         requestLayout()
         invalidate()
+    }
+
+    /**
+     * R10-11 — arm the floating P/W/M/T/S app-launch chips for [phoneText]
+     * (the host's [SmartActionDetector.matchSelectedPhone] result — this
+     * view never re-detects anything itself, the same "host decides, view
+     * only displays" split [setSmartChip] already has). Idempotent for a
+     * repeat call with the SAME text (see [appSuggestShownFor]'s own doc),
+     * so an unrelated extra selection callback for an unchanged selection
+     * can't re-show/flicker the overlay mid-display.
+     */
+    fun showAppSuggestOverlay(phoneText: String) {
+        if (appSuggestShownFor == phoneText) return
+        appSuggestShownFor = phoneText
+        appSuggestVisible = true
+        appSuggestOverlay.visibility = View.VISIBLE
+        appSuggestOverlay.show(
+            SmartActionDetector.appLaunchChips(phoneText).map {
+                NativeAppSuggestOverlay.Chip(it.key, appSuggestIconFor(it.key), it.uri)
+            }
+        )
+        requestLayout()
+        invalidate()
+    }
+
+    /** R10-11 — dismiss the chips: the selection changed to something that
+     *  no longer matches, was cleared entirely, or a chip was just tapped
+     *  (the overlay ALSO hides itself right on that tap — see
+     *  [NativeAppSuggestOverlay.onTouchEvent] — this covers every other
+     *  dismissal path: [HorizKeebService.onUpdateSelection] noticing the
+     *  selection is gone/changed, a field switch, layer change, etc.). A
+     *  no-op when nothing is showing, matching [hideQuickPull]'s own guard. */
+    fun hideAppSuggestOverlay() {
+        if (!appSuggestVisible) return
+        appSuggestShownFor = null
+        appSuggestVisible = false
+        appSuggestOverlay.visibility = View.GONE
+        appSuggestOverlay.hide()
+        requestLayout()
+        invalidate()
+    }
+
+    /** TEST-ONLY: whether the R10-11 app-suggest overlay is currently
+     *  armed/showing — lets a test assert the show/hide OUTCOME of a
+     *  selection change without reaching into [NativeAppSuggestOverlay]'s
+     *  own private paint state (same "ForTest" convention as
+     *  [suggestionsForTest]/[currentPrefix] elsewhere in this class). */
+    internal fun appSuggestVisibleForTest(): Boolean = appSuggestVisible
+
+    /** TEST-ONLY: the phone text the overlay is CURRENTLY armed for, or
+     *  null — lets a test assert exactly which selection is showing, not
+     *  merely that something is. */
+    internal fun appSuggestShownForTest(): String? = appSuggestShownFor
+
+    /** P→handset, W→WhatsApp's chat bubble, M→envelope (SMS/Messages),
+     *  T→Telegram's paper-plane, S→Signal's shield — exactly the five
+     *  defaults the R10-11 request names. This mapping is Android-view
+     *  vocabulary ([NativeAppSuggestOverlay.Icon]), which is why it lives
+     *  HERE rather than in [SmartActionDetector] (deliberately kept
+     *  Android-free — see that object's own class doc). */
+    private fun appSuggestIconFor(key: Char): NativeAppSuggestOverlay.Icon = when (key) {
+        'p' -> NativeAppSuggestOverlay.Icon.PHONE
+        'w' -> NativeAppSuggestOverlay.Icon.CHAT
+        'm' -> NativeAppSuggestOverlay.Icon.ENVELOPE
+        't' -> NativeAppSuggestOverlay.Icon.PLANE
+        's' -> NativeAppSuggestOverlay.Icon.SHIELD
+        else -> NativeAppSuggestOverlay.Icon.PHONE
     }
 
     private val trackpadListener = object : NativeTrackpadListener {
@@ -6093,9 +6525,23 @@ class NativeKeyboardView @JvmOverloads constructor(
         editOverlay.listener = editOverlayListener
         editOverlay.visibility = View.GONE
         quickPullOverlay.visibility = View.GONE
+        // R10-11 — the overlay only ever resolves a key's live centre
+        // through this accessor, never by reaching into [keys]/[scale]/
+        // [xOffset] itself (see [letterKeyScreenCenter]'s own doc).
+        appSuggestOverlay.centerProvider = { c -> letterKeyScreenCenter(c) }
+        // Dismissing HERE (not inside [NativeAppSuggestOverlay] itself) keeps
+        // [appSuggestVisible]/[appSuggestShownFor] the one source of truth
+        // for what's on screen — see [NativeAppSuggestOverlay.onTouchEvent]'s
+        // own doc on its ACTION_UP branch for why.
+        appSuggestOverlay.listener = NativeAppSuggestOverlay.Listener { uri ->
+            listener?.onAppSuggestOpen(uri)
+            hideAppSuggestOverlay()
+        }
+        appSuggestOverlay.visibility = View.GONE
         addView(functionRow)
         addView(editOverlay)
         addView(quickPullOverlay)
+        addView(appSuggestOverlay)
 
         // Sane defaults even if a caller never pushes prefs; the host re-applies
         // them on every build and every field focus.

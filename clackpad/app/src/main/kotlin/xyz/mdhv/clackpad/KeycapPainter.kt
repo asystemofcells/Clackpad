@@ -1437,7 +1437,22 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
             stop(0f, "#a6a6a6"), stop(.09f, "#6e6e6e"), stop(.34f, "#565656"), stop(.64f, "#4e4e4e"), stop(1f, "#454545"),
         )), rect)
         keyTintOverlay(c, path)
-        fill(c, path, Fill.Linear(90f, listOf(stopA(0f, 255, 255, 255, .28f), stopA(.28f, 0, 0, 0, 0f))), RectF(0f, 0f, w, h * .09f))
+        // round-10/item16 — on-device feedback flagged a "weird looking gradient
+        // towards the left end" of the space key. keyboard.html's own CSS is the
+        // literal source of this shape (`.cpk.cpspace`'s background layer:
+        // `linear-gradient(90deg,rgba(255,255,255,.28),rgba(0,0,0,0) 28%)
+        // top/100% 9% no-repeat`) — a LEFT-TO-RIGHT fade confined to the top 9%
+        // band, so the highlight is bright for the leftmost ~28% of the key's
+        // width and then hard-cuts to fully transparent for the rest. That is
+        // faithful porting, not a bug, but it reads as lopsided on a real
+        // screen and every OTHER key's own "top gloss" in this file (see
+        // [renderSoft]'s `// top gloss` comment) fades TOP-TO-BOTTOM (180°)
+        // across the full width instead, giving a uniform, symmetric sheen.
+        // Deliberately diverging from keyboard.html
+        // here — same colours/alpha/footprint, just rotated onto the same axis
+        // every other key already uses — rather than reproducing an asymmetric
+        // artifact a user flagged as looking wrong.
+        fill(c, path, Fill.Linear(180f, listOf(stopA(0f, 255, 255, 255, .28f), stopA(.28f, 0, 0, 0, 0f))), RectF(0f, 0f, w, h * .09f))
         if (pressed) {
             insetEdge(c, path, rect, 2, 0f, 3.5f, 5f, SkinTokens.rgba(0, 0, 0, .5f))
         } else {
