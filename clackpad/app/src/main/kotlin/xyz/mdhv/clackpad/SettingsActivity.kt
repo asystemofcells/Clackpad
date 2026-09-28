@@ -8903,6 +8903,48 @@ class SettingsActivity : Activity() {
     private val NON_PORTABLE_PREFS = setOf("pro_unlocked")
 
     /**
+     * crash-oom1 — [maybeSnapshotHistory]'s own bookkeeping keys, which must
+     * NEVER be embedded by [configJson]. `cfg_hist_1`/`cfg_hist_2` each hold
+     * a full PRIOR [configJson] dump as a plain String preference. Before
+     * this fix, [configJson] serialized `prefs.all` unscoped — so it swept
+     * up its own history keys too, and every subsequent snapshot embedded
+     * the last one or two snapshots inside itself as an escaped JSON
+     * string. That's exponential self-inclusion: size roughly doubled on
+     * every single Settings open, with no bound. On-device, `cfg_hist_1`
+     * grew past ~140 MB after enough opens, and `JSONObject.toString()`
+     * building the NEXT snapshot couldn't get a contiguous allocation that
+     * large — `OutOfMemoryError` inside [configJson], thrown from
+     * [maybeSnapshotHistory]'s call in `onCreate`, which made Settings
+     * crash on every single launch attempt from then on (see the crash
+     * report: `Arrays.copyOf`←`StringBuilder.append`←`JSONStringer.value`←
+     * `JSONObject.writeTo`, requesting a single ~144 MB char[]).
+     *
+     * These are device-local rollback bookkeeping, never a portable user
+     * *setting* — the same standard [NON_PORTABLE_PREFS] already applies —
+     * so excluding them from export/snapshot is correct on its own terms
+     * too, independent of the crash. Kept as its own set (not folded into
+     * [NON_PORTABLE_PREFS]) because the two exist for different reasons:
+     * that one is a security boundary enforced on import as well; this one
+     * only needs to stop [configJson] embedding these two keys in what it
+     * produces. [applyConfigJsonText] doesn't need a matching guard — an
+     * imported/restored `cfg_hist_1` already funnels through that
+     * function's generic (non-`learned_words`/`chin_stickers`/`snippets`)
+     * 4096-char cap, which bounds it regardless.
+     */
+    private val SNAPSHOT_BOOKKEEPING_PREFS = setOf("cfg_hist_1", "cfg_hist_1_ts", "cfg_hist_2", "cfg_hist_2_ts")
+
+    /**
+     * crash-oom1 — a real [configJson] dump is at most a few hundred KB even
+     * fully loaded (the bundled per-string caps: `learned_words` 131072,
+     * `chin_stickers`/`snippets` 65536 each, everything else small). Anything
+     * past this can only be leftover corruption from the self-inclusion bug
+     * [SNAPSHOT_BOOKKEEPING_PREFS] documents — kept as a defensive ceiling
+     * (not a normal limit) so a future bug of the same shape degrades into a
+     * skipped history checkpoint instead of an OOM crash loop.
+     */
+    private val MAX_HISTORY_JSON_LEN = 1_000_000
+
+    /**
      * [skipKeys] (item5-x3) additionally omits keys from THIS ONE export —
      * unlike [NON_PORTABLE_PREFS], which is a permanent security boundary
      * enforced on both export AND import, this is a per-export user choice
@@ -8915,7 +8957,8 @@ class SettingsActivity : Activity() {
     private fun configJson(skipKeys: Set<String> = emptySet()): String {
         val prefsObj = org.json.JSONObject()
         for ((k, v) in prefs.all) {
-            if (k in NON_PORTABLE_PREFS || k in skipKeys) continue   // entitlement, or this export's own opt-out
+            // entitlement, this snapshot's own history bookkeeping (crash-oom1), or this export's own opt-out
+            if (k in NON_PORTABLE_PREFS || k in SNAPSHOT_BOOKKEEPING_PREFS || k in skipKeys) continue
             val item = org.json.JSONObject()
             when (v) {
                 is Boolean -> { item.put("t", "b"); item.put("v", v) }
@@ -9178,7 +9221,31 @@ class SettingsActivity : Activity() {
     // values — each entry is "how things looked the last time you opened
     // Config", which is the granularity a rollback actually needs.
     private fun maybeSnapshotHistory() {
+        // crash-oom1 — self-heal a device whose cfg_hist_1/cfg_hist_2 already
+        // grew huge before SNAPSHOT_BOOKKEEPING_PREFS existed (see that val's
+        // own doc for how). Both are already resident in memory the moment
+        // SharedPreferences loads — reading them here to check .length costs
+        // no new large allocation — so drop anything past the sane ceiling
+        // outright, before it's ever compared against, embedded, or offered
+        // as a "Restore version from…" target again.
+        var healed = false
+        val heal = prefs.edit()
+        for (slot in 1..2) {
+            val v = prefs.getString("cfg_hist_$slot", null)
+            if (v != null && v.length > MAX_HISTORY_JSON_LEN) {
+                heal.remove("cfg_hist_$slot").remove("cfg_hist_${slot}_ts")
+                healed = true
+            }
+        }
+        if (healed) heal.apply()
+
         val current = configJson()
+        // Defensive ceiling, not a normal path now that configJson() excludes
+        // its own history keys — see MAX_HISTORY_JSON_LEN's own doc. Skipping
+        // this checkpoint beats writing an ever-growing blob to
+        // SharedPreferences (which keeps the WHOLE file resident in memory
+        // for every read/write in the app, not just this one).
+        if (current.length > MAX_HISTORY_JSON_LEN) return
         val last1 = prefs.getString("cfg_hist_1", null)
         if (last1 == current) return   // unchanged since the last checkpoint — don't duplicate it
         val last1Ts = prefs.getLong("cfg_hist_1_ts", 0L)
