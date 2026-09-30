@@ -1,0 +1,281 @@
+import QtQuick 2.7
+import QtQuick.Layouts 1.3
+import "core/Autocorrect.js" as AutocorrectModule
+import "core/CasingRules.js" as CasingRulesModule
+import "core/Suggest.js" as SuggestModule
+import "core/TypingEngine.js" as TypingEngineModule
+import "core/KeyboardLayout.js" as Layout
+import "core/GlideDecoder.js" as GlideDecoderModule
+
+// The Clackpad keyboard surface for Ubuntu Touch — a fresh QML port of the
+// "core typing" scope (see ubuntu-touch/README.md). Loaded by the Maliit
+// plugin (see ../src/ClackpadPlugin.cpp) as the input method's UI; it talks
+// back to C++ through the `inputContext` property that plugin sets before
+// showing this view.
+Rectangle {
+    id: root
+    color: "#1c1c1e"
+
+    /// Set by ClackpadPlugin.cpp: exposes sendCommitString(text),
+    /// sendPreeditString(text), and keyboardType (0=text, 1=number, 2=phone)
+    /// — the C++/QML boundary. See ubuntu-touch/README.md's "QML/C++
+    /// boundary" section for the full contract and its untested status.
+    property var inputContext: null
+
+    property bool isShifted: false
+    property string activeLayer: "letters" // letters | symbols1 | symbols2 | numeric
+    property var typingEngine: null
+    property var glideDecoder: null
+    property var glidePath: []
+    property bool isGliding: false
+
+    Component.onCompleted: loadDictionaryAndBuildEngine()
+
+    function loadDictionaryAndBuildEngine() {
+        // Data files are installed alongside the plugin — see CMakeLists.txt
+        // and manifest.json.in. XMLHttpRequest against a file:// URL is the
+        // standard QML pattern for reading a bundled resource synchronously.
+        var words = readLines(dataFileUrl("dict_full_en.txt"));
+        var casingText = readFile(dataFileUrl("casing_en.txt"));
+
+        var autocorrect = new AutocorrectModule.Autocorrect();
+        autocorrect.setDictionary(words, []);
+        var casing = new CasingRulesModule.CasingRules(CasingRulesModule.parseTable(casingText));
+        var suggest = new SuggestModule.Suggest(words);
+        typingEngine = new TypingEngineModule.TypingEngine(autocorrect, casing, suggest);
+        glideDecoder = null; // built per-gesture in onGlideFinished, from typingEngine.dictionaryWords
+    }
+
+    function dataFileUrl(name) {
+        // CLACKPAD_DATA_DIR is baked in at build time by CMakeLists.txt to
+        // the click package's installed data directory.
+        return "file://" + clackpadDataDir + "/" + name;
+    }
+
+    function readFile(url) {
+        var xhr = new XMLHttpRequest();
+        xhr.open("GET", url, false);
+        xhr.send();
+        return xhr.status === 200 || xhr.status === 0 ? xhr.responseText : "";
+    }
+
+    function readLines(url) {
+        var text = readFile(url);
+        if (!text) return [];
+        return text.split("\n").map(function (l) { return l.trim(); }).filter(function (l) { return l.length > 0; });
+    }
+
+    function applyEdit(edit, fallbackText) {
+        if (!inputContext) return;
+        if (!edit) {
+            inputContext.sendCommitString(fallbackText);
+            return;
+        }
+        if (edit.type === "insert") {
+            inputContext.sendCommitString(edit.text);
+        } else if (edit.type === "replace") {
+            inputContext.deleteBackward(edit.deleteCount);
+            inputContext.sendCommitString(edit.text);
+        }
+    }
+
+    function refreshSuggestions() {
+        if (!typingEngine) return;
+        suggestionBar.model = typingEngine.candidates(3, false);
+    }
+
+    function onCharacterTapped(ch) {
+        if (!typingEngine) { applyEdit(null, ch); return; }
+        var edit = typingEngine.onCharacter(ch);
+        applyEdit(edit, ch);
+        refreshSuggestions();
+        if (isShifted) isShifted = false; // shift-for-one-letter, not caps lock
+    }
+
+    function onWordBoundaryTapped(breaker) {
+        if (!typingEngine) { applyEdit(null, breaker); return; }
+        if (breaker === " " && typingEngine.currentWord.length === 0) {
+            var secondSpaceEdit = typingEngine.onSecondSpace();
+            if (secondSpaceEdit) {
+                applyEdit(secondSpaceEdit, " ");
+                refreshSuggestions();
+                return;
+            }
+        }
+        var edit = typingEngine.onWordBoundary(breaker);
+        applyEdit(edit, breaker);
+        refreshSuggestions();
+    }
+
+    function onBackspaceTapped() {
+        if (typingEngine && typingEngine.currentWord.length > 0) {
+            typingEngine.onBackspaceWithinWord();
+        }
+        if (inputContext) inputContext.deleteBackward(1);
+        refreshSuggestions();
+    }
+
+    function onSuggestionTapped(word) {
+        if (!typingEngine || !inputContext) return;
+        inputContext.deleteBackward(typingEngine.currentWord.length);
+        inputContext.sendCommitString(word + " ");
+        typingEngine.reset(false);
+        refreshSuggestions();
+    }
+
+    function onGlideFinished(path, keyCenters) {
+        if (!typingEngine) return;
+        var decoder = new GlideDecoderModule.GlideDecoder(keyCenters, typingEngine.dictionaryWords);
+        var results = decoder.decode(path, 5);
+        if (results.length > 0 && inputContext) {
+            inputContext.sendCommitString(results[0] + " ");
+            typingEngine.reset(false);
+            refreshSuggestions();
+        }
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: 4
+        spacing: 4
+
+        Row {
+            id: suggestionBar
+            Layout.fillWidth: true
+            height: 40
+            spacing: 4
+            property var model: []
+            Repeater {
+                model: suggestionBar.model
+                delegate: Rectangle {
+                    width: (suggestionBar.width - 8) / 3
+                    height: 36
+                    color: "#2c2c2e"
+                    radius: 6
+                    Text {
+                        anchors.centerIn: parent
+                        text: modelData
+                        color: "white"
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: onSuggestionTapped(modelData)
+                    }
+                }
+            }
+        }
+
+        Item {
+            id: keysArea
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+
+            ColumnLayout {
+                anchors.fill: parent
+                spacing: 6
+
+                Repeater {
+                    model: currentRows()
+                    delegate: Row {
+                        Layout.fillWidth: true
+                        spacing: 4
+                        Repeater {
+                            model: modelData
+                            delegate: KeyButton {
+                                label: root.activeLayer === "letters" && root.isShifted ? modelData.toUpperCase() : modelData
+                                objectName: root.activeLayer === "letters" ? "letterKey_" + modelData : ""
+                                onTapped: handleKeyTap(modelData)
+                            }
+                        }
+                    }
+                }
+
+                Row {
+                    Layout.fillWidth: true
+                    spacing: 4
+                    visible: root.activeLayer !== "numeric"
+                    KeyButton { label: "⇧"; onTapped: root.isShifted = !root.isShifted }
+                    KeyButton {
+                        label: root.activeLayer === "letters" ? "123" : "ABC"
+                        onTapped: root.activeLayer = (root.activeLayer === "letters") ? "symbols1" : "letters"
+                    }
+                    KeyButton { label: "space"; widthFactor: 3; onTapped: onWordBoundaryTapped(" ") }
+                    KeyButton { label: "⌫"; onTapped: onBackspaceTapped() }
+                    KeyButton { label: "return"; onTapped: onWordBoundaryTapped("\n") }
+                }
+            }
+
+            // Glide/swipe-typing capture, armed only over the letters layer —
+            // see core/GlideDecoder.js's own doc for the (deliberately
+            // simple) decode approach.
+            MouseArea {
+                anchors.fill: parent
+                enabled: root.activeLayer === "letters"
+                onPressed: {
+                    root.isGliding = true;
+                    root.glidePath = [{ x: mouse.x, y: mouse.y }];
+                }
+                onPositionChanged: {
+                    if (!root.isGliding) return;
+                    root.glidePath.push({ x: mouse.x, y: mouse.y });
+                }
+                onReleased: {
+                    if (!root.isGliding) return;
+                    root.isGliding = false;
+                    root.glidePath.push({ x: mouse.x, y: mouse.y });
+                    if (root.glidePath.length >= 6) {
+                        onGlideFinished(root.glidePath, collectLetterKeyCenters());
+                    }
+                    root.glidePath = [];
+                }
+                propagateComposedEvents: true
+            }
+        }
+    }
+
+    function currentRows() {
+        switch (activeLayer) {
+        case "letters": return Layout.LETTERS_ROWS;
+        case "symbols1": return Layout.SYMBOLS_ROWS_1;
+        case "symbols2": return Layout.SYMBOLS_ROWS_2;
+        case "numeric": return Layout.NUMERIC_ROWS;
+        default: return Layout.LETTERS_ROWS;
+        }
+    }
+
+    function handleKeyTap(rawLabel) {
+        var ch = rawLabel;
+        if (activeLayer === "letters") {
+            onCharacterTapped(isShifted ? ch.toUpperCase() : ch);
+            return;
+        }
+        if (ch === "." || ch === "," || ch === "!" || ch === "?") {
+            onWordBoundaryTapped(ch);
+        } else {
+            onCharacterTapped(ch);
+        }
+    }
+
+    /// Walks the visible letter-key Items to build a character -> {x,y}
+    /// center map in this Item's coordinate space, for GlideDecoder.
+    function collectLetterKeyCenters() {
+        var centers = {};
+        function walk(item) {
+            if (!item) return;
+            if (item.objectName && item.objectName.indexOf("letterKey_") === 0) {
+                var ch = item.objectName.substring("letterKey_".length);
+                var pos = item.mapToItem(keysArea, item.width / 2, item.height / 2);
+                centers[ch] = { x: pos.x, y: pos.y };
+            }
+            for (var i = 0; i < item.children.length; i++) walk(item.children[i]);
+        }
+        walk(keysArea);
+        return centers;
+    }
+
+    /// Applies a keyboard-type hint from the C++ side (see ClackpadPlugin.cpp):
+    /// 1 = number, 2 = phone -> numeric keypad; anything else -> letters.
+    function applyKeyboardType(type) {
+        activeLayer = (type === 1 || type === 2) ? "numeric" : "letters";
+    }
+}
