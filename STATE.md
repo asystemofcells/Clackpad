@@ -20,6 +20,7 @@
 - 5a AI next-word via on-device inference once a stable API lands (AICore drop-in).
 - Host the privacy policy at `mdhv.xyz/clackpad/privacy` before Play submission.
 - Finalize signed-release keystore + Play closed-testing track.
+- Multi-platform porting plan (a plan only, nothing built): [`docs/PORTING_PLAN.md`](docs/PORTING_PLAN.md).
 
 ## Owner-verified
 
