@@ -31,6 +31,18 @@ public:
     /// "delete N chars" call.
     Q_INVOKABLE void deleteBackward(int count);
 
+    /// Sends a real Qt::Key_Return key event rather than committing a "\n"
+    /// string. Ported from the Android fix for the same bug class (see that
+    /// platform's forceAction()/performEnter() fix: a field that declares a
+    /// real action — send/done/next — often expects an actual key event its
+    /// own key handler reacts to, not a committed newline CHARACTER, and a
+    /// custom text-entry widget (the equivalent of Android's "Snapchat
+    /// compose field never implements onEditorAction") may not treat a
+    /// committed "\n" as "submit" at all. Sending the real key event is what
+    /// a hardware keyboard's Enter key would do, and is the more broadly
+    /// honored path on both platforms.
+    Q_INVOKABLE void sendReturnKey();
+
 private:
     MAbstractInputMethodHost *m_host;
 };

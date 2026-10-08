@@ -15,6 +15,13 @@ final class KeyboardViewController: UIInputViewController {
     private var keyboardView: KeyboardView!
     private var loadQueue = DispatchQueue(label: "xyz.mdhv.clackpad.dictload", qos: .userInitiated)
 
+    /// Depth counter (not a bool) so a single logical edit that issues several
+    /// textDocumentProxy calls in a row (apply(.replace) does N deleteBackward
+    /// calls then one insertText) is still "one self-edit" even if UIKit were
+    /// to deliver a selectionDidChange between those calls, not just after all
+    /// of them. See selfEdit(_:) and selectionDidChange(_:) below.
+    private var selfEditDepth = 0
+
     override func updateViewConstraints() {
         super.updateViewConstraints()
     }
@@ -45,6 +52,44 @@ final class KeyboardViewController: UIInputViewController {
 
     override func textDidChange(_ textInput: UITextInput?) {
         applyKeyboardTypeForCurrentField()
+    }
+
+    /// caret-move-corruption (ported from the Android fix for the same bug
+    /// class — see NativeTypingEngine.onCaretMovedExternally's doc on the
+    /// Android side for the full "wI'll" instead of "will" repro): UIKit
+    /// calls this whenever the selection/caret changes, for ANY reason —
+    /// including this controller's own insertText/deleteBackward calls, not
+    /// just the user tapping elsewhere. selfEditDepth distinguishes the two:
+    /// every textDocumentProxy mutation in this file goes through
+    /// selfEdit(_:), which brackets it, so a selectionDidChange landing
+    /// outside that bracket is a genuine external move (a tap, a hardware
+    /// arrow key) and the in-progress word/pending-correction state must be
+    /// dropped — otherwise a correction applied before the jump could later
+    /// be revisited against whatever now sits at the new caret position.
+    ///
+    /// UNVERIFIED on a real device/simulator (no Xcode available in the
+    /// environment this was written in — see ios/README.md's Status
+    /// section): Apple does not formally document selectionDidChange firing
+    /// synchronously within the same call stack as a textDocumentProxy
+    /// mutation, though production keyboard extensions widely rely on this.
+    /// If on-device testing shows it fires asynchronously instead, the
+    /// selfEditDepth bracket here would need to become a short time-window
+    /// check instead, mirroring the Android fix's own fallback for edits it
+    /// can't bracket precisely.
+    override func selectionDidChange(_ textInput: UITextInput?) {
+        guard selfEditDepth == 0 else { return }
+        typingEngine?.reset(atSentenceStart: false)
+    }
+
+    /// Wraps a block that issues one or more textDocumentProxy mutations, so
+    /// the selectionDidChange callback(s) UIKit delivers for those mutations
+    /// are not mistaken for an external caret move. Always call engine
+    /// mutations BEFORE this (as all three call sites below already do) —
+    /// this only brackets the real InputConnection-equivalent calls.
+    private func selfEdit(_ body: () -> Void) {
+        selfEditDepth += 1
+        body()
+        selfEditDepth -= 1
     }
 
     private func applyKeyboardTypeForCurrentField() {
@@ -81,13 +126,13 @@ final class KeyboardViewController: UIInputViewController {
 extension KeyboardViewController: KeyboardViewDelegate {
     func keyboardView(_ view: KeyboardView, didTapCharacter ch: Character) {
         guard var engine = typingEngine else {
-            textDocumentProxy.insertText(String(ch))
+            selfEdit { textDocumentProxy.insertText(String(ch)) }
             return
         }
         if let edit = engine.onCharacter(ch) {
             apply(edit, insertedFallback: String(ch))
         } else {
-            textDocumentProxy.insertText(String(ch))
+            selfEdit { textDocumentProxy.insertText(String(ch)) }
         }
         typingEngine = engine
         refreshSuggestions()
@@ -95,7 +140,7 @@ extension KeyboardViewController: KeyboardViewDelegate {
 
     func keyboardView(_ view: KeyboardView, didTapWordBoundary breaker: Character) {
         guard var engine = typingEngine else {
-            textDocumentProxy.insertText(String(breaker))
+            selfEdit { textDocumentProxy.insertText(String(breaker)) }
             return
         }
         if breaker == " ", engine.currentWord.isEmpty {
@@ -111,7 +156,7 @@ extension KeyboardViewController: KeyboardViewDelegate {
         if let edit = engine.onWordBoundary(breaker: breaker) {
             apply(edit, insertedFallback: String(breaker))
         } else {
-            textDocumentProxy.insertText(String(breaker))
+            selfEdit { textDocumentProxy.insertText(String(breaker)) }
         }
         typingEngine = engine
         refreshSuggestions()
@@ -119,13 +164,13 @@ extension KeyboardViewController: KeyboardViewDelegate {
 
     func keyboardViewDidTapBackspace(_ view: KeyboardView) {
         guard var engine = typingEngine else {
-            textDocumentProxy.deleteBackward()
+            selfEdit { textDocumentProxy.deleteBackward() }
             return
         }
         if !engine.currentWord.isEmpty {
             engine.onBackspaceWithinWord()
         }
-        textDocumentProxy.deleteBackward()
+        selfEdit { textDocumentProxy.deleteBackward() }
         typingEngine = engine
         refreshSuggestions()
     }
@@ -137,7 +182,7 @@ extension KeyboardViewController: KeyboardViewDelegate {
         // word list rather than holding a second copy.
         let decoder = GlideDecoder(keyCenters: keyCenters, words: engine.dictionaryWords)
         guard let best = decoder.decode(path: path, max: 5).first else { return }
-        textDocumentProxy.insertText(best + " ")
+        selfEdit { textDocumentProxy.insertText(best + " ") }
         engine.reset(atSentenceStart: false)
         typingEngine = engine
         refreshSuggestions()
@@ -147,20 +192,24 @@ extension KeyboardViewController: KeyboardViewDelegate {
         // Replace the in-progress word with the tapped suggestion.
         guard var engine = typingEngine else { return }
         let toDelete = engine.currentWord.utf16.count
-        for _ in 0..<toDelete { textDocumentProxy.deleteBackward() }
-        textDocumentProxy.insertText(word + " ")
+        selfEdit {
+            for _ in 0..<toDelete { textDocumentProxy.deleteBackward() }
+            textDocumentProxy.insertText(word + " ")
+        }
         engine.reset(atSentenceStart: false)
         typingEngine = engine
         refreshSuggestions()
     }
 
     private func apply(_ edit: TypingEngine.Edit, insertedFallback: String) {
-        switch edit {
-        case .insert(let text):
-            textDocumentProxy.insertText(text)
-        case .replace(let deleteCount, let text):
-            for _ in 0..<deleteCount { textDocumentProxy.deleteBackward() }
-            textDocumentProxy.insertText(text)
+        selfEdit {
+            switch edit {
+            case .insert(let text):
+                textDocumentProxy.insertText(text)
+            case .replace(let deleteCount, let text):
+                for _ in 0..<deleteCount { textDocumentProxy.deleteBackward() }
+                textDocumentProxy.insertText(text)
+            }
         }
     }
 

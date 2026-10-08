@@ -72,6 +72,13 @@ void ClackpadInputMethod::update()
     default: type = 0; break;
     }
     QMetaObject::invokeMethod(m_view->rootObject(), "applyKeyboardType", Q_ARG(QVariant, type));
+
+    // caret-move-corruption fix (see KeyboardView.qml's onHostContentChanged
+    // doc): update() is Maliit's general "input context state changed"
+    // notification; forwarding it here lets the QML side reset its
+    // in-progress word tracking on a genuine external change (e.g. the host
+    // app's own caret move) while ignoring changes this view caused itself.
+    QMetaObject::invokeMethod(m_view->rootObject(), "onHostContentChanged");
 }
 
 QString ClackpadPlugin::name() const

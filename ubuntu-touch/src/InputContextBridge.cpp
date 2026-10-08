@@ -24,3 +24,10 @@ void InputContextBridge::deleteBackward(int count)
         m_host->sendKeyEvent(QKeyEvent(QEvent::KeyRelease, Qt::Key_Backspace, Qt::NoModifier));
     }
 }
+
+void InputContextBridge::sendReturnKey()
+{
+    if (!m_host) return;
+    m_host->sendKeyEvent(QKeyEvent(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, QStringLiteral("\r")));
+    m_host->sendKeyEvent(QKeyEvent(QEvent::KeyRelease, Qt::Key_Return, Qt::NoModifier, QStringLiteral("\r")));
+}

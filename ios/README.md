@@ -32,6 +32,28 @@ Expect a first-pass build to need small fixes — API surface typos, a missed
 `import`, an Auto Layout constraint conflict — none of which could be caught
 without a Swift compiler in the loop.
 
+### Ported from the Android app's round-11 on-device feedback
+
+Two bugs reported against the Android app turned out to be the same
+architectural class of bug this port's `TypingEngine` shares, so their fixes
+were ported here too:
+
+- **Caret-move corruption** ("wI'll" instead of "will" after tapping
+  elsewhere mid-word): `KeyboardViewController` now overrides
+  `selectionDidChange(_:)` and resets the typing engine's in-progress word
+  whenever the selection changes for a reason other than this controller's
+  own `textDocumentProxy` calls (tracked via a `selfEditDepth` counter — see
+  that property's own doc comment). Unverified on a real device/simulator,
+  same caveat as everything else in this file — see that doc comment for
+  what to check if `selectionDidChange` turns out not to fire synchronously
+  in practice.
+- Android's second round-11 fix (the Enter/action key silently failing in
+  apps like Snapchat) has **no iOS equivalent to port**: that bug is specific
+  to `InputConnection.performEditorAction()`'s dependency on the host app
+  implementing its own listener. iOS's `textDocumentProxy.insertText("\n")`
+  is a lower-level, universally-honoured mechanism with no equivalent
+  failure mode — there was nothing to fix here.
+
 ## Scope: core typing only
 
 By design, this v1 port covers:

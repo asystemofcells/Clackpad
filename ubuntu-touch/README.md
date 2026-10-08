@@ -54,6 +54,30 @@ should instead run through `qmltestrunner` once the SDK is available, mirroring
 the intent of Android Clackpad's own JUnit suite for the equivalent Kotlin
 (`AutocorrectTest`, `CasingRulesTest`, ...) and iOS's `ClackpadCoreTests`.
 
+### Ported from the Android app's round-11 on-device feedback
+
+Two Android bug fixes turned out to be the same architectural bug class this
+port's `TypingEngine`/host-boundary code shares, so both were ported here:
+
+- **Caret-move corruption** ("wI'll" instead of "will" after tapping
+  elsewhere mid-word): `KeyboardView.qml` now resets the typing engine's
+  in-progress word whenever `ClackpadPlugin.cpp`'s `update()` (Maliit's
+  general input-context-changed notification) fires for a reason other than
+  this view's own `inputContext` calls — tracked via a `selfEditDepth`
+  counter, mirroring the iOS port's identical fix. See
+  `onHostContentChanged()`'s own doc comment for the honest caveat: it's not
+  confirmed that Maliit's `update()` actually fires for a plain caret move
+  specifically, only that it's documented to fire on input-context state
+  changes generally.
+- **Enter/action key unreliable** (Android's version: failing silently in
+  apps like Snapchat, because `performEditorAction()` depends on the host
+  app implementing its own listener): `InputContextBridge::sendReturnKey()`
+  sends a real `Qt::Key_Return` key event instead of committing a `"\n"`
+  string — the same fix idea as Android's move to a raw `KEYCODE_ENTER`
+  fallback, applied here as the primary path rather than a fallback, since a
+  committed newline character and an actual Return keypress can mean very
+  different things to a host app's own text-entry widget.
+
 ## Scope: core typing only
 
 Same feature set as `ios/README.md` describes for the iOS port: standard

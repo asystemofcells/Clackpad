@@ -29,6 +29,34 @@ Rectangle {
     property var glidePath: []
     property bool isGliding: false
 
+    /// caret-move-corruption (ported from the Android fix for the same bug
+    /// class -- see NativeTypingEngine.onCaretMovedExternally's doc on the
+    /// Android side, and KeyboardViewController.selfEditDepth on the iOS
+    /// side, for the full "wI'll" instead of "will" repro this guards
+    /// against). Every inputContext mutation below goes through selfEdit(),
+    /// which brackets it; onHostContentChanged() (called from C++ --  see
+    /// ClackpadPlugin.cpp's update()) only resets the typing engine's
+    /// word-tracking state when it fires OUTSIDE that bracket, i.e. for a
+    /// genuine external change (the host app's own caret move) rather than
+    /// this view's own edit. UNVERIFIED on a real device (no Maliit/Qt
+    /// runtime in the environment this was written in -- see
+    /// ubuntu-touch/README.md's Status section): Maliit's update() is
+    /// documented as firing on input-context state changes generally, not
+    /// specifically "the caret moved"; if it doesn't fire for a plain caret
+    /// move in practice, this needs a more specific signal from the host.
+    property int selfEditDepth: 0
+
+    function selfEdit(body) {
+        selfEditDepth += 1;
+        body();
+        selfEditDepth -= 1;
+    }
+
+    function onHostContentChanged() {
+        if (selfEditDepth > 0) return;
+        if (typingEngine) typingEngine.reset(false);
+    }
+
     Component.onCompleted: loadDictionaryAndBuildEngine()
 
     function loadDictionaryAndBuildEngine() {
@@ -67,16 +95,18 @@ Rectangle {
 
     function applyEdit(edit, fallbackText) {
         if (!inputContext) return;
-        if (!edit) {
-            inputContext.sendCommitString(fallbackText);
-            return;
-        }
-        if (edit.type === "insert") {
-            inputContext.sendCommitString(edit.text);
-        } else if (edit.type === "replace") {
-            inputContext.deleteBackward(edit.deleteCount);
-            inputContext.sendCommitString(edit.text);
-        }
+        selfEdit(function () {
+            if (!edit) {
+                inputContext.sendCommitString(fallbackText);
+                return;
+            }
+            if (edit.type === "insert") {
+                inputContext.sendCommitString(edit.text);
+            } else if (edit.type === "replace") {
+                inputContext.deleteBackward(edit.deleteCount);
+                inputContext.sendCommitString(edit.text);
+            }
+        });
     }
 
     function refreshSuggestions() {
@@ -111,14 +141,16 @@ Rectangle {
         if (typingEngine && typingEngine.currentWord.length > 0) {
             typingEngine.onBackspaceWithinWord();
         }
-        if (inputContext) inputContext.deleteBackward(1);
+        if (inputContext) selfEdit(function () { inputContext.deleteBackward(1); });
         refreshSuggestions();
     }
 
     function onSuggestionTapped(word) {
         if (!typingEngine || !inputContext) return;
-        inputContext.deleteBackward(typingEngine.currentWord.length);
-        inputContext.sendCommitString(word + " ");
+        selfEdit(function () {
+            inputContext.deleteBackward(typingEngine.currentWord.length);
+            inputContext.sendCommitString(word + " ");
+        });
         typingEngine.reset(false);
         refreshSuggestions();
     }
@@ -128,10 +160,37 @@ Rectangle {
         var decoder = new GlideDecoderModule.GlideDecoder(keyCenters, typingEngine.dictionaryWords);
         var results = decoder.decode(path, 5);
         if (results.length > 0 && inputContext) {
-            inputContext.sendCommitString(results[0] + " ");
+            selfEdit(function () { inputContext.sendCommitString(results[0] + " "); });
             typingEngine.reset(false);
             refreshSuggestions();
         }
+    }
+
+    /// item6/Snapchat-class fix (see InputContextBridge::sendReturnKey's own
+    /// doc): runs the same word-boundary correction cascade as any other
+    /// boundary key (so a typo right before Enter still gets fixed), but
+    /// sends Enter as a real key event instead of committing "\n" as text --
+    /// a host app's own text-entry widget may treat a committed newline
+    /// character very differently from an actual Return keypress (or not
+    /// submit at all), the same class of problem Android's fix addresses.
+    function onReturnTapped() {
+        if (typingEngine && typingEngine.currentWord.length > 0) {
+            var edit = typingEngine.onWordBoundary("\n");
+            if (edit && inputContext) {
+                // edit.text already ends with the "\n" boundary char; strip
+                // it since Return itself is sent as a real key event below,
+                // not committed text.
+                var text = edit.text.slice(0, -1);
+                selfEdit(function () {
+                    inputContext.deleteBackward(edit.deleteCount);
+                    if (text.length > 0) inputContext.sendCommitString(text);
+                });
+            }
+        } else if (typingEngine) {
+            typingEngine.onWordBoundary("\n"); // still resets currentWord/boundary state
+        }
+        refreshSuggestions();
+        if (inputContext) selfEdit(function () { inputContext.sendReturnKey(); });
     }
 
     ColumnLayout {
@@ -201,7 +260,7 @@ Rectangle {
                     }
                     KeyButton { label: "space"; widthFactor: 3; onTapped: onWordBoundaryTapped(" ") }
                     KeyButton { label: "⌫"; onTapped: onBackspaceTapped() }
-                    KeyButton { label: "return"; onTapped: onWordBoundaryTapped("\n") }
+                    KeyButton { label: "return"; onTapped: onReturnTapped() }
                 }
             }
 
