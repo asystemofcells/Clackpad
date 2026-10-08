@@ -575,6 +575,52 @@ class NativeToolsPanel(
         }
     }
 
+    /**
+     * The label-line Y that [drawTab] and [drawBack] BOTH draw their text
+     * label centred at, for the row-based bottom-bar layouts (`hfixed`/
+     * `hscroll`) — where a tab's rect and Back's rect share the exact same
+     * [barCenterY] ([ToolsNavLayout.backRect]/[ToolsNavLayout.tabRects] both
+     * derive their `y`/`h` from the one [ToolsNavLayout.navBounds] bar for
+     * those two layouts).
+     *
+     * Before this existed, [drawTab] and [drawBack] each centred their OWN
+     * icon+gap+label content block on [barCenterY] independently — fine on
+     * its own, except the two blocks are different total heights (a tab's
+     * icon(92)+gap(20)+label(40)=152 units vs. Back's icon(62)+gap(10)+
+     * label(41)=113 units), so centring two different-height blocks on the
+     * same point put the two labels on visibly different baselines (Back's
+     * ~20 units higher) — e.g. "Back" sitting noticeably higher than
+     * "Clipboard" right beside it in the same row.
+     *
+     * The fix: compute this once from the TAB's OWN content-box constants
+     * (`iconBoxH`/`gap` below — [drawTab]'s own, CSS ~1481-1511) and have
+     * BOTH functions draw their label there, each still centring its own
+     * icon independently (unchanged) above whichever line ends up being
+     * used. A content block of icon+gap+label centred on [barCenterY]
+     * always puts that block's label centre at
+     * `barCenterY + iconBoxH/2 + gap/2` regardless of the block's OWN label
+     * height (the `±labelH/2` terms cancel out of that derivation) — which
+     * is exactly why [drawTab] can switch to calling this with no visible
+     * change to its own rendering, while [drawBack] (whose icon/gap are a
+     * different size) visibly gains the ~20-unit correction.
+     *
+     * Returns [barCenterY] itself when `navLabelMode=="text"` (no icon
+     * above the label at all — already bug-free, see the class doc).
+     *
+     * NOT valid for `vscroll`: its Back pill shares no centre-Y with a tab
+     * rect in the first place ([ToolsNavLayout.backRect]'s vscroll branch
+     * pins Back to the COLUMN's bottom, not to any tab's rect) — a Back
+     * pill with no neighbouring tab in the same row has nothing to align
+     * with, so callers gate this on `navLayout != "vscroll"` and keep the
+     * old self-centred math there, unchanged.
+     */
+    private fun rowLabelCenterY(barCenterY: Float): Float {
+        if (navLabelMode == "text") return barCenterY
+        val iconBoxH = 92f * scale // drawTab's own .cpnav-ic box height
+        val gap = 20f * scale      // drawTab's own icon↔label gap
+        return barCenterY + iconBoxH / 2f + gap / 2f
+    }
+
     private fun drawTab(canvas: Canvas, spec: NavTabSpec, r: RectF) {
         val active = spec.id == currentTabId
         val color = if (active) theme.glowColor else COLOR_TAB_DEFAULT
@@ -606,7 +652,11 @@ class NativeToolsPanel(
         if (showLabel) {
             labelPaint.color = color
             labelPaint.textSize = 34f * scale
-            drawCenteredBaseline(canvas, spec.label, r.centerX(), cy + labelH / 2f, labelPaint)
+            // Row layouts: the shared label line (see [rowLabelCenterY] —
+            // this is a no-op for drawTab's OWN rendering, by construction).
+            // vscroll: unchanged self-centred math.
+            val labelCenterY = if (navLayout != "vscroll") rowLabelCenterY(r.centerY()) else cy + labelH / 2f
+            drawCenteredBaseline(canvas, spec.label, r.centerX(), labelCenterY, labelPaint)
         }
     }
 
@@ -649,9 +699,40 @@ class NativeToolsPanel(
             labelPaint.color = Color.WHITE
             labelPaint.textSize = 34f * scale
             labelPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            drawCenteredBaseline(canvas, "Back", r.centerX(), y + labelH / 2f, labelPaint)
+            // Row layouts: the TAB's shared label line (see
+            // [rowLabelCenterY]'s class doc for why this is the fix for
+            // "Back" sitting higher than its neighbouring tab's label) —
+            // Back's own icon above stays exactly where it was, untouched.
+            // vscroll: unchanged self-centred math (out of this fix's
+            // scope — Back has no neighbouring tab there to align with).
+            val labelCenterY = if (navLayout != "vscroll") rowLabelCenterY(r.centerY()) else y + labelH / 2f
+            drawCenteredBaseline(canvas, "Back", r.centerX(), labelCenterY, labelPaint)
             labelPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
         }
+    }
+
+    /** Test seam only — the exact Y [drawBack] centres the "Back" label on
+     *  right now, for the CURRENT `navLayout`/`navLabelMode`/geometry. A
+     *  geometry test asserts this equals [tabLabelCenterYForTest] for any
+     *  visible tab in the row layouts — the whole point of [rowLabelCenterY]
+     *  — without rasterising a bitmap and hunting for text pixels. Null for
+     *  `vscroll` (out of this fix's scope, see [rowLabelCenterY]'s class
+     *  doc) and when `navLabelMode=="icon"` (no label drawn at all). */
+    internal fun backLabelCenterYForTest(): Float? {
+        if (navLayout == "vscroll" || navLabelMode == "icon") return null
+        return rowLabelCenterY(ToolsNavLayout.backRect(kbw, kbh, navLayout).px().centerY())
+    }
+
+    /** Test seam only — same as [backLabelCenterYForTest] for tab [id]'s own
+     *  label. Null if [id] isn't currently visible, on top of the same
+     *  `vscroll`/`navLabelMode=="icon"` exclusions. */
+    internal fun tabLabelCenterYForTest(id: String): Float? {
+        if (navLayout == "vscroll" || navLabelMode == "icon") return null
+        val ids = visibleTabs().map { it.id }
+        val idx = ids.indexOf(id)
+        if (idx < 0) return null
+        val r = ToolsNavLayout.tabRects(kbw, kbh, navLayout, ids).getOrNull(idx)?.px() ?: return null
+        return rowLabelCenterY(r.centerY())
     }
 
     private fun drawIconRes(canvas: Canvas, resId: Int, cx: Float, cy: Float, sizePx: Float, color: Int) {

@@ -153,11 +153,29 @@ object PortraitKeyPlan {
      * activeLayout() pull), evenly divided across the SAME on-screen area
      * row 1-3 occupy (`g.colX[0]` to `g.colX[9]+g.keyW` horizontally,
      * `g.r1Y` to `g.r3Y+g.r3H` vertically) into `rowCount x colCount` cells
-     * — `colCount` is the longest row, ragged/short rows just leave their
-     * trailing cells blank exactly like the JS. BKSP/ENTER/SPACE/PUNC are
-     * placed exactly as before either way — the JS anchors those to the
-     * fixed physical grid (`COL_X_CUR[9]`/`SP_X` etc.) regardless of
-     * `layoutGeometry`, custom included.
+     * — `colCount` is the longest row (in CELLS, see
+     * [KbConfig.customGridCells] — not necessarily characters once a row
+     * uses the token grammar below), ragged/short rows just leave their
+     * trailing cells blank exactly like the JS. PUNC is placed exactly as
+     * before either way — the JS anchors it to the fixed physical grid
+     * (`COL_X_CUR[9]`/`SP_X` etc.) regardless of `layoutGeometry`, custom
+     * included.
+     *
+     * BKSP/ENTER/SPACE AS GRID CELLS (native-only — see
+     * [KbConfig.CUSTOM_GRID_TOKENS]'s own scope note): each row of
+     * [customRows] is split into cells via [KbConfig.customGridCells], which
+     * reads either the legacy letters-and-blanks grammar (one cell per
+     * character) or, for a row containing a pipe, the token grammar (blank /
+     * A-Z letter / "space" / "bksp" / "enter" per `|`-separated cell). A
+     * `"space"`/`"bksp"`/`"enter"` cell emits a [Kind.SPACE]/[Kind.BKSP]/
+     * [Kind.ENTER] slot sized to that grid cell, exactly like a letter cell
+     * sizes a [Kind.LETTER] slot. The fixed BKSP/SPACE/ENTER appended after
+     * this branch (anchored to `COL_X_CUR[9]`/`SP_X` etc., same as every
+     * other geometry) is then SKIPPED for whichever of those three kinds the
+     * grid already placed, so a grid with its own backspace cell doesn't end
+     * up with two — a grid using none of the three tokens (every grid saved
+     * before this feature existed, among others) still gets all three
+     * appended exactly as before, unchanged.
      */
     fun plan(
         g: PortraitGeometry,
@@ -190,24 +208,52 @@ object PortraitKeyPlan {
             }
         }
 
+        // Which of BKSP/SPACE/ENTER the custom-grid loop below already placed
+        // as its own cell — see this method's own doc ("BKSP/ENTER/SPACE AS
+        // GRID CELLS"). Stays empty (so every one of the three still gets
+        // its fixed, anchored append below) for the plain-letters branch and
+        // for a custom grid that uses none of the three tokens — i.e. every
+        // grid saved before this feature existed.
+        val gridPlacedKinds = HashSet<Kind>(3)
+
         if (customRows != null && customRows.isNotEmpty()) {
-            val colCount = customRows.maxOf { it.length }
+            val parsedRows = customRows.map { KbConfig.customGridCells(it) }
+            val colCount = parsedRows.maxOf { it.size }
             if (colCount > 0) {
-                val rowCount = customRows.size
+                val rowCount = parsedRows.size
                 val areaX0 = g.colX[0].toFloat()
                 val areaX1 = (g.colX[9] + g.keyW).toFloat()
                 val areaY0 = g.r1Y.toFloat()
                 val areaY1 = (g.r3Y + g.r3H).toFloat()
                 val colW = (areaX1 - areaX0) / colCount
                 val rowH = (areaY1 - areaY0) / rowCount
-                customRows.forEachIndexed { ri, rowStr ->
-                    for (col in rowStr.indices) {
-                        val ch = rowStr[col]
-                        if (ch == ' ') continue
-                        out += KeySlot(
-                            Kind.LETTER, ri, col, col, col >= colCount / 2.0,
-                            areaX0 + col * colW, areaY0 + ri * rowH, colW, rowH, ch.toString(),
-                        )
+                parsedRows.forEachIndexed { ri, cells ->
+                    for (col in cells.indices) {
+                        val cell = cells[col]
+                        if (cell.isEmpty()) continue
+                        val right = col >= colCount / 2.0
+                        val x = areaX0 + col * colW
+                        val y = areaY0 + ri * rowH
+                        when {
+                            cell.length == 1 && cell[0] in 'A'..'Z' ->
+                                out += KeySlot(Kind.LETTER, ri, col, col, right, x, y, colW, rowH, cell)
+                            cell == "space" -> {
+                                out += KeySlot(Kind.SPACE, ri, col, col, right, x, y, colW, rowH, "")
+                                gridPlacedKinds += Kind.SPACE
+                            }
+                            cell == "bksp" -> {
+                                out += KeySlot(Kind.BKSP, ri, col, col, right, x, y, colW, rowH, "")
+                                gridPlacedKinds += Kind.BKSP
+                            }
+                            cell == "enter" -> {
+                                out += KeySlot(Kind.ENTER, ri, col, col, right, x, y, colW, rowH, "")
+                                gridPlacedKinds += Kind.ENTER
+                            }
+                            // Anything else is not a value validateCustomGrid()
+                            // would ever let through — defensively ignored
+                            // rather than crashing, same posture as the rest
+                            // of this file toward an already-validated input.
+                        }
                     }
                 }
             }
@@ -230,9 +276,14 @@ object PortraitKeyPlan {
             }
         }
 
-        out += KeySlot(Kind.BKSP, 1, 9, 9, true, g.colX[9].toFloat(), g.r2Y.toFloat(), g.keyW.toFloat(), g.r2H.toFloat(), "")
-        out += KeySlot(Kind.SPACE, 2, -1, -1, false, g.spX.toFloat(), g.spY.toFloat(), g.spW.toFloat(), g.spH.toFloat(), "")
-        out += KeySlot(Kind.ENTER, 2, 9, 9, true, g.colX[9].toFloat(), g.r3Y.toFloat(), g.keyW.toFloat(), g.r3H.toFloat(), "")
+        // Fixed, anchored fallback — skipped for any kind the custom grid
+        // already placed as its own cell above (see this method's own doc).
+        if (Kind.BKSP !in gridPlacedKinds)
+            out += KeySlot(Kind.BKSP, 1, 9, 9, true, g.colX[9].toFloat(), g.r2Y.toFloat(), g.keyW.toFloat(), g.r2H.toFloat(), "")
+        if (Kind.SPACE !in gridPlacedKinds)
+            out += KeySlot(Kind.SPACE, 2, -1, -1, false, g.spX.toFloat(), g.spY.toFloat(), g.spW.toFloat(), g.spH.toFloat(), "")
+        if (Kind.ENTER !in gridPlacedKinds)
+            out += KeySlot(Kind.ENTER, 2, 9, 9, true, g.colX[9].toFloat(), g.r3Y.toFloat(), g.keyW.toFloat(), g.r3H.toFloat(), "")
 
         if (g.puncRowH > 0) {
             for (i in PUNC_CHARS.indices) {

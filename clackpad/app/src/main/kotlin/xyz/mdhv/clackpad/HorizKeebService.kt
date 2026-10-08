@@ -490,15 +490,25 @@ class HorizKeebService : InputMethodService() {
     // edit's own echo AND the unrelated external move's onUpdateSelection
     // call land inside the old 250ms window below, so a bare time check
     // swallowed the external one too, leaving the just-abandoned word's
-    // candidates on screen. Set ONLY by the two ordinary native-typing edits
-    // cheap to predict here — a plain letter commit, a plain backspace (see
-    // [nativeListener]'s onChar/onBackspace) — to the exact caret shift
-    // (end-start) THAT edit is about to cause; left `null` everywhere else
-    // (paste, macro replay, a suggestion pick, Enter, a trackpad-drag step,
-    // …), so those fall back to the plain time-only heuristic exactly as
-    // before. [onUpdateSelection] consumes this at most once (reads it, then
-    // nulls it), so a stale value from an earlier edit can never be mistaken
-    // for a later, unrelated one's.
+    // candidates on screen. Set by every self-driven edit cheap/knowable to
+    // predict here — [nativeListener]'s own onChar/onBackspace/onFixLoneI/
+    // onSuggestionPicked, PLUS [applyEngineOps] (the single funnel every
+    // autocorrect/revert/glide/glide-alternative-swap/snippet/auto-pair/
+    // inline-calc edit goes through — see that method's own doc for how it
+    // sums the batch's own EditOps) — to the exact caret shift (end-start)
+    // THAT edit is about to cause; left `null` for the genuinely
+    // unpredictable ones (paste, macro replay, Enter — performEnter() has
+    // several branches that don't all insert predictable text, see
+    // [nativeListener.onEnter]'s own note — a trackpad-drag step, clear
+    // field/line/word, key combos), so those fall back to the plain
+    // time-only heuristic exactly as before. [onUpdateSelection] reads this
+    // at most once per call, but only NULLS it when that call's actual
+    // (oldSelStart,oldSelEnd)->(newSelStart,newSelEnd) shift matches it
+    // EXACTLY: a mismatch (a genuinely separate external move landing
+    // inside the same grace window) leaves it in place for a LATER call in
+    // the same window to still check, rather than discarding a value that
+    // was never actually consumed — it still can't outlive the window
+    // itself, since every use below is already gated on [lastSelfEditMs].
     @Volatile private var lastSelfEditNetDelta: Int? = null
     // moveCursor/moveCursorVert mark themselves as self-edits (see there) so a
     // trackpad drag doesn't fire onCursorContext on every single step — but that
@@ -1701,11 +1711,17 @@ class HorizKeebService : InputMethodService() {
         startActivity(i)
     }
 
-    /** Shared body of `AndroidBridge.addNeverCorrectWord`/[ToolsHost.addNeverCorrectWord]. */
+    /** Shared body of `AndroidBridge.addNeverCorrectWord`/[ToolsHost.addNeverCorrectWord].
+     *  [NeverCorrectStats.bump] runs on EVERY call, including a [word] already in the
+     *  `no_correct` list — a repeat revert of the same word is exactly the usage-frequency
+     *  signal that store exists to capture (see its own doc), so it must fire before the
+     *  early-return below, not after it. The CSV pref write itself still only happens once
+     *  per word, same as before. */
     private fun doAddNeverCorrectWord(w: String) {
         val word = w.trim().lowercase()
         if (!word.matches(Regex("[a-z']{1,32}"))) return
         val p = getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        NeverCorrectStats.bump(p, word)
         val existing = (p.getString("no_correct", "") ?: "").split(",").map { it.trim() }.filter { it.isNotEmpty() }
         if (word in existing) return
         p.edit().putString("no_correct", (existing + word).joinToString(",")).apply()
@@ -4172,9 +4188,14 @@ class HorizKeebService : InputMethodService() {
             // action → insert a real newline (Instagram captions, notes, etc.).
             multiLine || noEnterAction -> { ic.commitText("\n", 1); noteAuthored("\n") }
             // A concrete editor action (search / go / send / done / next…) → fire it.
+            // Routed through forceAction (not a bare ic.performEditorAction call) because
+            // some apps' fields report a real action but the view never dispatches it —
+            // performEditorAction() then silently returns false and Enter does nothing
+            // (seen notably in Snapchat). forceAction checks that return value and falls
+            // back to a real KEYCODE_ENTER so the key always does something.
             actionId != EditorInfo.IME_ACTION_NONE &&
                 actionId != EditorInfo.IME_ACTION_UNSPECIFIED -> {
-                    ic.performEditorAction(actionId); clearAuthored()   // P8.1 — send, no capture
+                    forceAction(ic, actionId); clearAuthored()   // P8.1 — send, no capture
                 }
             // Single-line field with no declared action (e.g. the Google search
             // box) → send a genuine Enter key so it submits like a hardware
@@ -4922,6 +4943,26 @@ class HorizKeebService : InputMethodService() {
         if (ops.isEmpty()) return
         val ic = currentInputConnection ?: return
         lastSelfEditMs = System.currentTimeMillis()
+        // R10-1/5 — see [lastSelfEditNetDelta]'s own doc. Every op this
+        // batch is about to apply shifts a collapsed caret by a knowable
+        // amount (Replace: text.length-before chars deleted; Commit:
+        // text.length; DeleteAround: -before, the after-cursor chars it
+        // also removes never move the caret; MoveCursor: by) — summing the
+        // WHOLE batch up front, before any of it reaches the field, is
+        // exactly what [nativeListener]'s own onChar/onBackspace already do
+        // for a single op, and retroactively covers every OTHER
+        // applyEngineOps caller this method funnels (autocorrect, chip
+        // revert, glide, glide-alternative swap, snippets, auto-pair,
+        // inline calc) with the same mechanism, instead of leaving them all
+        // to the bare time-window fallback alone.
+        lastSelfEditNetDelta = ops.sumOf { op ->
+            when (op) {
+                is EditOp.Replace -> op.text.length - op.before
+                is EditOp.Commit -> op.text.length
+                is EditOp.DeleteAround -> -op.before
+                is EditOp.MoveCursor -> op.by
+            }
+        }
         ic.beginBatchEdit()
         var batchOpen = true
         // glide-wipes-recovery-ledger — true the moment any op in this batch
@@ -5133,6 +5174,13 @@ class HorizKeebService : InputMethodService() {
         override fun onFixLoneI() {
             lastSelfEditMs = System.currentTimeMillis()
             val ic = currentInputConnection ?: return
+            // R10-1/5 — see [lastSelfEditNetDelta]'s own doc: deletes exactly
+            // 1 char then commits exactly 1 ("I") at a collapsed caret, so
+            // the net shift is always 0 — never guessed, always true of
+            // this one fixed-shape edit. Set only once the edit is actually
+            // going to happen (past the [ic] null check), same as
+            // [onBackspace]'s own ordering just above.
+            lastSelfEditNetDelta = 0
             ic.beginBatchEdit()
             ic.deleteSurroundingText(1, 0)
             ic.commitText("I", 1)
@@ -5146,6 +5194,14 @@ class HorizKeebService : InputMethodService() {
         }
         override fun onEnter() {
             lastSelfEditMs = System.currentTimeMillis()
+            // R10-1/5 — deliberately left null (NOT guessed as 0), unlike
+            // every sibling override above/below: performEnter() has several
+            // branches (insert a literal newline vs. fire an editor action
+            // vs. a raw sendKeyEvent) that do not all shift the caret by the
+            // same, or even a predictable, amount. See [lastSelfEditNetDelta]'s
+            // own doc for why guessing wrong here is worse than not guessing
+            // at all. Falls back to the bare time-window heuristic, exactly
+            // as before.
             // P8.1 — performEnter() already carries its own correct ledger
             // handling (author a literal newline, clear on send/submit); do
             // NOT clearAuthored() again here — that used to unconditionally
@@ -5158,6 +5214,12 @@ class HorizKeebService : InputMethodService() {
         override fun onSuggestionPicked(word: String, replacing: String) {
             lastSelfEditMs = System.currentTimeMillis()
             val ic = currentInputConnection ?: return
+            // R10-1/5 — see [lastSelfEditNetDelta]'s own doc: deletes
+            // replacing.length chars then commits "$word " (word.length+1
+            // chars, the trailing space included) at a collapsed caret. Set
+            // only once the edit is actually going to happen (past the [ic]
+            // null check), same as [onBackspace]'s own ordering above.
+            lastSelfEditNetDelta = word.length + 1 - replacing.length
             ic.beginBatchEdit()
             // P8.1 — mirrors acceptWord() in keyboard.html (:8630-8640): the
             // replaced prefix is a loss (deleted BEFORE the new word lands,
@@ -9176,28 +9238,37 @@ class HorizKeebService : InputMethodService() {
         // disarmed (all three note* hooks share this gate), and disarming via
         // refreshRecoveryTtl() wipes, so there is provably nothing to clear.
         if (recoveryArmed() && System.currentTimeMillis() - lastLedgerEditMs >= 250) clearAuthored()
-        // R10-1/5 — see [lastSelfEditNetDelta]'s own doc: consumed HERE, at
-        // most once, so a value left over from an earlier edit can never be
-        // mistaken for this call's. When it is set (a plain onChar/
-        // onBackspace just ran), the actual (oldSelStart,oldSelEnd)->
-        // (newSelStart,newSelEnd) shift must match it EXACTLY — both ends a
-        // plain caret, moved by precisely the predicted amount — for this
-        // call to be that edit's own framework echo. Any OTHER shift (a tap,
-        // a hardware arrow key, anything else) falls straight through to the
-        // clear below, no matter how little time has passed — the round-10
-        // report this widens round-8/item4's guard for: finish typing a
-        // FULLY typed word, then immediately move the caret away, both
-        // inside the old 250ms-only window. An edit kind this doesn't model
-        // (paste, macro replay, a suggestion pick, Enter, a trackpad-drag
-        // step, …) leaves [lastSelfEditNetDelta] null and keeps the old
-        // bare time-window behaviour, unchanged.
+        // R10-1/5 — see [lastSelfEditNetDelta]'s own doc. When it is set (a
+        // self-driven edit this service can predict the shift of — see that
+        // field's own doc for the full list) the actual (oldSelStart,
+        // oldSelEnd)->(newSelStart,newSelEnd) shift must match it EXACTLY —
+        // both ends a plain caret, moved by precisely the predicted amount —
+        // for this call to be that edit's own framework echo. Any OTHER
+        // shift (a tap, a hardware arrow key, anything else) falls straight
+        // through to the clear below, no matter how little time has passed
+        // — the round-10 report this widens round-8/item4's guard for:
+        // finish typing a FULLY typed word, then immediately move the caret
+        // away, both inside the old 250ms-only window. An edit kind this
+        // doesn't model (paste, macro replay, Enter, a trackpad-drag step,
+        // …) leaves [lastSelfEditNetDelta] null and keeps the old bare
+        // time-window behaviour, unchanged.
         val predictedSelfEditDelta = lastSelfEditNetDelta
-        lastSelfEditNetDelta = null
         val withinSelfEditWindow = System.currentTimeMillis() - lastSelfEditMs < 250
         val matchesPredictedSelfEdit = predictedSelfEditDelta != null &&
             oldSelStart == oldSelEnd && newSelStart == newSelEnd &&
             newSelStart - oldSelStart == predictedSelfEditDelta
         if (withinSelfEditWindow && (predictedSelfEditDelta == null || matchesPredictedSelfEdit)) {
+            // caret-move-corruption — only CONSUME (null out) the slot when
+            // it was actually the thing that matched. A predicted delta
+            // that did NOT match wasn't this call's own echo at all (a
+            // genuinely separate self-driven edit is still only ~250ms away
+            // on the SAME field), so it must survive for a later
+            // onUpdateSelection call inside the same window to still check —
+            // nulling it unconditionally here, the way this used to work,
+            // swallowed that later call's own chance to match it too. It
+            // can never outlive the window itself regardless, since
+            // [withinSelfEditWindow] above already gates every use of it.
+            if (matchesPredictedSelfEdit) lastSelfEditNetDelta = null
             return   // our own edit
         }
         selAnchor = -1   // the user moved the caret themselves: drop any drag-select anchor
@@ -9217,6 +9288,17 @@ class HorizKeebService : InputMethodService() {
             val before = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: ""
             if (isLandscape()) nativeLandscapeView?.onCursorMovedExternally(before)
             else nativeView?.onCursorMovedExternally(before)
+            // caret-move-corruption — the VIEW's own local prefix/tail reset
+            // just above has NO effect on the ENGINE's own pendingChoice/
+            // lastAc/epoch/dblSpaceMark/glideAlternatives: before this call
+            // existed, all of those survived an external caret jump
+            // untouched, so onBackspaceIntercept/revertChoice could later
+            // misapply a stale correction/revert at the NEW caret location
+            // (repro: autocorrect lands mid-word, tap elsewhere, keep
+            // typing — "wI'll" instead of "will"). Must fire alongside the
+            // nativeView/nativeLandscapeView calls just above, every time —
+            // see [NativeTypingEngine.onCaretMovedExternally]'s own doc.
+            engine().onCaretMovedExternally()
             return
         }
         val v = mainView ?: return

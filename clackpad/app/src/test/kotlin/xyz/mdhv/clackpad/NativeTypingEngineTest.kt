@@ -563,6 +563,93 @@ class NativeTypingEngineTest {
         assertTrue("sessionNoCorrect must block the same fix again", host.appliedOps.isEmpty())
     }
 
+    // ── caret-move-corruption — onCaretMovedExternally ───────────────────
+    // HorizKeebService.onUpdateSelection's external-move branch used to call
+    // only nativeView/nativeLandscapeView's own onCursorMovedExternally (the
+    // VIEW's local prefix/tail reset) — nothing on THIS engine ever reacted
+    // to a caret jump, so pendingChoice/lastAc/dblSpaceMark/glideAlternatives
+    // all survived it untouched, letting onBackspaceIntercept/revertChoice
+    // misapply a stale correction/revert at the new caret spot (the report's
+    // own repro: autocorrect lands mid-word, tap elsewhere, keep typing —
+    // "wI'll" instead of "will"). These pin the new method directly.
+
+    @Test
+    fun `onCaretMovedExternally clears a pending autocorrect choice and notifies the host`() {
+        host.field.append("teh ")
+        engine.onWordFinalised("teh", " ")
+        assertNotNull(engine.pendingChoice)
+        assertNotNull(host.pendingChoiceState)
+
+        engine.onCaretMovedExternally()
+
+        assertNull("pendingChoice must not survive a caret move the engine didn't cause",
+            engine.pendingChoice)
+        assertNull("the host must be told the chip is gone too", host.pendingChoiceState)
+    }
+
+    @Test
+    fun `onCaretMovedExternally clears the lastAc backspace-revert record`() {
+        host.field.append("teh ")
+        engine.onWordFinalised("teh", " ")
+        assertNotNull("sanity: a correction just landed, lastAc must be armed",
+            engine.lastAcForTest())
+
+        engine.onCaretMovedExternally()
+
+        assertNull("lastAc must not survive a caret move — a later backspace at the " +
+            "NEW position must not be able to revert a correction made at the OLD one",
+            engine.lastAcForTest())
+    }
+
+    @Test
+    fun `onCaretMovedExternally clears the double-space watermark`() {
+        host.field.append("a ")
+        engine.onPlainSpaceCommitted("a ")
+        assertEquals("a ", engine.dblSpaceMarkForTest())
+
+        engine.onCaretMovedExternally()
+
+        assertNull(engine.dblSpaceMarkForTest())
+    }
+
+    @Test
+    fun `onCaretMovedExternally bumps epoch`() {
+        val before = engine.epoch
+        engine.onCaretMovedExternally()
+        assertEquals(before + 1, engine.epoch)
+    }
+
+    @Test
+    fun `onCaretMovedExternally clears glideAlternatives and notifies the host`() {
+        engine.primeGlideAlternativesForTest(
+            NativeKeyboardView.GlideAlternatives(listOf("cook", "book"), cap = false), "cook"
+        )
+        assertNotNull(engine.glideAlternatives)
+
+        engine.onCaretMovedExternally()
+
+        assertNull(engine.glideAlternatives)
+        assertNull(host.glideAlternativesState)
+    }
+
+    @Test
+    fun `a correction left pending before a caret move cannot be reverted by a backspace at the new spot`() {
+        // The end-to-end repro, not just the individual field clears above:
+        // a correction lands, the caret jumps elsewhere (onCaretMovedExternally
+        // fires, exactly like HorizKeebService.onUpdateSelection's external-move
+        // branch now does), and a backspace pressed afterwards must find
+        // nothing left to revert.
+        host.field.append("teh ")
+        engine.onWordFinalised("teh", " ")
+        assertEquals("the ", host.field.toString())
+
+        engine.onCaretMovedExternally()
+
+        val handled = engine.onBackspaceIntercept()
+        assertFalse("no pendingChoice/lastAc survives the move, so there is nothing to " +
+            "revert at the (unrelated) new caret position", handled)
+    }
+
     // ── typing-2/item A — vernObserve wiring ─────────────────────────────
 
     @Test

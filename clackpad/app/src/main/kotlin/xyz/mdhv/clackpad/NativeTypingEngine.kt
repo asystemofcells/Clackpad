@@ -445,6 +445,38 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         }
     }
 
+    /** The caret moved to a new spot WITHOUT going through any of this
+     *  engine's own edit paths — [HorizKeebService.onUpdateSelection]'s
+     *  external-move branch calls this alongside its existing
+     *  `nativeView?.onCursorMovedExternally`/`nativeLandscapeView?.
+     *  onCursorMovedExternally` (the VIEW's own local prefix/tail reset).
+     *  Parallel to [onFieldStart], but LIGHTER: the field itself hasn't
+     *  changed — only the caret's position in it has — so [currentPkg]/
+     *  [neverLearnField]/[privateMode] and the [vern] rebind stay exactly
+     *  as they are; only the state that is a POSITION's, not the field's,
+     *  gets dropped.
+     *
+     *  caret-move-corruption — before this method existed, NOTHING on this
+     *  engine ever reacted to an external caret move: [pendingChoice],
+     *  [lastAc], [epoch] and [glideAlternatives] (via [invalidateInFlight])
+     *  and [dblSpaceMark] all survived a jump to a different spot in the
+     *  field completely untouched. [onBackspaceIntercept]/[revertChoice]
+     *  could then misapply a correction or revert recorded at the OLD
+     *  caret position to whatever now sits at the NEW one — e.g. autocorrect
+     *  lands "I'll" mid-word, the user taps the caret elsewhere and keeps
+     *  typing, and the stale [pendingChoice]/[lastAc] fast path rewrites
+     *  text at the new spot instead ("wI'll" instead of "will"). [lastAc]/
+     *  [dblSpaceMark] get the exact same explicit `null` [onFieldStart]
+     *  already gives them for the same reason; [invalidateInFlight] is the
+     *  one call that also bumps [epoch] and clears [pendingChoice]/
+     *  [glideAlternatives] WITH notify, so the chip/row actually disappears
+     *  from the view too, exactly as a fresh word boundary already does. */
+    fun onCaretMovedExternally() {
+        lastAc = null
+        dblSpaceMark = null
+        invalidateInFlight()
+    }
+
     /**
      * typing-2/vern-ownership — the spacebar pause/resume gesture
      * (HorizKeebService's own `performGestureAction("pause_vernacular")`)

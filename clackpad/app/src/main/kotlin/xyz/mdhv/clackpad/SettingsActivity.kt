@@ -767,6 +767,7 @@ class SettingsActivity : Activity() {
         SearchEntry("advanced", "Keep keyboard open", "Keep Keyboard Open", "perpetual always show stay dismiss collapse hide never auto-hide"),
         SearchEntry("advanced", "Native keyboard", "Keyboard Engine", "no webview native kotlin canvas crash stability engine default reliable"),
         SearchEntry("advanced", "Wordbook Review", "Wordbook Review", "review flashcards spaced repetition srs fsrs wordbook vocabulary daily limit new cards leitner study"),
+        SearchEntry("advanced", "View crash history", "Troubleshooting", "crash report history crash log bug error diagnostics email send mail"),
         SearchEntry("advanced", "Backup and restore", "Backup & Restore", "export import settings save transfer config json"),
         SearchEntry("advanced", "Clackpad Pro", "Clackpad Pro", "purchase unlock premium buy upgrade billing"),
         SearchEntry("about", "About Clackpad", null, "version links privacy policy website contact apps"),
@@ -1479,7 +1480,33 @@ class SettingsActivity : Activity() {
      * array-of-row-strings format (KbConfig.validateCustomGrid's rules), so
      * keyboard.html's customGrid consumer and validateCustomGrid() keep working
      * unchanged — this editor is just a friendlier way to write that format.
+     *
+     * NATIVE-ONLY ADDITION — space/backspace/enter as grid cells (see
+     * [KbConfig.CUSTOM_GRID_TOKENS]'s own scope note): [openPicker] below
+     * offers a second chip row, under the A-Z letters, that sets a cell to
+     * one of [KbConfig.CUSTOM_GRID_TOKENS] instead of a letter. Internally
+     * the grid is now one STRING per cell (`""` blank, `"A"`-`"Z"` a letter,
+     * or a token) rather than one CHAR, and [serialize] only switches a row
+     * to the pipe-joined token format when that row actually holds a token —
+     * a grid nobody has touched this feature on still round-trips through
+     * the exact same plain-character strings it always has, so opening this
+     * editor on an existing letters-only grid never rewrites its saved pref.
      */
+
+    /** [customGridEditor]'s own token chip row — (token, glyph, label) for
+     *  each of [KbConfig.CUSTOM_GRID_TOKENS], in display order. "⌫"/"⏎" are
+     *  the SAME glyphs already used for backspace/enter elsewhere in this
+     *  codebase (FallbackKeyboardView's own backspace key, this activity's
+     *  own enter_action picker above); "space" gets no icon ([NativeFunctionRow.GLYPH]
+     *  has no icon for it either), so it falls back to a short printed label,
+     *  same convention [NativeFunctionRow.GLYPH] uses for every token with no
+     *  [NativeFunctionRow.ICON_RES] entry (e.g. "CLIP", "GIF"). */
+    private val CUSTOM_GRID_TOKEN_CHIPS: List<Triple<String, String, String>> = listOf(
+        Triple("space", "", "Space"),
+        Triple("bksp", "⌫", "Bksp"),
+        Triple("enter", "⏎", "Enter"),
+    )
+
     private fun customGridEditor(d: Float): View {
         val MIN_ROWS = 1; val MAX_ROWS = 8
         val MIN_COLS = 1; val MAX_COLS = 14
@@ -1490,19 +1517,41 @@ class SettingsActivity : Activity() {
             (0 until arr.length()).map { arr.optString(it, "") }
         }.getOrNull()
 
+        // A cell as typed/saved can be lowercase (the raw-JSON path below
+        // never forced case before this feature existed) — normalise a
+        // single-letter cell to uppercase, same as the old CharArray build
+        // did; a token ("space"/"bksp"/"enter") or blank ("") passes through
+        // untouched.
+        fun normalizeCell(cell: String): String =
+            if (cell.length == 1 && cell[0] in 'a'..'z') cell.uppercase() else cell
+
+        fun cellsFor(rowStr: String, colsWanted: Int): MutableList<String> {
+            val raw = KbConfig.customGridCells(rowStr).map(::normalizeCell)
+            return MutableList(colsWanted) { i -> raw.getOrElse(i) { "" } }
+        }
+
         val savedRaw = prefs.getString("custom_grid", "") ?: ""
         val initialRows = (if (savedRaw.isBlank()) null else parseRows(savedRaw))
             ?.takeIf { it.isNotEmpty() } ?: STARTER
 
-        var cols = (initialRows.maxOf { it.length }).coerceIn(MIN_COLS, MAX_COLS)
-        val grid: MutableList<CharArray> = initialRows.take(MAX_ROWS).map { r ->
-            CharArray(cols) { i -> r.getOrElse(i) { ' ' }.let { c -> if (c in 'a'..'z') c.uppercaseChar() else c } }
-        }.toMutableList()
-        if (grid.isEmpty()) grid.add(CharArray(cols) { ' ' })
+        var cols = (initialRows.maxOf { KbConfig.customGridCells(it).size }).coerceIn(MIN_COLS, MAX_COLS)
+        val grid: MutableList<MutableList<String>> = initialRows.take(MAX_ROWS)
+            .map { r -> cellsFor(r, cols) }.toMutableList()
+        if (grid.isEmpty()) grid.add(MutableList(cols) { "" })
 
-        fun serialize(): List<String> = grid.map { String(it).trimEnd() }
-        fun findLetter(ch: Char): Pair<Int, Int>? {
-            for (r in grid.indices) for (c in grid[r].indices) if (grid[r][c] == ch) return r to c
+        // A row with no token in it serializes as the plain character string
+        // it always has (no pipe) — so a grid nobody has touched this
+        // feature on round-trips byte-for-byte through the saved pref, no
+        // gratuitous rewrite into the new format just from opening this
+        // editor. A row holding ANY token switches that one row to the
+        // pipe-joined format (KbConfig.customGridCells' own token grammar).
+        fun serialize(): List<String> = grid.map { row ->
+            if (row.any { it.length > 1 }) row.joinToString("|")
+            else row.joinToString("") { if (it.isEmpty()) " " else it }.trimEnd()
+        }
+        fun findLetter(letter: Char): Pair<Int, Int>? {
+            val s = letter.toString()
+            for (r in grid.indices) for (c in grid[r].indices) if (grid[r][c] == s) return r to c
             return null
         }
 
@@ -1580,8 +1629,8 @@ class SettingsActivity : Activity() {
                     isClickable = true
                     setOnClickListener {
                         if (!isHere) {
-                            usedAt?.let { (ur, uc) -> grid[ur][uc] = ' ' }
-                            grid[r][c] = letter
+                            usedAt?.let { (ur, uc) -> grid[ur][uc] = "" }
+                            grid[r][c] = letter.toString()
                             save(); rebuildGrid()
                         }
                         dlg.dismiss()
@@ -1589,13 +1638,47 @@ class SettingsActivity : Activity() {
                 })
             }
             dv.addView(letters)
+            // NATIVE-ONLY — a second chip row for KbConfig.CUSTOM_GRID_TOKENS
+            // (space/backspace/enter as grid cells; see this editor's own
+            // class doc and KbConfig.CUSTOM_GRID_TOKENS' scope note). Unlike
+            // a letter, a token is never "moved" from wherever else it sits —
+            // only a letter is required to appear exactly once by
+            // validateCustomGrid(), so more than one space/bksp/enter cell is
+            // harmless and simply tapping a chip here just sets THIS cell.
+            val tokenRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, (10*d).toInt(), 0, 0)
+            }
+            CUSTOM_GRID_TOKEN_CHIPS.forEachIndexed { i, (token, glyph, label) ->
+                val isHere = cur == token
+                tokenRow.addView(TextView(this).apply {
+                    text = if (glyph.isEmpty()) label else "$glyph $label"
+                    gravity = Gravity.CENTER; textSize = 13.5f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(if (isHere) Color.parseColor("#0A0910") else FG)
+                    background = GradientDrawable().apply {
+                        cornerRadius = 10*d
+                        if (isHere) setColor(ACCENT)
+                        else { setColor(CARD); setStroke((1*d).toInt().coerceAtLeast(1), Color.parseColor("#2A2738")) }
+                    }
+                    layoutParams = LinearLayout.LayoutParams(0, (38*d).toInt(), 1f).apply {
+                        if (i > 0) marginStart = (6*d).toInt()
+                    }
+                    isClickable = true
+                    setOnClickListener {
+                        if (!isHere) { grid[r][c] = token; save(); rebuildGrid() }
+                        dlg.dismiss()
+                    }
+                })
+            }
+            dv.addView(tokenRow)
             dv.addView(TextView(this).apply {
                 text = "Clear this key"; gravity = Gravity.CENTER; textSize = 14f
-                setTextColor(if (cur == ' ') Color.parseColor("#4A4658") else Color.parseColor("#FF6B6B"))
+                setTextColor(if (cur.isEmpty()) Color.parseColor("#4A4658") else Color.parseColor("#FF6B6B"))
                 setTypeface(null, Typeface.BOLD)
                 setPadding(0, (14*d).toInt(), 0, (6*d).toInt())
-                isClickable = cur != ' '
-                if (cur != ' ') setOnClickListener { grid[r][c] = ' '; save(); rebuildGrid(); dlg.dismiss() }
+                isClickable = cur.isNotEmpty()
+                if (cur.isNotEmpty()) setOnClickListener { grid[r][c] = ""; save(); rebuildGrid(); dlg.dismiss() }
             })
             dlg = android.app.AlertDialog.Builder(this)
                 .setTitle("Row ${r + 1}, Column ${c + 1}")
@@ -1614,16 +1697,27 @@ class SettingsActivity : Activity() {
                     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, cellH)
                         .apply { if (r > 0) topMargin = (5*d).toInt() }
                 }
-                row.forEachIndexed { c, ch ->
+                row.forEachIndexed { c, cell ->
+                    val blank = cell.isEmpty()
+                    // A token cell ("space"/"bksp"/"enter") is too long to
+                    // print verbatim in a 42dp square — show its chip glyph
+                    // (falling back to a short abbreviation) instead, same
+                    // CUSTOM_GRID_TOKEN_CHIPS table [openPicker] offers.
+                    val tokenChip = CUSTOM_GRID_TOKEN_CHIPS.firstOrNull { (token, _, _) -> token == cell }
+                    val displayText = when {
+                        blank -> ""
+                        tokenChip != null -> tokenChip.second.ifEmpty { tokenChip.third.take(2).uppercase() }
+                        else -> cell
+                    }
                     rowView.addView(TextView(this).apply {
-                        text = if (ch == ' ') "" else ch.toString()
+                        text = displayText
                         gravity = Gravity.CENTER; textSize = 15f
                         setTypeface(null, Typeface.BOLD)
-                        setTextColor(if (ch == ' ') Color.parseColor("#4A4658") else FG)
+                        setTextColor(if (blank) Color.parseColor("#4A4658") else FG)
                         background = GradientDrawable().apply {
                             cornerRadius = 8*d
-                            setColor(if (ch == ' ') Color.parseColor("#0A0910") else Color.parseColor("#232030"))
-                            setStroke((1*d).toInt().coerceAtLeast(1), if (ch == ' ') Color.parseColor("#242231") else Color.parseColor("#3A3550"))
+                            setColor(if (blank) Color.parseColor("#0A0910") else Color.parseColor("#232030"))
+                            setStroke((1*d).toInt().coerceAtLeast(1), if (blank) Color.parseColor("#242231") else Color.parseColor("#3A3550"))
                         }
                         isClickable = true
                         setOnClickListener { openPicker(r, c) }
@@ -1636,15 +1730,15 @@ class SettingsActivity : Activity() {
             updateStatus()
         }
 
-        fun lettersIn(chars: Iterable<Char>) = chars.filter { it in 'A'..'Z' }
+        fun lettersIn(cells: Iterable<String>) = cells.filter { it.length == 1 && it[0] in 'A'..'Z' }
         fun addRow() {
             if (grid.size >= MAX_ROWS) { toast("Up to $MAX_ROWS rows"); return }
-            grid.add(CharArray(cols) { ' ' }); save(); rebuildGrid(); rebuildControls()
+            grid.add(MutableList(cols) { "" }); save(); rebuildGrid(); rebuildControls()
         }
         fun doRemoveRow() { grid.removeAt(grid.size - 1); save(); rebuildGrid(); rebuildControls() }
         fun removeRow() {
             if (grid.size <= MIN_ROWS) return
-            val lost = lettersIn(grid.last().toList())
+            val lost = lettersIn(grid.last())
             if (lost.isEmpty()) { doRemoveRow(); return }
             android.app.AlertDialog.Builder(this)
                 .setTitle("Remove the last row?")
@@ -1656,17 +1750,17 @@ class SettingsActivity : Activity() {
         fun addCol() {
             if (cols >= MAX_COLS) { toast("Up to $MAX_COLS columns"); return }
             cols++
-            for (i in grid.indices) grid[i] = CharArray(cols) { idx -> grid[i].getOrElse(idx) { ' ' } }
+            for (i in grid.indices) grid[i] = MutableList(cols) { idx -> grid[i].getOrElse(idx) { "" } }
             save(); rebuildGrid(); rebuildControls()
         }
         fun doRemoveCol() {
             cols--
-            for (i in grid.indices) grid[i] = grid[i].copyOf(cols)
+            for (i in grid.indices) grid[i] = grid[i].take(cols).toMutableList()
             save(); rebuildGrid(); rebuildControls()
         }
         fun removeCol() {
             if (cols <= MIN_COLS) return
-            val lost = lettersIn(grid.map { it.getOrElse(cols - 1) { ' ' } })
+            val lost = lettersIn(grid.map { it.getOrElse(cols - 1) { "" } })
             if (lost.isEmpty()) { doRemoveCol(); return }
             android.app.AlertDialog.Builder(this)
                 .setTitle("Remove the last column?")
@@ -1752,17 +1846,15 @@ class SettingsActivity : Activity() {
                 // reflects whatever was last saved to the pref via KbConfig's
                 // own read-time validation, so nothing silently goes stale.
                 val rows = parseRows(text)?.takeIf { it.isNotEmpty() } ?: return@simpleWatcher
-                val newCols = (rows.maxOf { it.length }).coerceIn(MIN_COLS, MAX_COLS)
-                val newGrid = rows.take(MAX_ROWS).map { r ->
-                    CharArray(newCols) { i -> r.getOrElse(i) { ' ' }.let { c -> if (c in 'a'..'z') c.uppercaseChar() else c } }
-                }
+                val newCols = (rows.maxOf { KbConfig.customGridCells(it).size }).coerceIn(MIN_COLS, MAX_COLS)
+                val newGrid = rows.take(MAX_ROWS).map { r -> cellsFor(r, newCols) }
                 cols = newCols
                 grid.clear(); grid.addAll(newGrid)
                 rebuildGrid(); rebuildControls(); updateStatus()
             })
             fixMultilineCaret(this)
         }
-        advancedBody.addView(hint("A JSON array of row strings — uppercase A-Z for a letter, space for a blank. All 26 letters must appear exactly once across every row combined, or the grid is ignored and the keyboard falls back to Staggered.", d))
+        advancedBody.addView(hint("A JSON array of row strings — uppercase A-Z for a letter, space for a blank. All 26 letters must appear exactly once across every row combined, or the grid is ignored and the keyboard falls back to Staggered. A row can instead hold space/bksp/enter cells: write that row as pipe-separated cells, e.g. \"A|B|space|enter\" (blank cells stay empty between the pipes).", d))
         advancedBody.addView(jsonField)
         wrap.addView(advancedToggle)
         wrap.addView(advancedBody)
@@ -2146,7 +2238,8 @@ class SettingsActivity : Activity() {
         }
 
         add(sectionHeader("Bottom Chin", d))
-        add(boolCar("Show bottom chin", "chin_on", false, d, null))
+        if (isPro()) add(boolCar("Show bottom chin", "chin_on", false, d, null))
+        else add(proLockedRow("Show bottom chin", "Hiding the bottom chin", d))
         add(boolCar("Chin discovery tips", "chin_hints", true, d,
             "Occasional rotating tips flashed over the chin label (e.g. \"Swipe the spacebar for , / .\"). Turn off to keep the chin showing just its label, undisturbed. Only applies when the Chin Display below is Off — a dot-matrix mode already replaces the label outright."))
         if (isPro()) add(EditText(this).apply {
@@ -2442,6 +2535,270 @@ class SettingsActivity : Activity() {
             col.addView(linkAction("Personal Dictionary →", d) { dlg.dismiss(); showSection("typing", "Personal Dictionary") })
             col.addView(linkAction("Never Correct →", d) { dlg.dismiss(); showSection("typing", "Never Correct") })
         }
+
+        render()
+        dlg.show()
+    }
+
+    // ════════════════════════════════════════════════════════════════════════
+    //  "Never Correct" management UI — per the feedback this answers (quoted
+    //  in full above the summary card that opens this screen): a). the plain
+    //  CSV chip field is "hard to work against (hard to find and fix
+    //  mistakes)" once the list has more than a handful of words, and b). a
+    //  lot of entries are "done by accident or I don't want them to be
+    //  ignored" — the chip field alone gives no way to tell a word reverted
+    //  dozens of times from one added once and forgotten.
+    //
+    //  [NeverCorrectStats] is the new per-word frequency counter this screen
+    //  reads/writes (see that object's own doc for why ZERO frequency data
+    //  existed before it). This dialog is built exactly like [showLearnedScreen]
+    //  above — same fullscreen Dialog shell, same header-row-with-Close,
+    //  same render()-closure-rebuilds-on-mutation shape — with a search field
+    //  added (addresses (a) directly) and a real table whose rows carry a
+    //  coloured-dot frequency meter (addresses (b): a word with an empty
+    //  meter was added but never actually reverted).
+    //
+    //  VISUAL NOTE: no reference screenshot of the requested "coloured dots
+    //  meter" was available while building this — the 5-dot, grey/green/
+    //  amber/red bucket scale below is this implementation's best judgement
+    //  at a clean visual consistent with the rest of this screen (reusing the
+    //  app-profile tile's own GradientDrawable OVAL dot primitive), not a
+    //  pinned design. Revisit once a reference image exists.
+    // ════════════════════════════════════════════════════════════════════════
+
+    /** The `"no_correct"` CSV pref, parsed the same way [tagChipField]'s own
+     *  (private, can't be called from here) `currentWords()` does — kept as
+     *  its own function so the summary card and [showNeverCorrectScreen]
+     *  read the EXACT list the chip field itself edits, rather than a second,
+     *  possibly-drifting parse of the same pref. */
+    private fun neverCorrectWords(): List<String> =
+        (prefs.getString("no_correct", "") ?: "").split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
+    /** Removes [w] from the `no_correct` CSV pref AND its [NeverCorrectStats]
+     *  entry — [showNeverCorrectScreen]'s own remove button. Mirrors
+     *  [tagChipField]'s chip-× persist(words - word) for the pref half, plus
+     *  clears the stat entry that chip field's own × has no reason to know
+     *  about (it predates [NeverCorrectStats] and is deliberately left
+     *  untouched elsewhere — see that section's own comment). */
+    private fun removeNeverCorrectWord(w: String) {
+        prefs.edit().putString("no_correct", neverCorrectWords().filterNot { it == w }.joinToString(",")).apply()
+        val stats = NeverCorrectStats.load(prefs)
+        NeverCorrectStats.remove(stats, w)
+        NeverCorrectStats.save(prefs, stats)
+    }
+
+    /** Compact stat card above the chip field: word count + aggregate
+     *  "corrections avoided" (summed per-word counts — "frequency of use"
+     *  per the feedback), tapping it opens [showNeverCorrectScreen]. Mirrors
+     *  the role of `linkAction("What Clackpad learned →", d) {
+     *  showLearnedScreen() }` (a tappable row opening the same kind of
+     *  fullscreen detail dialog) while giving the two numbers the feedback
+     *  specifically asked be shown "in a nice visual" more visual weight
+     *  than a plain text link — see this section's own VISUAL NOTE above. */
+    private fun neverCorrectSummaryRow(d: Float): View {
+        val words = neverCorrectWords()
+        val total = NeverCorrectStats.counts(NeverCorrectStats.load(prefs)).values.sum()
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            background = GradientDrawable().apply { cornerRadius = 14*d; setColor(CARD) }
+            setPadding((14*d).toInt(), (12*d).toInt(), (14*d).toInt(), (12*d).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = (8*d).toInt() }
+            setOnClickListener { showNeverCorrectScreen() }
+        }
+        fun stat(value: String, caption: String): View = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            addView(TextView(this@SettingsActivity).apply {
+                text = value; textSize = 20f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
+            })
+            addView(TextView(this@SettingsActivity).apply {
+                text = caption.uppercase(); textSize = 10.5f; setTextColor(SUB); letterSpacing = 0.06f
+                setPadding(0, (2*d).toInt(), 0, 0)
+            })
+        }
+        card.addView(stat(words.size.toString(), if (words.size == 1) "word" else "words"))
+        card.addView(stat(total.toString(), "corrections avoided"))
+        card.addView(TextView(this).apply {
+            text = "›"; textSize = 22f; setTextColor(ACCENT)
+            setPadding((10*d).toInt(), 0, 0, 0)
+        })
+        return card
+    }
+
+    /** Grey/green/amber/red bucket scale for [frequencyDots] — [ratio] is
+     *  word count / max count in the current list. Intensity scale, not a
+     *  good/bad judgement: red just means "the word this list's current
+     *  heaviest hitter is, relatively, closest to". Reuses this screen's own
+     *  [AMBER]/[RED] (the app's one warning/danger colours) rather than
+     *  introducing a second unrelated amber/red. */
+    private fun neverCorrectDotColor(ratio: Float): Int = when {
+        ratio > 0.75f -> RED                            // heaviest use
+        ratio > 0.5f  -> AMBER
+        ratio > 0.25f -> Color.parseColor("#54E0B0")    // green — same tone contrastCheckHint's "pass" uses
+        else           -> Color.parseColor("#5A5668")    // grey — barely reverted
+    }
+
+    /**
+     * The per-word frequency meter: 5 small dots (reusing the app-profile
+     * tile's own `GradientDrawable().apply { shape = OVAL; setColor(...) }`
+     * primitive), filled proportionally to [count] relative to [maxCount] —
+     * the strongest word in the current (filtered) list always shows all 5
+     * lit. A [count] of exactly 0 — added manually or via the chip field,
+     * never actually reverted — renders as a muted dash instead of an
+     * all-unlit meter, so it reads as "deliberate, no revert history" at a
+     * glance rather than looking like a rendering gap (feedback complaint
+     * (b): surfacing which entries were deliberate vs. an accidental single
+     * revert).
+     */
+    private fun frequencyDots(count: Int, maxCount: Int, d: Float): View {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        if (count <= 0) {
+            row.addView(TextView(this).apply {
+                text = "–"; textSize = 14f; setTextColor(Color.parseColor("#5A5668"))
+            })
+            return row
+        }
+        val ratio = if (maxCount > 0) count.toFloat() / maxCount.toFloat() else 1f
+        val filled = Math.round(ratio * 5f).coerceIn(1, 5)
+        val color = neverCorrectDotColor(ratio)
+        val dotSize = (9*d).toInt()
+        for (i in 0 until 5) {
+            row.addView(View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dotSize, dotSize).apply {
+                    if (i > 0) marginStart = (4*d).toInt()
+                }
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    if (i < filled) setColor(color)
+                    else { setColor(Color.TRANSPARENT); setStroke(Math.max(1, (1*d).toInt()), Color.parseColor("#3A3750")) }
+                }
+            })
+        }
+        return row
+    }
+
+    private fun showNeverCorrectScreen() {
+        val d = resources.displayMetrics.density
+        val dlg = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(BG)
+            setPadding((18*d).toInt(), (18*d).toInt(), (18*d).toInt(), (28*d).toInt())
+        }
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(BG)
+            addView(col, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        dlg.setContentView(scroll)
+
+        col.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(this@SettingsActivity).apply {
+                text = "Never Correct"; textSize = 20f; setTextColor(FG)
+                setTypeface(null, Typeface.BOLD)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            addView(TextView(this@SettingsActivity).apply {
+                text = "Close"; textSize = 15f; setTextColor(ACCENT); isClickable = true
+                minHeight = (44*d).toInt(); gravity = Gravity.CENTER
+                setPadding((12*d).toInt(), 0, (4*d).toInt(), 0)
+                setOnClickListener { dlg.dismiss() }
+            })
+        })
+        col.addView(hint("Added manually, or automatically every time you revert an autocorrect fix back to your own spelling. The count is how many times that's happened — a dash means it was added but never actually reverted.", d))
+
+        // Search field — a plain always-visible EditText, not rebuilt by
+        // render() (unlike showLearnedScreen's single whole-column rebuild),
+        // so typing never loses focus or the caret position mid-filter.
+        var filterText = ""
+        val searchInput = EditText(this).apply {
+            hint = "Search words…"
+            setTextColor(FG); setHintTextColor(Color.parseColor("#555566")); textSize = 15f
+            background = GradientDrawable().apply { cornerRadius = 10*d; setColor(CARD) }
+            setPadding((12*d).toInt(), (10*d).toInt(), (12*d).toInt(), (10*d).toInt())
+            inputType = InputType.TYPE_CLASS_TEXT
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = (4*d).toInt(); bottomMargin = (10*d).toInt() }
+        }
+        col.addView(searchInput)
+
+        val summaryLine = TextView(this).apply {
+            textSize = 14f; setTextColor(Color.parseColor("#8a84a8"))
+            setPadding(0, 0, 0, (6*d).toInt())
+        }
+        col.addView(summaryLine)
+
+        // Only this body container is rebuilt on every mutation/filter
+        // change — the header, hint, search field and summary line above
+        // stay put, same reasoning as the search field's own comment.
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(body)
+
+        fun render() {
+            body.removeAllViews()
+            val words = neverCorrectWords()
+            val counts = NeverCorrectStats.counts(NeverCorrectStats.load(prefs))
+            val total = counts.values.sum()
+            summaryLine.text = if (words.isEmpty()) "No never-correct words yet."
+                else "${words.size} ${if (words.size == 1) "word" else "words"} · $total correction${if (total == 1) "" else "s"} avoided"
+
+            // Sorted by count descending by default (strongest signal first,
+            // same convention showLearnedScreen's own word list uses).
+            val maxCount = words.maxOfOrNull { counts[it] ?: 0 } ?: 0
+            val filtered = words.filter { filterText.isBlank() || it.contains(filterText.trim(), ignoreCase = true) }
+                .sortedByDescending { counts[it] ?: 0 }
+
+            if (words.isEmpty()) {
+                body.addView(TextView(this).apply {
+                    text = "Nothing here yet — add a word above, or revert an autocorrect fix while typing."
+                    textSize = 13f; setTextColor(Color.parseColor("#8a84a8"))
+                    setPadding(0, (8*d).toInt(), 0, (8*d).toInt())
+                })
+            } else if (filtered.isEmpty()) {
+                body.addView(TextView(this).apply {
+                    text = "No words match “${filterText.trim()}”."
+                    textSize = 13f; setTextColor(Color.parseColor("#8a84a8"))
+                    setPadding(0, (8*d).toInt(), 0, (8*d).toInt())
+                })
+            } else {
+                filtered.forEach { w ->
+                    val count = counts[w] ?: 0
+                    body.addView(LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                        minimumHeight = (44*d).toInt()
+                        addView(TextView(this@SettingsActivity).apply {
+                            text = w; textSize = 15f; setTextColor(FG)
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        })
+                        addView(TextView(this@SettingsActivity).apply {
+                            text = count.toString(); textSize = 13f; setTextColor(Color.parseColor("#8a84a8"))
+                            minWidth = (26*d).toInt()
+                            setPadding(0, 0, (12*d).toInt(), 0)
+                        })
+                        addView(frequencyDots(count, maxCount, d).apply {
+                            layoutParams = LinearLayout.LayoutParams(
+                                (70*d).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT
+                            )
+                        })
+                        addView(TextView(this@SettingsActivity).apply {
+                            text = "✕"; textSize = 16f; setTextColor(Color.parseColor("#8a84a8")); isClickable = true
+                            minWidth = (44*d).toInt(); minHeight = (44*d).toInt(); gravity = Gravity.CENTER
+                            setOnClickListener {
+                                removeNeverCorrectWord(w)
+                                notifyChanged(); render()
+                            }
+                        })
+                    })
+                }
+            }
+        }
+
+        searchInput.addTextChangedListener(simpleWatcher { text -> filterText = text; render() })
 
         render()
         dlg.show()
@@ -3491,6 +3848,14 @@ class SettingsActivity : Activity() {
         // exactly the kind of typo autocorrect SHOULD fix. "ok" and "gonna" are
         // real words people type on purpose that autocorrect tends to "fix" anyway.
         add(tagChipField("no_correct", d, "ok, gonna…"))
+        // Feedback this answers, verbatim: "a) this list is hard to work against
+        // (hard to find and fix mistakes), b) a lot of words it has chosen to
+        // ignore are done by accident or I don't want them to be ignored." The
+        // chip field above stays the quick single-word add/remove affordance;
+        // this card is the summary stat + drill-down into the real, searchable,
+        // sortable table (showNeverCorrectScreen) that actually lets you tell
+        // deliberate adds from accidental ones.
+        add(neverCorrectSummaryRow(d))
 
         // "Learn from my typing" (personalize_on) + "Clear learned words" are
         // deliberately NOT here. They drove PR#7's PersonalDict, which was the
@@ -5650,6 +6015,13 @@ class SettingsActivity : Activity() {
         add(boolCar("Use simple keyboard", "force_fallback_keyboard", false, d,
             "Skip the full keyboard and always use the plain recovery keyboard. For troubleshooting. " +
             "Wins over the native keyboard above."))
+        // The healthCard() at the top of this section covers "something's off
+        // right now"; this covers "what's crashed before" — every report
+        // CrashRecovery has ever captured, not just whatever's still pending.
+        add(linkAction("View crash history", d) {
+            startActivity(Intent(this, CrashHistoryActivity::class.java))
+        })
+        add(hint("Every crash Clackpad has recorded on this device, with the option to email one or all of them. Nothing is ever sent without you tapping Email.", d))
         // FIX-CRASHES F1 verify — debug-only. Makes keyboard.html's buildLandPort()
         // throw on purpose, so the landscape-vanish failure this work package fixes
         // can actually be reproduced on a device instead of only reasoned about.

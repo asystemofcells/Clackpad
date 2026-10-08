@@ -549,14 +549,26 @@ class DictionaryActivity : Activity() {
     }
 
     /** An explicit navigation (tapping a synonym or a Wordbook entry): pushes
-     *  whatever was on screen onto the trail first, so Back can return to it. */
-    private fun navigateTo(word: String, pushTrailEntry: Boolean) {
+     *  whatever was on screen onto the trail first, so Back can return to it.
+     *
+     *  [lang] (BUG B fix) is non-null only when the caller knows the word
+     *  must resolve in a SPECIFIC language -- a Wordbook history tap, which
+     *  carries the language the word was actually found in. When it differs
+     *  from whatever's currently active, the language picker is switched
+     *  BEFORE [performLookup] runs, so the lookup itself (and the Map-button
+     *  gating, TTS, readings/strokes -- everything downstream that reads
+     *  [dictLang]) all see the right language. Every other call site (a
+     *  tapped synonym chip, the word-of-the-day card, trail Back) passes
+     *  null and keeps today's behaviour of looking the word up in whatever
+     *  language is already selected. */
+    private fun navigateTo(word: String, pushTrailEntry: Boolean, lang: String? = null) {
         if (pushTrailEntry) {
             currentDisplayed?.takeIf { it.isNotBlank() && it != word }?.let {
                 trail.addLast(it)
                 while (trail.size > TRAIL_MAX) trail.removeFirst()
             }
         }
+        if (lang != null && lang != dictLang()) switchDictLang(lang)
         setSearchText(word)
         currentDisplayed = word
         performLookup(word)
@@ -573,7 +585,9 @@ class DictionaryActivity : Activity() {
                 if (epoch != searchEpoch) return@post   // superseded by a newer query
                 if (entry != null) {
                     currentDisplayed = entry.word
-                    Wordbook.recordLookup(ctx, entry.word)
+                    // BUG B fix: remember the language this word actually
+                    // resolved in, not whatever the picker defaults to.
+                    Wordbook.recordLookup(ctx, entry.word, lang)
                     refreshReviewBadge()
                     ClackpadWidgetProvider.refreshAllAsync(ctx)
                     renderEntry(entry, query)
@@ -664,7 +678,14 @@ class DictionaryActivity : Activity() {
             isClickable = true; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
             setOnLongClickListener { copyToClipboard(typedQuery); true }
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(TextView(this).apply {
+        // BUG A fix: GraphActivity only understands the English WordNet
+        // corpus (assets/defs/<a-z>.txt) -- it takes no language parameter
+        // at all, so handing it a non-English word just fails to resolve.
+        // Gated the same way the thesaurus chips are elsewhere (see
+        // MultiLangDict.hasThesaurus call sites in NativeDefineSheet.kt /
+        // ToolsTabDefine.kt): the button simply doesn't appear for a
+        // non-English result rather than opening a broken graph.
+        if (dictLang() == MultiLangDict.ENGLISH) row.addView(TextView(this).apply {
             text = "Map"; textSize = 14.5f; setTextColor(ACCENT); setTypeface(null, Typeface.BOLD)
             setPadding((14*d).toInt(), 0, 0, 0); isClickable = true
             setOnClickListener { openGraph(entry.word) }
@@ -817,7 +838,10 @@ class DictionaryActivity : Activity() {
             val o = arr.optJSONObject(i) ?: continue
             val w = o.optString("w")
             if (w.isBlank()) continue
-            list.addView(historyRow(w, o.optLong("t"), d))
+            // BUG B fix: the language this word was actually found in,
+            // not whatever the picker is set to right now.
+            val lang = o.optString("lang").ifBlank { MultiLangDict.ENGLISH }
+            list.addView(historyRow(w, o.optLong("t"), lang, d))
         }
         resultsHolder.addView(list)
         updateDriftDim(landing = false)
@@ -945,7 +969,7 @@ class DictionaryActivity : Activity() {
         view.avoidRect = RectF(left, top, left + target.width, top + target.height)
     }
 
-    private fun historyRow(word: String, ts: Long, d: Float): View {
+    private fun historyRow(word: String, ts: Long, lang: String, d: Float): View {
         // R5-6: no card -- the hairline BETWEEN rows (the list this is
         // added to in renderHistory has SHOW_DIVIDER_MIDDLE set) separates
         // entries now, not a per-row opaque box.
@@ -954,7 +978,10 @@ class DictionaryActivity : Activity() {
             setPadding(0, (12*d).toInt(), 0, (12*d).toInt())
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             isClickable = true
-            setOnClickListener { navigateTo(word, pushTrailEntry = true) }
+            // BUG B fix: resolve in the language this entry was actually
+            // found in, switching the active picker first if needed --
+            // see navigateTo's own kdoc.
+            setOnClickListener { navigateTo(word, pushTrailEntry = true, lang = lang) }
             setOnLongClickListener { copyToClipboard(word); true }
         }
         val textCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1163,6 +1190,27 @@ class DictionaryActivity : Activity() {
         getSharedPreferences("clackpad", MODE_PRIVATE).edit().putString("dict_lang", code).apply()
     }
 
+    // item1-x1 / BUG B fix: [languagePicker] assigns this to its own chip
+    // repaint closure so code OUTSIDE that function (navigateTo, for a
+    // Wordbook history tap carrying a different language than whatever's
+    // currently selected) can keep the picker's own highlighted chip in
+    // sync with a language switch it didn't itself originate from a chip
+    // tap. Null only in the brief window before languagePicker() first runs.
+    private var languagePickerPaint: ((String) -> Unit)? = null
+
+    /** Single place that actually changes the active dictionary language:
+     *  writes the pref, repaints the picker's selected chip, and reconfigures
+     *  the ambient word-drift backdrop (whose source/typeface depend on the
+     *  language -- item1-x1). Does NOT re-run a lookup itself; callers decide
+     *  whether/how to do that afterwards (the picker's own tap re-runs
+     *  whatever's in the search box, [navigateTo] runs the word it was
+     *  given). */
+    private fun switchDictLang(code: String) {
+        setDictLang(code)
+        languagePickerPaint?.invoke(code)
+        configureDriftView()
+    }
+
     /** Horizontally scrolling chip row, one per bundled language, labelled in
      *  the language's own name — someone hunting for Japanese scans for 日本語,
      *  not "Japanese". Switching re-runs whatever is already in the box. */
@@ -1189,11 +1237,12 @@ class DictionaryActivity : Activity() {
                 isClickable = true
                 setOnClickListener {
                     if (dictLang() == lang.code) return@setOnClickListener
-                    setDictLang(lang.code)
-                    paint(lang.code)
                     // item1-x1: the word source and typeface both depend on
-                    // the dictionary language.
-                    configureDriftView()
+                    // the dictionary language -- switchDictLang (below) is
+                    // also what navigateTo calls for a Wordbook history tap,
+                    // so the picker's own chip tap and a history tap can
+                    // never leave the chip highlight and the pref disagreeing.
+                    switchDictLang(lang.code)
                     val q = searchBox?.text?.toString().orEmpty()
                     if (q.isNotBlank()) performLookup(q.trim())
                 }
@@ -1203,6 +1252,7 @@ class DictionaryActivity : Activity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { rightMargin = (8*d).toInt() })
         }
+        languagePickerPaint = ::paint
         paint(dictLang())
         return HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false

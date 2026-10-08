@@ -2,6 +2,7 @@ package xyz.mdhv.clackpad
 
 import android.content.Context
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -220,5 +221,94 @@ class KbConfigTest {
         val flattened = KbConfig.flattenCustomGridForLandscape(rows)
         assertEquals(26, flattened?.sumOf { it.size })
         assertEquals(listOf("A", "B"), flattened?.get(0)?.take(2))
+    }
+
+    // ── customGridCells / validateCustomGrid — space/bksp/enter as grid
+    // cells (the pipe/token grammar). A row with no pipe is untouched
+    // LEGACY grammar; a row WITH a pipe splits into token-mode cells. ──────
+
+    @Test
+    fun `customGridCells reads a legacy row character by character`() {
+        assertEquals(
+            listOf("Q", "W", "E", "", "R"),
+            KbConfig.customGridCells("QWE R"),
+        )
+    }
+
+    @Test
+    fun `customGridCells splits a token row on the pipe`() {
+        assertEquals(
+            listOf("A", "", "space", "bksp", "enter"),
+            KbConfig.customGridCells("A||space|bksp|enter"),
+        )
+    }
+
+    @Test
+    fun `validateCustomGrid accepts a token-containing row alongside the other 25 letters`() {
+        val rows = listOf("A|space|bksp|enter", "BCDEFGHIJKLM", "NOPQRSTUVWXYZ")
+        val (ok, msg) = KbConfig.validateCustomGrid(rows)
+        assertTrue(msg, ok)
+        assertEquals("26/26 letters placed", msg)
+    }
+
+    @Test
+    fun `validateCustomGrid still behaves identically for a legacy letter-only row`() {
+        val rows = listOf("ABCDEFGHIJKLM", "NOPQRSTUVWXYZ")
+        assertEquals(KbConfig.validateCustomGrid(rows), KbConfig.validateCustomGrid(rows))
+        val (ok, msg) = KbConfig.validateCustomGrid(rows)
+        assertTrue(ok)
+        assertEquals("26/26 letters placed", msg)
+
+        // A legacy row still rejects a non-letter, non-blank character exactly
+        // as before — the pipe/token grammar never loosens this branch.
+        val (badOk, badMsg) = KbConfig.validateCustomGrid(listOf("ABC1", "DEFGHIJKLMNOPQRSTUVWXYZ"))
+        assertFalse(badOk)
+        assertEquals("invalid character \"1\"", badMsg)
+    }
+
+    @Test
+    fun `validateCustomGrid rejects an unknown token`() {
+        val rows = listOf("A|nonsense|B", "CDEFGHIJKLMN", "OPQRSTUVWXYZ")
+        val (ok, msg) = KbConfig.validateCustomGrid(rows)
+        assertFalse(ok)
+        assertEquals("invalid cell \"nonsense\"", msg)
+    }
+
+    @Test
+    fun `validateCustomGrid still requires all 26 letters exactly once when tokens are present`() {
+        // Only 25 letters (missing Z) plus three tokens -- still rejected.
+        val missing = listOf("A|space|bksp|enter", "BCDEFGHIJKLM", "NOPQRSTUVWXY")
+        val (missingOk, missingMsg) = KbConfig.validateCustomGrid(missing)
+        assertFalse(missingOk)
+        assertEquals("1 letters unplaced: Z", missingMsg)
+
+        // A duplicated letter across a token row and a legacy row is still
+        // caught, same "appears more than once" rule as a pure-letter grid.
+        val dup = listOf("A|space|A", "BCDEFGHIJKLM", "NOPQRSTUVWXYZ")
+        val (dupOk, dupMsg) = KbConfig.validateCustomGrid(dup)
+        assertFalse(dupOk)
+        assertEquals("letter A appears more than once", dupMsg)
+    }
+
+    @Test
+    fun `customGridRows round-trips a token-containing grid saved to the pref`() {
+        val p = newPrefs().apply {
+            edit().putString(
+                "custom_grid",
+                org.json.JSONArray(listOf("A|space|bksp|enter", "BCDEFGHIJKLM", "NOPQRSTUVWXYZ") as List<Any>).toString(),
+            ).commit()
+        }
+        assertEquals(
+            listOf("A|space|bksp|enter", "BCDEFGHIJKLM", "NOPQRSTUVWXYZ"),
+            KbConfig.customGridRows(p),
+        )
+    }
+
+    @Test
+    fun `flattenCustomGridForLandscape strips token cells the same way it strips blanks`() {
+        val rows = listOf("A|space|bksp|enter", "BCDEFGHIJKLM", "NOPQRSTUVWXYZ")
+        val flattened = KbConfig.flattenCustomGridForLandscape(rows)
+        assertEquals(26, flattened?.sumOf { it.size })
+        assertEquals(listOf("A", "B", "C"), flattened?.get(0)?.take(3))
     }
 }

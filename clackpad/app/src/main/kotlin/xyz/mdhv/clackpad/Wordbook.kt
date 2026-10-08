@@ -48,7 +48,7 @@ object Wordbook {
     private const val LEGACY_KEY = "wordbook"
 
     private const val DB_NAME = "wordbook.db"
-    private const val DB_VERSION = 1
+    private const val DB_VERSION = 2
     private const val TABLE = "cards"
     private const val TABLE_DAILY = "daily"
 
@@ -86,6 +86,11 @@ object Wordbook {
         val card: FsrsCard,
         val reps: Int = 0,
         val lapses: Int = 0,
+        /** The dictionary language ([MultiLangDict.LANGS] code) this word was
+         *  looked up in. Defaulted here only for source compatibility with
+         *  any positional construction elsewhere — every row actually read
+         *  from SQLite carries a real value, never this default. */
+        val lang: String = MultiLangDict.ENGLISH,
     ) {
         /**
          * A coarse 1..5 progress bucket derived from stability, so anything that
@@ -117,6 +122,7 @@ object Wordbook {
                 """
                 CREATE TABLE $TABLE (
                     word        TEXT PRIMARY KEY,
+                    lang        TEXT NOT NULL DEFAULT '${MultiLangDict.ENGLISH}',
                     added_at    INTEGER NOT NULL,
                     state       INTEGER NOT NULL,
                     step        INTEGER,
@@ -146,10 +152,21 @@ object Wordbook {
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-            // v1 is the first schema; nothing to upgrade from yet. Future
-            // versions add their ALTERs here — never a destructive drop, the
-            // whole point of this table is that it holds progress that cannot
-            // be recomputed from anything else.
+            // v1 -> v2: every lookup now remembers which dictionary language
+            // it was found in (see historyRow's tap handler in
+            // DictionaryActivity), so a saved word reopens in the language it
+            // actually resolved in instead of whatever the picker happens to
+            // be set to right now. A plain additive ALTER TABLE — never a
+            // destructive drop, the whole point of this table is that it
+            // holds progress that cannot be recomputed from anything else.
+            // Every row written before this column existed predates the
+            // multi-language dictionary entirely, so backfilling it to
+            // English is exactly right, not a guess.
+            if (oldVersion < 2) {
+                db.execSQL("ALTER TABLE $TABLE ADD COLUMN lang TEXT NOT NULL DEFAULT '${MultiLangDict.ENGLISH}'")
+            }
+            // Future versions add their own ALTERs here, following the same
+            // additive, non-destructive pattern.
         }
 
         /**
@@ -204,9 +221,30 @@ object Wordbook {
         return h.writableDatabase
     }
 
-    private fun valuesFor(word: String, addedAt: Long, card: FsrsCard, reps: Int, lapses: Int) =
+    /**
+     * Test-only seam: drops the cached [Helper] (closing its connection
+     * first) so the next [db] call opens a FRESH [Helper] against whatever
+     * is on disk at [DB_NAME] right now, running [Helper.onCreate] or
+     * [Helper.onUpgrade] exactly as a real app launch would. Production code
+     * never calls this — the one cached connection is meant to live for the
+     * app's whole process lifetime — but a migration test needs it to plant
+     * an old-schema database file and then observe the real upgrade path run
+     * against it, rather than against whatever connection an earlier test in
+     * the same JVM already opened.
+     */
+    @Synchronized
+    internal fun closeForTest() {
+        runCatching { helper?.close() }
+        helper = null
+    }
+
+    private fun valuesFor(
+        word: String, addedAt: Long, card: FsrsCard, reps: Int, lapses: Int,
+        lang: String = MultiLangDict.ENGLISH,
+    ) =
         ContentValues().apply {
             put("word", word)
+            put("lang", lang)
             put("added_at", addedAt)
             put("state", card.state.value)
             if (card.step == null) putNull("step") else put("step", card.step)
@@ -220,7 +258,7 @@ object Wordbook {
 
     private val COLUMNS = arrayOf(
         "word", "added_at", "state", "step", "stability", "difficulty",
-        "due", "last_review", "reps", "lapses",
+        "due", "last_review", "reps", "lapses", "lang",
     )
 
     private fun readEntries(
@@ -245,6 +283,7 @@ object Wordbook {
                             ),
                             reps = c.getInt(8),
                             lapses = c.getInt(9),
+                            lang = c.getString(10) ?: MultiLangDict.ENGLISH,
                         ),
                     )
                 }
@@ -256,19 +295,26 @@ object Wordbook {
     // ── reads ────────────────────────────────────────────────────────────────
 
     /**
-     * Raw rows, newest-first, in the legacy `{"w","t"}` shape. DictionaryActivity's
-     * history list renders straight off this, so it is synthesised from SQLite
-     * rather than dropped — the screen never needed the scheduling fields.
+     * Raw rows, newest-first, in the legacy `{"w","t"}` shape plus a `"lang"`
+     * field (BUG B fix: the language a word was actually looked up in, so a
+     * history tap can resolve it again in that same language rather than
+     * whatever the picker happens to be set to right now).
+     * DictionaryActivity's history list renders straight off this, so it is
+     * synthesised from SQLite rather than dropped — the screen never needed
+     * the scheduling fields.
      */
     fun rows(context: Context): JSONArray {
         val arr = JSONArray()
         runCatching {
             db(context).query(
-                TABLE, arrayOf("word", "added_at"), null, null, null, null,
+                TABLE, arrayOf("word", "added_at", "lang"), null, null, null, null,
                 "added_at DESC", CAPACITY.toString(),
             ).use { c ->
                 while (c.moveToNext()) {
-                    arr.put(JSONObject().put("w", c.getString(0)).put("t", c.getLong(1)))
+                    arr.put(
+                        JSONObject().put("w", c.getString(0)).put("t", c.getLong(1))
+                            .put("lang", c.getString(2) ?: MultiLangDict.ENGLISH),
+                    )
                 }
             }
         }
@@ -305,17 +351,29 @@ object Wordbook {
      * since a plain lookup is not a review and must not reset progress. A
      * brand-new word enters as a new FSRS card, due immediately, so it shows up
      * in Review right away.
+     *
+     * [lang] (BUG B fix) is the dictionary language ([MultiLangDict.LANGS]
+     * code) this particular lookup resolved in — every call site threads its
+     * own currently-active `dictLang()` through here rather than letting it
+     * default silently, so a history tap can later reopen the word in the
+     * language it was actually found in. A repeat lookup overwrites the
+     * stored language with this call's, mirroring how `added_at` is bumped:
+     * the Wordbook always remembers the MOST RECENT lookup, not the first.
      */
-    fun recordLookup(context: Context, word: String) {
+    fun recordLookup(context: Context, word: String, lang: String = MultiLangDict.ENGLISH) {
         if (word.isBlank()) return
         val now = System.currentTimeMillis()
         runCatching {
             val d = db(context)
-            val bumped = d.update(TABLE, ContentValues().apply { put("added_at", now) }, "word = ?", arrayOf(word))
+            val bumped = d.update(
+                TABLE,
+                ContentValues().apply { put("added_at", now); put("lang", lang) },
+                "word = ?", arrayOf(word),
+            )
             if (bumped == 0) {
                 d.insertWithOnConflict(
                     TABLE, null,
-                    valuesFor(word, now, FsrsCard(due = now), reps = 0, lapses = 0),
+                    valuesFor(word, now, FsrsCard(due = now), reps = 0, lapses = 0, lang = lang),
                     SQLiteDatabase.CONFLICT_REPLACE,
                 )
                 prune(d)
@@ -418,7 +476,10 @@ object Wordbook {
         runCatching {
             db(context).update(
                 TABLE,
-                valuesFor(word, entry.addedAt, next, entry.reps + 1, entry.lapses + if (lapsed) 1 else 0),
+                valuesFor(
+                    word, entry.addedAt, next, entry.reps + 1, entry.lapses + if (lapsed) 1 else 0,
+                    lang = entry.lang,
+                ),
                 "word = ?", arrayOf(word),
             )
             bumpDaily(context, now, wasNew = entry.isNew)

@@ -124,6 +124,16 @@
             android:exported="false"
             android:theme="@style/Theme.HorizKeeb.Config" />
 
+        <!-- Crash reports & history — reachable from Settings → About/Advanced,
+             next to the keyboard-health card. Not exported, same convention as
+             DictionaryActivity/ReviewActivity/GraphActivity: this app launches
+             it itself and nothing else needs to. -->
+        <activity
+            android:name=".CrashHistoryActivity"
+            android:label="Crash History"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
+
         <!-- No action bar: like Config, this screen draws its own title. See the
              Theme.HorizKeeb.Typing comment in res/values/themes.xml. -->
         <activity

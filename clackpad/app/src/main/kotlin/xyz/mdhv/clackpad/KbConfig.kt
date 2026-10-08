@@ -193,16 +193,59 @@ object KbConfig {
     ).joinToString(",")
 
     /**
-     * Validates a candidate custom grid: an array of row-strings, each
-     * character either an uppercase A-Z letter or a blank space (' '), with
-     * every one of the 26 letters required to appear EXACTLY once across the
-     * whole array. Returns (valid, message) — on success message is a short
+     * NATIVE-ONLY, PORTRAIT-ONLY token vocabulary a custom-grid cell can hold
+     * instead of a letter (see [customGridCells]/[validateCustomGrid] below) —
+     * deliberately just the three keys explicitly asked for (space/backspace/
+     * enter) rather than the whole function-row catalog ([rowItems]'s
+     * shift/sym/clip/etc.): the grid is a small, fixed 10x3-ish physical key
+     * bed, not a general token surface, and growing this set is a follow-up,
+     * not this change. Exactly like the three new R8-10 key-shape boards,
+     * the ctrl-combo dimming, the joystick stalk, visible rails, the numeric
+     * keypad and the phone-number app-suggestion overlay, this grammar has NO
+     * `keyboard.html`/`web-config/shared/field-map.js` counterpart at all —
+     * the WebView fallback engine keeps reading/writing only the original
+     * letters-and-blanks grammar ([validateCustomGrid]'s legacy branch below
+     * is that same grammar, byte-for-byte) and never learns about tokens.
+     * [PortraitKeyPlan.plan]'s custom-grid branch is the only renderer that
+     * ever interprets one of these.
+     */
+    val CUSTOM_GRID_TOKENS = setOf("space", "bksp", "enter")
+
+    /**
+     * Splits one custom-grid row-string into its cells. A row containing a
+     * pipe (`|`) is TOKEN MODE: splitting on `|` yields one element per cell,
+     * each either blank (an empty string), a single uppercase A-Z letter, or
+     * one of [CUSTOM_GRID_TOKENS]. A row with no pipe is LEGACY MODE: it is
+     * read character-by-character exactly as this file always has (a blank
+     * space normalises to the SAME empty-string "blank" value token mode
+     * uses, so callers never need to know which mode a given cell came from).
+     * No saved "custom_grid" pref written before this feature existed can
+     * contain a pipe, so every legacy row parses byte-for-byte identically —
+     * zero migration. Shared by [validateCustomGrid] and
+     * [PortraitKeyPlan.plan]'s custom-grid branch so the two can never
+     * disagree about what one row-string means.
+     */
+    fun customGridCells(rowStr: String): List<String> =
+        if ('|' in rowStr) rowStr.split('|')
+        else rowStr.map { if (it == ' ') "" else it.toString() }
+
+    /**
+     * Validates a candidate custom grid: an array of row-strings. Each row is
+     * either LEGACY (no pipe) — every character an uppercase A-Z letter or a
+     * blank space (' '), the original grammar this function has always
+     * enforced — or TOKEN MODE (contains a pipe) — see [customGridCells] for
+     * the per-row split. Every one of the 26 letters must still appear
+     * EXACTLY once across the whole grid (letter cells only — a token in
+     * [CUSTOM_GRID_TOKENS] is exempt from that coverage requirement, same as
+     * a blank is). Returns (valid, message) — on success message is a short
      * "26/26 letters placed"-style summary; on failure it names the specific
-     * problem. Wording is kept in sync, on purpose, with
-     * web-config/shared/field-map.js's validateCustomGrid() (e.g. "3 letters
-     * unplaced: J,Q,X", "letter A appears more than once", invalid character
-     * `"1"`) — see that function's own comment for why parallel per-language
-     * copies of this same check exist.
+     * problem. Wording for the legacy branch is kept in sync, on purpose,
+     * with web-config/shared/field-map.js's validateCustomGrid() (e.g. "3
+     * letters unplaced: J,Q,X", "letter A appears more than once", invalid
+     * character `"1"`) — see that function's own comment for why parallel
+     * per-language copies of this same check exist. TOKEN MODE has no
+     * field-map.js counterpart at all (see [CUSTOM_GRID_TOKENS]'s own doc for
+     * why) — its own error wording only has to stay in sync with itself.
      *
      * Pure and stateless (no SharedPreferences access) precisely so it has
      * exactly ONE Kotlin implementation shared by both customGridJson() below
@@ -215,10 +258,21 @@ object KbConfig {
         if (rows.isEmpty()) return false to "no rows"
         val seen = mutableSetOf<Char>()
         for (row in rows) {
-            for (ch in row) {
-                if (ch == ' ') continue
-                if (ch !in 'A'..'Z') return false to "invalid character \"$ch\""
-                if (!seen.add(ch)) return false to "letter $ch appears more than once"
+            if ('|' in row) {
+                for (cell in row.split('|')) {
+                    if (cell.isEmpty()) continue
+                    if (cell.length == 1 && cell[0] in 'A'..'Z') {
+                        if (!seen.add(cell[0])) return false to "letter ${cell[0]} appears more than once"
+                    } else if (cell !in CUSTOM_GRID_TOKENS) {
+                        return false to "invalid cell \"$cell\""
+                    }
+                }
+            } else {
+                for (ch in row) {
+                    if (ch == ' ') continue
+                    if (ch !in 'A'..'Z') return false to "invalid character \"$ch\""
+                    if (!seen.add(ch)) return false to "letter $ch appears more than once"
+                }
             }
         }
         val missing = ('A'..'Z').filterNot { seen.contains(it) }
@@ -228,15 +282,17 @@ object KbConfig {
 
     /**
      * The user-authored custom grid (item Phase-4) — a JSON array of row
-     * strings, each character an uppercase A-Z letter or a blank space, with
-     * every one of the 26 letters required to appear exactly once across the
-     * whole array. Mirrors the defensive-parse pattern of ctrlCombosJson/
-     * ctrlShiftCombosJson above: any structurally- or semantically-invalid
-     * grid (wrong character, duplicate letter, missing letter, not even valid
-     * JSON) is rejected wholesale back to "[]" rather than let a partially
-     * broken grid reach the live typing engine — keyboard.html's own
-     * validateCustomGrid() is the client-side mirror of this same contract
-     * and must stay in sync (see that function's comment). Row/letter
+     * strings, each either the legacy letters-and-blanks grammar or the
+     * native-only pipe/token grammar (see [customGridCells]/
+     * [CUSTOM_GRID_TOKENS]), with every one of the 26 letters required to
+     * appear exactly once across the whole array. Mirrors the defensive-parse
+     * pattern of ctrlCombosJson/ctrlShiftCombosJson above: any structurally-
+     * or semantically-invalid grid (wrong character/cell, duplicate letter,
+     * missing letter, not even valid JSON) is rejected wholesale back to "[]"
+     * rather than let a partially broken grid reach the live typing engine —
+     * keyboard.html's own validateCustomGrid() mirrors only the LEGACY half
+     * of this contract (see [CUSTOM_GRID_TOKENS]'s own doc for why the token
+     * half is native-only) and must stay in sync on that half. Row/letter
      * validation itself is delegated to validateCustomGrid() above.
      */
     fun customGridJson(p: SharedPreferences): String {
@@ -278,12 +334,24 @@ object KbConfig {
      * fails validation, so the caller can fall back to the active character
      * layout exactly like [customGridRows] returning empty already means
      * "no custom grid in effect".
+     *
+     * LANDSCAPE STAYS LETTERS-ONLY (deliberate — see the scope note on
+     * [CUSTOM_GRID_TOKENS]): landport's split-canvas clusters have no natural
+     * place for an arbitrary space/backspace/enter cell, and this whole
+     * feature is portrait's own staggered/ortho geometry's thing, not
+     * landscape's. A token cell is stripped out exactly like a blank already
+     * was ([customGridCells] normalises both to non-letter, non-A-Z-single-
+     * char values) — same graceful-degrade philosophy as every other
+     * "empty/short means fall back" rule in this function family — so a
+     * grid that mixes letters with a token still flattens correctly for
+     * whichever 26 letters it carries, rather than failing the `flat.size!=
+     * 26` check solely because it also had a token cell.
      */
     fun flattenCustomGridForLandscape(rows: List<String>): List<List<String>>? {
         if (rows.isEmpty()) return null
         val (ok, _) = validateCustomGrid(rows)
         if (!ok) return null
-        val flat = rows.joinToString("").filter { it != ' ' }.map { it.toString() }
+        val flat = rows.flatMap { customGridCells(it) }.filter { it.length == 1 && it[0] in 'A'..'Z' }
         if (flat.size != 26) return null
         return listOf(flat.subList(0, 10), flat.subList(10, 19), flat.subList(19, 26))
     }

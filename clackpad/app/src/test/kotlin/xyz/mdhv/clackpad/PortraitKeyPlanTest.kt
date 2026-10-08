@@ -383,6 +383,67 @@ class PortraitKeyPlanTest {
         assertEquals("Q", letters.single { it.row == 0 && it.col == 0 }.label)
     }
 
+    // ── space/bksp/enter as custom-grid cells (native-only — see
+    // KbConfig.CUSTOM_GRID_TOKENS' own scope note). A row containing a pipe
+    // splits into cells via KbConfig.customGridCells; a "bksp"/"enter"/
+    // "space" cell emits that Kind sized to the grid cell, and the fixed
+    // fallback append below the grid loop is then skipped for whichever of
+    // the three kinds the grid already placed. ─────────────────────────────
+
+    @Test
+    fun `custom grid with an explicit bksp cell suppresses the fixed fallback backspace`() {
+        val g = PortraitLayout.compute(PortraitGeometryInput(layoutGeometry = "custom"))
+        // Row 0's cell 1 is "bksp" instead of a letter (token/pipe grammar);
+        // row 1 stays plain legacy letters.
+        val gridWithBksp = listOf("A|bksp|C|D|E|F|G|H|I|J|K|L|M", "NOPQRSTUVWXYZ")
+        val slots = PortraitKeyPlan.plan(g, qwerty, customRows = gridWithBksp)
+
+        // Exactly ONE backspace slot -- the grid's own cell, not the fixed
+        // fallback's anchored position (never two).
+        val bksps = slots.filter { it.kind == PortraitKeyPlan.Kind.BKSP }
+        assertEquals(1, bksps.size)
+        assertEquals(0, bksps.single().row)
+        assertEquals(1, bksps.single().col)
+
+        // ENTER/SPACE weren't placed by the grid, so those two still get
+        // their ordinary fixed, anchored fallback, unchanged.
+        val enter = slots.single { it.kind == PortraitKeyPlan.Kind.ENTER }
+        assertEquals(g.colX[9].toFloat(), enter.x)
+        assertEquals(g.r3Y.toFloat(), enter.y)
+        val space = slots.single { it.kind == PortraitKeyPlan.Kind.SPACE }
+        assertEquals(g.spX.toFloat(), space.x)
+    }
+
+    @Test
+    fun `custom grid with no tokens still gets all three fixed fallbacks appended, unchanged`() {
+        val g = PortraitLayout.compute(PortraitGeometryInput(layoutGeometry = "custom"))
+        val slots = PortraitKeyPlan.plan(g, qwerty, customRows = customGrid)
+
+        assertEquals(1, slots.count { it.kind == PortraitKeyPlan.Kind.BKSP })
+        assertEquals(1, slots.count { it.kind == PortraitKeyPlan.Kind.SPACE })
+        assertEquals(1, slots.count { it.kind == PortraitKeyPlan.Kind.ENTER })
+
+        // Anchored at the SAME fixed position the ordinary (non-custom) plan
+        // uses -- the grid never placed one of its own, so nothing moved.
+        val bksp = slots.single { it.kind == PortraitKeyPlan.Kind.BKSP }
+        assertEquals(g.colX[9].toFloat(), bksp.x)
+        assertEquals(g.r2Y.toFloat(), bksp.y)
+    }
+
+    @Test
+    fun `a legacy letter-only custom grid places letters identically whether or not other rows use tokens`() {
+        // A grid can mix a legacy (no pipe) row with a token row -- each
+        // row's own cells parse independently (KbConfig.customGridCells is
+        // called per row), so the legacy row's letters land exactly where
+        // they would in a pipe-free grid.
+        val mixed = listOf("ABCDEFGHIJKLM", "N|O|P|Q|R|S|T|U|V|W|X|Y|Z")
+        val g = PortraitLayout.compute(PortraitGeometryInput(layoutGeometry = "custom"))
+        val slots = PortraitKeyPlan.plan(g, qwerty, customRows = mixed)
+        val letters = slots.filter { it.kind == PortraitKeyPlan.Kind.LETTER }
+        assertEquals(26, letters.size)
+        assertEquals(('A'..'Z').map { it.toString() }.toSet(), letters.map { it.label }.toSet())
+    }
+
     // ── R8-10 (katli/diamond lattice) — PortraitKeyPlan.planDiamond ────────
 
     private val diamondGeometry = PortraitLayout.compute(PortraitGeometryInput(keyStyle = "katli"))

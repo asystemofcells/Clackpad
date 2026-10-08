@@ -88,9 +88,15 @@ object DefineLookup {
      *  the main thread (Wordbook.recordLookup is SQLite I/O) but without
      *  spinning up a second thread pool for it -- reuses this same
      *  single-thread executor. Callers gate this on `!capabilities.privateMode`
-     *  themselves; this function has no opinion about that. */
-    fun recordAsync(context: Context, word: String) {
+     *  themselves; this function has no opinion about that.
+     *
+     *  [lang] (BUG B fix) is the language this lookup actually resolved
+     *  in -- callers pass the [Query.lang] of the result they are recording,
+     *  not whatever the picker happens to read right now, so a word found in
+     *  German is still found in German the next time its Wordbook entry is
+     *  reopened. */
+    fun recordAsync(context: Context, word: String, lang: String = MultiLangDict.ENGLISH) {
         val appCtx = context.applicationContext ?: context
-        executor.execute { runCatching { Wordbook.recordLookup(appCtx, word) } }
+        executor.execute { runCatching { Wordbook.recordLookup(appCtx, word, lang) } }
     }
 }

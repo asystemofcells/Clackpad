@@ -362,7 +362,7 @@ internal class DefineContentView(
         // item9-f: a keyboard-side lookup joins the same Wordbook / FSRS
         // review queue a Dictionary-app lookup does -- but never in Private
         // Mode, where textBeforeCursor itself already goes silent.
-        r.entry?.let { entry -> if (!host.capabilities.privateMode) DefineLookup.recordAsync(context, entry.word) }
+        r.entry?.let { entry -> if (!host.capabilities.privateMode) DefineLookup.recordAsync(context, entry.word, r.lang) }
         requestLayout()
         invalidate()
     }
