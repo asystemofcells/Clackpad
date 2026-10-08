@@ -88,7 +88,13 @@ class CrashHistoryActivityTest {
         val activity = buildActivity()
 
         val texts = findAll(activity.listHolderForTest()).filterIsInstance<TextView>().map { it.text.toString() }
-        val headlines = texts.filter { it.contains("boom") }
+        // Each collapsed row's full-report TextView is still present in the view tree
+        // (GONE, not removed) and ALSO contains "boom" (it's inside the report body's
+        // own "Message: ... boom" line) — a loose `.contains("boom")` filter picks up
+        // both the headline and that hidden detail text for every row. Match the
+        // headline's own exact shape instead ("IllegalStateException: ...") so only
+        // the real headline TextViews are counted.
+        val headlines = texts.filter { it.contains("boom") && it.startsWith("IllegalStateException:") }
         assertEquals(
             "the newest capture must lead the list",
             listOf("IllegalStateException: second boom", "IllegalStateException: first boom"),
@@ -167,6 +173,7 @@ class CrashHistoryActivityTest {
 
         val dialog = ShadowAlertDialog.getLatestAlertDialog() as AlertDialog
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
 
         assertTrue("history must actually be empty now", CrashRecovery.history(activity).isEmpty())
         val all = findAll(activity.listHolderForTest()).filterIsInstance<TextView>()
@@ -191,6 +198,7 @@ class CrashHistoryActivityTest {
             .performClick()
         val dialog = ShadowAlertDialog.getLatestAlertDialog() as AlertDialog
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
 
         val remaining = CrashRecovery.history(activity)
         assertEquals(1, remaining.size)

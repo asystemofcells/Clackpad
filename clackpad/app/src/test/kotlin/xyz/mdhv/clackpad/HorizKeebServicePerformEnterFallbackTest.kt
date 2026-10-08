@@ -52,6 +52,20 @@ class HorizKeebServicePerformEnterFallbackTest {
         f.set(service, info)
     }
 
+    /** Same seam as [HorizKeebServiceNumericKeypadTest.startField]: without a
+     *  real [InputMethodService.onStartInputView] call, the framework's own
+     *  input-binding state never gets established, so `currentInputConnection`
+     *  (what [HorizKeebService.performEnter] actually reads) resolves to null
+     *  regardless of what [attachField] later sets `mStartedInputConnection`
+     *  to — `performEnter`'s `val ic = currentInputConnection ?: return` then
+     *  exits before touching the recorder at all, producing an empty call
+     *  list no matter what the fix under test does. Must run BEFORE
+     *  [attachField], exactly like the numeric-keypad test's own ordering. */
+    private fun startField(service: HorizKeebService, info: EditorInfo) {
+        service.onCreateInputView()
+        service.onStartInputView(info, false)
+    }
+
     /** `performEnter()` is private — both its production callers
      *  (`nativeListener.onEnter()` and the `pressEnter` JS-bridge call) are
      *  thin pass-throughs with nothing of their own to test here, so this
@@ -97,6 +111,18 @@ class HorizKeebServicePerformEnterFallbackTest {
         val editText = EditText(service)
         editText.setText("")
         editText.setSelection(0)
+        // EditText.onCreateInputConnection(outAttrs) treats its argument as an
+        // OUT parameter: it overwrites inputType/imeOptions/packageName/etc
+        // with values derived from the EditText's OWN configuration, not from
+        // whatever `info` already held — so `fieldWithAction`'s inputType/
+        // imeOptions must be applied to the EditText itself first, or they get
+        // silently clobbered back to EditText's bare defaults (this is exactly
+        // what made the first version of this test's recorded calls always
+        // come back empty: performEnter() was reading a real but UNINTENDED
+        // EditorInfo — a plain default text field with IME_ACTION_UNSPECIFIED
+        // — not the SEND/DONE one this test asked for).
+        editText.inputType = info.inputType
+        editText.imeOptions = info.imeOptions
         val real = requireNotNull(editText.onCreateInputConnection(info))
         val recording = RecordingInputConnection(real, performEditorActionReturns)
         val f = InputMethodService::class.java.getDeclaredField("mStartedInputConnection")
@@ -116,6 +142,7 @@ class HorizKeebServicePerformEnterFallbackTest {
         val service = newService()
         val info = fieldWithAction(EditorInfo.IME_ACTION_SEND)
         setCurrentEditorInfo(service, info)
+        startField(service, info)
         val ic = attachField(service, info, performEditorActionReturns = false)
 
         callPerformEnter(service)
@@ -138,6 +165,7 @@ class HorizKeebServicePerformEnterFallbackTest {
         val service = newService()
         val info = fieldWithAction(EditorInfo.IME_ACTION_DONE)
         setCurrentEditorInfo(service, info)
+        startField(service, info)
         val ic = attachField(service, info, performEditorActionReturns = true)
 
         callPerformEnter(service)
