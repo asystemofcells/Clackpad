@@ -273,14 +273,20 @@ private class EmojiGridView(
 ) : ViewGroup(context) {
 
     companion object {
-        private const val TARGET_CELL = 110f
+        /** round-12/item1 — on-device feedback was that emoji cells read as
+         *  too small; raised from the round-10/item2 baseline of 110 (and
+         *  [MIN_CELL_DP]/[CELL_FONT] bumped by the same ~16-17% alongside
+         *  it, so the glyph still fills roughly the same proportion of its
+         *  enlarged cell). No CSS to stay in parity with here (see this
+         *  class's own doc), so nothing else depends on this exact number. */
+        private const val TARGET_CELL = 128f
         private const val GAP = 6f
         private const val PAD_V = 16f
         /** Only the pre-first-measure placeholder for [cols] now — see
          *  round-10/item2's doc on [onMeasure] for why this is no longer a
          *  column-count floor. */
         private const val MIN_COLS = 4
-        private const val CELL_FONT = 46f
+        private const val CELL_FONT = 54f
         /**
          * round-10/item2 — hard floor on cell size in REAL device pixels,
          * independent of `scale`. [TARGET_CELL]`*scale` is a DESIGN-unit size
@@ -297,8 +303,11 @@ private class EmojiGridView(
          * forces that same trade-off, since the grid below already scrolls
          * (see [onMeasure]'s own doc for why growing rows, not shrinking
          * cells, is the fix the owner asked for).
+         *
+         * round-12/item1 — raised from 48 to 56 alongside [TARGET_CELL]'s
+         * own increase, same reasoning, same proportion.
          */
-        private const val MIN_CELL_DP = 48f
+        private const val MIN_CELL_DP = 56f
     }
 
     private val density = context.resources.displayMetrics.density

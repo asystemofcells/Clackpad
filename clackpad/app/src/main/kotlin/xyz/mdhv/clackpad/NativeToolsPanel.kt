@@ -199,8 +199,11 @@ class NativeToolsPanel(
 
         // ── colours (from keyboard.html's CSS custom properties + literal
         // rgba()s in the .cpclip-nav block, ~1461-1577) ────────────────────
-        private const val COLOR_TAB_DEFAULT = 0xFFF3F3F5.toInt() // .cpclip-navtab{color:#f3f3f5}
-        private val COLOR_DIM = Color.parseColor("#8E89A8")       // --dim
+        // internal, not private: NativeToolsPanelOffListActiveTabTest pins
+        // drawTab's colour choice against these directly (its own class doc
+        // explains why) rather than rasterising a bitmap and hunting pixels.
+        internal const val COLOR_TAB_DEFAULT = 0xFFF3F3F5.toInt() // .cpclip-navtab{color:#f3f3f5}
+        internal val COLOR_DIM = Color.parseColor("#8E89A8")       // --dim
         private val COLOR_SEAM = Color.argb(41, 255, 255, 255)    // rgba(255,255,255,.16) — .cpclip-navtab::before
         private val COLOR_BORDER = Color.argb(26, 255, 255, 255)  // rgba(255,255,255,.10) — .cpclip-nav border
         private val COLOR_REC_DOT = Color.parseColor("#FF6B6B")   // .rec-live dot
@@ -551,8 +554,20 @@ class NativeToolsPanel(
             if (i == 0 && suppressFirstSeam) continue
             drawSeam(canvas, r)
         }
+        // item11 — currentTabId can name a tab with NO slot in this nav
+        // layout's visible set at all: on the default `hfixed` 7-tab
+        // layout, "emoji" is reachable only via the function-row shortcut
+        // (BASE_TABS' own doc explains why it's deliberately excluded from
+        // DEFAULT_FIXED_TABS), so opening it leaves every visible tab's
+        // `active` check false. Without this guard that's indistinguishable
+        // from the ordinary "ALL tabs resting" look every ACTUAL active tab
+        // already produces for its non-active siblings — in particular the
+        // first tab (Clipboard) then reads, at a glance, exactly like it's
+        // still the selected one. Dim the whole row instead so "nothing
+        // here is selected" is visibly its own state.
+        val dimAll = currentTabId !in tabIds
         for ((i, spec) in tabs.withIndex()) {
-            drawTab(canvas, spec, tabRectsPx.getOrNull(i) ?: continue)
+            drawTab(canvas, spec, tabRectsPx.getOrNull(i) ?: continue, dimAll)
         }
         if (navLayout == "vscroll") canvas.restore()
 
@@ -621,9 +636,16 @@ class NativeToolsPanel(
         return barCenterY + iconBoxH / 2f + gap / 2f
     }
 
-    private fun drawTab(canvas: Canvas, spec: NavTabSpec, r: RectF) {
-        val active = spec.id == currentTabId
-        val color = if (active) theme.glowColor else COLOR_TAB_DEFAULT
+    /** The colour [drawTab] paints tab [id]'s icon/label with — active
+     *  (theme accent), resting ([COLOR_TAB_DEFAULT]), or, when [dimAll] (see
+     *  [drawNav]'s own doc), the dimmed [COLOR_DIM] every resting tab uses
+     *  instead while [currentTabId] points at an off-list tab. Pulled out of
+     *  [drawTab] so [tabColorForTest] can reuse the exact same decision. */
+    private fun tabColor(id: String, dimAll: Boolean): Int =
+        if (id == currentTabId) theme.glowColor else if (dimAll) COLOR_DIM else COLOR_TAB_DEFAULT
+
+    private fun drawTab(canvas: Canvas, spec: NavTabSpec, r: RectF, dimAll: Boolean) {
+        val color = tabColor(spec.id, dimAll)
 
         // .cpnav-ic is a fixed 92-unit-tall box, vertically centred with the
         // label below it (gap 20 units) — CSS ~1481-1511.
@@ -733,6 +755,18 @@ class NativeToolsPanel(
         if (idx < 0) return null
         val r = ToolsNavLayout.tabRects(kbw, kbh, navLayout, ids).getOrNull(idx)?.px() ?: return null
         return rowLabelCenterY(r.centerY())
+    }
+
+    /** Test seam only — the exact colour [drawTab] paints tab [id] with
+     *  right now ([tabColor]'s own doc). Null if [id] isn't currently
+     *  visible. Same "expose the computed value directly" technique as
+     *  [backLabelCenterYForTest]/[tabLabelCenterYForTest] — pins
+     *  [NativeToolsPanelOffListActiveTabTest]'s regression without
+     *  rasterising a bitmap and sampling pixels. */
+    internal fun tabColorForTest(id: String): Int? {
+        val tabIds = visibleTabs().map { it.id }
+        if (id !in tabIds) return null
+        return tabColor(id, dimAll = currentTabId !in tabIds)
     }
 
     private fun drawIconRes(canvas: Canvas, resId: Int, cx: Float, cy: Float, sizePx: Float, color: Int) {

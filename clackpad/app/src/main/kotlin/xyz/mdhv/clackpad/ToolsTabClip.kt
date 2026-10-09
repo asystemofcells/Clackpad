@@ -102,11 +102,15 @@ private object ClipSearchState {
  * actually renders in the real browser for either state; this view matches
  * that and draws no border ring for masked/pinned cards either.)
  *
- * ANOTHER DELIBERATE DEPARTURE (round-7/item3): `.cpclip-chips` (~2130) is a
- * horizontal row under the search box in keyboard.html. Per user feedback on
- * that exact layout, the category chips here are instead ONE vertical
- * column pinned to the body's left edge, each chip [ToolsNavLayout.BACK_W]
- * wide — see [computeRegions]'s own doc.
+ * ANOTHER DELIBERATE DEPARTURE (round-7/item3, narrowed further in
+ * round-12/item2): `.cpclip-chips` (~2130) is a horizontal row under the
+ * search box in keyboard.html. Per user feedback on that exact layout, the
+ * category chips here are instead ONE vertical column pinned to the body's
+ * left edge — initially a wide pill column with a separate full-width
+ * search bar above the coverflow (round-7/item3), narrowed again on further
+ * feedback to a compact rail (search button + short-label tabs, underline
+ * selected-state, no separate bar) — see [computeRegions]'s own doc for the
+ * current shape.
  */
 class ClipTabView(
     context: Context,
@@ -115,18 +119,18 @@ class ClipTabView(
 ) : View(context), ToolsHost.KeyboardSearchCallback {
 
     private companion object {
-        // ── search bar / chips — measured off scripts/tools_panel_ref.mjs
-        // --tab clip's tab_clip.json (see the class doc for why these are
-        // measured rather than re-derived from a CSS calc()). ──
-        const val SEARCH_BOX_H = 67f
-        const val SEARCH_WRAP_GAP = 12f // .cpclip-search-wrap{gap:12px}
-        const val SEARCH_BOX_PAD_V = 16f
-        const val SEARCH_BOX_PAD_H = 20f
-        const val SEARCH_BOX_RADIUS = 16f
-        const val SEARCH_ICON_SIZE = 28f
-        const val SEARCH_GAP = 14f
+        // round-12/item2 — the rail is now a NARROW column (search button +
+        // compact tabs) instead of a full-[ToolsNavLayout.BACK_W] pill
+        // column with a separate full-width search bar above the coverflow
+        // — see [computeRegions]'s own doc for the full reasoning. RAIL_W
+        // replaces [ToolsNavLayout.BACK_W] as this tab's own rail width
+        // (the "extension of the Back pill" rationale that picked BACK_W
+        // no longer applies once the rail stops being pill-shaped).
+        const val RAIL_W = 96f
+        const val SEARCH_BTN_H = 96f // square search button, RAIL_W x RAIL_W
+        const val SEARCH_ICON_SIZE = 32f
+        const val SEARCH_BTN_RADIUS = 20f
         const val SEARCH_TEXT_SIZE = 28f
-        const val SEARCH_CLEAR_SIZE = 34f
 
         const val CHIPS_H = 56f
         // round-7/item3 — CHIPS_GAP is now BOTH the vertical gap between
@@ -134,10 +138,17 @@ class ClipTabView(
         // this stage's own spec calls for; CHIP_PAD_H (the old
         // measureText()-based horizontal padding that used to size each
         // chip individually) is gone now that every chip is a fixed
-        // [ToolsNavLayout.BACK_W] wide regardless of its label.
+        // [RAIL_W] wide regardless of its label. round-12/item2: also the
+        // gap between the search button and the first chip, same value.
         const val CHIPS_GAP = 10f
-        const val CHIP_RADIUS = 16f
         const val CHIP_FONT = 26f
+        // round-12/item2 — selected state is now a GLOW on the label
+        // (matching [KeycapPainter]'s own "glow" legend effect — see
+        // [drawChips]'s own doc) instead of a filled pill background +
+        // border ring. The thin lines between rail items the Figma mock
+        // shows are plain separators (always drawn, independent of
+        // selection — see [drawRailSeparators]), not an underline.
+        const val CHIP_GLOW_RADIUS = 10f
 
         // ── coverflow card content (.cpclip-card / .cpclip-ctext /
         // .cpclip-shdr / .cpclip-stip / .cpclip-aff / .cpclip-pin,
@@ -178,14 +189,14 @@ class ClipTabView(
         const val COL_PIN_BG_ON = 0x29FFB020.toInt() // rgba(255,176,32,.16)
         const val COL_SEARCH_BG = 0xFF15151C.toInt()
         const val COL_SEARCH_BORDER = 0x17FFFFFF // rgba(255,255,255,.09)
-        const val COL_SEARCH_TEXT = 0xFFE6E6EE.toInt()
         const val COL_SEARCH_PH = 0xFF6D6885.toInt()
         const val COL_SEARCH_ICON = 0xFF8A84A8.toInt()
-        const val COL_SEARCH_CLEAR = 0xFF8A84A8.toInt()
-        const val COL_CHIP_BG = 0xFF15151C.toInt()
-        const val COL_CHIP_ON_BG = 0x338E7BFF.toInt() // rgba(142,123,255,.20)
         const val COL_CHIP_OFF_TEXT = 0xFF8A84A8.toInt()
         const val COL_CHIP_ON_TEXT = 0xFFE6E6EE.toInt()
+        // round-12/item2 — the hairline between consecutive rail items,
+        // same subtle on-dark-bg divider language as NativeToolsPanel's own
+        // nav-tab seams (COL_SEAM there).
+        const val COL_RAIL_SEPARATOR = 0x17FFFFFF
         const val COL_DIM = 0xFF8E89A8.toInt() // --dim
         const val COL_DELICON_BG = 0xFFFF5C5C.toInt()
 
@@ -295,54 +306,66 @@ class ClipTabView(
         if (allClips.isEmpty()) {
             return Regions(duW, duH, false, null, null, emptyList(), RectF(0f, 0f, duW, duH))
         }
-        // round-7/item3 — the category chips are now ONE vertical column
-        // pinned to the LEFT EDGE of the body, each chip exactly
-        // [ToolsNavLayout.BACK_W] wide (the same width as the nav bar's own
-        // Back pill, at the same [ToolsNavLayout.BACK_MARGIN_LEFT] left
-        // margin) so the column reads as an extension of that pill rather
-        // than an unrelated control. NEW behaviour beyond keyboard.html,
-        // whose `.cpclip-chips` (~2130) is a horizontal row under the
-        // search box (see the class doc's other NEW-behaviour departures).
-        // This column is laid out FIRST and independently of the search
-        // box/coverflow column below — its height never depends on theirs
-        // (5 fixed-height chips always fit well inside the body) — so it
-        // can never push the search box or flow down the way the old
-        // horizontal row used to.
+        // round-12/item2 — on-device feedback was that the rail (round-7/
+        // item3's own vertical chip column, see its own prior doc here) was
+        // still too WIDE, and that a separate full-width search bar sitting
+        // above the coverflow wasted vertical room the cards could use
+        // instead. The rail is now ONE narrow column pinned to the body's
+        // left edge, [RAIL_W] wide (no longer tied to
+        // [ToolsNavLayout.BACK_W] — the "extension of the Back pill"
+        // rationale that picked that width no longer applies to a
+        // non-pill-shaped rail): a square search BUTTON first (compact —
+        // see [drawSearchButton] — tapping it still hands off to the real
+        // keyboard exactly like the old bar did, see [handleTap]), then the
+        // same 5 category tabs below it, now compact labels/glyphs with an
+        // underline selected-state instead of a filled pill (see
+        // [compactChipLabel]/[drawChips]). This column is laid out FIRST
+        // and independently of the coverflow column (its height never
+        // depends on the coverflow's) — same reasoning as round-7/item3's
+        // own doc, still true here.
         val chips = ArrayList<ChipRect>()
         run {
-            var chipY = 0f
+            var chipY = SEARCH_BTN_H + CHIPS_GAP
             for ((id, label) in ClipFlowMath.CLIP_CATS) {
                 chips += ChipRect(
                     id, label,
-                    RectF(ToolsNavLayout.BACK_MARGIN_LEFT, chipY, ToolsNavLayout.BACK_MARGIN_LEFT + ToolsNavLayout.BACK_W, chipY + CHIPS_H),
+                    RectF(ToolsNavLayout.BACK_MARGIN_LEFT, chipY, ToolsNavLayout.BACK_MARGIN_LEFT + RAIL_W, chipY + CHIPS_H),
                 )
                 chipY += CHIPS_H + CHIPS_GAP
             }
         }
-        // The search box and coverflow take whatever width is left to the
-        // right of the chip column, with the same gap the bottom nav bar
-        // uses between its own Back pill and the tab row right after it
+        val searchBoxRect = RectF(
+            ToolsNavLayout.BACK_MARGIN_LEFT, 0f,
+            ToolsNavLayout.BACK_MARGIN_LEFT + RAIL_W, SEARCH_BTN_H,
+        )
+        // A query clears on a second tap of the SAME button (see
+        // [handleTap] — this makes [searchClearRect] exactly [searchBoxRect]
+        // while a query is live, which is already enough for that existing
+        // logic to resolve "tap while querying -> clear" with no changes of
+        // its own): there is no room for a separate tiny clear target once
+        // the whole button is this compact, and [drawSearchButton] paints
+        // this state distinctly (filled, not outlined) so it is still an
+        // obvious, deliberate tap target, not a hidden gesture.
+        val searchClearRect = if (searchQuery.isNotEmpty()) RectF(searchBoxRect) else null
+        // The coverflow takes whatever width is left to the right of the
+        // rail, with the same gap the bottom nav bar uses between its own
+        // Back pill and the tab row right after it
         // ([ToolsNavLayout.BACK_MARGIN_RIGHT]) — [ClipFlowMath] itself needs
         // no change for this: [liveFrames]/[drawCard] already resolve every
         // card position relative to `flowRect.left` + the rect's own width,
         // so a narrower, right-shifted [flowRect] centres the coverflow
-        // within exactly this remaining area for free.
-        val contentX = ToolsNavLayout.BACK_MARGIN_LEFT + ToolsNavLayout.BACK_W + ToolsNavLayout.BACK_MARGIN_RIGHT
+        // within exactly this remaining area for free. It now starts at
+        // the body's own top (y=0) — nothing sits above it any more, so it
+        // reclaims the vertical room the old full-width search bar used.
+        val contentX = ToolsNavLayout.BACK_MARGIN_LEFT + RAIL_W + ToolsNavLayout.BACK_MARGIN_RIGHT
         val contentW = (duW - contentX).coerceAtLeast(0f)
         var y = 0f
-        val searchBoxRect = RectF(contentX, y, contentX + contentW, y + SEARCH_BOX_H)
-        val searchClearRect = if (searchQuery.isNotEmpty()) {
-            RectF(searchBoxRect.right - SEARCH_BOX_PAD_H - SEARCH_CLEAR_SIZE, searchBoxRect.top, searchBoxRect.right - SEARCH_BOX_PAD_H, searchBoxRect.bottom)
-        } else null
-        y += SEARCH_BOX_H
-        // round-7/item4 — the on-canvas a-z0-9 mini keyboard that used to
-        // grow the search bar downward from here is GONE: tapping the box
-        // now hands the query to the REAL keyboard (see [handleTap]), so
-        // nothing else needs room here any more — the coverflow (and, while
-        // a handoff was refused, [searchHandoffRefused]'s one-line note)
-        // sits directly under the box, same gap as before.
-        y += SEARCH_WRAP_GAP
-        if (searchHandoffRefused) y += SEARCH_TEXT_SIZE + SEARCH_WRAP_GAP
+        // While a handoff was refused, the one-line note takes a strip at
+        // the coverflow's own top instead of growing the (now tiny) search
+        // button downward — there is no room for a sentence beside a
+        // RAIL_W-wide button, but the coverflow column is as wide as the
+        // old search bar was.
+        if (searchHandoffRefused) y += SEARCH_TEXT_SIZE + CHIPS_GAP * 2f
         val flowRect = RectF(contentX, y, contentX + contentW, max(y, duH))
         return Regions(duW, duH, true, searchBoxRect, searchClearRect, chips, flowRect)
     }
@@ -359,8 +382,10 @@ class ClipTabView(
         if (!r.hasHistory) {
             drawCoverflow(canvas, r.flowRect, ClipFlowMath.SAMPLES.size, isSamples = true, items = emptyList())
         } else {
-            drawSearchBar(canvas, r)
+            drawSearchButton(canvas, r)
             drawChips(canvas, r)
+            drawRailSeparators(canvas, r)
+            if (searchHandoffRefused) drawSearchRefusedNote(canvas, r)
             val filtered = filteredClips()
             if (filtered.isEmpty()) {
                 drawEmptyMessage(
@@ -374,60 +399,97 @@ class ClipTabView(
         canvas.restore()
     }
 
-    private fun drawSearchBar(canvas: Canvas, r: Regions) {
+    /** round-12/item2 — the old wide search BAR (placeholder text + an
+     *  inline clear "×") is now one square icon BUTTON at the top of the
+     *  rail. Tapping it still hands off to the real keyboard exactly like
+     *  the bar did (see [handleTap], unchanged); a live query is shown by
+     *  filling the button with the theme accent instead of a visible query
+     *  string (there's no room to show the text itself in a button this
+     *  small) — tapping it again then clears the query (see
+     *  [computeRegions]'s [searchClearRect] doc for how that reuses
+     *  [handleTap]'s existing box-vs-clear logic unchanged). */
+    private fun drawSearchButton(canvas: Canvas, r: Regions) {
         val box = r.searchBoxRect ?: return
-        fillPaint.color = COL_SEARCH_BG
-        canvas.drawRoundRect(box, SEARCH_BOX_RADIUS, SEARCH_BOX_RADIUS, fillPaint)
-        strokePaint.strokeWidth = 1f
-        strokePaint.color = COL_SEARCH_BORDER
-        canvas.drawRoundRect(box, SEARCH_BOX_RADIUS, SEARCH_BOX_RADIUS, strokePaint)
-
-        val iconLeft = box.left + SEARCH_BOX_PAD_H
-        val iconCy = box.centerY()
-        drawIconRes(canvas, R.drawable.ic_search, iconLeft + SEARCH_ICON_SIZE / 2f, iconCy, SEARCH_ICON_SIZE, COL_SEARCH_ICON)
-
-        val textLeft = iconLeft + SEARCH_ICON_SIZE + SEARCH_GAP
-        val textRight = r.searchClearRect?.left?.minus(SEARCH_GAP) ?: (box.right - SEARCH_BOX_PAD_H)
-        textPaint.color = if (searchQuery.isEmpty()) COL_SEARCH_PH else COL_SEARCH_TEXT
-        textPaint.textSize = SEARCH_TEXT_SIZE
-        textPaint.textAlign = Paint.Align.LEFT
-        val label = searchQuery.ifEmpty { "Search clips" }
-        val ellipsized = android.text.TextUtils.ellipsize(label, textPaint, (textRight - textLeft).coerceAtLeast(0f), android.text.TextUtils.TruncateAt.END)
-        drawBaselineCentered(canvas, ellipsized.toString(), textLeft, iconCy, textPaint, Paint.Align.LEFT)
-
-        r.searchClearRect?.let { clr ->
-            textPaint.color = COL_SEARCH_CLEAR
-            textPaint.textSize = SEARCH_CLEAR_SIZE
-            drawBaselineCentered(canvas, "×", clr.centerX(), clr.centerY(), textPaint, Paint.Align.CENTER)
+        val active = searchQuery.isNotEmpty()
+        fillPaint.color = if (active) env.theme.glowColor else COL_SEARCH_BG
+        canvas.drawRoundRect(box, SEARCH_BTN_RADIUS, SEARCH_BTN_RADIUS, fillPaint)
+        if (!active) {
+            strokePaint.strokeWidth = 1f
+            strokePaint.color = COL_SEARCH_BORDER
+            canvas.drawRoundRect(box, SEARCH_BTN_RADIUS, SEARCH_BTN_RADIUS, strokePaint)
         }
-
-        // round-7/item4 — the box now HANDS THE SEARCH OVER to the real
-        // keyboard (see [handleTap]); the a-z0-9 mini keyboard that used to
-        // grow out of this bar is gone. The only thing left to say here is
-        // when that handoff was refused (no board mounted).
-        if (searchHandoffRefused) {
-            textPaint.color = COL_SEARCH_PH
-            textPaint.textSize = SEARCH_TEXT_SIZE
-            drawBaselineCentered(
-                canvas, "Clip search is unavailable right now.",
-                box.left, box.bottom + SEARCH_WRAP_GAP + SEARCH_TEXT_SIZE / 2f, textPaint, Paint.Align.LEFT,
-            )
-        }
+        drawIconRes(canvas, R.drawable.ic_search, box.centerX(), box.centerY(), SEARCH_ICON_SIZE, if (active) Color.WHITE else COL_SEARCH_ICON)
     }
 
+    /** round-12/item2 — repositioned from growing the search bar downward
+     *  (there's no room beside a button this small) to a strip at the
+     *  coverflow's own top, which [computeRegions] reserves for exactly
+     *  this when [searchHandoffRefused]. */
+    private fun drawSearchRefusedNote(canvas: Canvas, r: Regions) {
+        textPaint.color = COL_SEARCH_PH
+        textPaint.textSize = SEARCH_TEXT_SIZE
+        drawBaselineCentered(
+            canvas, "Clip search is unavailable right now.",
+            r.flowRect.left, SEARCH_TEXT_SIZE, textPaint, Paint.Align.LEFT,
+        )
+    }
+
+    /** round-12/item2 — the full-word pill labels ("Link"/"Number"/"Email"/
+     *  "Text") don't fit legibly in [RAIL_W]'s narrower column, so each tab
+     *  shows a short stand-in instead: the category's own INITIAL glyph
+     *  where one reads unambiguously alone (a link icon, "123", "@"), and a
+     *  short-form word otherwise ("ALL", "Abc") — [ClipFlowMath.CLIP_CATS]
+     *  itself is unchanged (still the filter logic's own id/full-label
+     *  source of truth; this is a display-only lookup beside it). */
+    private fun compactChipLabel(id: String): String = when (id) {
+        "all" -> "ALL"
+        "link" -> "🔗"
+        "number" -> "123"
+        "email" -> "@"
+        "text" -> "Abc"
+        else -> id
+    }
+
+    /** round-12/item2 — the selected tab's label GLOWS rather than sitting
+     *  on a filled pill or an underline — same two-pass idiom
+     *  [KeycapPainter.paintGlyphWithEffect]'s own `"glow"` branch uses for a
+     *  keycap legend (a wide blurred pass in the accent colour behind a
+     *  crisp normal-colour pass on top; [Paint.setShadowLayer] is the right
+     *  primitive here specifically BECAUSE this is `drawText`, not a
+     *  drawable/bitmap icon — see [NativeFunctionRow.haloBitmap]'s own doc
+     *  for why that view needs the heavier `extractAlpha` route instead).
+     *  [boldTextPaint] is shared (see [drawSampleCard]'s own comment on
+     *  it), so the shadow layer set here must be cleared before returning,
+     *  not just left for the next unrelated draw call to inherit. */
     private fun drawChips(canvas: Canvas, r: Regions) {
         for (chip in r.chips) {
             val on = chip.id == categoryFilter
-            fillPaint.color = if (on) COL_CHIP_ON_BG else COL_CHIP_BG
-            canvas.drawRoundRect(chip.rect, CHIP_RADIUS, CHIP_RADIUS, fillPaint)
-            if (on) {
-                strokePaint.strokeWidth = 1.5f
-                strokePaint.color = env.theme.glowColor
-                canvas.drawRoundRect(chip.rect, CHIP_RADIUS, CHIP_RADIUS, strokePaint)
-            }
-            boldTextPaint.color = if (on) COL_CHIP_ON_TEXT else COL_CHIP_OFF_TEXT
             boldTextPaint.textSize = CHIP_FONT
-            drawBaselineCentered(canvas, chip.label, chip.rect.centerX(), chip.rect.centerY(), boldTextPaint, Paint.Align.CENTER)
+            if (on) {
+                boldTextPaint.color = COL_CHIP_ON_TEXT
+                boldTextPaint.setShadowLayer(CHIP_GLOW_RADIUS, 0f, 0f, env.theme.glowColor)
+            } else {
+                boldTextPaint.color = COL_CHIP_OFF_TEXT
+            }
+            drawBaselineCentered(canvas, compactChipLabel(chip.id), chip.rect.centerX(), chip.rect.centerY(), boldTextPaint, Paint.Align.CENTER)
+            if (on) boldTextPaint.clearShadowLayer()
+        }
+    }
+
+    /** round-12/item2 — a plain hairline between EVERY consecutive rail
+     *  item (the search button and each of the 5 category tabs), always
+     *  drawn regardless of which tab is selected — not a selection
+     *  indicator (that's [drawChips]'s own glow). One line per gap, centred
+     *  in it, spanning the rail's full width. */
+    private fun drawRailSeparators(canvas: Canvas, r: Regions) {
+        val box = r.searchBoxRect ?: return
+        strokePaint.strokeWidth = 1f
+        strokePaint.color = COL_RAIL_SEPARATOR
+        val tops = listOf(box.top) + r.chips.map { it.rect.top }
+        val bottoms = listOf(box.bottom) + r.chips.map { it.rect.bottom }
+        for (i in 1 until tops.size) {
+            val y = (bottoms[i - 1] + tops[i]) / 2f
+            canvas.drawLine(box.left, y, box.left + RAIL_W, y, strokePaint)
         }
     }
 

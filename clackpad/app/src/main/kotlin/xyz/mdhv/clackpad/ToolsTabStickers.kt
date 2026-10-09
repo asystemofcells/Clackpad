@@ -336,7 +336,9 @@ private class HoldTapGesture(
  * One grid cell — the "create a sticker" tile, an imported/created sticker
  * (image or placeholder), or a `LAND_STICKERS` emoji glyph. Mirrors
  * `.cpstk-cell`/`.cpstk-create`/`.cpstk-editbtn`/`.cpmedia-favbadge` (CSS
- * ~1790-1803, 1655-1658) as one self-drawn 252-design-unit square.
+ * ~1790-1803, 1655-1658) as one self-drawn square — 290 design units (a
+ * deliberate, documented enlargement from the CSS's own 252; see [cellPx]'s
+ * own doc), floored at [MIN_CELL_DP] real device pixels.
  */
 private class StickerCellView(context: Context, private val scale: Float, private val glow: Int) : View(context) {
 
@@ -357,7 +359,35 @@ private class StickerCellView(context: Context, private val scale: Float, privat
     var onLongPress: (() -> Unit)? = null
     var onEditTap: (() -> Unit)? = null
 
-    private val cellPx get() = (252f * scale).roundToInt()
+    /**
+     * round-12/item1 — on-device feedback was that sticker tiles read as
+     * too small. Two changes from the original pixel-parity 252-design-unit
+     * square (CSS ~1790: `.cpstk-cell{width:252px;height:252px}`):
+     *
+     * 1. The base size itself is now 290, not 252 — a deliberate, ~15%
+     *    departure from `keyboard.html`'s own `.cpstk-cell`, the one
+     *    intentional exception to this tab's "mirrors the CSS exactly"
+     *    class doc (same kind of documented native-only departure as
+     *    [ToolsTabEmoji]'s own tab, which has no `.cpstk-cell`-style CSS to
+     *    mirror at all — see that class's doc). `scripts/tools_panel_ref.mjs`'s
+     *    `-Dskinparity=1` comparison will show this tile larger than the
+     *    JS reference from here on; that's this change, not a bug in the
+     *    parity harness.
+     * 2. A real-device-pixel floor on top of that, [MIN_CELL_DP] — mirrors
+     *    [ToolsTabEmoji]'s own `MIN_CELL_DP` fix (round-10/item2) for the
+     *    identical failure mode: a pure `290f * scale` design-unit size has
+     *    nothing stopping it from shrinking well under a comfortable size
+     *    at a small `scale` (a narrow/one-handed/split-screen host), same
+     *    as that fix's own doc explains for the emoji grid.
+     */
+    private val cellPx get() = maxOf(
+        (290f * scale).roundToInt(),
+        (MIN_CELL_DP * context.resources.displayMetrics.density).roundToInt(),
+    )
+
+    companion object {
+        private const val MIN_CELL_DP = 72f
+    }
 
     fun bindCreate() {
         mode = Mode.CREATE
