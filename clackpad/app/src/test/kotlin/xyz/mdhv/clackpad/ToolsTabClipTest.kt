@@ -216,20 +216,23 @@ class ToolsTabClipTest {
     }
 
     @Test
-    fun `chip column is one left-pinned vertical stack, each chip exactly RAIL_W wide, below the search button`() {
-        // round-12/item2 narrowed the rail from a full-BACK_W pill column
-        // to RAIL_W (96, private to ClipTabView — pinned by its literal
-        // value here, same convention NativeToolsPanelBackLabelAlignmentTest
-        // uses for its own private geometry constants) and put a square
-        // search button (also 96 tall) above the chip stack, so the first
-        // chip's top is no longer 0 — it's SEARCH_BTN_H + CHIPS_GAP.
+    fun `chip column is one left-pinned vertical stack, each chip exactly BACK_W wide, below the search button`() {
+        // round-12/item2 reworked the rail's CONTENT (full-word pills +
+        // a separate search bar -> compact tabs + a merged search button)
+        // but, per the Figma mock's own alignment guides (its rail's left
+        // AND right edges pin to the Back pill's own edges below it), kept
+        // the rail's WIDTH at ToolsNavLayout.BACK_W — same rationale the
+        // original round-7/item3 pill column used. A square-ish search
+        // button (96 tall, RAIL_W wide — not square, see SEARCH_BTN_H's
+        // own doc) sits above the chip stack, so the first chip's top is
+        // no longer 0 — it's SEARCH_BTN_H + CHIPS_GAP.
         // CHIPS_GAP (10du, per the spec) is private to ClipTabView — derived
         // here from consecutive chip tops instead of hard-coding it twice.
         val chips = view.chipRectsForTest()
         assertEquals(ClipFlowMath.CLIP_CATS.size, chips.size)
         for (rect in chips) {
             assertEquals(ToolsNavLayout.BACK_MARGIN_LEFT, rect.left, 0.01f)
-            assertEquals(96f, rect.width(), 0.01f)
+            assertEquals(ToolsNavLayout.BACK_W, rect.width(), 0.01f)
         }
         assertEquals(106f, chips.first().top, 0.01f) // 96 (search button) + 10 (gap)
         for (i in 1 until chips.size) {

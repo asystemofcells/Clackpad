@@ -161,17 +161,6 @@ object ClipFlowMath {
     /** `.cpclip-card{width:573px}` (~1597). */
     const val CARD_W = 573f
 
-    /** `.cpclip-card{margin:0 -64px}` (~1597) — one side's magnitude; the
-     *  layout PITCH (card width minus both negative margins) is what
-     *  actually spaces slots, see [PITCH]. */
-    const val CARD_MARGIN = 64f
-
-    /** `cardW=573-128` (centerFlowPad's own comment, ~13411) — the fixed
-     *  spacing between consecutive card centres; independent of on-screen
-     *  card size since neighbours are magnified/shrunk in place, never
-     *  moved apart. */
-    const val PITCH = CARD_W - 2 * CARD_MARGIN // 445
-
     /** `.cpclip-card{height:88%}` (~1597) of the flow's own height. */
     const val CARD_HEIGHT_FRAC = 0.88f
 
@@ -182,6 +171,44 @@ object ClipFlowMath {
     /** `FLOW_MINSCALE` (~13425): the floor a very-distant card's scale
      *  never drops below. */
     const val FLOW_MINSCALE = 0.34f
+
+    /** round-12/item4 — the fixed visual gap [PITCH] now leaves between
+     *  every adjacent pair of cards, confirmed against a Figma mock (on-
+     *  device feedback was that the centred card and its immediate
+     *  neighbour visibly OVERLAPPED while farther cards had a gap instead
+     *  — see [PITCH]'s own doc for why that inconsistency was inherent to
+     *  the old margin-based formula). ~16 design units measured off the
+     *  mock's own gap between its visible neighbour/centre pair. */
+    const val CARD_GAP = 16f
+
+    /**
+     * The fixed spacing between consecutive card centres; independent of
+     * on-screen card size since neighbours are magnified/shrunk in place,
+     * never moved apart.
+     *
+     * round-12/item4 — previously `CARD_W - 2*CARD_MARGIN` (445, mirroring
+     * `.cpclip-card{margin:0 -64px}`'s negative margins): a FIXED pitch
+     * that size, combined with per-card scale shrinking by [FLOW_FALLOFF]
+     * per pitch of distance, meant the largest adjacent pair — the centred
+     * card (scale 1, full [CARD_W]) and its immediate neighbour (scale
+     * [FLOW_FALLOFF]) — overlapped by ~42 units, while every pair farther
+     * out (smaller combined half-width, same fixed pitch) had a GAP
+     * instead. That overlap-near-centre/gap-farther-out split is the
+     * classic Apple Cover Flow look `keyboard.html`'s own CSS reproduced,
+     * but on-device feedback (confirmed against a Figma mock showing a
+     * plain gap, never an overlap, between its own visible pair) asked for
+     * the inconsistency gone.
+     *
+     * Since scale shrinks monotonically with distance, the combined half-
+     * width of any adjacent pair is LARGEST for the centred-card/immediate-
+     * neighbour pair and strictly smaller for every pair farther out — so
+     * sizing PITCH to leave exactly [CARD_GAP] between THAT one pair
+     * guarantees at least that much gap (never an overlap) between every
+     * other pair too. Native-only departure from `keyboard.html`'s own
+     * `.cpclip-card` CSS, same category as [ToolsTabClip]'s own rail
+     * redesign (round-12/item2).
+     */
+    const val PITCH = CARD_W / 2f + (CARD_W * FLOW_FALLOFF) / 2f + CARD_GAP // 503.05
 
     /** Symmetric end-padding so the first/last card can reach dead-centre.
      *  Mirrors `centerFlowPad()` (~13410-13414):

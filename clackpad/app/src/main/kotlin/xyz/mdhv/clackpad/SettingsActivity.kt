@@ -6328,7 +6328,12 @@ class SettingsActivity : Activity() {
             letterSpacing = 0.04f
         })
         hero.addView(TextView(this).apply {
-            text = "Version ${appVersion()}"; textSize = 12.5f; setTextColor(SUB)
+            // Build number alongside the version name — same "name (code)"
+            // shape FarewellActivity/the crash-report export already use
+            // (BuildConfig.VERSION_NAME/VERSION_CODE there); this is the
+            // user-facing counterpart to that technical one.
+            text = "Version ${appVersion()} (build ${BuildConfig.VERSION_CODE})"
+            textSize = 12.5f; setTextColor(SUB)
             gravity = Gravity.CENTER; setPadding(0, (4*d).toInt(), 0, 0)
         })
         add(hero)

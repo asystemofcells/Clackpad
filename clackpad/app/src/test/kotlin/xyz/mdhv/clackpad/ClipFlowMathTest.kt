@@ -24,16 +24,34 @@ class ClipFlowMathTest {
     // ── centerPad / PITCH ───────────────────────────────────────────────
 
     @Test
-    fun `PITCH is 445 design units`() {
-        assertEquals(445f, ClipFlowMath.PITCH, 0.001f)
+    fun `PITCH is 503_05 design units — no-overlap formula, round-12 item4`() {
+        // CARD_W/2 + (CARD_W*FLOW_FALLOFF)/2 + CARD_GAP
+        // = 286.5 + 200.55 + 16 = 503.05 — see PITCH's own doc for why this
+        // specific pair (the centred card's full half-width + its immediate
+        // neighbour's shrunk half-width) is the one that sizes PITCH for
+        // every pair at once.
+        assertEquals(503.05f, ClipFlowMath.PITCH, 0.01f)
     }
 
     @Test
-    fun `centerPad at the reference 1637-wide viewport is 596`() {
-        // Math.max(24, Math.round((1637-445)/2)) = Math.round(596) = 596 —
-        // matches tab_clip.json's pinned-card centre landing at exactly
+    fun `the centred card and its immediate neighbour never overlap, by exactly CARD_GAP`() {
+        // The worst case (largest combined half-width of any adjacent
+        // pair) is the centred card (scale 1) against its immediate
+        // neighbour (scale FLOW_FALLOFF) — PITCH is sized so this exact
+        // pair clears by CARD_GAP, which then guarantees at least that
+        // much clearance for every pair farther out too (PITCH's own doc).
+        val neighbourW = ClipFlowMath.CARD_W * ClipFlowMath.FLOW_FALLOFF
+        val halfWidthSum = ClipFlowMath.CARD_W / 2f + neighbourW / 2f
+        val gap = ClipFlowMath.PITCH - halfWidthSum
+        assertEquals(ClipFlowMath.CARD_GAP, gap, 0.01f)
+    }
+
+    @Test
+    fun `centerPad at the reference 1637-wide viewport is 567`() {
+        // Math.max(24, Math.round((1637-503.05)/2)) = Math.round(566.975) = 567
+        // — matches tab_clip.json's pinned-card centre landing at exactly
         // flowWidth/2 (see the "at rest" tests below).
-        assertEquals(596f, ClipFlowMath.centerPad(flowWidth), 0.001f)
+        assertEquals(567f, ClipFlowMath.centerPad(flowWidth), 0.001f)
     }
 
     @Test

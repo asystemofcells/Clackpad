@@ -102,14 +102,17 @@ private object ClipSearchState {
  * actually renders in the real browser for either state; this view matches
  * that and draws no border ring for masked/pinned cards either.)
  *
- * ANOTHER DELIBERATE DEPARTURE (round-7/item3, narrowed further in
- * round-12/item2): `.cpclip-chips` (~2130) is a horizontal row under the
- * search box in keyboard.html. Per user feedback on that exact layout, the
- * category chips here are instead ONE vertical column pinned to the body's
- * left edge — initially a wide pill column with a separate full-width
- * search bar above the coverflow (round-7/item3), narrowed again on further
- * feedback to a compact rail (search button + short-label tabs, underline
- * selected-state, no separate bar) — see [computeRegions]'s own doc for the
+ * ANOTHER DELIBERATE DEPARTURE (round-7/item3, reworked in round-12/item2):
+ * `.cpclip-chips` (~2130) is a horizontal row under the search box in
+ * keyboard.html. Per user feedback on that exact layout, the category chips
+ * here are instead ONE vertical column pinned to the body's left edge,
+ * [ToolsNavLayout.BACK_W] wide (round-7/item3's own width, confirmed again
+ * by a Figma mock's alignment guides in round-12/item2 — the "extension of
+ * the Back pill" rationale never changed) — initially full-word pill labels
+ * with a separate full-width search bar above the coverflow (round-7/
+ * item3), reworked on further feedback to compact labels/glyphs with a
+ * glow selected-state and a search BUTTON merged into the rail instead of
+ * a separate bar (round-12/item2) — see [computeRegions]'s own doc for the
  * current shape.
  */
 class ClipTabView(
@@ -119,15 +122,21 @@ class ClipTabView(
 ) : View(context), ToolsHost.KeyboardSearchCallback {
 
     private companion object {
-        // round-12/item2 — the rail is now a NARROW column (search button +
-        // compact tabs) instead of a full-[ToolsNavLayout.BACK_W] pill
-        // column with a separate full-width search bar above the coverflow
-        // — see [computeRegions]'s own doc for the full reasoning. RAIL_W
-        // replaces [ToolsNavLayout.BACK_W] as this tab's own rail width
-        // (the "extension of the Back pill" rationale that picked BACK_W
-        // no longer applies once the rail stops being pill-shaped).
-        const val RAIL_W = 96f
-        const val SEARCH_BTN_H = 96f // square search button, RAIL_W x RAIL_W
+        // round-12/item2 — the rail is now a search button + compact tabs
+        // instead of a full-word pill column with a separate full-width
+        // search bar above the coverflow — see [computeRegions]'s own doc
+        // for the full reasoning. The Figma mock's own alignment guides
+        // (red lines) pin the rail's LEFT and RIGHT edges to exactly the
+        // Back pill's own edges below it — i.e. the "extension of the Back
+        // pill" width rationale that originally picked
+        // [ToolsNavLayout.BACK_W] still holds; only the CONTENT inside that
+        // width changed (compact labels + a merged search button, not full
+        // words + a separate bar). RAIL_W is kept as its own named constant
+        // (rather than referencing BACK_W directly at every call site)
+        // since it's a width this tab's own geometry owns, not a value it
+        // borrows from the nav bar each time it's read.
+        const val RAIL_W = ToolsNavLayout.BACK_W
+        const val SEARCH_BTN_H = 96f // search button height; RAIL_W x SEARCH_BTN_H, not square
         const val SEARCH_ICON_SIZE = 32f
         const val SEARCH_BTN_RADIUS = 20f
         const val SEARCH_TEXT_SIZE = 28f
@@ -306,23 +315,27 @@ class ClipTabView(
         if (allClips.isEmpty()) {
             return Regions(duW, duH, false, null, null, emptyList(), RectF(0f, 0f, duW, duH))
         }
-        // round-12/item2 — on-device feedback was that the rail (round-7/
-        // item3's own vertical chip column, see its own prior doc here) was
-        // still too WIDE, and that a separate full-width search bar sitting
+        // round-12/item2 — on-device feedback (then confirmed against a
+        // Figma mock) was that a separate full-width search bar sitting
         // above the coverflow wasted vertical room the cards could use
-        // instead. The rail is now ONE narrow column pinned to the body's
-        // left edge, [RAIL_W] wide (no longer tied to
-        // [ToolsNavLayout.BACK_W] — the "extension of the Back pill"
-        // rationale that picked that width no longer applies to a
-        // non-pill-shaped rail): a square search BUTTON first (compact —
-        // see [drawSearchButton] — tapping it still hands off to the real
+        // instead, and that the chip column's own full-word pill labels
+        // ("Link"/"Number"/"Email"/"Text") read as heavier than the rail
+        // needed to be. The rail is still pinned to the body's left edge,
+        // still [RAIL_W] wide (== [ToolsNavLayout.BACK_W] — the Figma
+        // mock's own alignment guides pin the rail's left AND right edges
+        // to the Back pill's own edges below it, so the original "extension
+        // of the Back pill" width rationale still holds; only the CONTENT
+        // changed): a search BUTTON first (compact — see
+        // [drawSearchButton] — tapping it still hands off to the real
         // keyboard exactly like the old bar did, see [handleTap]), then the
-        // same 5 category tabs below it, now compact labels/glyphs with an
-        // underline selected-state instead of a filled pill (see
-        // [compactChipLabel]/[drawChips]). This column is laid out FIRST
-        // and independently of the coverflow column (its height never
-        // depends on the coverflow's) — same reasoning as round-7/item3's
-        // own doc, still true here.
+        // same 5 category tabs below it, now compact labels/glyphs with a
+        // GLOW selected-state instead of a filled pill (see
+        // [compactChipLabel]/[drawChips] — not an underline; the Figma
+        // mock's thin lines between rail items are plain separators, see
+        // [drawRailSeparators]). This column is laid out FIRST and
+        // independently of the coverflow column (its height never depends
+        // on the coverflow's) — same reasoning as round-7/item3's own doc,
+        // still true here.
         val chips = ArrayList<ChipRect>()
         run {
             var chipY = SEARCH_BTN_H + CHIPS_GAP
