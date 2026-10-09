@@ -525,12 +525,18 @@ class NativeToolsPanel(
             canvas.drawRect(navPx.left, navPx.top, navPx.right, navPx.top + 1f * scale, borderPaint)
         }
 
-        // Seams: before every tab in the bottom-bar layouts (Back is a
-        // separate sibling, so even tab index 0 is not :first-child — see
-        // the CSS comment cited in ToolsNavLayout's own doc); before every
-        // tab EXCEPT the first in vscroll (there, Back lives outside the
-        // scrollable list, so tab 0 genuinely is :first-child).
-        val suppressFirstSeam = navLayout == "vscroll"
+        // round-12/item3 — on-device/Figma feedback was that the divider
+        // immediately after Back (the bottom-bar layouts used to draw one
+        // there too: Back is a separate sibling, so even tab index 0 isn't
+        // :first-child — see the CSS comment cited in ToolsNavLayout's own
+        // doc) reads as visual clutter right beside a pill that's already
+        // its own clearly-bounded shape. Deliberate departure from
+        // `keyboard.html`'s own `.cpclip-navtab::before` — now suppressed
+        // on EVERY layout, same as vscroll already did (there, Back lives
+        // outside the scrollable list, so tab 0 was always genuinely
+        // :first-child for an unrelated, structural reason — this just
+        // makes every layout agree with that look).
+        val suppressFirstSeam = true
 
         // vscroll's tab list is `.cpclip-navlist{flex:1;overflow-y:auto}` —
         // a SCROLLABLE column that stops above the pinned Back pill, so a
