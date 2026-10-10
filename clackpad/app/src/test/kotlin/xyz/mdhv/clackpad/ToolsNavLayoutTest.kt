@@ -133,4 +133,74 @@ class ToolsNavLayoutTest {
             assertEquals(emptyList<ToolsNavLayout.NavRect>(), ToolsNavLayout.tabRects(kbw, kbh, layout, emptyList()))
         }
     }
+
+    // ── scroll offset / maxScroll — reported "the scroll isn't working" ──
+
+    @Test
+    fun `hfixed never scrolls regardless of tab count`() {
+        for (n in listOf(0, 1, 7, 20)) {
+            assertEquals(0f, ToolsNavLayout.maxScroll(kbw, kbh, "hfixed", n), 0.001f)
+        }
+    }
+
+    @Test
+    fun `hscroll maxScroll is 0 when every tab already fits`() {
+        // availW = kbw - 198 = 1439; 6 tabs * 208 = 1248 <= 1439.
+        assertEquals(0f, ToolsNavLayout.maxScroll(kbw, kbh, "hscroll", 6), 0.001f)
+    }
+
+    @Test
+    fun `hscroll maxScroll is exactly the overflow once tabs exceed the bar`() {
+        // 10 tabs * 208 = 2080; availW = 1637 - 198 = 1439; overflow = 641.
+        assertEquals(2080f - (kbw - 198f), ToolsNavLayout.maxScroll(kbw, kbh, "hscroll", 10), 0.01f)
+    }
+
+    @Test
+    fun `hscroll tabRects shifts every rect left by exactly scrollOffset`() {
+        val unscrolled = ToolsNavLayout.tabRects(kbw, kbh, "hscroll", List(10) { "t$it" })
+        val scrolled = ToolsNavLayout.tabRects(kbw, kbh, "hscroll", List(10) { "t$it" }, scrollOffset = 150f)
+        for (i in unscrolled.indices) {
+            assertEquals(unscrolled[i].x - 150f, scrolled[i].x, 0.001f)
+            assertEquals(unscrolled[i].w, scrolled[i].w, 0.001f) // width/height untouched
+        }
+    }
+
+    @Test
+    fun `hscroll scrolled all the way to maxScroll ends with the last tab's right edge at the bar's own edge`() {
+        val n = 10
+        val max = ToolsNavLayout.maxScroll(kbw, kbh, "hscroll", n)
+        val tabs = ToolsNavLayout.tabRects(kbw, kbh, "hscroll", List(n) { "t$it" }, scrollOffset = max)
+        assertEquals(kbw.toFloat(), tabs.last().right, 0.01f)
+    }
+
+    @Test
+    fun `vscroll maxScroll is 0 when every tab already fits above Back`() {
+        // listBottom = backRect.y - 14; availH = listBottom - 0.
+        // 2 tabs * 152 = 304 fits comfortably in a 2000-tall column.
+        assertEquals(0f, ToolsNavLayout.maxScroll(kbw, kbh, "vscroll", 2), 0.001f)
+    }
+
+    @Test
+    fun `vscroll maxScroll is exactly the overflow past the space above Back`() {
+        val back = ToolsNavLayout.backRect(kbw, kbh, "vscroll")
+        val availH = back.y - 14f // VSCROLL_BACK_MARGIN_V
+        val n = 20 // 20 * 152 = 3040, comfortably past a 2000-tall column's availH
+        assertEquals(n * 152f - availH, ToolsNavLayout.maxScroll(kbw, kbh, "vscroll", n), 0.01f)
+    }
+
+    @Test
+    fun `vscroll tabRects shifts every rect up by exactly scrollOffset`() {
+        val unscrolled = ToolsNavLayout.tabRects(kbw, kbh, "vscroll", List(5) { "t$it" })
+        val scrolled = ToolsNavLayout.tabRects(kbw, kbh, "vscroll", List(5) { "t$it" }, scrollOffset = 90f)
+        for (i in unscrolled.indices) {
+            assertEquals(unscrolled[i].y - 90f, scrolled[i].y, 0.001f)
+        }
+    }
+
+    @Test
+    fun `an empty tab list has no maxScroll regardless of layout`() {
+        for (layout in listOf("hfixed", "hscroll", "vscroll")) {
+            assertEquals(0f, ToolsNavLayout.maxScroll(kbw, kbh, layout, 0), 0.001f)
+        }
+    }
 }

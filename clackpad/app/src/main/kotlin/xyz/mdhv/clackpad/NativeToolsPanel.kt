@@ -218,6 +218,19 @@ class NativeToolsPanel(
     private var navLayout = "hfixed"
     private var navLabelMode = "both"
     private var fixedTabsPref: List<String> = DEFAULT_FIXED_TABS
+    /** Tab ids ALSO reachable via a one-tap Trackpad Row shortcut (Settings
+     *  ▸ Trackpad Row — see [setRowShortcutTabs]'s own doc). Excluded from
+     *  [allTabs] so they don't clutter this panel's own nav too. */
+    private var rowShortcutTabs: Set<String> = emptySet()
+    /** How far the `hscroll`/`vscroll` tab strip is currently scrolled, in
+     *  DESIGN UNITS along that layout's scroll axis (never negative, never
+     *  past [ToolsNavLayout.maxScroll] — see [onTouchEvent]'s drag handling
+     *  and [drawNav]'s own clamp). Always 0 for `hfixed`, which never scrolls. */
+    private var navScrollOffset = 0f
+    /** [navScrollOffset]'s value at the start of the CURRENT drag — lets a
+     *  fresh [MotionEvent.ACTION_DOWN] continue scrolling from wherever a
+     *  previous gesture left off, rather than snapping back to 0. */
+    private var scrollStartOffset = 0f
 
     // ── theme (pushed by the host) ────────────────────────────────────────
     private var theme = SkinTheme()
@@ -353,9 +366,28 @@ class NativeToolsPanel(
      *  branch). An empty [fixedTabs] falls back to [DEFAULT_FIXED_TABS],
      *  same as the JS. */
     fun setNav(layout: String, labelMode: String, fixedTabs: List<String>) {
+        // A layout switch starts the scroll strip/column fresh — carrying
+        // over a leftover offset from a previous hscroll/vscroll session
+        // would open mid-scroll with no tab visibly active, which reads as
+        // broken rather than merely unscrolled.
+        if (layout != navLayout) { navScrollOffset = 0f; scrollStartOffset = 0f }
         navLayout = layout
         navLabelMode = labelMode
         fixedTabsPref = fixedTabs
+        requestLayout()
+        invalidate()
+    }
+
+    /** Push the set of tab ids ALSO reachable via a one-tap Trackpad Row
+     *  shortcut (Settings ▸ Trackpad Row — [ToolsTabs.tabForToken]; a tab
+     *  with its own dedicated row icon has no business cluttering this
+     *  panel's OWN nav too, on any layout). Pushed by
+     *  [HorizKeebService.pushToolsNav], right beside [setNav] and on the
+     *  same per-field-focus cadence — the row is just as live-editable in
+     *  Settings as `nav_bar_layout`/`nav_label_mode` are. */
+    fun setRowShortcutTabs(tabIds: Set<String>) {
+        if (rowShortcutTabs == tabIds) return
+        rowShortcutTabs = tabIds
         requestLayout()
         invalidate()
     }
@@ -373,7 +405,15 @@ class NativeToolsPanel(
 
     /** Every tab currently ELIGIBLE to appear, in `keyboard.html`'s own
      *  construction order — before `hfixed`'s user-picked subsetting.
-     *  Mirrors HorizKeebService.kt-adjacent JS ~11560-11575. */
+     *  Mirrors HorizKeebService.kt-adjacent JS ~11560-11575.
+     *
+     *  Reported: "Clipboard and emojis don't need to be inside as they are
+     *  already directly accessible from the trackpad row... applies for any
+     *  option accessible from the trackpad row." A tab in [rowShortcutTabs]
+     *  is excluded here — not only filtered out of `hfixed`'s chosen 7 after
+     *  the fact — so `hscroll`/`vscroll` (which otherwise show every eligible
+     *  tab) never offer it either, and no caller of [allTabs] needs its own
+     *  copy of this rule. */
     private fun allTabs(caps: ToolsCapabilities): List<NavTabSpec> {
         val out = ArrayList<NavTabSpec>(BASE_TABS.size + MID_TABS.size + 4)
         out += BASE_TABS
@@ -383,7 +423,7 @@ class NativeToolsPanel(
         if (caps.canFloat) out += FLOAT_TAB
         out += HAND_TAB
         out += VERNACULAR_TAB
-        return out
+        return out.filter { it.id !in rowShortcutTabs }
     }
 
     /** The tabs actually drawn in the nav bar right now, in draw order —
@@ -515,7 +555,13 @@ class NativeToolsPanel(
         val tabIds = tabs.map { it.id }
         val navPx = ToolsNavLayout.navBounds(kbw, kbh, navLayout).px()
         val backPx = ToolsNavLayout.backRect(kbw, kbh, navLayout).px()
-        val tabRectsPx = ToolsNavLayout.tabRects(kbw, kbh, navLayout, tabIds).map { it.px() }
+        // Re-clamp every draw, not only in setNav/setRowShortcutTabs: the
+        // visible tab COUNT can also shrink from a capabilities change
+        // (Private Mode dropping AI, Pro lapsing on Recovery/Float, …) or
+        // the Trackpad Row dedup above, any of which can leave a stale
+        // offset pointing past the now-shorter strip's own end.
+        navScrollOffset = navScrollOffset.coerceIn(0f, ToolsNavLayout.maxScroll(kbw, kbh, navLayout, tabIds.size))
+        val tabRectsPx = ToolsNavLayout.tabRects(kbw, kbh, navLayout, tabIds, navScrollOffset).map { it.px() }
 
         // Nav border: top hairline (bottom-bar layouts) or right hairline (vscroll).
         borderPaint.color = COLOR_BORDER
@@ -759,7 +805,12 @@ class NativeToolsPanel(
         val ids = visibleTabs().map { it.id }
         val idx = ids.indexOf(id)
         if (idx < 0) return null
-        val r = ToolsNavLayout.tabRects(kbw, kbh, navLayout, ids).getOrNull(idx)?.px() ?: return null
+        // `vscroll` (the one layout a scroll offset would shift this rect's
+        // Y on) is already excluded above, so this is a no-op today — kept
+        // for consistency with every other tabRects call site, not because
+        // the result would currently differ.
+        val offset = navScrollOffset.coerceIn(0f, ToolsNavLayout.maxScroll(kbw, kbh, navLayout, ids.size))
+        val r = ToolsNavLayout.tabRects(kbw, kbh, navLayout, ids, offset).getOrNull(idx)?.px() ?: return null
         return rowLabelCenterY(r.centerY())
     }
 
@@ -774,6 +825,13 @@ class NativeToolsPanel(
         if (id !in tabIds) return null
         return tabColor(id, dimAll = currentTabId !in tabIds)
     }
+
+    /** Test seam only — the live [navScrollOffset], clamped exactly the way
+     *  [drawNav]/[hitTest] already clamp it, so a test can assert a drag
+     *  actually moved the strip without rasterising a bitmap and measuring
+     *  where a tab's glyph landed. */
+    internal fun navScrollOffsetForTest(): Float =
+        navScrollOffset.coerceIn(0f, ToolsNavLayout.maxScroll(kbw, kbh, navLayout, visibleTabs().size))
 
     private fun drawIconRes(canvas: Canvas, resId: Int, cx: Float, cy: Float, sizePx: Float, color: Int) {
         val dw = iconCache.getOrPut(resId) { ContextCompat.getDrawable(context, resId) } ?: return
@@ -790,9 +848,16 @@ class NativeToolsPanel(
     }
 
     // ─────────────────────────────────────────────────────────────────────
-    // Touch — tap Back to close, tap a tab to switch. One tracked pointer,
-    // same discipline as NativeFunctionRow: a move past the slop cancels
-    // the press without firing anything.
+    // Touch — tap Back to close, tap a tab to switch; on `hscroll`/`vscroll`,
+    // drag along the strip's own axis to scroll it (reported: "the scroll
+    // isn't working — neither horizontal nor vertical" — [ToolsNavLayout.
+    // tabRects] always laid every tab out at its UNSCROLLED position, by
+    // design, as an acceptable static render for the parity-render harness
+    // (see that function's own prior doc), but nothing ever turned a real
+    // drag into a live [navScrollOffset] change on-device). One tracked
+    // pointer, same discipline as NativeFunctionRow: a move past the slop
+    // cancels the TAP without firing it — a scroll drag and a tap are
+    // mutually exclusive on release, same as any ordinary scrollable view.
     // ─────────────────────────────────────────────────────────────────────
 
     private fun hitTest(x: Float, y: Float): Hit? {
@@ -800,7 +865,8 @@ class NativeToolsPanel(
         val tabIds = tabs.map { it.id }
         val backPx = ToolsNavLayout.backRect(kbw, kbh, navLayout).px()
         if (backPx.contains(x, y)) return Hit.Back
-        val tabRectsPx = ToolsNavLayout.tabRects(kbw, kbh, navLayout, tabIds).map { it.px() }
+        val offset = navScrollOffset.coerceIn(0f, ToolsNavLayout.maxScroll(kbw, kbh, navLayout, tabIds.size))
+        val tabRectsPx = ToolsNavLayout.tabRects(kbw, kbh, navLayout, tabIds, offset).map { it.px() }
         for ((i, r) in tabRectsPx.withIndex()) {
             if (r.contains(x, y)) return Hit.Tab(tabIds[i])
         }
@@ -814,6 +880,10 @@ class NativeToolsPanel(
                 downX = event.x
                 downY = event.y
                 downHit = hitTest(downX, downY)
+                // Continue a later drag from wherever this one (if any)
+                // leaves off, rather than snapping back to the start every
+                // time the finger lifts and comes down again.
+                scrollStartOffset = navScrollOffset
             }
             MotionEvent.ACTION_MOVE -> {
                 if (trackingPointerId < 0) return true
@@ -821,6 +891,18 @@ class NativeToolsPanel(
                 if (idx < 0) return true
                 val x = event.getX(idx)
                 val y = event.getY(idx)
+                if (navLayout == "hscroll" || navLayout == "vscroll") {
+                    val maxScroll = ToolsNavLayout.maxScroll(kbw, kbh, navLayout, visibleTabs().size)
+                    if (maxScroll > 0f) {
+                        // Finger drags toward the strip's start (left for
+                        // hscroll, up for vscroll) reveals more of what's
+                        // further along it — the same convention as any
+                        // ordinary ScrollView.
+                        val deltaPx = if (navLayout == "hscroll") (downX - x) else (downY - y)
+                        navScrollOffset = (scrollStartOffset + deltaPx / scale).coerceIn(0f, maxScroll)
+                        invalidate()
+                    }
+                }
                 if (abs(x - downX) > dp(16f) || abs(y - downY) > dp(16f)) downHit = null
             }
             MotionEvent.ACTION_UP -> {
@@ -881,7 +963,13 @@ class NativeToolsPanel(
             val idx = virtualId - 1
             if (idx !in tabs.indices) return null
             val ids = tabs.map { it.id }
-            return ToolsNavLayout.tabRects(kbw, kbh, navLayout, ids).getOrNull(idx)?.px()
+            // Same live, clamped offset drawNav/hitTest already use — on a
+            // scrolled hscroll/vscroll strip, a stale unscrolled rect here
+            // would report accessibility bounds for the WRONG on-screen tab
+            // (e.g. TalkBack explore-by-touch resolving a tap to whichever
+            // tab used to sit at that spot before the drag).
+            val offset = navScrollOffset.coerceIn(0f, ToolsNavLayout.maxScroll(kbw, kbh, navLayout, ids.size))
+            return ToolsNavLayout.tabRects(kbw, kbh, navLayout, ids, offset).getOrNull(idx)?.px()
         }
 
         override fun createAccessibilityNodeInfo(virtualViewId: Int): AccessibilityNodeInfo? {

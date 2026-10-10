@@ -4,6 +4,8 @@ import android.content.Context
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -107,5 +109,35 @@ class HorizKeebServiceToolsNavRefreshTest {
 
         val panel = privateField<NativeToolsPanel>(service, "toolsPanel")
         assertEquals(listOf("clip", "symbols", "gif"), privateField<List<String>>(panel, "fixedTabsPref"))
+    }
+
+    // ── Trackpad Row dedup: reported "Clipboard and emojis don't need to be
+    //    inside as they are already directly accessible from the trackpad
+    //    row... applies for any option accessible from the trackpad row.
+    //    Shouldn't be duplicated." ──────────────────────────────────────────
+
+    @Test
+    fun `tabs present in the user's own Trackpad Row (row_items) are excluded from the panel's nav`() {
+        val service = newService()
+        startField(service, textField())
+        // Default row_items (KbConfig.rowItems' own fallback) carries "clip",
+        // which is also in the default hfixed nav (NativeToolsPanel.
+        // DEFAULT_FIXED_TABS) — must already be excluded from the very first
+        // push, with no rebuild/round-trip to Settings needed first.
+        val panel = privateField<NativeToolsPanel>(service, "toolsPanel")
+        assertNull("'clip' is in the default Trackpad Row; must not also be in the nav",
+            panel.tabColorForTest("clip"))
+        assertNotNull("a tab with no row token at all must be unaffected", panel.tabColorForTest("sym"))
+
+        // Change the row to swap "clip" out for "sticker" — same reuse path
+        // (same field shape, no rebuild) that nav_bar_layout/nav_label_mode
+        // already exercise above.
+        prefs(service).edit().putString("row_items", "shift,sym,tools,pad,sticker,punct,ctrl,alt").apply()
+        startField(service, textField())
+
+        assertNotNull("'clip' left the row; it must reappear in the nav without needing a rebuild",
+            panel.tabColorForTest("clip"))
+        assertNull("'sticker' just entered the row; it must now be excluded",
+            panel.tabColorForTest("sticker"))
     }
 }

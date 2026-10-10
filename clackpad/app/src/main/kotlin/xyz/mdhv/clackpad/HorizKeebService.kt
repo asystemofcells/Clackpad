@@ -5530,7 +5530,18 @@ class HorizKeebService : InputMethodService() {
      *  three prefs [KbConfig] parses for the WebView's own config push
      *  (`nav_bar_layout`/`nav_label_mode`/`nav_fixed_tabs`, KbConfig.kt
      *  ~417-421) — with the same defaults, so a fresh install behaves
-     *  identically on either surface. */
+     *  identically on either surface. Also pushes the set of tab ids the
+     *  user's own Trackpad Row (Settings ▸ Trackpad Row, `row_items` —
+     *  [KbConfig.rowItems]) already gives a one-tap shortcut to, read via
+     *  the SAME [NativeFunctionRow.parseTokens] the real on-screen row
+     *  builds its tokens from and the SAME [ToolsTabs.tabForToken] lookup
+     *  [handleNativeToolsToken] routes those taps through — so "does this
+     *  tab have a row shortcut right now" can never drift from "does
+     *  tapping this row icon actually open this tab". Reported: "Clipboard
+     *  and emojis don't need to be inside as they are already directly
+     *  accessible from the trackpad row... applies for any option
+     *  accessible from the trackpad row." See [NativeToolsPanel.allTabs]'s
+     *  own doc for where this set is actually excluded. */
     private fun pushToolsNav() {
         val panel = toolsPanel ?: return
         val p = prefs()
@@ -5539,6 +5550,9 @@ class HorizKeebService : InputMethodService() {
         val fixedCsv = p.getString("nav_fixed_tabs", "") ?: ""
         val fixed = fixedCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
         panel.setNav(layout, labelMode, fixed)
+        val rowTabs = NativeFunctionRow.parseTokens(KbConfig.rowItems(p))
+            .mapNotNull { ToolsTabs.tabForToken(it) }.toSet()
+        panel.setRowShortcutTabs(rowTabs)
     }
 
     /** `CFG.glowColor` (`--v`), read straight from the same pref

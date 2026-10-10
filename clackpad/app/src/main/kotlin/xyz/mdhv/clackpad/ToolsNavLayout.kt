@@ -131,17 +131,20 @@ object ToolsNavLayout {
     /**
      * Rects for [tabIds], in order, for the given [layout]:
      *  - `hfixed`: share the width remaining after Back+its margins equally.
+     *    Never scrolls — [scrollOffset] is ignored.
      *  - `hscroll`: each [HSCROLL_TAB_W] wide, laid out left-to-right after
-     *    Back (may overflow `kbw` — the real bar scrolls; a renderer that
-     *    can't scroll simply clips, which is an acceptable static render of
-     *    a scrollable strip).
+     *    Back, shifted left by [scrollOffset] design units (may still
+     *    overflow `kbw` once scrolled all the way — the caller clips to its
+     *    own view bounds, same as the unscrolled case always did).
      *  - `vscroll`: each [VSCROLL_TAB_H] tall, full column width, stacked
-     *    top-to-bottom from `y=0` (i.e. before any scroll offset — a
-     *    renderer showing more than fit above Back is, again, an acceptable
-     *    static render of a scrollable list).
-     * Returns an empty list for an empty [tabIds].
+     *    top-to-bottom from `y=0`, shifted up by [scrollOffset] design units.
+     * [scrollOffset] is caller-owned and NOT clamped here (see [maxScroll] —
+     * the caller clamps once per touch/draw, same geometry feeding both the
+     * clamp and these rects so a drag can never scroll hit-testing and
+     * drawing out of sync with each other). Returns an empty list for an
+     * empty [tabIds].
      */
-    fun tabRects(kbw: Int, kbh: Int, layout: String, tabIds: List<String>): List<NavRect> {
+    fun tabRects(kbw: Int, kbh: Int, layout: String, tabIds: List<String>, scrollOffset: Float = 0f): List<NavRect> {
         if (tabIds.isEmpty()) return emptyList()
         val nb = navBounds(kbw, kbh, layout)
         return when (kindOf(layout)) {
@@ -152,11 +155,40 @@ object ToolsNavLayout {
                 tabIds.indices.map { i -> NavRect(startX + i * tabW, nb.y, tabW, nb.h) }
             }
             Kind.HSCROLL -> {
-                val startX = nb.x + BACK_MARGIN_LEFT + BACK_W + BACK_MARGIN_RIGHT
+                val startX = nb.x + BACK_MARGIN_LEFT + BACK_W + BACK_MARGIN_RIGHT - scrollOffset
                 tabIds.indices.map { i -> NavRect(startX + i * HSCROLL_TAB_W, nb.y, HSCROLL_TAB_W, nb.h) }
             }
             Kind.VSCROLL -> {
-                tabIds.indices.map { i -> NavRect(nb.x, nb.y + i * VSCROLL_TAB_H, nb.w, VSCROLL_TAB_H) }
+                tabIds.indices.map { i -> NavRect(nb.x, nb.y + i * VSCROLL_TAB_H - scrollOffset, nb.w, VSCROLL_TAB_H) }
+            }
+        }
+    }
+
+    /**
+     * How far [tabRects]' [scrollOffset] may go (design units) before the far
+     * end of the [tabCount]-long strip/column reaches the end of its own
+     * scrollable track — `0` once every tab already fits (so `hfixed`, which
+     * never scrolls, and a short `hscroll`/`vscroll` list both correctly
+     * report no room to scroll). `hscroll`'s track is the bar width left
+     * after Back; `vscroll`'s is the column height above the gap before the
+     * pinned Back pill — the SAME boundary [backRect] itself sits above,
+     * reused here rather than re-derived, so this can never drift from where
+     * Back's own box actually starts.
+     */
+    fun maxScroll(kbw: Int, kbh: Int, layout: String, tabCount: Int): Float {
+        if (tabCount <= 0) return 0f
+        val nb = navBounds(kbw, kbh, layout)
+        return when (kindOf(layout)) {
+            Kind.HFIXED -> 0f
+            Kind.HSCROLL -> {
+                val startX = nb.x + BACK_MARGIN_LEFT + BACK_W + BACK_MARGIN_RIGHT
+                val availW = (nb.right - startX).coerceAtLeast(0f)
+                (tabCount * HSCROLL_TAB_W - availW).coerceAtLeast(0f)
+            }
+            Kind.VSCROLL -> {
+                val listBottom = backRect(kbw, kbh, layout).y - VSCROLL_BACK_MARGIN_V
+                val availH = (listBottom - nb.y).coerceAtLeast(0f)
+                (tabCount * VSCROLL_TAB_H - availH).coerceAtLeast(0f)
             }
         }
     }
