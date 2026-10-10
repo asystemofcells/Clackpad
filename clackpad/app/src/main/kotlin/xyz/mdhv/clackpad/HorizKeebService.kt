@@ -8886,6 +8886,23 @@ class HorizKeebService : InputMethodService() {
         // privateMode in particular) must track this per-field, not only per
         // native-keyboard rebuild — see [refreshToolsCapabilities]'s own doc.
         refreshToolsCapabilities()
+        // Settings → Tools Panel Nav (nav_bar_layout/nav_label_mode/nav_fixed_tabs)
+        // reported as "doesn't apply": [pushToolsNav] used to live ONLY inside
+        // [activateNativeKeyboard]'s one-time setup list, so it only re-ran on a
+        // FULL rebuild (rotation, a numeric-ness change, the native-keyboard pref
+        // itself flipping). The far more common path — change a nav setting,
+        // return to the SAME field/app, type — takes the "reuse" branch below
+        // (`nv != null && builtLandscape == landscapeNow && ...`), which re-applies
+        // the board's own prefs but never touched the shared tools panel's nav
+        // state at all, so the new layout/label-mode/fixed-tabs pick silently
+        // never took effect until something else forced a rebuild. Pushed here,
+        // unconditionally, every field focus — same fix shape as
+        // [refreshToolsCapabilities] just above, and consistent with this file's
+        // documented "no SharedPreferences listener; settings land at the next
+        // field focus" contract (see the reuse gate's own comment below). Still
+        // also pushed from [activateNativeKeyboard] on a real rebuild — redundant
+        // there, not harmful (same prefs, same idempotent setNav call).
+        pushToolsNav()
         // P8.1 — recovery entries are scoped to the app that produced them, so the
         // focused package is part of the field state. Set in exactly the same
         // place, and for exactly the same reason, as currentPrivateMode above:
