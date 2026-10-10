@@ -190,6 +190,18 @@ android {
             // defeat the gate.
             all {
                 System.getProperty("skinparity")?.let { p -> it.systemProperty("skinparity", p) }
+                // Gradle/AGP's default unit-test worker heap (512m) is too
+                // small for this suite's scale (1300+ tests, many rasterising
+                // real bitmaps through Robolectric's native graphics mode —
+                // see the skin-parity harness above). Past ~512m of pressure
+                // a worker throws OutOfMemoryError on a bitmap allocation
+                // (DataBufferInt) and then, rather than failing just that one
+                // test, the JVM wedges: CPU time stops advancing while the
+                // process stays alive, hanging the whole run (confirmed via
+                // ps across three separate full-suite attempts, each dying at
+                // the same OOM site before stalling). Raising the ceiling
+                // removes the memory pressure that triggers it.
+                it.maxHeapSize = "1536m"
             }
         }
     }
