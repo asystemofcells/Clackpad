@@ -66,7 +66,9 @@ class TransformTabView(
         private const val CAT_CHIP_H = 54f          // see class doc
         private const val CAT_CHIP_PAD_TOP = 16f
         private const val CAT_FONT = 32f
-        private const val CAT_UNDERLINE_W = 38f
+        // round-12/item9 — the bar's own WIDTH is no longer a fixed
+        // constant (drawCategoryStrip now measures each label), only its
+        // height still is.
         private const val CAT_UNDERLINE_H = 5f
         private const val CATS_PAD_BOTTOM = 22f
 
@@ -256,10 +258,18 @@ class TransformTabView(
         for (i in 0 until n) {
             val left = CATS_SIDE * scale + i * (catW + gap)
             val cx = left + catW / 2f
+            val label = TextTransforms.GROUPS[i].first
             catPaint.color = if (i == activeGroup) Color.WHITE else COLOR_DIM
-            canvas.drawText(TextTransforms.GROUPS[i].first, cx, baseline, catPaint)
+            canvas.drawText(label, cx, baseline, catPaint)
             if (i == activeGroup) {
-                val uw = CAT_UNDERLINE_W * scale
+                // round-12/item9 — the bar is now exactly as wide as ITS
+                // OWN label ("Case" gets a short bar, "Encode / Decode" a
+                // long one) instead of every group sharing one fixed
+                // CAT_UNDERLINE_W, per explicit feedback. catPaint is
+                // already sized/weighted for this exact draw call, so
+                // measureText reads back precisely what drawText just
+                // painted.
+                val uw = catPaint.measureText(label)
                 val uh = CAT_UNDERLINE_H * scale
                 val top = CATS_TOP * scale
                 canvas.drawRect(cx - uw / 2f, top, cx + uw / 2f, top + uh, underlinePaint)

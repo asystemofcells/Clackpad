@@ -98,6 +98,11 @@ class EmojiTabView(
         const val CAT_BAR_W = 38f
         const val CAT_BAR_H = 5f
         const val CAT_BAR_GAP = 10f
+        // round-12/item8 — the category icons themselves read as too
+        // small once the filled background box (which gave the active one
+        // some visual weight) was removed; 32->42 (~30% bigger).
+        const val CAT_ICON_FONT = 42f
+        const val CAT_FADE_LEN = 48f
         const val CAT_GLOW_RADIUS = 10f
     }
 
@@ -128,7 +133,17 @@ class EmojiTabView(
             val pad = (14f * scale).roundToInt()
             setPadding(pad, pad, pad, 0)
         }
-        val catScroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false }
+        val catScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            // round-12/item8 — when the category row overflows, the
+            // scrolled-past icons used to clip abruptly right at the fixed
+            // search button's own left edge. Android's own edge-fade
+            // (automatically active only on the side(s) that still have
+            // more content to scroll to) fades them out before that edge
+            // instead, against this view's black background.
+            isHorizontalFadingEdgeEnabled = true
+            setFadingEdgeLength((CAT_FADE_LEN * scale).roundToInt())
+        }
         catRow = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         catScroll.addView(catRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         topBar.addView(catScroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -220,13 +235,17 @@ class EmojiTabView(
             val on = i == activeCat
             val chip = TextView(context).apply {
                 text = EmojiCatalog.CATEGORY_ICONS[i]
-                setTextSize(TypedValue.COMPLEX_UNIT_PX, 32f * scale)
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, CAT_ICON_FONT * scale)
                 gravity = Gravity.CENTER
                 val name = EmojiCatalog.CATEGORY_NAMES[i]
                 contentDescription = "emoji category: $name" + if (on) ", selected" else ""
                 val padH = (18f * scale).roundToInt()
                 val padV = (12f * scale).roundToInt()
-                setPadding(padH, padV, padH, padV)
+                // round-12/item8 — the bar sits flush against the chip's own
+                // top edge (no top inset above it) per a Figma mock; only
+                // the bottom/side padding stays, so the touch target keeps
+                // its usual breathing room everywhere else.
+                setPadding(padH, 0, padH, padV)
                 isClickable = true
                 background = null
                 if (on) {
