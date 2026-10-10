@@ -1403,7 +1403,8 @@ class SettingsActivity : Activity() {
             Opt("swipe","Swipe / Flick", icon = "ic_swipe"),
             Opt("hold","Long Press", icon = "ic_hold"),
             Opt("off","Off", icon = "ic_power", danger = true)
-        ), d, "Type a key's alt symbol without the alt key. Long Press is the default; switching to Double-tap or Swipe frees long-press back up for a quick single-letter CAPS instead. Double-tap the alt key itself any time to lock it on for several numbers or symbols in a row."))
+        ), d, "How to type an alt symbol without the alt key.",
+            hintMore = "Long Press is the default; Double-tap or Swipe frees long-press back up for a quick CAPS tap instead. Double-tap the alt key itself any time to lock it on for several symbols in a row."))
 
         add(intSlider("Long-press hold (ms)", "longpress_ms", 150, 600, 400, d, "How long to hold a key before it fires its alt symbol instead of its letter. Raise this if ordinary taps sometimes misfire as long-presses.", unit = "ms"))
         add(holdCalibrator("longpress_ms", 150, 600, 400, d))
@@ -1418,7 +1419,8 @@ class SettingsActivity : Activity() {
         add(carSelect(null, "land_layout", "console", listOf(
             Opt("console","Centre Console", icon = "ic_layout_console"),
             Opt("linear","Linear", icon = "ic_layout_linear")
-        ), d, "“Centre Console” groups the trackpad, strip and clicks in the middle. “Linear” lays everything in one row."))
+        ), d, "How the landscape trackpad and strip are arranged.",
+            hintMore = "Centre Console groups the trackpad, strip and clicks in the middle. Linear lays everything in one row."))
         add(floatSlider("Console width", "land_split", 0.7f, 1.3f, 0.05f, 1.0f, d,
             "Narrower console gives the two key halves more room; wider gives the trackpad more. Rotate to landscape to feel it."))
 
@@ -1426,7 +1428,8 @@ class SettingsActivity : Activity() {
         add(carSelect(null, "one_hand_side", "right", listOf(
             Opt("left","Rail on Left", icon = "ic_hand_left"),
             Opt("right","Rail on Right", icon = "ic_hand_right")
-        ), d, "Turn it on from the keyboard's one-handed icon; the rail shifts keys toward your thumb. Tap to cycle 2×/3×/4×, long-press to flip."))
+        ), d, "Which side one-handed mode shrinks the keyboard to.",
+            hintMore = "Turn it on from the keyboard's one-handed icon; the rail shifts keys toward your thumb. Tap to cycle 2×/3×/4×, long-press to flip sides."))
 
         // P8 — floating keyboard. NOTE this needs NO permission at all (it is a
         // child view inside the IME's own window, not a system overlay), so the
@@ -1449,7 +1452,7 @@ class SettingsActivity : Activity() {
         add(carSelect(null, "mod_symbols_s", modSymToString(), listOf(
             Opt("text","ctrl / alt", seg = "ctrl alt"),
             Opt("mac","⌃ / ⌥", seg = "⌃ ⌥")
-        ), d, "Plain text labels or the Mac control/option glyphs.") { v ->
+        ), d, "Plain text labels, or Mac control/option glyphs.") { v ->
             prefs.edit().putBoolean("mod_symbols", v == "mac").apply()
         })
 
@@ -1854,7 +1857,8 @@ class SettingsActivity : Activity() {
             })
             fixMultilineCaret(this)
         }
-        advancedBody.addView(hint("A JSON array of row strings — uppercase A-Z for a letter, space for a blank. All 26 letters must appear exactly once across every row combined, or the grid is ignored and the keyboard falls back to Staggered. A row can instead hold space/bksp/enter cells: write that row as pipe-separated cells, e.g. \"A|B|space|enter\" (blank cells stay empty between the pipes).", d))
+        advancedBody.addView(hintRow("Advanced: define your own letter grid as JSON.", d,
+            more = "A JSON array of row strings — uppercase A-Z for a letter, space for a blank. All 26 letters must appear exactly once across every row combined, or the grid is ignored and the keyboard falls back to Staggered. A row can instead hold space/bksp/enter cells: write that row as pipe-separated cells, e.g. \"A|B|space|enter\" (blank cells stay empty between the pipes)."))
         advancedBody.addView(jsonField)
         wrap.addView(advancedToggle)
         wrap.addView(advancedBody)
@@ -2063,7 +2067,7 @@ class SettingsActivity : Activity() {
             Opt("forest","Forest", swatch = 0xFF3F7D56.toInt()),
             Opt("red","Red", swatch = 0xFFC0392B.toInt()),
             Opt("grey","Grey", swatch = 0xFF7A7A7A.toInt())
-        ), d, "Themes the keys, lip, bezel, rails, toolbar and chin.", onPick = { reRenderSection() }))
+        ), d, "Themes the whole keyboard's case and key colours.", onPick = { reRenderSection() }))
 
         add(carSelect("Horizontal Swipe", "swipe_across", "glide", listOf(
             Opt("glide","Glide-type", icon = "ic_swipe"),
@@ -2078,7 +2082,8 @@ class SettingsActivity : Activity() {
             Opt("#3DA5FF","Blue", swatch = 0xFF3DA5FF.toInt()),
             Opt("#43A047","Green", swatch = 0xFF43A047.toInt()),
             Opt("#F9A825","Gold", swatch = 0xFFF9A825.toInt())
-        ), d, "Colour of the swipe/glide trail. Tap the eyedropper for any colour.", caseInsensitive = true, picker = true))
+        ), d, "Colour of the swipe/glide trail.",
+            hintMore = "Tap the eyedropper for any colour.", caseInsensitive = true, picker = true))
         add(floatSlider("Trail length", "glide_len", 0.4f, 2.0f, 0.1f, 1.0f, d, null,
             R.drawable.ic_comet, R.drawable.ic_ribbon))
 
@@ -2091,7 +2096,7 @@ class SettingsActivity : Activity() {
                 Opt("violet","Violet", swatch = 0xFF8E7BFF.toInt()),
                 Opt("forest","Forest", swatch = 0xFF3F7D56.toInt()),
                 Opt("gold","Gold", swatch = 0xFFD4AF37.toInt())
-            ), d, "The fret bars keep their own colour, independent of the keys."))
+            ), d, "The fret bars keep their own colour, not the keys'."))
             // Fret-less styles (candy/jelly/holo/…) draw no frets, so hide this.
             visibility = if (KbConfig.keyStyle(prefs) in KbConfig.NO_FRET_STYLES) View.GONE else View.VISIBLE
         }
@@ -2109,7 +2114,8 @@ class SettingsActivity : Activity() {
             Opt("glow", "Glow", swatch = 0xFFFFFFFF.toInt()),
             Opt("smoke", "Smoke", swatch = 0xFF15131C.toInt()),
             Opt("material", "Material", swatch = 0xFF8E7BFF.toInt())
-        ), d, "Hold a toolbar icon and pull down to flip through its recent items. Fog and Material tint the keys in your key colour; Glow is always white; Smoke is a dark haze instead."))
+        ), d, "What a toolbar pull-down looks like.",
+            hintMore = "Fog and Material tint the keys in your key colour; Glow is always white; Smoke is a dark haze instead."))
 
 
         add(sectionHeader("Glyph Colour", d))
@@ -2131,7 +2137,8 @@ class SettingsActivity : Activity() {
             Opt("deuteranopia","Deuteranopia", seg = "Deut"),
             Opt("protanopia","Protanopia", seg = "Prot"),
             Opt("tritanopia","Tritanopia", seg = "Trit")
-        ), d, "Deuteranopia and Protanopia (red-green) are the most common forms; Tritanopia (blue-yellow) is rarer."))
+        ), d, "Preview the keyboard under common colour-blindness types.",
+            hintMore = "Deuteranopia and Protanopia (red-green) are the most common forms; Tritanopia (blue-yellow) is rarer."))
         add(carSelect("Glyph effect", "primary_effect", "none", listOf(
             Opt("none","None", seg = "Off"),
             Opt("glow","Glow", seg = "Glow"),
@@ -2151,7 +2158,8 @@ class SettingsActivity : Activity() {
             Opt("splash","Splash", seg = "Splash"),
             Opt("gradient","Gradient", seg = "Grad"),
             Opt("swirl","Swirl", seg = "Swirl")
-        ), d, "Breathing slowly pulses the whole board's brightness. Splash rings out from every key you press. Gradient washes a static tint top-to-bottom. Swirl is a shifting rainbow wash across the deck."))
+        ), d, "Animated lighting effect across the whole board.",
+            hintMore = "Breathing slowly pulses the whole board's brightness. Splash rings out from every key you press. Gradient washes a static tint top-to-bottom. Swirl is a shifting rainbow wash across the deck."))
         add(carSelect(null, "key_light_color", "", listOf(
             Opt("","Follow Glow", swatch = 0xFF8E7BFF.toInt()),
             Opt("#f2f2f2","White", swatch = 0xFFF2F2F2.toInt()),
@@ -2172,7 +2180,7 @@ class SettingsActivity : Activity() {
             Opt("#FFA43D","Amber", swatch = 0xFFFFA43D.toInt()),
             Opt("#36C58F","Green", swatch = 0xFF36C58F.toInt()),
             Opt("#FF7AB6","Pink", swatch = 0xFFFF7AB6.toInt())
-        ), d, "Colour of the small alternate symbols in the keycap corners.", caseInsensitive = true, picker = true))
+        ), d, "Colour of the small alt symbols in keycap corners.", caseInsensitive = true, picker = true))
         add(carSelect("Alt glyph effect", "alt_effect", "none", listOf(
             Opt("none","None", seg = "Off"),
             Opt("glow","Glow", seg = "Glow"),
@@ -2188,12 +2196,13 @@ class SettingsActivity : Activity() {
             Opt("#36C58F","Green", swatch = 0xFF36C58F.toInt()),
             Opt("#FF7AB6","Pink", swatch = 0xFFFF7AB6.toInt()),
             Opt("#FFA43D","Amber", swatch = 0xFFFFA43D.toInt())
-        ), d, "Secondary colour for suggestions, the trackball orb, highlights and glows.", caseInsensitive = true, picker = true))
+        ), d, "Secondary colour for suggestions, the orb and glows.", caseInsensitive = true, picker = true))
 
         add(sectionHeader("App Profiles", d,
             "Give specific apps their own accent colour — recognised the same way code-aware mode already recognises IDE/terminal apps (by package name)."))
         add(buildAppProfileTiles(d))
-        add(hint("Tap a tile's colour dot to change it, or the ✕ to remove it. The first matching app's colour overrides Glow / Accent Colour above for as long as that app is focused. The Settings preview above can't show this live since it isn't inside a real app.", d))
+        add(hintRow("Tap a tile's dot to recolour it, ✕ to remove.", d,
+            more = "The first matching app's colour overrides Glow / Accent Colour above while that app is focused. The Settings preview above can't show this live since it isn't inside a real app."))
 
         add(boolCar("Suggestion row", "sugg_row", true, d,
             "Off removes the word/emoji strip entirely; the keyboard gets shorter. Emoji and symbols stay reachable from the tools panel and the emoji key."))
@@ -2427,7 +2436,8 @@ class SettingsActivity : Activity() {
                 textSize = 14f; setTextColor(Color.parseColor("#8a84a8"))
                 setPadding(0, (8*d).toInt(), 0, (2*d).toInt())
             })
-            col.addView(hint("Your learned words are included in Settings backups — clear them, or use \"Export vernacular only\" below with it unticked, before sharing a config file.", d))
+            col.addView(hintRow("Learned words are included in Settings backups.", d,
+                more = "Clear them, or use \"Export vernacular only\" below with it unticked, before sharing a config file."))
 
             // ── Paused in these apps — the only surface for _offApps ──
             if (offApps.isNotEmpty()) {
@@ -2709,7 +2719,8 @@ class SettingsActivity : Activity() {
                 setOnClickListener { dlg.dismiss() }
             })
         })
-        col.addView(hint("Added manually, or automatically every time you revert an autocorrect fix back to your own spelling. The count is how many times that's happened — a dash means it was added but never actually reverted.", d))
+        col.addView(hintRow("How words land in your Never-Correct list.", d,
+            more = "Added manually, or automatically every time you revert an autocorrect fix back to your own spelling. The count is how many times that's happened — a dash means it was added but never actually reverted."))
 
         // Search field — a plain always-visible EditText, not rebuilt by
         // render() (unlike showLearnedScreen's single whole-column rebuild),
@@ -2881,7 +2892,8 @@ class SettingsActivity : Activity() {
             Opt("orb","Trackball Orb", icon = "ic_orb"),
             Opt("joystick","Joystick", icon = "ic_joystick"),
             Opt("off","Off", icon = "ic_power", danger = true)
-        ), d, "Drag to move the text cursor. Pad/Orb track your finger; Joystick is an analog stick: deflect to steer the caret, faster the further you push. “Off” hides the portrait control.",
+        ), d, "What drives the on-screen text cursor.",
+            hintMore = "Pad/Orb track your finger; Joystick is an analog stick: deflect to steer the caret, faster the further you push. \"Off\" hides the portrait control.",
             onPick = { reRenderSection() }))   // swap the colour picker to match the device
 
         if (KbConfig.keyStyle(prefs) == "holo") {
@@ -2893,7 +2905,8 @@ class SettingsActivity : Activity() {
         add(carSelect(null, "pad_bloom", "keyboard", listOf(
             Opt("keyboard","Whole Keyboard", icon = "ic_keys"),
             Opt("pad","Gridlined Pad", icon = "ic_trackpad")
-        ), d, "When you engage the cursor: bloom a dot grid across the whole keyboard, or enlarge the pad with gridlines and keep the bloom inside it."))
+        ), d, "What happens on the keyboard when the cursor engages.",
+            hintMore = "Bloom a dot grid across the whole keyboard, or enlarge the pad with gridlines and keep the bloom inside it."))
 
         // Vertical breathing room around the trackpad/function row (pushes the keys
         // down so the pad sits in a calmer band). 0 = flush, as before.
@@ -2909,7 +2922,8 @@ class SettingsActivity : Activity() {
             Opt("", "Ask when needed"),
             Opt("mouse", "Mouse clicks", icon = "ic_mouse"),
             Opt("shortcuts", "Copy / Paste", icon = "ic_keys")
-        ), d, "The landscape trackpad's click buttons only send real mouse clicks while Shizuku runs — without it, pick Copy/Paste instead so they still do something."))
+        ), d, "What the landscape trackpad's click buttons do.",
+            hintMore = "They only send real mouse clicks while Shizuku runs — without it, pick Copy/Paste instead so they still do something."))
 
         val cursorKind = prefs.getString("port_cursor", "pad") ?: "pad"
         if (cursorKind != "off") {
@@ -3740,11 +3754,13 @@ class SettingsActivity : Activity() {
     }
 
     private fun buildGestures(d: Float) {
-        add(hint("Multi-finger gestures work anywhere on the keys. Turn one on, then tap its pill to pick what it does; Volume and Word jump respond continuously as you swipe, everything else fires once per gesture.", d))
+        add(hintRow("Multi-finger gestures work anywhere on the keys.", d,
+            more = "Turn one on, then tap its pill to pick what it does; Volume and Word jump respond continuously as you swipe, everything else fires once per gesture."))
         add(hyleToggleRow("Multi-finger gestures", "multi_gestures", true, d))
         add(sectionHeader("One-handed", d))
         add(hyleToggleRow("Swipe trackpad row to toggle", "one_hand_gesture", false, d))
-        add(hint("Swipe all the way across the function-strip row: left-to-right narrows the keyboard for right-hand reach, right-to-left for left-hand. Portrait only.", d))
+        add(hintRow("Swipe the function row to narrow the keyboard one-handed.", d,
+            more = "Left-to-right narrows for right-hand reach, right-to-left for left-hand. Portrait only."))
         add(sectionHeader("Two-finger Swipes", d))
         add(gestureToggleWheel("Swipe up", "gest_2up", "volume", d, mapOf("volume" to "Volume Up")))
         add(gestureToggleWheel("Swipe down", "gest_2down", "volume", d, mapOf("volume" to "Volume Down")))
@@ -3780,8 +3796,8 @@ class SettingsActivity : Activity() {
             "Auto-cleans pasted text: trims stray whitespace, turns smart quotes/dashes into plain ASCII, and strips tracking parameters (utm_*, fbclid, gclid…) from any URL. Applies to both the clipboard panel and Ctrl+V."))
         add(boolCar("Inline calculator", "inline_calc", true, d,
             "Type a math expression or unit conversion ending in \"=\" — e.g. \"24*7=\" or \"10km to mi=\" — and it auto-replaces with the answer. Fully offline. Supports + − × ÷ and parentheses, plus km/mi, kg/lb, m/ft, cm/in, l/gal, and °C/°F conversions."))
-        add(hint("Tip: the spacebar is full-width. Pull it RIGHT for a comma, LEFT for a period, " +
-            "DOWN to toggle the second suggestion language, UP to pause your vernacular in this app.", d))
+        add(hintRow("The spacebar pulls in 4 directions for quick actions.", d,
+            more = "RIGHT for a comma, LEFT for a period, DOWN to toggle the second suggestion language, UP to pause your vernacular in this app."))
 
         add(carSelect("Correction strength", "ac_strength", "balanced", listOf(
             Opt("gentle","Gentle", seg = "Soft"),
@@ -3795,8 +3811,10 @@ class SettingsActivity : Activity() {
             Opt("off","Off", seg = "Off"),
             Opt("char","Character", seg = "Char"),
             Opt("word","Word", seg = "Word")
-        ), d, "Character speaks every letter, digit, punctuation mark and symbol as you type it. Word speaks each word once you finish it (right after autocorrect has already applied). Uses your device's default TTS voice and language."))
-        add(hint("Every key, including Shift, Ctrl, Alt, Backspace, Enter and Space, carries a proper accessible name for TalkBack — always the real character, even under the braille or blank legend styles that visually hide it. Always on, nothing to configure.", d))
+        ), d, "What voice typing echoes back as you speak.",
+            hintMore = "Character speaks every letter, digit, punctuation mark and symbol as you type it. Word speaks each word once you finish it, right after autocorrect applies. Uses your device's default TTS voice and language."))
+        add(hintRow("Every key has a proper name for TalkBack.", d,
+            more = "Shift, Ctrl, Alt, Backspace, Enter and Space too — always the real character, even under braille or blank legend styles that visually hide it. Always on, nothing to configure."))
 
         add(boolCar("Smart action chips", "smart_chips", true, d,
             "When recent text looks like a phone number, email, date or street address, the suggestion row temporarily offers a one-tap action (Call, Email, Calendar, Maps) plus Copy, instead of word suggestions. Purely local pattern matching — nothing is sent anywhere. Off automatically while a code-aware app is focused."))
@@ -3807,8 +3825,10 @@ class SettingsActivity : Activity() {
         add(boolCar("Common names", "dict_names", false, d, "Stops everyday first names being autocorrected."))
 
         add(sectionHeader("Your Vernacular", d))
-        add(hint("Type a word Clackpad doesn't know three times and it joins your suggestions, so autocorrect stops \"fixing\" it. Everything stays on this device — nothing is learned in password fields, incognito tabs, or apps you've marked private.", d))
-        add(hint("The lexicon is kept per language, and each app builds its own voice — what you type most in an app leads its suggestions there.", d))
+        add(hintRow("Type a word 3 times and autocorrect stops fixing it.", d,
+            more = "Everything stays on this device — nothing is learned in password fields, incognito tabs, or apps you've marked private."))
+        add(hintRow("The lexicon is kept per language and per app.", d,
+            more = "What you type most in an app leads its suggestions there."))
         add(boolCar("Learn my vernacular", "vernacular_on", true, d,
             "Off pauses learning everywhere; words already learned keep working. Tap a learned word below to forget it."))
         add(boolCar("Learn my phrasing", "vernacular_pairs_on", true, d,
@@ -3881,8 +3901,10 @@ class SettingsActivity : Activity() {
         // panel-overview + Transform notes into one hint keeps them collapsed
         // behind a single icon instead of two; Dev's note is gone with the tab
         // itself, and Macros' is its own short note below.
-        add(hint("Open the keyboard's tools panel for Voice, Stickers, Sign, Clipboard, GIFs, Symbols, AI, Transform and Macros. Voice needs microphone access, used only while dictating. Transform converts text case, trims whitespace, sorts lines, or encodes/decodes URL/Base64/JSON — all on-device, with a preview before you insert.", d))
-        add(hint("Macros: tap Record, close this panel and type or paste your sequence, then reopen the panel and tap Stop to name and save it. Tap ▶ to replay it anytime.", d))
+        add(hintRow("Everything behind the ⋯ tools panel button.", d,
+            more = "Voice, Stickers, Sign, Clipboard, GIFs, Symbols, AI, Transform and Macros. Voice needs microphone access, used only while dictating. Transform converts text case, trims whitespace, sorts lines, or encodes/decodes URL/Base64/JSON — all on-device, with a preview before you insert."))
+        add(hintRow("Macros: Record, type your sequence, then Stop to save.", d,
+            more = "Close this panel first, then type or paste your sequence, reopen it, and tap Stop to name and save. Tap ▶ to replay anytime."))
         if (!micOk) add(actionButton("Enable microphone for voice typing", d) {
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC)
         }) else add(hint("Microphone enabled.", d))
@@ -3897,12 +3919,13 @@ class SettingsActivity : Activity() {
             Opt("both","Icon + Text", seg = "Both"),
             Opt("icon","Icon Only", seg = "Icon"),
             Opt("text","Text Only", seg = "Text")
-        ), d, "How the bottom bar (Clipboard, GIFs, Symbols, AI, Stickers, Voice, Sign, Done) labels its tabs."))
+        ), d, "How the tools panel's bottom bar labels its tabs."))
         add(carSelect(null, "nav_bar_layout", "hfixed", listOf(
             Opt("hscroll","Horizontal Scroll", seg = "Scroll"),
             Opt("vscroll","Vertical Scroll", seg = "Vertical"),
             Opt("hfixed","Horizontal Fixed", seg = "Fixed 7")
-        ), d, "Horizontal Fixed: one row along the bottom with Done at the right — pick exactly 7 tabs below. Horizontal Scroll: every tab at natural width, swipe for the rest. Vertical Scroll: all tabs in a column on the left, Done at the bottom.",
+        ), d, "How the tools panel's tabs are arranged.",
+            hintMore = "Horizontal Fixed: one row along the bottom with Done at the right — pick exactly 7 tabs below. Horizontal Scroll: every tab at natural width, swipe for the rest. Vertical Scroll: all tabs in a column on the left, Done at the bottom.",
             onPick = { reRenderSection() }))
         if ((prefs.getString("nav_bar_layout", "hfixed") ?: "hfixed") == "hfixed") {
             add(navTabsPicker(d))
@@ -3920,9 +3943,12 @@ class SettingsActivity : Activity() {
             addTextChangedListener(simpleWatcher { prefs.edit().putString("snippets", it).apply(); notifyChanged() })
             fixMultilineCaret(this)
         })
-        add(hint("One per line as shortcut=expansion. Type the shortcut then space to expand. Stored on-device only.", d))
-        add(hint("Variables: {date} and {time} insert the current date/time; {clipboard} inserts your most recent clipboard item. Add {cursor} once anywhere in the expansion to leave the caret there instead of at the end — handy for fill-in-the-blank templates.", d))
-        add(hint("Code Mode auto-enables in IDE and terminal apps: a code-symbol strip plus long-press variants (hold F for false, T for true, N for null).", d))
+        add(hintRow("One per line: shortcut=expansion. Type it, then space.", d,
+            more = "Stored on-device only."))
+        add(hintRow("Variables: {date}, {time}, {clipboard}, {cursor}.", d,
+            more = "{date} and {time} insert the current date/time; {clipboard} inserts your most recent clipboard item. Add {cursor} once anywhere to leave the caret there instead of at the end — handy for fill-in-the-blank templates."))
+        add(hintRow("Code Mode auto-enables in IDE and terminal apps.", d,
+            more = "A code-symbol strip plus long-press variants — hold F for false, T for true, N for null."))
     }
 
     private fun buildFeedback(d: Float) {
@@ -3932,7 +3958,8 @@ class SettingsActivity : Activity() {
 
         add(sectionHeader("Haptic effect", d, "The FEEL of the buzz, not just its strength: each tile's waveform traces that effect's actual pulse shape. Auto is a plain graded pulse. Tap a tile to feel it right away."))
         add(buildHapticTiles(d))
-        add(hint("Not every phone renders every style differently: some motors map several styles to the same buzz. Tap Test to feel the current one. If a style feels wrong, copy the device report and send it to us.", d))
+        add(hintRow("Not every phone tells styles apart — tap Test to feel it.", d,
+            more = "Some motors map several styles to the same buzz. If a style feels wrong, copy the device report and send it to us."))
         add(hapticTestRow(d))
 
         add(sectionHeader("Per-Action Haptics", d, "Tune each action's strength AND feel. 0 = silent; the master slider scales them all. \"Follow\" uses the global effect above; the chips play a preview as you pick. The trackpad ticks only when you engage it, not on every move."))
@@ -4188,7 +4215,8 @@ class SettingsActivity : Activity() {
     }
 
     private fun buildGifsAndStickers(d: Float) {
-        add(hint("Your own GIF and sticker collection, kept entirely on this device. No search, no network, no third party. Add them from your gallery, then tap them on the keyboard's GIFs and Stickers tabs (next to Clipboard) to drop them into chats that accept rich media.", d))
+        add(hintRow("Your own GIF/sticker collection, kept on this device.", d,
+            more = "No search, no network, no third party. Add them from your gallery, then tap them on the keyboard's GIFs and Stickers tabs (next to Clipboard) to drop them into chats that accept rich media."))
 
         add(sectionHeader("My GIFs", d))
         add(actionButton("➕  Add a GIF from your device", d) { pickGif() })
@@ -4210,7 +4238,8 @@ class SettingsActivity : Activity() {
         // fully offline unless the user deliberately turns this on and supplies
         // their own free Tenor API key (developers.google.com/tenor).
         add(sectionHeader("Search GIFs Online", d))
-        add(hint("Off by default. Turning this on and adding your own free Tenor API key lets the GIFs tab search the web alongside your own collection — results are tagged \"Online\" so it's always clear which is which.", d))
+        add(hintRow("Off by default: add a free Tenor key to search GIFs online.", d,
+            more = "Results are tagged \"Online\" so it's always clear which is which."))
         add(byoField("Tenor API key", "tenor_key", "paste your key…", true, d))
         add(boolCar("Search GIFs online", "gif_online_enabled", false, d,
             "Requires a Tenor API key above. Nothing is sent anywhere until you switch this on."))
@@ -4500,12 +4529,14 @@ class SettingsActivity : Activity() {
         add(boolCar("Smart sentence complete", "ai_complete", false, d, "Shows a “Complete” chip at the end of a sentence."))
         // Same orphan-icon pattern as Voice/Stickers & Sign: two standalone hint()
         // rows back to back with nothing else between them. Merged into one.
-        add(hint("Three ways to power AI tools: built-in Gemini Nano, your own API key, or a downloadable on-device model. On-device options never send text off your phone — only the endpoint setting below can use the network.", d))
+        add(hintRow("Three ways to power AI tools, all on-device by default.", d,
+            more = "Built-in Gemini Nano, your own API key, or a downloadable on-device model. On-device options never send text off your phone — only the endpoint setting below can use the network."))
 
         add(sectionHeader("Inline Translation", d,
             "A Translate action in the AI tab detects the language of your recent text (or a BYO/local model if configured) and translates it to the language below — the same action works both ways: type in a foreign language and translate it out, or paste in foreign text and translate it to your language. Preview then Insert, same as Rewrite."))
         add(translateLangChips(d))
-        add(hint("The on-device translator (used when BYO-AI and a local model are both off) downloads a small language-pair model the first time you translate to a new language. Long-press a language above to download or delete its pack ahead of time.", d))
+        add(hintRow("The on-device translator downloads a model per language pair.", d,
+            more = "Used when BYO-AI and a local model are both off. Long-press a language above to download or delete its pack ahead of time."))
 
         add(sectionHeader("Translate As You Type", d,
             "Instead of reaching for the Translate action, let Clackpad translate what you have just written the moment you finish it — type in your own language and watch each sentence (or each paragraph) turn into the target language above."))
@@ -4514,7 +4545,8 @@ class SettingsActivity : Activity() {
                 Opt("off", "Off"),
                 Opt("sentence", "Each sentence", seg = "."),
                 Opt("paragraph", "Each paragraph", seg = "¶")
-            ), d, "Each sentence swaps the text as soon as you finish one, which keeps you close to what you meant but gives the translator less to work with. Each paragraph waits for a line break and translates the whole thing at once — slower to appear, and usually the better translation, since the model can see the full context.\n\nThis one is always the on-device translator, even if you have a BYO API key set up: it fires by itself every few seconds while you type, so it never sends what you write over the network and never spends your API quota. It only replaces text that is still exactly as you left it, so carrying on typing while it works is safe."))
+            ), d, "How auto-translate times itself to your typing.",
+                hintMore = "Each sentence swaps the text as soon as you finish one, which keeps you close to what you meant but gives the translator less to work with. Each paragraph waits for a line break and translates the whole thing at once — slower to appear, and usually the better translation, since the model can see the full context.\n\nThis one is always the on-device translator, even if you have a BYO API key set up: it fires by itself every few seconds while you type, so it never sends what you write over the network and never spends your API quota. It only replaces text that is still exactly as you left it, so carrying on typing while it works is safe."))
         } else {
             add(proLockedRow("Translate as you type", "Translate as you type", d))
         }
@@ -4524,7 +4556,8 @@ class SettingsActivity : Activity() {
         buildNoozModelsSection(d)
 
         add(sectionHeader("One-Click Models", d))
-        add(hint("A bundled, offline snapshot of Nooz's open-source model catalogue (github.com/mbaliga/nooz, ai-catalogue/models.json) — nothing here is fetched over the network; the list only updates when a Clackpad update ships a newer snapshot. Tap any tile for details.", d))
+        add(hintRow("A bundled, offline snapshot of Nooz's model catalogue.", d,
+            more = "github.com/mbaliga/nooz, ai-catalogue/models.json — nothing here is fetched over the network; the list only updates when a Clackpad update ships a newer snapshot. Tap any tile for details."))
         add(buildModelCoverflow(d))
 
         add(sectionHeader("Bring Your Own AI", d, "Off by default. Enter your own OpenAI-compatible endpoint and key to power Rewrite and Complete on any device. Text is sent only to your endpoint, only when you tap an AI action. Your key stays on this device."))
@@ -4538,10 +4571,12 @@ class SettingsActivity : Activity() {
         val activeFile = if (haveTask) LocalModelAi.modelFile(this) else if (haveGguf) LocalGgufAi.modelFile(this) else null
         val sizeMb = activeFile?.length()?.div(1024 * 1024) ?: 0
         val runtimeLabel = if (haveGguf) "llama.cpp" else "MediaPipe"
-        add(hint(if (have)
-            "Model ready (${sizeMb} MB, $runtimeLabel runtime). Runs fully on-device, with no network at all once downloaded. Turn it on to power Rewrite & Complete locally."
+        add(if (have)
+            hintRow("Model ready (${sizeMb} MB, $runtimeLabel) — fully on-device.", d,
+                more = "No network at all once downloaded. Turn it on to power Rewrite & Complete locally.")
         else
-            "Download a local LLM to run AI entirely on-device — either a MediaPipe .task bundle (e.g. Gemma) or a llama.cpp .gguf file (see One-Click Models above for a curated, verified list). Works on far more phones than the flagship-only on-device AI, and never uses the network once downloaded. Models are large (often 0.3–2 GB).", d))
+            hintRow("Download a local LLM to run AI entirely on-device.", d,
+                more = "A MediaPipe .task bundle (e.g. Gemma) or llama.cpp .gguf file — see One-Click Models above for a curated list. Works on far more phones than flagship-only on-device AI, and never uses the network once downloaded. Models are large (often 0.3–2 GB)."))
         add(byoField("Model URL (.task)", "localmodel_url", "https://…/model.task", false, d))
         val statusTv = TextView(this).apply {
             text = if (have) "Status: ready" else "Status: not downloaded"
@@ -4579,11 +4614,11 @@ class SettingsActivity : Activity() {
 
     private fun buildNoozModelsSection(d: Float) {
         when (val result = NoozModelCatalog.query(this)) {
-            is NoozModelCatalog.Result.Unavailable -> add(hint(
-                "Nooz isn't installed (or doesn't support this yet), so no models to show. Install Nooz to get this list.", d))
+            is NoozModelCatalog.Result.Unavailable -> add(hintRow(
+                "Nooz isn't installed — install it to see this list.", d))
             is NoozModelCatalog.Result.Available -> {
                 if (result.models.isEmpty()) {
-                    add(hint("Nooz doesn't have any free models listed right now — check back later.", d))
+                    add(hintRow("No free models listed right now — check back later.", d))
                 } else {
                     result.models.forEach { m -> add(noozModelCard(m, d)) }
                     if (result.models.any { it.state == "downloading" }) scheduleNoozPoll()
@@ -5405,7 +5440,8 @@ class SettingsActivity : Activity() {
     // ZERO callers despite this comment claiming otherwise — a comment
     // asserting a privacy gate that doesn't exist is how a gate stays missing.
     private fun buildPrivacy(d: Float) {
-        add(hint("Set rules for specific apps: never learn from what you type there, or force full incognito (no clipboard capture, no AI context, no voice dictation) the moment that app is focused. Nothing here is on by default, and nothing is added without you tapping something.", d))
+        add(hintRow("Set per-app rules: never-learn, or full incognito.", d,
+            more = "Never learn from what you type there, or force full incognito (no clipboard capture, no AI context, no voice dictation) the moment that app is focused. Nothing here is on by default, and nothing is added without you tapping something."))
 
         // P2.2 — clip-history retention. Enforcement lives in HorizKeebService's
         // purgeExpiredClips() (SharedPreferences "clip_expiry", read by both
@@ -5435,7 +5471,8 @@ class SettingsActivity : Activity() {
         ), d, "Keeps a short, in-memory copy of text you typed and then deleted, so you can restore it from the Recovery tab. Only holds what you typed here — never pasted or autofilled text, and nothing from password or incognito fields. At most 5 entries, shown as •••• until you tap to reveal, never written to storage, and cleared when the keyboard restarts."))
 
         add(sectionHeader("Curated presets", d))
-        add(hint("Checks your device for well-known authenticator and password-manager apps (not banking apps — too many to keep current) and asks before adding privacy rules for any it finds installed.", d))
+        add(hintRow("Checks for known password-manager apps to suggest privacy rules.", d,
+            more = "Not banking apps — too many to keep current. Asks before adding any rule for an app it finds installed."))
         add(actionButton("Check for known sensitive apps", d) { checkCuratedPresets() })
 
         add(sectionHeader("Per-app rules", d))
@@ -5470,10 +5507,11 @@ class SettingsActivity : Activity() {
      */
     private fun buildNetworkActivity(d: Float) {
         add(sectionHeader("Network activity", d))
-        add(hint("Clackpad only calls the network when you turn on Bring Your Own AI, paste a model URL, or download an on-device model (handwriting or Gemini Nano). This log stays on your device and is never sent anywhere.", d))
+        add(hintRow("Clackpad only calls the network for BYO-AI or model downloads.", d,
+            more = "When you turn on Bring Your Own AI, paste a model URL, or download an on-device model (handwriting or Gemini Nano). This log stays on your device and is never sent anywhere."))
 
         if (!BuildConfig.CLACKPAD_DEBUG_METRICS) {
-            add(hint("This log only exists in debug builds, so it will always be empty here — that's expected, not a bug.", d))
+            add(hintRow("This log only exists in debug builds — empty here is expected.", d))
         }
 
         val events = NetworkAudit.readPersisted(this).sortedByDescending { it.atMs }
@@ -5498,7 +5536,8 @@ class SettingsActivity : Activity() {
         }
 
         add(sectionHeader("GIFs", d))
-        add(hint("My GIFs only shows GIFs you've already imported — there's no GIF search or network call, so nothing will ever appear here.", d))
+        add(hintRow("My GIFs only shows what you've already imported.", d,
+            more = "There's no GIF search or network call, so nothing will ever appear here otherwise."))
 
         add(actionButton("Clear log", d) {
             NetworkAudit.clear(this)
@@ -5983,7 +6022,8 @@ class SettingsActivity : Activity() {
         add(sectionHeader("Backup & Restore", d))
         add(linkAction("Save configuration to file", d) { exportConfig() })
         add(linkAction("Load configuration from file", d) { importConfigPick() })
-        add(hint("Saves all settings as a .json, or loads one to restore them. You can also open a saved Clackpad config from Files.", d))
+        add(hintRow("Saves all settings as a .json, or loads one back.", d,
+            more = "You can also open a saved Clackpad config from Files."))
 
         add(sectionHeader("Version History", d,
             "Clackpad checkpoints your settings each time you open Config, keeping the last 2 prior versions (3 total including now). Restoring replaces ALL current settings."))
@@ -5991,14 +6031,15 @@ class SettingsActivity : Activity() {
         val h2 = prefs.getString("cfg_hist_2", null)
         if (h1 != null) add(linkAction("Restore version from " + relTime(prefs.getLong("cfg_hist_1_ts", 0L)), d) { confirmRestoreHistory(1) })
         if (h2 != null) add(linkAction("Restore version from " + relTime(prefs.getLong("cfg_hist_2_ts", 0L)), d) { confirmRestoreHistory(2) })
-        if (h1 == null && h2 == null) add(hint("No prior versions yet — checkpoints appear here the next time you open Config after changing something.", d))
+        if (h1 == null && h2 == null) add(hintRow("No prior versions yet.", d,
+            more = "Checkpoints appear here the next time you open Config after changing something."))
         add(actionButton("Restore Defaults", d) { confirmRestoreDefaults() })
 
         add(sectionHeader("Play", d))
         add(linkAction("Clackpad Culture typing game", d) {
             startActivity(Intent(this, GameActivity::class.java))
         })
-        add(hint("A microscope typing-survival game where the keyboard is the controller.", d))
+        add(hintRow("A typing-survival game where the keyboard is the controller.", d))
         add(linkAction("Plain typing speed test", d) {
             startActivity(Intent(this, TypingGameActivity::class.java))
         })
@@ -6009,7 +6050,8 @@ class SettingsActivity : Activity() {
             "no web view anywhere in the loop. Off: the legacy WebView engine, kept for one " +
             "release as a fallback. Takes effect the next time you tap into a text field."))
         add(latencyStatsRow(d))
-        add(hint("Timed on this device — nothing here is ever sent anywhere. Reset clears it.", d))
+        add(hintRow("Timed on this device only — nothing is ever sent.", d,
+            more = "Reset clears it."))
 
         add(sectionHeader("Troubleshooting", d))
         add(boolCar("Use simple keyboard", "force_fallback_keyboard", false, d,
@@ -6021,7 +6063,8 @@ class SettingsActivity : Activity() {
         add(linkAction("View crash history", d) {
             startActivity(Intent(this, CrashHistoryActivity::class.java))
         })
-        add(hint("Every crash Clackpad has recorded on this device, with the option to email one or all of them. Nothing is ever sent without you tapping Email.", d))
+        add(hintRow("Every crash Clackpad recorded on this device.", d,
+            more = "Email one or all of them — nothing is ever sent without you tapping Email."))
         // FIX-CRASHES F1 verify — debug-only. Makes keyboard.html's buildLandPort()
         // throw on purpose, so the landscape-vanish failure this work package fixes
         // can actually be reproduced on a device instead of only reasoned about.
@@ -6153,7 +6196,8 @@ class SettingsActivity : Activity() {
     private fun buildProSection(d: Float) {
         add(sectionHeader("Clackpad Pro", d))
         val pro = prefs.getBoolean("pro_unlocked", false)
-        add(hint("Clackpad is free forever: every key, gesture, the trackpad and glide typing. Pro is a one-time unlock that makes it yours and supports development.", d))
+        add(hintRow("Clackpad is free forever — Pro is a one-time optional unlock.", d,
+            more = "Every key, gesture, the trackpad and glide typing stay free. Pro supports development."))
 
         // `soon = true` marks a perk that is announced but NOT yet shippable, so
         // the purchase page never implies it is buyable today. The Audio Effects
@@ -6191,7 +6235,8 @@ class SettingsActivity : Activity() {
                 isEnabled = false
                 alpha = 0.5f
             })
-            add(hint("This build doesn't include Play Billing, so Clackpad Pro isn't purchasable from here yet. The whole keyboard stays free either way.", d))
+            add(hintRow("This build doesn't include Play Billing yet.", d,
+                more = "Clackpad Pro isn't purchasable from here. The whole keyboard stays free either way."))
             return
         }
 
@@ -6337,7 +6382,8 @@ class SettingsActivity : Activity() {
             gravity = Gravity.CENTER; setPadding(0, (4*d).toInt(), 0, 0)
         })
         add(hero)
-        add(hint("Metallic keycaps, a joystick & optical trackpad, glide typing and on-device AI. No keystrokes leave your device; nothing is collected, stored, or shared.", d))
+        add(hintRow("Metallic keycaps, a joystick, glide typing and on-device AI.", d,
+            more = "No keystrokes leave your device; nothing is collected, stored, or shared."))
 
         add(sectionHeader("Interface Language", d))
         if (android.os.Build.VERSION.SDK_INT >= 33) {
@@ -6355,7 +6401,8 @@ class SettingsActivity : Activity() {
                 }
             }))
         } else {
-            add(hint("On this Android version the app follows the system language (change it in Android Settings).", d))
+            add(hintRow("Follows the system language on this Android version.", d,
+                more = "Change it in Android Settings."))
         }
 
         add(sectionHeader("Contact", d))
@@ -6577,11 +6624,23 @@ class SettingsActivity : Activity() {
         // putBoolean/getBoolean) instead of a String pref — lets an existing boolCar
         // toggle upgrade to this icon car-button look without migrating its stored type.
         boolKey: Boolean = false,
+        // A row with its OWN [sectionTitle] tucks [hintText] entirely behind that
+        // title's own (i) (the same [sectionHeader] overload a plain title+note
+        // already uses) — [hintMore] is unused there; the title itself already
+        // reads as the row's one-liner. A row with no title has nothing to hang
+        // an icon off, so [hintText] there is instead the ALWAYS-VISIBLE one-line
+        // summary (see [hintRow]), with [hintMore] as the optional fuller detail
+        // behind its own (i) — never a bare icon with nothing readable next to it
+        // (see [hint]'s own doc for why that shape was tried once and reverted).
+        hintMore: String? = null,
         onPick: ((String) -> Unit)? = null
     ): View {
         val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        if (sectionTitle != null) wrap.addView(sectionHeader(sectionTitle, d))
-        if (hintText != null) wrap.addView(hint(hintText, d))
+        when {
+            sectionTitle != null && hintText != null -> wrap.addView(sectionHeader(sectionTitle, d, hintText))
+            sectionTitle != null -> wrap.addView(sectionHeader(sectionTitle, d))
+            hintText != null -> wrap.addView(hintRow(hintText, d, hintMore))
+        }
 
         val labelBelow = TextView(this).apply {
             textSize = 14f; setTextColor(FG); gravity = Gravity.CENTER
@@ -8652,6 +8711,64 @@ class SettingsActivity : Activity() {
     private fun hint(msg: String, d: Float): View = TextView(this).apply {
         text = msg; textSize = 12.5f; setTextColor(HINT)
         setPadding(0, (2*d).toInt(), 0, (4*d).toInt())
+    }
+
+    /**
+     * Reported: the blue hint copy under a row with no title of its own
+     * (carSelect's [hintText] when [carSelect.sectionTitle] is null, and
+     * verbose standalone [hint] rows) read as too long — multi-line
+     * paragraphs where a titled row would just tuck the same detail behind
+     * its own (i) ([sectionHeader]'s 3-arg overload, [boolCar]'s own hint).
+     * An untitled row has no title to hang that icon off, so this is the
+     * same idea with the always-visible text SHORTENED to one real line
+     * instead of dropped to nothing: [short] is the one-liner (max 1 line,
+     * ellipsized as a safety net on a narrow screen, never the thing hidden),
+     * [more] the optional fuller detail tucked behind a small (i) at the end
+     * of that SAME line when there's genuinely more to say. [more] null
+     * renders just the one line, no icon at all — most rows don't need one.
+     *
+     * Deliberately NEVER a bare icon with nothing readable beside it: an
+     * earlier pass collapsed standalone hints that way (icon alone, END-
+     * aligned, full text hidden) and it was reverted after on-device
+     * feedback called it undiscoverable and "not worth the tap" — see
+     * [hint]'s own doc. Pairing the icon with a real, already-useful summary
+     * avoids that: the icon is a bonus for the curious, not the only way to
+     * learn what the row is even for.
+     */
+    private fun hintRow(short: String, d: Float, more: String? = null): View {
+        if (more == null) {
+            return TextView(this).apply {
+                text = short; textSize = 12.5f; setTextColor(HINT)
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(0, (2*d).toInt(), 0, (4*d).toInt())
+            }
+        }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val body = TextView(this).apply {
+            text = more; textSize = 12.5f; setTextColor(HINT)
+            setPadding(0, (2*d).toInt(), 0, (4*d).toInt())
+            visibility = View.GONE
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        }
+        row.addView(TextView(this).apply {
+            text = short; textSize = 12.5f; setTextColor(HINT)
+            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(0, (2*d).toInt(), 0, (2*d).toInt())
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(TextView(this).apply {
+            text = "ⓘ"; textSize = 14f; setTextColor(SUB)
+            setPadding((8*d).toInt(), (2*d).toInt(), 0, (2*d).toInt())
+            isClickable = true
+            setOnClickListener {
+                val show = body.visibility != View.VISIBLE
+                body.visibility = if (show) View.VISIBLE else View.GONE
+                setTextColor(if (show) ACCENT else SUB)
+            }
+        })
+        col.addView(row); col.addView(body)
+        return col
     }
 
     /** One line of "Input latency (this session)" — reads a bucket
