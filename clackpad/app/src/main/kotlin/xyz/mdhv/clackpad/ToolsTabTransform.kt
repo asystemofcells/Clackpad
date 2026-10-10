@@ -75,9 +75,22 @@ class TransformTabView(
         private const val GRID_SIDE = 60f            // wrap's 30 + body's own 30
         private const val GRID_BOTTOM = 26f
         private const val CARD_GAP = 18f
-        private const val CARD_H = 130f              // min-height — every label fits on one line at this font size
-        private const val CARD_RADIUS = 24f
-        private const val CARD_FONT = 34f
+        // round-12/item7 — on-device feedback (a Figma mock of the "Case"
+        // group's own options, read against this file's own class doc:
+        // keyboard.html has no tools-panel Transform tab to port a "Case"
+        // picker FROM in the first place, so there's no CSS parity to stay
+        // bit-for-bit with here) asked for a visibly more compact row of
+        // pill-style buttons in place of the original CSS's own full-size
+        // cards — same tap-to-apply-now behaviour and the same
+        // [ROW_LAYOUT] packing (5+3/4/5 per row), just each row shorter and
+        // each button's corners closer to a true pill. CARD_H 130->84,
+        // CARD_RADIUS 24->18, CARD_FONT 34->28 (still comfortably legible
+        // at the smaller box). Deliberate native-only departure from the
+        // literal `.cpxform-card` CSS, same category as this round's other
+        // Tools-Panel restyles.
+        private const val CARD_H = 84f
+        private const val CARD_RADIUS = 18f
+        private const val CARD_FONT = 28f
         private const val CARD_BORDER_W = 1f
 
         private val COLOR_DIM = Color.parseColor("#7e7e88")     // .cpxform-cat default

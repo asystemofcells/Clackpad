@@ -707,6 +707,21 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
          * not a competitor to the primary key glyphs.
          */
         const val MIN_CHIP_FONT_DP = 14f
+
+        // round-12/item6 — on-device feedback (confirmed via a Figma mock)
+        // asked for the selected category chip to drop the filled-pill
+        // background entirely in favour of the SAME "glowing label + a
+        // thin bar above it" treatment this round already gave the
+        // Clipboard rail's own tabs, unified with the plain white
+        // bar-above style [ToolsTabSymbols]/[ToolsTabTransform] already use
+        // for their own category strips (CAT_UNDERLINE_W/H there) — this
+        // chip row was the one holdout still using a filled/bordered pill.
+        const val CHIP_BAR_W = 38f
+        const val CHIP_BAR_H = 5f
+        const val CHIP_BAR_GAP = 10f
+        const val CHIP_GLOW_RADIUS = 10f
+        const val COL_CHIP_ON = 0xFFE6E6EE.toInt()
+        const val COL_CHIP_OFF = 0xFF8A84A8.toInt()
     }
 
     private val scale get() = env.scale
@@ -952,25 +967,36 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
         }
     }
 
+    /** round-12/item6 — plain text, no filled pill: the selected chip gets
+     *  a glowing label (same two-pass-equivalent [TextView.setShadowLayer]
+     *  idiom [ClipTabView]'s own rail chips use via raw [Paint], just
+     *  through the real-View API since this row is built from actual
+     *  [TextView]s, not Canvas drawing) plus a thin bar above it, drawn as
+     *  a `drawableTop` compound drawable rather than a second sibling View
+     *  — one [TextView] stays the whole chip, matching every other chip
+     *  in this row structurally regardless of selected state. */
     private fun buildChipView(label: String, on: Boolean) = android.widget.TextView(context).apply {
         text = label
         gravity = Gravity.CENTER
         includeFontPadding = false
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) // font-weight:600
         setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, CHIP_FONT_DESIGN * chipScale)
-        setTextColor(if (on) Color.parseColor("#E6E6EE") else Color.parseColor("#8A84A8"))
+        setTextColor(if (on) COL_CHIP_ON else COL_CHIP_OFF)
         val padH = (26f * chipScale).roundToInt()
         val padV = (12f * chipScale).roundToInt()
         setPadding(padH, padV, padH, padV)
-        background = GradientDrawable().apply {
-            cornerRadius = 16f * chipScale
-            if (on) {
-                setColor(Color.argb(51, 142, 123, 255)) // rgba(142,123,255,.20)
-                setStroke((1.5f * chipScale).roundToInt().coerceAtLeast(1), glow)
-            } else {
-                setColor(Color.parseColor("#15151C"))
-                setStroke((1f * chipScale).roundToInt().coerceAtLeast(1), Color.argb(18, 255, 255, 255))
+        background = null
+        if (on) {
+            setShadowLayer(CHIP_GLOW_RADIUS * chipScale, 0f, 0f, glow)
+            val bar = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                setSize((CHIP_BAR_W * chipScale).roundToInt(), (CHIP_BAR_H * chipScale).roundToInt())
             }
+            compoundDrawablePadding = (CHIP_BAR_GAP * chipScale).roundToInt()
+            setCompoundDrawablesWithIntrinsicBounds(null, bar, null, null)
+        } else {
+            setShadowLayer(0f, 0f, 0f, 0)
+            setCompoundDrawablesWithIntrinsicBounds(null, null, null, null)
         }
         isClickable = true
         isFocusable = true

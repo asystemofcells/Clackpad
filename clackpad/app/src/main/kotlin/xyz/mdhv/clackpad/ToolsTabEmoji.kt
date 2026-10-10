@@ -89,6 +89,18 @@ class EmojiTabView(
     private val env: ToolsTabEnv,
 ) : LinearLayout(context) {
 
+    private companion object {
+        // round-12/item6 — same bar-above convention
+        // ToolsTabSymbols/ToolsTabTransform already use for their own
+        // category strips (CAT_UNDERLINE_W/H there), reused here for the
+        // active category ICON instead of a filled background box — see
+        // rebuildCategoryChips's own doc.
+        const val CAT_BAR_W = 38f
+        const val CAT_BAR_H = 5f
+        const val CAT_BAR_GAP = 10f
+        const val CAT_GLOW_RADIUS = 10f
+    }
+
     private val scale get() = env.scale
     private val glow get() = env.theme.glowColor
 
@@ -171,8 +183,6 @@ class EmojiTabView(
         if (activeCat == 0) rebuildGrid()
     }
 
-    private fun withAlpha(color: Int, alpha: Int): Int = (color and 0x00FFFFFF) or (alpha shl 24)
-
     /**
      * round-5/item1 — the 🔍 hands the search to the REAL keyboard (see this
      * class's own doc). Nothing about the search happens in this panel any
@@ -194,6 +204,16 @@ class EmojiTabView(
         }
     }
 
+    /** round-12/item6 — the filled rounded-rect background used to mark
+     *  the active category icon; a Figma mock asked for the same "glowing
+     *  + a thin bar above" treatment this round already gave the
+     *  Clipboard rail and Stickers' own chip row (see that tab's
+     *  `buildChipView` for the identical compound-drawable technique) —
+     *  no background box at all any more. [Paint.setShadowLayer]'s blur
+     *  still composites behind a colour-emoji glyph (it shadows whatever
+     *  the Canvas draw call paints, not a per-glyph colour override), so
+     *  this reads as a soft halo behind the active icon rather than a
+     *  no-op. */
     private fun rebuildCategoryChips() {
         catRow.removeAllViews()
         for (i in 0 until EmojiCatalog.CATEGORY_COUNT) {
@@ -208,9 +228,19 @@ class EmojiTabView(
                 val padV = (12f * scale).roundToInt()
                 setPadding(padH, padV, padH, padV)
                 isClickable = true
-                background = if (on) {
-                    GradientDrawable().apply { cornerRadius = 16f * scale; setColor(withAlpha(glow, 0x33)) }
-                } else null
+                background = null
+                if (on) {
+                    setShadowLayer(CAT_GLOW_RADIUS * scale, 0f, 0f, glow)
+                    val bar = GradientDrawable().apply {
+                        setColor(Color.WHITE)
+                        setSize((CAT_BAR_W * scale).roundToInt(), (CAT_BAR_H * scale).roundToInt())
+                    }
+                    compoundDrawablePadding = (CAT_BAR_GAP * scale).roundToInt()
+                    setCompoundDrawablesWithIntrinsicBounds(null, bar, null, null)
+                } else {
+                    setShadowLayer(0f, 0f, 0f, 0)
+                    setCompoundDrawablesWithIntrinsicBounds(null, null, null, null)
+                }
                 setOnClickListener {
                     if (activeCat == i) return@setOnClickListener
                     activeCat = i
