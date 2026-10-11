@@ -333,8 +333,17 @@ private class EmojiGridView(
          *  enlarged cell). No CSS to stay in parity with here (see this
          *  class's own doc), so nothing else depends on this exact number.
          *  round-16 — still read as too small in a Current-vs-Updated
-         *  comparison; 128->160 (25% bigger), [CELL_FONT]/[MIN_CELL_DP]
-         *  raised the same proportion alongside it. */
+         *  comparison; 128->160 (25% bigger). Pixel-measured against the
+         *  reference images (glyph-blob width vs column pitch, both in real
+         *  pixels — see the PR history for the measurement script): because
+         *  [onMeasure] picks a whole NUMBER of columns via `floor`, a modest
+         *  rise here only trims the column count by one (10 cols -> 9 at a
+         *  typical phone width) and barely moves the realized per-cell PITCH
+         *  (+~8% measured) — nothing like the ~2x bigger glyphs the
+         *  reference actually shows. [CELL_FONT] is NOT tied to this value
+         *  proportionally any more (see its own doc) — it is what actually
+         *  closes that gap, by filling far more of this still-similar-size
+         *  cell rather than both growing together. */
         private const val TARGET_CELL = 160f
         private const val GAP = 6f
         private const val PAD_V = 16f
@@ -342,8 +351,22 @@ private class EmojiGridView(
          *  round-10/item2's doc on [onMeasure] for why this is no longer a
          *  column-count floor. */
         private const val MIN_COLS = 4
-        // round-16 — raised alongside TARGET_CELL's own bump, same proportion.
-        private const val CELL_FONT = 68f
+        /**
+         * round-16 correction — earlier this round this was raised 54->68,
+         * "the same proportion" as [TARGET_CELL]'s own 128->160 bump (kept
+         * the glyph filling the same ~42% share of its cell, just a bigger
+         * cell). A pixel measurement against the Current/Updated reference
+         * images (glyph-blob width ÷ column pitch, both real pixels) showed
+         * that assumption was wrong: the reference's own cell PITCH barely
+         * moved (+~8%, see [TARGET_CELL]'s doc) while its glyph fill ratio
+         * roughly DOUBLED, from ~0.28 to ~0.59 of the cell's own pitch. This
+         * renderer's glyph width scales close to linearly with [CELL_FONT]
+         * (measured 75px wide at 68, a 182px pitch), so matching that same
+         * ~0.59 fill ratio here — without moving [TARGET_CELL]/the column
+         * count/the pitch any further — means raising just this value,
+         * disproportionately, to 68 * (0.59*182/75) ≈ 96.
+         */
+        private const val CELL_FONT = 96f
         /**
          * round-10/item2 — hard floor on cell size in REAL device pixels,
          * independent of `scale`. [TARGET_CELL]`*scale` is a DESIGN-unit size
