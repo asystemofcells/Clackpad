@@ -130,24 +130,24 @@ class ToolsTabVoiceTest {
         return Fixture(view, host, scale)
     }
 
-    private fun drawnRectOf(view: VoiceTabView): RectF {
-        val field = VoiceTabView::class.java.getDeclaredField("modeBtnRectCache")
-        field.isAccessible = true
-        return field.get(view) as RectF
-    }
+    private fun drawnRectOf(view: VoiceTabView): RectF = view.drawnModeBtnRectForTest()!!
 
     // ── geometry: R5 item 7's ">=48dp hit area" ──────────────────────────
+    // (now covering a TWO-SEGMENT "Hold"/"Tap" control — see ToolsTabVoice.kt's
+    // own doc on drawModeBtn/modeBtnHitRect for why the floor doubled on the
+    // width axis: each segment, split at the seam, needs its own 48dp.)
 
     @Test
-    fun `mode button hit rect is at least 48dp on two different panel scales`() {
+    fun `mode button hit rect is at least 48dp PER SEGMENT on two different panel scales`() {
         for (scale in floatArrayOf(1f, 0.66f)) {
             val fx = newFixture(scale)
             val rect = fx.view.modeBtnHitRect()
-            assertNotNull("modeBtnRectCache must be populated after one onDraw()", rect)
+            assertNotNull("the combined hit rect must be populated after one onDraw()", rect)
             val density = fx.view.resources.displayMetrics.density
             val wDp = rect!!.width() * scale / density
             val hDp = rect.height() * scale / density
-            assertTrue("hit rect width ${wDp}dp must be >=48dp at scale=$scale", wDp >= 48f - 0.05f)
+            assertTrue("combined hit rect width ${wDp}dp must be >=96dp (2x48dp, one per segment) at scale=$scale",
+                wDp >= 96f - 0.1f)
             assertTrue("hit rect height ${hDp}dp must be >=48dp at scale=$scale", hDp >= 48f - 0.05f)
         }
     }
@@ -157,7 +157,7 @@ class ToolsTabVoiceTest {
         val fx = newFixture(1f)
         val drawn = drawnRectOf(fx.view)
         val hit = fx.view.modeBtnHitRect()!!
-        // The old bug: onTouchEvent hit-tested modeBtnRectCache directly, whose
+        // The old bug: onTouchEvent hit-tested the drawn rect directly, whose
         // height is far under the 48dp-equivalent minimum — confirm the fix's
         // rect is now strictly bigger, not just equal.
         assertTrue(hit.height() > drawn.height())
@@ -167,29 +167,55 @@ class ToolsTabVoiceTest {
     // ── behavior: a tap that misses the OLD rect but lands in the NEW one ──
 
     @Test
-    fun `tapping just outside the old tiny rect but inside the expanded hit area still toggles hold mode`() {
+    fun `tapping just outside the old tiny rect but inside the expanded hit area still picks the Hold segment`() {
         val fx = newFixture(1f)
         val drawn = drawnRectOf(fx.view)
         val hit = fx.view.modeBtnHitRect()!!
         assertTrue("fixture must actually have room to expand upward", hit.top < drawn.top)
 
-        // Just above the drawn pill: inside the new padding, outside the old
-        // (pre-fix) rect entirely.
-        val duX = drawn.centerX()
+        // Just above the drawn pill's LEFT half ("Hold"): inside the new
+        // padding, outside the old (pre-fix) rect entirely.
+        val duX = drawn.left + drawn.width() * 0.25f
         val duY = (drawn.top + hit.top) / 2f
         fx.tap(duX, duY)
 
-        assertTrue("tap in the expanded-but-not-drawn region must still toggle the mode button",
+        assertTrue("tap in the expanded-but-not-drawn region must still pick the segment it's over",
             fx.host.calls.contains("setVoiceHoldMode(true)"))
     }
 
     @Test
-    fun `tapping outside the expanded hit rect entirely does not toggle hold mode`() {
+    fun `tapping outside the expanded hit rect entirely does not change hold mode`() {
         val fx = newFixture(1f)
         val hit = fx.view.modeBtnHitRect()!!
         // Well below the pill (inside the ring/mic cluster's territory instead).
         fx.tap(hit.centerX(), hit.bottom + 200f)
         assertTrue(fx.host.calls.none { it.startsWith("setVoiceHoldMode") })
+    }
+
+    // ── behavior: segmented control, not a toggle ────────────────────────
+
+    @Test
+    fun `tapping the Hold segment sets hold mode regardless of which side was previously active`() {
+        val fx = newFixture(1f)
+        val drawn = drawnRectOf(fx.view)
+        fx.tap(drawn.left + drawn.width() * 0.25f, drawn.centerY()) // left half = "Hold"
+        assertEquals(listOf("setVoiceHoldMode(true)", "vibrate(key)"), fx.host.calls)
+    }
+
+    @Test
+    fun `tapping the Tap segment while already in hold mode switches back, tapping it again is a no-op`() {
+        val fx = newFixture(1f)
+        val drawn = drawnRectOf(fx.view)
+        fx.tap(drawn.left + drawn.width() * 0.25f, drawn.centerY()) // -> hold mode
+        fx.host.calls.clear()
+
+        fx.tap(drawn.right - drawn.width() * 0.25f, drawn.centerY()) // right half = "Tap"
+        assertEquals(listOf("setVoiceHoldMode(false)", "vibrate(key)"), fx.host.calls)
+
+        fx.host.calls.clear()
+        fx.tap(drawn.right - drawn.width() * 0.25f, drawn.centerY()) // same segment again
+        assertTrue("re-tapping the already-active segment must be a no-op, same as re-tapping an already-selected chip",
+            fx.host.calls.isEmpty())
     }
 
     // ── state → status text mapping ─────────────────────────────────────
@@ -206,8 +232,8 @@ class ToolsTabVoiceTest {
         assertEquals("Enable the mic in Clackpad Config under Voice", fx.view.statusText())
 
         fx.view.onVoiceState("off")
-        val hit = fx.view.modeBtnHitRect()!!
-        fx.tap(hit.centerX(), hit.centerY()) // flips holdMode via the real toggle path
+        val drawn = drawnRectOf(fx.view)
+        fx.tap(drawn.left + drawn.width() * 0.25f, drawn.centerY()) // taps "Hold"
         assertEquals("Hold the mic to speak", fx.view.statusText())
 
         fx.view.onVoiceState("on")

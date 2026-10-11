@@ -722,6 +722,15 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
         const val CHIP_GLOW_RADIUS = 10f
         const val COL_CHIP_ON = 0xFFE6E6EE.toInt()
         const val COL_CHIP_OFF = 0xFF8A84A8.toInt()
+
+        // round-16 — a Current-vs-Updated comparison asked for the search
+        // 🔍/favourites ⭐ icons to move out of their own vertical rail
+        // column and inline into this same horizontal chip row, before
+        // "All". Sized (and scaled via [chipScale], not the raw [scale]
+        // the old vertical rail used) to sit at roughly the chip labels'
+        // own height rather than the CSS rail's much larger 66-unit square.
+        const val INLINE_ICON_UNITS = 48f
+        const val INLINE_ICON_GAP = 10f // same rhythm as .cpstk-chips{gap:10px}
     }
 
     private val scale get() = env.scale
@@ -746,36 +755,67 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
     // handoff (no board mounted), same as [EmojiTabView]'s own `searchNote`.
     private lateinit var searchNote: TextView
     private lateinit var searchIcon: RailIconView
+    private lateinit var favIcon: RailIconView
     private val chipsRow: LinearLayout
     private val gridView: StickerGridView
 
     init {
-        orientation = HORIZONTAL
+        // round-16 — the vertical rail column is gone (its two icons now
+        // live inline in [topRow] below), so this view is a single VERTICAL
+        // stack: topRow (icons + chips), searchNote, grid — same shape
+        // [EmojiTabView] already uses for its own top bar + grid.
+        orientation = VERTICAL
         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
 
-        addView(buildRail(), LinearLayout.LayoutParams((152f * scale).roundToInt(), ViewGroup.LayoutParams.MATCH_PARENT))
+        val topRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            val padH = (14f * scale).roundToInt()
+            setPadding(padH, 0, 0, 0)
+        }
 
-        // round-7/item4 — the in-flow mini-keyboard search block this
-        // column used to carry (see the class doc's own history of it: a
-        // stacked overlay, then an in-flow block sized to leave the grid's
-        // first row visible) is GONE — the search box now hands the query to
-        // the REAL keyboard, so [column] is back to just chips + grid, and
-        // [searchNote] (below the chips, hidden unless a handoff is refused)
-        // is the only thing search adds to this layout any more.
-        val column = LinearLayout(context).apply { orientation = VERTICAL }
+        searchIcon = buildInlineRailIcon(RailIconView.Kind.SEARCH, "Search stickers") { isOn ->
+            if (isOn) {
+                host.vibrate("key")
+                val handed = host.openKeyboardSearch(
+                    KeyboardSearchKind.STICKERS, ToolsTabStickers.ID,
+                    SearchModeMath.placeholder(KeyboardSearchKind.STICKERS), StickerTabState.query, this@StickerTabView,
+                )
+                searchNote.visibility = if (handed) GONE else VISIBLE
+                if (!handed) searchIcon.on = false
+            }
+        }
+        favIcon = buildInlineRailIcon(RailIconView.Kind.FAV, "Show favourite stickers") { isOn ->
+            StickerTabState.favOnly = isOn
+            rebuildGrid()
+        }
+        favIcon.on = StickerTabState.favOnly
+        val iconPx = (INLINE_ICON_UNITS * chipScale).roundToInt()
+        val iconGapPx = (INLINE_ICON_GAP * chipScale).roundToInt()
+        topRow.addView(searchIcon, LinearLayout.LayoutParams(iconPx, iconPx).apply { marginEnd = iconGapPx })
+        topRow.addView(favIcon, LinearLayout.LayoutParams(iconPx, iconPx).apply { marginEnd = iconGapPx })
 
-        chipsRow = LinearLayout(context).apply { orientation = HORIZONTAL }
+        chipsRow = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val chipsScroll = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             addView(chipsRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-        column.addView(
-            chipsScroll,
+        topRow.addView(chipsScroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        addView(
+            topRow,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = (18f * chipScale).roundToInt() // .cpstk-chips{padding-bottom:18px}
             },
         )
 
+        // round-7/item4 — the in-flow mini-keyboard search block this
+        // view used to carry (see the class doc's own history of it: a
+        // stacked overlay, then an in-flow block sized to leave the grid's
+        // first row visible) is GONE — the search box now hands the query to
+        // the REAL keyboard, so this is back to just chips + grid, and
+        // [searchNote] (below the chips, hidden unless a handoff is refused)
+        // is the only thing search adds to this layout any more.
         searchNote = TextView(context).apply {
             text = "Sticker search is unavailable right now."
             setTextColor(Color.parseColor("#B7B3CC"))
@@ -784,19 +824,26 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
             val padH = (24f * scale).roundToInt()
             setPadding(padH, 0, padH, (12f * scale).roundToInt())
         }
-        column.addView(searchNote, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        addView(searchNote, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         gridView = StickerGridView(context, scale)
         val gridScroll = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             addView(gridView, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
-        column.addView(gridScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-
-        addView(column, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        addView(gridScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         rebuild()
     }
+
+    /** round-16 — shared setup for the two icons now inline in [topRow]:
+     *  same tap-to-toggle contract [buildRail] used to wire up, just a
+     *  smaller [INLINE_ICON_UNITS] target and no rail container around it. */
+    private fun buildInlineRailIcon(kind: RailIconView.Kind, desc: String, onToggle: (Boolean) -> Unit) =
+        RailIconView(context, chipScale, kind, glow, INLINE_ICON_UNITS).apply {
+            contentDescription = desc
+            this.onToggle = onToggle
+        }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
@@ -810,63 +857,12 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
         List(arr.length()) { arr.getString(it) }
     }.getOrDefault(emptyList())
 
-    // ── rail: search + favourites toggle (.cpmediarail, keyboard.html's makeRail) ──
-
-    private fun buildRail(): View {
-        val rail = LinearLayout(context).apply {
-            orientation = VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, (46f * scale).roundToInt(), 0, 0)
-            background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(Color.argb(255, 12, 12, 16), Color.argb(128, 12, 12, 16), Color.argb(0, 12, 12, 16)),
-            )
-            contentDescription = "Stickers rail"
-        }
-
-        searchIcon = RailIconView(context, scale, RailIconView.Kind.SEARCH, glow).apply {
-            contentDescription = "Search stickers"
-            // round-7/item4 — hand the search over to the REAL keyboard
-            // (see the class doc's own "SEARCH IS NOT AN ON-CANVAS MINI
-            // KEYBOARD ANY MORE") instead of toggling an in-panel block.
-            // The icon itself has no lasting "on" state any more — a
-            // successful handoff hides this whole tab anyway — so a refused
-            // one (no board mounted) just flips it back off and says why.
-            onToggle = { isOn ->
-                if (isOn) {
-                    host.vibrate("key")
-                    val handed = host.openKeyboardSearch(
-                        KeyboardSearchKind.STICKERS, ToolsTabStickers.ID,
-                        SearchModeMath.placeholder(KeyboardSearchKind.STICKERS), StickerTabState.query, this@StickerTabView,
-                    )
-                    searchNote.visibility = if (handed) GONE else VISIBLE
-                    if (!handed) on = false
-                }
-            }
-        }
-        val favIcon = RailIconView(context, scale, RailIconView.Kind.FAV, glow).apply {
-            on = StickerTabState.favOnly
-            contentDescription = "Show favourite stickers"
-            onToggle = { isOn ->
-                StickerTabState.favOnly = isOn
-                rebuildGrid()
-            }
-        }
-        rail.addView(searchIcon, LinearLayout.LayoutParams((66f * scale).roundToInt(), (66f * scale).roundToInt()))
-        rail.addView(
-            favIcon,
-            LinearLayout.LayoutParams((66f * scale).roundToInt(), (66f * scale).roundToInt()).apply {
-                topMargin = (44f * scale).roundToInt()
-            },
-        )
-        return rail
-    }
-
     // ─────────────────────────────────────────────────────────────────────
     // round-7/item4 — [ToolsHost.KeyboardSearchCallback]: the search box's
-    // 🔍 hands the query to the REAL keyboard (see [buildRail]'s
-    // `searchIcon.onToggle`); this tab is invisible but still mounted while
-    // that runs, and these three methods are its entire involvement.
+    // 🔍 hands the query to the REAL keyboard (see the init block's
+    // `searchIcon` wiring, via [buildInlineRailIcon]); this tab is invisible
+    // but still mounted while that runs, and these three methods are its
+    // entire involvement.
     // ─────────────────────────────────────────────────────────────────────
 
     /** A keystroke on the real board — applied to the SAME [StickerTabState
@@ -1120,15 +1116,22 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
     }
 }
 
-/** One rail icon button — `.cpmediarail .ric` (CSS ~1638-1645): a 66-unit
- *  tap target, dim by default, tinted to the accent while "on". Handles its
- *  own tap-to-toggle (search/favourites are simple on/off rail buttons in
- *  `makeRail()`, keyboard.html ~11426-11439 — no long-press involved). */
+/** One rail icon button — `.cpmediarail .ric` (CSS ~1638-1645): dim by
+ *  default, tinted to the accent while "on". Handles its own tap-to-toggle
+ *  (search/favourites are simple on/off rail buttons in `makeRail()`,
+ *  keyboard.html ~11426-11439 — no long-press involved).
+ *
+ *  round-16 — these two icons moved out of their own vertical rail column
+ *  into the horizontal chip row (see [StickerTabView]'s init), so the tap
+ *  target is no longer the CSS's own fixed 66-unit square; [sizeUnits] lets
+ *  the new call site size it to sit comfortably beside the chip labels
+ *  instead. */
 private class RailIconView(
     context: Context,
     private val scale: Float,
     private val kind: Kind,
     private val accent: Int = Color.parseColor("#8E7BFF"),
+    private val sizeUnits: Float = 66f,
 ) : View(context) {
 
     enum class Kind { SEARCH, FAV }
@@ -1146,7 +1149,7 @@ private class RailIconView(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val s = (66f * scale).roundToInt()
+        val s = (sizeUnits * scale).roundToInt()
         setMeasuredDimension(s, s)
     }
 

@@ -94,8 +94,6 @@ class VoiceTabView(
         const val MODEBTN_PAD_V = 20f
         const val MODEBTN_PAD_H = 26f
         const val MODEBTN_RADIUS = 999f
-        const val MODEBTN_ICON = 34f
-        const val MODEBTN_GAP = 10f
         const val MODEBTN_FONT = 30f
 
         const val STATUS_BOTTOM = 34f
@@ -112,6 +110,13 @@ class VoiceTabView(
         const val COL_RING_BASE_B = 180
         val COL_MODEBTN_BG = Color.argb(20, 255, 255, 255) // rgba(255,255,255,.08)
         val COL_MODEBTN_TEXT = Color.parseColor("#C8C8D0")
+        // Reported: the old swap-icon pill (which named only the CURRENT mode
+        // and relied on a ⇄ glyph to imply "tap to cycle") read as a single
+        // mystery button. Now a real two-option segmented control — both
+        // "Hold"/"Tap" always on screen, the selected one lit white so which
+        // mode is active needs no icon to explain.
+        val COL_MODEBTN_ACTIVE_BG = Color.parseColor("#F3F3F5")
+        val COL_MODEBTN_ACTIVE_TEXT = Color.parseColor("#17161C")
         val COL_STATUS = Color.parseColor("#9A9AA6")
         val COL_PARTIAL = Color.parseColor("#E6E6EE")
     }
@@ -282,34 +287,74 @@ class VoiceTabView(
         canvas.restore()
     }
 
+    /**
+     * Reported: "Hold to talk" (a single pill naming only the CURRENT mode,
+     * with a ⇄ glyph implying tap-to-cycle) replaced with a real two-option
+     * segmented control — "Hold" and "Tap" both on screen at once, inside
+     * one outer pill, the selected one lit with a solid light fill and dark
+     * text. The inner seam between them is kept perfectly flat (not two
+     * independently-rounded pills touching, which would leave crescent gaps
+     * at the join) by drawing the active segment as a plain RECT clipped to
+     * the outer pill's own rounded-rect path — only the TRUE outer corners
+     * (where the rect extends past the clip) end up rounded; the shared
+     * inner edge, nowhere near the clip boundary, stays flat.
+     */
     private fun drawModeBtn(canvas: Canvas, panelW: Float) {
         boldTextPaint.textSize = MODEBTN_FONT
         boldTextPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        val label = if (holdMode) "Hold to talk" else "Tap to talk"
-        val textW = boldTextPaint.measureText(label)
-        val contentW = MODEBTN_ICON + MODEBTN_GAP + textW
-        val h = MODEBTN_ICON.coerceAtLeast(MODEBTN_FONT) + MODEBTN_PAD_V * 2f
-        val w = contentW + MODEBTN_PAD_H * 2f
+        val holdSegW = boldTextPaint.measureText("Hold") + MODEBTN_PAD_H * 2f
+        val tapSegW = boldTextPaint.measureText("Tap") + MODEBTN_PAD_H * 2f
+        val h = MODEBTN_FONT + MODEBTN_PAD_V * 2f
         val right = panelW - MODEBTN_RIGHT
-        val rect = android.graphics.RectF(right - w, MODEBTN_TOP, right, MODEBTN_TOP + h)
+        val outerRect = android.graphics.RectF(right - holdSegW - tapSegW, MODEBTN_TOP, right, MODEBTN_TOP + h)
         fillPaint.color = COL_MODEBTN_BG
-        canvas.drawRoundRect(rect, MODEBTN_RADIUS, MODEBTN_RADIUS, fillPaint)
+        canvas.drawRoundRect(outerRect, MODEBTN_RADIUS, MODEBTN_RADIUS, fillPaint)
 
-        val iconCx = rect.left + MODEBTN_PAD_H + MODEBTN_ICON / 2f
-        drawIconRes(canvas, R.drawable.ic_tools_swap, iconCx, rect.centerY(), MODEBTN_ICON, COL_MODEBTN_TEXT)
-        boldTextPaint.color = COL_MODEBTN_TEXT
-        drawBaselineCentered(canvas, label, iconCx + MODEBTN_ICON / 2f + MODEBTN_GAP, rect.centerY(), boldTextPaint, Paint.Align.LEFT)
+        val holdRect = android.graphics.RectF(outerRect.left, outerRect.top, outerRect.left + holdSegW, outerRect.bottom)
+        val tapRect = android.graphics.RectF(holdRect.right, outerRect.top, outerRect.right, outerRect.bottom)
 
-        modeBtnRectCache = rect
+        canvas.save()
+        canvas.clipPath(android.graphics.Path().apply {
+            addRoundRect(outerRect, MODEBTN_RADIUS, MODEBTN_RADIUS, android.graphics.Path.Direction.CW)
+        })
+        fillPaint.color = COL_MODEBTN_ACTIVE_BG
+        canvas.drawRect(if (holdMode) holdRect else tapRect, fillPaint)
+        canvas.restore()
+
+        boldTextPaint.color = if (holdMode) COL_MODEBTN_ACTIVE_TEXT else COL_MODEBTN_TEXT
+        drawBaselineCentered(canvas, "Hold", holdRect.centerX(), holdRect.centerY(), boldTextPaint, Paint.Align.CENTER)
+        boldTextPaint.color = if (!holdMode) COL_MODEBTN_ACTIVE_TEXT else COL_MODEBTN_TEXT
+        drawBaselineCentered(canvas, "Tap", tapRect.centerX(), tapRect.centerY(), boldTextPaint, Paint.Align.CENTER)
+
+        holdRectCache = holdRect
+        tapRectCache = tapRect
     }
 
-    private var modeBtnRectCache: android.graphics.RectF? = null
+    private var holdRectCache: android.graphics.RectF? = null
+    private var tapRectCache: android.graphics.RectF? = null
+
+    /** Test/geometry seam only — the two segments' own drawn rects, combined
+     *  into the one rect they together occupy (no gap between them — see
+     *  [drawModeBtn]'s own doc). */
+    internal fun drawnModeBtnRectForTest(): android.graphics.RectF? {
+        val h = holdRectCache ?: return null
+        val t = tapRectCache ?: return null
+        return android.graphics.RectF(h.left, h.top, t.right, t.bottom)
+    }
+
+    /** The design-unit X splitting the combined hit area into its Hold
+     *  (left) and Tap (right) halves — the same boundary the two drawn
+     *  segments already share, so this can never drift from what's drawn. */
+    private fun modeBtnSeamX(): Float? = holdRectCache?.right
 
     /** R5 item 7's ">=48dp hit area" ask, computed at runtime for whatever
      *  device/density this actually renders on rather than a hardcoded
-     *  worst-case design-unit constant. Used ONLY for the touch test — the
-     *  drawn pill (drawModeBtn) is unaffected, so this can grow the tappable
-     *  region well past the visible pixel without the pill itself looking
+     *  worst-case design-unit constant — now covering BOTH segments, with
+     *  the floor doubled on the width axis so each HALF (not just the
+     *  combined pill) clears 48dp once [modeBtnSeamX] splits it in
+     *  [onTouchEvent]. Used ONLY for the touch test — the drawn pill
+     *  (drawModeBtn) is unaffected, so this can grow the tappable region
+     *  well past the visible pixels without the pill itself looking
      *  oversized. Clamped against the top/left/right panel edges only:
      *  nothing else occupies this tab's top-right region, and the mic/ring
      *  cluster below has generous clearance at any height this tab renders.
@@ -322,15 +367,16 @@ class VoiceTabView(
      *  room, or it would have clamped too) rather than silently shipping an
      *  under-48dp target. */
     internal fun modeBtnHitRect(): android.graphics.RectF? {
-        val r = modeBtnRectCache ?: return null
+        val r = drawnModeBtnRectForTest() ?: return null
         val minSide = toDu(dp(48f))
+        val minW = minSide * 2f // one 48dp floor per segment, once split at the seam
         val duW = toDu(width.toFloat())
 
-        val padX = ((minSide - r.width()) / 2f).coerceAtLeast(0f)
+        val padX = ((minW - r.width()) / 2f).coerceAtLeast(0f)
         var left = (r.left - padX).coerceAtLeast(0f)
         var right = (r.right + padX).coerceAtMost(duW)
-        if (right - left < minSide) {
-            if (left <= 0f) right = (left + minSide).coerceAtMost(duW) else left = (right - minSide).coerceAtLeast(0f)
+        if (right - left < minW) {
+            if (left <= 0f) right = (left + minW).coerceAtMost(duW) else left = (right - minW).coerceAtLeast(0f)
         }
 
         val padY = ((minSide - r.height()) / 2f).coerceAtLeast(0f)
@@ -435,10 +481,17 @@ class VoiceTabView(
                 if (downOnMic && holdMode && !privateMode) {
                     host.holdVoiceStop()
                 } else if (downOnModeBtn && !moved) {
-                    holdMode = !holdMode
-                    host.setVoiceHoldMode(holdMode)
-                    host.vibrate("key")
-                    invalidate()
+                    // Segmented control, not a toggle: which side of the seam
+                    // was tapped picks the mode DIRECTLY — tapping the
+                    // already-active segment is a no-op, same as re-tapping
+                    // an already-selected chip elsewhere in this app.
+                    val wantsHold = duX < (modeBtnSeamX() ?: (toDu(width.toFloat()) / 2f))
+                    if (wantsHold != holdMode) {
+                        holdMode = wantsHold
+                        host.setVoiceHoldMode(holdMode)
+                        host.vibrate("key")
+                        invalidate()
+                    }
                 } else if (downOnMic && !holdMode && !moved && !privateMode) {
                     host.startVoice()
                 }

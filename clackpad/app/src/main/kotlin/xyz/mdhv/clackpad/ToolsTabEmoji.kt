@@ -101,7 +101,11 @@ class EmojiTabView(
         // round-12/item8 — the category icons themselves read as too
         // small once the filled background box (which gave the active one
         // some visual weight) was removed; 32->42 (~30% bigger).
-        const val CAT_ICON_FONT = 42f
+        // round-16 — a Current-vs-Updated comparison flagged the whole tab
+        // (icons + grid) as still reading small; 42->52 (~24% bigger),
+        // alongside EmojiGridView's own TARGET_CELL/CELL_FONT/MIN_CELL_DP
+        // bump below, same proportion.
+        const val CAT_ICON_FONT = 52f
         const val CAT_FADE_LEN = 48f
         const val CAT_GLOW_RADIUS = 10f
     }
@@ -327,15 +331,19 @@ private class EmojiGridView(
          *  [MIN_CELL_DP]/[CELL_FONT] bumped by the same ~16-17% alongside
          *  it, so the glyph still fills roughly the same proportion of its
          *  enlarged cell). No CSS to stay in parity with here (see this
-         *  class's own doc), so nothing else depends on this exact number. */
-        private const val TARGET_CELL = 128f
+         *  class's own doc), so nothing else depends on this exact number.
+         *  round-16 — still read as too small in a Current-vs-Updated
+         *  comparison; 128->160 (25% bigger), [CELL_FONT]/[MIN_CELL_DP]
+         *  raised the same proportion alongside it. */
+        private const val TARGET_CELL = 160f
         private const val GAP = 6f
         private const val PAD_V = 16f
         /** Only the pre-first-measure placeholder for [cols] now — see
          *  round-10/item2's doc on [onMeasure] for why this is no longer a
          *  column-count floor. */
         private const val MIN_COLS = 4
-        private const val CELL_FONT = 54f
+        // round-16 — raised alongside TARGET_CELL's own bump, same proportion.
+        private const val CELL_FONT = 68f
         /**
          * round-10/item2 — hard floor on cell size in REAL device pixels,
          * independent of `scale`. [TARGET_CELL]`*scale` is a DESIGN-unit size
@@ -355,8 +363,11 @@ private class EmojiGridView(
          *
          * round-12/item1 — raised from 48 to 56 alongside [TARGET_CELL]'s
          * own increase, same reasoning, same proportion.
+         *
+         * round-16 — raised from 56 to 70 alongside [TARGET_CELL]'s own
+         * 128->160 bump, same proportion.
          */
-        private const val MIN_CELL_DP = 56f
+        private const val MIN_CELL_DP = 70f
     }
 
     private val density = context.resources.displayMetrics.density

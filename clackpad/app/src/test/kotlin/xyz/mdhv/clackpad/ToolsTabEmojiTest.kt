@@ -212,7 +212,7 @@ class ToolsTabEmojiTest {
      * `TARGET_CELL * scale` would otherwise collapse toward zero.
      */
     @Test
-    fun `emoji cells never shrink below the 56dp floor at a tiny scale`() {
+    fun `emoji cells never shrink below the 70dp floor at a tiny scale`() {
         // xxhdpi (density 3.0) is the same "real-phone" density
         // NativeEditOverlayRenderTest's own 40dp-floor test forces, for the
         // same reason: a dp floor has to survive at real device density, not
@@ -233,11 +233,11 @@ class ToolsTabEmojiTest {
         assertTrue("the starting category should have emoji to show", tinyScaleView.visibleEmojiCountForTest() > 0)
         val cellPx = tinyScaleView.gridCellSizeForTest()
         val cellDp = cellPx / density
-        // round-12/item1 raised the floor from 48dp to 56dp (ToolsTabEmoji's
-        // own MIN_CELL_DP doc) — same test, same technique, updated number.
+        // round-16 raised the floor from 56dp to 70dp (ToolsTabEmoji's own
+        // MIN_CELL_DP doc) — same test, same technique, updated number.
         assertTrue(
-            "cell is ${cellDp}dp wide (${cellPx}px @ density=$density), want >= 56dp",
-            cellDp >= 56f - 0.5f,
+            "cell is ${cellDp}dp wide (${cellPx}px @ density=$density), want >= 70dp",
+            cellDp >= 70f - 0.5f,
         )
     }
 }

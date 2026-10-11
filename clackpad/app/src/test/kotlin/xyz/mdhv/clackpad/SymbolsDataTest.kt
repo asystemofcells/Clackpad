@@ -25,7 +25,7 @@ class SymbolsDataTest {
     fun `category count and order match keyboard html's SYMBOL_CATS`() {
         val names = SymbolsData.CATEGORIES.map { it.name }
         assertEquals(
-            listOf("Currency", "Math", "Arrows", "Punct", "Brackets", "Greek", "Numbers", "Marks"),
+            listOf("Currency", "Math", "Arrows", "Punctuation", "Brackets", "Greek", "Numbers", "Marks"),
             names,
         )
     }
