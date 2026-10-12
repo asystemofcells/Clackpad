@@ -89,6 +89,7 @@ object PortraitLayout {
     const val OH_UNIT = 120    // keyboard.html: const OH_UNIT=120
     const val COL_GAP = 14     // keyboard.html computeLayout(): const COL_GAP=14
     const val MIN_POP_CLEARANCE = 140   // keyboard.html computeLayout(): const MIN_POP_CLEARANCE=140
+    const val FUNC_H = 138     // keyboard.html computeLayout(): FUNC_H=138 — unconditional, not input-dependent
 
     // R8-10: "chalk"/"slate" join this set — their own `.tallkey`/`.gridkey` grids
     // have plain gaps and no separate fret bar, same shape as candy/jelly/holo/
@@ -147,7 +148,7 @@ object PortraitLayout {
         // computeLayout(): SUGG_H=(CFG.suggRow===false)?0:Math.round(62*ss)+44;
         val suggH = if (!i.suggRow) 0 else Math.round(62f * ss) + 44
         // computeLayout(): FUNC_H=138; TH=SUGG_H; RIBBON_H=FUNC_H;
-        val funcH = 138
+        val funcH = FUNC_H
         val th = suggH
 
         // computeLayout(): RAIL_CUR = CFG.rails ? RAIL : 0;

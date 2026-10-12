@@ -5241,6 +5241,7 @@ class HorizKeebService : InputMethodService() {
         // onWordFinalised (fired by both boards' commit paths); this is its
         // first real implementor.
         override fun onWordFinalised(word: String, breaker: String) {
+            if (maybeHandleSmartActionYes(word, breaker)) return
             engine().onWordFinalised(word, breaker)
         }
         // migration/auto-translate — see [maybeAutoTranslateBoundary]'s own doc.
@@ -5392,7 +5393,17 @@ class HorizKeebService : InputMethodService() {
         // on the tab the user was searching from ([lastToolsTab] still holds
         // it, since entering search only ever closed that panel, never
         // switched its tab). Mirrors the Back-key exit in [onKeyDown].
-        override fun onSearchClosed(kind: KeyboardSearchKind) = exitSearchToPanel()
+        // SMART_ACTION_APPS never came from a tab or a panel (it opens
+        // straight off ordinary typing — see [maybeHandleSmartActionYes]),
+        // so there is no panel to give back; just drop its own state.
+        override fun onSearchClosed(kind: KeyboardSearchKind) {
+            if (kind == KeyboardSearchKind.SMART_ACTION_APPS) {
+                smartActionAppsAll = emptyList()
+                toolsRowModeTabIdBeforeSearch = null
+                return
+            }
+            exitSearchToPanel()
+        }
 
         // ── Wave C — trackpad / edit overlay / gestures / tokens / one-hand ──
         // Every one of these routes onto the SAME shared host operations the
@@ -5524,6 +5535,87 @@ class HorizKeebService : InputMethodService() {
         val kbh = if (scale > 0f) Math.round(v.height / scale) else 0
         panel.setGeometry(kbw, kbh, scale)
         defineSheet?.setGeometry(kbw, kbh, scale)
+    }
+
+    /**
+     * Reported: "when opening one of the things that's outside (on the
+     * Trackpad Row), we shouldn't show the bottom strip with the back
+     * button and all that. The trackpad row remains and moves up to align
+     * with the top edge of the keyboard." Three views coordinate to make
+     * that true, and this is the one place that drives all three together:
+     *
+     * 1. [toolsPanel] opens with `suppressNav=true` ([NativeToolsPanel.open]
+     *    — no Back pill, no tab icons, the body gets its full bounds).
+     * 2. The panel's own container [FrameLayout.LayoutParams] gets a
+     *    `topMargin` of one [PortraitLayout.FUNC_H] band, and the panel's
+     *    OWN geometry is pushed with `kbh` shrunk by that same amount — so
+     *    the panel (added as a LATER sibling of the board view, and so
+     *    normally painted OVER it — see [ensureToolsPanel]'s own doc)
+     *    simply doesn't extend into that top band at all, leaving whatever
+     *    the board view draws there visible underneath.
+     * 3. [NativeKeyboardView.setToolsRowModeActive] moves `functionRow` (the
+     *    Trackpad Row) from its ordinary [PortraitGeometry.funcY] position
+     *    to `y=0` — i.e. exactly the band the panel just vacated — so it's
+     *    the one thing left showing through.
+     *
+     * Portrait-native only (mirrors [NativeAppSuggestOverlay]'s own scope):
+     * [NativeLandscapeKeyboardView] has no [PortraitGeometry.funcY]/[NativeFunctionRow]
+     * geometry to reposition in the first place, so a row-sourced open in
+     * landscape just keeps the ordinary full-nav panel ([openToolsTab]'s own
+     * `rowModeAvailable` guard).
+     */
+    private fun enterToolsRowMode() {
+        val panel = toolsPanel ?: return
+        val board = (if (!isLandscape()) nativeView else null) ?: return
+        val vw = board.width
+        if (vw <= 0) return
+        val kbw = toolsKbw()
+        val scale = vw.toFloat() / kbw
+        val fullKbh = Math.round(board.height / scale)
+        val funcH = PortraitLayout.FUNC_H
+        val lp = (panel.layoutParams as? FrameLayout.LayoutParams)
+            ?: FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        lp.topMargin = Math.round(funcH * scale)
+        panel.layoutParams = lp
+        panel.setGeometry(kbw, (fullKbh - funcH).coerceAtLeast(0), scale)
+        board.setToolsRowModeActive(true)
+    }
+
+    /** Undoes [enterToolsRowMode] — restores the panel's container margin,
+     *  its full-height geometry (via [syncToolsPanelGeometry]), and the
+     *  Trackpad Row's ordinary position. Safe to call even when row mode
+     *  was never entered (e.g. every ordinary panel close runs through
+     *  this via [toolsPanel]'s own `onClosed`, set in [ensureToolsPanel]) —
+     *  each step is already a no-op in that case. */
+    private fun exitToolsRowMode() {
+        val panel = toolsPanel
+        val lp = panel?.layoutParams as? FrameLayout.LayoutParams
+        if (lp != null && lp.topMargin != 0) {
+            lp.topMargin = 0
+            panel.layoutParams = lp
+        }
+        nativeView?.setToolsRowModeActive(false)
+        syncToolsPanelGeometry()
+    }
+
+    /** The one place [handleNativeToolsToken] opens [toolsPanel] from —
+     *  enters/leaves Trackpad Row mode ([enterToolsRowMode]/
+     *  [exitToolsRowMode]) exactly when the open actually crosses that
+     *  boundary, then opens [tab] with the resulting `suppressNav`. */
+    private fun openToolsTab(tab: String, suppressNav: Boolean) {
+        val panel = toolsPanel ?: return
+        val rowModeAvailable = usingNative && !isLandscape()
+        val effectiveSuppress = suppressNav && rowModeAvailable
+        if (effectiveSuppress) {
+            if (toolsRowModeTabId != tab) {
+                toolsRowModeTabId = tab
+                enterToolsRowMode()
+            }
+        } else if (toolsRowModeTabId != null) {
+            toolsRowModeTabId = null
+            exitToolsRowMode()
+        }
+        panel.open(tab, effectiveSuppress)
     }
 
     /** Push the user's nav-bar layout/label-mode/fixed-tabs picks — the same
@@ -5739,6 +5831,15 @@ class HorizKeebService : InputMethodService() {
         ToolsTabs.registerAll()
         val panel = NativeToolsPanel(this, toolsHost)
         panel.onTabChanged = { id -> lastToolsTab = id }
+        // Whatever closed the panel (re-tapping its own row icon, the
+        // generic "tools" icon re-opening full-nav, a field change), Row
+        // Mode never outlives the panel being closed — see
+        // [exitToolsRowMode]'s own doc on why every step there is already
+        // safe to run unconditionally.
+        panel.onClosed = {
+            toolsRowModeTabId = null
+            exitToolsRowMode()
+        }
         MacroRecorder.listener = { recording ->
             panel.macroRecording = recording
             macroBadge?.visibility = if (recording) View.VISIBLE else View.GONE
@@ -5895,6 +5996,70 @@ class HorizKeebService : InputMethodService() {
      *  it can never outlive the search it belongs to. */
     private var activeSearchCallback: ToolsHost.KeyboardSearchCallback? = null
 
+    /** "if you want to act on this <number>, and if someone types yes, the
+     *  suggestion row should show suggestions that get filtered as a user
+     *  types — it's the share sheet but made intelligent and searchable."
+     *  The full, unfiltered app list for the CURRENT [KeyboardSearchKind.
+     *  SMART_ACTION_APPS] search (see [maybeHandleSmartActionYes]) —
+     *  [doSearchQuery] re-[SmartActionApps.filter]s this list on every
+     *  keystroke rather than re-querying [PackageManager] each time.
+     *  Cleared the moment that search closes (see [onSearchClosed]), same
+     *  lifetime rule [activeSearchCallback] documents just above. */
+    private var smartActionAppsAll: List<SmartActionApps.Entry> = emptyList()
+
+    /**
+     * "if you want to act on this <number>, and if someone types yes, the
+     * suggestion row should show suggestions that get filtered as a user
+     * types — it's the share sheet but made intelligent and searchable."
+     * [onWordFinalised] is the ONLY trigger (never [onPrefixChanged]'s own
+     * eager per-keystroke read — a longer word like "yesterday" would
+     * otherwise false-trigger the instant it transiently equals "yes" as a
+     * prefix), and only while the active board's cursor-adjacent smart chip
+     * (see [onPrefixChanged]) is a "phone" match — scoped the same way
+     * [SmartActionDetector.appLaunchChips] itself is phone-only; the
+     * email/date/address chips keep their existing tap-only Call/Copy/✕
+     * actions, completely unchanged by this.
+     *
+     * On a hit, the literal "yes"+[breaker] just committed to the real
+     * field is retracted — it was a consumed command, not content, the same
+     * treatment [onSuggestionPicked] already gives a replaced prefix — both
+     * boards' smart chips are cleared, and the active board enters
+     * [KeyboardSearchKind.SMART_ACTION_APPS] query mode listing every app
+     * [SmartActionApps.availableFor] says can actually act on the number on
+     * THIS device. Returns true when it did, so the caller skips the
+     * ordinary [TypingEngine.onWordFinalised] call for this word — "yes"
+     * was a command here, not a word to autocorrect/learn.
+     */
+    private fun maybeHandleSmartActionYes(word: String, breaker: String): Boolean {
+        if (!word.equals("yes", ignoreCase = true)) return false
+        val match = activeBoardSmartChip() ?: return false
+        if (match.type != "phone") return false
+        currentInputConnection?.deleteSurroundingText(word.length + breaker.length, 0)
+        nativeView?.setSmartChip(null)
+        nativeLandscapeView?.setSmartChip(null)
+        smartActionAppsAll = SmartActionApps.availableFor(match.text, packageManager)
+        doOpenKeyboardSearch(
+            KeyboardSearchKind.SMART_ACTION_APPS,
+            tabId = "",
+            placeholder = SearchModeMath.placeholder(KeyboardSearchKind.SMART_ACTION_APPS),
+            initialQuery = "",
+            callback = null,
+        )
+        doSetKeyboardSearchResults(smartActionAppsAll.map { it.label }, emptyList())
+        return true
+    }
+
+    /** The active board's own live smart chip (see [onPrefixChanged]) — the
+     *  two boards share no common supertype for [NativeKeyboardView.
+     *  smartChip]/[NativeLandscapeKeyboardView.smartChip] (same reason
+     *  [activeBoardCurrentPrefix] already branches explicitly rather than
+     *  going through [activeBoardView]'s own return type). */
+    private fun activeBoardSmartChip(): SmartActionDetector.Match? = when (val v = activeBoardView()) {
+        is NativeKeyboardView -> v.smartChip()
+        is NativeLandscapeKeyboardView -> v.smartChip()
+        else -> null
+    }
+
     /**
      * [ToolsHost.openKeyboardSearch]'s body. Closes whatever panel/sheet is
      * covering the board and puts the LIVE board — portrait or landscape,
@@ -5919,11 +6084,15 @@ class HorizKeebService : InputMethodService() {
     ): Boolean {
         activeBoardView() ?: return false
         closeDefineSheet()
+        toolsRowModeTabIdBeforeSearch = toolsRowModeTabId
         toolsPanel?.close()
         // round-7/item4 — CLIP/STICKERS/GIF/TEXT keep their search in the
         // tab; EMOJI/DICT leave this null (doSearchQuery/doSearchResultTap
         // run their own logic for those two and never consult it).
-        activeSearchCallback = if (kind == KeyboardSearchKind.EMOJI || kind == KeyboardSearchKind.DICT) null else callback
+        // SMART_ACTION_APPS is the same host-owned shape as EMOJI/DICT — see
+        // [maybeHandleSmartActionYes], which never passes a callback here.
+        activeSearchCallback = if (kind == KeyboardSearchKind.EMOJI || kind == KeyboardSearchKind.DICT ||
+            kind == KeyboardSearchKind.SMART_ACTION_APPS) null else callback
         if (isLandscape()) nativeLandscapeView?.openSearch(kind, placeholder, initialQuery)
         else nativeView?.openSearch(kind, placeholder, initialQuery)
         // round-7/item4 — TEXT's results row is always the SAME single
@@ -5985,7 +6154,9 @@ class HorizKeebService : InputMethodService() {
      *  since either it already closed itself or is about to be told to. */
     private fun exitSearchToPanel() {
         closeKeyboardSearch()
-        toolsPanel?.open(lastToolsTab)
+        val wasRowMode = toolsRowModeTabIdBeforeSearch != null
+        toolsRowModeTabIdBeforeSearch = null
+        openToolsTab(lastToolsTab, suppressNav = wasRowMode)
     }
 
     /**
@@ -6017,6 +6188,15 @@ class HorizKeebService : InputMethodService() {
             kind == KeyboardSearchKind.GIF || kind == KeyboardSearchKind.TEXT
         ) {
             activeSearchCallback?.onQueryChanged(query)
+            return
+        }
+        // SMART_ACTION_APPS: no corpus to scan, just live-filter the fixed
+        // list [maybeHandleSmartActionYes] already resolved against
+        // PackageManager once — same "empty query is a real query" rule as
+        // CLIP/STICKERS/GIF/TEXT above (an empty query shows the full
+        // "share sheet", per [SmartActionApps.filter]'s own doc).
+        if (kind == KeyboardSearchKind.SMART_ACTION_APPS) {
+            doSetKeyboardSearchResults(SmartActionApps.filter(smartActionAppsAll, query).map { it.label }, emptyList())
             return
         }
         val gen = ++searchGen
@@ -6091,6 +6271,24 @@ class HorizKeebService : InputMethodService() {
                 activeSearchCallback?.onResultTap(index)
                 exitSearchToPanel()
             }
+            KeyboardSearchKind.SMART_ACTION_APPS -> {
+                // Resolved by LABEL against the fixed, unfiltered list (not
+                // the filtered row the board actually shows) — labels are
+                // unique (Call/WhatsApp/Messages/Telegram/Signal), so this
+                // is exact regardless of how far the user has typed. Same
+                // guarded runCatching shape as [onSmartChipOpen]/
+                // [onAppSuggestOpen] just above: a device missing the
+                // target app fails quietly instead of crashing the IME.
+                smartActionAppsAll.firstOrNull { it.label == value }?.let { entry ->
+                    runCatching {
+                        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(entry.uri))
+                        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(intent)
+                    }
+                }
+                closeKeyboardSearch()
+                smartActionAppsAll = emptyList()
+            }
             KeyboardSearchKind.TEXT -> {
                 // TEXT's results row is a single "Done" chip — the tap IS
                 // "done", with the live buffer (not the chip's own "Done ✓"
@@ -6106,11 +6304,14 @@ class HorizKeebService : InputMethodService() {
      *  back to the raw query so a word the prefix scan missed is still
      *  looked up rather than silently ignored. round-7/item4's four kinds:
      *  CLIP/STICKERS/GIF pick the top hit exactly like EMOJI (Enter as a
-     *  shortcut for "the best match"); TEXT is always Done. */
+     *  shortcut for "the best match"); TEXT is always Done. SMART_ACTION_APPS
+     *  is the same "top hit" shortcut — Enter opens whichever app is
+     *  currently first in the (possibly filtered) row. */
     private fun doSearchSubmit(kind: KeyboardSearchKind, query: String) {
         val top = activeSearchResults().firstOrNull()
         when (kind) {
-            KeyboardSearchKind.EMOJI, KeyboardSearchKind.CLIP, KeyboardSearchKind.STICKERS, KeyboardSearchKind.GIF ->
+            KeyboardSearchKind.EMOJI, KeyboardSearchKind.CLIP, KeyboardSearchKind.STICKERS, KeyboardSearchKind.GIF,
+            KeyboardSearchKind.SMART_ACTION_APPS ->
                 top?.let { doSearchResultTap(kind, it) }
             KeyboardSearchKind.DICT -> {
                 val word = top ?: query.trim()
@@ -6145,7 +6346,7 @@ class HorizKeebService : InputMethodService() {
             gravity = Gravity.CENTER
             textSize = 14f
             visibility = View.GONE
-            setOnClickListener { toolsPanel?.open(ToolsTabMacro.ID) }
+            setOnClickListener { openToolsTab(ToolsTabMacro.ID, suppressNav = false) }
         }
         c.addView(badge, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, Math.round(dp(64f)), Gravity.TOP))
@@ -6195,11 +6396,16 @@ class HorizKeebService : InputMethodService() {
         // round-5/item1 — same rule for a running query: the panel is about
         // to cover the very bands the query and its results live in.
         closeKeyboardSearch()
-        if (token == "tools") { panel.open(lastToolsTab); return }
+        if (token == "tools") { openToolsTab(lastToolsTab, suppressNav = false); return }
         if (token == "landport_mode_prev") { nativeComingSoon(); return }
-        if (token == "landport_mode_next") { panel.open(ToolsTabEmoji.ID); return }
+        if (token == "landport_mode_next") { openToolsTab(ToolsTabEmoji.ID, suppressNav = false); return }
         val tab = ToolsTabs.tabForToken(token)
-        if (tab != null) panel.open(tab) else nativeComingSoon()
+        if (tab == null) { nativeComingSoon(); return }
+        // Reported: re-tapping the SAME Trackpad Row icon that's already
+        // open (in row mode — see [enterToolsRowMode]'s own doc) closes the
+        // panel — there is no Back pill in that mode to do it with
+        // otherwise, so the row icon is both the open AND the close.
+        if (toolsRowModeTabId == tab && panel.isOpen) panel.close() else openToolsTab(tab, suppressNav = true)
     }
 
     /**
@@ -6213,8 +6419,8 @@ class HorizKeebService : InputMethodService() {
      */
     private fun handleNativeToolsTokenLongPress(token: String) {
         if (token != "tools") return
-        val panel = toolsPanel ?: return
-        panel.open(ToolsTabFloat.ID)
+        if (toolsPanel == null) return
+        openToolsTab(ToolsTabFloat.ID, suppressNav = false)
     }
 
     /**
@@ -7340,6 +7546,19 @@ class HorizKeebService : InputMethodService() {
      *  until the first [ensureDefineSheet]; same create-once/reparent
      *  lifecycle as [toolsPanel]. */
     private var defineSheet: NativeDefineSheet? = null
+    /** Non-null exactly while [toolsPanel] is open with its nav bar
+     *  suppressed (opened from a Trackpad Row shortcut — see
+     *  [enterToolsRowMode]'s own doc), naming which tab. Drives
+     *  [handleNativeToolsToken]'s own-icon-closes-it toggle and lets
+     *  [openToolsTab] tell whether entering/leaving row mode is actually
+     *  needed for a given open. */
+    private var toolsRowModeTabId: String? = null
+    /** [toolsRowModeTabId] captured right before [doOpenKeyboardSearch]
+     *  closes the panel for an in-tab search (e.g. Stickers'/GIF's own
+     *  search icon) — [exitSearchToPanel] reads this so returning from that
+     *  search restores row mode too, instead of silently promoting the user
+     *  back into the full-nav panel they never asked to see. */
+    private var toolsRowModeTabIdBeforeSearch: String? = null
 
     private fun pushGifSearchResults(json: String) { jsCall("onGifSearchResults", json); toolsPanel?.onGifSearchResults(json) }
     private fun pushGifSearchError(message: String) { jsCall("onGifSearchError", org.json.JSONObject.quote(message)); toolsPanel?.onGifSearchError(message) }

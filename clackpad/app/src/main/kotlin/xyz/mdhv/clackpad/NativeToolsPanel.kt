@@ -266,6 +266,17 @@ class NativeToolsPanel(
     private var currentTabId: String = "clip"
     private var currentTabView: View? = null
 
+    /** `true` while this panel's own nav bar (Back pill + tab icons) is
+     *  suppressed — the body gets the panel's FULL `(0,0,kbw,kbh)` instead of
+     *  [ToolsNavLayout.bodyBounds], nothing is drawn by [drawNav], and no
+     *  Back/tab region is hit-testable or exposed to accessibility. Set via
+     *  [open]'s own `suppressNav` param — see that doc for when a host uses
+     *  this (opening from the Trackpad Row rather than this panel's own
+     *  nav). [kbh] itself is expected to already be the REDUCED height the
+     *  host leaves this panel (not the full keyboard height) when suppressed
+     *  — this class has no opinion on where the reclaimed space goes. */
+    private var navSuppressed = false
+
     /** `true` exactly while this panel is the visible surface — mirrors
      *  `.cpclip.show` (`clipPanelEl.classList.contains('show')`). */
     val isOpen: Boolean get() = visibility == VISIBLE
@@ -319,8 +330,21 @@ class NativeToolsPanel(
      *  [ToolsTabFactory] shows the "coming soon" placeholder). Mirrors
      *  `panelTab=<tab>; showClipboard();` — every one of `keyboard.html`'s
      *  `showXxx()` entry points (`showSymbols`, `showStickers`, `showSign`,
-     *  ...) is exactly that pattern. */
-    fun open(tab: String) {
+     *  ...) is exactly that pattern.
+     *
+     *  [suppressNav] hides this panel's own nav bar entirely (no Back pill,
+     *  no tab icons — see [navSuppressed]'s own doc) and gives the body the
+     *  panel's full bounds. Reported: opening a tab from its Trackpad Row
+     *  shortcut shouldn't also show this panel's OWN nav chrome underneath
+     *  it — the row itself (which the host keeps visible, repositioned to
+     *  the keyboard's top edge) is the only navigation the user needs in
+     *  that case, and re-tapping the same row icon is how the host closes
+     *  it again (there is deliberately no Back pill to do it with here).
+     *  Default `false` so every existing call site (this panel's own
+     *  nav-tap handling in [onTouchEvent], the accessibility provider, and
+     *  every host `"tools"`-token open) keeps the full nav, unchanged. */
+    fun open(tab: String, suppressNav: Boolean = false) {
+        navSuppressed = suppressNav
         switchTabInternal(tab)
         if (visibility != VISIBLE) visibility = VISIBLE
         requestLayout()
@@ -514,12 +538,20 @@ class NativeToolsPanel(
     // Measurement + layout
     // ─────────────────────────────────────────────────────────────────────
 
+    /** The body rect the current tab's own content gets, design units —
+     *  [ToolsNavLayout.bodyBounds] normally, or the panel's FULL bounds
+     *  while [navSuppressed] (nothing reserved for a nav bar that isn't
+     *  being drawn). */
+    private fun bodyBounds(): ToolsNavLayout.NavRect =
+        if (navSuppressed) ToolsNavLayout.NavRect(0f, 0f, kbw.toFloat(), kbh.toFloat())
+        else ToolsNavLayout.bodyBounds(kbw, kbh, navLayout)
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = maxOf((kbh * scale).roundToInt(), dp(MIN_TARGET_DP).roundToInt())
         setMeasuredDimension(w, h)
         currentTabView?.let { child ->
-            val body = ToolsNavLayout.bodyBounds(kbw, kbh, navLayout)
+            val body = bodyBounds()
             child.measure(
                 MeasureSpec.makeMeasureSpec((body.w * scale).roundToInt().coerceAtLeast(0), MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec((body.h * scale).roundToInt().coerceAtLeast(0), MeasureSpec.EXACTLY),
@@ -529,7 +561,7 @@ class NativeToolsPanel(
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         currentTabView?.let { child ->
-            val body = ToolsNavLayout.bodyBounds(kbw, kbh, navLayout)
+            val body = bodyBounds()
             val x = (body.x * scale).roundToInt()
             val y = (body.y * scale).roundToInt()
             child.layout(x, y, x + (body.w * scale).roundToInt(), y + (body.h * scale).roundToInt())
@@ -547,7 +579,7 @@ class NativeToolsPanel(
     override fun onDraw(canvas: Canvas) {
         // Whole panel: pure black (.cpclip{background:#000}).
         canvas.drawColor(Color.BLACK)
-        drawNav(canvas)
+        if (!navSuppressed) drawNav(canvas)
     }
 
     private fun drawNav(canvas: Canvas) {
@@ -833,6 +865,14 @@ class NativeToolsPanel(
     internal fun navScrollOffsetForTest(): Float =
         navScrollOffset.coerceIn(0f, ToolsNavLayout.maxScroll(kbw, kbh, navLayout, visibleTabs().size))
 
+    /** Test seam only — whether the nav bar is currently suppressed (see
+     *  [open]'s `suppressNav` param). */
+    internal fun navSuppressedForTest(): Boolean = navSuppressed
+
+    /** Test seam only — the current tab's own content rect, design units,
+     *  exactly as [onMeasure]/[onLayout] compute it right now. */
+    internal fun bodyBoundsForTest(): ToolsNavLayout.NavRect = bodyBounds()
+
     private fun drawIconRes(canvas: Canvas, resId: Int, cx: Float, cy: Float, sizePx: Float, color: Int) {
         val dw = iconCache.getOrPut(resId) { ContextCompat.getDrawable(context, resId) } ?: return
         val half = sizePx / 2f
@@ -861,6 +901,7 @@ class NativeToolsPanel(
     // ─────────────────────────────────────────────────────────────────────
 
     private fun hitTest(x: Float, y: Float): Hit? {
+        if (navSuppressed) return null // nothing drawn here to hit
         val tabs = visibleTabs()
         val tabIds = tabs.map { it.id }
         val backPx = ToolsNavLayout.backRect(kbw, kbh, navLayout).px()
@@ -949,8 +990,11 @@ class NativeToolsPanel(
     private inner class ToolsPanelNodeProvider : AccessibilityNodeProvider() {
         private val hostId = View.NO_ID // the ROOT virtual id is this view itself
 
-        /** Virtual ids: 0 = Back, 1..N = the currently visible tabs, in order. */
+        /** Virtual ids: 0 = Back, 1..N = the currently visible tabs, in order
+         *  — empty while [navSuppressed] (nothing drawn there for TalkBack
+         *  to expose). */
         private fun virtualIds(): List<Pair<Int, String>> {
+            if (navSuppressed) return emptyList()
             val out = ArrayList<Pair<Int, String>>()
             out += 0 to "Back"
             visibleTabs().forEachIndexed { i, spec -> out += (i + 1) to spec.label }
@@ -1005,6 +1049,7 @@ class NativeToolsPanel(
 
         override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
             if (action != AccessibilityNodeInfo.ACTION_CLICK) return false
+            if (navSuppressed) return false
             if (virtualViewId == 0) { close(); return true }
             val idx = virtualViewId - 1
             val tabs = visibleTabs()

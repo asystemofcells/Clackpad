@@ -1469,6 +1469,17 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     // ── mounted children ────────────────────────────────────────────────
     private val functionRow = NativeFunctionRow(context)
+    /** Reported: opening a tab from its own Trackpad Row shortcut icon
+     *  shouldn't bury [functionRow] under the Tools Panel along with
+     *  everything else — the row stays mounted and visible, moved to the
+     *  keyboard's own top edge (`y=0`, see [onLayout]) instead of its
+     *  ordinary [PortraitGeometry.funcY] position below the suggestion
+     *  strip. The host (which owns the panel this coordinates with — see
+     *  `HorizKeebService.enterToolsRowMode`) sets this via
+     *  [setToolsRowModeActive] right before opening the panel with
+     *  `suppressNav=true`, so the host's own panel-geometry/container
+     *  adjustment and this row's reposition always happen together. */
+    private var toolsRowModeActive = false
     private val trackpad = NativeTrackpad(context)
     // item9 — the joystick cursor mode; occupies the SAME 'pad' slot as
     // [trackpad] (see [applyPrefs]'s port_cursor branch), never both at once.
@@ -2381,7 +2392,7 @@ class NativeKeyboardView @JvmOverloads constructor(
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val boardW = Math.round(geometry.kbw * scale)
         val left = Math.round(xOffset)
-        val funcTop = Math.round(geometry.funcY * scale)
+        val funcTop = if (toolsRowModeActive) 0 else Math.round(geometry.funcY * scale)
         functionRow.layout(left, funcTop, left + boardW, funcTop + functionRow.measuredHeight)
         if (editOverlayVisible) {
             // item7-d/item7-a: from the very top of the board (0) to this
@@ -2567,6 +2578,17 @@ class NativeKeyboardView @JvmOverloads constructor(
      * decision the host already made. The board's own exits (the ✕, and a
      * backspace on an empty query) go through [exitSearchFromBoard] instead.
      */
+    /** Reported: opening a tab from its own Trackpad Row shortcut shouldn't
+     *  bury the row under the Tools Panel's nav chrome along with
+     *  everything else — see [toolsRowModeActive]'s own doc. Idempotent;
+     *  a no-op call doesn't trigger a needless relayout. */
+    fun setToolsRowModeActive(active: Boolean) {
+        if (toolsRowModeActive == active) return
+        toolsRowModeActive = active
+        requestLayout()
+        invalidate()
+    }
+
     fun closeSearch() {
         if (searchKind == null) return
         searchKind = null
@@ -2618,6 +2640,11 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  function/trackpad row occupies when there is no search. */
     internal fun searchResultsBandForTest(): RectF = searchResultsBand()
     internal fun functionRowVisibleForTest(): Boolean = functionRow.visibility == VISIBLE
+    internal fun toolsRowModeActiveForTest(): Boolean = toolsRowModeActive
+    /** The row's own laid-out top, final pixel space — `0` while
+     *  [toolsRowModeActive], else the ordinary [PortraitGeometry.funcY]*scale
+     *  position (see [onLayout]'s `funcTop`). */
+    internal fun functionRowTopForTest(): Int = functionRow.top
 
     /** TEST-ONLY: a function-row token's rect in this view's own FINAL PIXEL
      *  space — [functionRow]'s own tile rect ([NativeFunctionRow.tileRectForTest],
@@ -2711,7 +2738,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         val widths = searchResults.map { r ->
             when (kind) {
                 KeyboardSearchKind.EMOJI, KeyboardSearchKind.STICKERS, KeyboardSearchKind.GIF -> cellH
-                KeyboardSearchKind.DICT, KeyboardSearchKind.CLIP, KeyboardSearchKind.TEXT ->
+                KeyboardSearchKind.DICT, KeyboardSearchKind.CLIP, KeyboardSearchKind.TEXT, KeyboardSearchKind.SMART_ACTION_APPS ->
                     searchResultPaint.measureText(r) + 2 * SEARCH_PILL_PAD_X
             }
         }
@@ -3855,7 +3882,7 @@ class NativeKeyboardView @JvmOverloads constructor(
                     searchResultPaint.clearShadowLayer()
                     drawCenteredDesign(canvas, value, box, searchResultPaint)
                 }
-                KeyboardSearchKind.DICT, KeyboardSearchKind.CLIP, KeyboardSearchKind.TEXT -> {
+                KeyboardSearchKind.DICT, KeyboardSearchKind.CLIP, KeyboardSearchKind.TEXT, KeyboardSearchKind.SMART_ACTION_APPS -> {
                     ribbonFillPaint.color = if (pressed) Color.argb(40, 255, 255, 255) else Color.argb(15, 255, 255, 255)
                     canvas.drawRoundRect(box, SEARCH_PILL_RADIUS, SEARCH_PILL_RADIUS, ribbonFillPaint)
                     searchResultPaint.color = Color.parseColor("#E4E4EC")

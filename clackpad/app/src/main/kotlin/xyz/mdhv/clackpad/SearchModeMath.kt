@@ -20,8 +20,18 @@ package xyz.mdhv.clackpad
  * [ToolsHost.openKeyboardSearch] — see that method's own doc for the split.
  * [TEXT] is the generic "type into this field" kind used by more than one
  * tab (the Macro tab's naming field, the sticker editor's caption field).
+ *
+ * [SMART_ACTION_APPS] — reported: "if you want to act on this <number>, and
+ * if someone types yes, the suggestion row should show suggestions that get
+ * filtered as a user types — it's the share sheet but made intelligent and
+ * searchable." HOST-owned like [EMOJI]/[DICT] (no tab is involved — this
+ * opens straight off ordinary typing, from the cursor-adjacent smart-action
+ * chip (see [SmartActionDetector]), never from inside the Tools Panel), but
+ * its own result list comes from [SmartActionApps] (which apps can actually
+ * act on the detected phone number on THIS device) rather than an on-device
+ * text corpus.
  */
-enum class KeyboardSearchKind { EMOJI, DICT, CLIP, STICKERS, GIF, TEXT }
+enum class KeyboardSearchKind { EMOJI, DICT, CLIP, STICKERS, GIF, TEXT, SMART_ACTION_APPS }
 
 /**
  * ROUND 5 / item 1 — the pure arithmetic behind the in-keyboard query mode,
@@ -71,6 +81,7 @@ object SearchModeMath {
         KeyboardSearchKind.STICKERS -> "Search stickers"
         KeyboardSearchKind.GIF -> "Search GIFs"
         KeyboardSearchKind.TEXT -> "Type"
+        KeyboardSearchKind.SMART_ACTION_APPS -> "Choose an app"
     }
 
     /** The line drawn in the results band before anything has been typed.
@@ -86,6 +97,7 @@ object SearchModeMath {
             KeyboardSearchKind.STICKERS -> "Type to search stickers"
             KeyboardSearchKind.GIF -> "Type to search GIFs"
             KeyboardSearchKind.TEXT -> ""
+            KeyboardSearchKind.SMART_ACTION_APPS -> ""
         }
         else -> when (kind) {
             KeyboardSearchKind.EMOJI -> "No matching emoji"
@@ -94,6 +106,7 @@ object SearchModeMath {
             KeyboardSearchKind.STICKERS -> "No matching stickers"
             KeyboardSearchKind.GIF -> "No matching GIFs"
             KeyboardSearchKind.TEXT -> ""
+            KeyboardSearchKind.SMART_ACTION_APPS -> "No apps match \"$query\""
         }
     }
 

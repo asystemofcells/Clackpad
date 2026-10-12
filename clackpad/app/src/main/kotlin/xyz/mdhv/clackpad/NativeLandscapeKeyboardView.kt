@@ -1182,7 +1182,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         val widths = searchResults.map { r ->
             when (kind) {
                 KeyboardSearchKind.EMOJI, KeyboardSearchKind.STICKERS, KeyboardSearchKind.GIF -> cellH
-                KeyboardSearchKind.DICT, KeyboardSearchKind.CLIP, KeyboardSearchKind.TEXT ->
+                KeyboardSearchKind.DICT, KeyboardSearchKind.CLIP, KeyboardSearchKind.TEXT, KeyboardSearchKind.SMART_ACTION_APPS ->
                     searchResultPaint.measureText(r) + 2 * SEARCH_PILL_PAD_X
             }
         }
@@ -1344,7 +1344,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                     searchResultPaint.clearShadowLayer()
                     drawCentered(canvas, value, box, searchResultPaint)
                 }
-                KeyboardSearchKind.DICT, KeyboardSearchKind.CLIP, KeyboardSearchKind.TEXT -> {
+                KeyboardSearchKind.DICT, KeyboardSearchKind.CLIP, KeyboardSearchKind.TEXT, KeyboardSearchKind.SMART_ACTION_APPS -> {
                     fillPaint.shader = null
                     fillPaint.color = if (pressed) Color.argb(40, 255, 255, 255) else Color.argb(15, 255, 255, 255)
                     canvas.drawRoundRect(box, SEARCH_PILL_RADIUS, SEARCH_PILL_RADIUS, fillPaint)

@@ -8,7 +8,19 @@
     <!-- Voice typing / dictation (only used when the user taps the mic; prefers
          on-device recognition). Granted at runtime from Clackpad Config → Voice. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <queries><intent><action android:name="android.speech.RecognitionService" /></intent></queries>
+    <!-- "Act on this number?" -> "yes" (SmartActionApps): Android 11+'s
+         package-visibility rules make PackageManager.resolveActivity return
+         null for WhatsApp/Telegram/Signal — indistinguishably from "not
+         installed" — unless this app declares it needs to see them. Call
+         (tel:) and Messages (sms:) need no entry here: SmartActionApps
+         always offers those two unconditionally, the same assumption
+         HorizKeebService's own smart-chip tap handler already makes. -->
+    <queries>
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <package android:name="com.whatsapp" />
+        <package android:name="org.telegram.messenger" />
+        <package android:name="org.thoughtcrime.securesms" />
+    </queries>
     <!-- Occasional discovery tips in the notification shade (best-effort) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Google Play Billing (one-time Clackpad Pro unlock) needs no explicit
