@@ -577,39 +577,54 @@ internal class DictEntryRenderer {
 }
 
 /**
- * TalkBack for the controls a dictionary surface draws on its own canvas (the
+ * TalkBack for the controls a surface draws on its own canvas (the
  * Dictionary tab's search box and language picker, the definition sheet's
- * Define / Similar / ✕): one virtual node per control, explore-by-touch via
- * [onHover], and click and accessibility-focus actions. The host returns this
- * from `getAccessibilityNodeProvider()` and forwards `onHoverEvent` here.
+ * Define / Similar / ✕, the Tools Panel's Back and tabs, the Macros tab):
+ * one virtual node per control, explore-by-touch via [onHover], and click and
+ * accessibility-focus actions. The host returns this from
+ * `getAccessibilityNodeProvider()` and forwards `onHoverEvent` here.
+ *
+ * A provider replaces a ViewGroup host's children in the accessibility tree,
+ * so such a host lists its real child views in [views]; they come ahead of
+ * the drawn controls.
  */
 internal class DrawnControlsA11y(
     private val host: View,
     private val controls: () -> List<Control>,
     private val onClick: (Int) -> Unit,
+    private val views: () -> List<View> = { emptyList() },
 ) : AccessibilityNodeProvider() {
 
     /** [boundsPx] is in the host's own pixel space; [selected] is null for a
-     *  control with no on/off state. */
-    class Control(val description: String, val boundsPx: Rect, val selected: Boolean? = null)
+     *  control with no on/off state; [visibleToUser] is false while it is
+     *  scrolled out of view. */
+    class Control(
+        val description: String,
+        val boundsPx: Rect,
+        val selected: Boolean? = null,
+        val visibleToUser: Boolean = true,
+    )
 
     private var hovered = View.NO_ID
     private var focused = View.NO_ID
 
     /** The virtual id under the host-pixel point, or [View.NO_ID]. */
     fun idAt(x: Float, y: Float): Int {
-        val i = controls().indexOfFirst { it.boundsPx.contains(x.roundToInt(), y.roundToInt()) }
+        val i = controls().indexOfFirst { it.visibleToUser && it.boundsPx.contains(x.roundToInt(), y.roundToInt()) }
         return if (i < 0) View.NO_ID else i
     }
 
-    /** Explore-by-touch: announce the control under a hovering finger. */
-    fun onHover(event: MotionEvent) {
+    /** Explore-by-touch: announce the control under a hovering finger.
+     *  Returns whether one is under it, so a host can keep the event from
+     *  also announcing itself. */
+    fun onHover(event: MotionEvent): Boolean {
         val id = if (event.actionMasked == MotionEvent.ACTION_HOVER_EXIT) View.NO_ID else idAt(event.x, event.y)
-        if (id == hovered) return
+        if (id == hovered) return id != View.NO_ID
         val old = hovered
         hovered = id
         if (id != View.NO_ID) send(id, AccessibilityEvent.TYPE_VIEW_HOVER_ENTER)
         if (old != View.NO_ID) send(old, AccessibilityEvent.TYPE_VIEW_HOVER_EXIT)
+        return id != View.NO_ID
     }
 
     internal fun hoveredForTest(): Int = hovered
@@ -634,6 +649,7 @@ internal class DrawnControlsA11y(
         if (virtualViewId == View.NO_ID) {
             val info = AccessibilityNodeInfo.obtain(host)
             host.onInitializeAccessibilityNodeInfo(info)
+            for (v in views()) info.addChild(v)
             for (i in all.indices) info.addChild(host, i)
             return info
         }
@@ -645,7 +661,7 @@ internal class DrawnControlsA11y(
         info.contentDescription = c.description
         info.isEnabled = true
         info.isClickable = true
-        info.isVisibleToUser = true
+        info.isVisibleToUser = c.visibleToUser
         c.selected?.let { info.isSelected = it }
         info.setBoundsInParent(c.boundsPx)
         val loc = IntArray(2)

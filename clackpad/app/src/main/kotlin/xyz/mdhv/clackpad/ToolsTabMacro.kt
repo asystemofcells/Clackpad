@@ -12,7 +12,6 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -21,8 +20,6 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.view.MotionEvent
 import android.view.View
-import android.view.accessibility.AccessibilityEvent
-import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
 import kotlin.math.abs
 import kotlin.math.cos
@@ -889,57 +886,31 @@ class MacroTabView(
     // ─────────────────────────────────────────────────────────────────────
     // Accessibility — one virtual node per [Target] (the record/stop key,
     // the name field, Save/Discard, each row's ▶ and ✕), so TalkBack can
-    // reach and press what is otherwise a single canvas. Same shape as
-    // [RecoveryTabView]'s provider.
+    // reach and press what is otherwise a single canvas. Nodes take
+    // accessibility focus, and explore-by-touch lands on the same target a
+    // tap there would.
     // ─────────────────────────────────────────────────────────────────────
 
-    private var nodeProvider: MacroNodeProvider? = null
-
-    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider =
-        nodeProvider ?: MacroNodeProvider().also { nodeProvider = it }
-
-    private inner class MacroNodeProvider : AccessibilityNodeProvider() {
-        @Suppress("DEPRECATION") // obtain(): its constructor replacement needs API 30; minSdk is 28
-        override fun createAccessibilityNodeInfo(virtualViewId: Int): AccessibilityNodeInfo? {
-            val view = this@MacroTabView
-            val targets = targets()
-            if (virtualViewId == View.NO_ID) {
-                val info = AccessibilityNodeInfo.obtain(view)
-                onInitializeAccessibilityNodeInfo(info)
-                for (i in targets.indices) info.addChild(view, i)
-                return info
-            }
-            val t = targets.getOrNull(virtualViewId) ?: return null
-            val info = AccessibilityNodeInfo.obtain(view, virtualViewId)
-            info.setParent(view)
-            info.packageName = context.packageName
-            info.className = android.widget.Button::class.java.name
-            info.contentDescription = t.label
-            info.isClickable = true
-            info.isEnabled = true
-            info.isFocusable = true
+    private val a11y = DrawnControlsA11y(
+        this,
+        controls = {
             val s = env.scale
-            val b = android.graphics.Rect(
-                ((t.rect.left + WRAP_PAD_SIDE) * s).roundToInt(), ((t.rect.top - scrollY) * s).roundToInt(),
-                ((t.rect.right + WRAP_PAD_SIDE) * s).roundToInt(), ((t.rect.bottom - scrollY) * s).roundToInt(),
-            )
-            info.setBoundsInParent(b)
-            val loc = IntArray(2)
-            view.getLocationOnScreen(loc)
-            info.setBoundsInScreen(android.graphics.Rect(b.left + loc[0], b.top + loc[1], b.right + loc[0], b.bottom + loc[1]))
-            info.isVisibleToUser = b.bottom > 0 && b.top < height
-            info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
-            return info
-        }
+            targets().map { t ->
+                val b = android.graphics.Rect(
+                    ((t.rect.left + WRAP_PAD_SIDE) * s).roundToInt(), ((t.rect.top - scrollY) * s).roundToInt(),
+                    ((t.rect.right + WRAP_PAD_SIDE) * s).roundToInt(), ((t.rect.bottom - scrollY) * s).roundToInt(),
+                )
+                DrawnControlsA11y.Control(t.label, b, visibleToUser = b.bottom > 0 && b.top < height)
+            }
+        },
+        onClick = { id -> targets().getOrNull(id)?.let { activate(it.id, viaTouch = false) } },
+    )
 
-        override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
-            if (virtualViewId == View.NO_ID) return performAccessibilityAction(action, arguments)
-            if (action != AccessibilityNodeInfo.ACTION_CLICK) return false
-            val t = targets().getOrNull(virtualViewId) ?: return false
-            if (!activate(t.id, viaTouch = false)) return false
-            sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED)
-            return true
-        }
+    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider = a11y
+
+    override fun onHoverEvent(event: MotionEvent): Boolean {
+        if (a11y.onHover(event)) return true
+        return super.onHoverEvent(event)
     }
 }
 

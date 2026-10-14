@@ -3,6 +3,7 @@ package xyz.mdhv.clackpad
 import android.view.MotionEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -163,8 +164,9 @@ class NativeToolsPanelSuppressNavTest {
 
         val provider = p.getAccessibilityNodeProvider()
         val root = provider.createAccessibilityNodeInfo(android.view.View.NO_ID)
-        assertEquals("the root node must have no virtual children while nav is suppressed",
-            0, root?.childCount ?: 0)
+        assertEquals("the root node's only child is the open tab's own view while nav is suppressed",
+            1, root?.childCount ?: 0)
+        assertNull("no Back node while nav is suppressed", provider.createAccessibilityNodeInfo(0))
     }
 
     @Test
@@ -174,6 +176,7 @@ class NativeToolsPanelSuppressNavTest {
 
         val provider = p.getAccessibilityNodeProvider()
         val root = provider.createAccessibilityNodeInfo(android.view.View.NO_ID)
-        assertEquals(1 + NativeToolsPanel.DEFAULT_FIXED_TABS.size, root?.childCount ?: 0)
+        // The open tab's own view, then Back and each tab.
+        assertEquals(1 + 1 + NativeToolsPanel.DEFAULT_FIXED_TABS.size, root?.childCount ?: 0)
     }
 }

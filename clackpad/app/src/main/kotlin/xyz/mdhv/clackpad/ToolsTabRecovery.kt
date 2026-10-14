@@ -175,6 +175,10 @@ class RecoveryTabView @JvmOverloads constructor(
         private const val DIRECTION_LATCH_DU = 12f // Math.hypot(dx,dy)>12
         private const val MIN_TARGET_DP = 48f
 
+        // ── accessibility virtual ids (cards are 2*i and 2*i+1, below these) ──
+        private const val A11Y_CONTROL_BASE = 1000
+        private const val A11Y_NOTE_ID = A11Y_CONTROL_BASE + 50
+
         // ── colours ──
         private val COLOR_HEAD = Color.parseColor("#ECEAF6")
         private val COLOR_LABEL = Color.parseColor("#A29EB8")
@@ -1035,20 +1039,61 @@ class RecoveryTabView @JvmOverloads constructor(
     // text while it is open), and over the coverflow one per VISIBLE card +
     // its delete button, each card carrying the MASK-AWARE label
     // [RecoveryHelpers.recoveryCardState] computes ("a masked card must
-    // NEVER read its contents aloud").
+    // NEVER read its contents aloud"). Nodes take accessibility focus and
+    // explore-by-touch hovers map onto them, hit-tested like a tap.
     // ─────────────────────────────────────────────────────────────────────
 
+    // virtualId 2*i = card i, 2*i+1 = its delete button; controls from A11Y_CONTROL_BASE.
+    private val a11yControlIds = listOf(TARGET_CHIP, TARGET_INFO) + WINDOWS.map { it.first } + TARGET_DONE + TARGET_CLEAR
     private var nodeProvider: RecoveryNodeProvider? = null
+    private var a11yFocusedId = View.NO_ID
+    private var hoveredId = View.NO_ID
 
     override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider =
         nodeProvider ?: RecoveryNodeProvider().also { nodeProvider = it }
 
-    private inner class RecoveryNodeProvider : AccessibilityNodeProvider() {
-        // virtualId 2*i = card i, 2*i+1 = its delete button; controls from CONTROL_BASE.
-        private val CONTROL_BASE = 1000
-        private val NOTE_ID = CONTROL_BASE + 50
-        private val controlIds = listOf(TARGET_CHIP, TARGET_INFO) + WINDOWS.map { it.first } + TARGET_DONE + TARGET_CLEAR
+    private fun controlVirtualId(target: String): Int = A11Y_CONTROL_BASE + a11yControlIds.indexOf(target)
 
+    /** The virtual node under view point ([xPx], [yPx]), hit-tested like a tap. */
+    private fun virtualIdAt(xPx: Float, yPx: Float): Int {
+        if (scale <= 0f) return View.NO_ID
+        val x = xPx / scale
+        val y = yPx / scale
+        if (showingControls()) {
+            targetAt(x, y)?.let { return controlVirtualId(it.id) }
+            return if (noteRectDu()?.contains(x, y) == true) A11Y_NOTE_ID else View.NO_ID
+        }
+        coverflowTargetAt(x, y)?.let { return controlVirtualId(it) }
+        val card = hitCard(x, y) ?: return View.NO_ID
+        val del = currentFrames().getOrNull(card)?.let { hitsDeleteButton(x, y, it) } ?: false
+        return if (del) 2 * card + 1 else 2 * card
+    }
+
+    /** Explore-by-touch: the card or control under the finger takes the hover. */
+    override fun onHoverEvent(event: MotionEvent): Boolean {
+        val id = if (event.actionMasked == MotionEvent.ACTION_HOVER_EXIT) View.NO_ID else virtualIdAt(event.x, event.y)
+        if (id != hoveredId) {
+            val old = hoveredId
+            hoveredId = id
+            if (id != View.NO_ID) sendVirtualEvent(id, AccessibilityEvent.TYPE_VIEW_HOVER_ENTER)
+            if (old != View.NO_ID) sendVirtualEvent(old, AccessibilityEvent.TYPE_VIEW_HOVER_EXIT)
+        }
+        if (id != View.NO_ID) return true
+        return super.onHoverEvent(event)
+    }
+
+    /** Sends [type] from virtual node [id]. Skipped while accessibility is
+     *  off, where the framework would throw (a mouse hover still lands here). */
+    private fun sendVirtualEvent(id: Int, type: Int) {
+        val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager
+        if (am?.isEnabled != true) return
+        val event = AccessibilityEvent.obtain(type)
+        event.setSource(this, id)
+        event.packageName = context.packageName
+        parent?.requestSendAccessibilityEvent(this, event)
+    }
+
+    private inner class RecoveryNodeProvider : AccessibilityNodeProvider() {
         /** Card [i] is on screen: the cover flow's faded third slot is not,
          *  so TalkBack must not find (or activate) it either. */
         private fun cardVisible(i: Int): Boolean = (currentFrames().getOrNull(i)?.opacity ?: 0f) > 0f
@@ -1080,6 +1125,16 @@ class RecoveryTabView @JvmOverloads constructor(
             else -> id
         }
 
+        /** Whether virtual node [id] is on screen right now. */
+        private fun exists(id: Int): Boolean = when {
+            id == A11Y_NOTE_ID -> noteRectDu() != null
+            id >= A11Y_CONTROL_BASE -> {
+                val target = a11yControlIds.getOrNull(id - A11Y_CONTROL_BASE)
+                target != null && visibleTargets().any { it.id == target }
+            }
+            else -> id >= 0 && !showingControls() && id / 2 in items.indices && cardVisible(id / 2)
+        }
+
         override fun createAccessibilityNodeInfo(virtualViewId: Int): AccessibilityNodeInfo? {
             if (virtualViewId == View.NO_ID) {
                 val info = AccessibilityNodeInfo.obtain(this@RecoveryTabView)
@@ -1093,25 +1148,26 @@ class RecoveryTabView @JvmOverloads constructor(
                 }
                 val noteOpen = noteRectDu() != null
                 visibleTargets().forEach { t ->
-                    info.addChild(this@RecoveryTabView, CONTROL_BASE + controlIds.indexOf(t.id))
+                    info.addChild(this@RecoveryTabView, controlVirtualId(t.id))
                     // Read right after the (i) that opened it.
-                    if (t.id == TARGET_INFO && noteOpen) info.addChild(this@RecoveryTabView, NOTE_ID)
+                    if (t.id == TARGET_INFO && noteOpen) info.addChild(this@RecoveryTabView, A11Y_NOTE_ID)
                 }
                 return info
             }
             val rectPx: RectF
             val info = AccessibilityNodeInfo.obtain(this@RecoveryTabView, virtualViewId)
-            if (virtualViewId == NOTE_ID) {
+            if (virtualViewId == A11Y_NOTE_ID) {
                 rectPx = duToPx(noteRectDu() ?: return null)
                 info.text = PRIVACY_NOTE
                 info.className = "android.widget.TextView"
                 info.setParent(this@RecoveryTabView)
                 info.isEnabled = true
                 setBounds(info, rectPx)
+                setFocusState(info, virtualViewId)
                 return info
             }
-            if (virtualViewId >= CONTROL_BASE) {
-                val id = controlIds.getOrNull(virtualViewId - CONTROL_BASE) ?: return null
+            if (virtualViewId >= A11Y_CONTROL_BASE) {
+                val id = a11yControlIds.getOrNull(virtualViewId - A11Y_CONTROL_BASE) ?: return null
                 val t = visibleTargets().firstOrNull { it.id == id } ?: return null
                 rectPx = duToPx(t.hit)
                 info.contentDescription = controlLabel(id)
@@ -1143,6 +1199,7 @@ class RecoveryTabView @JvmOverloads constructor(
             info.isEnabled = true
             setBounds(info, rectPx)
             info.addAction(AccessibilityNodeInfo.ACTION_CLICK)
+            setFocusState(info, virtualViewId)
             return info
         }
 
@@ -1159,22 +1216,46 @@ class RecoveryTabView @JvmOverloads constructor(
                     loc[0] + boundsInParent.right, loc[1] + boundsInParent.bottom,
                 ),
             )
+            info.isVisibleToUser = boundsInParent.intersects(0, 0, width, height)
+        }
+
+        private fun setFocusState(info: AccessibilityNodeInfo, id: Int) {
+            val focused = id == a11yFocusedId
+            info.isAccessibilityFocused = focused
+            info.addAction(
+                if (focused) AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS
+                else AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS,
+            )
         }
 
         override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
             if (virtualViewId == View.NO_ID) return performAccessibilityAction(action, arguments)
-            if (action != AccessibilityNodeInfo.ACTION_CLICK) return false
-            if (virtualViewId >= CONTROL_BASE) {
-                val id = controlIds.getOrNull(virtualViewId - CONTROL_BASE) ?: return false
-                if (visibleTargets().none { it.id == id }) return false
-                performTarget(id)
+            if (!exists(virtualViewId)) return false
+            when (action) {
+                AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS -> {
+                    if (a11yFocusedId == virtualViewId) return false
+                    val old = a11yFocusedId
+                    a11yFocusedId = virtualViewId
+                    if (old != View.NO_ID) sendVirtualEvent(old, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
+                    sendVirtualEvent(virtualViewId, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED)
+                    return true
+                }
+                AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS -> {
+                    if (a11yFocusedId != virtualViewId) return false
+                    a11yFocusedId = View.NO_ID
+                    sendVirtualEvent(virtualViewId, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
+                    return true
+                }
+                AccessibilityNodeInfo.ACTION_CLICK -> Unit
+                else -> return false
+            }
+            if (virtualViewId == A11Y_NOTE_ID) return false
+            if (virtualViewId >= A11Y_CONTROL_BASE) {
+                performTarget(a11yControlIds[virtualViewId - A11Y_CONTROL_BASE])
                 return true
             }
-            if (showingControls()) return false
             val cardIndex = virtualViewId / 2
-            val isDelete = virtualViewId % 2 == 1
-            if (cardIndex !in items.indices || !cardVisible(cardIndex)) return false
-            if (isDelete) forget(cardIndex) else tap(cardIndex)
+            if (virtualViewId % 2 == 1) forget(cardIndex) else tap(cardIndex)
             sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED)
             return true
         }

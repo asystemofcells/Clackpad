@@ -7,14 +7,12 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.os.Bundle
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
 import androidx.core.content.ContextCompat
@@ -1020,86 +1018,75 @@ class NativeToolsPanel(
     // straight onto a Canvas with no per-tab child Views to hang a real
     // contentDescription off, so — same technique any custom-drawn tab bar
     // uses — this exposes virtual nodes through an AccessibilityNodeProvider
-    // instead of adding invisible child Views.
+    // instead of adding invisible child Views. A provider replaces this
+    // ViewGroup's children in the accessibility tree, so the open tab's own
+    // view is listed as a real child ahead of them, nav suppressed or not.
     // ─────────────────────────────────────────────────────────────────────
 
-    private var nodeProvider: ToolsPanelNodeProvider? = null
-
-    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider {
-        return nodeProvider ?: ToolsPanelNodeProvider().also { nodeProvider = it }
+    /** Virtual ids: 0 = Back, 1..N = the currently visible tabs, in order —
+     *  empty while [navSuppressed] (nothing drawn there for TalkBack). */
+    private val a11y: DrawnControlsA11y by lazy(LazyThreadSafetyMode.NONE) {
+        DrawnControlsA11y(
+            this,
+            controls = { navControls() },
+            onClick = { id ->
+                if (id == 0) close()
+                else visibleTabs().getOrNull(id - 1)?.let { if (it.id != currentTabId) open(it.id) }
+            },
+            views = { listOfNotNull(currentTabView?.takeIf { it.visibility == VISIBLE }) },
+        )
     }
 
-    private inner class ToolsPanelNodeProvider : AccessibilityNodeProvider() {
-        private val hostId = View.NO_ID // the ROOT virtual id is this view itself
+    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider = a11y
 
-        /** Virtual ids: 0 = Back, 1..N = the currently visible tabs, in order
-         *  — empty while [navSuppressed] (nothing drawn there for TalkBack
-         *  to expose). */
-        private fun virtualIds(): List<Pair<Int, String>> {
-            if (navSuppressed) return emptyList()
-            val out = ArrayList<Pair<Int, String>>()
-            out += 0 to "Back"
-            visibleTabs().forEachIndexed { i, spec -> out += (i + 1) to spec.label }
-            return out
+    /** Only there to swallow stray touches; nothing happens on a click. */
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        info.isClickable = false
+        info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
+    }
+
+    /** Explore-by-touch over the nav. Over the body the tab view hears the
+     *  hover first (ViewGroup dispatch), and nothing here maps to it. */
+    override fun onHoverEvent(event: MotionEvent): Boolean {
+        if (a11y.onHover(event)) return true
+        return super.onHoverEvent(event)
+    }
+
+    /** Where the tab strip shows, px: past Back on a bottom bar, above
+     *  Back's gap in the `vscroll` column (where [drawNav] clips it). */
+    private fun navTrackPx(): RectF {
+        val nav = ToolsNavLayout.navBounds(kbw, kbh, navLayout).px()
+        if (navLayout == "vscroll") {
+            val back = ToolsNavLayout.backRect(kbw, kbh, navLayout).px()
+            return RectF(nav.left, nav.top, nav.right, back.top - ToolsNavLayout.VSCROLL_BACK_MARGIN_V * scale)
         }
+        val start = (ToolsNavLayout.BACK_MARGIN_LEFT + ToolsNavLayout.BACK_W + ToolsNavLayout.BACK_MARGIN_RIGHT) * scale
+        return RectF(start, nav.top, nav.right, nav.bottom)
+    }
 
-        private fun rectFor(virtualId: Int): RectF? {
-            if (virtualId == 0) return ToolsNavLayout.backRect(kbw, kbh, navLayout).px()
-            val tabs = visibleTabs()
-            val idx = virtualId - 1
-            if (idx !in tabs.indices) return null
-            val ids = tabs.map { it.id }
-            // Same live, clamped offset drawNav/hitTest already use — on a
-            // scrolled hscroll/vscroll strip, a stale unscrolled rect here
-            // would report accessibility bounds for the WRONG on-screen tab
-            // (e.g. TalkBack explore-by-touch resolving a tap to whichever
-            // tab used to sit at that spot before the drag).
-            val offset = navScrollOffset.coerceIn(0f, ToolsNavLayout.maxScroll(kbw, kbh, navLayout, ids.size))
-            return ToolsNavLayout.tabRects(kbw, kbh, navLayout, ids, offset).getOrNull(idx)?.px()
-        }
+    private fun RectF.toRect() = Rect(left.roundToInt(), top.roundToInt(), right.roundToInt(), bottom.roundToInt())
 
-        override fun createAccessibilityNodeInfo(virtualViewId: Int): AccessibilityNodeInfo? {
-            if (virtualViewId == View.NO_ID) {
-                // The root node: this View itself, with every tab + Back as children.
-                val info = AccessibilityNodeInfo.obtain(this@NativeToolsPanel)
-                for ((id, _) in virtualIds()) info.addChild(this@NativeToolsPanel, id)
-                return info
-            }
-            val (_, label) = virtualIds().find { it.first == virtualViewId } ?: return null
-            val rectPx = rectFor(virtualViewId) ?: return null
-            val info = AccessibilityNodeInfo.obtain(this@NativeToolsPanel, virtualViewId)
-            info.contentDescription = label
-            info.className = View::class.java.name
-            info.isClickable = true
-            info.isEnabled = true
-            val boundsInParent = Rect(
-                rectPx.left.roundToInt(), rectPx.top.roundToInt(),
-                rectPx.right.roundToInt(), rectPx.bottom.roundToInt(),
+    private fun navControls(): List<DrawnControlsA11y.Control> {
+        if (navSuppressed) return emptyList()
+        val tabs = visibleTabs()
+        val ids = tabs.map { it.id }
+        // Same live, clamped offset drawNav/hitTest use, so a scrolled
+        // strip reports each tab where it is actually drawn.
+        val offset = navScrollOffset.coerceIn(0f, ToolsNavLayout.maxScroll(kbw, kbh, navLayout, ids.size))
+        val rects = ToolsNavLayout.tabRects(kbw, kbh, navLayout, ids, offset)
+        val track = navTrackPx()
+        val out = ArrayList<DrawnControlsA11y.Control>(tabs.size + 1)
+        out += DrawnControlsA11y.Control("Back", ToolsNavLayout.backRect(kbw, kbh, navLayout).px().toRect())
+        tabs.forEachIndexed { i, spec ->
+            val r = rects[i].px()
+            val shown = RectF(r)
+            val visible = shown.intersect(track)
+            out += DrawnControlsA11y.Control(
+                spec.label, (if (visible) shown else r).toRect(),
+                selected = spec.id == currentTabId, visibleToUser = visible,
             )
-            info.setBoundsInParent(boundsInParent)
-            val loc = IntArray(2)
-            this@NativeToolsPanel.getLocationOnScreen(loc)
-            info.setBoundsInScreen(
-                Rect(
-                    loc[0] + boundsInParent.left, loc[1] + boundsInParent.top,
-                    loc[0] + boundsInParent.right, loc[1] + boundsInParent.bottom,
-                ),
-            )
-            info.addAction(AccessibilityNodeInfo.ACTION_CLICK)
-            return info
         }
-
-        override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
-            if (action != AccessibilityNodeInfo.ACTION_CLICK) return false
-            if (navSuppressed) return false
-            if (virtualViewId == 0) { close(); return true }
-            val idx = virtualViewId - 1
-            val tabs = visibleTabs()
-            if (idx !in tabs.indices) return false
-            val id = tabs[idx].id
-            if (id != currentTabId) open(id)
-            sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED)
-            return true
-        }
+        return out
     }
 }
