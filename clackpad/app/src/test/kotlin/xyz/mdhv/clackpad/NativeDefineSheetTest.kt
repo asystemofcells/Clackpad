@@ -128,11 +128,13 @@ class NativeDefineSheetTest {
 
         val words = v.synonymHitsForTest().map { it.first }
         assertTrue("expected 'glad' among the tappable synonyms, got $words", "glad" in words)
-        assertTrue("expected 'felicitous' among the tappable synonyms, got $words", "felicitous" in words)
-        assertFalse(
-            "'unhappy' is an ANTONYM — tapping the opposite of what you meant is never the edit you wanted",
-            "unhappy" in words,
-        )
+        assertTrue("expected 'cheerful' among the tappable synonyms, got $words", "cheerful" in words)
+        for (ant in listOf("unhappy", "sad")) {
+            assertFalse(
+                "'$ant' is an ANTONYM — tapping the opposite of what you meant is never the edit you wanted",
+                ant in words,
+            )
+        }
     }
 
     @Test

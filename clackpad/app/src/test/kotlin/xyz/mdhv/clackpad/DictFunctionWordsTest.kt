@@ -46,14 +46,35 @@ class DictFunctionWordsTest {
     @Test
     fun `a WordNet word is still resolved by WordNet alone`() {
         assertFalse(Dict.isFunctionWord(ctx, "light"))
-        assertEquals(0, Dict.ownSenseCount(ctx, "happy"))
-        val e = Dict.lookup(ctx, "happy")
+        assertEquals(0, Dict.ownSenseCount(ctx, "cheerful"))
+        val e = Dict.lookup(ctx, "cheerful")
         assertNotNull(e)
-        assertEquals("happy", e!!.word)
+        assertEquals("cheerful", e!!.word)
         assertEquals("adj", e.senses.first().pos)
-        assertEquals("enjoying or showing or marked by joy or pleasure", e.senses.first().gloss)
-        // An inflection still peels back to the WordNet lemma.
-        assertEquals("happy", Dict.lookup(ctx, "happier")?.word)
+        assertEquals("being full of or promoting cheer", e.senses.first().gloss)
+    }
+
+    @Test
+    fun `the commonest words read like a thesaurus, not WordNet's leftovers`() {
+        // Bundled WordNet gave "happy" only "felicitous" and "glad", and no
+        // synonym at all for its main sense.
+        val happy = Dict.lookup(ctx, "happy")!!
+        assertTrue(Dict.ownSenseCount(ctx, "happy") >= 3)
+        val main = happy.senses.first()
+        assertEquals("adj", main.pos)
+        assertTrue("expected 'cheerful' among ${main.syn}", "cheerful" in main.syn)
+        assertTrue("expected 'sad' among ${main.ant}", "sad" in main.ant)
+        val happier = Dict.lookup(ctx, "happier")!!
+        assertEquals("an inflection reaches the hand-written entry", "happy", happier.word)
+        assertEquals(main.gloss, happier.senses.first().gloss)
+        for ((w, syn) in listOf("important" to "significant", "idea" to "plan", "explain" to "describe", "big" to "large")) {
+            val s = Dict.lookup(ctx, w)!!.senses.first()
+            assertTrue("'$w' main sense should offer '$syn', got ${s.syn}", syn in s.syn)
+        }
+        // Set phrases and interjections are labelled as such, after the word's own parts of speech.
+        val sure = DictEntryRenderer.groupByPos(Dict.lookup(ctx, "sure")!!.senses).map { it.first }
+        assertEquals("phrase", sure.last())
+        assertTrue("interjection" in DictEntryRenderer.groupByPos(Dict.lookup(ctx, "sorry")!!.senses).map { it.first })
     }
 
     @Test
