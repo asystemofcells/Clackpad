@@ -11,13 +11,11 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.LruCache
 import android.util.TypedValue
-import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -336,9 +334,8 @@ private class HoldTapGesture(
  * One grid cell — the "create a sticker" tile, an imported/created sticker
  * (image or placeholder), or a `LAND_STICKERS` emoji glyph. Mirrors
  * `.cpstk-cell`/`.cpstk-create`/`.cpstk-editbtn`/`.cpmedia-favbadge` (CSS
- * ~1790-1803, 1655-1658) as one self-drawn square — 290 design units (a
- * deliberate, documented enlargement from the CSS's own 252; see [cellPx]'s
- * own doc), floored at [MIN_CELL_DP] real device pixels.
+ * ~1790-1803, 1655-1658) as one self-drawn square, sized by
+ * [StickerGridView] so two rows fill the grid's height.
  */
 private class StickerCellView(context: Context, private val scale: Float, private val glow: Int) : View(context) {
 
@@ -359,34 +356,19 @@ private class StickerCellView(context: Context, private val scale: Float, privat
     var onLongPress: (() -> Unit)? = null
     var onEditTap: (() -> Unit)? = null
 
-    /**
-     * round-12/item1 — on-device feedback was that sticker tiles read as
-     * too small. Two changes from the original pixel-parity 252-design-unit
-     * square (CSS ~1790: `.cpstk-cell{width:252px;height:252px}`):
-     *
-     * 1. The base size itself is now 290, not 252 — a deliberate, ~15%
-     *    departure from `keyboard.html`'s own `.cpstk-cell`, the one
-     *    intentional exception to this tab's "mirrors the CSS exactly"
-     *    class doc (same kind of documented native-only departure as
-     *    [ToolsTabEmoji]'s own tab, which has no `.cpstk-cell`-style CSS to
-     *    mirror at all — see that class's doc). `scripts/tools_panel_ref.mjs`'s
-     *    `-Dskinparity=1` comparison will show this tile larger than the
-     *    JS reference from here on; that's this change, not a bug in the
-     *    parity harness.
-     * 2. A real-device-pixel floor on top of that, [MIN_CELL_DP] — mirrors
-     *    [ToolsTabEmoji]'s own `MIN_CELL_DP` fix (round-10/item2) for the
-     *    identical failure mode: a pure `290f * scale` design-unit size has
-     *    nothing stopping it from shrinking well under a comfortable size
-     *    at a small `scale` (a narrow/one-handed/split-screen host), same
-     *    as that fix's own doc explains for the emoji grid.
-     */
-    private val cellPx get() = maxOf(
-        (290f * scale).roundToInt(),
-        (MIN_CELL_DP * context.resources.displayMetrics.density).roundToInt(),
-    )
-
     companion object {
-        private const val MIN_CELL_DP = 72f
+        /** Corner radius of the dashed create tile and pressed/placeholder fills. */
+        const val RADIUS = 31f
+        const val DASH = 12f
+        const val DASH_GAP = 8.5f
+        const val PLUS_ARM = 35.5f
+        const val PLUS_STROKE = 4f
+        /** The edit badge: a [BADGE_SIZE] circle centred [BADGE_INSET] in
+         *  from the cell's bottom-left corner, pencil [PENCIL_S] per unit. */
+        const val BADGE_SIZE = 44f
+        const val BADGE_INSET = 31f
+        const val PENCIL_S = 16.4f
+        const val PENCIL_STROKE = 2f
     }
 
     fun bindCreate() {
@@ -433,14 +415,18 @@ private class StickerCellView(context: Context, private val scale: Float, privat
     private val editGesture = HoldTapGesture(slopPx = slopPx, onTap = { onEditTap?.invoke() })
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        setMeasuredDimension(cellPx, cellPx)
+        val fallback = (StickerGridView.CELL_FALLBACK * scale).roundToInt()
+        setMeasuredDimension(
+            if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(widthMeasureSpec) else fallback,
+            if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else fallback,
+        )
     }
 
     private fun editBadgeRect(): RectF {
-        val size = 44f * scale
-        val left = 8f * scale
-        val top = height - 8f * scale - size
-        return RectF(left, top, left + size, top + size)
+        val half = BADGE_SIZE / 2f * scale
+        val cx = BADGE_INSET * scale
+        val cy = height - BADGE_INSET * scale
+        return RectF(cx - half, cy - half, cx + half, cy + half)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -481,7 +467,7 @@ private class StickerCellView(context: Context, private val scale: Float, privat
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
-        val radius = 30f * scale
+        val radius = RADIUS * scale
 
         if (pressed) {
             fillPaint.color = Color.argb(15, 255, 255, 255) // rgba(255,255,255,.06) :active
@@ -503,18 +489,18 @@ private class StickerCellView(context: Context, private val scale: Float, privat
     private fun drawCreateTile(canvas: Canvas, w: Float, h: Float, radius: Float) {
         strokePaint.color = Color.argb(56, 255, 255, 255) // rgba(255,255,255,.22)
         strokePaint.strokeWidth = 3f * scale
-        strokePaint.pathEffect = DashPathEffect(floatArrayOf(10f * scale, 8f * scale), 0f)
+        strokePaint.pathEffect = DashPathEffect(floatArrayOf(DASH * scale, DASH_GAP * scale), 0f)
         val inset = strokePaint.strokeWidth / 2f
         canvas.drawRoundRect(RectF(inset, inset, w - inset, h - inset), radius, radius, strokePaint)
         strokePaint.pathEffect = null
 
         // "+" glyph — mirrors the create tile's plus-icon svg path.
         strokePaint.color = Color.argb(255, 139, 139, 147) // #8b8b93
-        strokePaint.strokeWidth = 5f * scale
+        strokePaint.strokeWidth = PLUS_STROKE * scale
         strokePaint.pathEffect = null
         val cx = w / 2f
         val cy = h / 2f
-        val arm = 32f * scale
+        val arm = PLUS_ARM * scale
         canvas.drawLine(cx, cy - arm, cx, cy + arm, strokePaint)
         canvas.drawLine(cx - arm, cy, cx + arm, cy, strokePaint)
     }
@@ -525,7 +511,7 @@ private class StickerCellView(context: Context, private val scale: Float, privat
             // Placeholder — no image decoded (missing file, still loading, or a
             // bad decode). A plain dim tile rather than leaving it blank/crashing.
             fillPaint.color = Color.argb(13, 255, 255, 255) // rgba(255,255,255,.05)
-            canvas.drawRoundRect(RectF(0f, 0f, w, h), 30f * scale, 30f * scale, fillPaint)
+            canvas.drawRoundRect(RectF(0f, 0f, w, h), RADIUS * scale, RADIUS * scale, fillPaint)
             return
         }
         // object-fit:contain within the cell box.
@@ -541,7 +527,7 @@ private class StickerCellView(context: Context, private val scale: Float, privat
     }
 
     private fun drawEmoji(canvas: Canvas, w: Float, h: Float) {
-        emojiPaint.textSize = 150f * scale
+        emojiPaint.textSize = 0.52f * h
         val fm = emojiPaint.fontMetrics
         val cy = h / 2f - (fm.ascent + fm.descent) / 2f
         canvas.drawText(emoji, w / 2f, cy, emojiPaint)
@@ -552,8 +538,8 @@ private class StickerCellView(context: Context, private val scale: Float, privat
         badgeBgPaint.color = Color.argb(140, 0, 0, 0) // rgba(0,0,0,.55)
         canvas.drawCircle(r.centerX(), r.centerY(), r.width() / 2f, badgeBgPaint)
         // Pencil glyph, approximating .cpstk-editbtn's svg path.
-        badgeIconPaint.strokeWidth = 2.2f * scale
-        val s = r.width() * 0.32f
+        badgeIconPaint.strokeWidth = PENCIL_STROKE * scale
+        val s = PENCIL_S * scale
         val cx = r.centerX()
         val cy = r.centerY()
         val p = Path()
@@ -568,8 +554,8 @@ private class StickerCellView(context: Context, private val scale: Float, privat
 
     private fun drawFavBadge(canvas: Canvas, w: Float) {
         val size = 34f * scale
-        val cx = w - 8f * scale - size / 2f
-        val cy = 8f * scale + size / 2f
+        val cx = w - 11f * scale - size / 2f
+        val cy = 9.5f * scale + size / 2f
         drawStar(canvas, cx, cy, size / 2f, Color.parseColor("#FFD24A"), Color.parseColor("#8A6A10"))
     }
 
@@ -596,63 +582,52 @@ private class StickerCellView(context: Context, private val scale: Float, privat
 }
 
 /**
- * Lays out its children (always [StickerCellView]s, all the same size) into
- * exactly 2 ROWS, filling COLUMN-major — mirrors `.cpstk-grid{grid-template-
- * rows:1fr 1fr;grid-auto-flow:column;gap:18px;padding:22px 22px 22px 0}`
- * (CSS ~1789). Meant to be the single child of a [HorizontalScrollView] —
- * it always reports its natural (potentially very wide) content width so
- * the scroll view has something to scroll to, and fills whatever exact
- * height it's given (the CSS's own `height:100%`).
+ * Lays out its children (always [StickerCellView]s) as square cells in
+ * exactly 2 ROWS, filling COLUMN-major — `.cpstk-grid{grid-template-rows:1fr
+ * 1fr;grid-auto-flow:column}` (CSS ~1789), with the gaps and side padding of
+ * the user's edited reference. The two rows fill whatever exact height it's
+ * given, so the cell size follows the panel's height rather than a fixed
+ * size that would clip the second row on a shorter board. Meant to be the
+ * single child of a [HorizontalScrollView]: it reports its natural
+ * (potentially very wide) content width so the scroll view can scroll it.
  */
 private class StickerGridView(context: Context, private val scale: Float) : ViewGroup(context) {
 
-    private val gap get() = 18f * scale
-    private val padTop get() = 22f * scale
-    private val padRight get() = 22f * scale
-    private val padBottom get() = 22f * scale
+    companion object {
+        const val PAD_H = 27.5f
+        const val COL_GAP = 19f
+        const val ROW_GAP = 7f
+        /** The cell size when the height isn't fixed (the reference's 272du). */
+        const val CELL_FALLBACK = 272f
+    }
 
-    private var cellW = 0
-    private var cellH = 0
+    /** The square cell size from the last measure, px. */
+    var cellPx = 0
+        private set
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val n = childCount
-        var maxW = 0
-        var maxH = 0
-        for (i in 0 until n) {
-            val child = getChildAt(i)
-            child.measure(
-                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
-                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
-            )
-            maxW = maxOf(maxW, child.measuredWidth)
-            maxH = maxOf(maxH, child.measuredHeight)
+        val exactH = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
+        cellPx = if (exactH) {
+            ((MeasureSpec.getSize(heightMeasureSpec) - ROW_GAP * scale) / 2f).toInt().coerceAtLeast(1)
+        } else {
+            (CELL_FALLBACK * scale).roundToInt()
         }
-        cellW = maxW
-        cellH = maxH
-        val cols = if (n == 0) 0 else (n + 1) / 2
-        val contentW = if (cols > 0) cols * cellW + (cols - 1) * gap.roundToInt() else 0
-        val totalW = contentW + padRight.roundToInt() // padding-left is 0
-        val contentH = 2 * cellH + gap.roundToInt()
-        val naturalH = contentH + padTop.roundToInt() + padBottom.roundToInt()
-        val heightMode = MeasureSpec.getMode(heightMeasureSpec)
-        val finalH = if (heightMode == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else naturalH
-        setMeasuredDimension(totalW, finalH)
+        val spec = MeasureSpec.makeMeasureSpec(cellPx, MeasureSpec.EXACTLY)
+        for (i in 0 until n) getChildAt(i).measure(spec, spec)
+        val cols = (n + 1) / 2
+        val totalW = colLeft(cols) - (if (cols > 0) COL_GAP * scale else 0f) + PAD_H * scale
+        val finalH = if (exactH) MeasureSpec.getSize(heightMeasureSpec) else 2 * cellPx + (ROW_GAP * scale).roundToInt()
+        setMeasuredDimension(totalW.roundToInt(), finalH)
     }
 
+    private fun colLeft(col: Int): Float = PAD_H * scale + col * (cellPx + COL_GAP * scale)
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val n = childCount
-        if (n == 0) return
-        val rowsAreaH = (height - padTop - padBottom).coerceAtLeast(0f)
-        val rowH = ((rowsAreaH - gap) / 2f).coerceAtLeast(0f)
-        val gapI = gap.roundToInt()
-        for (i in 0 until n) {
-            val col = i / 2
-            val row = i % 2
-            val x = col * (cellW + gapI)
-            val rowTop = padTop + row * (rowH + gap)
-            val yOffset = ((rowH - cellH) / 2f).coerceAtLeast(0f)
-            val y = (rowTop + yOffset).roundToInt()
-            getChildAt(i).layout(x, y, x + cellW, y + cellH)
+        for (i in 0 until childCount) {
+            val x = colLeft(i / 2).roundToInt()
+            val y = ((i % 2) * (cellPx + ROW_GAP * scale)).roundToInt()
+            getChildAt(i).layout(x, y, x + cellPx, y + cellPx)
         }
     }
 }
@@ -667,81 +642,59 @@ private class StickerGridView(context: Context, private val scale: Float) : View
 class StickerTabView(context: Context, private val host: ToolsHost, private val env: ToolsTabEnv) :
     LinearLayout(context), ToolsHost.KeyboardSearchCallback {
 
-    private companion object {
-        /** `.cpstk-chip{font-size:calc(26px*var(--sugg,1))}` (keyboard.html:1808)
-         *  — the literal design value [chipScale] is derived from. */
-        const val CHIP_FONT_DESIGN = 26f
+    /**
+     * GEOMETRY of the top row follows the user's edited reference screenshot
+     * (measured at its 0.743 px/du): one row of the 🔍 and ☆ outline icons
+     * then the category labels, large regular-weight grey labels at a fixed
+     * gap that scroll sideways, the selected one white with a soft glow
+     * under a bar flush with the panel's top edge. The grid starts right
+     * under the row. Everything is in design units, so it looks the same at
+     * any screen density.
+     */
+    internal companion object {
+        const val TOP_ROW_H = 116f
 
-        /**
-         * R5-9/10 ("Stickers section tabs too tiny") — floor for [chipScale].
-         * `.cpstk-chip`'s own 26px font, ported bit-for-bit via the same
-         * `scale = viewWidthPx / KBW` every other design-unit dimension in
-         * this panel uses, measures out to ~19px (~7dp cap height) at a
-         * typical phone's real `scale` (~0.74) — confirmed against the
-         * user's own screenshot (feedback5/shots/r5_9.jpg: the "All" chip's
-         * pill is ~43px tall there, matching `(12+12)px padding + a ~19px
-         * line` at that scale to within measurement error). This is NOT a
-         * porting-fidelity bug: keyboard.html's `.cpkb` is itself
-         * `transform:scale(viewportWidth/KBW)`-ed as a whole (scalePortrait(),
-         * keyboard.html ~11082-11107), so its `.cpstk-chip` renders at the
-         * IDENTICAL physical size on the same device — this genuinely is
-         * the source CSS's own raw numbers, faithfully reproduced. The user
-         * report is an explicit ask to depart from bit-for-bit parity for
-         * legibility (house-rule "unless the task explicitly asks for
-         * something new"), so [chipScale] floors the EFFECTIVE font size at
-         * this many dp and re-derives every other `.cpstk-chip` dimension
-         * (padding, radius, stroke, inter-chip gap, the row's own bottom
-         * padding) from that SAME effective scale — never touching [scale]
-         * itself (grid cells, the rail, everything else stay bit-for-bit
-         * `keyboard.html`-scaled) — so the chip keeps `.cpstk-chip`'s exact
-         * proportions at whatever size it ends up, and is a total no-op
-         * (chipScale == scale, i.e. still exactly 26px*scale) on any device
-         * where the literal port is already legible.
-         *
-         * 14dp — Material Design's own default `Chip` label text size —
-         * rather than an arbitrary bump: floored this way, the resulting
-         * pill height lands close to Material's own 32dp default chip
-         * height, and stays clearly SMALLER than a key legend's own real
-         * on-screen size (`.cpk span{font-size:63px}`, [KeycapPainter]) at
-         * the same device scale — a comfortably legible secondary control,
-         * not a competitor to the primary key glyphs.
-         */
-        const val MIN_CHIP_FONT_DP = 14f
+        /** Both icons are 24-unit stroke icons drawn [ICON_UNIT] du per unit. */
+        const val ICON_UNIT = 2.32f
+        const val ICON_CY = 53.6f
+        const val SEARCH_CX = 75f
+        const val FAV_CX = 208f
+        /** The 🔍's tap box ends halfway between the two icons. */
+        const val SEARCH_BOX_W = (SEARCH_CX + FAV_CX) / 2f
+        /** Where the scrolling label strip starts (the ☆'s box ends here). */
+        const val CHIPS_START = 290f
 
-        // round-12/item6 — on-device feedback (confirmed via a Figma mock)
-        // asked for the selected category chip to drop the filled-pill
-        // background entirely in favour of the SAME "glowing label + a
-        // thin bar above it" treatment this round already gave the
-        // Clipboard rail's own tabs, unified with the plain white
-        // bar-above style [ToolsTabSymbols]/[ToolsTabTransform] already use
-        // for their own category strips (CAT_UNDERLINE_W/H there) — this
-        // chip row was the one holdout still using a filled/bordered pill.
-        const val CHIP_BAR_W = 38f
-        const val CHIP_BAR_H = 5f
-        const val CHIP_BAR_GAP = 10f
-        const val CHIP_GLOW_RADIUS = 10f
-        const val COL_CHIP_ON = 0xFFE6E6EE.toInt()
-        const val COL_CHIP_OFF = 0xFF8A84A8.toInt()
+        const val CHIP_FONT = 56.5f
+        /** Space between two labels; each chip carries half on either side. */
+        const val CHIP_GAP = 58f
+        const val CHIP_BASELINE = 74f
+        /** The selected label's bar: flush with the top, this much wider
+         *  than the label on each side. */
+        const val CHIP_BAR_H = 5.4f
+        const val CHIP_BAR_OVERHANG = 14f
+        const val CHIP_GLOW_RADIUS = 7f
+        val COL_CHIP_ON = Color.WHITE
+        val COL_CHIP_OFF = Color.parseColor("#808080")
+        val COL_CHIP_GLOW = Color.argb(145, 255, 255, 255)
+        /** Labels running off either end of the strip fade out over this. */
+        const val CHIP_FADE = 117f
 
-        // round-16 — a Current-vs-Updated comparison asked for the search
-        // 🔍/favourites ⭐ icons to move out of their own vertical rail
-        // column and inline into this same horizontal chip row, before
-        // "All". Sized (and scaled via [chipScale], not the raw [scale]
-        // the old vertical rail used) to sit at roughly the chip labels'
-        // own height rather than the CSS rail's much larger 66-unit square.
-        const val INLINE_ICON_UNITS = 48f
-        const val INLINE_ICON_GAP = 10f // same rhythm as .cpstk-chips{gap:10px}
+        /** Legibility floor for the top row on a tiny-[scale] host (a narrow
+         *  floating or split-screen board). Low enough that it never applies
+         *  on a phone-width board at any density, so the row stays in design
+         *  units there. */
+        const val MIN_CHIP_FONT_DP = 10f
     }
 
     private val scale get() = env.scale
     private val glow get() = env.theme.glowColor
     private val loader = StickerThumbnailLoader(context)
 
-    /** See [MIN_CHIP_FONT_DP]'s own doc. Only ever `>= scale`. */
+    /** The top row's px per du: [scale], floored by [MIN_CHIP_FONT_DP]. */
     private val chipScale: Float
         get() {
             val density = context.resources.displayMetrics.density
-            val minScale = (MIN_CHIP_FONT_DP * density) / CHIP_FONT_DESIGN
+            val minScale = (MIN_CHIP_FONT_DP * density) / CHIP_FONT
             return maxOf(scale, minScale)
         }
 
@@ -757,6 +710,7 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
     private lateinit var searchIcon: RailIconView
     private lateinit var favIcon: RailIconView
     private val chipsRow: LinearLayout
+    private val chipsScroll: HorizontalScrollView
     private val gridView: StickerGridView
 
     init {
@@ -767,14 +721,10 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
         orientation = VERTICAL
         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
 
-        val topRow = LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            val padH = (14f * scale).roundToInt()
-            setPadding(padH, 0, 0, 0)
-        }
+        val rowH = (TOP_ROW_H * chipScale).roundToInt()
+        val topRow = LinearLayout(context).apply { orientation = HORIZONTAL }
 
-        searchIcon = buildInlineRailIcon(RailIconView.Kind.SEARCH, "Search stickers") { isOn ->
+        searchIcon = buildInlineRailIcon(RailIconView.Kind.SEARCH, "Search stickers", SEARCH_CX) { isOn ->
             if (isOn) {
                 host.vibrate("key")
                 val handed = host.openKeyboardSearch(
@@ -785,29 +735,25 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
                 if (!handed) searchIcon.on = false
             }
         }
-        favIcon = buildInlineRailIcon(RailIconView.Kind.FAV, "Show favourite stickers") { isOn ->
+        favIcon = buildInlineRailIcon(RailIconView.Kind.FAV, "Show favourite stickers", FAV_CX - SEARCH_BOX_W) { isOn ->
             StickerTabState.favOnly = isOn
             rebuildGrid()
         }
         favIcon.on = StickerTabState.favOnly
-        val iconPx = (INLINE_ICON_UNITS * chipScale).roundToInt()
-        val iconGapPx = (INLINE_ICON_GAP * chipScale).roundToInt()
-        topRow.addView(searchIcon, LinearLayout.LayoutParams(iconPx, iconPx).apply { marginEnd = iconGapPx })
-        topRow.addView(favIcon, LinearLayout.LayoutParams(iconPx, iconPx).apply { marginEnd = iconGapPx })
+        val searchW = (SEARCH_BOX_W * chipScale).roundToInt()
+        topRow.addView(searchIcon, LinearLayout.LayoutParams(searchW, rowH))
+        topRow.addView(favIcon, LinearLayout.LayoutParams((CHIPS_START * chipScale).roundToInt() - searchW, rowH))
 
-        chipsRow = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val chipsScroll = HorizontalScrollView(context).apply {
+        chipsRow = LinearLayout(context).apply { orientation = HORIZONTAL }
+        chipsScroll = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
-            addView(chipsRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            isHorizontalFadingEdgeEnabled = true
+            setFadingEdgeLength((CHIP_FADE * chipScale).roundToInt())
+            addView(chipsRow, ViewGroup.LayoutParams.WRAP_CONTENT, rowH)
         }
-        topRow.addView(chipsScroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        topRow.addView(chipsScroll, LinearLayout.LayoutParams(0, rowH, 1f))
 
-        addView(
-            topRow,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = (18f * chipScale).roundToInt() // .cpstk-chips{padding-bottom:18px}
-            },
-        )
+        addView(topRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rowH))
 
         // round-7/item4 — the in-flow mini-keyboard search block this
         // view used to carry (see the class doc's own history of it: a
@@ -836,11 +782,11 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
         rebuild()
     }
 
-    /** round-16 — shared setup for the two icons now inline in [topRow]:
-     *  same tap-to-toggle contract [buildRail] used to wire up, just a
-     *  smaller [INLINE_ICON_UNITS] target and no rail container around it. */
-    private fun buildInlineRailIcon(kind: RailIconView.Kind, desc: String, onToggle: (Boolean) -> Unit) =
-        RailIconView(context, chipScale, kind, glow, INLINE_ICON_UNITS).apply {
+    /** round-16 — shared setup for the two icons inline in the top row: the
+     *  same tap-to-toggle contract the old rail had, the icon centred
+     *  [iconCx] du in from its tap box's left edge. */
+    private fun buildInlineRailIcon(kind: RailIconView.Kind, desc: String, iconCx: Float, onToggle: (Boolean) -> Unit) =
+        RailIconView(context, chipScale, kind, glow, iconCx, ICON_CY, ICON_UNIT).apply {
             contentDescription = desc
             this.onToggle = onToggle
         }
@@ -945,58 +891,26 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
         val list = names()
         val chips = StickerCatalog.visibleChips(list)
         StickerTabState.chip = StickerCatalog.resolveChip(list, StickerTabState.chip)
-        for ((i, chip) in chips.withIndex()) {
-            val on = chip.id == StickerTabState.chip
-            val view = buildChipView(chip.label, on)
+        for (chip in chips) {
+            val view = StickerChipView(context, chip.label, chipScale)
+            view.tag = chip.id
             view.setOnClickListener {
                 if (StickerTabState.chip == chip.id) return@setOnClickListener
                 StickerTabState.chip = chip.id
-                rebuildChips()
+                syncChips()
                 rebuildGrid()
+                chipsScroll.requestChildRectangleOnScreen(chipsRow, android.graphics.Rect(view.left, 0, view.right, view.height), false)
             }
-            chipsRow.addView(
-                view,
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    if (i > 0) leftMargin = (10f * chipScale).roundToInt() // .cpstk-chips{gap:10px}
-                },
-            )
+            chipsRow.addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
+        syncChips()
     }
 
-    /** round-12/item6 — plain text, no filled pill: the selected chip gets
-     *  a glowing label (same two-pass-equivalent [TextView.setShadowLayer]
-     *  idiom [ClipTabView]'s own rail chips use via raw [Paint], just
-     *  through the real-View API since this row is built from actual
-     *  [TextView]s, not Canvas drawing) plus a thin bar above it, drawn as
-     *  a `drawableTop` compound drawable rather than a second sibling View
-     *  — one [TextView] stays the whole chip, matching every other chip
-     *  in this row structurally regardless of selected state. */
-    private fun buildChipView(label: String, on: Boolean) = android.widget.TextView(context).apply {
-        text = label
-        gravity = Gravity.CENTER
-        includeFontPadding = false
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) // font-weight:600
-        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, CHIP_FONT_DESIGN * chipScale)
-        setTextColor(if (on) COL_CHIP_ON else COL_CHIP_OFF)
-        val padH = (26f * chipScale).roundToInt()
-        val padV = (12f * chipScale).roundToInt()
-        setPadding(padH, padV, padH, padV)
-        background = null
-        if (on) {
-            setShadowLayer(CHIP_GLOW_RADIUS * chipScale, 0f, 0f, glow)
-            val bar = GradientDrawable().apply {
-                setColor(Color.WHITE)
-                setSize((CHIP_BAR_W * chipScale).roundToInt(), (CHIP_BAR_H * chipScale).roundToInt())
-            }
-            compoundDrawablePadding = (CHIP_BAR_GAP * chipScale).roundToInt()
-            setCompoundDrawablesWithIntrinsicBounds(null, bar, null, null)
-        } else {
-            setShadowLayer(0f, 0f, 0f, 0)
-            setCompoundDrawablesWithIntrinsicBounds(null, null, null, null)
+    private fun syncChips() {
+        for (i in 0 until chipsRow.childCount) {
+            val v = chipsRow.getChildAt(i) as StickerChipView
+            v.on = v.tag == StickerTabState.chip
         }
-        isClickable = true
-        isFocusable = true
-        contentDescription = label
     }
 
     // ── grid (.cpstk-grid / .cpstk-cell) ────────────────────────────────
@@ -1081,10 +995,45 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
     internal fun searchNoteVisibleForTest(): Boolean = searchNote.visibility == VISIBLE
     internal fun visibleStickerCountForTest(): Int = gridView.childCount
 
-    /** R5-9/10 — the FIRST category chip's actual rendered text size in px,
-     *  for a test to assert [chipScale]'s floor kicks in exactly (and only)
-     *  when the literal `.cpstk-chip` port would be illegibly small. */
-    internal fun chipTextSizePxForTest(): Float = (chipsRow.getChildAt(0) as? android.widget.TextView)?.textSize ?: 0f
+    /** The first category label's text size in px, for a test to assert
+     *  [chipScale]'s floor applies exactly (and only) when [scale] is tiny. */
+    internal fun chipTextSizePxForTest(): Float = (chipsRow.getChildAt(0) as? StickerChipView)?.textSizePx ?: 0f
+
+    private fun selectedChip(): StickerChipView? =
+        (0 until chipsRow.childCount).map { chipsRow.getChildAt(it) as StickerChipView }.firstOrNull { it.on }
+
+    internal fun selectedChipLabelForTest(): String? = selectedChip()?.label
+
+    /** The selected label's bar / text box, in this view's coordinates (after layout). */
+    internal fun selectedBarForTest(): RectF? = selectedChip()?.let { c -> c.barRect().also { it.offset(leftInThis(c), topInThis(c)) } }
+    internal fun selectedLabelForTest(): RectF? = selectedChip()?.let { c -> c.labelRect().also { it.offset(leftInThis(c), topInThis(c)) } }
+
+    /** Taps the category chip labelled [label], through its real click listener. */
+    internal fun tapChipForTest(label: String) {
+        (0 until chipsRow.childCount).map { chipsRow.getChildAt(it) as StickerChipView }.first { it.label == label }.performClick()
+    }
+
+    private fun leftInThis(v: View): Float {
+        var x = 0f
+        var cur = v
+        while (cur !== this) {
+            val p = cur.parent as View
+            x += cur.left - p.scrollX
+            cur = p
+        }
+        return x
+    }
+
+    private fun topInThis(v: View): Float {
+        var y = 0f
+        var cur = v
+        while (cur !== this) {
+            val p = cur.parent as View
+            y += cur.top - p.scrollY
+            cur = p
+        }
+        return y
+    }
 
     /** sticker-search-pushes-results-off-screen regression seam — the first
      *  visible sticker tile's rect in THIS view's own coordinate space,
@@ -1094,10 +1043,10 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
      *  to get an ancestor-relative rect without a real window attach, which
      *  a plain Robolectric-built view here has none of. `null` when nothing
      *  matched (nothing to check). */
-    internal fun firstStickerTileRectForTest(): RectF? {
-        val v0 = gridView.getChildAt(0) ?: return null
-        return rectInThisViewForTest(v0)
-    }
+    internal fun firstStickerTileRectForTest(): RectF? = tileRectForTest(0)
+
+    /** The [index]th grid tile's rect (column-major), as [firstStickerTileRectForTest]. */
+    internal fun tileRectForTest(index: Int): RectF? = gridView.getChildAt(index)?.let { rectInThisViewForTest(it) }
 
     private fun rectInThisViewForTest(view: View): RectF {
         var v: View = view
@@ -1116,22 +1065,85 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
     }
 }
 
-/** One rail icon button — `.cpmediarail .ric` (CSS ~1638-1645): dim by
+/**
+ * One category label in the top row: the label drawn at a fixed baseline
+ * with half of [StickerTabView.CHIP_GAP] either side (so the gaps are tap
+ * targets too). While [on], it is white with a soft glow under a bar flush
+ * with the view's top edge, which is the panel's.
+ */
+private class StickerChipView(context: Context, val label: String, private val scale: Float) : View(context) {
+
+    var on = false
+        set(value) {
+            if (field == value) return
+            field = value
+            isSelected = value
+            invalidate()
+        }
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        textSize = StickerTabView.CHIP_FONT * scale
+    }
+    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val labelW = paint.measureText(label)
+    private val padX get() = StickerTabView.CHIP_GAP / 2f * scale
+
+    val textSizePx: Float get() = paint.textSize
+
+    init {
+        isClickable = true
+        isFocusable = true
+        contentDescription = label
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        setMeasuredDimension(
+            (labelW + 2 * padX).roundToInt(),
+            getDefaultSize((StickerTabView.TOP_ROW_H * scale).roundToInt(), heightMeasureSpec),
+        )
+    }
+
+    fun labelRect(): RectF {
+        val fm = paint.fontMetrics
+        val base = StickerTabView.CHIP_BASELINE * scale
+        return RectF(padX, base + fm.ascent, padX + labelW, base + fm.descent)
+    }
+
+    fun barRect(): RectF {
+        val o = StickerTabView.CHIP_BAR_OVERHANG * scale
+        return RectF(padX - o, 0f, padX + labelW + o, StickerTabView.CHIP_BAR_H * scale)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val base = StickerTabView.CHIP_BASELINE * scale
+        if (on) {
+            canvas.drawRect(barRect(), barPaint)
+            paint.color = StickerTabView.COL_CHIP_ON
+            paint.setShadowLayer(StickerTabView.CHIP_GLOW_RADIUS * scale, 0f, 0f, StickerTabView.COL_CHIP_GLOW)
+        } else {
+            paint.color = StickerTabView.COL_CHIP_OFF
+            paint.clearShadowLayer()
+        }
+        canvas.drawText(label, padX, base, paint)
+    }
+}
+
+/** One top-row icon button — `.cpmediarail .ric` (CSS ~1638-1645): grey by
  *  default, tinted to the accent while "on". Handles its own tap-to-toggle
  *  (search/favourites are simple on/off rail buttons in `makeRail()`,
  *  keyboard.html ~11426-11439 — no long-press involved).
  *
- *  round-16 — these two icons moved out of their own vertical rail column
- *  into the horizontal chip row (see [StickerTabView]'s init), so the tap
- *  target is no longer the CSS's own fixed 66-unit square; [sizeUnits] lets
- *  the new call site size it to sit comfortably beside the chip labels
- *  instead. */
+ *  The icon is a 24-unit outline glyph ([unit] du per unit, 2-unit stroke)
+ *  centred on ([iconCx], [iconCy]) du inside whatever box the row gives it. */
 private class RailIconView(
     context: Context,
     private val scale: Float,
     private val kind: Kind,
     private val accent: Int = Color.parseColor("#8E7BFF"),
-    private val sizeUnits: Float = 66f,
+    private val iconCx: Float,
+    private val iconCy: Float,
+    private val unit: Float,
 ) : View(context) {
 
     enum class Kind { SEARCH, FAV }
@@ -1146,11 +1158,6 @@ private class RailIconView(
     init {
         isClickable = true
         isFocusable = true
-    }
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val s = (sizeUnits * scale).roundToInt()
-        setMeasuredDimension(s, s)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -1175,45 +1182,50 @@ private class RailIconView(
      *  without needing to synthesize a [MotionEvent]. */
     internal fun toggleForTest() = toggle()
 
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val iconMatrix = android.graphics.Matrix()
+    private val iconPath = Path()
 
     override fun onDraw(canvas: Canvas) {
-        val color = if (on) accent else Color.parseColor("#8B8B93")
-        val cx = width / 2f
-        val cy = height / 2f
+        val u = unit * scale
+        // The glyph's 24-unit box, centred on (iconCx, iconCy).
+        iconMatrix.setScale(u, u)
+        iconMatrix.postTranslate(iconCx * scale - 12f * u, iconCy * scale - 12f * u)
+        iconPath.reset()
         when (kind) {
             Kind.SEARCH -> {
-                paint.color = color
-                paint.strokeWidth = 1.6f * scale
-                val r = width * 0.22f
-                val hx = cx + r * 0.62f
-                val hy = cy + r * 0.62f
-                canvas.drawCircle(cx - r * 0.2f, cy - r * 0.2f, r, paint)
-                canvas.drawLine(cx - r * 0.2f + r * 0.7f, cy - r * 0.2f + r * 0.7f, hx + r * 0.25f, hy + r * 0.25f, paint)
+                iconPath.addCircle(11f, 11f, 8f, Path.Direction.CW)
+                iconPath.moveTo(21f, 21f)
+                iconPath.lineTo(16.7f, 16.7f)
             }
-            Kind.FAV -> {
-                val outerR = width * 0.30f
-                val innerR = outerR * 0.42f
-                val path = Path()
-                for (i in 0 until 10) {
-                    val r = if (i % 2 == 0) outerR else innerR
-                    val angle = Math.PI / 5.0 * i - Math.PI / 2.0
-                    val x = cx + (r * Math.cos(angle)).toFloat()
-                    val y = cy + (r * Math.sin(angle)).toFloat()
-                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                }
-                path.close()
-                if (on) {
-                    fillPaint.style = Paint.Style.FILL
-                    fillPaint.color = color
-                    canvas.drawPath(path, fillPaint)
-                } else {
-                    paint.color = color
-                    paint.strokeWidth = 1.6f * scale
-                    canvas.drawPath(path, paint)
-                }
+            Kind.FAV -> iconPath.addPath(STAR)
+        }
+        iconPath.transform(iconMatrix)
+        paint.color = if (on) accent else OFF
+        paint.strokeWidth = 2f * u
+        paint.style = if (kind == Kind.FAV && on) Paint.Style.FILL_AND_STROKE else Paint.Style.STROKE
+        canvas.drawPath(iconPath, paint)
+    }
+
+    private companion object {
+        val OFF = Color.parseColor("#808080")
+
+        /** A five-point star in a 24-unit box, tips from y 2.3 to 21.7. */
+        val STAR: Path = Path().apply {
+            val outer = 10.7f
+            val inner = 5.65f
+            for (i in 0 until 10) {
+                val r = if (i % 2 == 0) outer else inner
+                val a = Math.PI / 5.0 * i - Math.PI / 2.0
+                val x = 12f + (r * Math.cos(a)).toFloat()
+                val y = 13f + (r * Math.sin(a)).toFloat()
+                if (i == 0) moveTo(x, y) else lineTo(x, y)
             }
+            close()
         }
     }
 }

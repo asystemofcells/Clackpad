@@ -1,6 +1,7 @@
 package xyz.mdhv.clackpad
 
 import android.view.View.MeasureSpec
+import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -12,19 +13,12 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
- * Regression coverage for round-12/item1's sticker-tile enlargement — see
- * [StickerCellView.cellPx]'s own doc for the full reasoning (on-device
- * feedback: sticker tiles read as too small). Pins both halves of that fix
- * directly via [StickerTabView.firstStickerTileRectForTest] (same "read the
- * real laid-out rect, no bitmap" technique [ToolsTabStickersRenderTest]
- * already uses that seam for) rather than reaching into the private
- * [StickerCellView] class itself:
- *
- * 1. The new 290-design-unit base (up from the CSS-parity 252) at an
- *    ordinary scale.
- * 2. The new 72dp real-device-pixel floor at a tiny scale — mirrors
- *    [ToolsTabEmojiTest]'s own `MIN_CELL_DP` floor test for the identical
- *    failure mode and fix shape.
+ * Layout geometry of [StickerTabView], read from the real laid-out views
+ * (no bitmap): the grid's two square rows fill the height under the top
+ * row, the selected category's bar sits flush with the top edge as wide as
+ * its label plus a fixed overhang, and none of it changes with screen
+ * density at a given design-unit scale (the old 72dp tile floor and 14dp
+ * label floor made it do exactly that on a real phone).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -109,33 +103,86 @@ class ToolsTabStickersCellSizeTest {
         return view
     }
 
-    @Test
-    fun `at an ordinary scale the tile is the new 290-unit size, not the old 252-unit one`() {
-        val g = PortraitLayout.compute(PortraitGeometryInput())
-        val view = buildAndLayout(scale = 1f, kbw = g.kbw, kbh = g.kbh)
+    /** A 1215px-wide phone, like the reference screenshots. */
+    private val phoneScale = 1215f / 1637f
 
-        val rect = view.firstStickerTileRectForTest()
-        assertNotNull("expected a visible sticker tile", rect)
-        assertEquals(290f, rect!!.width(), 0.5f)
-        assertEquals(290f, rect.height(), 0.5f)
+    @Test
+    fun `two square rows of tiles fill the height under the top row`() {
+        val bodyH = 482
+        val view = buildAndLayout(scale = phoneScale, kbw = 1215, kbh = bodyH)
+
+        val first = view.tileRectForTest(0)
+        val second = view.tileRectForTest(1)
+        assertNotNull("expected the create tile", first)
+        assertNotNull("expected a second-row tile", second)
+        val rowH = (StickerTabView.TOP_ROW_H * phoneScale).roundToInt()
+        assertEquals("first row starts right under the top row", rowH.toFloat(), first!!.top, 0.5f)
+        assertEquals("tiles are square", first.width(), first.height(), 0.01f)
+        assertEquals(27.5f * phoneScale, first.left, 1f)
+        assertEquals("second row sits one gap below the first", first.bottom + 7f * phoneScale, second!!.top, 1f)
+        assertEquals("second row ends at the bottom", bodyH.toFloat(), second.bottom, 1.5f)
+    }
+
+    /** The reference screenshot's panel is 15px taller than the harness
+     *  default; there its tiles measure 202-203px square. */
+    @Test
+    fun `tiles follow the panel height`() {
+        val short = buildAndLayout(scale = phoneScale, kbw = 1215, kbh = 482).tileRectForTest(0)!!
+        resetStickerTabStateForTest()
+        val tall = buildAndLayout(scale = phoneScale, kbw = 1215, kbh = 497).tileRectForTest(0)!!
+
+        assertEquals(202.5f, tall.width(), 1f)
+        assertTrue("a taller panel gets bigger tiles (${short.width()} -> ${tall.width()})", tall.width() > short.width())
     }
 
     @Test
-    fun `sticker tiles never shrink below the 72dp floor at a tiny scale`() {
-        // Same technique as ToolsTabEmojiTest's own MIN_CELL_DP floor test:
-        // a dp floor has to survive at real device density, not just at
-        // Robolectric's 1.0 default, so force xxhdpi (density 3.0).
-        org.robolectric.RuntimeEnvironment.setQualifiers("w1637dp-h3000dp-xxhdpi")
-        val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
-        val g = PortraitLayout.compute(PortraitGeometryInput())
-        val view = buildAndLayout(scale = 0.28f, kbw = g.kbw, kbh = g.kbh)
+    fun `the selected label's bar is flush with the top edge and spans the label plus the overhang`() {
+        val view = buildAndLayout(scale = phoneScale, kbw = 1215, kbh = 482)
 
-        val rect = view.firstStickerTileRectForTest()
-        assertNotNull("expected a visible sticker tile even at a tiny scale", rect)
-        val cellDp = rect!!.width() / density
-        assertTrue(
-            "cell is ${cellDp}dp wide (${rect.width()}px @ density=$density), want >= 72dp",
-            cellDp >= 72f - 0.5f,
+        assertEquals("All", view.selectedChipLabelForTest())
+        val bar = view.selectedBarForTest()!!
+        val label = view.selectedLabelForTest()!!
+        assertEquals(0f, bar.top, 0.01f)
+        assertEquals(StickerTabView.CHIP_BAR_H * phoneScale, bar.height(), 0.01f)
+        val overhang = StickerTabView.CHIP_BAR_OVERHANG * phoneScale
+        assertEquals(label.left - overhang, bar.left, 0.01f)
+        assertEquals(label.right + overhang, bar.right, 0.01f)
+        assertTrue("the label sits below the bar", label.top > bar.bottom)
+    }
+
+    @Test
+    fun `tapping a category moves the bar to that label`() {
+        val view = buildAndLayout(scale = phoneScale, kbw = 1215, kbh = 482)
+        val allBar = view.selectedBarForTest()!!
+
+        view.tapChipForTest("Originals")
+        view.measure(
+            MeasureSpec.makeMeasureSpec(1215, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(482, MeasureSpec.EXACTLY),
         )
+        view.layout(0, 0, 1215, 482)
+
+        assertEquals("Originals", view.selectedChipLabelForTest())
+        val bar = view.selectedBarForTest()!!
+        val label = view.selectedLabelForTest()!!
+        assertEquals(0f, bar.top, 0.01f)
+        assertTrue("the bar moved right, off \"All\"", bar.left > allBar.right)
+        assertEquals(label.centerX(), bar.centerX(), 0.01f)
+    }
+
+    @Test
+    fun `the layout is identical at any density for the same design-unit scale`() {
+        fun snapshot(): List<Any?> {
+            resetStickerTabStateForTest()
+            val v = buildAndLayout(scale = phoneScale, kbw = 1215, kbh = 482)
+            return listOf(v.tileRectForTest(0), v.tileRectForTest(3), v.selectedBarForTest(), v.selectedLabelForTest(), v.chipTextSizePxForTest())
+        }
+        val metrics = RuntimeEnvironment.getApplication().resources.displayMetrics
+        metrics.density = 1.8f
+        val low = snapshot()
+        metrics.density = 3f
+        val high = snapshot()
+
+        assertEquals(low, high)
     }
 }
