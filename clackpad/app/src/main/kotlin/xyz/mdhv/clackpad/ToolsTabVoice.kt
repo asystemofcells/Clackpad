@@ -96,7 +96,7 @@ class VoiceTabView(
         const val MODEBTN_FONT = 45f
 
         const val STATUS_BOTTOM = 34f
-        const val STATUS_FONT = 28f
+        const val STATUS_FONT = 34f
 
         const val PARTIAL_TOP = 38f
         const val PARTIAL_PAD_H = 70f
