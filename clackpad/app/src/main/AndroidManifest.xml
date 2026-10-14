@@ -8,7 +8,7 @@
     <!-- Voice typing / dictation (only used when the user taps the mic; prefers
          on-device recognition). Granted at runtime from Clackpad Config → Voice. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <!-- "Act on this number?" -> "yes" (SmartActionApps): Android 11+'s
+    <!-- "Act on <number>?" -> tap "Yes" (SmartActionApps): Android 11+'s
          package-visibility rules make PackageManager.resolveActivity return
          null for WhatsApp/Telegram/Signal — indistinguishably from "not
          installed" — unless this app declares it needs to see them. Call

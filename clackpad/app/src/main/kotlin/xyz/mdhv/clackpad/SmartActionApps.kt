@@ -5,9 +5,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 
 /**
- * Reported: "if you want to act on this <number>, and if someone types yes,
- * the suggestion row should show suggestions that get filtered as a user
- * types — it's the share sheet but made intelligent and searchable." This is
+ * Reported: "it's the share sheet but made intelligent and searchable" — the
+ * app list the phone smart chip's "Yes" pill ("Act on <number>?") opens,
+ * filtered as the user types. This is
  * the part [SmartActionDetector] deliberately doesn't do itself (that object
  * is "pure... Android/view-free" — see its own class doc): deciding which of
  * [SmartActionDetector.appLaunchChips]' five candidate apps are actually
@@ -29,7 +29,7 @@ import android.net.Uri
 object SmartActionApps {
 
     /** One filterable entry: what the results row shows ([label], searched
-     *  against as the user types after "yes") and what tapping it opens
+     *  against as the user types into the search) and what tapping it opens
      *  ([uri] — already [SmartActionDetector.appLaunchChips]'s own final
      *  `tel:`/`https://wa.me/`/`sms:`/`https://t.me/`/`https://signal.me/`
      *  target, never rebuilt here). */
@@ -62,7 +62,7 @@ object SmartActionApps {
      *  against each entry's own [Entry.label], same "type to narrow" rule
      *  every other [KeyboardSearchKind] search already uses (keyword-only,
      *  no fuzzy scoring — there are at most 5 entries to begin with). An
-     *  empty [query] (fresh into the mode, nothing typed past "yes" yet)
+     *  empty [query] (fresh into the mode, nothing typed yet)
      *  returns every available entry, unfiltered — "a searchable share
      *  sheet" still shows the full sheet before you've typed anything into
      *  it. */

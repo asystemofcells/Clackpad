@@ -21,12 +21,12 @@ package xyz.mdhv.clackpad
  * [TEXT] is the generic "type into this field" kind used by more than one
  * tab (the Macro tab's naming field, the sticker editor's caption field).
  *
- * [SMART_ACTION_APPS] — reported: "if you want to act on this <number>, and
- * if someone types yes, the suggestion row should show suggestions that get
- * filtered as a user types — it's the share sheet but made intelligent and
- * searchable." HOST-owned like [EMOJI]/[DICT] (no tab is involved — this
- * opens straight off ordinary typing, from the cursor-adjacent smart-action
- * chip (see [SmartActionDetector]), never from inside the Tools Panel), but
+ * [SMART_ACTION_APPS] — reported: "it's the share sheet but made intelligent
+ * and searchable." Opened by tapping "Yes" on the cursor-adjacent phone
+ * smart chip ("Act on <number>?", see [SmartActionDetector] and
+ * [NativeKeyboardListener.onSmartChipActOn]); the list then narrows as the
+ * user types. HOST-owned like [EMOJI]/[DICT] (no tab is involved — it opens
+ * straight off the suggestion strip, never from inside the Tools Panel), but
  * its own result list comes from [SmartActionApps] (which apps can actually
  * act on the detected phone number on THIS device) rather than an on-device
  * text corpus.

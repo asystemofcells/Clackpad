@@ -3,12 +3,12 @@ package xyz.mdhv.clackpad
 import android.content.Context
 import android.content.SharedPreferences
 import android.inputmethodservice.InputMethodService
+import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -17,11 +17,11 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * "if you want to act on this <number>, and if someone types yes, the
- * suggestion row should show suggestions that get filtered as a user
- * types — it's the share sheet but made intelligent and searchable." Pins
- * the full round trip through [HorizKeebService.maybeHandleSmartActionYes]
- * and the [KeyboardSearchKind.SMART_ACTION_APPS] branches of
+ * "it's the share sheet but made intelligent and searchable" — tapping the
+ * phone smart chip's "Yes" pill ("Act on <number>?") opens a searchable list
+ * of the apps that can act on the number. Pins the full round trip through
+ * [NativeKeyboardListener.onSmartChipActOn] and the
+ * [KeyboardSearchKind.SMART_ACTION_APPS] branches of
  * [HorizKeebService]'s `doSearchQuery`/`doSearchResultTap`/`doSearchSubmit`/
  * `onSearchClosed` — on a REAL [HorizKeebService] with a REAL EditText-
  * backed [android.view.inputmethod.InputConnection], not fakes.
@@ -30,8 +30,8 @@ import org.robolectric.annotation.Config
  * [SmartActionApps.availableFor]'s own PackageManager-resolution logic each
  * have their own, narrower coverage in [SmartActionAppsFilterTest] and
  * [SmartActionAppsAvailableForTest] — this class is specifically about the
- * WIRING: does typing "yes" actually retract the right text, clear the
- * right chip and open the right search, on the real service.
+ * WIRING: does tapping "Yes" clear the right chip and open the right
+ * search without touching the field, on the real service.
  *
  * Fixture technique: [attachField] mirrors
  * [HorizKeebServiceAppSuggestOverlayTest.attachField] (a genuine
@@ -39,7 +39,7 @@ import org.robolectric.annotation.Config
  * really edits it rather than a fake silently no-op'ing);
  * [installNativeView] mirrors that same class's helper. [nativeListenerOf]
  * returns the service's own [NativeKeyboardListener] implementor so
- * `onWordFinalised`/`onSearchClosed` can be called directly — both are
+ * `onSmartChipActOn`/`onSearchClosed` can be called directly — both are
  * PUBLIC interface overrides, so no reflection is needed to invoke them,
  * only to fetch the private `nativeListener` field itself.
  */
@@ -116,21 +116,20 @@ class HorizKeebServiceSmartActionAppsTest {
         m.invoke(service, kind, query)
     }
 
-    // ── "yes" triggering the search ──────────────────────────────────────
+    // ── the Yes pill triggering the search ───────────────────────────────
 
     @Test
-    fun `typing yes after a phone smart chip retracts it and opens a searchable app list`() {
+    fun `tapping Yes on a phone smart chip opens a searchable app list`() {
         val service = newService()
-        val text = "Call +918817837644 yes "
+        val text = "Call +918817837644 "
         val editText = attachField(service, text)
         val view = installNativeView(service)
         view.setSmartChip(SmartActionDetector.Match("phone", "Call", "+918817837644"))
 
-        nativeListenerOf(service).onWordFinalised("yes", " ")
+        nativeListenerOf(service).onSmartChipActOn("+918817837644")
 
-        assertEquals("the literal \"yes \" command must be retracted from the real field",
-            "Call +918817837644 ", editText.text.toString())
-        assertNull("the smart chip must be dismissed once consumed as a command", view.smartChip())
+        assertEquals("tapping Yes must leave the field untouched", text, editText.text.toString())
+        assertNull("the smart chip must be dismissed once acted on", view.smartChip())
         assertEquals(KeyboardSearchKind.SMART_ACTION_APPS, view.searchKind())
         // WhatsApp/Telegram/Signal are not "installed" in this Robolectric
         // PackageManager — see SmartActionAppsAvailableForTest for that
@@ -139,47 +138,34 @@ class HorizKeebServiceSmartActionAppsTest {
     }
 
     @Test
-    fun `typing yes with no active smart chip is treated as an ordinary word`() {
+    fun `a real tap on the board's Yes pill reaches the service`() {
         val service = newService()
-        val text = "ok yes "
-        val editText = attachField(service, text)
-        installNativeView(service)
-
-        nativeListenerOf(service).onWordFinalised("yes", " ")
-
-        assertEquals("yes", "ok yes ", editText.text.toString())
-    }
-
-    @Test
-    fun `typing yes while a non-phone smart chip is active is treated as an ordinary word`() {
-        val service = newService()
-        val text = "jane.doe@example.com yes "
-        val editText = attachField(service, text)
+        attachField(service, "Call +918817837644 ")
         val view = installNativeView(service)
-        view.setSmartChip(SmartActionDetector.Match("email", "Email", "jane.doe@example.com"))
+        view.setSmartChip(SmartActionDetector.Match("phone", "Call", "+918817837644"))
+        val yes = view.smartChipRowForTest().first { it.first.label == "Yes" }.second
 
-        nativeListenerOf(service).onWordFinalised("yes", " ")
+        // w1637dp-mdpi: scale 1, so the design-unit box is also the px box.
+        val t = android.os.SystemClock.uptimeMillis()
+        view.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, yes.centerX(), yes.centerY(), 0))
+        view.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_UP, yes.centerX(), yes.centerY(), 0))
 
-        assertEquals("jane.doe@example.com yes ", editText.text.toString())
-        assertEquals("an email chip must keep its existing tap-only actions, untouched by this",
-            "email", view.smartChip()?.type)
-        assertNull(view.searchKind())
+        assertEquals(KeyboardSearchKind.SMART_ACTION_APPS, view.searchKind())
+        assertEquals(listOf("Call", "Messages"), view.searchResults())
     }
 
     @Test
-    fun `a longer word that merely starts with yes does not trigger`() {
+    fun `typing yes after a phone smart chip is an ordinary word`() {
         val service = newService()
-        val text = "+918817837644 yesterday "
+        val text = "Call +918817837644 yes "
         val editText = attachField(service, text)
         val view = installNativeView(service)
         view.setSmartChip(SmartActionDetector.Match("phone", "Call", "+918817837644"))
 
-        nativeListenerOf(service).onWordFinalised("yesterday", " ")
+        nativeListenerOf(service).onWordFinalised("yes", " ")
 
-        assertEquals("+918817837644 yesterday ", editText.text.toString())
-        assertTrue("the phone chip must still be showing — \"yesterday\" is not a command",
-            view.smartChip() != null)
-        assertNull(view.searchKind())
+        assertEquals("\"yes\" is no longer a command — it stays in the field", text, editText.text.toString())
+        assertNull("typing must never open the app list", view.searchKind())
     }
 
     // ── filtering, tapping and submitting ────────────────────────────────
@@ -187,10 +173,10 @@ class HorizKeebServiceSmartActionAppsTest {
     @Test
     fun `the list narrows as the query changes, case-insensitively`() {
         val service = newService()
-        attachField(service, "+918817837644 yes ")
+        attachField(service, "+918817837644 ")
         val view = installNativeView(service)
         view.setSmartChip(SmartActionDetector.Match("phone", "Call", "+918817837644"))
-        nativeListenerOf(service).onWordFinalised("yes", " ")
+        nativeListenerOf(service).onSmartChipActOn("+918817837644")
 
         doSearchQuery(service, KeyboardSearchKind.SMART_ACTION_APPS, "MESS")
 
@@ -200,10 +186,10 @@ class HorizKeebServiceSmartActionAppsTest {
     @Test
     fun `an empty query shows the full share sheet again`() {
         val service = newService()
-        attachField(service, "+918817837644 yes ")
+        attachField(service, "+918817837644 ")
         val view = installNativeView(service)
         view.setSmartChip(SmartActionDetector.Match("phone", "Call", "+918817837644"))
-        nativeListenerOf(service).onWordFinalised("yes", " ")
+        nativeListenerOf(service).onSmartChipActOn("+918817837644")
         doSearchQuery(service, KeyboardSearchKind.SMART_ACTION_APPS, "mess")
 
         doSearchQuery(service, KeyboardSearchKind.SMART_ACTION_APPS, "")
@@ -214,10 +200,10 @@ class HorizKeebServiceSmartActionAppsTest {
     @Test
     fun `tapping a result launches its URI and closes the search`() {
         val service = newService()
-        attachField(service, "+918817837644 yes ")
+        attachField(service, "+918817837644 ")
         val view = installNativeView(service)
         view.setSmartChip(SmartActionDetector.Match("phone", "Call", "+918817837644"))
-        nativeListenerOf(service).onWordFinalised("yes", " ")
+        nativeListenerOf(service).onSmartChipActOn("+918817837644")
 
         doSearchResultTap(service, KeyboardSearchKind.SMART_ACTION_APPS, "Call")
 
@@ -230,10 +216,10 @@ class HorizKeebServiceSmartActionAppsTest {
     @Test
     fun `submitting with Enter opens the top of the filtered list`() {
         val service = newService()
-        attachField(service, "+918817837644 yes ")
+        attachField(service, "+918817837644 ")
         val view = installNativeView(service)
         view.setSmartChip(SmartActionDetector.Match("phone", "Call", "+918817837644"))
-        nativeListenerOf(service).onWordFinalised("yes", " ")
+        nativeListenerOf(service).onSmartChipActOn("+918817837644")
         doSearchQuery(service, KeyboardSearchKind.SMART_ACTION_APPS, "mess")
 
         doSearchSubmit(service, KeyboardSearchKind.SMART_ACTION_APPS, "mess")
@@ -248,10 +234,10 @@ class HorizKeebServiceSmartActionAppsTest {
     @Test
     fun `closing the search without picking anything never opens the tools panel`() {
         val service = newService()
-        attachField(service, "+918817837644 yes ")
+        attachField(service, "+918817837644 ")
         val view = installNativeView(service)
         view.setSmartChip(SmartActionDetector.Match("phone", "Call", "+918817837644"))
-        nativeListenerOf(service).onWordFinalised("yes", " ")
+        nativeListenerOf(service).onSmartChipActOn("+918817837644")
 
         // The board itself already left query mode (its own ✕/backspace
         // path); this only pins the HOST side — onSearchClosed must not

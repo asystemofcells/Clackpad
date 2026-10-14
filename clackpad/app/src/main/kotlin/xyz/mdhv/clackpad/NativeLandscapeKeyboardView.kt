@@ -208,6 +208,9 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         val STRIP_BORDER = Color.argb(20, 255, 255, 255)
         /** `.lport-modetog`/`.lport-alt{background:...,#13131c}`. */
         const val CHIP_BG = 0xFF13131C.toInt()
+        /** Smart-chip row: horizontal padding around a plain item's label
+         *  (doubled for the "Yes" pill) and the strip's own inset. */
+        const val SMART_CHIP_PAD_X = 16f
         /** item5-x2 twin of [NativeKeyboardView.PROOFREAD_GLYPH_W] — local
          *  copy, house rules forbid editing that file to share it. */
         const val PROOFREAD_GLYPH_W = 40f
@@ -387,9 +390,12 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private var glideAltOrder: List<String> = emptyList()
     private var pressedGlideAlt = -1
 
-    /** typing-6/item — reuses [SmartActionDetector.Match] directly. */
+    /** typing-6/item — reuses [SmartActionDetector.Match] and the shared
+     *  [smartChipItems] row directly; [smartChipRects] is index-aligned with
+     *  [smartChipItemList]. */
     private var smartChip: SmartActionDetector.Match? = null
-    private val smartChipRects = arrayOfNulls<RectF>(3)
+    private var smartChipItemList: List<SmartChipItem> = emptyList()
+    private var smartChipRects: List<RectF> = emptyList()
     private var pressedSmartChip = -1
 
     /** item5-x2 twin — see [NativeKeyboardView.showProofreadChip]'s own doc
@@ -535,6 +541,13 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         val g = geometry.stripRect
         return RectF(g.x * scale, g.y * scale, g.right * scale, g.bottom * scale)
     }
+    /** Test seam — the laid-out smart-chip row, each item with its box in
+     *  pixels (same convention as [stripRectPxForTest]). */
+    internal fun smartChipRowPxForTest(): List<Pair<SmartChipItem, RectF>> =
+        smartChipRects.indices.mapNotNull { i ->
+            val r = smartChipRects[i]
+            smartChipItemList.getOrNull(i)?.let { it to RectF(r.left * scale, r.top * scale, r.right * scale, r.bottom * scale) }
+        }
     /** item5-e regression seam — same convention as [modeTogRectPxForTest],
      *  keyed off the real SPACE key's own laid-out rect (not [geometry]
      *  directly, since the space cap comes from [keys]/[LandportKey] like
@@ -1505,19 +1518,23 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         return -1
     }
 
-    /** Shared centred-row layout for [updateGlideAltLayout]/
-     *  [updateSmartChipLayout] — N pills of their own measured width, fixed
-     *  [gap] between them, all vertically centred in [LandportGeometry.
-     *  stripRect], same shape as [updatePendingChoiceLayout]'s fixed 2-item
-     *  version generalized to N. */
+    /** Centred-row layout for [updateGlideAltLayout] — N pills of their
+     *  own measured width, fixed [gap] between them, all vertically centred
+     *  in [LandportGeometry.stripRect], same shape as
+     *  [updatePendingChoiceLayout]'s fixed 2-item version generalized to N. */
     private fun layoutCenteredRow(labels: List<String>, paint: Paint, padX: Float, gap: Float, minW: Float, h: Float): List<RectF> {
-        if (labels.isEmpty()) return emptyList()
         val strip = geometry.stripRect
-        val widths = labels.map { (paint.measureText(it) + 2 * padX).coerceAtLeast(minW) }
-        val totalW = widths.sum() + gap * (labels.size - 1)
+        return layoutCenteredWidths(labels.map { (paint.measureText(it) + 2 * padX).coerceAtLeast(minW) }, gap, h, strip.y + (strip.h - h) / 2f)
+    }
+
+    /** [layoutCenteredRow]'s positioning half: one line of [widths]
+     *  centred horizontally in the strip, top edge at [y]. */
+    private fun layoutCenteredWidths(widths: List<Float>, gap: Float, h: Float, y: Float): List<RectF> {
+        if (widths.isEmpty()) return emptyList()
+        val strip = geometry.stripRect
+        val totalW = widths.sum() + gap * (widths.size - 1)
         var x = strip.x + (strip.w - totalW) / 2f
-        val y = strip.y + (strip.h - h) / 2f
-        val rects = ArrayList<RectF>(labels.size)
+        val rects = ArrayList<RectF>(widths.size)
         for (w in widths) {
             rects.add(RectF(x, y, x + w, y + h))
             x += w + gap
@@ -1549,22 +1566,53 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         return -1
     }
 
-    /** typing-6/item — landport's own layout of [smartChipLabels]. */
+    /** typing-6/item — landport's own layout of [smartChipItems]: the
+     *  "Yes" pill is bold with wider padding, everything else plain text.
+     *  Items wrap onto as many centred lines as the strip's width needs (the
+     *  console strip is tall and narrow — the same flex-wrap its own
+     *  suggestions use), the block centred vertically; an item wider than
+     *  the strip is clamped to it and ellipsized by [drawSmartChip]. */
     private fun updateSmartChipLayout() {
-        for (i in smartChipRects.indices) smartChipRects[i] = null
-        val m = smartChip ?: return
-        suggPaint.textSize = 40f * suggSizeVal
-        val rects = layoutCenteredRow(smartChipLabels(m), suggPaint, 16f, 20f, 0f, 56f * suggSizeVal)
-        for (i in rects.indices) smartChipRects[i] = rects[i]
+        smartChipItemList = smartChip?.let { smartChipItems(it) } ?: emptyList()
+        val strip = geometry.stripRect
+        val gap = 20f
+        val rowGap = 12f
+        val h = 56f * suggSizeVal
+        val maxW = (strip.w - 2 * SMART_CHIP_PAD_X).coerceAtLeast(1f)
+        val widths = smartChipItemList.map { item ->
+            val p = smartChipPaint(item)
+            (p.measureText(item.label) + 2 * (if (item.action == SmartChipAction.ACT_ON) 2 * SMART_CHIP_PAD_X else SMART_CHIP_PAD_X)).coerceAtMost(maxW)
+        }
+        val lines = ArrayList<List<Float>>()
+        var line = ArrayList<Float>()
+        var lineW = 0f
+        for (w in widths) {
+            if (line.isNotEmpty() && lineW + gap + w > maxW) { lines.add(line); line = ArrayList(); lineW = 0f }
+            lineW += (if (line.isEmpty()) 0f else gap) + w
+            line.add(w)
+        }
+        if (line.isNotEmpty()) lines.add(line)
+        var y = strip.y + (strip.h - (lines.size * h + (lines.size - 1).coerceAtLeast(0) * rowGap)) / 2f
+        val rects = ArrayList<RectF>(widths.size)
+        for (l in lines) {
+            rects.addAll(layoutCenteredWidths(l, gap, h, y))
+            y += h + rowGap
+        }
+        smartChipRects = rects
     }
 
-    private fun smartChipLabels(m: SmartActionDetector.Match): List<String> {
-        val shown = if (m.text.length > 22) m.text.take(22) + "…" else m.text
-        return listOf("${m.label}: $shown", "Copy", "✕")
+    /** The paint [item] is measured and drawn with, sized for this frame. */
+    private fun smartChipPaint(item: SmartChipItem): Paint {
+        val p = if (item.action == SmartChipAction.ACT_ON) suggPriPaint else suggPaint
+        p.textSize = 40f * suggSizeVal
+        return p
     }
 
+    /** A label item (null [SmartChipItem.action]) is never a hit target. */
     private fun smartChipAt(xd: Float, yd: Float): Int {
-        for (i in smartChipRects.indices) if (smartChipRects[i]?.contains(xd, yd) == true) return i
+        for (i in smartChipRects.indices) {
+            if (smartChipItemList.getOrNull(i)?.action != null && smartChipRects[i].contains(xd, yd)) return i
+        }
         return -1
     }
 
@@ -2551,18 +2599,28 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         }
     }
 
-    /** typing-6/item — landport's own rendering of [SmartActionDetector.Match]. */
+    /** typing-6/item — landport's own rendering of [smartChipItems]: the
+     *  open chip in the accent, the phone row's "Yes" as [drawPendingChoice]'s
+     *  accent pill (stronger while pressed), its question a step dimmer than
+     *  "Copy"/"✕". */
     private fun drawSmartChip(canvas: Canvas) {
-        val m = smartChip ?: return
-        val labels = smartChipLabels(m)
-        suggPaint.textSize = 40f * suggSizeVal
+        if (smartChip == null) return
+        fillPaint.shader = null
         for (i in smartChipRects.indices) {
-            val r = smartChipRects[i] ?: continue
-            val label = labels.getOrNull(i) ?: continue
-            val primary = i == 0
-            suggPaint.color = if (primary) (theme.glowColor or (0xFF shl 24)) else SkinTokens.DIM
-            suggPaint.alpha = if (primary) 255 else 204
-            drawCentered(canvas, label, r, suggPaint)
+            val r = smartChipRects[i]
+            val item = smartChipItemList.getOrNull(i) ?: continue
+            val p = smartChipPaint(item)
+            when (item.action) {
+                null -> { p.color = SkinTokens.DIM; p.alpha = 160 }
+                SmartChipAction.ACT_ON -> {
+                    fillPaint.color = theme.glowColor and 0x00FFFFFF or ((if (pressedSmartChip == i) 0x48 else 0x24) shl 24)
+                    canvas.drawRoundRect(r, r.height() / 2f, r.height() / 2f, fillPaint)
+                    p.color = 0xFFD8D6E0.toInt()
+                }
+                SmartChipAction.OPEN -> p.color = theme.glowColor or (0xFF shl 24)
+                else -> { p.color = SkinTokens.DIM; p.alpha = 204 }
+            }
+            drawCentered(canvas, headEllipsizeSearch(item.label, r.width() - 2 * SMART_CHIP_PAD_X, p), r, p)
         }
     }
 
@@ -2926,17 +2984,9 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             val idx = pressedSmartChip
             pressedSmartChip = -1
             if (smartChipAt(xd, yd) == idx) {
-                smartChip?.let { m ->
-                    // smartchip-dismiss-haptic-parity — see the portrait
-                    // twin's identical fix (NativeKeyboardView.onStripUp):
-                    // keyboard.html vibrates only from the primary/Copy
-                    // handlers, never on dismiss.
-                    when (idx) {
-                        0 -> { SmartActionDetector.uri(m)?.let { listener?.onSmartChipOpen(it) }; listener?.onFeedback("action") }
-                        1 -> { listener?.onSmartChipCopy(m.text); listener?.onFeedback("action") }
-                        2 -> listener?.onSmartChipDismiss(m.text)
-                    }
-                }
+                val m = smartChip
+                val action = smartChipItemList.getOrNull(idx)?.action
+                if (m != null && action != null) fireSmartChipAction(listener, m, action)
             }
             invalidate()
             return

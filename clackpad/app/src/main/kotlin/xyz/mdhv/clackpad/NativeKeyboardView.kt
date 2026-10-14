@@ -430,6 +430,11 @@ interface NativeKeyboardListener {
      *  `tel:`/`mailto:`/`geo:`/calendar URI for the detected match. Default-
      *  bodied for the same reason as [onGlideAlternativeTap]. */
     fun onSmartChipOpen(uri: String) {}
+    /** The phone row's "Yes" pill (under "Act on <number>?") was tapped;
+     *  [phoneText] is the raw matched number. The host opens a searchable
+     *  list of the apps that can act on it. Default-bodied for the same
+     *  reason as [onSmartChipOpen]. */
+    fun onSmartChipActOn(phoneText: String) {}
     /** The smart-action row's "Copy" chip was tapped; [text] is the raw
      *  matched text (the phone number/email/date/address itself, never the
      *  chip's own truncated label). */
@@ -450,6 +455,41 @@ interface NativeKeyboardListener {
      *  [onGlideAlternativeTap]/[onSmartChipOpen]: an existing implementor
      *  compiled before this method existed keeps working unchanged. */
     fun onAppSuggestOpen(uri: String) {}
+}
+
+/** What a tap on one [SmartChipItem] does. */
+enum class SmartChipAction { OPEN, ACT_ON, COPY, DISMISS }
+
+/** One item of the smart-action chip row: what it shows and what tapping it
+ *  does. A null [action] is a plain label that is never a hit target. */
+data class SmartChipItem(val label: String, val action: SmartChipAction?)
+
+/** The smart-action row for [m], left to right — file-level so both boards
+ *  lay out and route the exact same items. A phone match asks "Act on
+ *  <number>?" with a "Yes" pill that opens the searchable app list
+ *  ([NativeKeyboardListener.onSmartChipActOn]); every other type keeps
+ *  keyboard.html's `renderSmartActionChips` row (~5199-5222): the
+ *  `label: match` open chip, "Copy", "✕". The match is truncated past 22
+ *  chars exactly like keyboard.html:5203. */
+fun smartChipItems(m: SmartActionDetector.Match): List<SmartChipItem> {
+    val shown = if (m.text.length > 22) m.text.take(22) + "…" else m.text
+    val lead = if (m.type == "phone") listOf(
+        SmartChipItem("Act on $shown?", null),
+        SmartChipItem("Yes", SmartChipAction.ACT_ON),
+    ) else listOf(SmartChipItem("${m.label}: $shown", SmartChipAction.OPEN))
+    return lead + listOf(SmartChipItem("Copy", SmartChipAction.COPY), SmartChipItem("✕", SmartChipAction.DISMISS))
+}
+
+/** Routes a released tap on a smart-chip item. Only the primary and Copy
+ *  actions vibrate — keyboard.html (:5206-5218/:5220) has no vibrate in its
+ *  dismiss handler, so dismissing feels like cancelling, not acting. */
+fun fireSmartChipAction(listener: NativeKeyboardListener?, m: SmartActionDetector.Match, action: SmartChipAction) {
+    when (action) {
+        SmartChipAction.OPEN -> { SmartActionDetector.uri(m)?.let { listener?.onSmartChipOpen(it) }; listener?.onFeedback("action") }
+        SmartChipAction.ACT_ON -> { listener?.onSmartChipActOn(m.text); listener?.onFeedback("action") }
+        SmartChipAction.COPY -> { listener?.onSmartChipCopy(m.text); listener?.onFeedback("action") }
+        SmartChipAction.DISMISS -> listener?.onSmartChipDismiss(m.text)
+    }
 }
 
 /**
@@ -738,6 +778,12 @@ class NativeKeyboardView @JvmOverloads constructor(
          *  its own named constant since the two rows are visually distinct
          *  CSS classes (`.fixed` vs `.ac-choice`) that could diverge later. */
         const val FIXED_CHIP_FONT_PX = 44f
+        /** The phone row's "Yes" pill: horizontal padding either side of its
+         *  label, so the pill reads as a button rather than a tinted word. */
+        const val SMART_YES_PAD_X = 34f
+        /** The phone row's "Act on <number>?" prompt — the strip's `#cfcdda`
+         *  legend grey at ~80%, a step back from the tappable items. */
+        val SMART_QUESTION_COLOR = Color.argb(204, 207, 205, 218)
         /** `applyMag`'s falloff radius floor (~4928): `Math.max(160, ...)`. */
         const val SUGG_MAG_R_FLOOR = 160f
         /** `applyMag`'s falloff radius (~4928): `strip.clientWidth*0.46`. */
@@ -898,11 +944,12 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     /** typing-6/item — keyboard.html's `renderSmartActionChips` state
      *  (~5199-5222): a detected phone/email/date/address match takes over
-     *  the strip with a 3-chip row (open / Copy / ✕). Rects: [0] the
-     *  label+match primary chip, [1] "Copy", [2] "✕" dismiss — same
-     *  left-to-right order the JS appends them in. */
+     *  the strip with the row [smartChipItems] builds for it.
+     *  [smartChipRects] is index-aligned with [smartChipItemList]; a
+     *  pressed/hit index always refers to both. */
     private var smartChip: SmartActionDetector.Match? = null
-    private val smartChipRects = arrayOfNulls<RectF>(3)
+    private var smartChipItemList: List<SmartChipItem> = emptyList()
+    private var smartChipRects: List<RectF> = emptyList()
     private var pressedSmartChip = -1
 
     private var prefix = ""
@@ -1147,6 +1194,10 @@ class NativeKeyboardView @JvmOverloads constructor(
     internal val stripMagFocusXForTest: Float get() = stripMagFocusX()
     /** Test seam only — the word [onDefineRequest] would be fired with. */
     internal val defineTargetForTest: String get() = defineTarget()
+    /** Test seam only — the laid-out smart-chip row, each item with its
+     *  hit/draw box in DESIGN units. */
+    internal fun smartChipRowForTest(): List<Pair<SmartChipItem, RectF>> =
+        smartChipRects.indices.mapNotNull { i -> smartChipItemList.getOrNull(i)?.let { it to RectF(smartChipRects[i]) } }
 
     /**
      * item10-f — keyboard.html:4265-4272's colour pick: in battery mode the
@@ -2459,6 +2510,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         }
         updateSuggestionLayout()
         updatePendingChoiceLayout()
+        updateSmartChipLayout()
         updateSearchLayout()
         notifyA11yKeysChanged()
     }
@@ -3095,8 +3147,14 @@ class NativeKeyboardView @JvmOverloads constructor(
         if (geometry.suggH <= 0 || labels.isEmpty()) return emptyList()
         ribbonPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
         ribbonPaint.textSize = fontPx * suggSizeVal
-        val n = labels.size
-        val widths = labels.map { (ribbonPaint.measureText(it) + 2 * padX).coerceAtLeast(minW) }
+        return layoutEvenWidths(labels.map { (ribbonPaint.measureText(it) + 2 * padX).coerceAtLeast(minW) }, marginEach)
+    }
+
+    /** [layoutEvenRow]'s positioning half, for a row whose items are each
+     *  measured with their own paint/padding ([updateSmartChipLayout]). */
+    private fun layoutEvenWidths(widths: List<Float>, marginEach: Float): List<RectF> {
+        if (geometry.suggH <= 0 || widths.isEmpty()) return emptyList()
+        val n = widths.size
         val pad = PENDING_CHOICE_PAD
         val contentW = geometry.kbw - 2 * pad
         val totalW = widths.sum() + 2f * marginEach * n
@@ -3133,21 +3191,24 @@ class NativeKeyboardView @JvmOverloads constructor(
         glideAltRects.addAll(layoutEvenRow(disp, PENDING_CHOICE_MARGIN, 0f, 0f, PENDING_CHOICE_FONT_PX))
     }
 
-    /** typing-6/item — `renderSmartActionChips` (~5199-5222): primary label
-     *  (truncated past 22 chars, `match.label+': '+shown`), "Copy", "✕" —
-     *  same three labels [drawSmartChip] paints. */
+    /** typing-6/item — lays out [smartChipItems] for [smartChip] as one
+     *  space-evenly row, each item measured with the paint [drawSmartChip]
+     *  draws it with. */
     private fun updateSmartChipLayout() {
-        for (i in smartChipRects.indices) smartChipRects[i] = null
-        val m = smartChip ?: return
-        val rects = layoutEvenRow(smartChipLabels(m), 0f, FIXED_CHIP_MIN_W, FIXED_CHIP_PAD_X, FIXED_CHIP_FONT_PX)
-        for (i in rects.indices) smartChipRects[i] = rects[i]
+        smartChipItemList = smartChip?.let { smartChipItems(it) } ?: emptyList()
+        smartChipRects = layoutEvenWidths(smartChipItemList.map { item ->
+            setSmartChipTextStyle(item)
+            val padX = if (item.action == SmartChipAction.ACT_ON) SMART_YES_PAD_X else FIXED_CHIP_PAD_X
+            val minW = if (item.action == null) 0f else FIXED_CHIP_MIN_W
+            (ribbonPaint.measureText(item.label) + 2 * padX).coerceAtLeast(minW)
+        }, 0f)
     }
 
-    /** keyboard.html:5203's own truncation: `match.text.length>22 ?
-     *  slice(0,22)+'…' : match.text`. */
-    private fun smartChipLabels(m: SmartActionDetector.Match): List<String> {
-        val shown = if (m.text.length > 22) m.text.take(22) + "…" else m.text
-        return listOf("${m.label}: $shown", "Copy", "✕")
+    /** [ribbonPaint]'s face/size for [item] — the question label is regular
+     *  weight so it reads as a prompt, not as one more button. */
+    private fun setSmartChipTextStyle(item: SmartChipItem) {
+        ribbonPaint.typeface = Typeface.create("sans-serif", if (item.action == null) Typeface.NORMAL else Typeface.BOLD)
+        ribbonPaint.textSize = FIXED_CHIP_FONT_PX * suggSizeVal
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -4090,36 +4151,50 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     /** typing-6/item — `.cprbn-sc.fixed`/`.cprbn-sc.fixed.smartchip`
      *  (keyboard.html:2497-2501): plain colour `#cfcdda` for "Copy"/"✕",
-     *  the theme accent + glow for the primary label chip — same accent
+     *  the theme accent + glow for the open chip — same accent
      *  [drawSuggestionStrip]'s own primary item and [drawPendingChoice]'s
-     *  "fix" chip already use, not a hardcoded violet. */
+     *  "fix" chip already use, not a hardcoded violet. The phone row's
+     *  "Yes" is [drawPendingChoice]'s `.ac-choice.pri` pill (stronger fill
+     *  while pressed); its question label is a dimmer, regular-weight
+     *  prompt. */
     private fun drawSmartChip(canvas: Canvas) {
-        val m = smartChip ?: return
+        if (smartChip == null) return
         canvas.save()
         canvas.scale(scale, scale)
-        ribbonPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        ribbonPaint.textSize = FIXED_CHIP_FONT_PX * suggSizeVal
-        val labels = smartChipLabels(m)
+        ribbonFillPaint.shader = null
+        val v = theme.glowColor
+        val vr = (v shr 16) and 0xFF; val vg = (v shr 8) and 0xFF; val vb = v and 0xFF
         for (i in smartChipRects.indices) {
-            val r = smartChipRects[i] ?: continue
-            val label = labels.getOrNull(i) ?: continue
-            val primary = i == 0
-            ribbonPaint.color = if (primary) (theme.glowColor or (0xFF shl 24)) else Color.parseColor("#cfcdda")
-            ribbonPaint.alpha = 255
-            if (primary) {
-                ribbonPaint.setShadowLayer(14f, 0f, 0f, theme.glowColor and 0x00FFFFFF or (0x38 shl 24))
-            } else {
-                ribbonPaint.clearShadowLayer()
+            val r = smartChipRects[i]
+            val item = smartChipItemList.getOrNull(i) ?: continue
+            setSmartChipTextStyle(item)
+            ribbonPaint.clearShadowLayer()
+            when (item.action) {
+                null -> ribbonPaint.color = SMART_QUESTION_COLOR
+                SmartChipAction.ACT_ON -> {
+                    ribbonFillPaint.color = Color.argb(if (pressedSmartChip == i) 72 else 36, vr, vg, vb)
+                    canvas.drawRoundRect(r, r.height() / 2f, r.height() / 2f, ribbonFillPaint)
+                    ribbonPaint.color = Color.rgb(216, 214, 224)
+                    ribbonPaint.setShadowLayer(14f, 0f, 0f, Color.argb(56, vr, vg, vb))
+                }
+                SmartChipAction.OPEN -> {
+                    ribbonPaint.color = v or (0xFF shl 24)
+                    ribbonPaint.setShadowLayer(14f, 0f, 0f, v and 0x00FFFFFF or (0x38 shl 24))
+                }
+                else -> ribbonPaint.color = Color.parseColor("#cfcdda")
             }
-            drawCenteredDesign(canvas, ellipsize(label, r.width(), ribbonPaint), r, ribbonPaint)
+            drawCenteredDesign(canvas, ellipsize(item.label, r.width(), ribbonPaint), r, ribbonPaint)
         }
         ribbonPaint.clearShadowLayer()
         canvas.restore()
     }
 
-    /** [smartChipRects]' hit-test — same convention as [pendingChoiceAt]. */
+    /** [smartChipRects]' hit-test — same convention as [pendingChoiceAt],
+     *  except a label item (null [SmartChipItem.action]) is never hit. */
     private fun smartChipAt(xd: Float, yd: Float): Int {
-        for (i in smartChipRects.indices) if (smartChipRects[i]?.contains(xd, yd) == true) return i
+        for (i in smartChipRects.indices) {
+            if (smartChipItemList.getOrNull(i)?.action != null && smartChipRects[i].contains(xd, yd)) return i
+        }
         return -1
     }
 
@@ -5128,27 +5203,16 @@ class NativeKeyboardView @JvmOverloads constructor(
             invalidate()
             return
         }
-        // typing-6/item — port of renderSmartActionChips's three onClick
-        // handlers (keyboard.html:5199-5222): index 0 opens [smartActionUri],
-        // 1 copies the raw matched text, 2 dismisses (remembered by the host
-        // so the SAME match doesn't reappear next keystroke).
+        // typing-6/item — renderSmartActionChips's onClick handlers
+        // (keyboard.html:5199-5222), routed by the tapped item's own action
+        // (see [fireSmartChipAction]).
         if (pressedSmartChip >= 0) {
             val idx = pressedSmartChip
             pressedSmartChip = -1
             if (smartChipAt(xd, yd) == idx) {
-                smartChip?.let { m ->
-                    // smartchip-dismiss-haptic-parity — keyboard.html
-                    // (:5206-5218/:5220) only calls bridge.vibrate('action')
-                    // from the primary and Copy handlers; the dismiss (✕)
-                    // handler is a bare `smartChipDismissed=...; refreshSugg()`
-                    // with no vibrate — dismissing a chip should feel like
-                    // cancelling one, not performing an action.
-                    when (idx) {
-                        0 -> { SmartActionDetector.uri(m)?.let { listener?.onSmartChipOpen(it) }; listener?.onFeedback("action") }
-                        1 -> { listener?.onSmartChipCopy(m.text); listener?.onFeedback("action") }
-                        2 -> listener?.onSmartChipDismiss(m.text)
-                    }
-                }
+                val m = smartChip
+                val action = smartChipItemList.getOrNull(idx)?.action
+                if (m != null && action != null) fireSmartChipAction(listener, m, action)
             }
             invalidate()
             return

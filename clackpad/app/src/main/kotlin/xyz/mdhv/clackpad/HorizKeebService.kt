@@ -5241,7 +5241,6 @@ class HorizKeebService : InputMethodService() {
         // onWordFinalised (fired by both boards' commit paths); this is its
         // first real implementor.
         override fun onWordFinalised(word: String, breaker: String) {
-            if (maybeHandleSmartActionYes(word, breaker)) return
             engine().onWordFinalised(word, breaker)
         }
         // migration/auto-translate — see [maybeAutoTranslateBoundary]'s own doc.
@@ -5281,6 +5280,7 @@ class HorizKeebService : InputMethodService() {
                 startActivity(intent)
             }
         }
+        override fun onSmartChipActOn(phoneText: String) = openSmartActionApps(phoneText)
         override fun onSmartChipCopy(text: String) {
             runCatching {
                 val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -5394,7 +5394,7 @@ class HorizKeebService : InputMethodService() {
         // it, since entering search only ever closed that panel, never
         // switched its tab). Mirrors the Back-key exit in [onKeyDown].
         // SMART_ACTION_APPS never came from a tab or a panel (it opens
-        // straight off ordinary typing — see [maybeHandleSmartActionYes]),
+        // straight off the strip's phone chip — see [openSmartActionApps]),
         // so there is no panel to give back; just drop its own state.
         override fun onSearchClosed(kind: KeyboardSearchKind) {
             if (kind == KeyboardSearchKind.SMART_ACTION_APPS) {
@@ -5996,11 +5996,9 @@ class HorizKeebService : InputMethodService() {
      *  it can never outlive the search it belongs to. */
     private var activeSearchCallback: ToolsHost.KeyboardSearchCallback? = null
 
-    /** "if you want to act on this <number>, and if someone types yes, the
-     *  suggestion row should show suggestions that get filtered as a user
-     *  types — it's the share sheet but made intelligent and searchable."
-     *  The full, unfiltered app list for the CURRENT [KeyboardSearchKind.
-     *  SMART_ACTION_APPS] search (see [maybeHandleSmartActionYes]) —
+    /** "it's the share sheet but made intelligent and searchable." The full,
+     *  unfiltered app list for the CURRENT [KeyboardSearchKind.
+     *  SMART_ACTION_APPS] search (see [openSmartActionApps]) —
      *  [doSearchQuery] re-[SmartActionApps.filter]s this list on every
      *  keystroke rather than re-querying [PackageManager] each time.
      *  Cleared the moment that search closes (see [onSearchClosed]), same
@@ -6008,36 +6006,17 @@ class HorizKeebService : InputMethodService() {
     private var smartActionAppsAll: List<SmartActionApps.Entry> = emptyList()
 
     /**
-     * "if you want to act on this <number>, and if someone types yes, the
-     * suggestion row should show suggestions that get filtered as a user
-     * types — it's the share sheet but made intelligent and searchable."
-     * [onWordFinalised] is the ONLY trigger (never [onPrefixChanged]'s own
-     * eager per-keystroke read — a longer word like "yesterday" would
-     * otherwise false-trigger the instant it transiently equals "yes" as a
-     * prefix), and only while the active board's cursor-adjacent smart chip
-     * (see [onPrefixChanged]) is a "phone" match — scoped the same way
-     * [SmartActionDetector.appLaunchChips] itself is phone-only; the
-     * email/date/address chips keep their existing tap-only Call/Copy/✕
-     * actions, completely unchanged by this.
-     *
-     * On a hit, the literal "yes"+[breaker] just committed to the real
-     * field is retracted — it was a consumed command, not content, the same
-     * treatment [onSuggestionPicked] already gives a replaced prefix — both
-     * boards' smart chips are cleared, and the active board enters
-     * [KeyboardSearchKind.SMART_ACTION_APPS] query mode listing every app
-     * [SmartActionApps.availableFor] says can actually act on the number on
-     * THIS device. Returns true when it did, so the caller skips the
-     * ordinary [TypingEngine.onWordFinalised] call for this word — "yes"
-     * was a command here, not a word to autocorrect/learn.
+     * The phone smart chip's "Yes" pill ("Act on <number>?", see
+     * [NativeKeyboardListener.onSmartChipActOn]): "the share sheet but made
+     * intelligent and searchable". Clears both boards' smart chips and puts
+     * the active board into [KeyboardSearchKind.SMART_ACTION_APPS] query
+     * mode, listing every app [SmartActionApps.availableFor] says can
+     * actually act on [phoneText] on THIS device.
      */
-    private fun maybeHandleSmartActionYes(word: String, breaker: String): Boolean {
-        if (!word.equals("yes", ignoreCase = true)) return false
-        val match = activeBoardSmartChip() ?: return false
-        if (match.type != "phone") return false
-        currentInputConnection?.deleteSurroundingText(word.length + breaker.length, 0)
+    private fun openSmartActionApps(phoneText: String) {
         nativeView?.setSmartChip(null)
         nativeLandscapeView?.setSmartChip(null)
-        smartActionAppsAll = SmartActionApps.availableFor(match.text, packageManager)
+        smartActionAppsAll = SmartActionApps.availableFor(phoneText, packageManager)
         doOpenKeyboardSearch(
             KeyboardSearchKind.SMART_ACTION_APPS,
             tabId = "",
@@ -6046,18 +6025,6 @@ class HorizKeebService : InputMethodService() {
             callback = null,
         )
         doSetKeyboardSearchResults(smartActionAppsAll.map { it.label }, emptyList())
-        return true
-    }
-
-    /** The active board's own live smart chip (see [onPrefixChanged]) — the
-     *  two boards share no common supertype for [NativeKeyboardView.
-     *  smartChip]/[NativeLandscapeKeyboardView.smartChip] (same reason
-     *  [activeBoardCurrentPrefix] already branches explicitly rather than
-     *  going through [activeBoardView]'s own return type). */
-    private fun activeBoardSmartChip(): SmartActionDetector.Match? = when (val v = activeBoardView()) {
-        is NativeKeyboardView -> v.smartChip()
-        is NativeLandscapeKeyboardView -> v.smartChip()
-        else -> null
     }
 
     /**
@@ -6090,7 +6057,7 @@ class HorizKeebService : InputMethodService() {
         // tab; EMOJI/DICT leave this null (doSearchQuery/doSearchResultTap
         // run their own logic for those two and never consult it).
         // SMART_ACTION_APPS is the same host-owned shape as EMOJI/DICT — see
-        // [maybeHandleSmartActionYes], which never passes a callback here.
+        // [openSmartActionApps], which never passes a callback here.
         activeSearchCallback = if (kind == KeyboardSearchKind.EMOJI || kind == KeyboardSearchKind.DICT ||
             kind == KeyboardSearchKind.SMART_ACTION_APPS) null else callback
         if (isLandscape()) nativeLandscapeView?.openSearch(kind, placeholder, initialQuery)
@@ -6191,7 +6158,7 @@ class HorizKeebService : InputMethodService() {
             return
         }
         // SMART_ACTION_APPS: no corpus to scan, just live-filter the fixed
-        // list [maybeHandleSmartActionYes] already resolved against
+        // list [openSmartActionApps] already resolved against
         // PackageManager once — same "empty query is a real query" rule as
         // CLIP/STICKERS/GIF/TEXT above (an empty query shows the full
         // "share sheet", per [SmartActionApps.filter]'s own doc).
