@@ -679,6 +679,16 @@ internal class DrawnControlsA11y(
 
     override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
         if (virtualViewId == View.NO_ID) return host.performAccessibilityAction(action, arguments)
+        // Focus is cleared even from a control that has since gone (nav
+        // hidden, a shorter list); otherwise the id would come back still
+        // marked focused and refuse to take focus again.
+        if (action == AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS) {
+            if (focused != virtualViewId) return false
+            focused = View.NO_ID
+            send(virtualViewId, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
+            host.invalidate()
+            return true
+        }
         if (controls().getOrNull(virtualViewId) == null) return false
         return when (action) {
             AccessibilityNodeInfo.ACTION_CLICK -> {
@@ -692,13 +702,6 @@ internal class DrawnControlsA11y(
                 focused = virtualViewId
                 if (old != View.NO_ID) send(old, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
                 send(virtualViewId, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED)
-                host.invalidate()
-                true
-            }
-            AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS -> {
-                if (focused != virtualViewId) return false
-                focused = View.NO_ID
-                send(virtualViewId, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
                 host.invalidate()
                 true
             }

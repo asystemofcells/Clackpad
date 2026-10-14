@@ -6772,6 +6772,10 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  `requestSendAccessibilityEvent` up through the parent is the
      *  lower-level equivalent every hand-rolled provider falls back to. */
     private fun sendA11yEventForVirtualKey(virtualViewId: Int, eventType: Int) {
+        // A stylus or mouse hover lands here with accessibility off, where
+        // the framework throws IllegalStateException on the main thread.
+        val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager
+        if (am?.isEnabled != true) return
         val event = AccessibilityEvent.obtain(eventType)
         event.setSource(this, virtualViewId)
         event.packageName = context.packageName

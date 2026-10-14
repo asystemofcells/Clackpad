@@ -1,17 +1,26 @@
 package xyz.mdhv.clackpad
 
+import android.app.Activity
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Rect
+import android.os.Looper
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.FrameLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -237,5 +246,35 @@ class NativeKeyboardViewA11yTest {
         val provider = view.accessibilityNodeProvider!!
         val info = provider.createAccessibilityNodeInfo(idx)
         assertEquals("a", info?.contentDescription)
+    }
+
+    @Test
+    fun `a stylus or mouse hover with accessibility off sends no event`() {
+        // Sending an event with accessibility off throws IllegalStateException
+        // ("Accessibility off. Did you forget to check that?"), here as on a device.
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val prefs = activity.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        val view = NativeKeyboardView(activity)
+        view.applyPrefs(prefs)
+        val root = FrameLayout(activity)
+        root.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        activity.setContentView(root)
+        shadowOf(Looper.getMainLooper()).idle()
+        val am = activity.getSystemService(AccessibilityManager::class.java)
+        assertTrue(!am.isEnabled)
+        val before = shadowOf(am).sentAccessibilityEvents.size
+
+        val rect = view.letterKeyRectForTest('a')!!
+        val hover = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_HOVER_ENTER, rect.centerX(), rect.centerY(), 0)
+        hover.source = InputDevice.SOURCE_STYLUS
+        try {
+            view.dispatchGenericMotionEvent(hover)
+        } finally {
+            hover.recycle()
+        }
+
+        assertTrue("the hover landed on a key", view.hoveredKeyIndexForTest() >= 0)
+        assertEquals(before, shadowOf(am).sentAccessibilityEvents.size)
     }
 }

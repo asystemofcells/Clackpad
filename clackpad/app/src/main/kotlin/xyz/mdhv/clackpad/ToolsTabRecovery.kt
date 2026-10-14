@@ -1230,6 +1230,15 @@ class RecoveryTabView @JvmOverloads constructor(
 
         override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
             if (virtualViewId == View.NO_ID) return performAccessibilityAction(action, arguments)
+            // Focus is cleared even from a node that has since gone (a
+            // forgotten card); otherwise its id would come back still marked
+            // focused and refuse to take focus again.
+            if (action == AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS) {
+                if (a11yFocusedId != virtualViewId) return false
+                a11yFocusedId = View.NO_ID
+                sendVirtualEvent(virtualViewId, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
+                return true
+            }
             if (!exists(virtualViewId)) return false
             when (action) {
                 AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS -> {
@@ -1238,12 +1247,6 @@ class RecoveryTabView @JvmOverloads constructor(
                     a11yFocusedId = virtualViewId
                     if (old != View.NO_ID) sendVirtualEvent(old, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
                     sendVirtualEvent(virtualViewId, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED)
-                    return true
-                }
-                AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS -> {
-                    if (a11yFocusedId != virtualViewId) return false
-                    a11yFocusedId = View.NO_ID
-                    sendVirtualEvent(virtualViewId, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
                     return true
                 }
                 AccessibilityNodeInfo.ACTION_CLICK -> Unit

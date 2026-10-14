@@ -19,6 +19,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -269,6 +270,42 @@ class NativeToolsPanelA11yTreeTest {
 
         assertTrue(provider.performAction(2, AccessibilityNodeInfo.ACTION_CLICK, null))
         assertEquals("gif", panel.currentTab)
+    }
+
+    @Test
+    fun `focus on a nav tab that goes away is cleared, and the tab takes focus again`() {
+        mount()
+        open("recover", suppressNav = false)
+        val provider = panel.accessibilityNodeProvider
+        assertTrue(provider.performAction(2, AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null))
+
+        open("recover", suppressNav = true)
+        assertNull("no nav node while the nav is hidden", provider.createAccessibilityNodeInfo(2))
+        // What the framework does when focus moves on from a node that has gone.
+        assertTrue(provider.performAction(2, AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS, null))
+
+        open("recover", suppressNav = false)
+        assertFalse(provider.createAccessibilityNodeInfo(2)!!.isAccessibilityFocused)
+        assertTrue(provider.performAction(2, AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null))
+    }
+
+    @Test
+    fun `focus on a Recovery card the controls cover is cleared, and the card takes focus again`() {
+        prefs.edit().putString("recovery_window", "60s").commit()
+        mount(FakeHost(listOf("r1" to "first", "r2" to "second")))
+        val tabView = open("recover", suppressNav = true)
+        val provider = tabView.accessibilityNodeProvider!!
+        assertTrue(provider.performAction(0, AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null))
+
+        val (chipId, _) = virtualNode(tabView, "Text recovery settings, keeping deleted text for 1 minute")
+        assertTrue(provider.performAction(chipId, AccessibilityNodeInfo.ACTION_CLICK, null))
+        assertNull("the controls cover the cards", provider.createAccessibilityNodeInfo(0))
+        assertTrue(provider.performAction(0, AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS, null))
+
+        val (doneId, _) = virtualNode(tabView, "Done, back to recovered text")
+        assertTrue(provider.performAction(doneId, AccessibilityNodeInfo.ACTION_CLICK, null))
+        assertFalse(provider.createAccessibilityNodeInfo(0)!!.isAccessibilityFocused)
+        assertTrue(provider.performAction(0, AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null))
     }
 
     @Test
