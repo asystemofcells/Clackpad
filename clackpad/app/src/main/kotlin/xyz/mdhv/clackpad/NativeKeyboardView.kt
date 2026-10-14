@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PointF
@@ -682,14 +683,17 @@ class NativeKeyboardView @JvmOverloads constructor(
         // dictionary affordance at all — see [drawStripActions]); the
         // candidate half below the divider is the same `.cprbn-sc` port it
         // always was, only re-anchored. ──────────────────────────────────
-        /** The pinned "Define"/"Similar" labels' glyph size. Deliberately
-         *  smaller than [SUGG_FONT_PX]: they are chrome, not candidates, and
-         *  must never out-shout the word the user is typing. */
-        const val STRIP_ACTION_FONT_PX = 30f
-        /** Horizontal padding inside each pinned action's hit/draw box. */
-        const val STRIP_ACTION_PAD_X = 18f
-        /** Gap between the two pinned actions. */
-        const val STRIP_ACTION_GAP = 6f
+        /** Each pinned action's hit/draw box width (scaled by `sugg_size`,
+         *  like the icon inside it). Two boxes side by side put the icons'
+         *  centres where the owner's reference has them (~68/~202 du). */
+        const val STRIP_ACTION_W = 135f
+        /** The pinned book icons' drawn height (scaled by `sugg_size`) —
+         *  ~74% of the default 106-du strip, per the owner's reference. */
+        const val STRIP_ACTION_ICON_H = 78f
+        /** A pressed action's icon alpha (out of 255) — dimmed under the finger. */
+        const val STRIP_ACTION_PRESSED_ALPHA = 120
+        /** The ink of the letters printed on the solid Similar book. */
+        val STRIP_ACTION_INK = Color.rgb(5, 8, 11)
         /** Gap between the pinned action block and the first candidate — the
          *  scrolling viewport starts here, and candidates are CLIPPED to it
          *  so a dragged candidate can never slide over "Define". */
@@ -1445,23 +1449,16 @@ class NativeKeyboardView @JvmOverloads constructor(
         textAlign = Paint.Align.CENTER
     }
     private val ribbonFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    /** round-5/item5 — the pinned "Define"/"Similar" labels. Same legend
-     *  colour/weight as the strip's own non-selected candidates so they read
-     *  as PART of the ribbon rather than a foreign toolbar, exactly like
-     *  [proofreadPaint] at the other end of the band. */
+    /** The pinned Define/Similar book icons' white strokes and fills — see
+     *  [drawStripActionIcon]. */
     private val stripActionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        color = Color.parseColor("#cfcdda")
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
     }
-    /** round-10/item4 — the pinned actions' hand-drawn "book" glyph, reused
-     *  every frame (same reason [KeycapPainter]'s own shape paths, e.g. its
-     *  `diamondPath`, are fields rather than a per-draw allocation): a
-     *  simple flat-bottomed pentagon (two "pages" meeting in a V notch at
-     *  top-centre, over a shared spine line) rather than a real book
-     *  silhouette — legible at the strip's own tiny scale is the only bar,
-     *  see [drawStripActionIcon]. */
-    private val stripActionBookPath = Path()
+    /** The dark "M"/"D" printed on the solid Similar book. */
+    private val stripActionInkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = STRIP_ACTION_INK
+    }
     // ── round-5/item1 — the in-keyboard query mode's paints. Deliberately
     //    the SAME family the strip already uses (bold sans, `#cfcdda` legend
     //    grey, `#7a7a82` placeholder) so the query readout reads as the
@@ -3052,12 +3049,11 @@ class NativeKeyboardView @JvmOverloads constructor(
         //    is measured against. ──
         val labels = stripActionLabels()
         if (labels.isNotEmpty()) {
-            stripActionPaint.textSize = STRIP_ACTION_FONT_PX * suggSizeVal
+            val w = STRIP_ACTION_W * suggSizeVal
             var x = stripBandLeft()
-            for (label in labels) {
-                val w = stripActionPaint.measureText(label) + 2 * STRIP_ACTION_PAD_X
+            repeat(labels.size) {
                 stripActionRects.add(RectF(x, 0f, x + w, geometry.suggH.toFloat()))
-                x += w + STRIP_ACTION_GAP
+                x += w
             }
         }
 
@@ -3772,18 +3768,12 @@ class NativeKeyboardView @JvmOverloads constructor(
      * leading end of the band. NEW BEHAVIOUR, not a port: keyboard.html's
      * ribbon has no dictionary affordance at all (its Define surface is the
      * tools-panel tab, `renderDefineTab()`), and the owner asked for one
-     * reachable without leaving the keyboard. Styled in the strip's own
-     * legend colour rather than as pills — the band already carries enough
-     * boxes, and chrome here must not compete with the word the user is
-     * typing. Never drawn when another mode owns the band or there is
-     * nothing to look up (see [stripActionLabels]).
+     * reachable without leaving the keyboard. Never drawn when another mode
+     * owns the band or there is nothing to look up (see [stripActionLabels]).
      *
-     * round-10/item4 — VISUALS ONLY changed: [labels] still comes from
-     * [stripActionLabels] and still drives both the loop and (via
-     * [updateSuggestionLayout], untouched) the hit-test rect widths — a
-     * tiny book icon just gets drawn in the middle of that same box instead
-     * of the word being spelled out, via [drawStripActionIcon]. [stripActionAt]
-     * and every rect a11y/test surface keeps reading are exactly as before.
+     * Drawn as the owner's two book icons ([drawStripActionIcon]), with no
+     * divider closing the block off — the reference has none. [labels] still
+     * drives the loop; [stripActionAt] and the rect test seams are unchanged.
      */
     private fun drawStripActions(canvas: Canvas) {
         val labels = stripActionLabels()
@@ -3801,72 +3791,41 @@ class NativeKeyboardView @JvmOverloads constructor(
             }
             drawStripActionIcon(canvas, box, i, pressedStripAction == i)
         }
-        // A hairline closing the pinned block off from the scrolling half,
-        // so the two never read as one run of words.
-        val edge = stripActionRects.last().right + STRIP_ACTION_GAP
-        ribbonFillPaint.color = Color.argb(18, 255, 255, 255)
-        canvas.drawRect(edge, STRIP_DIVIDER_INSET, edge + SUGG_SEP_W, geometry.suggH - STRIP_DIVIDER_INSET, ribbonFillPaint)
         canvas.restore()
     }
 
     /**
-     * round-10/item4 — a hand-drawn "book" glyph in place of the plain
-     * "Define"/"Similar" TEXT [drawStripActions] used to spell out: a small
-     * flat-bottomed pentagon (two pages meeting a V notch at top-centre,
-     * split by a spine line) plus a single mark on top — "D" for Define, an
-     * "≈" (approximately-equal — the ordinary thesaurus/synonym mark) for
-     * Similar. Same shape/Path house style as [KeycapPainter]'s own small
-     * hand-drawn glyphs (its diamond keycap, its holo space rune —
-     * `moveTo`/`lineTo`/`close` on a reused [Path] field, no drawable
-     * resource); kept deliberately this simple because at
-     * [STRIP_ACTION_FONT_PX]'s scale a busier silhouette just reads as a
-     * blob. [index]/[pressed] pick the mark and the legend-grey alpha,
-     * exactly like the text draw this replaces.
+     * The owner's reference icons, centred in [box] at [STRIP_ACTION_ICON_H]
+     * tall: Define ([index] 0) is an outline book with "A" over "Z"; Similar
+     * (1) is a solid, slightly tilted book with its page edges showing and a
+     * dark italic "M" over "D". Paths come from [StripBookIcons] in its own
+     * grid, scaled here, so they stay crisp at any density and `sugg_size`.
+     * [pressed] dims the icon under the finger.
      */
     private fun drawStripActionIcon(canvas: Canvas, box: RectF, index: Int, pressed: Boolean) {
-        val iconH = STRIP_ACTION_FONT_PX * suggSizeVal
-        val iconW = iconH * 1.3f
-        val cx = box.centerX()
-        val cy = box.centerY()
-        val top = cy - iconH / 2f
-        val bottom = cy + iconH / 2f
-        val left = cx - iconW / 2f
-        val right = cx + iconW / 2f
-        val notch = iconH * 0.3f
-
-        stripActionBookPath.reset()
-        stripActionBookPath.moveTo(left, top)
-        stripActionBookPath.lineTo(cx, top + notch)
-        stripActionBookPath.lineTo(right, top)
-        stripActionBookPath.lineTo(right, bottom)
-        stripActionBookPath.lineTo(left, bottom)
-        stripActionBookPath.close()
-
-        val alpha = if (pressed) 255 else 216
-        stripActionPaint.color = Color.parseColor("#cfcdda")
-
-        // The cover, faintly filled so the mark on top of it stays legible.
-        stripActionPaint.style = Paint.Style.FILL
-        stripActionPaint.alpha = (alpha * 0.22f).toInt()
-        canvas.drawPath(stripActionBookPath, stripActionPaint)
-
-        // The outline, plus a spine line down from the notch — the two
-        // "pages" the notch implies.
-        stripActionPaint.style = Paint.Style.STROKE
-        stripActionPaint.strokeWidth = 2.5f
-        stripActionPaint.alpha = alpha
-        canvas.drawPath(stripActionBookPath, stripActionPaint)
-        canvas.drawLine(cx, top + notch, cx, bottom, stripActionPaint)
-
-        // The mark, centred a touch below the notch so it never collides
-        // with it.
-        stripActionPaint.style = Paint.Style.FILL
-        stripActionPaint.textSize = iconH * 0.68f
-        stripActionPaint.alpha = alpha
-        val mark = if (index == 1) "≈" else "D"
-        val markCy = cy + notch * 0.3f
-        val fm = stripActionPaint.fontMetrics
-        canvas.drawText(mark, cx, markCy - (fm.ascent + fm.descent) / 2f, stripActionPaint)
+        val k = STRIP_ACTION_ICON_H * suggSizeVal / StripBookIcons.GRID_H
+        val similar = index == 1
+        val w = if (similar) StripBookIcons.SIMILAR_W else StripBookIcons.DEFINE_W
+        canvas.save()
+        canvas.translate(box.centerX() - w * k / 2f, box.centerY() - StripBookIcons.GRID_H * k / 2f)
+        canvas.scale(k, k)
+        stripActionPaint.color = Color.WHITE
+        stripActionPaint.alpha = if (pressed) STRIP_ACTION_PRESSED_ALPHA else 255
+        if (similar) {
+            stripActionPaint.style = Paint.Style.FILL
+            canvas.drawPath(StripBookIcons.similarCover, stripActionPaint)
+            stripActionPaint.style = Paint.Style.STROKE
+            stripActionPaint.strokeWidth = StripBookIcons.SIMILAR_STROKE
+            canvas.drawPath(StripBookIcons.similarPages, stripActionPaint)
+            canvas.drawPath(StripBookIcons.similarLetters, stripActionInkPaint)
+        } else {
+            stripActionPaint.style = Paint.Style.STROKE
+            stripActionPaint.strokeWidth = StripBookIcons.DEFINE_STROKE
+            canvas.drawPath(StripBookIcons.defineOutline, stripActionPaint)
+            stripActionPaint.style = Paint.Style.FILL
+            canvas.drawPath(StripBookIcons.defineLetters, stripActionPaint)
+        }
+        canvas.restore()
     }
 
     /**
@@ -6896,5 +6855,128 @@ class NativeKeyboardView @JvmOverloads constructor(
             sendA11yEventForVirtualKey(virtualViewId, AccessibilityEvent.TYPE_VIEW_CLICKED)
             return true
         }
+    }
+}
+
+/**
+ * The suggestion strip's pinned Define/Similar book icons, authored in a grid
+ * measured straight off the owner's reference (1 unit = 1px of the 1216px-wide
+ * screenshot, where the icons are [GRID_H] tall). Built once and shared; the
+ * view scales them into design units. Letters are real glyph outlines fitted
+ * to the reference's letter boxes, so a different system font changes their
+ * shape a little but never their size or place.
+ */
+internal object StripBookIcons {
+    const val GRID_H = 58f
+    const val DEFINE_W = 49f
+    const val SIMILAR_W = 62.5f
+    const val DEFINE_STROKE = 3.5f
+    const val SIMILAR_STROKE = 4.5f
+    /** Horizontal shear of the Similar book's italic letters. */
+    private const val SIMILAR_SLANT = 0.3f
+
+    /** The outline book: rounded cover, the spine running on down into a
+     *  page block along the bottom, and that block's right edge. */
+    val defineOutline: Path by lazy {
+        val l = 1.75f; val r = 47.25f; val t = 2.1f; val cb = 43.5f; val b = 55.75f
+        val rbl = 4.5f; val rtl = 5.5f; val rtr = 4f; val rbr = 3f; val rf = 4.5f
+        Path().apply {
+            moveTo(r, b)
+            lineTo(l + rbl, b)
+            arcTo(RectF(l, b - 2 * rbl, l + 2 * rbl, b), 90f, 90f, false)
+            lineTo(l, t + rtl)
+            arcTo(RectF(l, t, l + 2 * rtl, t + 2 * rtl), 180f, 90f, false)
+            lineTo(r - rtr, t)
+            arcTo(RectF(r - 2 * rtr, t, r, t + 2 * rtr), 270f, 90f, false)
+            lineTo(r, cb - rbr)
+            arcTo(RectF(r - 2 * rbr, cb - 2 * rbr, r, cb), 0f, 90f, false)
+            lineTo(l, cb)
+            moveTo(43.25f, cb)
+            lineTo(43.25f, b)
+            // The fillet where the cover's bottom meets the spine.
+            moveTo(l + rf, cb)
+            arcTo(RectF(l, cb, l + 2 * rf, cb + 2 * rf), 270f, -90f, false)
+        }
+    }
+
+    val defineLetters: Path by lazy {
+        glyphs(
+            Typeface.create("sans-serif", Typeface.BOLD), 0f,
+            "A" to RectF(8f, 9f, 23.5f, 26.5f),
+            "Z" to RectF(26.5f, 19f, 41f, 37f),
+        )
+    }
+
+    /** The solid cover, leaning right and narrower at the top. */
+    val similarCover: Path by lazy {
+        roundedPolyline(
+            floatArrayOf(16.8f, 0f, 59f, 0f, 43.6f, 48f, 0f, 48f),
+            floatArrayOf(2f, 4.5f, 2f, 1f),
+            closed = true,
+        )
+    }
+
+    /** The page edges showing below and to the right of the cover. */
+    val similarPages: Path by lazy {
+        roundedPolyline(
+            floatArrayOf(2.75f, 47f, 2.75f, 55.25f, 49f, 55.25f, 60.94f, 14.5f),
+            floatArrayOf(0f, 4f, 3f, 0f),
+            closed = false,
+        )
+    }
+
+    val similarLetters: Path by lazy {
+        glyphs(
+            Typeface.create("sans-serif-medium", Typeface.NORMAL), SIMILAR_SLANT,
+            "M" to RectF(24f, 8.5f, 41.5f, 21.5f),
+            "D" to RectF(19f, 25f, 35f, 38.5f),
+        )
+    }
+
+    /** Each glyph's outline, sheared by [slant], then stretched onto its box. */
+    private fun glyphs(typeface: Typeface, slant: Float, vararg placed: Pair<String, RectF>): Path {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.typeface = typeface; textSize = 100f }
+        val shear = Matrix().apply { setSkew(-slant, 0f) }
+        val fit = Matrix()
+        val bounds = RectF()
+        val out = Path()
+        for ((text, box) in placed) {
+            val glyph = Path()
+            paint.getTextPath(text, 0, text.length, 0f, 0f, glyph)
+            glyph.transform(shear)
+            glyph.computeBounds(bounds, true)
+            if (bounds.width() <= 0f || bounds.height() <= 0f) continue
+            fit.setRectToRect(bounds, box, Matrix.ScaleToFit.FILL)
+            glyph.transform(fit)
+            out.addPath(glyph)
+        }
+        return out
+    }
+
+    /** [xy] as consecutive x,y vertices, each corner rounded by its entry in
+     *  [radii] (an open line's two ends ignore theirs). */
+    private fun roundedPolyline(xy: FloatArray, radii: FloatArray, closed: Boolean): Path {
+        val n = xy.size / 2
+        fun toward(i: Int, j: Int, d: Float): PointF {
+            val dx = xy[2 * j] - xy[2 * i]
+            val dy = xy[2 * j + 1] - xy[2 * i + 1]
+            val len = hypot(dx, dy)
+            return PointF(xy[2 * i] + dx / len * d, xy[2 * i + 1] + dy / len * d)
+        }
+        val path = Path()
+        val first = if (closed) 0 else 1
+        val last = if (closed) n - 1 else n - 2
+        if (closed) toward(0, n - 1, radii[0]).let { path.moveTo(it.x, it.y) }
+        else path.moveTo(xy[0], xy[1])
+        for (i in first..last) {
+            val prev = (i - 1 + n) % n
+            val next = (i + 1) % n
+            val a = toward(i, prev, radii[i])
+            val c = toward(i, next, radii[i])
+            path.lineTo(a.x, a.y)
+            path.quadTo(xy[2 * i], xy[2 * i + 1], c.x, c.y)
+        }
+        if (closed) path.close() else path.lineTo(xy[2 * n - 2], xy[2 * n - 1])
+        return path
     }
 }

@@ -478,13 +478,12 @@ class NativeStripDefineTest {
 
     /**
      * round-10/item4 — the plain-text "Define"/"Similar" labels became
-     * hand-drawn book icons ([NativeKeyboardView.drawStripActionIcon]); this
-     * only smoke-tests that the new [android.graphics.Path]-based glyph
-     * actually renders (a bad path/paint-state bug here would throw or
-     * corrupt the canvas, not fail a hit-test — none of the tests above
-     * would ever catch it since they never call [View.draw]). Both pressed
-     * and unpressed states run, since [drawStripActionIcon] branches on
-     * that flag for both alpha and the highlight pill behind it.
+     * drawn book icons ([NativeKeyboardView.drawStripActionIcon], paths from
+     * [StripBookIcons]); this only smoke-tests that they render (a bad
+     * path/paint-state bug here would throw or corrupt the canvas, not fail
+     * a hit-test — none of the tests above ever call [View.draw]). Both
+     * pressed and unpressed states run, since the draw branches on that flag
+     * for both alpha and the highlight pill behind it.
      */
     @Test
     fun `the pinned actions render as icons without throwing, pressed or not`() {
@@ -502,8 +501,8 @@ class NativeStripDefineTest {
         view.draw(canvas)
 
         bmp.recycle()
-        // Reaching here at all is the assertion: the icon paints (fill,
-        // stroke, spine line and mark) never blow up mid-frame.
+        // Reaching here at all is the assertion: the icon paints (fills,
+        // strokes and letters) never blow up mid-frame.
     }
 
     /** A swipe must resolve against the word that was current when the
@@ -600,5 +599,118 @@ class NativeStripDefineTest {
         for (i in 0 until 4) {
             assertEquals(flat.suggestionCenterXForTest(i)!!, curved.suggestionCenterXForTest(i)!!, 0.01f)
         }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // 5. The owner's book icons
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** Draws [view] onto black (so a dimmed icon reads as dimmer, not as a
+     *  translucent white pixel) and returns the bitmap. */
+    private fun drawOnBlack(view: View): Bitmap {
+        val bmp = Bitmap.createBitmap(PortraitLayout.KBW, 400, Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(android.graphics.Color.BLACK)
+        view.draw(Canvas(bmp))
+        return bmp
+    }
+
+    private fun luma(c: Int) = (android.graphics.Color.red(c) + android.graphics.Color.green(c) + android.graphics.Color.blue(c)) / 3
+
+    /** Bounding box of the pixels brighter than [min] inside [area]. */
+    private fun brightBox(bmp: Bitmap, area: android.graphics.RectF, min: Int): android.graphics.RectF? {
+        var l = Int.MAX_VALUE; var t = Int.MAX_VALUE; var r = -1; var b = -1
+        for (y in area.top.toInt() until area.bottom.toInt()) for (x in area.left.toInt() until area.right.toInt()) {
+            if (luma(bmp.getPixel(x, y)) > min) { l = minOf(l, x); t = minOf(t, y); r = maxOf(r, x + 1); b = maxOf(b, y + 1) }
+        }
+        return if (r < 0) null else android.graphics.RectF(l.toFloat(), t.toFloat(), r.toFloat(), b.toFloat())
+    }
+
+    @Test
+    fun `the pinned actions are two equal boxes side by side, scaled by sugg_size`() {
+        val (view, _) = buildView()
+        typeAndSuggest(view, "happy", listOf("happier"))
+        val (d, s) = view.stripActionsForTest().map { it.second }
+        assertEquals(135f, d.width(), 0.01f)
+        assertEquals(d.right, s.left, 0.01f)
+        assertEquals(135f, s.width(), 0.01f)
+
+        val (big, _) = buildView { it.putFloat("sugg_size", 1.4f) }
+        typeAndSuggest(big, "happy", listOf("happier"))
+        assertEquals(135f * 1.4f, big.stripActionsForTest()[1].second.width(), 0.01f)
+    }
+
+    /** Sizes from the owner's reference (1216px wide, 0.7428px per design
+     *  unit): Define ~66 x 78 du, Similar ~84 x 78 du, both bright white and
+     *  centred in their boxes. */
+    @Test
+    fun `the book icons are bright white, reference-sized and centred in their boxes`() {
+        val (view, _) = buildView()
+        typeAndSuggest(view, "happy", listOf("happier"))
+        val (d, s) = view.stripActionsForTest().map { it.second }
+        val bmp = drawOnBlack(view)
+
+        val define = brightBox(bmp, d, 200)!!
+        assertEquals(65.9f, define.width(), 2f)
+        assertEquals(78f, define.height(), 2f)
+        assertEquals(d.centerX(), define.centerX(), 1.5f)
+        assertEquals(d.centerY(), define.centerY(), 1.5f)
+
+        val similar = brightBox(bmp, s, 200)!!
+        assertEquals(84f, similar.width(), 2f)
+        assertEquals(78f, similar.height(), 2f)
+        assertEquals(s.centerX(), similar.centerX(), 1.5f)
+        assertEquals(s.centerY(), similar.centerY(), 1.5f)
+
+        // Similar's "M" is dark ink printed on its solid white cover.
+        var ink = 0
+        for (y in 26 until 43) for (x in 193 until 216) if (luma(bmp.getPixel(x, y)) < 60) ink++
+        assertTrue("expected dark letter ink on the Similar cover (got $ink px)", ink > 40)
+        bmp.recycle()
+    }
+
+    /** The reference has no hairline between the pinned icons and the
+     *  candidates, so the gap before the viewport stays plain background. */
+    @Test
+    fun `no divider is drawn between the pinned icons and the candidates`() {
+        val (view, _) = buildView()
+        typeAndSuggest(view, "happy", listOf("happier"))
+        val gap = android.graphics.RectF(
+            view.stripActionsForTest()[1].second.right, 12f, view.stripViewportForTest().left, 94f,
+        )
+        val bmp = drawOnBlack(view)
+        assertNull(brightBox(bmp, gap, 16))
+        bmp.recycle()
+    }
+
+    @Test
+    fun `a pressed action's icon dims under the finger`() {
+        val (view, _) = buildView()
+        typeAndSuggest(view, "happy", listOf("happier"))
+        val d = view.stripActionsForTest()[0].second
+        fun brightest(): Int {
+            val bmp = drawOnBlack(view)
+            var max = 0
+            for (y in d.top.toInt() until d.bottom.toInt()) for (x in d.left.toInt() until d.right.toInt()) max = maxOf(max, luma(bmp.getPixel(x, y)))
+            bmp.recycle()
+            return max
+        }
+        assertTrue(brightest() > 240)
+        down(view, d.centerX(), d.centerY(), 1_000L)
+        val pressed = brightest()
+        assertTrue("pressed icon should be dimmed (brightest $pressed)", pressed in 100..200)
+        up(view, d.centerX(), d.centerY(), 1_020L)
+    }
+
+    /** The letters are real glyph outlines stretched onto the boxes measured
+     *  off the reference, so their placement never depends on the font. */
+    @Test
+    fun `the icon letters land on the reference's letter boxes`() {
+        val b = android.graphics.RectF()
+        StripBookIcons.defineLetters.computeBounds(b, true)
+        assertEquals(8f, b.left, 0.1f); assertEquals(9f, b.top, 0.1f)
+        assertEquals(41f, b.right, 0.1f); assertEquals(37f, b.bottom, 0.1f)
+        StripBookIcons.similarLetters.computeBounds(b, true)
+        assertEquals(19f, b.left, 0.1f); assertEquals(8.5f, b.top, 0.1f)
+        assertEquals(41.5f, b.right, 0.1f); assertEquals(38.5f, b.bottom, 0.1f)
     }
 }
