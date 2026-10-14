@@ -25,8 +25,9 @@ import org.json.JSONObject
 object TextTransforms {
 
     /** One transform: a stable [id] (the key `doTransform(key)`/
-     *  `TRANSFORMS[key]` use), the [label] shown on its card, and the pure
-     *  rewrite function itself. */
+     *  `TRANSFORMS[key]` use), its full [label] (the accessibility name of
+     *  its option in [ToolsTabTransform.ROWS]), and the pure rewrite
+     *  function itself. */
     data class Transform(val id: String, val label: String, val fn: (String) -> String)
 
     // ── xformWords/xformCamel/xformPascal/xformSnake/xformKebab/xformTitle
@@ -192,7 +193,7 @@ object TextTransforms {
     // ── TRANSFORMS / TRANSFORM_GROUPS (keyboard.html ~12399-12422) ────────
     // Every fn below swallows its own errors exactly like the JS
     // `try{ out=spec.fn(text); }catch(e){ out=text; }` wrapper in
-    // doTransform() — see [ToolsTabTransform.applyTransform] which is the
+    // doTransform() — see [TransformTabView.applyTransform] which is the
     // ACTUAL call site of that try/catch (kept there, not here, so a unit
     // test can tell "the pure function threw" from "the fallback kicked in"
     // if it ever needs to).

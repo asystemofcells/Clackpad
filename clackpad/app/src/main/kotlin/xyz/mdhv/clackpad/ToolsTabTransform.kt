@@ -12,6 +12,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
 import kotlin.math.abs
@@ -40,10 +41,11 @@ import kotlin.math.roundToInt
  * than the stale doc comment.
  *
  * GEOMETRY: design units scaled by [ToolsTabEnv.scale], so the look is the
- * same at any density. Rows split the body's height evenly, capped so a
- * short category stays top-aligned; each row's whole band (not just its
- * drawn track) is the touch target, which keeps the 2-row categories over
- * 48dp on a 1215px-wide xxhdpi phone.
+ * same at any density. Every category has two rows and row 0 sits at the
+ * same height in each. A row's touch band is its track plus half the gap to
+ * its neighbour; above row 0 the strip keeps the sliver under its labels,
+ * and below the last row only a short slop is live. A transform rewrites the
+ * field with no undo, so blank space never fires one.
  */
 object ToolsTabTransform {
     const val ID = "xform"
@@ -59,13 +61,14 @@ object ToolsTabTransform {
             Row("Code", listOf("camel" to "camel", "pascal" to "Pascal", "snake" to "snake", "kebab" to "kebab", "constant" to "CONST")),
         ),
         "Lines" to listOf(
-            Row("Lines", listOf("sortlines" to "Sort", "dedupe" to "Dedupe", "joinlines" to "Join")),
-            Row("Spaces", listOf("trim" to "Trim")),
+            Row("Order", listOf("sortlines" to "Sort", "dedupe" to "Dedupe")),
+            Row("Tidy", listOf("joinlines" to "Join", "trim" to "Trim")),
         ),
         "Encode / Decode" to listOf(
-            Row("URL", listOf("urlenc" to "Encode", "urldec" to "Decode")),
-            Row("Base64", listOf("b64enc" to "Encode", "b64dec" to "Decode")),
-            Row("JSON", listOf("jsonfmt" to "Pretty")),
+            Row("Encode", listOf("urlenc" to "URL", "b64enc" to "Base64")),
+            // Pretty-printing turns packed JSON back into readable text, the
+            // same direction as the two decodes beside it.
+            Row("Decode", listOf("urldec" to "URL", "b64dec" to "Base64", "jsonfmt" to "JSON")),
         ),
     )
 
@@ -83,19 +86,29 @@ class TransformTabView(
 
     companion object {
         private const val PAD_H = ToolsCategoryStrip.PAD_H
-        /** Label column: fits "Base64"/"Spaces" with a clear gap before the track. */
+        /** Label column where the body is wide enough for it. */
         private const val LABEL_COL_W = 250f
-        private const val MAX_PITCH = 216f
+        /** Label to track, when a narrow body sizes the column to its labels. */
+        private const val LABEL_GAP = 36f
+        /** Strip bottom to row 0's track top, the same in every category. */
+        private const val FIRST_GAP = 52f
+        private const val MAX_PITCH = 224f
         private const val MIN_PITCH = 140f
         private const val TRACK_H = 112f
+        /** How far the strip's own hit zone reaches below it; row 0's band starts there. */
+        private const val STRIP_SLOP = 20f
+        /** How far the last row's band reaches below its track. */
+        private const val EDGE_SLOP = 32f
         private const val TRACK_RADIUS = 22f
         private const val SEG_INSET = 5f
         private const val SEG_RADIUS = 17f
         private const val DIVIDER_W = 2f
         private const val DIVIDER_INSET = 30f
         private const val FONT = 54f
-        /** Least room either side of an option's text, where width allows. */
-        private const val SEG_PAD_MIN = 32f
+        /** A step under the strip's 58du, so the column doesn't read as more tabs. */
+        private const val LABEL_FONT = 48f
+        /** Least room either side of an option's text. */
+        private const val SEG_PAD_MIN = 26f
         /** Options share one width: the longest row fills the space right of
          *  the label column and the others line up beneath it. */
         private val MAX_OPTIONS = ToolsTabTransform.ROWS.values.flatten().maxOf { it.options.size }
@@ -107,11 +120,12 @@ class TransformTabView(
         private val COLOR_PRESSED = Color.parseColor("#2A2B31")
 
         private const val A11Y_OPTION_BASE = 100
+        private const val A11Y_NONE = Int.MIN_VALUE
     }
 
     private class Option(val key: String, val short: String, val rect: RectF)
     private fun Option.inView(): RectF = RectF(rect).apply { offset(0f, -scrollYPos) }
-    private class LaidRow(val label: String, val track: RectF, val bandTop: Float, var bandBottom: Float, val options: List<Option>)
+    private class LaidRow(val label: String, val track: RectF, val bandTop: Float, val bandBottom: Float, val options: List<Option>)
 
     private var activeGroup = 0
     private var cats: List<ToolsCategoryStrip.Label> = emptyList()
@@ -119,12 +133,17 @@ class TransformTabView(
     private var contentHeight = 0f
     private var scrollYPos = 0f
     private var pressedKey: String? = null
+    private var optionTextSize = 0f
 
     private val catPaint = ToolsCategoryStrip.newLabelPaint()
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+    }
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        color = COLOR_ROW_LABEL
     }
 
     private var downX = 0f
@@ -136,6 +155,8 @@ class TransformTabView(
 
     private val scale: Float get() = env.scale
     private val stripH: Float get() = ToolsCategoryStrip.HEIGHT * scale
+    /** Taps above this (view y) belong to the category strip. */
+    private val stripHitBottom: Float get() = stripH + STRIP_SLOP * scale
 
     init {
         contentDescription = "Transform"
@@ -152,28 +173,42 @@ class TransformTabView(
         if (width <= 0) return
         cats = ToolsCategoryStrip.layout(TextTransforms.GROUPS.map { it.first }, catPaint, scale)
         val groupRows = ToolsTabTransform.ROWS[TextTransforms.GROUPS[activeGroup].first].orEmpty()
-        val trackLeft = (PAD_H + LABEL_COL_W) * scale
-        val avail = width - PAD_H * scale - trackLeft
-        // A narrow body (the side nav column) squeezes the shared column; a
-        // category of shorter rows may then widen its own to fit its text.
+        val pad = PAD_H * scale
         textPaint.textSize = FONT * scale
+        labelPaint.textSize = LABEL_FONT * scale
         val widest = groupRows.flatMap { it.options }.maxOfOrNull { textPaint.measureText(it.second) } ?: 0f
-        val segW = maxOf(avail / MAX_OPTIONS, widest + 2 * SEG_PAD_MIN * scale)
+        val segPad = SEG_PAD_MIN * scale
+        val need = widest + 2 * segPad
+        var labelCol = LABEL_COL_W * scale
+        if ((width - 2 * pad - labelCol) / MAX_OPTIONS < need) {
+            // A narrow body (beside the side nav): this category's own labels
+            // set the column, so its options keep their full size.
+            val labelW = groupRows.maxOfOrNull { labelPaint.measureText(it.label) } ?: 0f
+            labelCol = minOf(labelCol, labelW + LABEL_GAP * scale)
+        }
+        val trackLeft = pad + labelCol
+        val avail = width - pad - trackLeft
+        val segW = maxOf(avail / MAX_OPTIONS, need)
             .coerceAtMost(avail / (groupRows.maxOfOrNull { it.options.size } ?: 1))
+        // Narrower still, the text gives way rather than the padding.
+        optionTextSize = if (segW >= need || widest <= 0f) FONT * scale else FONT * scale * (segW - 2 * segPad) / widest
+
         val trackH = TRACK_H * scale
-        val pitch = ((height - stripH) / groupRows.size.coerceAtLeast(1))
-            .coerceIn(MIN_PITCH * scale, MAX_PITCH * scale)
+        val edgeSlop = EDGE_SLOP * scale
+        val top0 = stripH + FIRST_GAP * scale
+        val pitch = if (groupRows.size < 2) 0f else
+            ((height - top0 - trackH - edgeSlop) / (groupRows.size - 1)).coerceIn(MIN_PITCH * scale, MAX_PITCH * scale)
+        val half = (pitch - trackH) / 2f
         rows = groupRows.mapIndexed { i, row ->
-            val bandTop = stripH + i * pitch
-            val top = bandTop + (pitch - trackH) / 2f
+            val top = top0 + i * pitch
             val opts = row.options.mapIndexed { j, (key, short) ->
                 Option(key, short, RectF(trackLeft + j * segW, top, trackLeft + (j + 1) * segW, top + trackH))
             }
-            LaidRow(row.label, RectF(trackLeft, top, opts.last().rect.right, top + trackH), bandTop, bandTop + pitch, opts)
+            val bandTop = if (i == 0) stripHitBottom else top - half
+            val bandBottom = if (i == groupRows.lastIndex) top + trackH + edgeSlop else top + trackH + half
+            LaidRow(row.label, RectF(trackLeft, top, opts.last().rect.right, top + trackH), bandTop, bandBottom, opts)
         }
-        contentHeight = stripH + rows.size * pitch
-        // The last row also owns whatever is left below it.
-        rows.lastOrNull()?.let { it.bandBottom = maxOf(it.bandBottom, height.toFloat()) }
+        contentHeight = rows.lastOrNull()?.bandBottom ?: stripH
         clampScroll()
     }
 
@@ -192,7 +227,7 @@ class TransformTabView(
         canvas.save()
         canvas.clipRect(0f, stripH, width.toFloat(), height.toFloat())
         canvas.translate(0f, -scrollYPos)
-        textPaint.textSize = FONT * scale
+        textPaint.textSize = optionTextSize
         for (row in rows) drawRow(canvas, row)
         canvas.restore()
     }
@@ -200,9 +235,7 @@ class TransformTabView(
     private fun drawRow(canvas: Canvas, row: LaidRow) {
         val fm = textPaint.fontMetrics
         val baseline = row.track.centerY() - (fm.ascent + fm.descent) / 2f
-        textPaint.textAlign = Paint.Align.LEFT
-        textPaint.color = COLOR_ROW_LABEL
-        canvas.drawText(row.label, PAD_H * scale, baseline, textPaint)
+        canvas.drawText(row.label, PAD_H * scale, baseline, labelPaint)
 
         fillPaint.color = COLOR_TRACK
         canvas.drawRoundRect(row.track, TRACK_RADIUS * scale, TRACK_RADIUS * scale, fillPaint)
@@ -228,9 +261,9 @@ class TransformTabView(
     }
 
     // ─────────────────────────────────────────────────────────────────────
-    // Touch — category tap, option tap (a row's whole band, within its
-    // option's column), and a vertical drag for when the rows overflow a
-    // short panel. One tracked pointer, same discipline as Symbols.
+    // Touch — category tap, option tap (a row's band, within its option's
+    // column), and a vertical drag for when the rows overflow a short
+    // panel. One tracked pointer, same discipline as Symbols.
     // ─────────────────────────────────────────────────────────────────────
 
     /** The option under content point ([x], [y]): its row's band, its own column. */
@@ -247,7 +280,7 @@ class TransformTabView(
                 downY = event.y
                 downScrollY = scrollYPos
                 isDragging = false
-                pressedKey = if (downY >= stripH) optionAt(downX, downY + scrollYPos)?.key else null
+                pressedKey = if (downY >= stripHitBottom) optionAt(downX, downY + scrollYPos)?.key else null
                 if (pressedKey != null) invalidate()
             }
             MotionEvent.ACTION_MOVE -> {
@@ -268,7 +301,7 @@ class TransformTabView(
             }
             MotionEvent.ACTION_UP -> {
                 if (!isDragging) {
-                    if (downY < stripH) {
+                    if (downY < stripHitBottom) {
                         selectGroup(ToolsCategoryStrip.indexAt(cats, downX))
                     } else {
                         pressedKey?.let { key -> applyTransform(key) }
@@ -294,6 +327,9 @@ class TransformTabView(
         activeGroup = i
         scrollYPos = 0f
         recompute()
+        // The option nodes now name other transforms.
+        if (a11yFocusedId >= A11Y_OPTION_BASE) a11yFocusedId = A11Y_NONE
+        if (hoveredId >= A11Y_OPTION_BASE) hoveredId = A11Y_NONE
         invalidate()
         sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
     }
@@ -311,6 +347,9 @@ class TransformTabView(
     /** Row [i]'s full touch band, top to bottom, in view coordinates. */
     internal fun rowBand(i: Int): Pair<Float, Float> = rows[i].let { (it.bandTop - scrollYPos) to (it.bandBottom - scrollYPos) }
 
+    /** The virtual node explore-by-touch last entered, or null. */
+    internal val hoveredVirtualId: Int? get() = hoveredId.takeIf { it != A11Y_NONE }
+
     /**
      * Runs [key]'s transform and commits the result. Mirrors `doTransform`
      * (keyboard.html ~12423-12430) PLUS the field edit `insertAiResult()`
@@ -324,42 +363,76 @@ class TransformTabView(
      * for (i=0;i<aiPending.length;i++) bridge.deleteBack();
      * bridge.commitText(out);
      * ```
-     * [ToolsHost.deleteBack] (added to the contract after this tab's first
-     * pass — see this wave's report) makes the delete-then-commit replace
-     * possible natively: it deletes one character before the cursor per
-     * call (or the active selection on its first call — same as
-     * `AndroidBridge.deleteBack()`), so calling it `text.length` times
-     * removes exactly the span [text] was read from, then [ToolsHost.commitText]
-     * puts the transformed result back — an exact match for
-     * `insertAiResult()`, not an approximation.
+     * with one deliberate fix: `aiPending` there is the TRIMMED context, so
+     * whitespace right before the cursor (the usual state after typing a
+     * word and a space) left that many characters of the original in the
+     * field ahead of the result ("hello world " → "hHELLO WORLD"). Here the
+     * trailing whitespace is deleted too and put back after the result, so
+     * only the transformed span changes. Leading whitespace is never
+     * reached, as before. [ToolsHost.deleteBack] deletes one UTF-16 unit
+     * before the cursor per call, matching [String.length]; with a selection
+     * active its first call clears the selection instead, as in the JS.
      *
      * COMMIT METHOD: [ToolsHost.commitText], not [ToolsHost.commitPastedText]
      * — [ToolsHost.commitText]'s own doc explicitly names this tab's exact
      * case ("a Transform tab's rewritten text going back in as 'what the
-     * user typed'"), overriding what the legacy WebView bridge call happens
-     * to be (there is no bridge call here to defer to — the JS itself goes
-     * through the shared `commitText`-calling `insertAiResult` for this
-     * too).
+     * user typed'").
      */
     private fun applyTransform(key: String) {
-        val text = host.textBeforeCursor(500).trim()
+        val raw = host.textBeforeCursor(500)
+        val body = raw.trimEnd()
+        val tail = raw.substring(body.length)
+        val text = body.trimStart()
         if (text.isEmpty()) return
         val out = TextTransforms.apply(key, text) ?: return
-        repeat(text.length) { host.deleteBack() }
-        host.commitText(out)
+        repeat(text.length + tail.length) { host.deleteBack() }
+        host.commitText(out + tail)
         host.vibrate("action")
     }
 
     // ─────────────────────────────────────────────────────────────────────
     // Accessibility — the strip's categories and every visible option as
     // virtual nodes, each option named by its transform's full label
-    // ("UPPERCASE", "URL decode") rather than the short glyph drawn.
+    // ("UPPERCASE", "URL decode") rather than the short glyph drawn. Nodes
+    // take accessibility focus and explore-by-touch hovers map onto them,
+    // so TalkBack can swipe to and land on each one.
     // ─────────────────────────────────────────────────────────────────────
 
     private var nodeProvider: TransformNodeProvider? = null
+    private var a11yFocusedId = A11Y_NONE
+    private var hoveredId = A11Y_NONE
 
     override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider =
         nodeProvider ?: TransformNodeProvider().also { nodeProvider = it }
+
+    /** The virtual node under view point ([x], [y]), hit-tested like a tap. */
+    private fun virtualIdAt(x: Float, y: Float): Int {
+        if (y < stripHitBottom) return ToolsCategoryStrip.indexAt(cats, x).takeIf { it in cats.indices } ?: A11Y_NONE
+        val idx = optionAt(x, y + scrollYPos)?.let { shownOptions().indexOf(it) } ?: -1
+        return if (idx >= 0) A11Y_OPTION_BASE + idx else A11Y_NONE
+    }
+
+    override fun onHoverEvent(event: MotionEvent): Boolean {
+        val id = if (event.actionMasked == MotionEvent.ACTION_HOVER_EXIT) A11Y_NONE else virtualIdAt(event.x, event.y)
+        if (id != hoveredId) {
+            if (hoveredId != A11Y_NONE) sendVirtualEvent(hoveredId, AccessibilityEvent.TYPE_VIEW_HOVER_EXIT)
+            hoveredId = id
+            if (id != A11Y_NONE) sendVirtualEvent(id, AccessibilityEvent.TYPE_VIEW_HOVER_ENTER)
+        }
+        return super.onHoverEvent(event)
+    }
+
+    /** Sends [type] from virtual node [id]. Skipped while accessibility is
+     *  off, where the framework would throw (a mouse hover still lands here). */
+    private fun sendVirtualEvent(id: Int, type: Int) {
+        val am = context.getSystemService(AccessibilityManager::class.java)
+        if (am?.isEnabled != true) return
+        val event = AccessibilityEvent.obtain(type)
+        event.setSource(this, id)
+        event.packageName = context.packageName
+        event.className = View::class.java.name
+        parent?.requestSendAccessibilityEvent(this, event)
+    }
 
     private inner class TransformNodeProvider : AccessibilityNodeProvider() {
         override fun createAccessibilityNodeInfo(virtualViewId: Int): AccessibilityNodeInfo? {
@@ -387,6 +460,12 @@ class TransformTabView(
             info.isClickable = true
             info.isEnabled = true
             info.addAction(AccessibilityNodeInfo.ACTION_CLICK)
+            val focused = virtualViewId == a11yFocusedId
+            info.isAccessibilityFocused = focused
+            info.addAction(
+                if (focused) AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS
+                else AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS,
+            )
             val inParent = Rect(bounds.left.roundToInt(), bounds.top.roundToInt(), bounds.right.roundToInt(), bounds.bottom.roundToInt())
             info.setBoundsInParent(inParent)
             val loc = IntArray(2)
@@ -398,16 +477,38 @@ class TransformTabView(
 
         override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
             if (virtualViewId == View.NO_ID) return performAccessibilityAction(action, arguments)
-            if (action != AccessibilityNodeInfo.ACTION_CLICK) return false
-            if (virtualViewId >= A11Y_OPTION_BASE) {
-                val opt = shownOptions().getOrNull(virtualViewId - A11Y_OPTION_BASE) ?: return false
-                applyTransform(opt.key)
+            val exists = if (virtualViewId >= A11Y_OPTION_BASE) {
+                virtualViewId - A11Y_OPTION_BASE in shownOptions().indices
             } else {
-                if (virtualViewId !in cats.indices) return false
-                selectGroup(virtualViewId)
+                virtualViewId in cats.indices
             }
-            sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED)
-            return true
+            if (!exists) return false
+            when (action) {
+                AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS -> {
+                    if (a11yFocusedId == virtualViewId) return false
+                    val old = a11yFocusedId
+                    a11yFocusedId = virtualViewId
+                    if (old != A11Y_NONE) sendVirtualEvent(old, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
+                    sendVirtualEvent(virtualViewId, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED)
+                    return true
+                }
+                AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS -> {
+                    if (a11yFocusedId != virtualViewId) return false
+                    a11yFocusedId = A11Y_NONE
+                    sendVirtualEvent(virtualViewId, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
+                    return true
+                }
+                AccessibilityNodeInfo.ACTION_CLICK -> {
+                    if (virtualViewId >= A11Y_OPTION_BASE) {
+                        applyTransform(shownOptions()[virtualViewId - A11Y_OPTION_BASE].key)
+                    } else {
+                        selectGroup(virtualViewId)
+                    }
+                    sendVirtualEvent(virtualViewId, AccessibilityEvent.TYPE_VIEW_CLICKED)
+                    return true
+                }
+            }
+            return false
         }
     }
 }

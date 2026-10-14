@@ -154,8 +154,7 @@ class PwGenTabView(
         /**
          * The password dial's 3 item widths, measured directly off the
          * reference (`ref/tab_pwgen.json`'s `pwgenDial.items[].rect.w`) at
-         * the canonical `KBW=1637`/scale=1 render — same reasoning as
-         * [ToolsTabTransform]'s `ROW_LAYOUT`: Chrome's bundled "Inter" font
+         * the canonical `KBW=1637`/scale=1 render: Chrome's bundled "Inter" font
          * measures "Random"/"Passphrase"/"PIN" at 50px/weight 600/700
          * slightly differently than any Android system font does, which
          * shifts the dial's centring by a few px at its edges (most visible
