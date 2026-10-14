@@ -136,7 +136,7 @@ class ToolsTabAiRenderTest {
         outDir.mkdirs()
 
         // chinShown=false: every state below sets the fake host's
-        // `proUnlocked=true` (needed to see the tone cards at all — see
+        // `proUnlocked=true` (needed to see the tone cards unlocked — see
         // ToolsHost.proUnlocked's own doc), and `chinShown()` in
         // keyboard.html is `CFG.chin || !CFG.proUnlocked` — a Pro user with
         // no explicit `CFG.chin` override loses the bottom watermark chin

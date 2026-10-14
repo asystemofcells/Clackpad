@@ -97,7 +97,7 @@ object AiModelsJson {
 /**
  * Native port of `assets/keyboard.html`'s `renderAiTab()`/`renderAiEmpty()`
  * (~12357-12666), the Translate/tone action cards (`.cpai-cards`/`.cpai-card`,
- * CSS ~1698-1708), the Pro upsell card, the no-model carousel
+ * CSS ~1698-1708), the no-model carousel
  * (`.cpai-empty*`/`.cpai-chipm*`, CSS ~1766-1783), and the shared preview
  * sheet `showAiSheet`/`insertAiResult` (~7538-7629, CSS `.cpai-sheet` ~2805-
  * 2815). EVERYTHING IS DRAWN ON CANVAS, IN DESIGN UNITS, exactly like
@@ -179,9 +179,27 @@ class AiTabView(
         const val COL_CARD_BG = 0xFF1B1B1F.toInt()
         /** item6-x4 — how much a pressed card's [COL_CARD_BG] lightens
          *  toward white, the same "pressed" idiom [ToolsTabStickers]/
-         *  [ToolsTabSymbols]/[ToolsTabTransform] already use for their own
-         *  cards. */
+         *  [ToolsTabSymbols] use for their own cards. */
         const val CARD_PRESS_LIGHTEN = 0.06f
+        /** icon + gap + one label line — the least a card must hold. */
+        const val CARD_CONTENT_H = ICON_SIZE + CARD_CONTENT_GAP + LABEL_FONT * LABEL_LINE_MULT
+
+        // ── Free (non-Pro) users: the tone cards still show, dimmed, with a
+        // padlock top-right; tapping one opens Settings at the Pro card
+        // instead of firing the tone. A one-line hint sits under the row
+        // when there is room for it without squeezing the cards. ──
+        const val LOCKED_CONTENT_ALPHA = 0.7f
+        const val CARD_LOCK_SIZE = 44f
+        const val CARD_LOCK_INSET = 24f
+        const val COL_CARD_LOCK = 0xFF8A8A8A.toInt()
+        const val PRO_HINT_H = 52f
+        const val PRO_HINT_FONT = 34f
+        const val PRO_HINT_LOCK = 30f
+        const val PRO_HINT_LOCK_GAP = 12f
+        const val COL_PRO_HINT = 0xFF9A9AA2.toInt()
+        const val PRO_HINT_TEXT = "Tone & rewrite tools are part of Clackpad Pro"
+        /** Settings section holding the Clackpad Pro card. */
+        const val PRO_SETTINGS_SECTION = "advanced"
 
         // ── item6-x5 — the Translate card's "change target language"
         // affordance: a small chevron + uppercase label at the card's right
@@ -440,27 +458,36 @@ class AiTabView(
      *  reasoning as [MacroTabView]'s own `internal` seams. */
     internal sealed class Content {
         object Private : Content()
-        /** [toneRow] is null pre-Pro/pre-model (only the translate/upsell
-         *  row shows); [empty] is the no-model carousel state. */
-        data class Cards(val translateRowH: Float, val toneRowH: Float, val upsell: Boolean) : Content()
+        /** Translate row over the tone-card row. [locked] (not Pro): the
+         *  tone cards show padlocked and route taps to the Pro settings;
+         *  [hintH] is the "part of Clackpad Pro" strip reserved at the
+         *  bottom of the tone row (0 when it doesn't fit, and always for
+         *  Pro). */
+        data class Cards(val translateRowH: Float, val toneRowH: Float, val locked: Boolean, val hintH: Float = 0f) : Content()
+        /** No model: Translate over the carousel/get-models block. */
         data class Empty(val rowH: Float) : Content()
     }
 
     internal fun resolveContent(bodyH: Float): Content {
         val caps = host.capabilities
         if (caps.privateMode) return Content.Private
+        // transCards flex:'0 0 auto' — natural height (icon+gap+label+pad).
+        val naturalH = AiCardMath.ROW_PAD_TOP + CARD_CONTENT_H + AiCardMath.ROW_PAD_BOTTOM
         if (!host.proUnlocked) {
-            // transCards flex:'0 0 auto' — natural height (icon+gap+label+pad).
-            val naturalH = AiCardMath.ROW_PAD_TOP + ICON_SIZE + CARD_CONTENT_GAP + LABEL_FONT * LABEL_LINE_MULT + AiCardMath.ROW_PAD_BOTTOM
-            return Content.Cards(translateRowH = naturalH, toneRowH = max(0f, bodyH - naturalH), upsell = true)
+            // keyboard.html swaps the whole tone row for one upsell card
+            // here; natively the cards stay, locked. Translate keeps its
+            // natural height so the tone row (plus hint) gets the rest —
+            // never more than half, so a short body still shows both rows.
+            val translateH = minOf(naturalH, bodyH / 2f)
+            val toneH = max(0f, bodyH - translateH)
+            val cardRoom = toneH - AiCardMath.ROW_PAD_TOP - AiCardMath.ROW_PAD_BOTTOM - PRO_HINT_H
+            val hintH = if (cardRoom >= CARD_CONTENT_H) PRO_HINT_H else 0f
+            return Content.Cards(translateRowH = translateH, toneRowH = toneH, locked = true, hintH = hintH)
         }
-        if (!caps.aiAvailable) {
-            val naturalH = AiCardMath.ROW_PAD_TOP + ICON_SIZE + CARD_CONTENT_GAP + LABEL_FONT * LABEL_LINE_MULT + AiCardMath.ROW_PAD_BOTTOM
-            return Content.Empty(rowH = naturalH)
-        }
+        if (!caps.aiAvailable) return Content.Empty(rowH = naturalH)
         // Both rows default flex:1 — split the body evenly.
         val half = bodyH / 2f
-        return Content.Cards(translateRowH = half, toneRowH = bodyH - half, upsell = false)
+        return Content.Cards(translateRowH = half, toneRowH = bodyH - half, locked = false)
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -477,8 +504,7 @@ class AiTabView(
             is Content.Private -> drawPrivateMessage(canvas, duW, duH)
             is Content.Cards -> {
                 drawTranslateRow(canvas, duW, 0f, c.translateRowH)
-                if (c.upsell) drawUpsellRow(canvas, duW, c.translateRowH, c.toneRowH)
-                else drawToneRow(canvas, duW, c.translateRowH, c.toneRowH)
+                drawToneRow(canvas, duW, c.translateRowH, c.toneRowH, c.locked, c.hintH)
             }
             is Content.Empty -> {
                 drawTranslateRow(canvas, duW, 0f, c.rowH)
@@ -521,50 +547,95 @@ class AiTabView(
         canvas.restore()
     }
 
-    private fun drawUpsellRow(canvas: Canvas, duW: Float, top: Float, rowH: Float) {
-        canvas.save()
-        canvas.clipRect(0f, top, duW, top + rowH)
-        cardRow(canvas, duW, top, rowH, 1) { i, box ->
-            drawCard(
-                canvas, box, R.drawable.ic_fn_ai, "Tone & rewrite tools are part of Clackpad Pro",
-                watermark = false, pressed = pressedRow == CardRow.UPSELL && pressedCardIndex == i,
-            )
-        }
-        canvas.restore()
-    }
+    private fun maxTonesScroll(duW: Float): Float =
+        AiCardMath.maxScroll(TONES.size, duW - 2 * AiCardMath.ROW_PAD_SIDE)
 
-    private fun drawToneRow(canvas: Canvas, duW: Float, top: Float, rowH: Float) {
+    private fun drawToneRow(canvas: Canvas, duW: Float, top: Float, rowH: Float, locked: Boolean, hintH: Float) {
         canvas.save()
         canvas.clipRect(0f, top, duW, top + rowH)
-        val availW = duW - 2 * AiCardMath.ROW_PAD_SIDE
-        tonesScroll = tonesScroll.coerceIn(0f, AiCardMath.maxScroll(TONES.size, availW))
+        tonesScroll = tonesScroll.coerceIn(0f, maxTonesScroll(duW))
+        canvas.save()
         canvas.translate(-tonesScroll, 0f)
-        cardRow(canvas, duW + tonesScroll * 2, top, rowH, TONES.size) { i, box ->
+        cardRow(canvas, duW, top, rowH - hintH, TONES.size) { i, box ->
             val (_, label, iconRes) = TONES[i]
-            drawCard(canvas, box, iconRes, label, watermark = true, pressed = pressedRow == CardRow.TONE && pressedCardIndex == i)
+            drawCard(canvas, box, iconRes, label, watermark = true, pressed = pressedRow == CardRow.TONE && pressedCardIndex == i, locked = locked)
         }
+        canvas.restore()
+        if (hintH > 0f) drawProHint(canvas, duW, proHintBounds(duW, top, rowH, hintH))
         canvas.restore()
     }
 
-    private fun drawCard(canvas: Canvas, box: RectF, iconRes: Int, label: String, watermark: Boolean, pressed: Boolean = false) {
+    private fun proHintText(duW: Float): String {
+        textPaint.textSize = PRO_HINT_FONT
+        val maxW = duW - 2 * AiCardMath.ROW_PAD_SIDE - PRO_HINT_LOCK - PRO_HINT_LOCK_GAP
+        return TextUtils.ellipsize(PRO_HINT_TEXT, textPaint, maxW.coerceAtLeast(0f), TextUtils.TruncateAt.END).toString()
+    }
+
+    /** The hint's padlock+text group, centred in the strip between the
+     *  cards' bottom edge and the row's bottom — drawn there and tappable
+     *  there (not across the whole strip, so a stray tap beside it is
+     *  inert). */
+    private fun proHintBounds(duW: Float, rowTop: Float, rowH: Float, hintH: Float): RectF {
+        val groupW = PRO_HINT_LOCK + PRO_HINT_LOCK_GAP + textPaint.measureText(proHintText(duW))
+        val left = duW / 2f - groupW / 2f
+        return RectF(left, rowTop + rowH - hintH - AiCardMath.ROW_PAD_BOTTOM, left + groupW, rowTop + rowH)
+    }
+
+    private fun drawProHint(canvas: Canvas, duW: Float, bounds: RectF) {
+        val text = proHintText(duW)
+        textPaint.color = COL_PRO_HINT
+        val cy = bounds.centerY()
+        drawPadlock(canvas, bounds.left + PRO_HINT_LOCK / 2f, cy, PRO_HINT_LOCK, COL_PRO_HINT)
+        drawBaselineCentered(canvas, text, bounds.left + PRO_HINT_LOCK + PRO_HINT_LOCK_GAP, cy, textPaint, Paint.Align.LEFT)
+    }
+
+    private fun drawCard(
+        canvas: Canvas, box: RectF, iconRes: Int, label: String, watermark: Boolean,
+        pressed: Boolean = false, locked: Boolean = false,
+    ) {
         fillPaint.color = if (pressed) blendWhite(COL_CARD_BG, CARD_PRESS_LIGHTEN) else COL_CARD_BG
         canvas.drawRoundRect(box, CARD_RADIUS, CARD_RADIUS, fillPaint)
         canvas.save()
         canvas.clipRect(box)
+        val contentAlpha = if (locked) LOCKED_CONTENT_ALPHA else 1f
         if (watermark) {
             val wmW = box.width() * WM_WIDTH_FRAC
-            drawIconRes(canvas, iconRes, box.left + box.width() * WM_LEFT_FRAC + wmW / 2f, box.top + box.height() * WM_TOP_FRAC + wmW / 2f, wmW, withAlpha(Color.WHITE, WM_ALPHA))
+            drawIconRes(canvas, iconRes, box.left + box.width() * WM_LEFT_FRAC + wmW / 2f, box.top + box.height() * WM_TOP_FRAC + wmW / 2f, wmW, withAlpha(Color.WHITE, WM_ALPHA * contentAlpha))
         }
-        val labelLayout = buildLabelLayout(label, box.width())
+        val labelLayout = buildLabelLayout(label, box.width(), withAlpha(Color.WHITE, contentAlpha))
         val contentH = ICON_SIZE + CARD_CONTENT_GAP + labelLayout.height
         var y = box.centerY() - contentH / 2f
-        drawIconRes(canvas, iconRes, box.centerX(), y + ICON_SIZE / 2f, ICON_SIZE, Color.WHITE)
+        drawIconRes(canvas, iconRes, box.centerX(), y + ICON_SIZE / 2f, ICON_SIZE, withAlpha(Color.WHITE, contentAlpha))
         y += ICON_SIZE + CARD_CONTENT_GAP
         canvas.save()
         canvas.translate(box.left, y)
         labelLayout.draw(canvas)
         canvas.restore()
+        if (locked) {
+            val half = CARD_LOCK_SIZE / 2f
+            drawPadlock(canvas, box.right - CARD_LOCK_INSET - half, box.top + CARD_LOCK_INSET + half, CARD_LOCK_SIZE, COL_CARD_LOCK)
+        }
         canvas.restore()
+    }
+
+    /** A solid padlock (Material `lock` proportions on a 24-unit grid:
+     *  body 14×11 at y=10, shackle r=4 stroked at 2) centred on [cx],[cy]. */
+    private fun drawPadlock(canvas: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
+        val s = size / 24f
+        val left = cx - size / 2f
+        val top = cy - size / 2f
+        fillPaint.color = color
+        canvas.drawRoundRect(RectF(left + 5 * s, top + 10 * s, left + 19 * s, top + 21 * s), 2.2f * s, 2.2f * s, fillPaint)
+        strokePaint.color = color
+        strokePaint.strokeWidth = 2.2f * s
+        strokePaint.strokeCap = Paint.Cap.BUTT
+        val shackle = android.graphics.Path().apply {
+            moveTo(left + 8 * s, top + 10.5f * s)
+            lineTo(left + 8 * s, top + 7 * s)
+            arcTo(RectF(left + 8 * s, top + 3 * s, left + 16 * s, top + 11 * s), 180f, 180f, false)
+            lineTo(left + 16 * s, top + 10.5f * s)
+        }
+        canvas.drawPath(shackle, strokePaint)
     }
 
     /** item6-x5 — a small "CHANGE ›" affordance at [box]'s right edge,
@@ -588,14 +659,14 @@ class AiTabView(
     private fun changeAffordanceHitBox(box: RectF): RectF =
         RectF(box.right - CHANGE_HIT_W, box.top, box.right, box.top + 88f)
 
-    private fun buildLabelLayout(label: String, boxW: Float): StaticLayout {
+    private fun buildLabelLayout(label: String, boxW: Float, color: Int = Color.WHITE): StaticLayout {
         // NOTE: no `textAlign = CENTER` on this Paint — StaticLayout's own
         // `Alignment.ALIGN_CENTER` below already centres each line; pairing
         // BOTH double-centres (StaticLayout computes a left-edge x assuming
         // a left-aligned draw, then a CENTER-aligned Paint centres AROUND
         // that x too, shifting the whole line left by half its own width).
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
+            this.color = color
             textSize = LABEL_FONT
         }
         val w = boxW.coerceAtLeast(1f).roundToInt()
@@ -925,8 +996,8 @@ class AiTabView(
     }
 
     /** item6-x4 — lighten [color] toward white by [amount] (0..1), same
-     *  "pressed card" treatment [ToolsTabStickers]/[ToolsTabSymbols]/
-     *  [ToolsTabTransform] already use. Alpha channel is left untouched. */
+     *  "pressed card" treatment [ToolsTabStickers]/[ToolsTabSymbols] use.
+     *  Alpha channel is left untouched. */
     private fun blendWhite(color: Int, amount: Float): Int {
         val a = (color ushr 24) and 0xFF
         val r = (color ushr 16) and 0xFF
@@ -994,7 +1065,7 @@ class AiTabView(
     private var pressedRow: CardRow? = null
     private var pressedCardIndex: Int = -1
 
-    private enum class CardRow { TRANSLATE, TONE, UPSELL }
+    private enum class CardRow { TRANSLATE, TONE }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
@@ -1018,7 +1089,10 @@ class AiTabView(
                 if (horizontalDrag) {
                     val dxDu = toDuX(x) - toDuX(lastXpx)
                     when (dragRow) {
-                        DragRow.TONES -> { tonesScroll -= dxDu; invalidate() }
+                        DragRow.TONES -> {
+                            tonesScroll = (tonesScroll - dxDu).coerceIn(0f, maxTonesScroll(toDuX(width.toFloat())))
+                            invalidate()
+                        }
                         DragRow.CAROUSEL -> { carouselScroll -= dxDu; invalidate() }
                         null -> Unit
                     }
@@ -1047,7 +1121,7 @@ class AiTabView(
 
     /** Which card (if any) a design-unit point sits over, for the pressed-
      *  state highlight only — [handleTap] keeps its own separate dispatch
-     *  logic (Empty-state/upsell semantics differ enough that sharing one
+     *  logic (Empty-state/locked semantics differ enough that sharing one
      *  function would obscure both), but the two agree on what counts as
      *  "over a card" by construction (same [AiCardMath]/[hitCard] calls). */
     private fun locateCard(duX: Float, duY: Float): Pair<CardRow, Int>? {
@@ -1057,20 +1131,22 @@ class AiTabView(
         val c = resolveContent(duH) as? Content.Cards ?: return null
         return if (duY < c.translateRowH) {
             hitCard(duW, 0f, c.translateRowH, 1, duX, duY)?.let { CardRow.TRANSLATE to it }
-        } else if (!c.upsell) {
-            val local = duX + tonesScroll
-            hitCard(duW + tonesScroll * 2, c.translateRowH, c.toneRowH, TONES.size, local, duY)?.let { CardRow.TONE to it }
         } else {
-            hitCard(duW, c.translateRowH, c.toneRowH, 1, duX, duY)?.let { CardRow.UPSELL to it }
+            toneCardAt(duW, c, duX, duY)?.let { CardRow.TONE to it }
         }
     }
+
+    /** Index into [TONES] under ([duX],[duY]), accounting for [tonesScroll]
+     *  and leaving out [Content.Cards.hintH]'s strip below the cards. */
+    private fun toneCardAt(duW: Float, c: Content.Cards, duX: Float, duY: Float): Int? =
+        hitCard(duW, c.translateRowH, c.toneRowH - c.hintH, TONES.size, duX + tonesScroll, duY)
 
     private fun resolveDragRow(duX: Float, duY: Float): DragRow? {
         if (width <= 0 || height <= 0) return null
         val duH = toDuY(height.toFloat())
         val c = resolveContent(duH)
         return when (c) {
-            is Content.Cards -> if (!c.upsell && duY in c.translateRowH..duH) DragRow.TONES else null
+            is Content.Cards -> if (duY in c.translateRowH..duH) DragRow.TONES else null
             is Content.Empty -> if (duY in c.rowH..duH) DragRow.CAROUSEL else null
             else -> null
         }
@@ -1096,13 +1172,13 @@ class AiTabView(
                         if (hitTranslateChange(duW, 0f, c.translateRowH, duX, duY)) host.openSettingsSection("ai")
                         else onTranslateTapped()
                     }
-                } else if (!c.upsell) {
-                    val availW = duW - 2 * AiCardMath.ROW_PAD_SIDE
-                    val local = duX + tonesScroll
-                    val i = hitCard(duW + tonesScroll * 2, c.translateRowH, c.toneRowH, TONES.size, local, duY)
-                    if (i != null) onToneTapped(TONES[i].first)
                 } else {
-                    if (hitCard(duW, c.translateRowH, c.toneRowH, 1, duX, duY) == 0) host.openSettingsSection("advanced")
+                    val i = toneCardAt(duW, c, duX, duY)
+                    val onHint = c.hintH > 0f && proHintBounds(duW, c.translateRowH, c.toneRowH, c.hintH).contains(duX, duY)
+                    when {
+                        c.locked && (i != null || onHint) -> host.openSettingsSection(PRO_SETTINGS_SECTION)
+                        i != null -> onToneTapped(TONES[i].first)
+                    }
                 }
             }
             is Content.Empty -> {

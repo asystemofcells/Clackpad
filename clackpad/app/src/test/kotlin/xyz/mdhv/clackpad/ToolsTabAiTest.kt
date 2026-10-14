@@ -123,18 +123,92 @@ class ToolsTabAiTest {
     }
 
     @Test
-    fun `non-Pro users get a single upsell card that deep-links to Settings`() {
+    fun `non-Pro users get the five tone cards, locked, with a Pro hint under them`() {
         val host = FakeHost(proUnlocked = false)
         val view = newView(host)
         val content = view.resolveContent(H.toFloat()) as AiTabView.Content.Cards
-        assertTrue(content.upsell)
-        // The upsell row's one card fills the row, same math as Translate's.
-        val availW = W - 2 * AiCardMath.ROW_PAD_SIDE
-        val r = AiCardMath.cardRects(1, availW)[0]
-        val cx = AiCardMath.ROW_PAD_SIDE + r.x + r.width / 2f
-        val cy = content.translateRowH + content.toneRowH / 2f
-        tap(view, cx, cy)
+        assertTrue(content.locked)
+        assertTrue("hint strip should fit at this height", content.hintH > 0f)
+        // Translate keeps its natural height; the tone row gets the rest.
+        assertTrue(content.translateRowH < H / 2f)
+        assertEquals(H.toFloat(), content.translateRowH + content.toneRowH, 0.01f)
+    }
+
+    @Test
+    fun `a short body drops the Pro hint rather than squeezing the locked cards`() {
+        val view = newView(FakeHost(proUnlocked = false))
+        val content = view.resolveContent(500f) as AiTabView.Content.Cards
+        assertTrue(content.locked)
+        assertEquals(0f, content.hintH, 0f)
+        assertEquals(250f, content.translateRowH, 0.01f)
+    }
+
+    @Test
+    fun `non-Pro tone cards show even with no AI model available`() {
+        val host = FakeHost(proUnlocked = false, aiAvailable = false)
+        val view = newView(host)
+        val content = view.resolveContent(H.toFloat()) as AiTabView.Content.Cards
+        assertTrue(content.locked)
+    }
+
+    @Test
+    fun `tapping any locked tone card opens the Pro settings and never fires the tone`() {
+        for (tone in listOf("rephrase", "shorten", "formal", "casual", "grammar")) {
+            val host = FakeHost(proUnlocked = false)
+            val view = newView(host)
+            val (cx, cy) = toneCardCenterFor(view, host, tone)
+            tap(view, cx, cy)
+            assertEquals("tone=$tone", listOf("openSettingsSection(advanced)"), host.calls)
+        }
+    }
+
+    @Test
+    fun `tapping the Pro hint under the locked cards opens the Pro settings`() {
+        val host = FakeHost(proUnlocked = false)
+        val view = newView(host)
+        val content = view.resolveContent(H.toFloat()) as AiTabView.Content.Cards
+        assertTrue(content.hintH > 0f)
+        // Blank strip beside the centred hint is inert.
+        tap(view, 40f, H - AiCardMath.ROW_PAD_BOTTOM / 2f)
+        assertTrue(host.calls.isEmpty())
+        tap(view, W / 2f, H - AiCardMath.ROW_PAD_BOTTOM / 2f)
         assertEquals(listOf("openSettingsSection(advanced)"), host.calls)
+    }
+
+    @Test
+    fun `Pro layout is unchanged — even split, unlocked, no hint`() {
+        val host = FakeHost(proUnlocked = true)
+        val view = newView(host)
+        val content = view.resolveContent(H.toFloat()) as AiTabView.Content.Cards
+        assertFalse(content.locked)
+        assertEquals(0f, content.hintH, 0f)
+        assertEquals(H / 2f, content.translateRowH, 0.01f)
+        assertEquals(H / 2f, content.toneRowH, 0.01f)
+    }
+
+    @Test
+    fun `scrolling the tone row to its end keeps every card at basis width`() {
+        val host = FakeHost()
+        val view = newView(host)
+        val content = view.resolveContent(H.toFloat()) as AiTabView.Content.Cards
+        val y = content.translateRowH + content.toneRowH / 2f
+        val down = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 800f, y, 0)
+        val move1 = MotionEvent.obtain(0, 10, MotionEvent.ACTION_MOVE, 790f, y, 0)
+        val move2 = MotionEvent.obtain(0, 20, MotionEvent.ACTION_MOVE, -200f, y, 0)
+        val up = MotionEvent.obtain(0, 30, MotionEvent.ACTION_UP, -200f, y, 0)
+        listOf(down, move1, move2, up).forEach { view.onTouchEvent(it); it.recycle() }
+        assertTrue("a drag is not a tap", host.calls.isEmpty())
+
+        // Fully scrolled, the last card sits flush with the row's right
+        // edge at its basis width, so 40 units past its left edge is "Fix
+        // grammar" — not a widened "Casual" (the row used to re-run the flex
+        // math on a scroll-inflated width, growing every card mid-scroll).
+        val availW = W - 2 * AiCardMath.ROW_PAD_SIDE
+        val maxScroll = AiCardMath.maxScroll(5, availW)
+        val last = AiCardMath.cardRects(5, availW)[4]
+        val screenX = AiCardMath.ROW_PAD_SIDE + last.x - maxScroll + 40f
+        tap(view, screenX, y)
+        assertEquals(listOf("textBeforeCursor(500)", "vibrate(action)", "aiRewrite(The quick brown fox jumps over the lazy dog.,grammar)"), host.calls)
     }
 
     @Test
