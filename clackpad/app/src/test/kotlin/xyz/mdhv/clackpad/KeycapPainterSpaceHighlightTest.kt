@@ -37,11 +37,11 @@ class KeycapPainterSpaceHighlightTest {
         Canvas::class.java, Float::class.javaPrimitiveType, Float::class.javaPrimitiveType, Boolean::class.javaPrimitiveType,
     ).apply { isAccessible = true }
 
-    private fun renderSpace(w: Float = 300f, h: Float = 100f): Bitmap {
+    private fun renderSpace(w: Float = 300f, h: Float = 100f, pressed: Boolean = false): Bitmap {
         val context = RuntimeEnvironment.getApplication()
         val painter = KeycapPainter(context, SkinTheme(keyStyle = "soft")).apply { setScale(1f) }
         val bmp = Bitmap.createBitmap(w.toInt(), h.toInt(), Bitmap.Config.ARGB_8888)
-        renderSpaceGenericMethod.invoke(painter, Canvas(bmp), w, h, false)
+        renderSpaceGenericMethod.invoke(painter, Canvas(bmp), w, h, pressed)
         return bmp
     }
 
@@ -83,6 +83,18 @@ class KeycapPainterSpaceHighlightTest {
             "expected the very top edge to be brighter than the plain body fill further down " +
                 "(top=$top belowBand=$belowBand) -- the highlight should still exist, just symmetrically",
             top > belowBand,
+        )
+    }
+
+    /** `.cpk.cpspace`'s box-shadow outranks `.cpk.pressed`'s (same specificity,
+     *  declared later), so a held space — which is what the slide-reveal
+     *  moves — keeps its bevel and top highlight; only the brightness dim
+     *  (applied outside this renderer) differs. */
+    @Test
+    fun `a pressed space keeps the resting bevel and top highlight`() {
+        assertTrue(
+            "the pressed space art (before the pressed dim) must match the resting art",
+            renderSpace(pressed = true).sameAs(renderSpace(pressed = false)),
         )
     }
 }

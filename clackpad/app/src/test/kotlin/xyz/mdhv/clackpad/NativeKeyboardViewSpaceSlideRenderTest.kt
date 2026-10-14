@@ -94,12 +94,6 @@ class NativeKeyboardViewSpaceSlideRenderTest {
         // SpaceBarFx.drawBehind brightens the accent 1.18x there (scaleBrightness);
         // replicate that exact per-channel math rather than hardcode a second
         // magic constant.
-        fun armedAccent(): Int {
-            val accent = SkinTokens.hex("#8E7BFF")
-            fun ch(shift: Int) = (accent ushr shift) and 0xFF
-            fun up(v: Int) = (v * 1.18f).toInt().coerceIn(0, 255)
-            return (0xFF shl 24) or (up(ch(16)) shl 16) or (up(ch(8)) shl 8) or up(ch(0))
-        }
         val expectedWellPixel = armedAccent()
 
         for ((label, y) in listOf("top face band" to topBandY, "body band" to bodyBandY)) {
@@ -245,6 +239,70 @@ class NativeKeyboardViewSpaceSlideRenderTest {
                 "anchored at the well's own rest-centre, invisible until the pull is nearly " +
                 "maxed out",
             sawGlyphInk,
+        )
+    }
+
+    private fun armedAccent(): Int {
+        val accent = SkinTokens.hex("#8E7BFF")
+        fun ch(shift: Int) = (accent ushr shift) and 0xFF
+        fun up(v: Int) = (v * 1.18f).toInt().coerceIn(0, 255)
+        return (0xFF shl 24) or (up(ch(16)) shl 16) or (up(ch(8)) shl 8) or up(ch(0))
+    }
+
+    /**
+     * "The shape of the spacebar is incomplete when it is sliding" — the well
+     * used to be the cap's bounding box with 13px corners, so beside the
+     * trapezoid cap it showed as a rectangular fragment with a vertical left
+     * edge. It now fills the cap's own resting outline: near the bottom row
+     * the trapezoid's slanted left edge sits ~8% in from the bounding box, so
+     * a point left of it stays clear of the accent while a point just right
+     * of it is the well.
+     */
+    @Test
+    fun `the revealed well follows the trapezoid cap outline, not its bounding box`() {
+        val view = buildView()
+        val sp = view.spaceKeyRectForTest()!!
+        val t0 = 4_000L
+        down(view, sp.centerX(), sp.centerY(), t0)
+        move(view, sp.centerX() + sp.width() * 0.6f, sp.centerY(), t0 + 10)
+        val bmp = render(view)
+
+        val y = (sp.top + sp.height() * 0.92f).toInt()
+        val outsideX = (sp.left + sp.width() * 0.02f).toInt()
+        val insideX = (sp.left + sp.width() * 0.12f).toInt()
+        assertTrue(
+            "(x=$outsideX,y=$y) is inside the cap's bounding box but left of its slanted edge — " +
+                "it must not be painted with the well's accent",
+            bmp.getPixel(outsideX, y) != armedAccent(),
+        )
+        assertEquals(
+            "(x=$insideX,y=$y) is just inside the cap's own trapezoid and must show the well",
+            armedAccent(),
+            bmp.getPixel(insideX, y),
+        )
+    }
+
+    /** The caps-lock tab hangs right under the space cap; a cap pulled down
+     *  must pass OVER it, not have the tab drawn as a bar across its face. */
+    @Test
+    fun `a cap pulled down covers the caps tab instead of sliding under it`() {
+        val view = buildView()
+        val sp = view.spaceKeyRectForTest()!!
+        val restBmp = render(view)
+        val t0 = 5_000L
+        down(view, sp.centerX(), sp.centerY(), t0)
+        move(view, sp.centerX(), sp.centerY() + sp.height() * 2f, t0 + 10)
+        val pulledBmp = render(view)
+
+        // Inside the caps tab (centred under the cap, ~14-26px tall from its
+        // bottom edge) and inside the cap once it sits 1.05*capH lower.
+        val x = sp.centerX().toInt()
+        val y = (sp.bottom + 15f).toInt()
+        val restPixel = restBmp.getPixel(x, y)
+        assertTrue(
+            "the caps tab pixel at (x=$x,y=$y) is unchanged (0x${Integer.toHexString(restPixel)}) " +
+                "after the cap slid down over it — the tab is still painted on top of the cap",
+            restPixel != pulledBmp.getPixel(x, y),
         )
     }
 }

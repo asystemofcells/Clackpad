@@ -3428,7 +3428,17 @@ class NativeKeyboardView @JvmOverloads constructor(
         keyLightFx.drawDeckOverlay(canvas, RectF(0f, 0f, g.kbw.toFloat(), g.kbh.toFloat()), scale, nowMs)
         keyLightFx.drawSplashes(canvas, scale, nowMs)
 
+        // The caps tab hangs just under the space cap's rest position; a cap
+        // slid down (or snapping back up) passes over it, so keep the tab out
+        // of the cap's own footprint for as long as it is offset rather than
+        // letting the tab paint a bar straight across the moving cap.
+        val slidSpace = if (deferredSpaceIndex >= 0) {
+            val k = keys[deferredSpaceIndex]
+            keycapPainter.spaceOutline(RectF(k.x, k.y, k.x + k.w, k.y + k.h), isKeyPressed(deferredSpaceIndex))
+                ?.apply { offset(spaceOffsetNow.x * scale, spaceOffsetNow.y * scale) }
+        } else null
         g.capsTab?.let {
+            if (slidSpace != null) { canvas.save(); canvas.clipOutPath(slidSpace) }
             val r = RectF(it[0].toFloat(), it[1].toFloat(), (it[0] + it[2]).toFloat(), (it[1] + it[3]).toFloat())
             // `cpcapspulse` (CFG.capsMode=="battery", charging, motion not reduced) —
             // a brightness multiplier over the whole tab; see [KeyLightFx.capsPulseBrightness].
@@ -3444,6 +3454,7 @@ class NativeKeyboardView @JvmOverloads constructor(
             } else {
                 keycapPainter.drawCapsTab(canvas, r, shiftState == SHIFT_LOCKED, tabColor, battery)
             }
+            if (slidSpace != null) canvas.restore()
         }
 
         if (oneHandMult > 0 && g.ohW > 0) {
@@ -3548,7 +3559,8 @@ class NativeKeyboardView @JvmOverloads constructor(
             // DESIGN units but `canvas` here is raw view px (this view only
             // translates by `xOffset`, never scales — see the class's COORDINATE
             // SYSTEM note), so the offset has to be scaled to match.
-            spaceBarFx.drawBehind(canvas, r, scale, nowMs, offset)
+            val outline = if (spaceBarFx.wellShowing(nowMs)) keycapPainter.spaceOutline(r, pressed) else null
+            spaceBarFx.drawBehind(canvas, r, scale, nowMs, offset, outline)
             canvas.save()
             canvas.translate(offset.x * scale, offset.y * scale)
             keycapPainter.draw(canvas, r, kind, k.col, k.right, pressed, legend, alt, iconRes, shiftState != SHIFT_OFF, extraFilter, nowMs, ctrlHi)

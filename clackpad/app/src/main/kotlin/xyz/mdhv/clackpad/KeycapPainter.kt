@@ -9,6 +9,7 @@ import android.graphics.ColorFilter
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -549,6 +550,55 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
      */
     private fun capsGlow(capsColor: Int, battery: Boolean): Int =
         ((if (battery) 0x66 else 0xD9) shl 24) or (capsColor and 0x00FFFFFF)
+
+    private val spaceOutlinePaint = Paint().apply { pathEffect = android.graphics.CornerPathEffect(SPACE_GENERIC_CORNER) }
+    private val spaceOutlineMatrix = Matrix()
+
+    /**
+     * The space cap's own outline exactly as [draw] paints it for a cap laid
+     * out at [r] (design units), in view px (scale applied, same space
+     * [draw] itself paints into) — so the slide-reveal well behind a sliding
+     * cap, and anything that must stay under it, can follow the cap's real
+     * shape instead of its bounding box. [pressed] matters only for stone,
+     * whose pressed art shrinks to `scale(.96)`. Null for holo, which paints
+     * no cap art at all.
+     */
+    fun spaceOutline(r: RectF, pressed: Boolean): Path? {
+        val w = r.width()
+        val h = r.height()
+        if (w <= 0f || h <= 0f) return null
+        val m = spaceOutlineMatrix
+        m.reset()
+        val style = effectiveStyle(CapKind.SPACE)
+        val path = when (style) {
+            "space-generic" -> Path().also { spaceOutlinePaint.getFillPath(spaceGenericPath(w, h), it) }
+            "stone" -> roundRectPath(w, h, kotlin.math.min(w, h) / 2f)
+            "chalk" -> roundRectPath(w, h, 5f)
+            "slate" -> roundRectPath(w, h, 9f)
+            "candy" -> {
+                // [renderCandy]'s translate/scale/skew/translate, as one matrix.
+                val (rect, rx, ry) = candyBox(w, h, isSpace = true)
+                m.setTranslate(-w / 2f, -h / 2f)
+                m.postSkew(kotlin.math.tan(Math.toRadians(-11.0)).toFloat(), 0f)
+                m.postScale(theme.capSize, theme.capSize)
+                m.postTranslate(w / 2f, h / 2f)
+                Path().apply { addRoundRect(rect, rx, ry, Path.Direction.CW) }
+            }
+            "jelly" -> {
+                // [renderJellySpace]'s translateY(38) + capSize scale.
+                m.setTranslate(-w / 2f, -h / 2f)
+                m.postScale(theme.capSize, theme.capSize)
+                m.postTranslate(w / 2f, h / 2f + 38f)
+                jellySpacePath(w, h)
+            }
+            else -> return null
+        }
+        if (pressed && style == "stone") m.postScale(.96f, .96f, w / 2f, h / 2f)
+        m.postTranslate(r.left, r.top)
+        m.postScale(scale, scale)
+        path.transform(m)
+        return path
+    }
 
     fun popupSize(kind: CapKind, w: Float, h: Float): Pair<Float, Float> {
         // showKeyPopup() keys purely off CFG.keyStyle, never the key kind (10022-10036);
@@ -1142,6 +1192,17 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
 
     // ── CANDY (746-841 + black overrides 928-960 + popup share below) ─────
 
+    /** Candy's `::before` cap box and its elliptical corner radii (764/787):
+     *  `(rect, rx, ry)` in the cap's own local space, before [renderCandy]'s
+     *  rotate/skew. */
+    private fun candyBox(w: Float, h: Float, isSpace: Boolean): Triple<RectF, Float, Float> {
+        val inset = if (isSpace) CapGeometry.cssInset(w, h, .08f, .04f, .08f, .04f) else CapGeometry.cssInset(w, h, .02f, .10f, .02f, .10f)
+        val rect = RectF(inset[0], inset[1], inset[2], inset[3])
+        val rx = if (isSpace) rect.width() * .19f else rect.width() * .46f
+        val ry = if (isSpace) rect.height() * .38f else rect.height() * .40f
+        return Triple(rect, rx, ry)
+    }
+
     private fun renderCandy(c: Canvas, w: Float, h: Float, pressed: Boolean, isSpace: Boolean) {
         val black = theme.colorway == "black"
         val cap = theme.capSize
@@ -1151,10 +1212,7 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         if (isSpace) c.skew(kotlin.math.tan(Math.toRadians(-11.0)).toFloat(), 0f) else c.rotate(11f)
         c.translate(-w / 2f, -h / 2f)
 
-        val inset = if (isSpace) CapGeometry.cssInset(w, h, .08f, .04f, .08f, .04f) else CapGeometry.cssInset(w, h, .02f, .10f, .02f, .10f)
-        val rect = RectF(inset[0], inset[1], inset[2], inset[3])
-        val rx = if (isSpace) rect.width() * .19f else rect.width() * .46f
-        val ry = if (isSpace) rect.height() * .38f else rect.height() * .40f
+        val (rect, rx, ry) = candyBox(w, h, isSpace)
         val path = Path().apply { addRoundRect(rect, rx, ry, Path.Direction.CW) }
 
         if (!pressed) outerShadow(c, path, 0f, 6f, 9f, SkinTokens.rgba(0, 0, 0, .40f))
@@ -1283,15 +1341,9 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         c.restore()
     }
 
-    private fun renderJellySpace(c: Canvas, w: Float, h: Float, pressed: Boolean, black: Boolean, cap: Float) {
-        // The bowed cap SVG mask (886-895), rebuilt as a Path in its own 702x452(-8) view
-        // box then mapped non-uniformly onto (w,h) — see CapGeometry.jellySpaceMapPoint.
-        c.save()
-        c.translate(0f, 38f) // transform:translateY(38px)
-        c.translate(w / 2f, h / 2f)
-        c.scale(cap, cap)
-        c.translate(-w / 2f, -h / 2f)
-
+    /** The jelly space's bowed-cap SVG mask (886-895) mapped onto (w,h); see
+     *  [CapGeometry.jellySpaceMapPoint]. */
+    private fun jellySpacePath(w: Float, h: Float): Path {
         fun m(vx: Float, vy: Float): FloatArray = CapGeometry.jellySpaceMapPoint(vx, vy, w, h)
         val path = Path()
         var pt = m(115f, 0f); path.moveTo(pt[0], pt[1])
@@ -1306,6 +1358,19 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         pt = m(0f, 115f); path.lineTo(pt[0], pt[1])
         ctl = m(0f, 0f); pt = m(115f, 0f); path.quadTo(ctl[0], ctl[1], pt[0], pt[1])
         path.close()
+        return path
+    }
+
+    private fun renderJellySpace(c: Canvas, w: Float, h: Float, pressed: Boolean, black: Boolean, cap: Float) {
+        // The bowed cap SVG mask (886-895), rebuilt as a Path in its own 702x452(-8) view
+        // box then mapped non-uniformly onto (w,h) — see CapGeometry.jellySpaceMapPoint.
+        c.save()
+        c.translate(0f, 38f) // transform:translateY(38px)
+        c.translate(w / 2f, h / 2f)
+        c.scale(cap, cap)
+        c.translate(-w / 2f, -h / 2f)
+
+        val path = jellySpacePath(w, h)
 
         val rect = RectF(0f, 0f, w, h)
         val fillSpec = if (black) Fill.Linear(168f, listOf(stop(0f, "#232327"), stop(1f, "#17171a")))
@@ -1425,14 +1490,20 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
 
     // ── generic trapezoid SPACE (1248-1252) ──────────────────────────────────
 
-    private fun renderSpaceGeneric(c: Canvas, w: Float, h: Float, pressed: Boolean) {
-        val path = Path().apply {
-            moveTo(0f, 0f); lineTo(w, 0f); lineTo(w * .915f, h); lineTo(w * .085f, h); close()
-        }
-        strokePaint.pathEffect = android.graphics.CornerPathEffect(6f)
-        fillPaint.pathEffect = android.graphics.CornerPathEffect(6f)
+    /**
+     * `.cpk.cpspace` (1248) and `.cpk.pressed` (618) tie on specificity and the
+     * space rule comes later, so a pressed space keeps its resting box-shadow
+     * (bevel + top highlight); only `.pressed`'s brightness applies, which
+     * [capBitmap]'s dim layer already does. A held space is exactly what the
+     * slide-reveal moves, so dropping them here left the sliding cap without
+     * its top edge.
+     */
+    private fun renderSpaceGeneric(c: Canvas, w: Float, h: Float, @Suppress("UNUSED_PARAMETER") pressed: Boolean) {
+        val path = spaceGenericPath(w, h)
+        strokePaint.pathEffect = android.graphics.CornerPathEffect(SPACE_GENERIC_CORNER)
+        fillPaint.pathEffect = android.graphics.CornerPathEffect(SPACE_GENERIC_CORNER)
         val rect = RectF(0f, 0f, w, h)
-        if (!pressed) outerShadow(c, path, 0f, 3f, 4f, SkinTokens.rgba(0, 0, 0, .5f))
+        outerShadow(c, path, 0f, 3f, 4f, SkinTokens.rgba(0, 0, 0, .5f))
         fill(c, path, Fill.Linear(180f, listOf(
             stop(0f, "#a6a6a6"), stop(.09f, "#6e6e6e"), stop(.34f, "#565656"), stop(.64f, "#4e4e4e"), stop(1f, "#454545"),
         )), rect)
@@ -1453,14 +1524,16 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         // every other key already uses — rather than reproducing an asymmetric
         // artifact a user flagged as looking wrong.
         fill(c, path, Fill.Linear(180f, listOf(stopA(0f, 255, 255, 255, .28f), stopA(.28f, 0, 0, 0, 0f))), RectF(0f, 0f, w, h * .09f))
-        if (pressed) {
-            insetEdge(c, path, rect, 2, 0f, 3.5f, 5f, SkinTokens.rgba(0, 0, 0, .5f))
-        } else {
-            insetEdge(c, path, rect, 2, 0f, 3f, 5f, SkinTokens.rgba(0, 0, 0, .5f))
-            insetEdge(c, path, rect, 0, 0f, 1f, 0f, SkinTokens.rgba(255, 255, 255, .4f))
-        }
+        insetEdge(c, path, rect, 2, 0f, 3f, 5f, SkinTokens.rgba(0, 0, 0, .5f))
+        insetEdge(c, path, rect, 0, 0f, 1f, 0f, SkinTokens.rgba(255, 255, 255, .4f))
         fillPaint.pathEffect = null
         strokePaint.pathEffect = null
+    }
+
+    /** `.cpk.cpspace{clip-path:polygon(0 0,100% 0,91.5% 100%,8.5% 100%)}` (1248),
+     *  before its 6px corner rounding ([SPACE_GENERIC_CORNER]). */
+    private fun spaceGenericPath(w: Float, h: Float): Path = Path().apply {
+        moveTo(0f, 0f); lineTo(w, 0f); lineTo(w * .915f, h); lineTo(w * .085f, h); close()
     }
 
     // ── NUMPAD .cpnk (1441-1459) ─────────────────────────────────────────────
@@ -2187,6 +2260,9 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
     }
 
     companion object {
+        /** `.cpk.cpspace{border-radius:6px}` (1248), applied to the trapezoid as a corner effect. */
+        private const val SPACE_GENERIC_CORNER = 6f
+
         /** `.cpk span{font-weight:500}` (576) — the shared glyph face across every style. */
         val GLYPH_TYPEFACE: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 

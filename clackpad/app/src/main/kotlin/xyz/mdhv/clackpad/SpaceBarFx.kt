@@ -129,57 +129,92 @@ class SpaceBarFx {
         isFakeBoldText = true
     }
 
-    /** `.cpsp-well` (keyboard.html 2453-2457): the accent well behind the cap,
-     *  shown while dragging past the 10px dead zone and for 140ms after release
-     *  (`setTimeout(()=>well.classList.remove('show'),140)`, ~6996) — brightened
-     *  `1.18x` once [armed]. A no-op with nothing to show otherwise. [capRect] is
-     *  DESIGN units. [offset] is the SAME value the caller is about to translate
-     *  the cap's own draw by ([capOffset], design-unit px) — round-10/item7, see
-     *  its own doc just below for why this method now needs it. */
-    fun drawBehind(canvas: Canvas, capRect: RectF, scale: Float, nowMs: Long, offset: PointF) {
+    /** Whether [drawBehind] has a well to show right now: dragging past the
+     *  10px dead zone, or within the 140ms after release
+     *  (`setTimeout(()=>well.classList.remove('show'),140)`, ~6996). */
+    fun wellShowing(nowMs: Long): Boolean {
+        if (armedGlyph == null) return false
         val showDragging = dragging && SpaceBarFxMath.capOffset(dragDx, dragDy, capRect.width().toDouble(), capRect.height().toDouble()) != (0.0 to 0.0)
         val showReleaseFade = releasing && (nowMs - releaseStartMs) < 140L
-        val glyph = armedGlyph
-        if ((!showDragging && !showReleaseFade) || glyph == null) return
+        return showDragging || showReleaseFade
+    }
+
+    private val spanBand = Path()
+    private val spanHit = Path()
+    private val spanBounds = RectF()
+
+    /** [outline]'s extent along the 1px row at [y] (horizontal) or column at
+     *  [x] (vertical), or null where it has none. */
+    private fun outlineSpan(outline: Path, x: Float, y: Float, horizontal: Boolean): RectF? {
+        outline.computeBounds(spanBounds, true)
+        spanBand.reset()
+        if (horizontal) {
+            spanBand.addRect(spanBounds.left - 1f, y - .5f, spanBounds.right + 1f, y + .5f, Path.Direction.CW)
+        } else {
+            spanBand.addRect(x - .5f, spanBounds.top - 1f, x + .5f, spanBounds.bottom + 1f, Path.Direction.CW)
+        }
+        if (!spanHit.op(outline, spanBand, Path.Op.INTERSECT)) return null
+        spanHit.computeBounds(spanBounds, true)
+        return if (spanBounds.isEmpty) null else RectF(spanBounds)
+    }
+
+    /** `.cpsp-well` (keyboard.html 2453-2457): the accent well behind the cap,
+     *  shown while [wellShowing] — brightened `1.18x` once [armed]. [capRect]
+     *  is DESIGN units. [offset] is the SAME value the caller is about to
+     *  translate the cap's own draw by ([capOffset], design-unit px).
+     *
+     *  [outline] is the cap's own resting shape in view px
+     *  ([KeycapPainter.spaceOutline]). The CSS well is a plain rounded box the
+     *  size of the cap's bounding rect, which against the trapezoid space
+     *  showed as a rectangular fragment beside a slanted cap edge rather than
+     *  the cap's own footprint; filling the cap's outline instead keeps the
+     *  revealed area the same shape as the cap that left it. Null (holo, no
+     *  cap art) keeps the CSS rounded box. */
+    fun drawBehind(canvas: Canvas, capRect: RectF, scale: Float, nowMs: Long, offset: PointF, outline: Path? = null) {
+        if (!wellShowing(nowMs)) return
+        val glyph = armedGlyph ?: return
 
         val r = RectF(capRect.left * scale, capRect.top * scale, capRect.right * scale, capRect.bottom * scale)
-        val brightness = if (armed && showDragging) 1.18f else 1f
+        val brightness = if (armed && dragging) 1.18f else 1f
         wellPaint.shader = null
         wellPaint.colorFilter = null
         wellPaint.color = scaleBrightness(accent, brightness)
-        val corner = 13f * scale
-        canvas.drawRoundRect(r, corner, corner, wellPaint)
+        if (outline != null) {
+            canvas.drawPath(outline, wellPaint)
+        } else {
+            val corner = 13f * scale
+            canvas.drawRoundRect(r, corner, corner, wellPaint)
+        }
         wellTextPaint.textSize = 46f * scale
         val fm = wellTextPaint.fontMetrics
         // round-10/item7 — "sliding has to quickly reveal what would get
         // triggered": the well div in keyboard.html is the SAME size as the
-        // cap (`well.style.cssText=...geo.w...geo.h...`) with the glyph
-        // centred in it by flexbox, which this used to copy literally
-        // (`r.centerX()`/`r.centerY()`). But the cap's own live offset never
-        // exceeds `0.45*capW`/`1.05*capH` (SpaceBarFxMath.capOffset's own
-        // clamp) — short of the 50% mark the glyph sits at — so the cap's own
-        // body sat on TOP of the glyph for the ENTIRE drag, not just its
-        // first few px: the user never saw more than a sliver of it even at
-        // the clamp. Anchoring it at the midpoint of
-        // whichever sliver is ALREADY exposed — using this same [offset]
-        // rather than the well's own static centre — means it reads clearly
-        // moments after the 10px dead zone clears instead of needing the
-        // full pull. [SpacebarPullDetector]'s own release thresholds
+        // cap with the glyph centred in it by flexbox, but the cap's own live
+        // offset never exceeds `0.45*capW`/`1.05*capH` (SpaceBarFxMath.capOffset's
+        // own clamp) — short of the 50% mark the glyph sits at — so the cap
+        // sat on TOP of the glyph for the ENTIRE drag. The glyph is instead
+        // centred in whichever sliver is ALREADY exposed: the cap is the
+        // well's own shape shifted by [offset], so along the glyph's row (or
+        // column) that sliver runs from the well's leading edge to that edge
+        // plus the offset. [SpacebarPullDetector]'s own release thresholds
         // (28px/34px) are untouched by this — only where the glyph is drawn.
         val offXpx = offset.x * scale
         val offYpx = offset.y * scale
-        val cx = when {
-            offXpx > 0f -> r.left + offXpx / 2f
-            offXpx < 0f -> r.right + offXpx / 2f
-            else -> r.centerX()
-        }
-        val cy = when {
-            offYpx > 0f -> r.top + offYpx / 2f
-            offYpx < 0f -> r.bottom + offYpx / 2f
-            else -> r.centerY()
+        val body = if (outline != null) RectF().also { outline.computeBounds(it, true) } else r
+        var cx = body.centerX()
+        var cy = body.centerY()
+        if (offXpx != 0f) {
+            val span = outline?.let { outlineSpan(it, cx, cy, horizontal = true) } ?: body
+            cx = if (offXpx > 0f) span.left + offXpx / 2f else span.right + offXpx / 2f
+        } else if (offYpx != 0f) {
+            val span = outline?.let { outlineSpan(it, cx, cy, horizontal = false) } ?: body
+            cy = if (offYpx > 0f) span.top + offYpx / 2f else span.bottom + offYpx / 2f
         }
         val baseline = cy - (fm.ascent + fm.descent) / 2f
+        canvas.save()
+        if (outline != null) canvas.clipPath(outline)
         canvas.drawText(glyph, cx, baseline, wellTextPaint)
+        canvas.restore()
     }
 
     private fun scaleBrightness(color: Int, mul: Float): Int {
