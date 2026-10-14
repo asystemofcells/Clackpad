@@ -51,9 +51,39 @@ class DictEntryRendererTest {
         assertEquals("I", DictEntryRenderer.displayHeadword("i"))
         assertEquals("I'm", DictEntryRenderer.displayHeadword("i'm"))
         assertEquals("ice", DictEntryRenderer.displayHeadword("ice"))
-        assertEquals("from running", DictEntryRenderer.secondaryLine("running", "run", ""))
-        assertEquals("", DictEntryRenderer.secondaryLine("haus", "Haus", ""))
-        assertEquals("にほんご", DictEntryRenderer.secondaryLine("日本語", "日本語", "にほんご"))
+        assertEquals("from running", DictEntryRenderer.fromLine("running", "run"))
+        assertEquals("", DictEntryRenderer.fromLine("haus", "Haus"))
+        assertEquals("", DictEntryRenderer.fromLine("日本語", "日本語"))
+        assertEquals("from にっぽんご", DictEntryRenderer.fromLine("にっぽんご", "日本語"))
+    }
+
+    @Test
+    fun `a curly apostrophe is the same word, and is kept on the headword`() {
+        assertEquals("", DictEntryRenderer.fromLine("don’t", "don't"))
+        assertEquals("from don’t", DictEntryRenderer.fromLine("don’t", "do"))
+        assertEquals("don’t", DictEntryRenderer.shownHeadword("don’t", "don't"))
+        assertEquals("don't", DictEntryRenderer.shownHeadword("don't", "don't"))
+        assertEquals("run", DictEntryRenderer.shownHeadword("running", "run"))
+        assertEquals("I’m", DictEntryRenderer.displayHeadword(DictEntryRenderer.shownHeadword("i’m", "i'm")))
+    }
+
+    @Test
+    fun `the credit line names who wrote the senses on the page`() {
+        assertEquals("WordNet 3.0 · Princeton University", DictEntryRenderer.creditLine("en", 0, 3))
+        assertEquals("Definitions: Clackpad", DictEntryRenderer.creditLine("en", 3, 3))
+        assertEquals("Clackpad · WordNet 3.0 · Princeton University", DictEntryRenderer.creditLine("en", 2, 5))
+    }
+
+    @Test
+    fun `a contraction's expansion is not repeated as a synonym line, but stays a thesaurus chip`() {
+        val r = DictEntryRenderer()
+        val dont = DictEntry("don't", listOf(DictSense("contraction", "short for “do not”", listOf("do not"), emptyList())))
+        r.reset()
+        r.drawEntry(canvas, dont, DictEntryRenderer.Mode.DEFINE, 40f, 0f, 1000f)
+        assertTrue(r.hits.isEmpty())
+        r.reset()
+        r.drawEntry(canvas, dont, DictEntryRenderer.Mode.SIMILAR, 40f, 0f, 1000f)
+        assertEquals(listOf("do not"), r.hits.map { it.word })
     }
 
     @Test

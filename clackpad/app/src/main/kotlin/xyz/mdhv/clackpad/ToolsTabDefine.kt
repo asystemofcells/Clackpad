@@ -3,17 +3,21 @@ package xyz.mdhv.clackpad
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
-import android.os.Bundle
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeProvider
 import kotlin.math.abs
 import kotlin.math.max
@@ -173,8 +177,43 @@ class DefineTabView(
         // item1-e: the copy band is in DefineContentView's coordinate space,
         // which sits `top` px below driftView's own origin -- offset before
         // handing it over, or the reserved strip sits too low by that much.
+        // The drift view only keeps glyph BASELINES out of the band (give or
+        // take half a trail line), and a column's head word is 2.6x a trail
+        // word: pad the band by a head word's height below (and a little
+        // either side) so one rising from under the copy never crosses it.
+        val head = driftView.matrixTextSize * driftView.matrixHeadSizeMult * env.scale
         val copy = content.landingCopyRectPx()
-        driftView.avoidRect = copy?.let { RectF(it.left, it.top - top, it.right, it.bottom - top) }
+        driftView.avoidRect = copy?.let { RectF(it.left - head * 0.3f, it.top - top, it.right + head * 0.3f, it.bottom - top + head) }
+    }
+
+    private val fadePaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+    private var fadeBand = RectF()
+
+    /** Words fall into the drift field from under the language picker; fade
+     *  them in over its top [DRIFT_FADE_DU] instead of slicing them at the
+     *  edge. */
+    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
+        if (child !== driftView || child.visibility != VISIBLE) return super.drawChild(canvas, child, drawingTime)
+        val w = width.toFloat()
+        val top = child.top.toFloat()
+        val fade = (DRIFT_FADE_DU * env.scale).coerceAtMost(child.height.toFloat())
+        canvas.save()
+        canvas.clipRect(0f, top + fade, w, child.bottom.toFloat())
+        val more = super.drawChild(canvas, child, drawingTime)
+        canvas.restore()
+        val layer = canvas.saveLayer(0f, top, w, top + fade, null)
+        super.drawChild(canvas, child, drawingTime)
+        if (fadeBand.top != top || fadeBand.bottom != top + fade) {
+            fadeBand = RectF(0f, top, w, top + fade)
+            fadePaint.shader = LinearGradient(0f, top, 0f, top + fade, 0, Color.BLACK, Shader.TileMode.CLAMP)
+        }
+        canvas.drawRect(0f, top, w, top + fade, fadePaint)
+        canvas.restoreToCount(layer)
+        return more
+    }
+
+    private companion object {
+        const val DRIFT_FADE_DU = 60f
     }
 
     override fun onAttachedToWindow() {
@@ -211,11 +250,13 @@ internal class DefineContentView(
         const val NOTE_PAD_TOP = 12f
 
         // ── language picker: one segmented track, ISO 639-1 codes ──
-        // Each option's touch box spans the whole band between the search box
-        // and the entry (plus the entry's empty top padding), so the row has
-        // no dead gaps: about 40dp tall on a phone. Nine options across a
-        // ~410dp-wide phone cannot each be 48dp wide in any case, and growing
-        // the band further would come straight out of the entry's space.
+        // Each option's touch box spans the band from just under the search
+        // box (the first LANGS_PAD_TOP / 2 still belongs to the search box) to
+        // the entry, and is at least MIN_TARGET_DP tall: where that reaches
+        // past the entry's top padding, the entry starts lower instead of
+        // sharing the space. Nine options across a ~410dp-wide phone cannot
+        // each be 48dp wide in any case; the boxes tile the row edge to edge.
+        const val MIN_TARGET_DP = 48f
         const val LANGS_PAD_TOP = 18f
         const val LANGS_PAD_H = 24f
         const val LANGS_H = 108f
@@ -293,6 +334,14 @@ internal class DefineContentView(
      *  content coordinates with no scroll folded in. */
     internal fun hitsForTest(): List<DictEntryRenderer.Hit> = renderer.hits.toList()
     internal fun lookupWordForTest(): String = lookupWord
+    /** Test seam: the headword of the entry on screen, or null. */
+    internal fun entryWordForTest(): String? = result?.takeIf { it.epoch == epoch }?.entry?.word
+    /** Test seam: the search box's touch box and where the entry starts
+     *  (design units). */
+    internal fun searchHitForTest(): RectF = RectF(computeRegions().searchHit)
+    internal fun entryTopForTest(): Float = computeRegions().entryTop
+    /** Test seam: the control explore-by-touch last landed on, or NO_ID. */
+    internal fun hoveredControlForTest(): Int = a11y.hoveredForTest()
     /** Test seam: a tap at a design-unit point, through the real hit-testing. */
     internal fun tapForTest(duX: Float, duY: Float) = handleTap(duX, duY)
 
@@ -333,8 +382,12 @@ internal class DefineContentView(
         onDriftVisibilityChanged(landing)
         // item9-f: a keyboard-side lookup joins the same Wordbook / FSRS
         // review queue a Dictionary-app lookup does -- but never in Private
-        // Mode, where textBeforeCursor itself already goes silent.
-        r.entry?.let { entry -> if (!host.capabilities.privateMode) DefineLookup.recordAsync(context, entry.word, r.lang) }
+        // Mode, where textBeforeCursor itself already goes silent, and never
+        // for a function word: the tab opens on the word before the caret,
+        // which mid-sentence is usually "the" or "to".
+        r.entry?.let { entry ->
+            if (!host.capabilities.privateMode && !r.functionWord) DefineLookup.recordAsync(context, entry.word, r.lang)
+        }
         requestLayout()
         invalidate()
     }
@@ -350,10 +403,14 @@ internal class DefineContentView(
     private class Regions(
         val duW: Float, val duH: Float,
         val searchRect: RectF,
+        /** [searchRect] plus the gap under it, down to the language boxes. */
+        val searchHit: RectF,
         val noteRect: RectF?,
         val langTrack: RectF,
         val langs: List<LangOption>,
         val outRect: RectF,
+        /** Where the entry (or the not-found message) starts. */
+        val entryTop: Float,
     )
 
     private fun langDescription(l: MultiLangDict.Lang): String =
@@ -377,8 +434,8 @@ internal class DefineContentView(
         val track = RectF(LANGS_PAD_H, y, duW - LANGS_PAD_H, y + LANGS_H)
         val n = MultiLangDict.LANGS.size
         val sliceW = track.width() / n
-        val hitTop = searchRect.bottom
-        val hitBottom = track.bottom + LANGS_PAD_B + OUT_PAD_TOP
+        val hitTop = y - LANGS_PAD_TOP / 2f
+        val hitBottom = max(track.bottom + LANGS_PAD_B + OUT_PAD_TOP, hitTop + MIN_TARGET_DP * d / env.scale)
         val langs = MultiLangDict.LANGS.mapIndexed { i, l ->
             val slice = RectF(track.left + sliceW * i, track.top, track.left + sliceW * (i + 1), track.bottom)
             // Neighbouring touch boxes meet halfway; the outer two run to the edges.
@@ -388,7 +445,8 @@ internal class DefineContentView(
         }
         y = track.bottom + LANGS_PAD_B
         val outRect = RectF(0f, y, duW, max(y, duH))
-        return Regions(duW, duH, searchRect, noteRect, track, langs, outRect)
+        val searchHit = RectF(searchRect.left, searchRect.top, searchRect.right, hitTop)
+        return Regions(duW, duH, searchRect, searchHit, noteRect, track, langs, outRect, max(y + OUT_PAD_TOP, hitBottom))
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -409,7 +467,7 @@ internal class DefineContentView(
         canvas.save()
         canvas.clipRect(r.outRect)
         canvas.translate(0f, -scrollY)
-        val contentH = drawBody(canvas, r.outRect)
+        val contentH = drawBody(canvas, r.outRect, r.entryTop)
         maxScrollY = max(0f, contentH - r.outRect.height())
         canvas.restore()
         canvas.restore()
@@ -438,7 +496,7 @@ internal class DefineContentView(
     /** Draws the result/landing/empty body starting at [outRect]'s top-left
      *  (already translated/clipped by the caller) and returns the total
      *  content height, so [onDraw] can clamp [scrollY]. */
-    private fun drawBody(canvas: Canvas, outRect: RectF): Float {
+    private fun drawBody(canvas: Canvas, outRect: RectF, entryTop: Float): Float {
         renderer.reset()
         if (query.isBlank()) {
             drawLandingCopy(canvas, outRect)
@@ -447,7 +505,7 @@ internal class DefineContentView(
         val r = result
         if (r == null || r.epoch != epoch) return 0f // still awaiting the async lookup
         val entry = r.entry
-        var y = outRect.top + OUT_PAD_TOP
+        var y = entryTop
         val left = outRect.left + OUT_PAD_H
         val contentW = (outRect.width() - 2 * OUT_PAD_H).coerceAtLeast(1f)
         if (entry == null) {
@@ -455,7 +513,10 @@ internal class DefineContentView(
             y += renderer.drawNotFound(canvas, r.asked, r.suggestions, langName, left, y, contentW)
             return y + OUT_PAD_BOTTOM - outRect.top
         }
-        y += renderer.drawHeadword(canvas, entry.word, DictEntryRenderer.secondaryLine(r.asked, entry.word, r.reading), left, y, contentW)
+        y += renderer.drawHeadword(
+            canvas, DictEntryRenderer.shownHeadword(r.asked, entry.word), r.reading,
+            DictEntryRenderer.fromLine(r.asked, entry.word), left, y, contentW,
+        )
         y += renderer.drawEntry(canvas, entry, DictEntryRenderer.Mode.DEFINE, left, y, contentW)
         if (!MultiLangDict.hasThesaurus(lang)) {
             // item9-g: the language picker implies a thesaurus for every
@@ -463,7 +524,7 @@ internal class DefineContentView(
             y += 24f
             y += renderer.drawNote(canvas, "Synonyms and opposites are English-only for now.", left, y, contentW)
         }
-        y += renderer.drawAttribution(canvas, lang, left, y, contentW, r.functionWord)
+        y += renderer.drawAttribution(canvas, lang, left, y, contentW, r.ownSenses, entry.senses.size)
         return y + OUT_PAD_BOTTOM - outRect.top
     }
 
@@ -520,52 +581,30 @@ internal class DefineContentView(
     }
 
     // ─────────────────────────────────────────────────────────────────────
-    // Accessibility — the picker is drawn, so expose each language as a
-    // virtual node carrying its full name rather than a bare "de".
+    // Accessibility — the search box and the picker are drawn, so each is a
+    // virtual node: [0] the search box, then one per language carrying its
+    // full name rather than a bare "de".
     // ─────────────────────────────────────────────────────────────────────
 
-    private var nodeProvider: LangNodeProvider? = null
-
-    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider =
-        nodeProvider ?: LangNodeProvider().also { nodeProvider = it }
-
-    private inner class LangNodeProvider : AccessibilityNodeProvider() {
-        override fun createAccessibilityNodeInfo(virtualViewId: Int): AccessibilityNodeInfo? {
-            val langs = computeRegions().langs
-            if (virtualViewId == View.NO_ID) {
-                val info = AccessibilityNodeInfo.obtain(this@DefineContentView)
-                onInitializeAccessibilityNodeInfo(info)
-                for (i in langs.indices) info.addChild(this@DefineContentView, i)
-                return info
-            }
-            val opt = langs.getOrNull(virtualViewId) ?: return null
-            val info = AccessibilityNodeInfo.obtain(this@DefineContentView, virtualViewId)
-            info.contentDescription = opt.description
-            info.className = android.widget.Button::class.java.name
-            info.isClickable = true
-            info.isEnabled = true
-            info.isSelected = opt.code == lang
-            info.setParent(this@DefineContentView)
+    private val a11y = DrawnControlsA11y(
+        this,
+        controls = {
+            val r = computeRegions()
             val s = env.scale
-            val bounds = android.graphics.Rect(
-                (opt.slice.left * s).roundToInt(), (opt.slice.top * s).roundToInt(),
-                (opt.slice.right * s).roundToInt(), (opt.slice.bottom * s).roundToInt(),
-            )
-            info.setBoundsInParent(bounds)
-            val loc = IntArray(2)
-            getLocationOnScreen(loc)
-            info.setBoundsInScreen(android.graphics.Rect(bounds.left + loc[0], bounds.top + loc[1], bounds.right + loc[0], bounds.bottom + loc[1]))
-            info.addAction(AccessibilityNodeInfo.ACTION_CLICK)
-            return info
-        }
+            fun px(b: RectF) = Rect((b.left * s).roundToInt(), (b.top * s).roundToInt(), (b.right * s).roundToInt(), (b.bottom * s).roundToInt())
+            listOf(DrawnControlsA11y.Control("Look up a word", px(r.searchRect))) +
+                r.langs.map { DrawnControlsA11y.Control(it.description, px(it.slice), it.code == lang) }
+        },
+        onClick = { id ->
+            if (id == 0) openSearch() else MultiLangDict.LANGS.getOrNull(id - 1)?.let { selectLang(it.code) }
+        },
+    )
 
-        override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
-            if (virtualViewId == View.NO_ID) return performAccessibilityAction(action, arguments)
-            if (action != AccessibilityNodeInfo.ACTION_CLICK) return false
-            val opt = computeRegions().langs.getOrNull(virtualViewId) ?: return false
-            selectLang(opt.code)
-            return true
-        }
+    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider = a11y
+
+    override fun onHoverEvent(event: MotionEvent): Boolean {
+        a11y.onHover(event)
+        return super.onHoverEvent(event)
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -636,22 +675,28 @@ internal class DefineContentView(
         handoffRefused = false
         host.setDictLang(lang)
         runQueryImmediate()
+        a11y.send(1 + MultiLangDict.LANGS.indexOfFirst { it.code == code }, AccessibilityEvent.TYPE_VIEW_SELECTED)
+        invalidate(); requestLayout()
+    }
+
+    /** round-5/item1 — hand the lookup to the real keyboard. This panel
+     *  closes; the board takes over with the query in the strip band and
+     *  matching headwords where the trackpad row normally is. */
+    private fun openSearch() {
+        host.vibrate("key")
+        handoffRefused = !host.openKeyboardSearch(KeyboardSearchKind.DICT, ToolsTabDefine.ID, SearchModeMath.placeholder(KeyboardSearchKind.DICT))
         invalidate(); requestLayout()
     }
 
     private fun handleTap(duX: Float, duY: Float) {
         val r = computeRegions()
-        if (r.searchRect.contains(duX, duY)) {
-            // round-5/item1 — hand the lookup to the real keyboard. This
-            // panel closes; the board takes over with the query in the strip
-            // band and matching headwords where the trackpad row normally is.
-            host.vibrate("key")
-            handoffRefused = !host.openKeyboardSearch(KeyboardSearchKind.DICT, ToolsTabDefine.ID, SearchModeMath.placeholder(KeyboardSearchKind.DICT))
-            invalidate(); requestLayout()
+        if (r.searchHit.contains(duX, duY)) {
+            openSearch()
             return
         }
-        // Words in the body win over the language picker's extended touch
-        // boxes, which may reach a little way into the body.
+        // Words in the body first: unscrolled they start below the language
+        // boxes (see entryTop), but scrolled up they pass under the boxes'
+        // lower reach, and a visible word there wins.
         if (duY >= r.outRect.top) {
             val localY = duY + scrollY
             for (hit in renderer.hits) {

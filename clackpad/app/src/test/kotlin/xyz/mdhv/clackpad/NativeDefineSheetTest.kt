@@ -363,6 +363,114 @@ class NativeDefineSheetTest {
         assertEquals(track.centerX(), rects[1].left, 0.01f)
     }
 
+    // ── sized to its content ────────────────────────────────────────────
+
+    @Test
+    fun `a short answer gets a short sheet, with the board under a scrim below it`() {
+        val v = sheet()
+        v.open("zzqxv")
+        settle(v)
+        frame(v)
+        val bottom = v.sheetBottomForTest()
+        assertTrue("one message and a hint need nowhere near the whole board: $bottom of $KBH", bottom < KBH * 0.5f)
+        assertTrue("but it still reads as a sheet", bottom >= 380f)
+
+        v.open("happy", NativeDefineSheet.Mode.DEFINE)
+        settle(v)
+        frame(v)
+        assertTrue("an entry that fits sets the sheet's height", v.sheetBottomForTest() < KBH)
+        assertEquals(150f + v.bodyHeightForTest(), v.sheetBottomForTest(), 0.5f)
+    }
+
+    @Test
+    fun `a tap on the scrim closes the sheet, a tap on the sheet does not`() {
+        val v = sheet()
+        var closes = 0
+        v.onClose = { closes++ }
+        v.open("zzqxv")
+        settle(v)
+        frame(v)
+        val bottom = v.sheetBottomForTest()
+        tap(v, 800f, bottom - 40f)
+        assertTrue("a tap inside the sheet keeps it open", v.isOpen)
+        tap(v, 800f, (bottom + KBH) / 2f, t = 2_000L)
+        assertFalse(v.isOpen)
+        assertEquals(1, closes)
+    }
+
+    @Test
+    fun `a long entry fills the board and scrolls`() {
+        val v = NativeDefineSheet(RuntimeEnvironment.getApplication())
+        v.setGeometry(KBW, 600, 1f)
+        v.measure(View.MeasureSpec.makeMeasureSpec(KBW, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, KBW, 600)
+        v.open("run", NativeDefineSheet.Mode.DEFINE)
+        settle(v)
+        val bmp = Bitmap.createBitmap(KBW, 600, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(bmp))
+        assertEquals(600f, v.sheetBottomForTest(), 0.01f)
+        assertTrue(v.bodyHeightForTest() > 450f)
+    }
+
+    /** At phone density the Define/Similar/✕ touch boxes reach a little below
+     *  the header line; a drag that starts there must still scroll the body
+     *  and never flip the mode. */
+    @Test
+    @Config(qualifiers = "w405dp-h900dp-xxhdpi")
+    fun `a drag that starts under a header control scrolls instead of switching mode`() {
+        val app = RuntimeEnvironment.getApplication()
+        val px = app.resources.displayMetrics.widthPixels
+        val scale = px.toFloat() / KBW
+        val kbh = 600
+        val v = NativeDefineSheet(app)
+        v.setGeometry(KBW, kbh, scale)
+        val hPx = (kbh * scale).toInt()
+        v.measure(View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(hPx, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, px, hPx)
+        v.open("run", NativeDefineSheet.Mode.DEFINE)
+        settle(v)
+        val bmp = Bitmap.createBitmap(px, hPx, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(bmp))
+        val similar = v.headerRectsForTest()[1]
+        assertTrue("the Similar box reaches below the header line here", similar.bottom > 150f)
+        val x = similar.centerX() * scale
+        val y0 = (150f + (similar.bottom - 150f) / 2f) * scale
+        v.dispatchTouchEvent(MotionEvent.obtain(1_000L, 1_000L, MotionEvent.ACTION_DOWN, x, y0, 0))
+        v.dispatchTouchEvent(MotionEvent.obtain(1_000L, 1_030L, MotionEvent.ACTION_MOVE, x, y0 - 60f, 0))
+        v.dispatchTouchEvent(MotionEvent.obtain(1_000L, 1_060L, MotionEvent.ACTION_MOVE, x, y0 - 120f, 0))
+        v.dispatchTouchEvent(MotionEvent.obtain(1_000L, 1_090L, MotionEvent.ACTION_UP, x, y0 - 120f, 0))
+        assertEquals(NativeDefineSheet.Mode.DEFINE, v.currentMode())
+        assertTrue("the body scrolled", v.scrollForTest() > 0f)
+
+        // A plain tap in the same spot still switches.
+        tap(v, x, y0, t = 2_000L)
+        assertEquals(NativeDefineSheet.Mode.SIMILAR, v.currentMode())
+    }
+
+    // ── accessibility ───────────────────────────────────────────────────
+
+    @Test
+    fun `Define, Similar and Close are reachable with TalkBack`() {
+        val v = sheet()
+        v.open("happy", NativeDefineSheet.Mode.DEFINE)
+        settle(v)
+        val provider = v.accessibilityNodeProvider
+        assertNotNull(provider)
+        val names = (0..2).map { provider.createAccessibilityNodeInfo(it)!!.contentDescription.toString() }
+        assertEquals(listOf("Define", "Similar words", "Close"), names)
+        assertTrue(provider.createAccessibilityNodeInfo(0)!!.isSelected)
+        assertTrue(provider.performAction(1, android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null))
+        assertEquals(NativeDefineSheet.Mode.SIMILAR, v.currentMode())
+        assertTrue(provider.createAccessibilityNodeInfo(1)!!.isSelected)
+
+        val close = v.headerRectsForTest()[2]
+        v.onHoverEvent(MotionEvent.obtain(1_000L, 1_000L, MotionEvent.ACTION_HOVER_ENTER, close.centerX(), close.centerY(), 0))
+        assertEquals("explore-by-touch finds the ✕", 2, v.hoveredControlForTest())
+
+        assertTrue(provider.performAction(2, android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null))
+        assertFalse(v.isOpen)
+    }
+
     // ── the round-5 brief's own copy: header shows the word + an X ───────
 
     @Test

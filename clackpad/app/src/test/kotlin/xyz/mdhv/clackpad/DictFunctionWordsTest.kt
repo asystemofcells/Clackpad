@@ -45,24 +45,120 @@ class DictFunctionWordsTest {
 
     @Test
     fun `a WordNet word is still resolved by WordNet alone`() {
-        assertFalse(Dict.isFunctionWord(ctx, "run"))
-        val e = Dict.lookup(ctx, "run")
+        assertFalse(Dict.isFunctionWord(ctx, "light"))
+        assertEquals(0, Dict.ownSenseCount(ctx, "happy"))
+        val e = Dict.lookup(ctx, "happy")
         assertNotNull(e)
-        assertEquals("run", e!!.word)
-        assertEquals("n", e.senses.first().pos)
-        assertEquals("a score in baseball made by a runner touching all four bases safely", e.senses.first().gloss)
+        assertEquals("happy", e!!.word)
+        assertEquals("adj", e.senses.first().pos)
+        assertEquals("enjoying or showing or marked by joy or pleasure", e.senses.first().gloss)
         // An inflection still peels back to the WordNet lemma.
         assertEquals("happy", Dict.lookup(ctx, "happier")?.word)
     }
 
     @Test
     fun `WordNet's own senses for a function word are kept, after the function-word ones`() {
-        val e = Dict.lookup(ctx, "in")!!
-        assertEquals("preposition", e.senses.first().pos)
+        val e = Dict.lookup(ctx, "back")!!
+        assertEquals("adv", e.senses.first().pos)
         assertTrue(
-            "WordNet's 'inch' sense must survive the merge: ${e.senses.map { it.gloss }}",
-            e.senses.any { "inch" in it.syn },
+            "WordNet's 'part of the body' sense must survive the merge: ${e.senses.map { it.gloss }}",
+            e.senses.any { it.pos == "n" && "spine" in it.gloss },
         )
+    }
+
+    @Test
+    fun `names, symbols and abbreviations are not merged into a function word`() {
+        fun glosses(w: String) = Dict.lookup(ctx, w)!!.senses.map { it.gloss }
+        val inSenses = Dict.lookup(ctx, "in")!!.senses
+        assertEquals("preposition", inSenses.first().pos)
+        assertTrue("no inch / indium / Indiana: ${inSenses.map { it.gloss }}", inSenses.none { s -> s.syn.any { it == "inch" || it == "indium" || it == "Indiana" } })
+        assertTrue(glosses("who").none { "United Nations" in it })
+        assertTrue(glosses("here").none { "Olympian" in it })
+        assertTrue(glosses("more").none { "Henry VIII" in it })
+        assertTrue(glosses("be").none { "metallic element" in it })
+        assertTrue(glosses("it").none { "engineering" in it })
+        assertTrue(glosses("or").none { "hospital" in it })
+        assertTrue(glosses("lest").none { "forty" in it })
+        // ...while a real sense with a lowercase gloss stays.
+        assertTrue(glosses("well").any { "deep hole" in it })
+    }
+
+    @Test
+    fun `same, other, own and one open on their everyday sense`() {
+        val same = Dict.lookup(ctx, "same")!!
+        assertEquals("adj", same.senses.first().pos)
+        assertTrue("identical" in same.senses.first().syn)
+        assertTrue("the Sami people are gone: ${same.senses.map { it.gloss }}", same.senses.none { s -> s.syn.any { it == "Sami" } })
+        for (w in listOf("other", "own", "one")) {
+            assertTrue("'$w' is a function word", Dict.isFunctionWord(ctx, w))
+            assertTrue(Dict.lookup(ctx, w)!!.senses.first().pos in setOf("determiner", "number"))
+        }
+    }
+
+    @Test
+    fun `a common verb leads with its verb senses, not WordNet's first noun`() {
+        val come = Dict.lookup(ctx, "come")!!
+        assertEquals("v", come.senses.first().pos)
+        assertTrue(come.senses.first().gloss.startsWith("to move toward"))
+        val own = Dict.ownSenseCount(ctx, "come")
+        assertTrue(own in 2 until come.senses.size)
+        assertTrue("WordNet's own verb senses would repeat the core ones", come.senses.drop(own).none { it.pos == "v" })
+
+        // Through WordNet's aliases and inflection peels, too.
+        assertEquals("go", Dict.lookup(ctx, "went")?.word)
+        assertEquals("v", Dict.lookup(ctx, "went")!!.senses.first().pos)
+        val running = Dict.lookup(ctx, "running")!!
+        assertEquals("run", running.word)
+        assertEquals("to move fast on foot (“run for the bus”)", running.senses.first().gloss)
+        assertEquals("get", Dict.lookup(ctx, "gets")?.word)
+
+        for (w in listOf("go", "see", "get", "take", "want", "tell", "know", "make", "say", "think", "look", "give")) {
+            assertEquals("'$w' leads with a verb", "v", Dict.lookup(ctx, w)!!.senses.first().pos)
+        }
+        assertTrue(Dict.lookup(ctx, "tell")!!.senses.none { s -> s.syn.any { "William" in it } })
+        assertTrue(Dict.lookup(ctx, "go")!!.senses.none { "methylenedioxymethamphetamine" in it.gloss })
+        assertFalse("a core word is still a word worth reviewing", Dict.isFunctionWord(ctx, "come"))
+    }
+
+    @Test
+    fun `a common adjective leads with its adjective senses and keeps WordNet's nouns`() {
+        val good = Dict.lookup(ctx, "good")!!
+        assertEquals("adj", good.senses.first().pos)
+        assertTrue("bad" in good.senses.first().ant)
+        assertTrue("WordNet's noun 'benefit' is kept after them", good.senses.any { it.pos == "n" && it.gloss == "benefit" })
+        for (w in listOf("right", "great", "last", "best", "long", "high", "old", "free", "real", "small", "young", "same")) {
+            assertEquals("'$w' leads with an adjective", "adj", Dict.lookup(ctx, w)!!.senses.first().pos)
+        }
+    }
+
+    @Test
+    fun `every core-word row parses into well-formed senses`() {
+        val rows = ctx.assets.open("defs/core_words.txt").bufferedReader(Charsets.UTF_8).readLines()
+        assertTrue("expected the common verbs and adjectives, got ${rows.size}", rows.size >= 50)
+        for (row in rows) {
+            val word = row.substringBefore('\t')
+            assertEquals("keys are stored lowercase: '$word'", word.lowercase(), word)
+            assertFalse("'$word' is in both supplements", Dict.isFunctionWord(ctx, word))
+            val e = Dict.lookup(ctx, word)
+            assertNotNull("'$word' must resolve", e)
+            assertEquals(word, e!!.word)
+            val own = Dict.ownSenseCount(ctx, word)
+            assertTrue("'$word' needs its own senses", own > 0)
+            for (s in e.senses.take(own)) {
+                assertTrue("'$word' has a sense with no part of speech", s.pos.isNotBlank())
+                assertTrue("'$word' has a sense with no gloss", s.gloss.isNotBlank())
+                assertTrue("'$word' lists itself as its own synonym", word !in s.syn)
+            }
+        }
+    }
+
+    @Test
+    fun `function words never join the Wordbook, other words do`() {
+        assertFalse(DefineLookup.worthRecording(ctx, "the", MultiLangDict.ENGLISH))
+        assertFalse(DefineLookup.worthRecording(ctx, "don’t", MultiLangDict.ENGLISH))
+        assertTrue(DefineLookup.worthRecording(ctx, "happy", MultiLangDict.ENGLISH))
+        assertTrue(DefineLookup.worthRecording(ctx, "come", MultiLangDict.ENGLISH))
+        assertTrue("German 'in' is not an English function word", DefineLookup.worthRecording(ctx, "in", "de"))
     }
 
     @Test

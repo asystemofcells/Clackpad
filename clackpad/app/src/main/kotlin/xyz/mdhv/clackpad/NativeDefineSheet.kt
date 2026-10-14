@@ -3,18 +3,27 @@ package xyz.mdhv.clackpad
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Picture
+import android.graphics.Rect
 import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeProvider
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * ROUND 5 / item 5 — THE IN-KEYBOARD DEFINITION SHEET.
  *
- * A single self-contained overlay that covers the whole board area and shows
+ * A single self-contained overlay mounted over the whole board area that shows
  * either a word's DEFINITION (part-of-speech + gloss per sense) or its
  * SIMILAR words (tappable synonyms + flat, non-tappable antonyms), with a
  * header carrying the word, a Define/Similar switch and an ✕ that closes it.
+ * The sheet is only as tall as its entry (never shorter than
+ * [MIN_SHEET_H], never taller than the board, scrolling beyond that); below
+ * it the board stays visible under a scrim, and a tap there closes the sheet
+ * like the ✕ does.
  * Opened from the suggestion strip's pinned "Define"/"Similar" actions (see
  * [NativeKeyboardView.setStripActionsEnabled] and
  * [NativeKeyboardListener.onDefineRequest]); mounted, sized and wired by
@@ -89,6 +98,15 @@ class NativeDefineSheet(context: Context) : View(context) {
         const val BODY_PAD_TOP = 24f
         const val BODY_PAD_BOTTOM = 34f
 
+        // ── sheet: sized to its content, the board under a scrim below ──
+        /** Header plus room for a few lines, so a one-line answer still
+         *  reads as a sheet rather than a strip. */
+        const val MIN_SHEET_H = 380f
+        const val SHEET_RADIUS = 40f
+        const val EDGE_W = 2f
+        /** Recording height for the body; far beyond any real entry. */
+        const val BODY_RECORD_H = 20_000
+
         /** How far a touch must travel before it is a scroll, not a tap —
          *  same value/rationale as [NativeKeyboardView.STRIP_DRAG_SLOP]. */
         const val DRAG_SLOP = 16f
@@ -96,6 +114,8 @@ class NativeDefineSheet(context: Context) : View(context) {
         const val COL_BG = 0xFF0B0B10.toInt()
         const val COL_HEADER_LINE = 0x14FFFFFF
         const val COL_CLOSE = 0xFFB7B3CC.toInt()
+        const val COL_SCRIM = 0xB3000000.toInt()
+        const val COL_EDGE = 0x24FFFFFF
 
         val SEG_LABELS = listOf("Define", "Similar")
     }
@@ -131,12 +151,21 @@ class NativeDefineSheet(context: Context) : View(context) {
     private var epoch = 0
     private var scrollY = 0f
     private var contentH = 0f
+    /** Bottom edge of the drawn sheet in the last frame (design units). */
+    private var sheetBottom = 0f
 
     private var dragStartY = 0f
     private var dragStartScrollY = 0f
     private var dragging = false
+    /** The finger went down in the body, so a move past [DRAG_SLOP] scrolls
+     *  it — even when it also landed in a header touch box that reaches a
+     *  little below the header line. */
+    private var downInBody = false
+    private var scrimPressed = false
     private var pressedHit = -1
     private var pressedHeader = -1   // 0 = Define seg, 1 = Similar seg, 2 = ✕
+
+    private val bodyPicture = Picture()
 
     private val renderer = DictEntryRenderer()
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -145,10 +174,37 @@ class NativeDefineSheet(context: Context) : View(context) {
         strokeCap = Paint.Cap.ROUND
     }
 
+    private val a11y = DrawnControlsA11y(
+        this,
+        controls = {
+            val hl = headerLayout()
+            fun px(r: RectF) = Rect((r.left * scale).roundToInt(), (r.top * scale).roundToInt(), (r.right * scale).roundToInt(), (r.bottom * scale).roundToInt())
+            listOf(
+                DrawnControlsA11y.Control("Define", px(hl.hits[0]), mode == Mode.DEFINE),
+                DrawnControlsA11y.Control("Similar words", px(hl.hits[1]), mode == Mode.SIMILAR),
+                DrawnControlsA11y.Control("Close", px(hl.hits[2])),
+            )
+        },
+        onClick = { id ->
+            when (id) {
+                0 -> setMode(Mode.DEFINE)
+                1 -> setMode(Mode.SIMILAR)
+                2 -> close()
+            }
+        },
+    )
+
     init {
         visibility = GONE
         isClickable = true
         contentDescription = "Definition"
+    }
+
+    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider = a11y
+
+    override fun onHoverEvent(event: MotionEvent): Boolean {
+        if (isOpen) a11y.onHover(event)
+        return super.onHoverEvent(event)
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -207,6 +263,7 @@ class NativeDefineSheet(context: Context) : View(context) {
         if (this.mode == mode) return
         this.mode = mode
         scrollY = 0f
+        a11y.send(if (mode == Mode.DEFINE) 0 else 1, AccessibilityEvent.TYPE_VIEW_SELECTED)
         invalidate()
     }
 
@@ -217,6 +274,8 @@ class NativeDefineSheet(context: Context) : View(context) {
         pressedHit = -1
         pressedHeader = -1
         dragging = false
+        downInBody = false
+        scrimPressed = false
         onClose?.invoke()
     }
 
@@ -244,6 +303,12 @@ class NativeDefineSheet(context: Context) : View(context) {
      *  re-runs [runLookup], so this is what proves a flip actually redraws
      *  the body for the new mode rather than toggling a flag. */
     internal fun bodyHeightForTest(): Float = contentH
+    /** Bottom edge of the drawn sheet in the last frame, design units; the
+     *  board shows under a scrim below it. */
+    internal fun sheetBottomForTest(): Float = sheetBottom
+    internal fun scrollForTest(): Float = scrollY
+    /** The header control explore-by-touch last landed on, or [View.NO_ID]. */
+    internal fun hoveredControlForTest(): Int = a11y.hoveredForTest()
 
     private fun hitsOf(kind: DictEntryRenderer.HitKind): List<Pair<String, RectF>> =
         renderer.hits.filter { it.kind == kind }.map { it.word to RectF(it.rect) }
@@ -306,10 +371,15 @@ class NativeDefineSheet(context: Context) : View(context) {
         )
     }
 
-    private fun bodyRect(): RectF = RectF(0f, HEADER_H, kbw.toFloat(), kbh.toFloat().coerceAtLeast(HEADER_H))
+    /** Where the sheet ends for a body [contentH] tall: header plus content,
+     *  at least [MIN_SHEET_H], at most the whole board. */
+    private fun sheetBottomFor(contentH: Float): Float {
+        val maxB = maxOf(kbh.toFloat(), HEADER_H)
+        return (HEADER_H + contentH).coerceIn(minOf(MIN_SHEET_H, maxB), maxB)
+    }
 
     /** The maximum scroll offset — 0 when the content already fits. */
-    private fun maxScroll(): Float = (contentH - bodyRect().height()).coerceAtLeast(0f)
+    private fun maxScroll(): Float = (contentH - (sheetBottom - HEADER_H)).coerceAtLeast(0f)
 
     // ─────────────────────────────────────────────────────────────────────
     // Drawing
@@ -317,20 +387,23 @@ class NativeDefineSheet(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         if (!isOpen) return
+        renderer.accent = theme.glowColor or (0xFF shl 24)
+
+        // The body is recorded first because the sheet is sized to it.
+        val rec = bodyPicture.beginRecording(kbw, BODY_RECORD_H)
+        contentH = drawBody(rec, HEADER_H)
+        bodyPicture.endRecording()
+        sheetBottom = sheetBottomFor(contentH)
+
         canvas.save()
         canvas.scale(scale, scale)
-
-        fillPaint.color = COL_BG
-        canvas.drawRect(0f, 0f, kbw.toFloat(), kbh.toFloat(), fillPaint)
-
-        renderer.accent = theme.glowColor or (0xFF shl 24)
+        drawSheet(canvas)
         drawHeader(canvas)
 
-        val body = bodyRect()
         canvas.save()
-        canvas.clipRect(body)
+        canvas.clipRect(0f, HEADER_H, kbw.toFloat(), sheetBottom)
         canvas.translate(0f, -scrollY)
-        contentH = drawBody(canvas, body)
+        canvas.drawPicture(bodyPicture)
         canvas.restore()
 
         // Clamp AFTER measuring — a mode switch can shrink the content out
@@ -341,14 +414,40 @@ class NativeDefineSheet(context: Context) : View(context) {
         canvas.restore()
     }
 
+    /** The sheet's background down to [sheetBottom]; when that is short of
+     *  the board's bottom, the board below shows through a scrim and the
+     *  sheet ends in rounded corners over a hairline edge. */
+    private fun drawSheet(canvas: Canvas) {
+        val w = kbw.toFloat()
+        val h = kbh.toFloat()
+        if (sheetBottom >= h - 0.5f) {
+            fillPaint.color = COL_BG
+            canvas.drawRect(0f, 0f, w, h, fillPaint)
+            return
+        }
+        fillPaint.color = COL_SCRIM
+        canvas.drawRect(0f, sheetBottom - SHEET_RADIUS, w, h, fillPaint)
+        fillPaint.color = COL_EDGE
+        canvas.drawRoundRect(0f, sheetBottom - 2 * SHEET_RADIUS, w, sheetBottom + EDGE_W, SHEET_RADIUS, SHEET_RADIUS, fillPaint)
+        fillPaint.color = COL_BG
+        canvas.drawRect(0f, 0f, w, sheetBottom - SHEET_RADIUS, fillPaint)
+        canvas.drawRoundRect(0f, sheetBottom - 2 * SHEET_RADIUS, w, sheetBottom, SHEET_RADIUS, SHEET_RADIUS, fillPaint)
+    }
+
     private fun drawHeader(canvas: Canvas) {
         val hl = headerLayout()
         val r = result?.takeIf { it.epoch == epoch }
         val entry = r?.entry
-        val shown = entry?.word ?: lookupWord
-        val secondary = if (r != null && entry != null) DictEntryRenderer.secondaryLine(r.asked, entry.word, r.reading) else ""
+        var shown = lookupWord
+        var reading = ""
+        var from = ""
+        if (r != null && entry != null) {
+            shown = DictEntryRenderer.shownHeadword(r.asked, entry.word)
+            reading = r.reading
+            from = DictEntryRenderer.fromLine(r.asked, entry.word)
+        }
         val maxW = (hl.track.left - HEADWORD_GAP - HEADER_PAD_X).coerceAtLeast(1f)
-        renderer.drawHeadwordAt(canvas, shown, secondary, HEADER_PAD_X, renderer.headwordBaselineFor(HEADER_H / 2f), maxW)
+        renderer.drawHeadwordAt(canvas, shown, reading, from, HEADER_PAD_X, renderer.headwordBaselineFor(HEADER_H / 2f), maxW)
 
         val pressedSeg = if (pressedHeader == 0 || pressedHeader == 1) pressedHeader else -1
         renderer.drawSegments(canvas, hl.track, SEG_LABELS, if (mode == Mode.DEFINE) 0 else 1, pressedSeg)
@@ -368,27 +467,28 @@ class NativeDefineSheet(context: Context) : View(context) {
     }
 
     /**
-     * Draws the whole scrollable body and returns its total height. THE ONE
-     * PLACE A [Mode] DECIDES ANYTHING — everything above (header, scroll,
-     * hit-testing, clipping) is mode-agnostic.
+     * Draws the whole scrollable body from [top] down, unclipped and
+     * unscrolled, and returns its total height. THE ONE PLACE A [Mode]
+     * DECIDES ANYTHING — everything above (header, scroll, hit-testing,
+     * clipping) is mode-agnostic.
      */
-    private fun drawBody(canvas: Canvas, body: RectF): Float {
+    private fun drawBody(canvas: Canvas, top: Float): Float {
         renderer.reset()
         renderer.pressedHit = pressedHit
-        val left = body.left + BODY_PAD_X
-        val contentW = (body.width() - 2 * BODY_PAD_X).coerceAtLeast(1f)
-        var y = body.top + BODY_PAD_TOP
+        val left = BODY_PAD_X
+        val contentW = (kbw - 2 * BODY_PAD_X).coerceAtLeast(1f)
+        var y = top + BODY_PAD_TOP
 
         val r = result
         if (r == null || r.epoch != epoch) {
             y += renderer.drawNote(canvas, "Looking up “$lookupWord”…", left, y, contentW)
-            return y + BODY_PAD_BOTTOM - body.top
+            return y + BODY_PAD_BOTTOM - top
         }
         val entry = r.entry
         if (entry == null) {
             val langName = if (lang == MultiLangDict.ENGLISH) null else MultiLangDict.langFor(lang).english
             y += renderer.drawNotFound(canvas, r.asked, r.suggestions, langName, left, y, contentW)
-            return y + BODY_PAD_BOTTOM - body.top
+            return y + BODY_PAD_BOTTOM - top
         }
         var m = if (mode == Mode.SIMILAR) DictEntryRenderer.Mode.SIMILAR else DictEntryRenderer.Mode.DEFINE
         if (mode == Mode.SIMILAR && !MultiLangDict.hasThesaurus(lang)) {
@@ -399,8 +499,8 @@ class NativeDefineSheet(context: Context) : View(context) {
             m = DictEntryRenderer.Mode.DEFINE
         }
         y += renderer.drawEntry(canvas, entry, m, left, y, contentW)
-        y += renderer.drawAttribution(canvas, lang, left, y, contentW, r.functionWord)
-        return y + BODY_PAD_BOTTOM - body.top
+        y += renderer.drawAttribution(canvas, lang, left, y, contentW, r.ownSenses, entry.senses.size)
+        return y + BODY_PAD_BOTTOM - top
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -428,20 +528,28 @@ class NativeDefineSheet(context: Context) : View(context) {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 dragging = false
+                scrimPressed = yd >= sheetBottom
+                downInBody = !scrimPressed && yd >= HEADER_H
                 // A word in the body wins over a header touch box that
                 // reaches a little way below the header line.
-                pressedHit = if (yd >= HEADER_H) hitAt(xd, yd) else -1
-                pressedHeader = if (pressedHit >= 0) -1 else headerAt(xd, yd)
-                if (pressedHeader < 0 && yd >= HEADER_H) {
+                pressedHit = if (downInBody) hitAt(xd, yd) else -1
+                pressedHeader = if (pressedHit >= 0 || scrimPressed) -1 else headerAt(xd, yd)
+                if (downInBody) {
                     dragStartY = yd
                     dragStartScrollY = scrollY
                 }
                 invalidate()
             }
             MotionEvent.ACTION_MOVE -> {
-                if (pressedHeader < 0 && yd >= HEADER_H) {
+                if (downInBody) {
                     val dy = yd - dragStartY
-                    if (!dragging && abs(dy) > DRAG_SLOP) { dragging = true; pressedHit = -1 }
+                    if (!dragging && abs(dy) > DRAG_SLOP) {
+                        // A drag is a scroll, never a tap: drop whatever the
+                        // finger first landed on, header box included.
+                        dragging = true
+                        pressedHit = -1
+                        pressedHeader = -1
+                    }
                     if (dragging) {
                         scrollY = (dragStartScrollY - dy).coerceIn(0f, maxScroll())
                         invalidate()
@@ -449,6 +557,14 @@ class NativeDefineSheet(context: Context) : View(context) {
                 }
             }
             MotionEvent.ACTION_UP -> {
+                if (scrimPressed) {
+                    scrimPressed = false
+                    if (yd >= sheetBottom) {
+                        onFeedback?.invoke("action")
+                        close()
+                    }
+                    return true
+                }
                 val hi = pressedHeader
                 val pi = pressedHit
                 pressedHeader = -1
@@ -469,12 +585,15 @@ class NativeDefineSheet(context: Context) : View(context) {
                     }
                 }
                 dragging = false
+                downInBody = false
                 invalidate()
             }
             MotionEvent.ACTION_CANCEL -> {
                 pressedHeader = -1
                 pressedHit = -1
                 dragging = false
+                downInBody = false
+                scrimPressed = false
                 invalidate()
             }
         }

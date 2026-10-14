@@ -2,7 +2,9 @@ package xyz.mdhv.clackpad
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.view.MotionEvent
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,10 +29,22 @@ import org.robolectric.shadows.ShadowLooper
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ToolsTabDefineTest {
 
-    private class RecordingHost(private val before: String, private var lang: String = "en") : ToolsHost {
+    private class RecordingHost(
+        private val before: String,
+        private var lang: String = "en",
+        privateMode: Boolean = true,
+    ) : ToolsHost {
         val committed = mutableListOf<String>()
         var deletes = 0
         val langsSet = mutableListOf<String>()
+        var searches = 0
+        override fun openKeyboardSearch(
+            kind: KeyboardSearchKind,
+            tabId: String,
+            placeholder: String,
+            initialQuery: String,
+            callback: ToolsHost.KeyboardSearchCallback?,
+        ): Boolean { searches++; return true }
         override fun commitText(text: String) { committed.add(text) }
         override fun commitPastedText(text: String) {}
         override fun vibrate(type: String) {}
@@ -84,7 +98,7 @@ class ToolsTabDefineTest {
         override fun translateTargetLabel(): String = ""
         override val proUnlocked: Boolean = true
         override val capabilities: ToolsCapabilities = ToolsCapabilities(
-            canRecover = true, canFloat = true, privateMode = true,
+            canRecover = true, canFloat = true, privateMode = privateMode,
             aiAvailable = true, onlineGifAllowed = true,
         )
     }
@@ -135,15 +149,34 @@ class ToolsTabDefineTest {
         assertEquals("German (Deutsch)", options[1].second)
         assertEquals("Japanese (日本語)", options[5].second)
 
+        // TalkBack: [0] is the search box, then one node per language.
         val provider = content.accessibilityNodeProvider
         assertNotNull(provider)
-        assertEquals("German (Deutsch)", provider.createAccessibilityNodeInfo(1)!!.contentDescription.toString())
-        assertTrue("the active language is announced as selected", provider.createAccessibilityNodeInfo(0)!!.isSelected)
+        assertEquals("Look up a word", provider.createAccessibilityNodeInfo(0)!!.contentDescription.toString())
+        assertEquals("German (Deutsch)", provider.createAccessibilityNodeInfo(2)!!.contentDescription.toString())
+        assertTrue("the active language is announced as selected", provider.createAccessibilityNodeInfo(1)!!.isSelected)
+        assertFalse(provider.createAccessibilityNodeInfo(2)!!.isSelected)
+    }
+
+    @Test
+    fun `TalkBack can pick a language by touch or by action`() {
+        val host = RecordingHost("")
+        val (_, content) = tab(host)
+        val s = RuntimeEnvironment.getApplication().resources.displayMetrics.widthPixels.toFloat() / PortraitLayout.KBW
+        val fr = content.langOptionsForTest()[2].third
+        content.onHoverEvent(MotionEvent.obtain(1_000L, 1_000L, MotionEvent.ACTION_HOVER_ENTER, fr.centerX() * s, (fr.top + 10f) * s, 0))
+        assertEquals("explore-by-touch lands on French", 3, content.hoveredControlForTest())
+        val provider = content.accessibilityNodeProvider
+        assertTrue(provider.performAction(3, AccessibilityNodeInfo.ACTION_CLICK, null))
+        assertEquals("fr", content.currentLangForTest())
+        assertTrue(provider.createAccessibilityNodeInfo(3)!!.isSelected)
+        assertTrue(provider.performAction(0, AccessibilityNodeInfo.ACTION_CLICK, null))
+        assertEquals("the search box hands the lookup to the keyboard", 1, host.searches)
     }
 
     /** Nine options across a 405dp phone are ~44dp wide each whatever the
-     *  layout; the band they sit in is sized to about 40dp, and their touch
-     *  boxes tile it edge to edge with no dead gaps. */
+     *  layout; each is 48dp tall, and their touch boxes tile the row edge to
+     *  edge with no dead gaps. */
     @Test
     fun `each language is a comfortable touch target, and the row has no dead gaps`() {
         val (_, content) = tab(RecordingHost(""))
@@ -152,12 +185,29 @@ class ToolsTabDefineTest {
         val dp = app.resources.displayMetrics.density
         val boxes = content.langOptionsForTest().map { it.third }
         for (b in boxes) {
-            assertTrue("${b.height() * s / dp}dp tall, under 40dp", b.height() * s >= 40f * dp - 0.5f)
+            assertTrue("${b.height() * s / dp}dp tall, under 48dp", b.height() * s >= 48f * dp - 0.5f)
             assertTrue("${b.width() * s / dp}dp wide, under 43dp", b.width() * s >= 43f * dp - 0.5f)
         }
         assertEquals(0f, boxes.first().left, 0.01f)
         assertEquals(PortraitLayout.KBW.toFloat(), boxes.last().right, 1f)
         for (i in 1 until boxes.size) assertEquals(boxes[i - 1].right, boxes[i].left, 0.01f)
+    }
+
+    /** The language boxes neither eat a slightly low tap on the search box
+     *  nor reach over the entry below them. */
+    @Test
+    fun `the language boxes leave the search box and the entry alone`() {
+        val host = RecordingHost("I am happy")
+        val (tab, content) = tab(host)
+        awaitSettled(tab)
+        frame(content)
+        val search = content.searchHitForTest()
+        val boxes = content.langOptionsForTest().map { it.third }
+        assertTrue("a gap under the search box still belongs to it", boxes.all { it.top >= search.bottom })
+        assertTrue("the entry starts below the language boxes", boxes.all { it.bottom <= content.entryTopForTest() })
+        content.tapForTest(search.centerX(), search.bottom - 2f)
+        assertEquals(1, host.searches)
+        assertTrue("no language was switched", host.langsSet.isEmpty())
     }
 
     @Test
@@ -175,7 +225,43 @@ class ToolsTabDefineTest {
         val (tab, content) = tab(RecordingHost("Look at The"))
         awaitSettled(tab)
         frame(content)
+        assertEquals("the", content.entryWordForTest())
         assertTrue("no did-you-mean for a word that defines", content.hitsForTest().none { it.kind == DictEntryRenderer.HitKind.SUGGESTION })
+    }
+
+    /** Waits until every Wordbook write queued so far has run: [DefineLookup]
+     *  records on the same single-thread executor it looks words up on. */
+    private fun drainLookups() {
+        var done = false
+        DefineLookup.lookup(RuntimeEnvironment.getApplication(), "light", MultiLangDict.ENGLISH, 0) { done = true }
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (!done && System.nanoTime() < deadline) {
+            ShadowLooper.idleMainLooper()
+            Thread.sleep(5)
+        }
+        assertTrue(done)
+    }
+
+    /** Outside Private Mode the tab records what it looks up, but the word
+     *  before the caret mid-sentence is usually "the" or "to": a review card
+     *  for one of those teaches nothing. */
+    @Test
+    fun `a function word under the caret never joins the Wordbook`() {
+        val app = RuntimeEnvironment.getApplication()
+        Wordbook.clear(app)
+        val (tab, content) = tab(RecordingHost("I went to the", privateMode = false))
+        awaitSettled(tab)
+        frame(content)
+        assertEquals("the", content.entryWordForTest())
+        drainLookups()
+        assertEquals("nothing recorded for 'the'", 0, Wordbook.rows(app).length())
+
+        val (tab2, _) = this.tab(RecordingHost("so happy", privateMode = false))
+        awaitSettled(tab2)
+        drainLookups()
+        val rows = Wordbook.rows(app)
+        assertEquals("a real word still is", 1, rows.length())
+        assertEquals("happy", rows.getJSONObject(0).getString("w"))
     }
 
     @Test

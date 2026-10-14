@@ -28,7 +28,7 @@ as	conjunctionwhile; at the same time that (“she sang as she worked”)while
 at	prepositionused to show an exact place or position (“at the door”)prepositionused to show an exact time or age (“at noon”, “at sixty”)prepositiontoward; in the direction of (“look at me”)
 aw	interjectionused to express sympathy, affection, or mild disappointment
 back	advto or toward the place, person, or state one came from (“come back”)advin return (“call me back”)advat or toward the rear; away from the front (“step back”)backwardforward
-be	auxiliary verbused with a verb ending in -ing to form continuous tenses, and with a past participle to form the passive (“she is singing”, “it was built”)vto exist; to happen or take place (“there will be a party”)exist,occur
+be	auxiliary verbused with a verb ending in -ing to form continuous tenses, and with a past participle to form the passive (“she is singing”, “it was built”)vused to say who or what someone or something is, or what they are like (“she is a doctor”, “the sky is blue”)vto exist; to happen or take place (“there will be a party”)exist,occur
 because	conjunctionfor the reason that (“we stayed in because it rained”)since,as,forprepositionbecause of: as a result of; on account of (“late because of traffic”)due to,owing to
 been	vthe past participle of “be” (“I have been busy”)
 before	prepositionearlier than (“before dinner”)prior toafterprepositionin front of; ahead of (“stand before the judge”)in front ofbehindconjunctionearlier than the time when (“before it gets dark”)after
@@ -116,7 +116,7 @@ least	determinerthe smallest amount of (“the least effort”)fewestmostadv
 less	determinera smaller amount of; not as much (“less noise”)fewermoreadvto a smaller degree; not so much (“less often”)moreprepositionwith the stated amount taken away (“the price less tax”)minusplus
 lest	conjunctionfor fear that; so as to prevent (“write it down lest you forget”)in case
 let's	contractionshort for “let us”; used to make a suggestion (“let’s go”)let us
-like	prepositionsimilar to; in the same way as (“eyes like stars”)asunlikeprepositionsuch as; for example (“fruit like apples”)such asconjunctionas if; in the same way that (informal)as if,as though
+like	prepositionsimilar to; in the same way as (“eyes like stars”)asunlikeprepositionsuch as; for example (“fruit like apples”)such asconjunctionas if; in the same way that (informal)as if,as thoughvto find pleasant; to enjoy (“I like jazz”)enjoy,be fond ofdislike
 many	determinera large number of (“many years ago”)numerous,lots of,plenty offewpronouna large number of people or things (“many of us”)
 may	modal verbused to say that something is possible (“it may snow”)might,couldmodal verbused to ask for or give permission (“may I come in?”)can
 me	pronounused by the speaker or writer to refer to themselves as the object of a verb or preposition (“call me”)
@@ -144,10 +144,12 @@ oh	interjectionused to express surprise, sudden understanding, disappointment, 
 ok	adjacceptable; good enough (“the food was OK”)okay,all right,fineinterjectionused to agree, accept, or move on (“OK, let’s start”)okay,all right,sure
 on	prepositiontouching and supported by the top surface of (“on the table”)upon,atopoffprepositionabout; on the subject of (“a book on birds”)about,concerningprepositionused to say the day or date when something happens (“on Monday”)
 once	conjunctionas soon as; when (“once you’re ready, we’ll go”)as soon as,when
+one	numberthe number 1; a single person or thing (“one apple”)a singlepronouna person or thing of a kind already mentioned (“the red one”)pronounany person; people in general (formal) (“one should try”)you
 oneself	pronounused as the object when “one” is the subject; yourself, as anyone would (“to wash oneself”)
 onto	prepositionto a position on top of (“climb onto the roof”)on,uponoff
 oops	interjectionused to acknowledge a small mistake or accidentwhoops
 or	conjunctionused to link choices or alternatives (“tea or coffee?”)conjunctionif not; otherwise (“hurry, or you’ll be late”)otherwise,or elseconjunctionthat is; in other words (“a joey, or baby kangaroo”)
+other	determinerdifferent from the one already mentioned (“other people”, “the other side”)different,alternativedeterminerthe second of two, or the rest of a group (“close your other eye”)remainingpronounothers: other people or things (“think of others”)
 ouch	interjectionused to express sudden painow
 ought	modal verbused with “to” to say what is right, sensible, or expected (“you ought to see a doctor”)should
 our	determinerbelonging to or connected with the speaker and one or more other people (“our house”)
@@ -156,10 +158,12 @@ ourselves	pronounused as the object when the speaker and others are also the su
 out	advaway from the inside of a place or container (“go out”)outsideinadvaway from home or work (“she’s out”)awayinadvcompletely, until finished (“sold out”, “tired out”)
 outside	prepositionbeyond the walls, edge, or limits of (“outside the door”, “outside office hours”)beyondinside,within
 over	prepositionabove; higher than (“a lamp over the table”)aboveunder,belowprepositionacross, from one side to the other (“jump over the fence”)acrossprepositionmore than (“over a hundred”)more than,aboveunder,below
+own	determinerbelonging to the person mentioned and no one else (“my own room”)personalpronounon your own: alone, or without help (“she did it on her own”)alone,unaidedvto have something as your property (“they own a farm”)have,possess
 past	prepositionbeyond in time; after (“half past six”)afterprepositionbeyond in place; going by (“walk past the shop”)by,beyond
 per	prepositionfor each; for every (“ten dollars per person”)each,aprepositionaccording to (“as per your request”)according to
 please	advused to make a request polite (“please sit down”)interjectionused to accept an offer politely (“yes, please”)
 regarding	prepositionabout; on the subject of (“a question regarding fees”)concerning,about,as regards
+same	adjexactly alike; not different (“we wear the same shoes”)identical,alikedifferentadjbeing the one already mentioned, not another (“on the same day”)pronounthe same thing (“I’d do the same”)
 shall	modal verbused with “I” and “we” to talk about the future (formal) (“I shall return”)willmodal verbused in offers and suggestions (“shall we go?”)modal verbused in rules and laws to say what must happenmust
 shan't	contractionshort for “shall not”shall not
 she	pronounused to refer to a woman, girl, or female animal already mentioned or known (“she is here”)

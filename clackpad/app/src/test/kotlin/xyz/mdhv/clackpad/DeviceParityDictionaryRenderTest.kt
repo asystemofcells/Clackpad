@@ -15,7 +15,9 @@ import org.robolectric.annotation.GraphicsMode
  * at phone density — see [DeviceParityHarness]. "the" is a function word
  * (supplement entry), "run" has several senses, "happy" carries synonyms
  * and an antonym, "happpy" is the did-you-mean state, "in" merges
- * function-word senses with WordNet's own.
+ * function-word senses with WordNet's own. The rest are the review's probes:
+ * short sheets ("zzqxv", "teh", "I"), a curly apostrophe ("don’t"), core
+ * words WordNet ranks badly ("come", "good"), and a reading ("日本語").
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w405dp-h900dp-xxhdpi")
@@ -36,14 +38,16 @@ class DeviceParityDictionaryRenderTest {
 
     private fun render(prefix: String) {
         val f = DeviceParityHarness.build()
-        for (word in listOf("the", "run", "happy", "happpy", "in")) {
+        val both = listOf("the", "run", "happy", "good")
+        for (word in both + listOf("happpy", "in", "zzqxv", "teh", "don’t", "I", "come", "same")) {
             for (similar in listOf(false, true)) {
-                if ((word == "happpy" || word == "in") && similar) continue
+                if (word !in both && similar) continue
                 DeviceParityHarness.call(
                     f.service, "doOpenDefineSheet",
                     String::class.java to word, Boolean::class.javaPrimitiveType!! to similar,
                 )
-                DeviceParityHarness.snap(f, "${prefix}_sheet_${word}_${if (similar) "similar" else "define"}.png")
+                val file = word.replace("’", "_").replace("'", "_")
+                DeviceParityHarness.snap(f, "${prefix}_sheet_${file}_${if (similar) "similar" else "define"}.png")
             }
         }
         DeviceParityHarness.call(f.service, "closeDefineSheet")
@@ -67,6 +71,11 @@ class DeviceParityDictionaryRenderTest {
         attachField(de, "Wir kaufen Haus")
         DeviceParityHarness.openTab(de, ToolsTabDefine.ID)
         DeviceParityHarness.snap(de, "${prefix}_tab_de_haus.png")
+
+        val ja = DeviceParityHarness.build { it.putString("dict_lang", "ja") }
+        attachField(ja, "これは日本語")
+        DeviceParityHarness.openTab(ja, ToolsTabDefine.ID)
+        DeviceParityHarness.snap(ja, "${prefix}_tab_ja.png")
     }
 
     @Test

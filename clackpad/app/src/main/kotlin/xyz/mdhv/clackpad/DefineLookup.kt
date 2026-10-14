@@ -48,8 +48,10 @@ object DefineLookup {
      *  whatever the caller passed to [lookup], for it to recognise a stale
      *  callback. [suggestions] is only filled for an English miss: up to
      *  [MAX_SUGGESTIONS] near spellings that DO have an entry, best first.
-     *  [functionWord] marks an English entry led by Clackpad's own
-     *  function-word senses (see [Dict.lookup]), for the credit line. */
+     *  [functionWord] marks an English function word ("the", "of", "she"),
+     *  which never joins the Wordbook. [ownSenses] is how many of the
+     *  entry's leading senses are Clackpad's own text rather than the
+     *  corpus's (see [Dict.lookup]), for the credit line. */
     data class Query(
         val asked: String,
         val lang: String,
@@ -58,6 +60,7 @@ object DefineLookup {
         val reading: String,
         val suggestions: List<String> = emptyList(),
         val functionWord: Boolean = false,
+        val ownSenses: Int = 0,
     )
 
     const val MAX_SUGGESTIONS = 5
@@ -95,9 +98,12 @@ object DefineLookup {
             val suggestions = if (entry == null && lang == MultiLangDict.ENGLISH) {
                 runCatching { didYouMean(appCtx, q) }.getOrDefault(emptyList())
             } else emptyList()
-            val functionWord = entry != null && lang == MultiLangDict.ENGLISH &&
-                runCatching { Dict.isFunctionWord(appCtx, q) }.getOrDefault(false)
-            val result = Query(q, lang, epoch, entry, reading, suggestions, functionWord)
+            val english = entry != null && lang == MultiLangDict.ENGLISH
+            val functionWord = english && runCatching { Dict.isFunctionWord(appCtx, q) }.getOrDefault(false)
+            val ownSenses = if (english) {
+                runCatching { Dict.ownSenseCount(appCtx, entry!!.word) }.getOrDefault(0).coerceAtMost(entry!!.senses.size)
+            } else 0
+            val result = Query(q, lang, epoch, entry, reading, suggestions, functionWord, ownSenses)
             main.post { callback(result) }
         }
     }
@@ -132,9 +138,24 @@ object DefineLookup {
      *  in -- callers pass the [Query.lang] of the result they are recording,
      *  not whatever the picker happens to read right now, so a word found in
      *  German is still found in German the next time its Wordbook entry is
-     *  reopened. */
+     *  reopened.
+     *
+     *  An English function word is never recorded: the tab opens on the word
+     *  before the caret, which mid-sentence is usually "the" or "to", and a
+     *  review card for "the" teaches nothing. */
     fun recordAsync(context: Context, word: String, lang: String = MultiLangDict.ENGLISH) {
         val appCtx = context.applicationContext ?: context
-        executor.execute { runCatching { Wordbook.recordLookup(appCtx, word, lang) } }
+        executor.execute {
+            runCatching {
+                if (!worthRecording(appCtx, word, lang)) return@runCatching
+                Wordbook.recordLookup(appCtx, word, lang)
+            }
+        }
     }
+
+    /** Whether a looked-up [word] belongs in the Wordbook's review deck —
+     *  everything but an English function word. Blocking (may read an asset
+     *  the first time); shared with [DictionaryActivity]. */
+    fun worthRecording(context: Context, word: String, lang: String): Boolean =
+        lang != MultiLangDict.ENGLISH || !Dict.isFunctionWord(context, word)
 }

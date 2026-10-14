@@ -80,8 +80,21 @@ class DefineLookupTest {
         assertTrue(r.functionWord)
         assertTrue("a hit needs no suggestions", r.suggestions.isEmpty())
 
+        assertEquals("every sense of 'the' is Clackpad's own", r.entry!!.senses.size, r.ownSenses)
+
         val light = await { cb -> DefineLookup.lookup(context, "light", MultiLangDict.ENGLISH, epoch = 2, callback = cb) }
         assertTrue("a plain WordNet word is not a function word", !light.functionWord)
+        assertEquals(0, light.ownSenses)
+    }
+
+    @Test
+    fun `a core word is led by Clackpad's senses and still credits WordNet for the rest`() {
+        val context = RuntimeEnvironment.getApplication()
+        val r = await { cb -> DefineLookup.lookup(context, "Came", MultiLangDict.ENGLISH, epoch = 1, callback = cb) }
+        assertEquals("come", r.entry?.word)
+        assertTrue("'come' is not a function word", !r.functionWord)
+        assertTrue(r.ownSenses in 1 until r.entry!!.senses.size)
+        assertEquals("Clackpad · WordNet 3.0 · Princeton University", DictEntryRenderer.creditLine(r.lang, r.ownSenses, r.entry!!.senses.size))
     }
 
     @Test

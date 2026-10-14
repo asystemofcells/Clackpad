@@ -3,8 +3,10 @@ package xyz.mdhv.clackpad
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.Bundle
 import android.text.Layout
 import android.text.SpannableString
 import android.text.Spanned
@@ -13,6 +15,13 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
+import android.view.MotionEvent
+import android.view.View
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeProvider
+import android.widget.Button
 import kotlin.math.roundToInt
 
 /**
@@ -145,15 +154,22 @@ internal class DictEntryRenderer {
         fun displayHeadword(word: String): String =
             if (word == "i" || word.startsWith("i'") || word.startsWith("i’")) "I" + word.substring(1) else word
 
-        /** The small line set beside the headword: the reading (kana / pinyin)
-         *  where the language has one, and "from <query>" when the entry was
-         *  reached from an inflection or alias rather than typed as-is. */
-        fun secondaryLine(asked: String, headword: String, reading: String): String {
-            val parts = ArrayList<String>(2)
-            if (reading.isNotEmpty()) parts.add(reading)
-            if (asked.isNotEmpty() && !asked.equals(headword, ignoreCase = true)) parts.add("from $asked")
-            return parts.joinToString("  ·  ")
-        }
+        /** Same word up to case and apostrophe style ("don’t" is "don't"). */
+        private fun sameWord(a: String, b: String): Boolean =
+            a.trim().replace('’', '\'').equals(b.trim().replace('’', '\''), ignoreCase = true)
+
+        /** "from <query>" when the entry was reached from an inflection or
+         *  alias rather than typed as-is, else "". */
+        fun fromLine(asked: String, headword: String): String =
+            if (asked.isNotEmpty() && !sameWord(asked, headword)) "from $asked" else ""
+
+        /** Between the reading and the from line beside a headword. */
+        private const val SECONDARY_SEP = "  ·  "
+
+        /** The headword as it should be printed for a query of [asked]: the
+         *  user's own curly apostrophe is kept ("don’t", not "don't"). */
+        fun shownHeadword(asked: String, headword: String): String =
+            if ('’' in asked && '\'' in headword && sameWord(asked, headword)) headword.replace('\'', '’') else headword
 
         /** [c] lightened toward white by [t] (0..1), fully opaque. */
         fun lighten(c: Int, t: Float): Int {
@@ -184,6 +200,14 @@ internal class DictEntryRenderer {
         /** The gloss without its usage example, for the thesaurus's short
          *  sense headings. */
         fun plainGloss(gloss: String): String = EXAMPLE.replace(gloss, "")
+
+        /** The credit line for an entry of [senseCount] senses whose first
+         *  [ownSenses] are Clackpad's own text (see [Dict.lookup]). */
+        fun creditLine(lang: String, ownSenses: Int, senseCount: Int): String = when {
+            ownSenses <= 0 -> MultiLangDict.sourceLine(lang)
+            ownSenses >= senseCount -> "Definitions: Clackpad"
+            else -> "Clackpad · ${MultiLangDict.sourceLine(lang)}"
+        }
     }
 
     var accent: Int = DEFAULT_ACCENT
@@ -209,23 +233,48 @@ internal class DictEntryRenderer {
     // Headword
     // ─────────────────────────────────────────────────────────────────────
 
-    /** The headword on [baseline], with [secondary] set after it on the same
-     *  baseline in small italic when there is room. Returns the right edge. */
-    fun drawHeadwordAt(canvas: Canvas, headword: String, secondary: String, left: Float, baseline: Float, maxW: Float, size: Float = HEADWORD_FONT): Float {
+    /** The headword on [baseline], then on the same baseline when there is
+     *  room: the [reading] in small upright serif (kana and hanzi are never
+     *  set in italic) and the [from] line in small italic. Returns the right
+     *  edge. */
+    fun drawHeadwordAt(canvas: Canvas, headword: String, reading: String, from: String, left: Float, baseline: Float, maxW: Float, size: Float = HEADWORD_FONT): Float {
         headPaint.textSize = size
         headPaint.color = COL_HEADWORD
         val shown = TextUtils.ellipsize(displayHeadword(headword), headPaint, maxW.coerceAtLeast(1f), TextUtils.TruncateAt.END).toString()
         canvas.drawText(shown, left, baseline, headPaint)
+        val limit = left + maxW
         var right = left + headPaint.measureText(shown)
-        val room = left + maxW - right - SECONDARY_GAP
-        if (secondary.isNotEmpty() && room > SECONDARY_FONT * 2) {
-            italicPaint.textSize = SECONDARY_FONT
-            italicPaint.color = COL_SECONDARY
-            val sec = TextUtils.ellipsize(secondary, italicPaint, room, TextUtils.TruncateAt.END).toString()
-            canvas.drawText(sec, right + SECONDARY_GAP, baseline, italicPaint)
-            right += SECONDARY_GAP + italicPaint.measureText(sec)
+        var drewReading = false
+        if (reading.isNotEmpty()) {
+            val x = right + SECONDARY_GAP
+            secondaryAt(canvas, reading, serifPaint, x, baseline, limit)?.let { right = it; drewReading = true }
+        }
+        if (from.isNotEmpty()) {
+            serifPaint.textSize = SECONDARY_FONT
+            val sepW = serifPaint.measureText(SECONDARY_SEP)
+            val x = if (drewReading) right + sepW else right + SECONDARY_GAP
+            val end = secondaryAt(canvas, from, italicPaint, x, baseline, limit)
+            if (end != null) {
+                if (drewReading) {
+                    serifPaint.color = COL_SECONDARY
+                    canvas.drawText(SECONDARY_SEP, right, baseline, serifPaint)
+                }
+                right = end
+            }
         }
         return right
+    }
+
+    /** One part of the headword's secondary line at [x], ellipsized to
+     *  [limit]; null (nothing drawn) when there is no real room for it. */
+    private fun secondaryAt(canvas: Canvas, text: String, paint: TextPaint, x: Float, baseline: Float, limit: Float): Float? {
+        val room = limit - x
+        if (room <= SECONDARY_FONT * 2) return null
+        paint.textSize = SECONDARY_FONT
+        paint.color = COL_SECONDARY
+        val t = TextUtils.ellipsize(text, paint, room, TextUtils.TruncateAt.END).toString()
+        canvas.drawText(t, x, baseline, paint)
+        return x + paint.measureText(t)
     }
 
     /** Baseline that vertically centres a headword of [size] on [cy]. */
@@ -236,10 +285,10 @@ internal class DictEntryRenderer {
     }
 
     /** Headword block at the top of an entry; returns its height. */
-    fun drawHeadword(canvas: Canvas, headword: String, secondary: String, left: Float, top: Float, maxW: Float): Float {
+    fun drawHeadword(canvas: Canvas, headword: String, reading: String, from: String, left: Float, top: Float, maxW: Float): Float {
         headPaint.textSize = HEADWORD_FONT
         val fm = headPaint.fontMetrics
-        drawHeadwordAt(canvas, headword, secondary, left, top - fm.ascent, maxW)
+        drawHeadwordAt(canvas, headword, reading, from, left, top - fm.ascent, maxW)
         return (fm.descent - fm.ascent) + HEADWORD_PAD_B
     }
 
@@ -263,9 +312,10 @@ internal class DictEntryRenderer {
             if (!first) y += POS_PAD_T
             first = false
             if (pos.isNotEmpty()) y += drawPosHeading(canvas, pos, left, y, width)
-            val numbered = senses.size > 1
-            senses.forEachIndexed { i, sense ->
-                if (sense !in shown) return@forEachIndexed
+            // Numbered by what is on the page: a thesaurus group that skips a
+            // sense with no synonyms still reads 1, 2, never 2, 3.
+            val numbered = shown.size > 1
+            shown.forEachIndexed { i, sense ->
                 y += if (mode == Mode.DEFINE) drawDefineSense(canvas, sense, if (numbered) i + 1 else 0, left, y, width)
                 else drawSimilarSense(canvas, sense, if (numbered) i + 1 else 0, left, y, width)
                 y += SENSE_GAP
@@ -317,7 +367,10 @@ internal class DictEntryRenderer {
         drawNumber(canvas, n, left, top + layout.getLineBaseline(0))
         canvas.save(); canvas.translate(textL, top); layout.draw(canvas); canvas.restore()
         var y = top + layout.height
-        if (sense.syn.isNotEmpty()) y += AUX_PAD_T + drawWordLine(canvas, "Synonyms:", sense.syn, true, textL, y + AUX_PAD_T, textW)
+        // A contraction's gloss already spells out its expansion; listing it
+        // again as a "synonym" just repeats the line above (Similar keeps it
+        // as a tappable chip).
+        if (sense.syn.isNotEmpty() && sense.pos != "contraction") y += AUX_PAD_T + drawWordLine(canvas, "Synonyms:", sense.syn, true, textL, y + AUX_PAD_T, textW)
         if (sense.ant.isNotEmpty()) y += AUX_PAD_T + drawWordLine(canvas, "Opposite:", sense.ant, false, textL, y + AUX_PAD_T, textW)
         return y - top
     }
@@ -440,7 +493,7 @@ internal class DictEntryRenderer {
             y += (fm.descent - fm.ascent) + 16f
             y += drawChips(canvas, suggestions, HitKind.SUGGESTION, left, y, width)
         } else {
-            val hint = if (langName == null) "Check the spelling, or try the plain form of the word (“run” for “running”)."
+            val hint = if (langName == null) "Check the spelling, or try a related word."
                 else "Check the spelling, or switch to another language."
             y += drawNote(canvas, hint, left, y, width)
         }
@@ -456,13 +509,11 @@ internal class DictEntryRenderer {
         return l.height.toFloat()
     }
 
-    /** The corpus credit (required on every dictionary screen for JMdict).
-     *  A [functionWord] entry is Clackpad's own text, followed by any WordNet
-     *  senses for the same headword. */
-    fun drawAttribution(canvas: Canvas, lang: String, left: Float, top: Float, width: Float, functionWord: Boolean = false): Float {
+    /** The corpus credit (required on every dictionary screen for JMdict). */
+    fun drawAttribution(canvas: Canvas, lang: String, left: Float, top: Float, width: Float, ownSenses: Int = 0, senseCount: Int = 0): Float {
         sansPaint.textSize = ATTRIB_FONT
         sansPaint.color = COL_ATTRIB
-        val line = MultiLangDict.sourceLine(lang).let { if (functionWord) "Function words: Clackpad · $it" else it }
+        val line = creditLine(lang, ownSenses, senseCount)
         val l = layout(line, sansPaint, width, 1.4f)
         canvas.save(); canvas.translate(left, top + ATTRIB_PAD_T); l.draw(canvas); canvas.restore()
         return ATTRIB_PAD_T + l.height
@@ -522,5 +573,120 @@ internal class DictEntryRenderer {
             .setAlignment(align).setLineSpacing(0f, mult).setIncludePad(false)
         if (maxLines != Int.MAX_VALUE) b.setMaxLines(maxLines).setEllipsize(TextUtils.TruncateAt.END)
         return b.build()
+    }
+}
+
+/**
+ * TalkBack for the controls a dictionary surface draws on its own canvas (the
+ * Dictionary tab's search box and language picker, the definition sheet's
+ * Define / Similar / ✕): one virtual node per control, explore-by-touch via
+ * [onHover], and click and accessibility-focus actions. The host returns this
+ * from `getAccessibilityNodeProvider()` and forwards `onHoverEvent` here.
+ */
+internal class DrawnControlsA11y(
+    private val host: View,
+    private val controls: () -> List<Control>,
+    private val onClick: (Int) -> Unit,
+) : AccessibilityNodeProvider() {
+
+    /** [boundsPx] is in the host's own pixel space; [selected] is null for a
+     *  control with no on/off state. */
+    class Control(val description: String, val boundsPx: Rect, val selected: Boolean? = null)
+
+    private var hovered = View.NO_ID
+    private var focused = View.NO_ID
+
+    /** The virtual id under the host-pixel point, or [View.NO_ID]. */
+    fun idAt(x: Float, y: Float): Int {
+        val i = controls().indexOfFirst { it.boundsPx.contains(x.roundToInt(), y.roundToInt()) }
+        return if (i < 0) View.NO_ID else i
+    }
+
+    /** Explore-by-touch: announce the control under a hovering finger. */
+    fun onHover(event: MotionEvent) {
+        val id = if (event.actionMasked == MotionEvent.ACTION_HOVER_EXIT) View.NO_ID else idAt(event.x, event.y)
+        if (id == hovered) return
+        val old = hovered
+        hovered = id
+        if (id != View.NO_ID) send(id, AccessibilityEvent.TYPE_VIEW_HOVER_ENTER)
+        if (old != View.NO_ID) send(old, AccessibilityEvent.TYPE_VIEW_HOVER_EXIT)
+    }
+
+    internal fun hoveredForTest(): Int = hovered
+
+    /** Sends [type] "from" virtual control [id], e.g. TYPE_VIEW_SELECTED when
+     *  a picker option becomes the active one. */
+    fun send(id: Int, type: Int) {
+        val am = host.context.getSystemService(AccessibilityManager::class.java)
+        if (am?.isEnabled != true) return
+        val parent = host.parent ?: return
+        val c = controls().getOrNull(id) ?: return
+        val event = AccessibilityEvent.obtain(type)
+        event.setSource(host, id)
+        event.packageName = host.context.packageName
+        event.className = Button::class.java.name
+        event.contentDescription = c.description
+        parent.requestSendAccessibilityEvent(host, event)
+    }
+
+    override fun createAccessibilityNodeInfo(virtualViewId: Int): AccessibilityNodeInfo? {
+        val all = controls()
+        if (virtualViewId == View.NO_ID) {
+            val info = AccessibilityNodeInfo.obtain(host)
+            host.onInitializeAccessibilityNodeInfo(info)
+            for (i in all.indices) info.addChild(host, i)
+            return info
+        }
+        val c = all.getOrNull(virtualViewId) ?: return null
+        val info = AccessibilityNodeInfo.obtain(host, virtualViewId)
+        info.setParent(host)
+        info.packageName = host.context.packageName
+        info.className = Button::class.java.name
+        info.contentDescription = c.description
+        info.isEnabled = true
+        info.isClickable = true
+        info.isVisibleToUser = true
+        c.selected?.let { info.isSelected = it }
+        info.setBoundsInParent(c.boundsPx)
+        val loc = IntArray(2)
+        host.getLocationOnScreen(loc)
+        info.setBoundsInScreen(Rect(c.boundsPx).apply { offset(loc[0], loc[1]) })
+        info.addAction(AccessibilityNodeInfo.ACTION_CLICK)
+        if (focused == virtualViewId) {
+            info.isAccessibilityFocused = true
+            info.addAction(AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS)
+        } else {
+            info.addAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
+        }
+        return info
+    }
+
+    override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
+        if (virtualViewId == View.NO_ID) return host.performAccessibilityAction(action, arguments)
+        if (controls().getOrNull(virtualViewId) == null) return false
+        return when (action) {
+            AccessibilityNodeInfo.ACTION_CLICK -> {
+                send(virtualViewId, AccessibilityEvent.TYPE_VIEW_CLICKED)
+                onClick(virtualViewId)
+                true
+            }
+            AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS -> {
+                if (focused == virtualViewId) return false
+                val old = focused
+                focused = virtualViewId
+                if (old != View.NO_ID) send(old, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
+                send(virtualViewId, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED)
+                host.invalidate()
+                true
+            }
+            AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS -> {
+                if (focused != virtualViewId) return false
+                focused = View.NO_ID
+                send(virtualViewId, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
+                host.invalidate()
+                true
+            }
+            else -> false
+        }
     }
 }

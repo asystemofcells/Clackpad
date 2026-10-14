@@ -135,57 +135,105 @@ object Dict {
      *  a data error. This small hand-written file (same row format as the
      *  letter shards) fills that gap; it is loaded once and kept. */
     private const val FUNCTION_WORDS = "defs/function_words.txt"
+    /** The bundled shards keep at most three WordNet senses per word, nouns
+     *  first, so many of the commonest verbs and adjectives open on a rare
+     *  sense or lack their main one entirely ("come", "go", "see", "good",
+     *  "run"). This file, in the same row format, supplies the leading senses
+     *  for those words; see [lookup]. */
+    private const val CORE_WORDS = "defs/core_words.txt"
     @Volatile private var functionWords: Map<String, String>? = null
+    @Volatile private var coreWords: Map<String, String>? = null
 
-    private fun functionWords(context: Context): Map<String, String> {
-        functionWords?.let { return it }
-        val m = runCatching {
-            val out = HashMap<String, String>()
-            context.assets.open(FUNCTION_WORDS).bufferedReader(Charsets.UTF_8).useLines { lines ->
-                lines.forEach { line ->
-                    val t = line.indexOf('\t')
-                    if (t > 0) out[line.substring(0, t)] = line.substring(t + 1)
-                }
+    private fun readSupplement(context: Context, path: String): Map<String, String> = runCatching {
+        val out = HashMap<String, String>()
+        context.assets.open(path).bufferedReader(Charsets.UTF_8).useLines { lines ->
+            lines.forEach { line ->
+                val t = line.indexOf('\t')
+                if (t > 0) out[line.substring(0, t)] = line.substring(t + 1)
             }
-            out
-        }.getOrDefault(emptyMap())
-        functionWords = m
-        return m
-    }
+        }
+        out
+    }.getOrDefault(emptyMap())
+
+    private fun functionWords(context: Context): Map<String, String> =
+        functionWords ?: readSupplement(context, FUNCTION_WORDS).also { functionWords = it }
+
+    private fun coreWords(context: Context): Map<String, String> =
+        coreWords ?: readSupplement(context, CORE_WORDS).also { coreWords = it }
 
     /** True when [raw] resolves through the function-word supplement. */
     fun isFunctionWord(context: Context, raw: String): Boolean = normalize(raw) in functionWords(context)
 
+    /** How many of [headword]'s leading senses (as [lookup] returns them) are
+     *  Clackpad's own text rather than WordNet's — 0 for a plain WordNet entry. */
+    fun ownSenseCount(context: Context, headword: String): Int {
+        val payload = functionWords(context)[headword] ?: coreWords(context)[headword] ?: return 0
+        return parsePayload(headword, payload).senses.size
+    }
+
     private fun normalize(raw: String): String =
         raw.lowercase().replace('’', '\'').filter { it in 'a'..'z' || it == '\'' || it == '-' }
+
+    /** A WordNet sense that reads as an error when it follows hand-written
+     *  ones: a proper name ("who" -> WHO, "here" -> Hera), a chemical element
+     *  or other symbol ("be" -> beryllium, "in" -> indium), or an
+     *  abbreviation ("in" -> inch, "it" -> information technology). */
+    private fun isNameOrAbbreviation(word: String, s: DictSense): Boolean {
+        if (s.gloss.any { it.isUpperCase() }) return true
+        val short = word.length <= 4
+        return s.syn.any { syn ->
+            syn.any { it.isUpperCase() || it.isDigit() } ||
+                (short && ' ' !in syn && syn.length > word.length && syn.startsWith(word)) ||
+                (short && ' ' in syn && syn.split(' ').joinToString("") { it.take(1) } == word)
+        }
+    }
+
+    /** [headword]'s own WordNet row, without following an alias. */
+    private fun wordNetSenses(context: Context, headword: String): List<DictSense> {
+        val letter = headword.firstOrNull() ?: return emptyList()
+        if (headword.length < 2 || letter !in 'a'..'z') return emptyList()
+        val p = shard(context, letter)[headword]?.takeUnless { it.startsWith("=") } ?: return emptyList()
+        return parsePayload(headword, p).senses
+    }
+
+    /** A supplement entry: its own senses, then the WordNet senses for the
+     *  same headword in parts of speech the supplement does not cover (those
+     *  would repeat it), minus names and abbreviations. */
+    private fun supplemented(context: Context, headword: String, payload: String): DictEntry {
+        val own = parsePayload(headword, payload).senses
+        val covered = own.map { DictEntryRenderer.posName(it.pos) }.toSet()
+        val wn = wordNetSenses(context, headword).filter {
+            DictEntryRenderer.posName(it.pos) !in covered && !isNameOrAbbreviation(headword, it)
+        }
+        return DictEntry(headword, own + wn)
+    }
 
     /** Look a word up. Resolves to a DictEntry or null. Follows ONE alias hop
      *  (a payload starting with "=" points at the lemma carrying the senses) and
      *  falls back through candidates() exactly like lookupWord() in keyboard.html.
      *
      *  A function word resolves to its supplement senses first, followed by
-     *  WordNet's own senses for that exact headword when it has any ("in"
-     *  keeps "inch"/"indium" after the preposition). WordNet aliases and
+     *  WordNet's own senses for that exact headword (see [supplemented]:
+     *  "back" keeps the body part, "in" loses "inch"). WordNet aliases and
      *  inflection peels are not followed for these words — they are what
-     *  turned "was" into Washington and "does" into a deer. Every other word
-     *  is resolved by WordNet alone, exactly as before. */
+     *  turned "was" into Washington and "does" into a deer.
+     *
+     *  A core word ("come", "went", "running") resolves through WordNet's
+     *  aliases and peels as usual, and its lemma's entry is built the same
+     *  way. Every other word is resolved by WordNet alone. */
     fun lookup(context: Context, raw: String): DictEntry? {
         val w = normalize(raw)
-        functionWords(context)[w]?.let { fw ->
-            val own = parsePayload(w, fw)
-            val letter = w.firstOrNull()
-            val wn = if (w.length >= 2 && letter != null && letter in 'a'..'z') {
-                shard(context, letter)[w]?.takeUnless { it.startsWith("=") }
-            } else null
-            return if (wn == null) own else DictEntry(w, own.senses + parsePayload(w, wn).senses)
-        }
+        functionWords(context)[w]?.let { fw -> return supplemented(context, w, fw) }
         if (w.length < 2) return null
+        val core = coreWords(context)
         for (c in candidates(w)) {
+            core[c]?.let { return supplemented(context, c, it) }
             val letter = c.firstOrNull() ?: continue
             if (letter < 'a' || letter > 'z') continue
             val p = shard(context, letter)[c] ?: continue
             if (p.startsWith("=")) {
                 val lem = p.substring(1)
+                core[lem]?.let { return supplemented(context, lem, it) }
                 val lemLetter = lem.firstOrNull() ?: continue
                 val p2 = shard(context, lemLetter)[lem]
                 if (p2 != null && !p2.startsWith("=")) return parsePayload(lem, p2)
@@ -632,7 +680,7 @@ class DictionaryActivity : Activity() {
                     currentDisplayed = entry.word
                     // BUG B fix: remember the language this word actually
                     // resolved in, not whatever the picker defaults to.
-                    Wordbook.recordLookup(ctx, entry.word, lang)
+                    if (DefineLookup.worthRecording(ctx, entry.word, lang)) Wordbook.recordLookup(ctx, entry.word, lang)
                     refreshReviewBadge()
                     ClackpadWidgetProvider.refreshAllAsync(ctx)
                     renderEntry(entry, query)
