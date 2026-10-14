@@ -1,9 +1,10 @@
 package xyz.mdhv.clackpad
 
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.drawable.GradientDrawable
+import android.graphics.RectF
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -82,6 +83,12 @@ object ToolsTabEmoji {
  * a fallback: bringing the mini keyboard back would reintroduce exactly what
  * was rejected. Both the portrait and landscape boards can host the search
  * today; this note exists only for the case neither is up yet.
+ *
+ * GEOMETRY follows the user's edited reference screenshot (measured at its
+ * 0.743 px/du), all in design units × [ToolsTabEnv.scale] so it comes out
+ * the same at any screen density: ten category icons at a fixed pitch with
+ * the active one glowing under an icon-wide bar flush with the panel's top
+ * edge, the 🔍 pinned at the right, and a 9-column grid below.
  */
 class EmojiTabView(
     context: Context,
@@ -90,38 +97,42 @@ class EmojiTabView(
 ) : LinearLayout(context) {
 
     private companion object {
-        // round-12/item6 — same bar-above convention
-        // ToolsTabSymbols/ToolsTabTransform already use for their own
-        // category strips (CAT_UNDERLINE_W/H there), reused here for the
-        // active category ICON instead of a filled background box — see
-        // rebuildCategoryChips's own doc.
-        const val CAT_BAR_W = 38f
-        const val CAT_BAR_H = 5f
-        const val CAT_BAR_GAP = 10f
-        // round-12/item8 — the category icons themselves read as too
-        // small once the filled background box (which gave the active one
-        // some visual weight) was removed; 32->42 (~30% bigger).
-        // round-16 — a Current-vs-Updated comparison flagged the whole tab
-        // (icons + grid) as still reading small; 42->52 (~24% bigger),
-        // alongside EmojiGridView's own TARGET_CELL/CELL_FONT/MIN_CELL_DP
-        // bump below, same proportion.
-        const val CAT_ICON_FONT = 52f
+        const val CAT_STRIP_H = 140f
+        /** Puts the first icon's centre at the reference's 99.5du. */
+        const val CAT_PAD_START = 22.5f
+        const val CAT_PITCH = 154f
+        const val CAT_ICON_FONT = 61f
+        const val CAT_ICON_CY = 70f
+        /** The selected icon's bar: as wide as the icon glyph, flush with the top. */
+        const val CAT_BAR_W = 69f
+        const val CAT_BAR_H = 5.4f
+        const val CAT_GLOW_RADIUS = 7f
+        val CAT_GLOW_COLOR = Color.argb(150, 255, 255, 255)
+        /** The last icon's chip stops just past its glyph and glow instead of
+         *  a full pitch, so all ten icons fit beside the 🔍 without scrolling. */
+        const val CAT_LAST_TRAIL = CAT_BAR_W / 2f + 8f
         const val CAT_FADE_LEN = 48f
-        const val CAT_GLOW_RADIUS = 10f
+        /** What [CAT_PAD_START], nine pitches and the trimmed last chip leave
+         *  of the board's 1637du (109du), less slack for pixel rounding. */
+        const val SEARCH_W = 106f
+        /** The 🔍 glyph's centre, measured from the panel's right edge. */
+        const val SEARCH_CX_FROM_RIGHT = 67f
+        const val SEARCH_CY = 75f
+        const val SEARCH_FONT = 67f
     }
 
     private val scale get() = env.scale
-    private val glow get() = env.theme.glowColor
 
     private var activeCat = if (EmojiCatalog.recentEmoji(context).isNotEmpty()) 0 else 1
 
+    private val catScroll: HorizontalScrollView
     private val catRow: LinearLayout
-    private lateinit var searchToggleView: View
+    private val searchToggleView: EmojiGlyphButton
     /** round-5/item1 — shown only when [ToolsHost.openKeyboardSearch] refuses
      *  the handoff (no board mounted), so a tapped 🔍 is never a no-op. */
-    private lateinit var searchNote: TextView
+    private val searchNote: TextView
     private val grid: EmojiGridView
-    private lateinit var gridScroll: ScrollView
+    private val gridScroll: ScrollView
     private val emptyHint: TextView
     private val hasGlyphPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
@@ -131,32 +142,24 @@ class EmojiTabView(
         contentDescription = "Emoji"
         setBackgroundColor(Color.BLACK)
 
+        val stripH = (CAT_STRIP_H * scale).roundToInt()
         val topBar = LinearLayout(context).apply {
             orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            val pad = (14f * scale).roundToInt()
-            setPadding(pad, pad, pad, 0)
+            setPadding((CAT_PAD_START * scale).roundToInt(), 0, 0, 0)
         }
-        val catScroll = HorizontalScrollView(context).apply {
+        catScroll = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
-            // round-12/item8 — when the category row overflows, the
-            // scrolled-past icons used to clip abruptly right at the fixed
-            // search button's own left edge. Android's own edge-fade
-            // (automatically active only on the side(s) that still have
-            // more content to scroll to) fades them out before that edge
-            // instead, against this view's black background.
+            // round-12/item8 — if the row ever overflows, icons fade out
+            // before the fixed 🔍 rather than clipping hard against it.
             isHorizontalFadingEdgeEnabled = true
             setFadingEdgeLength((CAT_FADE_LEN * scale).roundToInt())
         }
-        catRow = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        catScroll.addView(catRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        topBar.addView(catScroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        catRow = LinearLayout(context).apply { orientation = HORIZONTAL }
+        catScroll.addView(catRow, ViewGroup.LayoutParams.WRAP_CONTENT, stripH)
+        topBar.addView(catScroll, LinearLayout.LayoutParams(0, stripH, 1f))
         searchToggleView = buildSearchToggle()
-        topBar.addView(
-            searchToggleView,
-            LinearLayout.LayoutParams((84f * scale).roundToInt(), (84f * scale).roundToInt()),
-        )
-        addView(topBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        topBar.addView(searchToggleView, LinearLayout.LayoutParams((SEARCH_W * scale).roundToInt(), stripH))
+        addView(topBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, stripH))
 
         searchNote = TextView(context).apply {
             text = "Emoji search is unavailable right now."
@@ -188,7 +191,7 @@ class EmojiTabView(
         )
         addView(stack, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        rebuildCategoryChips()
+        buildCategoryChips()
         rebuildGrid()
     }
 
@@ -209,12 +212,13 @@ class EmojiTabView(
      * query mode, so the very next tap the user makes is on a full-size key
      * they already know.
      */
-    private fun buildSearchToggle(): View = TextView(context).apply {
-        text = "🔍"
-        setTextSize(TypedValue.COMPLEX_UNIT_PX, 34f * scale)
-        gravity = Gravity.CENTER
-        setTextColor(Color.parseColor("#B7B3CC"))
-        isClickable = true
+    private fun buildSearchToggle() = EmojiGlyphButton(
+        context,
+        glyph = "🔍",
+        textSizePx = SEARCH_FONT * scale,
+        iconCx = (SEARCH_W - SEARCH_CX_FROM_RIGHT) * scale,
+        iconCy = SEARCH_CY * scale,
+    ).apply {
         contentDescription = "search emoji"
         setOnClickListener {
             host.vibrate("key")
@@ -223,59 +227,45 @@ class EmojiTabView(
         }
     }
 
-    /** round-12/item6 — the filled rounded-rect background used to mark
-     *  the active category icon; a Figma mock asked for the same "glowing
-     *  + a thin bar above" treatment this round already gave the
-     *  Clipboard rail and Stickers' own chip row (see that tab's
-     *  `buildChipView` for the identical compound-drawable technique) —
-     *  no background box at all any more. [Paint.setShadowLayer]'s blur
-     *  still composites behind a colour-emoji glyph (it shadows whatever
-     *  the Canvas draw call paints, not a per-glyph colour override), so
-     *  this reads as a soft halo behind the active icon rather than a
-     *  no-op. */
-    private fun rebuildCategoryChips() {
+    /** One full-pitch chip per category (the last trimmed, see
+     *  [CAT_LAST_TRAIL]); the active one draws the bar and glow itself. */
+    private fun buildCategoryChips() {
         catRow.removeAllViews()
-        for (i in 0 until EmojiCatalog.CATEGORY_COUNT) {
-            val on = i == activeCat
-            val chip = TextView(context).apply {
-                text = EmojiCatalog.CATEGORY_ICONS[i]
-                setTextSize(TypedValue.COMPLEX_UNIT_PX, CAT_ICON_FONT * scale)
-                gravity = Gravity.CENTER
-                val name = EmojiCatalog.CATEGORY_NAMES[i]
-                contentDescription = "emoji category: $name" + if (on) ", selected" else ""
-                val padH = (18f * scale).roundToInt()
-                val padV = (12f * scale).roundToInt()
-                // round-12/item8 — the bar sits flush against the chip's own
-                // top edge (no top inset above it) per a Figma mock; only
-                // the bottom/side padding stays, so the touch target keeps
-                // its usual breathing room everywhere else.
-                setPadding(padH, 0, padH, padV)
-                isClickable = true
-                background = null
-                if (on) {
-                    setShadowLayer(CAT_GLOW_RADIUS * scale, 0f, 0f, glow)
-                    val bar = GradientDrawable().apply {
-                        setColor(Color.WHITE)
-                        setSize((CAT_BAR_W * scale).roundToInt(), (CAT_BAR_H * scale).roundToInt())
-                    }
-                    compoundDrawablePadding = (CAT_BAR_GAP * scale).roundToInt()
-                    setCompoundDrawablesWithIntrinsicBounds(null, bar, null, null)
-                } else {
-                    setShadowLayer(0f, 0f, 0f, 0)
-                    setCompoundDrawablesWithIntrinsicBounds(null, null, null, null)
-                }
+        val last = EmojiCatalog.CATEGORY_COUNT - 1
+        for (i in 0..last) {
+            val chip = EmojiGlyphButton(
+                context,
+                glyph = EmojiCatalog.CATEGORY_ICONS[i],
+                textSizePx = CAT_ICON_FONT * scale,
+                iconCx = CAT_PITCH / 2f * scale,
+                iconCy = CAT_ICON_CY * scale,
+                barW = CAT_BAR_W * scale,
+                barH = CAT_BAR_H * scale,
+                glowRadius = CAT_GLOW_RADIUS * scale,
+                glowColor = CAT_GLOW_COLOR,
+            ).apply {
                 setOnClickListener {
                     if (activeCat == i) return@setOnClickListener
                     activeCat = i
                     searchNote.visibility = GONE
                     host.vibrate("key")
-                    rebuildCategoryChips()
+                    syncCategoryChips()
                     rebuildGrid()
                 }
             }
-            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            lp.marginEnd = (6f * scale).roundToInt()
-            catRow.addView(chip, lp)
+            // Rounded at each edge, not per width, so icons don't drift off the pitch.
+            val left = (i * CAT_PITCH * scale).roundToInt()
+            val right = ((i * CAT_PITCH + if (i == last) CAT_PITCH / 2f + CAT_LAST_TRAIL else CAT_PITCH) * scale).roundToInt()
+            catRow.addView(chip, LinearLayout.LayoutParams(right - left, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        syncCategoryChips()
+    }
+
+    private fun syncCategoryChips() {
+        for (i in 0 until catRow.childCount) {
+            val chip = catRow.getChildAt(i) as EmojiGlyphButton
+            chip.on = i == activeCat
+            chip.contentDescription = "emoji category: ${EmojiCatalog.CATEGORY_NAMES[i]}" + if (chip.on) ", selected" else ""
         }
     }
 
@@ -304,17 +294,99 @@ class EmojiTabView(
     internal fun visibleEmojiCountForTest(): Int = grid.childCount
     internal fun tapGridEmojiForTest(index: Int) = grid.getChildAt(index).performClick()
     internal fun gridVisibleForTest(): Boolean = gridScroll.visibility == VISIBLE
-    /** round-10/item2 — a laid-out cell's own measured (real-px) side
-     *  length, for asserting it never drops under [EmojiGridView]'s
-     *  `MIN_CELL_DP` floor. Requires a prior [tapCategoryForTest]/layout
-     *  pass so the grid actually has a child to measure. */
+    /** A laid-out cell's own measured (real-px) width, for asserting it
+     *  never drops under [EmojiGridView]'s `MIN_CELL_DP` floor. Requires a
+     *  prior layout pass so the grid actually has a child to measure. */
     internal fun gridCellSizeForTest(): Int = grid.getChildAt(0)?.measuredWidth ?: 0
+    internal fun gridColumnsForTest(): Int = grid.columns
+    /** The selected icon's bar in this view's coordinates (after layout). */
+    internal fun selectedBarForTest(): RectF? {
+        val chip = catRow.getChildAt(activeCat) as EmojiGlyphButton
+        val bar = chip.barRect() ?: return null
+        bar.offset(leftInThis(chip).toFloat(), topInThis(chip).toFloat())
+        return bar
+    }
+    /** The selected icon's glyph centre x in this view's coordinates. */
+    internal fun selectedIconCenterXForTest(): Float = leftInThis(catRow.getChildAt(activeCat)) + CAT_PITCH / 2f * scale
+    /** Whether the category row is wider than the space left of the 🔍. */
+    internal fun categoryRowOverflowsForTest(): Boolean = catRow.width > catScroll.width
+    internal fun lastCategoryRightForTest(): Int = catRow.getChildAt(catRow.childCount - 1).let { leftInThis(it) + it.width }
+    internal fun searchToggleLeftForTest(): Int = leftInThis(searchToggleView)
+
+    private fun leftInThis(v: View): Int {
+        var x = 0
+        var cur = v
+        while (cur !== this) {
+            val p = cur.parent as View
+            x += cur.left - p.scrollX
+            cur = p
+        }
+        return x
+    }
+
+    private fun topInThis(v: View): Int {
+        var y = 0
+        var cur = v
+        while (cur !== this) {
+            val p = cur.parent as View
+            y += cur.top - p.scrollY
+            cur = p
+        }
+        return y
+    }
 }
 
 /**
- * A vertically-scrolling wrap grid of emoji cells — column count is derived
- * from the available width at a roughly-fixed target cell size (no CSS to
- * mirror here; see [EmojiTabView]'s own doc for why). Cells are plain
+ * One emoji drawn centred on ([iconCx], [iconCy]) inside a tappable box, for
+ * the category strip and the 🔍. When [on], it glows and draws a [barW]-wide
+ * bar flush with its own top edge (which is the panel's top edge).
+ */
+private class EmojiGlyphButton(
+    context: Context,
+    private val glyph: String,
+    textSizePx: Float,
+    private val iconCx: Float,
+    private val iconCy: Float,
+    private val barW: Float = 0f,
+    private val barH: Float = 0f,
+    private val glowRadius: Float = 0f,
+    private val glowColor: Int = 0,
+) : View(context) {
+
+    var on = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
+    private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        textSize = textSizePx
+        // Only a glyph the font draws monochrome (⚽ in some fonts) takes
+        // this colour; on the default black it would vanish.
+        color = Color.WHITE
+    }
+    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+
+    init {
+        isClickable = true
+        isFocusable = true
+    }
+
+    fun barRect(): RectF? =
+        if (on && barW > 0f) RectF(iconCx - barW / 2f, 0f, iconCx + barW / 2f, barH) else null
+
+    override fun onDraw(canvas: Canvas) {
+        barRect()?.let { canvas.drawRect(it, barPaint) }
+        if (on && glowRadius > 0f) glyphPaint.setShadowLayer(glowRadius, 0f, 0f, glowColor) else glyphPaint.clearShadowLayer()
+        val fm = glyphPaint.fontMetrics
+        canvas.drawText(glyph, iconCx, iconCy - (fm.ascent + fm.descent) / 2f, glyphPaint)
+    }
+}
+
+/**
+ * A vertically-scrolling wrap grid of emoji cells. Cells are plain
  * [TextView]s (Android's stock click/press handling inside a [ScrollView]
  * "just works" the same way it does for any button — no custom touch code
  * needed, unlike [SymbolsTabView]'s single continuous fling surface).
@@ -326,75 +398,40 @@ private class EmojiGridView(
 ) : ViewGroup(context) {
 
     companion object {
-        /** round-12/item1 — on-device feedback was that emoji cells read as
-         *  too small; raised from the round-10/item2 baseline of 110 (and
-         *  [MIN_CELL_DP]/[CELL_FONT] bumped by the same ~16-17% alongside
-         *  it, so the glyph still fills roughly the same proportion of its
-         *  enlarged cell). No CSS to stay in parity with here (see this
-         *  class's own doc), so nothing else depends on this exact number.
-         *  round-16 — still read as too small in a Current-vs-Updated
-         *  comparison; 128->160 (25% bigger). Pixel-measured against the
-         *  reference images (glyph-blob width vs column pitch, both in real
-         *  pixels — see the PR history for the measurement script): because
-         *  [onMeasure] picks a whole NUMBER of columns via `floor`, a modest
-         *  rise here only trims the column count by one (10 cols -> 9 at a
-         *  typical phone width) and barely moves the realized per-cell PITCH
-         *  (+~8% measured) — nothing like the ~2x bigger glyphs the
-         *  reference actually shows. [CELL_FONT] is NOT tied to this value
-         *  proportionally any more (see its own doc) — it is what actually
-         *  closes that gap, by filling far more of this still-similar-size
-         *  cell rather than both growing together. */
-        private const val TARGET_CELL = 160f
-        private const val GAP = 6f
-        private const val PAD_V = 16f
-        /** Only the pre-first-measure placeholder for [cols] now — see
-         *  round-10/item2's doc on [onMeasure] for why this is no longer a
-         *  column-count floor. */
+        /** Between 1601du / 10 and 1601du / 9 (the board less [PAD_H]; 178du
+         *  is the reference's column pitch), so a full-width panel floors to
+         *  9 columns at any density. Earlier rounds sized it 110 -> 128 ->
+         *  160du, but the dp floor (see [MIN_CELL_DP]) overrode it on real
+         *  phones. */
+        private const val TARGET_CELL = 170f
+        private const val PAD_H = 18f
+        /** Lands the first row's centre on the reference's 253du. */
+        private const val PAD_TOP = 31.5f
+        private const val PAD_BOTTOM = 16f
+        /** The reference's row pitch; cells abut, no gap. */
+        private const val ROW_H = 163f
+        /** Glyphs ~112du wide, like the reference's (~63% of the pitch).
+         *  History: 96du in round 16, when it was first decoupled from the
+         *  cell size. */
+        private const val CELL_FONT = 101f
+        /** Only the pre-first-measure placeholder for [columns]. */
         private const val MIN_COLS = 4
         /**
-         * round-16 correction — earlier this round this was raised 54->68,
-         * "the same proportion" as [TARGET_CELL]'s own 128->160 bump (kept
-         * the glyph filling the same ~42% share of its cell, just a bigger
-         * cell). A pixel measurement against the Current/Updated reference
-         * images (glyph-blob width ÷ column pitch, both real pixels) showed
-         * that assumption was wrong: the reference's own cell PITCH barely
-         * moved (+~8%, see [TARGET_CELL]'s doc) while its glyph fill ratio
-         * roughly DOUBLED, from ~0.28 to ~0.59 of the cell's own pitch. This
-         * renderer's glyph width scales close to linearly with [CELL_FONT]
-         * (measured 75px wide at 68, a 182px pitch), so matching that same
-         * ~0.59 fill ratio here — without moving [TARGET_CELL]/the column
-         * count/the pitch any further — means raising just this value,
-         * disproportionately, to 68 * (0.59*182/75) ≈ 96.
+         * Hard floor on cell size in real device pixels, independent of
+         * `scale`, so a shrunk/floating/split-screen board drops columns
+         * instead of cramming in tiny cells (round-10/item2). It only drops
+         * columns when the cells would actually come out under it.
+         * History: 48 -> 56 -> 70dp; at 70dp it dominated the design-unit
+         * size on ordinary phones (5 columns at xxhdpi instead of 9). 38dp
+         * keeps 9 columns on a 360dp-wide phone (~39dp cells).
          */
-        private const val CELL_FONT = 96f
-        /**
-         * round-10/item2 — hard floor on cell size in REAL device pixels,
-         * independent of `scale`. [TARGET_CELL]`*scale` is a DESIGN-unit size
-         * (same `viewWidthPx / KBW` convention every native surface uses —
-         * see [ToolsTabEnv.scale]'s own doc); at a small `scale` (a narrow
-         * panel, a shrunk/floating board, split-screen, …) that alone can
-         * render far below any comfortable tap target, which is exactly what
-         * produced the "dozen tiny emoji crammed into one row" screenshot the
-         * owner flagged. 48dp mirrors the accessibility floor
-         * [NativeEditOverlay.minTarget] already enforces the same way
-         * (`resources.displayMetrics.density`-based, NOT `scale`-based) —
-         * that class's own doc calls 48dp its prior, un-shrunk default, only
-         * reduced to 40dp there to fit a FIXED-height sheet. Nothing here
-         * forces that same trade-off, since the grid below already scrolls
-         * (see [onMeasure]'s own doc for why growing rows, not shrinking
-         * cells, is the fix the owner asked for).
-         *
-         * round-12/item1 — raised from 48 to 56 alongside [TARGET_CELL]'s
-         * own increase, same reasoning, same proportion.
-         *
-         * round-16 — raised from 56 to 70 alongside [TARGET_CELL]'s own
-         * 128->160 bump, same proportion.
-         */
-        private const val MIN_CELL_DP = 70f
+        private const val MIN_CELL_DP = 38f
     }
 
     private val density = context.resources.displayMetrics.density
-    private var cols = MIN_COLS
+    var columns = MIN_COLS
+        private set
+    private var padLeft = 0
 
     fun setEmoji(list: List<String>) {
         removeAllViews()
@@ -403,6 +440,7 @@ private class EmojiGridView(
                 text = e
                 setTextSize(TypedValue.COMPLEX_UNIT_PX, CELL_FONT * scale)
                 gravity = Gravity.CENTER
+                includeFontPadding = false
                 isClickable = true
                 contentDescription = e
                 setOnClickListener { onTap(e) }
@@ -412,54 +450,34 @@ private class EmojiGridView(
         requestLayout()
     }
 
-    /**
-     * round-10/item2 — `cols` used to be `(w / target).coerceAtLeast(MIN_COLS)`:
-     * a floor on the COLUMN COUNT, not on the cell's own pixel size. That cut
-     * two ways, both shrinking cells the owner's screenshot showed:
-     *  1. [TARGET_CELL]`*scale` itself had no floor, so at a small `scale`
-     *     `target` was already tiny — and since `cols` naturally grows as
-     *     `target` shrinks (more of a small size fit across the same width),
-     *     the grid packed in MORE, tinier columns instead of fewer
-     *     comfortable ones (the "dozen tiny emoji crammed into one row").
-     *  2. on a narrow width the `coerceAtLeast(MIN_COLS)` floor forced 4
-     *     columns even when only 1-3 comfortably-sized ones fit, shrinking
-     *     every cell to `w/4` regardless of [TARGET_CELL].
-     * The fix inverts which side is floored: [MIN_CELL_DP] (real device px,
-     * via [density] — NOT `scale`) is now the floor, and `cols` is instead
-     * CAPPED at whatever fits without any cell dropping under it. Fewer
-     * columns just means more ROWS — [EmojiTabView] already wraps this view
-     * in a [ScrollView] (`gridScroll`), so the panel scrolls further / grows
-     * taller rather than cramming more, tinier columns into a fixed height,
-     * per the owner's explicit call.
-     */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec).coerceAtLeast(1)
-        val gapI = (GAP * scale).roundToInt()
+        val padH = (PAD_H * scale).roundToInt()
+        val avail = (w - 2 * padH).coerceAtLeast(1)
         val minCellPx = MIN_CELL_DP * density
-        val target = (TARGET_CELL * scale).coerceAtLeast(minCellPx)
-        // floor(), not round: guarantees cols*target + (cols-1)*gapI <= w, i.e.
-        // the resulting cellSize below can never fall under `target`.
-        cols = (((w + gapI) / (target + gapI)).toInt()).coerceAtLeast(1)
-        val cellSize = ((w - (cols - 1) * gapI) / cols).coerceAtLeast(1)
-        val childSpec = MeasureSpec.makeMeasureSpec(cellSize, MeasureSpec.EXACTLY)
-        for (i in 0 until childCount) getChildAt(i).measure(childSpec, childSpec)
-        val rows = if (childCount == 0) 0 else (childCount + cols - 1) / cols
-        val padI = (PAD_V * scale).roundToInt()
-        val h = if (rows == 0) padI * 2 else rows * cellSize + (rows - 1) * gapI + padI * 2
+        val designCols = (avail / (TARGET_CELL * scale)).toInt()
+        val floorCols = (avail / minCellPx).toInt()
+        columns = minOf(designCols, floorCols).coerceAtLeast(1)
+        val cellW = avail / columns
+        padLeft = padH + (avail - cellW * columns) / 2
+        val cellH = maxOf((ROW_H * scale).roundToInt(), minCellPx.roundToInt())
+        val wSpec = MeasureSpec.makeMeasureSpec(cellW, MeasureSpec.EXACTLY)
+        val hSpec = MeasureSpec.makeMeasureSpec(cellH, MeasureSpec.EXACTLY)
+        for (i in 0 until childCount) getChildAt(i).measure(wSpec, hSpec)
+        val rows = (childCount + columns - 1) / columns
+        val h = (PAD_TOP * scale).roundToInt() + rows * cellH + (PAD_BOTTOM * scale).roundToInt()
         setMeasuredDimension(w, h)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         if (childCount == 0) return
-        val cellSize = getChildAt(0).measuredWidth
-        val gapI = (GAP * scale).roundToInt()
-        val padI = (PAD_V * scale).roundToInt()
+        val cellW = getChildAt(0).measuredWidth
+        val cellH = getChildAt(0).measuredHeight
+        val top = (PAD_TOP * scale).roundToInt()
         for (i in 0 until childCount) {
-            val col = i % cols
-            val row = i / cols
-            val x = col * (cellSize + gapI)
-            val y = padI + row * (cellSize + gapI)
-            getChildAt(i).layout(x, y, x + cellSize, y + cellSize)
+            val x = padLeft + (i % columns) * cellW
+            val y = top + (i / columns) * cellH
+            getChildAt(i).layout(x, y, x + cellW, y + cellH)
         }
     }
 }

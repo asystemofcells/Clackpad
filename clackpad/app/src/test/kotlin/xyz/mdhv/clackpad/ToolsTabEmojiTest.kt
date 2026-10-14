@@ -11,6 +11,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.roundToInt
 
 /**
  * ROUND 5 / item 1 — [EmojiTabView] after the search moved OFF this panel.
@@ -212,7 +213,7 @@ class ToolsTabEmojiTest {
      * `TARGET_CELL * scale` would otherwise collapse toward zero.
      */
     @Test
-    fun `emoji cells never shrink below the 70dp floor at a tiny scale`() {
+    fun `emoji cells never shrink below the 38dp floor at a tiny scale`() {
         // xxhdpi (density 3.0) is the same "real-phone" density
         // NativeEditOverlayRenderTest's own 40dp-floor test forces, for the
         // same reason: a dp floor has to survive at real device density, not
@@ -233,11 +234,89 @@ class ToolsTabEmojiTest {
         assertTrue("the starting category should have emoji to show", tinyScaleView.visibleEmojiCountForTest() > 0)
         val cellPx = tinyScaleView.gridCellSizeForTest()
         val cellDp = cellPx / density
-        // round-16 raised the floor from 56dp to 70dp (ToolsTabEmoji's own
-        // MIN_CELL_DP doc) — same test, same technique, updated number.
+        // The floor went 56 -> 70 -> 38dp (ToolsTabEmoji's own MIN_CELL_DP
+        // doc): at 70dp it overrode the design-unit cell on ordinary phones.
         assertTrue(
-            "cell is ${cellDp}dp wide (${cellPx}px @ density=$density), want >= 70dp",
-            cellDp >= 70f - 0.5f,
+            "cell is ${cellDp}dp wide (${cellPx}px @ density=$density), want >= 38dp",
+            cellDp >= 38f - 0.5f,
         )
+    }
+
+    // ── the user's edited reference (1216px wide, 0.743 px/du) ───────────
+
+    /** [EmojiTabView] as a phone panel [widthPx] wide on a board [boardPx]
+     *  wide (the reference screenshots are 1216px), at [qualifiers]' density. */
+    private fun phoneView(qualifiers: String, widthPx: Int = PHONE_W, boardPx: Int = widthPx): EmojiTabView {
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        val h = FakeHost(true)
+        val v = EmojiTabView(RuntimeEnvironment.getApplication(), h, FakeEnv(h, scale = boardPx / 1637f))
+        v.measure(
+            MeasureSpec.makeMeasureSpec(widthPx, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(500, MeasureSpec.EXACTLY),
+        )
+        v.layout(0, 0, widthPx, 500)
+        return v
+    }
+
+    /** THE regression: the 70dp floor beat the design-unit cell at xxhdpi
+     *  and left 5 sparse columns where the reference has 9. */
+    @Test
+    fun `a 1215px-wide phone shows 9 columns at any density`() {
+        for (q in PHONE_DENSITIES) {
+            assertEquals("columns at $q", 9, phoneView(q).gridColumnsForTest())
+        }
+    }
+
+    @Test
+    fun `a 360dp-wide phone still shows 9 columns`() {
+        assertEquals(9, phoneView("w360dp-h800dp-xxhdpi", widthPx = 1080).gridColumnsForTest())
+    }
+
+    /** The user: "The top bar on the selected subsection item is wrong." In
+     *  the reference it is flush with the panel's top edge, about as wide as
+     *  the icon and centred over it — not a short bar floating above it. */
+    @Test
+    fun `the selected icon's bar is flush with the top and as wide as the icon`() {
+        val s = PHONE_W / 1637f
+        for (q in PHONE_DENSITIES) {
+            val v = phoneView(q)
+            val bar = v.selectedBarForTest()!!
+            assertEquals("bar top at $q", 0f, bar.top, 0.01f)
+            assertEquals("bar height at $q", 5.4f * s, bar.height(), 0.5f)
+            assertEquals("bar width at $q", 69f * s, bar.width(), 0.5f)
+            assertEquals("bar centred on its icon at $q", v.selectedIconCenterXForTest(), bar.centerX(), 0.5f)
+            // No recents yet, so Smileys (index 1) is selected: one pitch past the first icon.
+            assertEquals("Smileys icon centre at $q", (99.5f + 154f) * s, bar.centerX(), 1.5f)
+
+            v.tapCategoryForTest(4)
+
+            val moved = v.selectedBarForTest()!!
+            assertEquals(0f, moved.top, 0.01f)
+            assertEquals("Food icon centre at $q", (99.5f + 4 * 154f) * s, moved.centerX(), 1.5f)
+        }
+    }
+
+    @Test
+    fun `all ten category icons fit beside the search icon without overlapping it`() {
+        for (q in PHONE_DENSITIES) {
+            val v = phoneView(q)
+            assertFalse("row overflows at $q", v.categoryRowOverflowsForTest())
+            assertTrue("last icon runs under the search at $q", v.lastCategoryRightForTest() <= v.searchToggleLeftForTest())
+        }
+    }
+
+    /** A narrower panel (e.g. beside a vertical nav rail) scrolls the row
+     *  under the fixed search icon rather than pushing the search off. */
+    @Test
+    fun `a narrower panel scrolls the category row and keeps the search pinned right`() {
+        val v = phoneView("w405dp-h900dp-xxhdpi", widthPx = 1000, boardPx = PHONE_W)
+
+        assertTrue(v.categoryRowOverflowsForTest())
+        assertEquals(1000 - (106f * PHONE_W / 1637f).roundToInt(), v.searchToggleLeftForTest())
+    }
+
+    private companion object {
+        const val PHONE_W = 1215
+        val PHONE_DENSITIES = listOf("w405dp-h900dp-xxhdpi", "w675dp-h1400dp-288dpi")
     }
 }
