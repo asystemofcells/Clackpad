@@ -5,7 +5,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.Typeface
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
@@ -34,11 +33,9 @@ import kotlin.math.roundToInt
  *
  * GEOMETRY: the grid constants are the literal `assets/keyboard.html` CSS
  * pixel values (design units), scaled by [ToolsTabEnv.scale] exactly like
- * [NativeToolsPanel]/[ToolsNavLayout]. The category strip instead follows
- * the user's edited reference screenshot (measured at its 0.743 px/du):
- * large regular-weight labels at a fixed gap that run off the right edge,
- * the active one white with a soft glow under a label-wide bar flush with
- * the panel's top edge.
+ * [NativeToolsPanel]/[ToolsNavLayout]. The category strip is
+ * [ToolsCategoryStrip] (shared with Transform), whose labels here run off
+ * the right edge and scroll.
  */
 object ToolsTabSymbols {
     const val ID = "sym"
@@ -56,16 +53,7 @@ class SymbolsTabView(
 ) : View(context) {
 
     companion object {
-        // ── category strip (edited reference, see class doc) ───────────────
-        const val CAT_STRIP_H = 108f
-        private const val CAT_PAD_H = 53f
-        private const val CAT_GAP = 39.5f
-        private const val CAT_FONT = 58f
-        private const val CAT_BASELINE = 86.5f
-        /** The reference's 4px bar. */
-        private const val CAT_BAR_H = 5.4f
-        private const val CAT_GLOW_RADIUS = 7f
-        private val COLOR_CAT_GLOW = Color.argb(145, 255, 255, 255)
+        const val CAT_STRIP_H = ToolsCategoryStrip.HEIGHT
 
         // ── .cpsym-grid/.cpsym-cell (CSS ~1687-1696) ────────────────────────
         /** `.cpsym-grid`'s 6px less 4: lands the rows on the reference's. */
@@ -81,16 +69,13 @@ class SymbolsTabView(
         private const val SCROLL_TO_CAT_LEFT_PAD = 30f // scrollToCat(): cell.offsetLeft-30
         private const val SYNC_CHIP_PROBE = 40f        // syncActiveChip(): scrollLeft+40
         private const val END_SNAP_SLACK = 4f          // syncActiveChip(): scrollWidth-4
-
-        private val COLOR_DIM = Color.parseColor("#808080")   // the reference's unselected grey
     }
 
     private class Cell(val char: String, var left: Float, val top: Float, var right: Float, val bottom: Float)
-    private class Chip(val label: String, var left: Float, var right: Float)
 
     private var activeCat = 0
     private var cells: List<Cell> = emptyList()
-    private var chips: List<Chip> = emptyList()
+    private var chips: List<ToolsCategoryStrip.Label> = emptyList()
     private var catFirstColLeft: FloatArray = FloatArray(0)
     private var contentWidth = 0f
     private var scrollXPos = 0f
@@ -98,10 +83,7 @@ class SymbolsTabView(
     private var stripScrollX = 0f
     private var pressedCell: Cell? = null
 
-    private val catPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-    }
+    private val catPaint = ToolsCategoryStrip.newLabelPaint()
     private val underlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
@@ -140,16 +122,8 @@ class SymbolsTabView(
         val cats = SymbolsData.CATEGORIES
 
         // ── category strip: fixed gaps, scrolls when it overflows ────────
-        catPaint.textSize = CAT_FONT * scale
-        var x = CAT_PAD_H * scale
-        val newChips = ArrayList<Chip>(cats.size)
-        for (cat in cats) {
-            val w = catPaint.measureText(cat.name)
-            newChips += Chip(cat.name, x, x + w)
-            x += w + CAT_GAP * scale
-        }
-        chips = newChips
-        stripContentWidth = x - CAT_GAP * scale + CAT_PAD_H * scale
+        chips = ToolsCategoryStrip.layout(cats.map { it.name }, catPaint, scale)
+        stripContentWidth = ToolsCategoryStrip.contentWidth(chips, scale)
         stripScrollX = stripScrollX.coerceIn(0f, maxStripScroll())
 
         // ── glyph grid: grid-auto-flow:column, 3 rows, 128-wide columns ──
@@ -202,26 +176,7 @@ class SymbolsTabView(
     }
 
     private fun drawCategoryStrip(canvas: Canvas) {
-        catPaint.textSize = CAT_FONT * scale
-        val baseline = CAT_BASELINE * scale
-        val margin = CAT_GAP * scale
-        canvas.save()
-        canvas.translate(-stripScrollX, 0f)
-        chips.forEachIndexed { i, chip ->
-            if (chip.right < stripScrollX - margin || chip.left > stripScrollX + width + margin) return@forEachIndexed
-            val cx = (chip.left + chip.right) / 2f
-            if (i == activeCat) {
-                canvas.drawRect(chip.left, 0f, chip.right, CAT_BAR_H * scale, underlinePaint)
-                catPaint.color = Color.WHITE
-                catPaint.setShadowLayer(CAT_GLOW_RADIUS * scale, 0f, 0f, COLOR_CAT_GLOW)
-                canvas.drawText(chip.label, cx, baseline, catPaint)
-                catPaint.clearShadowLayer()
-            } else {
-                catPaint.color = COLOR_DIM
-                canvas.drawText(chip.label, cx, baseline, catPaint)
-            }
-        }
-        canvas.restore()
+        ToolsCategoryStrip.draw(canvas, chips, activeCat, scale, stripScrollX, width, catPaint, underlinePaint)
     }
 
     private fun drawGrid(canvas: Canvas) {
@@ -252,16 +207,7 @@ class SymbolsTabView(
     // ─────────────────────────────────────────────────────────────────────
 
     /** Category under view-x [x], splitting each gap between neighbours. */
-    private fun chipAt(x: Float): Int {
-        if (chips.isEmpty()) return -1
-        val cx = x + stripScrollX
-        for (i in chips.indices) {
-            val lo = if (i == 0) Float.NEGATIVE_INFINITY else (chips[i - 1].right + chips[i].left) / 2f
-            val hi = if (i == chips.size - 1) Float.POSITIVE_INFINITY else (chips[i].right + chips[i + 1].left) / 2f
-            if (cx in lo..hi) return i
-        }
-        return -1
-    }
+    private fun chipAt(x: Float): Int = ToolsCategoryStrip.indexAt(chips, x + stripScrollX)
 
     private fun hitCell(contentX: Float, viewY: Float): Cell? {
         for (cell in cells) {
@@ -365,7 +311,7 @@ class SymbolsTabView(
     /** Scrolls the strip just far enough to show the whole active label. */
     private fun revealActiveChip(animate: Boolean) {
         val chip = chips.getOrNull(activeCat) ?: return
-        val pad = CAT_PAD_H * scale
+        val pad = ToolsCategoryStrip.PAD_H * scale
         val target = when {
             chip.left - pad < stripScrollX -> chip.left - pad
             chip.right + pad > stripScrollX + width -> chip.right + pad - width

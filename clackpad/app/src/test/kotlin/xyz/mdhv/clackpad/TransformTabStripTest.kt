@@ -14,37 +14,44 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Transform's category indicator follows Symbols': a label-wide bar flush with the top edge. */
+/** Transform's category strip is Symbols' strip: same labels, gaps, baseline and label-wide bar flush with the top. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TransformTabStripTest {
 
-    @Test
-    fun `active bar sits flush with the top edge, centred over its label and as wide as it`() {
-        val host = Proxy.newProxyInstance(ToolsHost::class.java.classLoader, arrayOf(ToolsHost::class.java)) { _, m, _ ->
-            when (m.returnType) {
-                java.lang.Boolean.TYPE -> false
-                String::class.java -> ""
-                else -> null
-            }
-        } as ToolsHost
-        val env = object : ToolsTabEnv {
-            override val host: ToolsHost = host
-            override val theme: SkinTheme = SkinTheme()
-            override val scale: Float = W / PortraitLayout.KBW.toFloat()
-            override fun closePanel() {}
-            override fun switchTab(id: String) {}
+    private val host = Proxy.newProxyInstance(ToolsHost::class.java.classLoader, arrayOf(ToolsHost::class.java)) { _, m, _ ->
+        when (m.returnType) {
+            java.lang.Boolean.TYPE -> false
+            String::class.java -> ""
+            else -> null
         }
-        val view = TransformTabView(RuntimeEnvironment.getApplication(), host, env)
-        view.measure(
+    } as ToolsHost
+    private val env = object : ToolsTabEnv {
+        override val host: ToolsHost = this@TransformTabStripTest.host
+        override val theme: SkinTheme = SkinTheme()
+        override val scale: Float = W / PortraitLayout.KBW.toFloat()
+        override fun closePanel() {}
+        override fun switchTab(id: String) {}
+    }
+
+    private fun <T : View> laidOut(v: T): T = v.apply {
+        measure(
             View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(H, View.MeasureSpec.EXACTLY),
         )
-        view.layout(0, 0, W, H)
-        val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
-        view.draw(Canvas(bmp))
+        layout(0, 0, W, H)
+    }
 
+    private fun render(v: View): Bitmap = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888).also { v.draw(Canvas(it)) }
+
+    /** Topmost row of pure-white label ink between [x0] and [x1], below the bar. */
+    private fun inkTop(bmp: Bitmap, x0: Float, x1: Float): Int =
+        (8 until H).first { y -> (x0.toInt() until x1.toInt()).any { bmp.getPixel(it, y) == Color.WHITE } }
+
+    @Test
+    fun `active bar sits flush with the top edge, centred over its label and as wide as it`() {
+        val bmp = render(laidOut(TransformTabView(RuntimeEnvironment.getApplication(), host, env)))
         val bar = (0 until W).filter { bmp.getPixel(it, 0) == Color.WHITE }
         assertTrue("bar missing from row 0", bar.isNotEmpty())
         for (y in 6 until 30) {
@@ -58,6 +65,22 @@ class TransformTabStripTest {
         val inkW = ink.last() - ink.first() + 1
         val barW = bar.last() - bar.first() + 1
         assertTrue("bar $barW px vs label ink $inkW px", barW in inkW..inkW + 8)
+    }
+
+    @Test
+    fun `labels are left-aligned at Symbols' pad and gap, on Symbols' baseline`() {
+        val xform = laidOut(TransformTabView(RuntimeEnvironment.getApplication(), host, env))
+        val sym = laidOut(SymbolsTabView(RuntimeEnvironment.getApplication(), host, env))
+        assertEquals(sym.chipBounds(0).left, xform.categoryBounds(0).left, 0.01f)
+        assertEquals(sym.chipBounds(0).height(), xform.categoryBounds(0).height(), 0.01f)
+        val symGap = sym.chipBounds(1).left - sym.chipBounds(0).right
+        for (i in 1 until TextTransforms.GROUPS.size) {
+            assertEquals(symGap, xform.categoryBounds(i).left - xform.categoryBounds(i - 1).right, 0.01f)
+        }
+        // "Case" and "Currency" both open with a capital C: same baseline, same ink top.
+        val symTop = inkTop(render(sym), sym.chipBounds(0).left, sym.chipBounds(0).right)
+        val xformTop = inkTop(render(xform), xform.categoryBounds(0).left, xform.categoryBounds(0).right)
+        assertEquals(symTop, xformTop)
     }
 
     companion object {

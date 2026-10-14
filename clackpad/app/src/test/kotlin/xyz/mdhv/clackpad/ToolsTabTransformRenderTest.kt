@@ -14,8 +14,10 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * TRANSFORM TAB RENDER PARITY — rasterises the whole [NativeToolsPanel]
  * (nav + [TransformTabView] body) with the Transform tab registered and
- * open, same convention as [ToolsTabSymbolsRenderTest] — diffed against
- * `scripts/tools_panel_ref.mjs --tab xform`'s `ref/tab_xform.png`.
+ * open, same convention as [ToolsTabSymbolsRenderTest]. The rows are a
+ * native-only design now, so `scripts/tools_panel_ref.mjs --tab xform`'s
+ * `ref/tab_xform.png` no longer matches them; [DeviceParityTransformRenderTest]
+ * is the phone-density view.
  *
  * SKIPPED BY DEFAULT: gated on `-Dskinparity=<anything>`.
  */
