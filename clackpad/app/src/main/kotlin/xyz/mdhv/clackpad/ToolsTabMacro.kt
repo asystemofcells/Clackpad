@@ -1,19 +1,31 @@
 package xyz.mdhv.clackpad
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
+import android.os.SystemClock
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import android.view.MotionEvent
 import android.view.View
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * WAVE D — THE MACROS TAB. Register once (e.g. from the host's own init):
@@ -29,17 +41,22 @@ object ToolsTabMacro {
 
 /**
  * Native port of `assets/keyboard.html`'s `renderMacroTab()` (~12521-12608):
- * the Record/Stop/Save-Discard row (`.cpmacro-recrow`/`.cpmacro-rec`/
- * `.cpmacro-nameinput`, CSS ~1740-1743), the always-visible 4-step how-to
- * (`.cpmacro-howto*`, CSS ~1747-1751), and the saved-macros list
- * (`.cpmacro-list`/`.cpmacro-row`/`.cpmacro-act`, CSS ~1752-1755). Shares
- * `.cpxform-wrap`'s padding/scroll idiom with the Transform tab (CSS
- * ~1711-1712). EVERYTHING IS DRAWN ON CANVAS, IN DESIGN UNITS, same
- * discipline as [ClipTabView]/[AiTabView] — every constant is the literal
- * CSS pixel value; touch is converted back to design units before hit-
- * testing. Persistence is [MacroStore]; the recorded-step shape and
+ * the record control, the always-visible 4-step how-to (`.cpmacro-howto*`)
+ * and the saved-macros list (`.cpmacro-list`/`.cpmacro-row`/`.cpmacro-act`).
+ * EVERYTHING IS DRAWN ON CANVAS, IN DESIGN UNITS, same discipline as
+ * [ClipTabView]/[AiTabView]; touch is converted back to design units before
+ * hit-testing. Persistence is [MacroStore]; the recorded-step shape and
  * playback dispatch are [MacroMath] (both Android-free where possible, unit
  * tested).
+ *
+ * THE RECORD CONTROL IS HYLE'S CRATER KEY ([HyleRecordCrater]), not
+ * `.cpmacro-rec`'s flat pill: a sunken bowl the size of the tab's hero,
+ * labelled "Record new macro" underneath, which deepens while pressed and,
+ * while recording, gains the kit's accent ring with its dot blinking at the
+ * kit's REC cadence; tapping it then reads "Stop & save". The how-to sits to
+ * its right when the body is wide enough, below it otherwise. Text is sized
+ * for a phone (body ≥36du, headers 30du letter-spaced caps) rather than
+ * `keyboard.html`'s literal 24-28px, which read far too small on device.
  *
  * NAMING INPUT IS NOT AN ON-CANVAS MINI KEYBOARD ANY MORE (round-7/item4).
  * `renderMacroTab()`'s naming state creates a real HTML `<input>`
@@ -71,12 +88,11 @@ object ToolsTabMacro {
  * fresh in [refresh] — this View holds no recording state of its own.
  *
  * SCROLL: `.cpxform-wrap{overflow-y:auto}` — a saved-macros list long
- * enough (or a name-entry keyboard) can exceed the tab's body height. This
- * view supports a plain vertical drag-scroll (clamped to
- * `[0, contentHeight-bodyHeight]`) rather than reproducing CSS momentum/
- * overscroll, matching the "good enough, not pixel-identical physics" bar
- * the rest of this wave's tabs use for anything CSS leaves to the browser's
- * own engine.
+ * enough can exceed the tab's body height. This view supports a plain
+ * vertical drag-scroll (clamped to `[0, contentHeight-bodyHeight]`) rather
+ * than reproducing CSS momentum/overscroll, matching the "good enough, not
+ * pixel-identical physics" bar the rest of this wave's tabs use for
+ * anything CSS leaves to the browser's own engine.
  */
 
 /**
@@ -112,52 +128,54 @@ class MacroTabView(
     private val env: ToolsTabEnv,
 ) : View(context), ToolsHost.KeyboardSearchCallback {
 
-    private companion object {
+    internal companion object {
         // ── .cpxform-wrap (CSS ~1711) ──
-        const val WRAP_PAD_TOP = 16f
+        const val WRAP_PAD_TOP = 22f
         const val WRAP_PAD_SIDE = 30f
-        const val WRAP_PAD_BOTTOM = 26f
+        const val WRAP_PAD_BOTTOM = 30f
+        const val SECTION_GAP = 38f
 
-        // ── .cpxform-hdr (CSS ~1713-1715) ──
-        const val HDR_FONT = 24f
-        const val HDR_MARGIN_TOP = 22f
-        const val HDR_MARGIN_TOP_FIRST = 6f
-        const val HDR_MARGIN_BOTTOM = 12f
+        // ── Section headers: letter-spaced caps ──
+        const val HDR_FONT = 30f
+        const val HDR_TRACKING = 0.12f
+        const val HDR_MARGIN_BOTTOM = 18f
         const val COL_HDR = 0xFF8B8796.toInt()
 
-        // ── .cpmacro-recrow / .cpxform-pill / .cpmacro-rec / .cpmacro-nameinput
-        // (CSS ~1740-1743) ──
-        const val RECROW_GAP = 14f
-        const val PILL_PAD_V = 20f
-        const val PILL_PAD_H = 30f
-        const val PILL_RADIUS = 16f
-        const val PILL_FONT = 30f
+        // ── Hero column: the crater key with its label underneath ──
+        const val HERO_COL_W = 380f
+        const val CRATER_CELL_W = 300f
+        /** Below this inner width the how-to stacks under the hero instead
+         *  of sitting beside it. */
+        const val TWO_COL_MIN_W = 1000f
+        const val COL_GAP = 60f
+        const val HERO_LABEL_GAP = 22f
+        const val HERO_LABEL_FONT = 40f
+        const val HERO_SUB_GAP = 4f
+        const val HERO_SUB_FONT = 32f
+        const val LINE_MULT = 1.25f
+
+        // ── Naming: caption, name field, Save | Discard (.cpmacro-nameinput,
+        // .cpxform-pill, CSS ~1740-1743) stacked in the hero column ──
+        const val FIELD_H = 88f
+        const val FIELD_GAP = 14f
+        const val FIELD_PAD_H = 24f
+        const val FIELD_RADIUS = 18f
+        const val FIELD_FONT = 36f
+        const val NOTE_FONT = 30f
         const val COL_PILL_BG = 0xFF1C1C22.toInt()
         const val COL_PILL_BORDER = 0xFF2A2738.toInt()
         const val COL_PILL_TEXT = 0xFFE8E6F5.toInt()
-        const val COL_REC = 0xFFFF6B6B.toInt()
-        const val COL_REC_ON_BG = 0xFF2A1418.toInt()
-
-        const val NAMEINPUT_MIN_W = 220f
-        const val NAMEINPUT_PAD_V = 18f
-        const val NAMEINPUT_PAD_H = 24f
-        const val NAMEINPUT_RADIUS = 16f
-        const val NAMEINPUT_FONT = 28f
         const val NAME_MAX_LEN = 24
 
         // ── .cpmacro-howto* (CSS ~1747-1751) ──
-        const val HOWTO_PAD_TOP = 16f
-        const val HOWTO_PAD_H = 4f
-        const val HOWTO_PAD_BOTTOM = 6f
-        const val HOWTO_GAP = 14f
-        const val STEP_GAP = 16f
-        const val BADGE_SIZE = 36f
-        const val BADGE_FONT = 22f
+        const val STEP_GAP_Y = 14f
+        const val BADGE_SIZE = 50f
+        const val BADGE_FONT = 28f
+        const val BADGE_TEXT_GAP = 20f
         const val COL_BADGE_BG = 0xFF26242F.toInt()
         const val COL_BADGE_TEXT = 0xFFB8B4D0.toInt()
-        const val STEP_FONT = 25f
-        const val STEP_LINE_MULT = 1.4f
-        const val STEP_TEXT_PAD_TOP = 4f
+        const val STEP_FONT = 36f
+        const val STEP_LINE_MULT = 1.25f
         const val COL_STEP_TEXT = 0xFFA8A4BC.toInt()
 
         val HOWTO_STEPS = listOf(
@@ -170,36 +188,32 @@ class MacroTabView(
         // ── .cpmacro-list / .cpmacro-row / .cpmacro-name / .cpmacro-act
         // (CSS ~1752-1755) ──
         const val LIST_GAP = 12f
-        const val ROW_PAD_V = 18f
-        const val ROW_PAD_H = 26f
-        const val ROW_RADIUS = 16f
-        const val ROW_GAP = 14f
+        const val ROW_PAD_V = 12f
+        const val ROW_PAD_H = 30f
+        const val ROW_RADIUS = 20f
+        const val ROW_GAP = 16f
         const val COL_ROW_BG = 0xFF1C1C22.toInt()
         const val COL_ROW_BORDER = 0xFF2A2738.toInt()
-        const val NAME_FONT = 28f
-        const val ACT_SIZE = 56f
-        const val ACT_FONT = 26f
+        const val NAME_FONT = 36f
+        const val ACT_SIZE = 72f
+        const val ACT_FONT = 32f
         const val COL_ACT_BG = 0xFF26242F.toInt()
         const val COL_PLAY = 0xFF54E0B0.toInt()
         const val COL_DEL = 0xFFFF6B6B.toInt()
-        const val EMPTY_FONT = 24f
+        const val EMPTY_FONT = 32f
         const val COL_EMPTY = 0xFF6B6878.toInt()
 
-        // round-7/item4 — the naming mini-keyboard's own geometry/colour
-        // consts (KB_*, COL_KEY_*, NAME_KEYS) are DELETED along with the
-        // mini keyboard itself; [NAME_REFUSED_NOTE_H] is all that is left
-        // to lay out here, for the one-line note a refused handoff (no
-        // board mounted) shows where those keys used to be.
-        const val NAME_REFUSED_NOTE_H = 40f
+        const val EMPTY_TEXT = "No macros yet — record a sequence above, then replay it here any time."
+        const val REFUSED_TEXT = "Macro naming is unavailable right now."
     }
 
     /** `internal`, not `private` — [ToolsTabMacroTest] (same module, same
      *  package) drives/asserts on this and the other members below marked
      *  `internal` directly rather than re-deriving pixel-exact tap
-     *  coordinates for every control from these CSS constants a second
-     *  time; the unit-test source set is compiled as an associated
-     *  compilation of `main` (standard AGP/Kotlin behaviour), so `internal`
-     *  is visible there with no reflection or extra Gradle wiring. */
+     *  coordinates for every control from these constants a second time;
+     *  the unit-test source set is compiled as an associated compilation of
+     *  `main` (standard AGP/Kotlin behaviour), so `internal` is visible there
+     *  with no reflection or extra Gradle wiring. */
     internal enum class UiState { IDLE, RECORDING, NAMING }
 
     // round-7/item4 — backed by [MacroNamingState] so naming survives the
@@ -223,6 +237,11 @@ class MacroTabView(
      *  view is never rebuilt while it matters. */
     private var namingHandoffRefused = false
 
+    /** A finger is down on the record/stop key — the crater's `:active` look. */
+    internal var craterPressed = false
+    /** Drives the recording dot's blink; a seam so tests and renders can pin its phase. */
+    internal var blinkClock: () -> Long = { SystemClock.uptimeMillis() }
+
     private var scrollY = 0f
 
     private val d = resources.displayMetrics.density
@@ -230,10 +249,35 @@ class MacroTabView(
     private fun toDuX(px: Float): Float = px / env.scale
     private fun toDuY(px: Float): Float = px / env.scale
 
+    private val crater = HyleRecordCrater()
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val textPaint = TextPaint().apply { typeface = Typeface.SANS_SERIF }
-    private val boldPaint = TextPaint().apply { typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) }
+    private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.SANS_SERIF }
+    private val boldPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) }
+    private val hdrPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        textSize = HDR_FONT
+        letterSpacing = HDR_TRACKING
+        color = COL_HDR
+    }
+    private val stepPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.SANS_SERIF
+        textSize = STEP_FONT
+        color = COL_STEP_TEXT
+    }
+    private val emptyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.SANS_SERIF
+        textSize = EMPTY_FONT
+        color = COL_EMPTY
+    }
+    private val notePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.SANS_SERIF
+        textSize = NOTE_FONT
+        color = COL_HDR
+    }
+    private val wrapCache = HashMap<Pair<String, Int>, StaticLayout>()
+
+    private val blinkTick = Runnable { invalidate() }
 
     init {
         isClickable = true
@@ -246,11 +290,19 @@ class MacroTabView(
         // Mirrors renderMacroTab() re-deriving its UI state from the live
         // recorder each time it (re)builds, rather than caching it — a
         // reopen while MacroRecorder is still recording lands on the
-        // RECORDING row, matching `macroUiState`'s own "recording" value
+        // RECORDING state, matching `macroUiState`'s own "recording" value
         // surviving a panel close/reopen.
         if (MacroRecorder.recording) uiState = UiState.RECORDING
         invalidate()
     }
+
+    /** The crater's accent ring is lit exactly while a recording is running. */
+    internal val craterOn: Boolean get() = uiState == UiState.RECORDING
+
+    /** The recording dot's blink phase: lit, then dimmed, every
+     *  [HyleRecordCrater.BLINK_MS]. Steady when system animations are off. */
+    internal fun recDotLit(): Boolean =
+        !ValueAnimator.areAnimatorsEnabled() || (blinkClock() / HyleRecordCrater.BLINK_MS) % 2L == 0L
 
     // ─────────────────────────────────────────────────────────────────────
     // Layout (content-space Y — 0 at the top of the scrollable content;
@@ -263,86 +315,112 @@ class MacroTabView(
     internal class Layout(
         val duW: Float,
         val contentH: Float,
+        /** IDLE: `record`; RECORDING: `stop` — the whole hero column (key +
+         *  label). NAMING: `save`, `discard`. */
         val recRects: List<Rect2>,
         val nameInputRect: RectF?,
         val rows: List<RowRects>,
         val howtoStartY: Float,
         val hdr2Y: Float,
+        val heroW: Float,
+        /** The crater's slab cell (IDLE/RECORDING only). */
+        val craterCell: RectF?,
+        val heroLabelY: Float,
+        val howtoX: Float,
+        val howtoW: Float,
+        val howtoHdrY: Float,
+        val noteY: Float,
+        val listY: Float,
     )
+
+    private fun wrap(text: String, paint: TextPaint, width: Float, lineMult: Float = LINE_MULT): StaticLayout {
+        val w = width.coerceAtLeast(1f).roundToInt()
+        return wrapCache.getOrPut(text to w) {
+            StaticLayout.Builder.obtain(text, 0, text.length, paint, w).setLineSpacing(0f, lineMult).build()
+        }
+    }
+
+    private fun stepLayouts(columnW: Float): List<StaticLayout> =
+        HOWTO_STEPS.map { wrap(it, stepPaint, columnW - BADGE_SIZE - BADGE_TEXT_GAP, STEP_LINE_MULT) }
+
+    /** Offset that centres a step's first line on its number badge. */
+    private fun stepTextTop(sl: StaticLayout): Float {
+        val fm = stepPaint.fontMetrics
+        return (BADGE_SIZE / 2f - (sl.getLineBaseline(0) + (fm.ascent + fm.descent) / 2f)).coerceAtLeast(0f)
+    }
+
+    private fun stepHeight(sl: StaticLayout): Float = max(BADGE_SIZE, stepTextTop(sl) + sl.height)
 
     internal fun computeLayout(): Layout {
         val duW = toDuX(width.toFloat())
-        val innerW = duW - 2 * WRAP_PAD_SIDE
-        var y = WRAP_PAD_TOP + HDR_MARGIN_TOP_FIRST + HDR_FONT + HDR_MARGIN_BOTTOM // "Record" header
+        val innerW = (duW - 2 * WRAP_PAD_SIDE).coerceAtLeast(1f)
+        val twoCol = innerW >= TWO_COL_MIN_W
+        val heroW = min(HERO_COL_W, innerW)
+        val top = WRAP_PAD_TOP
 
         val recRects = ArrayList<Rect2>()
         var nameInputRect: RectF? = null
-        val pillH = PILL_PAD_V * 2 + PILL_FONT
+        var craterCell: RectF? = null
+        var heroLabelY = top
+        var noteY = 0f
+        val heroBottom: Float
 
-        when (uiState) {
-            UiState.RECORDING -> {
-                val label = "● Stop (${recordedStepsLive().size} step${if (recordedStepsLive().size == 1) "" else "s"})"
-                val w = min(innerW, boldPaint.let { it.textSize = PILL_FONT; it.measureText(label) } + 2 * PILL_PAD_H)
-                recRects += Rect2("stop", RectF(0f, y, w, y + pillH))
-                y += pillH
+        if (uiState == UiState.NAMING) {
+            var y = top + HERO_SUB_FONT * LINE_MULT + FIELD_GAP
+            nameInputRect = RectF(0f, y, heroW, y + FIELD_H)
+            y += FIELD_H + FIELD_GAP
+            val half = (heroW - FIELD_GAP) / 2f
+            recRects += Rect2("save", RectF(0f, y, half, y + FIELD_H))
+            recRects += Rect2("discard", RectF(half + FIELD_GAP, y, heroW, y + FIELD_H))
+            y += FIELD_H
+            // round-7/item4 — the naming mini-keyboard that used to grow out
+            // of this row is GONE (see the class doc's own "NAMING INPUT IS
+            // NOT AN ON-CANVAS MINI KEYBOARD ANY MORE"); a refused handoff
+            // (no board mounted) is the only thing that still needs room here.
+            if (namingHandoffRefused) {
+                y += FIELD_GAP
+                noteY = y
+                y += wrap(REFUSED_TEXT, notePaint, heroW).height
             }
-            UiState.NAMING -> {
-                val saveW = boldPaint.let { it.textSize = PILL_FONT; it.measureText("Save") } + 2 * PILL_PAD_H
-                val discardW = boldPaint.let { it.textSize = PILL_FONT; it.measureText("Discard") } + 2 * PILL_PAD_H
-                val inputW = max(NAMEINPUT_MIN_W, innerW - RECROW_GAP * 2 - saveW - discardW)
-                nameInputRect = RectF(0f, y, inputW, y + pillH)
-                recRects += Rect2("save", RectF(inputW + RECROW_GAP, y, inputW + RECROW_GAP + saveW, y + pillH))
-                recRects += Rect2("discard", RectF(inputW + RECROW_GAP + saveW + RECROW_GAP, y, inputW + RECROW_GAP + saveW + RECROW_GAP + discardW, y + pillH))
-                y += pillH
-                // round-7/item4 — the naming mini-keyboard that used to grow
-                // out of this row is GONE (see the class doc's own "NAMING
-                // INPUT IS NOT AN ON-CANVAS MINI KEYBOARD ANY MORE"); a
-                // refused handoff (no board mounted) is the only thing that
-                // still needs room here.
-                if (namingHandoffRefused) {
-                    y += RECROW_GAP
-                    y += NAME_REFUSED_NOTE_H
-                }
-            }
-            UiState.IDLE -> {
-                val label = "● Record new macro"
-                val w = min(innerW, boldPaint.let { it.textSize = PILL_FONT; it.measureText(label) } + 2 * PILL_PAD_H)
-                recRects += Rect2("record", RectF(0f, y, w, y + pillH))
-                y += pillH
-            }
+            heroBottom = y
+        } else {
+            val cellW = min(CRATER_CELL_W, heroW)
+            val cell = RectF((heroW - cellW) / 2f, top, (heroW + cellW) / 2f, top + cellW * HyleRecordCrater.CELL_ASPECT)
+            craterCell = cell
+            heroLabelY = cell.bottom + HERO_LABEL_GAP
+            var bottom = heroLabelY + HERO_LABEL_FONT * LINE_MULT
+            if (uiState == UiState.RECORDING) bottom += HERO_SUB_GAP + HERO_SUB_FONT * LINE_MULT
+            recRects += Rect2(if (uiState == UiState.RECORDING) "stop" else "record", RectF(0f, top, heroW, bottom))
+            heroBottom = bottom
         }
 
-        // Always-visible how-to (HOWTO_PAD_TOP replaces the previous
-        // section's own bottom spacing, mirroring the JS's plain DOM flow —
-        // no explicit gap constant between recRow and howto beyond the
-        // wrap's own flow, so this uses HOWTO_PAD_TOP as that gap).
-        y += HOWTO_PAD_TOP
+        val howtoX = if (twoCol) heroW + COL_GAP else 0f
+        val howtoW = innerW - howtoX
+        var y = if (twoCol) top else heroBottom + SECTION_GAP
+        val howtoHdrY = y
+        y += HDR_FONT + HDR_MARGIN_BOTTOM
         val howtoStartY = y
-        for (step in HOWTO_STEPS) {
-            val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = STEP_FONT }
-            val availW = (innerW - HOWTO_PAD_H * 2 - BADGE_SIZE - STEP_GAP).coerceAtLeast(1f).roundToInt()
-            val sl = StaticLayout.Builder.obtain(step, 0, step.length, tp, availW)
-                .setLineSpacing(0f, STEP_LINE_MULT).build()
-            val stepH = max(BADGE_SIZE, sl.height + STEP_TEXT_PAD_TOP)
-            y += stepH
-            if (step !== HOWTO_STEPS.last()) y += HOWTO_GAP
+        val steps = stepLayouts(howtoW)
+        for ((i, sl) in steps.withIndex()) {
+            y += stepHeight(sl)
+            if (i != steps.lastIndex) y += STEP_GAP_Y
         }
-        y += HOWTO_PAD_BOTTOM
+        if (twoCol) y = max(y, heroBottom)
 
-        // "Saved Macros" header.
-        y += HDR_MARGIN_TOP
+        y += SECTION_GAP
         val hdr2Y = y
         y += HDR_FONT + HDR_MARGIN_BOTTOM
+        val listY = y
 
         val rows = ArrayList<RowRects>()
         if (macros.isEmpty()) {
-            y += EMPTY_FONT + 10f
+            y += wrap(EMPTY_TEXT, emptyPaint, innerW).height
         } else {
             for ((i, macro) in macros.withIndex()) {
                 val rowH = ROW_PAD_V * 2 + ACT_SIZE
                 val rowTop = y
-                val nameRect = RectF(0f, rowTop, innerW - 2 * (ACT_SIZE + ROW_GAP), rowTop + rowH)
-                val playRect = RectF(nameRect.right + ROW_GAP, rowTop + ROW_PAD_V, nameRect.right + ROW_GAP + ACT_SIZE, rowTop + ROW_PAD_V + ACT_SIZE)
+                val nameRight = innerW - ROW_PAD_V - 2 * ACT_SIZE - ROW_GAP
+                val playRect = RectF(nameRight, rowTop + ROW_PAD_V, nameRight + ACT_SIZE, rowTop + ROW_PAD_V + ACT_SIZE)
                 val delRect = RectF(playRect.right + ROW_GAP, rowTop + ROW_PAD_V, playRect.right + ROW_GAP + ACT_SIZE, rowTop + ROW_PAD_V + ACT_SIZE)
                 rows += RowRects(macro, RectF(0f, rowTop, innerW, rowTop + rowH), playRect, delRect)
                 y += rowH
@@ -351,10 +429,15 @@ class MacroTabView(
         }
         y += WRAP_PAD_BOTTOM
 
-        return Layout(duW, y, recRects, nameInputRect, rows, howtoStartY, hdr2Y)
+        return Layout(
+            duW, y, recRects, nameInputRect, rows, howtoStartY, hdr2Y,
+            heroW, craterCell, heroLabelY, howtoX, howtoW, howtoHdrY, noteY, listY,
+        )
     }
 
     private fun recordedStepsLive(): List<MacroMath.MacroStep> = MacroRecorder.steps
+
+    private fun stepsLabel(n: Int): String = "$n step${if (n == 1) "" else "s"} recorded"
 
     // ─────────────────────────────────────────────────────────────────────
     // Drawing
@@ -372,121 +455,145 @@ class MacroTabView(
         canvas.clipRect(0f, 0f, l.duW, duH)
         canvas.translate(WRAP_PAD_SIDE, -scrollY)
 
-        drawHeader(canvas, "Record", WRAP_PAD_TOP + HDR_MARGIN_TOP_FIRST)
-        for (r in l.recRects) drawRecControl(canvas, r)
-        l.nameInputRect?.let { drawNameInput(canvas, it) }
-        if (namingHandoffRefused) drawNamingRefusedNote(canvas, l)
+        drawHero(canvas, l)
+        drawHeader(canvas, "How it works", l.howtoX, l.howtoHdrY)
         drawHowto(canvas, l)
-        drawHeader(canvas, "Saved Macros", l.hdr2Y)
+        drawHeader(canvas, "Saved macros", 0f, l.hdr2Y)
         drawList(canvas, l)
 
         canvas.restore()
         canvas.restore()
+        scheduleBlink()
     }
 
-    private fun drawHeader(canvas: Canvas, text: String, y: Float) {
-        boldPaint.color = COL_HDR
-        boldPaint.textSize = HDR_FONT
-        boldPaint.textAlign = Paint.Align.LEFT
-        canvas.drawText(text.uppercase(), 0f, y + HDR_FONT, boldPaint)
+    private fun scheduleBlink() {
+        removeCallbacks(blinkTick)
+        if (!craterOn || !ValueAnimator.areAnimatorsEnabled()) return
+        val period = HyleRecordCrater.BLINK_MS
+        postDelayed(blinkTick, period - Math.floorMod(blinkClock(), period))
     }
 
-    private fun drawRecControl(canvas: Canvas, r: Rect2) {
-        val on = r.id == "stop"
-        fillPaint.color = if (on) COL_REC_ON_BG else COL_PILL_BG
-        canvas.drawRoundRect(r.rect, PILL_RADIUS, PILL_RADIUS, fillPaint)
-        strokePaint.strokeWidth = 1f
-        strokePaint.color = if (on) COL_REC else COL_PILL_BORDER
-        canvas.drawRoundRect(r.rect, PILL_RADIUS, PILL_RADIUS, strokePaint)
+    override fun onDetachedFromWindow() {
+        removeCallbacks(blinkTick)
+        super.onDetachedFromWindow()
+    }
+
+    private fun drawHeader(canvas: Canvas, text: String, x: Float, y: Float) {
+        val fm = hdrPaint.fontMetrics
+        canvas.drawText(text.uppercase(), x, y + HDR_FONT / 2f - (fm.ascent + fm.descent) / 2f, hdrPaint)
+    }
+
+    private fun drawHero(canvas: Canvas, l: Layout) {
+        val cell = l.craterCell
+        if (cell != null) {
+            val on = craterOn
+            val dotAlpha = if (on && !recDotLit()) HyleRecordCrater.BLINK_DIM_ALPHA else 1f
+            crater.draw(canvas, cell, craterPressed, on, dotAlpha)
+
+            boldPaint.color = COL_PILL_TEXT
+            boldPaint.textSize = HERO_LABEL_FONT
+            val label = if (on) "Stop & save" else "Record new macro"
+            val fitted = TextUtils.ellipsize(label, boldPaint, l.heroW, TextUtils.TruncateAt.END).toString()
+            val labelMid = l.heroLabelY + HERO_LABEL_FONT * LINE_MULT / 2f
+            drawBaselineCentered(canvas, fitted, l.heroW / 2f, labelMid, boldPaint, Paint.Align.CENTER)
+            if (on) {
+                textPaint.color = HyleRecordCrater.ACC_HI
+                textPaint.textSize = HERO_SUB_FONT
+                val subMid = l.heroLabelY + HERO_LABEL_FONT * LINE_MULT + HERO_SUB_GAP + HERO_SUB_FONT * LINE_MULT / 2f
+                drawBaselineCentered(canvas, stepsLabel(recordedStepsLive().size), l.heroW / 2f, subMid, textPaint, Paint.Align.CENTER)
+            }
+            return
+        }
+
+        val box = l.nameInputRect ?: return
+        textPaint.color = HyleRecordCrater.ACC_HI
+        textPaint.textSize = HERO_SUB_FONT
+        drawBaselineCentered(canvas, stepsLabel(recordedSteps.size), 0f, l.heroLabelY + HERO_SUB_FONT * LINE_MULT / 2f, textPaint, Paint.Align.LEFT)
+        drawNameInput(canvas, box)
+        for (r in l.recRects) drawPill(canvas, r)
+        if (namingHandoffRefused) drawNamingRefusedNote(canvas, l)
+    }
+
+    private fun drawPill(canvas: Canvas, r: Rect2) {
+        fillPaint.color = COL_PILL_BG
+        canvas.drawRoundRect(r.rect, FIELD_RADIUS, FIELD_RADIUS, fillPaint)
+        strokePaint.strokeWidth = 1.5f
+        strokePaint.color = COL_PILL_BORDER
+        canvas.drawRoundRect(r.rect, FIELD_RADIUS, FIELD_RADIUS, strokePaint)
         val label = when (r.id) {
-            "record" -> "● Record new macro"
-            "stop" -> "● Stop (${recordedStepsLive().size} step${if (recordedStepsLive().size == 1) "" else "s"})"
             "save" -> "Save"
             "discard" -> "Discard"
             else -> ""
         }
-        boldPaint.color = if (r.id == "record" || r.id == "stop") COL_REC else COL_PILL_TEXT
-        boldPaint.textSize = PILL_FONT
+        boldPaint.color = COL_PILL_TEXT
+        boldPaint.textSize = FIELD_FONT
         drawBaselineCentered(canvas, label, r.rect.centerX(), r.rect.centerY(), boldPaint, Paint.Align.CENTER)
     }
 
     private fun drawNameInput(canvas: Canvas, box: RectF) {
         fillPaint.color = COL_PILL_BG
-        canvas.drawRoundRect(box, NAMEINPUT_RADIUS, NAMEINPUT_RADIUS, fillPaint)
-        strokePaint.strokeWidth = 1f
+        canvas.drawRoundRect(box, FIELD_RADIUS, FIELD_RADIUS, fillPaint)
+        strokePaint.strokeWidth = 1.5f
         strokePaint.color = COL_PILL_BORDER
-        canvas.drawRoundRect(box, NAMEINPUT_RADIUS, NAMEINPUT_RADIUS, strokePaint)
-        textPaint.textAlign = Paint.Align.LEFT
-        textPaint.textSize = NAMEINPUT_FONT
+        canvas.drawRoundRect(box, FIELD_RADIUS, FIELD_RADIUS, strokePaint)
+        textPaint.textSize = FIELD_FONT
         textPaint.color = if (nameText.isEmpty()) COL_HDR else COL_PILL_TEXT
         val label = nameText.ifEmpty { "Macro name…" }
-        val ellipsized = TextUtils.ellipsize(label, textPaint, box.width() - 2 * NAMEINPUT_PAD_H, TextUtils.TruncateAt.END)
-        drawBaselineCentered(canvas, ellipsized.toString(), box.left + NAMEINPUT_PAD_H, box.centerY(), textPaint, Paint.Align.LEFT)
+        val ellipsized = TextUtils.ellipsize(label, textPaint, box.width() - 2 * FIELD_PAD_H, TextUtils.TruncateAt.END)
+        drawBaselineCentered(canvas, ellipsized.toString(), box.left + FIELD_PAD_H, box.centerY(), textPaint, Paint.Align.LEFT)
     }
 
     /** round-7/item4 — shown only while [ToolsHost.openKeyboardSearch]
      *  refused the naming handoff (no board mounted), so a tapped "Stop" is
      *  never a silent dead end. Mirrors [EmojiTabView]'s own `searchNote`. */
     private fun drawNamingRefusedNote(canvas: Canvas, l: Layout) {
-        val box = l.nameInputRect ?: return
-        textPaint.color = COL_HDR
-        textPaint.textSize = STEP_FONT
-        textPaint.textAlign = Paint.Align.LEFT
-        drawBaselineCentered(
-            canvas, "Macro naming is unavailable right now.",
-            box.left, box.bottom + RECROW_GAP + NAME_REFUSED_NOTE_H / 2f, textPaint, Paint.Align.LEFT,
-        )
+        val sl = wrap(REFUSED_TEXT, notePaint, l.heroW)
+        canvas.save()
+        canvas.translate(0f, l.noteY)
+        sl.draw(canvas)
+        canvas.restore()
     }
 
     private fun drawHowto(canvas: Canvas, l: Layout) {
         var y = l.howtoStartY
-        val innerW = l.duW - 2 * WRAP_PAD_SIDE
-        for ((i, step) in HOWTO_STEPS.withIndex()) {
+        val x = l.howtoX
+        for ((i, sl) in stepLayouts(l.howtoW).withIndex()) {
             fillPaint.color = COL_BADGE_BG
-            canvas.drawCircle(BADGE_SIZE / 2f, y + BADGE_SIZE / 2f, BADGE_SIZE / 2f, fillPaint)
+            canvas.drawCircle(x + BADGE_SIZE / 2f, y + BADGE_SIZE / 2f, BADGE_SIZE / 2f, fillPaint)
             boldPaint.color = COL_BADGE_TEXT
             boldPaint.textSize = BADGE_FONT
-            drawBaselineCentered(canvas, (i + 1).toString(), BADGE_SIZE / 2f, y + BADGE_SIZE / 2f, boldPaint, Paint.Align.CENTER)
+            drawBaselineCentered(canvas, (i + 1).toString(), x + BADGE_SIZE / 2f, y + BADGE_SIZE / 2f, boldPaint, Paint.Align.CENTER)
 
-            val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = COL_STEP_TEXT; textSize = STEP_FONT }
-            val availW = (innerW - HOWTO_PAD_H * 2 - BADGE_SIZE - STEP_GAP).coerceAtLeast(1f).roundToInt()
-            val sl = StaticLayout.Builder.obtain(step, 0, step.length, tp, availW)
-                .setLineSpacing(0f, STEP_LINE_MULT).build()
             canvas.save()
-            canvas.translate(BADGE_SIZE + STEP_GAP, y + STEP_TEXT_PAD_TOP)
+            canvas.translate(x + BADGE_SIZE + BADGE_TEXT_GAP, y + stepTextTop(sl))
             sl.draw(canvas)
             canvas.restore()
-            val stepH = max(BADGE_SIZE, sl.height + STEP_TEXT_PAD_TOP)
-            y += stepH + HOWTO_GAP
+            y += stepHeight(sl) + STEP_GAP_Y
         }
     }
 
     private fun drawList(canvas: Canvas, l: Layout) {
         if (l.rows.isEmpty()) {
-            textPaint.color = COL_EMPTY
-            textPaint.textSize = EMPTY_FONT
-            textPaint.textAlign = Paint.Align.LEFT
-            val y = l.hdr2Y + HDR_FONT + HDR_MARGIN_BOTTOM + 10f
-            canvas.drawText("No macros yet — record a sequence above, then replay it here any time.", 0f, y + EMPTY_FONT, textPaint)
+            canvas.save()
+            canvas.translate(0f, l.listY)
+            wrap(EMPTY_TEXT, emptyPaint, l.duW - 2 * WRAP_PAD_SIDE).draw(canvas)
+            canvas.restore()
             return
         }
         for (row in l.rows) {
-            // One continuous .cpmacro-row background behind name+play+del —
-            // nameRect/playRect/delRect are laid out edge-to-edge already
-            // (see computeLayout), so delRect's own right edge IS the row's
-            // right edge.
-            val full = RectF(row.nameRect.left, row.nameRect.top, row.delRect.right, row.nameRect.bottom)
+            val full = row.nameRect
             fillPaint.color = COL_ROW_BG
             canvas.drawRoundRect(full, ROW_RADIUS, ROW_RADIUS, fillPaint)
-            strokePaint.strokeWidth = 1f
+            strokePaint.strokeWidth = 1.5f
             strokePaint.color = COL_ROW_BORDER
             canvas.drawRoundRect(full, ROW_RADIUS, ROW_RADIUS, strokePaint)
 
             boldPaint.color = COL_PILL_TEXT
             boldPaint.textSize = NAME_FONT
             val label = "${row.macro.name} (${row.macro.steps.size})"
-            val ellipsized = TextUtils.ellipsize(label, boldPaint, row.nameRect.width() - 2 * ROW_PAD_H, TextUtils.TruncateAt.END)
-            drawBaselineCentered(canvas, ellipsized.toString(), row.nameRect.left + ROW_PAD_H, row.nameRect.centerY(), boldPaint, Paint.Align.LEFT)
+            val avail = row.playRect.left - ROW_GAP - (full.left + ROW_PAD_H)
+            val ellipsized = TextUtils.ellipsize(label, boldPaint, avail, TextUtils.TruncateAt.END)
+            drawBaselineCentered(canvas, ellipsized.toString(), full.left + ROW_PAD_H, full.centerY(), boldPaint, Paint.Align.LEFT)
 
             fillPaint.color = COL_ACT_BG
             canvas.drawCircle(row.playRect.centerX(), row.playRect.centerY(), ACT_SIZE / 2f, fillPaint)
@@ -525,6 +632,7 @@ class MacroTabView(
                 trackingPointerId = event.getPointerId(0)
                 downXpx = event.x; downYpx = event.y; lastYpx = event.y
                 verticalDrag = false; moved = false
+                setCraterPressed(hitsCrater(toDuX(event.x), toDuY(event.y) + scrollY))
             }
             MotionEvent.ACTION_MOVE -> {
                 if (trackingPointerId < 0) return true
@@ -534,6 +642,7 @@ class MacroTabView(
                 if (!moved && (abs(x - downXpx) > dp(8f) || abs(y - downYpx) > dp(8f))) {
                     moved = true
                     verticalDrag = abs(y - downYpx) > abs(x - downXpx)
+                    setCraterPressed(false)
                 }
                 if (verticalDrag) {
                     scrollY -= toDuY(y) - toDuY(lastYpx)
@@ -542,6 +651,7 @@ class MacroTabView(
                 lastYpx = y
             }
             MotionEvent.ACTION_UP -> {
+                setCraterPressed(false)
                 if (!moved) handleTap(toDuX(downXpx), toDuY(downYpx) + scrollY)
                 reset()
             }
@@ -550,7 +660,19 @@ class MacroTabView(
         return true
     }
 
-    private fun reset() { trackingPointerId = -1; verticalDrag = false; moved = false }
+    private fun reset() {
+        trackingPointerId = -1; verticalDrag = false; moved = false
+        setCraterPressed(false)
+    }
+
+    private fun setCraterPressed(pressed: Boolean) {
+        if (craterPressed == pressed) return
+        craterPressed = pressed
+        invalidate()
+    }
+
+    private fun hitsCrater(duX: Float, contentY: Float): Boolean =
+        computeLayout().recRects.any { (it.id == "record" || it.id == "stop") && it.rect.contains(duX - WRAP_PAD_SIDE, contentY) }
 
     private fun handleTap(duX: Float, contentY: Float) {
         val l = computeLayout()
@@ -649,5 +771,262 @@ class MacroTabView(
      *  originating tab with ... the field filled", not "saves for you". */
     override fun onDone(query: String) {
         nameText = query.take(NAME_MAX_LEN)
+    }
+}
+
+/**
+ * Hyle's tactile record key — the Tactile Kit's crater (`kit/tactile-kit.html`
+ * `.crater-slab`/`.crater-cell`/`.crater`/`.g-rec`, ~233-252; `hy-crater`
+ * icon `record`) on Canvas: a slab cell with the kit's 158° surface gradient
+ * and machined ring texture, a concave bowl (70% of the cell) lit from below,
+ * and a glowing accent dot (26% of the bowl). Each CSS box-shadow becomes a
+ * radial gradient with a Gaussian edge (σ = blur/2), which keeps the view
+ * hardware-accelerated. Every kit px value is multiplied by
+ * `u = cell width / `[KIT_CELL_W], so the key keeps the kit's proportions at
+ * any size.
+ */
+internal class HyleRecordCrater {
+
+    internal companion object {
+        /** The kit's own cell width (CSS px) — the unit every value below is in. */
+        const val KIT_CELL_W = 141f
+        const val CELL_ASPECT = 0.94f
+        const val BOWL_FRAC = 0.70f
+        const val DOT_FRAC = 0.26f
+        const val SLAB_RADIUS = 18f
+        const val TEX_PERIOD = 5.5f
+        /** The kit's REC flag cadence: the dot alternates lit/dim every 450ms. */
+        const val BLINK_MS = 450L
+        const val BLINK_DIM_ALPHA = 0.25f
+
+        const val SRF = 0xFF16161A.toInt()
+        const val SRF2 = 0xFF212128.toInt()
+        const val SRF3 = 0xFF2C2C34.toInt()
+        const val GROOVE = 0xFF050506.toInt()
+        /** `--drk` (rgba(0,0,0,.88)) already composited over the bowl's `--srf` fill. */
+        const val DRK_ON_SRF = 0xFF030303.toInt()
+        const val RIM = 0x29FFFFFF
+        const val RIM2 = 0x17FFFFFF
+        const val LIP = 0x1FFFFFFF
+        const val CRATER_LIP = 0x0FFFFFFF
+        const val TX_L = 0x0DFFFFFF
+        const val TX_D = 0x14000000
+        const val ACC = 0xFFFF5C20.toInt()
+        const val ACC_HI = 0xFFFF8F55.toInt()
+
+        // CSS order (first listed paints on top). `.on` adds the accent ring
+        // and drops the white bottom highlight; pressed deepens everything.
+        // The ring's CSS blur is 0; a 0.6px one stands in for edge antialiasing,
+        // which a gradient stop does not get.
+        private val RING = Inset(0f, 0.6f, 2f, 0x80FF5C20.toInt())
+        private val IDLE = listOf(
+            Inset(20f, 34f, -4f, 0xB3000000.toInt()),
+            Inset(8f, 18f, -2f, 0x80000000.toInt()),
+            Inset(-14f, 24f, -4f, CRATER_LIP),
+            Inset(0f, 40f, 0f, 0x52000000),
+            Inset(2f, 2f, 0f, 0x66000000),
+            Inset(-2f, 1f, 0f, 0x1AFFFFFF),
+        )
+        private val PRESSED = listOf(
+            Inset(23f, 38f, -4f, 0xC2000000.toInt()),
+            Inset(9f, 20f, -2f, 0x8C000000.toInt()),
+            Inset(-13f, 22f, -4f, CRATER_LIP),
+            Inset(0f, 44f, 0f, 0x61000000),
+            Inset(2f, 2f, 0f, 0x6B000000),
+            Inset(-2f, 1f, 0f, 0x17FFFFFF),
+        )
+        private fun withRing(base: List<Inset>) = base.take(4) + RING + base[4]
+
+        /** Standard normal CDF (Abramowitz–Stegun 7.1.26 erf). */
+        private fun phi(x: Float): Float {
+            val z = abs(x) / 1.4142135f
+            val t = 1f / (1f + 0.3275911f * z)
+            val poly = ((((1.0614054f * t - 1.4531521f) * t + 1.4214138f) * t - 0.28449672f) * t + 0.2548296f) * t
+            val erf = 1f - poly * exp(-z * z)
+            return if (x >= 0f) 0.5f * (1f + erf) else 0.5f * (1f - erf)
+        }
+    }
+
+    /** One `inset 0 <dy> <blur> <spread> <color>` box-shadow, in kit px. */
+    private class Inset(val dy: Float, val blur: Float, val spread: Float, val color: Int)
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val tmp = RectF()
+
+    private var cachedW = -1f
+    private var cachedH = -1f
+    private var cellShader: Shader? = null
+    private var bowlShader: Shader? = null
+    private var glowWide: Shader? = null
+    private var glowNear: Shader? = null
+    private val slabPath = Path()
+    private val insetCache = HashMap<Int, List<Shader>>()
+
+    internal fun bowlRadius(cellW: Float): Float = cellW * BOWL_FRAC / 2f
+    internal fun dotRadius(cellW: Float): Float = bowlRadius(cellW) * DOT_FRAC
+
+    /**
+     * Draws the key into [cell] (height `width × `[CELL_ASPECT]). [pressed] is
+     * `.crater-cell:active`, [on] is `.crater-cell.on`; [dotAlpha] dims the
+     * dot and its glow together, as the kit's blinking REC dot does.
+     */
+    fun draw(canvas: Canvas, cell: RectF, pressed: Boolean, on: Boolean, dotAlpha: Float) {
+        val w = cell.width()
+        val h = cell.height()
+        if (w <= 0f || h <= 0f) return
+        val u = w / KIT_CELL_W
+        if (w != cachedW || h != cachedH) rebuild(w, h, u)
+        val r = SLAB_RADIUS * u
+
+        canvas.save()
+        canvas.translate(cell.left, cell.top)
+
+        // .crater-slab's outer `0 1px 0 --lip` under `0 0 0 1px --rim2`.
+        paint.shader = null
+        paint.color = LIP
+        tmp.set(0f, u, w, h + u)
+        canvas.drawRoundRect(tmp, r, r, paint)
+        paint.color = RIM2
+        tmp.set(-u, -u, w + u, h + u)
+        canvas.drawRoundRect(tmp, r + u, r + u, paint)
+
+        paint.color = Color.BLACK // a shader is still modulated by the paint's alpha
+        paint.shader = cellShader
+        tmp.set(0f, 0f, w, h)
+        canvas.drawRoundRect(tmp, r, r, paint)
+        paint.shader = null
+        canvas.save()
+        canvas.clipPath(slabPath)
+        drawRings(canvas, w / 2f, h / 2f, hypot(w / 2f, h / 2f), u)
+        canvas.restore()
+
+        val cx = w / 2f
+        val cy = h / 2f
+        val br = bowlRadius(w)
+        paint.color = if (pressed) RIM2 else RIM // the bowl's own `0 1px 0` lip
+        canvas.drawCircle(cx, cy + u, br, paint)
+        paint.color = Color.BLACK
+        paint.shader = bowlShader
+        canvas.drawCircle(cx, cy, br, paint)
+        paint.shader = null
+        drawRings(canvas, cx, cy, br - 0.5f * u, u)
+        val key = (if (pressed) 1 else 0) or (if (on) 2 else 0)
+        val insets = insetCache.getOrPut(key) {
+            val base = if (pressed) PRESSED else IDLE
+            (if (on) withRing(base) else base).map { insetShader(cx, cy, br, it, u) }
+        }
+        for (i in insets.indices.reversed()) {
+            paint.shader = insets[i]
+            canvas.drawCircle(cx, cy, br, paint)
+        }
+        paint.shader = null
+
+        // .g-rec: `0 0 10px rgba(acc,.4)` under `0 1px 5px rgba(acc,.6)`, then the dot.
+        val rd = dotRadius(w)
+        val alpha = (dotAlpha.coerceIn(0f, 1f) * 255).roundToInt()
+        val reach = rd + 16f * u
+        val layered = alpha < 255
+        if (layered) canvas.saveLayerAlpha(cx - reach, cy - reach, cx + reach, cy + reach + u, alpha)
+        paint.color = Color.BLACK
+        paint.shader = glowWide
+        canvas.drawCircle(cx, cy, rd + 15f * u, paint)
+        paint.shader = glowNear
+        canvas.drawCircle(cx, cy + u, rd + 8f * u, paint)
+        paint.shader = null
+        paint.color = ACC
+        canvas.drawCircle(cx, cy, rd, paint)
+        if (layered) canvas.restore()
+
+        canvas.restore()
+    }
+
+    private fun rebuild(w: Float, h: Float, u: Float) {
+        cachedW = w
+        cachedH = h
+        insetCache.clear()
+        val r = SLAB_RADIUS * u
+        slabPath.reset()
+        slabPath.addRoundRect(0f, 0f, w, h, r, r, Path.Direction.CW)
+
+        // linear-gradient(158deg, --srf3, --srf2 55%, --srf) over CSS's gradient-line length.
+        val a = Math.toRadians(158.0)
+        val dx = sin(a).toFloat()
+        val dy = -cos(a).toFloat()
+        val half = (w * abs(dx) + h * abs(dy)) / 2f
+        cellShader = LinearGradient(
+            w / 2f - dx * half, h / 2f - dy * half, w / 2f + dx * half, h / 2f + dy * half,
+            intArrayOf(SRF3, SRF2, SRF), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP,
+        )
+
+        // radial-gradient(125% 120% at 50% 122%, --srf3, --srf2 20%, --srf 42%, --groove 70%, --drk).
+        val br = bowlRadius(w)
+        val d = 2f * br
+        bowlShader = RadialGradient(
+            0f, 0f, 1.2f * d,
+            intArrayOf(SRF3, SRF2, SRF, GROOVE, DRK_ON_SRF), floatArrayOf(0f, 0.2f, 0.42f, 0.7f, 1f),
+            Shader.TileMode.CLAMP,
+        ).apply {
+            setLocalMatrix(Matrix().apply { setScale(1.25f / 1.2f, 1f); postTranslate(w / 2f, h / 2f - br + 1.22f * d) })
+        }
+
+        val rd = dotRadius(w)
+        glowWide = edgeShader(w / 2f, h / 2f, rd, 5f * u, 0x66FF5C20, inset = false, outer = rd + 15f * u)
+        glowNear = edgeShader(w / 2f, h / 2f + u, rd, 2.5f * u, 0x99FF5C20.toInt(), inset = false, outer = rd + 8f * u)
+    }
+
+    /** `--t-machined`: per 5.5px period, a .5px light ring at 0 and a .5px dark one at 2.5px. */
+    private fun drawRings(canvas: Canvas, cx: Float, cy: Float, maxR: Float, u: Float) {
+        val period = TEX_PERIOD * u
+        ringPaint.strokeWidth = 0.5f * u
+        var base = 0f
+        while (base < maxR) {
+            val light = base + 0.25f * u
+            if (base > 0f && light < maxR) {
+                ringPaint.color = TX_L
+                canvas.drawCircle(cx, cy, light, ringPaint)
+            }
+            val dark = base + 2.75f * u
+            if (dark < maxR) {
+                ringPaint.color = TX_D
+                canvas.drawCircle(cx, cy, dark, ringPaint)
+            }
+            base += period
+        }
+    }
+
+    private fun insetShader(cx: Float, cy: Float, br: Float, s: Inset, u: Float): Shader {
+        val sigma = s.blur * u / 2f
+        val dy = s.dy * u
+        return edgeShader(
+            cx, cy + dy, br - s.spread * u, sigma, s.color,
+            inset = true, outer = br + abs(dy) + 3f * sigma + abs(s.spread * u) + u,
+        )
+    }
+
+    /**
+     * A circular edge of radius [edge] around ([cx],[cy]) blurred by [sigma] (> 0):
+     * with [inset] the colour lies outside the edge (an inset box-shadow's
+     * hole), otherwise inside it (an outer box-shadow's disc).
+     */
+    private fun edgeShader(cx: Float, cy: Float, edge: Float, sigma: Float, color: Int, inset: Boolean, outer: Float): Shader {
+        val a = Color.alpha(color) / 255f
+        val rgb = color and 0x00FFFFFF
+        fun at(r: Float): Int {
+            val cover = phi((r - edge) / sigma)
+            val k = if (inset) cover else 1f - cover
+            return ((k * a * 255f).roundToInt().coerceIn(0, 255) shl 24) or rgb
+        }
+        val radii = ArrayList<Float>()
+        radii += 0f
+        val steps = 16
+        for (i in 0..steps) {
+            val r = edge - 3f * sigma + 6f * sigma * i / steps
+            if (r > radii.last() && r < outer) radii += r
+        }
+        if (outer > radii.last()) radii += outer
+        val stops = FloatArray(radii.size) { (radii[it] / outer).coerceIn(0f, 1f) }
+        val colors = IntArray(radii.size) { at(radii[it]) }
+        return RadialGradient(cx, cy, outer, colors, stops, Shader.TileMode.CLAMP)
     }
 }

@@ -128,14 +128,20 @@ class ToolsTabMacroTest {
         resetMacroNamingStateForTest()
     }
 
-    private fun newView(): MacroTabView {
+    private fun newView(widthPx: Int = 1637): MacroTabView {
         val view = MacroTabView(RuntimeEnvironment.getApplication(), host, env)
         view.measure(
-            View.MeasureSpec.makeMeasureSpec(1637, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY),
         )
-        view.layout(0, 0, 1637, 900)
+        view.layout(0, 0, widthPx, 900)
         return view
+    }
+
+    private fun touch(view: MacroTabView, action: Int, x: Float, y: Float) {
+        val e = MotionEvent.obtain(0, 0, action, x, y, 0)
+        view.onTouchEvent(e)
+        e.recycle()
     }
 
     private fun tap(view: MacroTabView, x: Float, y: Float) {
@@ -149,7 +155,7 @@ class ToolsTabMacroTest {
 
     private fun tapRect(view: MacroTabView, id: String) {
         val r = view.computeLayout().recRects.first { it.id == id }.rect
-        tap(view, r.centerX() + 30f, r.centerY()) // + WRAP_PAD_SIDE (30) — recRects are in wrap-local coords
+        tap(view, r.centerX() + MacroTabView.WRAP_PAD_SIDE, r.centerY()) // recRects are in wrap-local coords
     }
 
     @Test
@@ -294,6 +300,132 @@ class ToolsTabMacroTest {
         val row = view.computeLayout().rows.first()
         assertEquals("Three steps", row.macro.name)
         assertEquals(3, row.macro.steps.size)
+    }
+
+    // ── The record key (Hyle's crater) ──────────────────────────────────
+
+    @Test
+    fun `the record key's hit area covers the whole crater cell and its label`() {
+        val l = newView().computeLayout()
+        val hit = l.recRects.single().also { assertEquals("record", it.id) }.rect
+        val cell = requireNotNull(l.craterCell)
+        assertTrue("hit area must contain the crater cell", hit.contains(cell))
+        assertTrue("hit area must reach below the cell to cover the label", hit.bottom > cell.bottom + MacroTabView.HERO_LABEL_FONT)
+        assertEquals(HyleRecordCrater.CELL_ASPECT, cell.height() / cell.width(), 0.001f)
+        assertTrue("the key is the tab's hero, not a pill", cell.width() >= 220f)
+    }
+
+    @Test
+    fun `tapping the crater's corner or its label starts recording`() {
+        val corner = newView()
+        val cell = requireNotNull(corner.computeLayout().craterCell)
+        tap(corner, cell.left + 6f + MacroTabView.WRAP_PAD_SIDE, cell.top + 6f)
+        assertTrue(MacroRecorder.recording)
+        MacroRecorder.discard()
+        resetMacroNamingStateForTest()
+
+        val label = newView()
+        val l = label.computeLayout()
+        tap(label, l.heroW / 2f + MacroTabView.WRAP_PAD_SIDE, l.heroLabelY + MacroTabView.HERO_LABEL_FONT / 2f)
+        assertTrue(MacroRecorder.recording)
+        assertEquals(MacroTabView.UiState.RECORDING, label.uiState)
+    }
+
+    @Test
+    fun `a tap beside the record key, in the gap before the how-to, does nothing`() {
+        val view = newView()
+        val l = view.computeLayout()
+        val cell = requireNotNull(l.craterCell)
+        tap(view, l.heroW + MacroTabView.COL_GAP / 2f + MacroTabView.WRAP_PAD_SIDE, cell.centerY())
+        assertFalse(MacroRecorder.recording)
+        assertEquals(MacroTabView.UiState.IDLE, view.uiState)
+        assertFalse(env.closed)
+    }
+
+    @Test
+    fun `pressing the crater shows its pressed look until the finger lifts`() {
+        val view = newView()
+        val cell = requireNotNull(view.computeLayout().craterCell)
+        val x = cell.centerX() + MacroTabView.WRAP_PAD_SIDE
+        touch(view, MotionEvent.ACTION_DOWN, x, cell.centerY())
+        assertTrue(view.craterPressed)
+        assertFalse("nothing happens until the finger lifts", MacroRecorder.recording)
+        touch(view, MotionEvent.ACTION_UP, x, cell.centerY())
+        assertFalse(view.craterPressed)
+        assertTrue(MacroRecorder.recording)
+    }
+
+    @Test
+    fun `dragging off the crater releases it without recording`() {
+        val view = newView()
+        val cell = requireNotNull(view.computeLayout().craterCell)
+        val x = cell.centerX() + MacroTabView.WRAP_PAD_SIDE
+        touch(view, MotionEvent.ACTION_DOWN, x, cell.centerY())
+        touch(view, MotionEvent.ACTION_MOVE, x, cell.centerY() + 120f)
+        assertFalse(view.craterPressed)
+        touch(view, MotionEvent.ACTION_UP, x, cell.centerY() + 120f)
+        assertFalse(MacroRecorder.recording)
+    }
+
+    @Test
+    fun `pressing a how-to step does not press the crater`() {
+        val view = newView()
+        val l = view.computeLayout()
+        touch(view, MotionEvent.ACTION_DOWN, l.howtoX + 200f + MacroTabView.WRAP_PAD_SIDE, l.howtoStartY + 10f)
+        assertFalse(view.craterPressed)
+    }
+
+    @Test
+    fun `the crater's accent ring is on only while recording, and Stop reuses the same key`() {
+        val view = newView()
+        val idleRect = view.computeLayout().recRects.single().rect
+        assertFalse(view.craterOn)
+
+        tapRect(view, "record")
+        assertTrue(view.craterOn)
+        val l = view.computeLayout()
+        assertEquals(listOf("stop"), l.recRects.map { it.id })
+        assertEquals("Stop is the same key, so its hit area starts where Record's did", idleRect.top, l.recRects.single().rect.top, 0.01f)
+        assertTrue(l.recRects.single().rect.contains(requireNotNull(l.craterCell)))
+
+        tapRect(view, "stop")
+        assertFalse(view.craterOn)
+        assertNull("naming replaces the key with the name field", view.computeLayout().craterCell)
+    }
+
+    @Test
+    fun `the recording dot blinks at the kit's 450ms REC cadence`() {
+        MacroRecorder.start()
+        val view = newView()
+        val period = HyleRecordCrater.BLINK_MS
+        view.blinkClock = { 0L }
+        assertTrue(view.recDotLit())
+        view.blinkClock = { period - 1 }
+        assertTrue(view.recDotLit())
+        view.blinkClock = { period }
+        assertFalse(view.recDotLit())
+        view.blinkClock = { 2 * period }
+        assertTrue(view.recDotLit())
+    }
+
+    @Test
+    fun `the how-to sits beside the key on a wide body and under it on a narrow one`() {
+        val wide = newView().computeLayout()
+        assertTrue(wide.howtoX >= wide.heroW)
+        assertEquals(wide.recRects.single().rect.top, wide.howtoHdrY, 0.01f)
+
+        val narrow = newView(widthPx = 800).computeLayout()
+        assertEquals(0f, narrow.howtoX, 0.01f)
+        assertTrue(narrow.howtoHdrY > narrow.recRects.single().rect.bottom)
+    }
+
+    @Test
+    fun `text is sized for a phone`() {
+        assertTrue(MacroTabView.STEP_FONT >= 36f)
+        assertTrue(MacroTabView.HDR_FONT >= 30f)
+        assertTrue(MacroTabView.EMPTY_FONT >= 32f)
+        assertTrue(MacroTabView.NAME_FONT >= 36f)
+        assertTrue(MacroTabView.FIELD_FONT >= 36f)
     }
 
     @Test
