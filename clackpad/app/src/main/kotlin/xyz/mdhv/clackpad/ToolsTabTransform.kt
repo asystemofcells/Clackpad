@@ -70,6 +70,9 @@ class TransformTabView(
         // constant (drawCategoryStrip now measures each label), only its
         // height still is.
         private const val CAT_UNDERLINE_H = 5f
+        /** Same selected-label glow as [SymbolsTabView]'s category strip. */
+        private const val CAT_GLOW_RADIUS = 7f
+        private val COLOR_CAT_GLOW = Color.argb(145, 255, 255, 255)
         private const val CATS_PAD_BOTTOM = 22f
 
         // ── .cpxform-body/.cpxform-cardgrid/.cpxform-card (CSS ~1729-1738) ──
@@ -95,7 +98,7 @@ class TransformTabView(
         private const val CARD_FONT = 28f
         private const val CARD_BORDER_W = 1f
 
-        private val COLOR_DIM = Color.parseColor("#7e7e88")     // .cpxform-cat default
+        private val COLOR_DIM = Color.parseColor("#808080")     // matches Symbols' strip
         private val COLOR_CARD_BG = Color.parseColor("#1b1b1f")
         private val COLOR_CARD_BG_ACTIVE = Color.parseColor("#232329")
         private val COLOR_CARD_BORDER = Color.parseColor("#2a2738")
@@ -140,7 +143,7 @@ class TransformTabView(
     private var scrollYPos = 0f
     private var pressedKey: String? = null
 
-    /** `font-weight:600` on both `.cpxform-cat` and `.cpxform-card` (confirmed
+    /** `font-weight:600` on `.cpxform-card` (confirmed
      *  via `getComputedStyle` in the reference JSON, not just the CSS source —
      *  see [ToolsTabTransform]'s own class doc) — a true weight-600 variable
      *  font instance (API 28+; this app's `minSdk=28`), not [Typeface.BOLD]'s
@@ -151,9 +154,10 @@ class TransformTabView(
         Typeface.create("sans-serif", Typeface.BOLD)
     }
 
+    /** Regular weight, like Symbols' strip (the card labels keep 600). */
     private val catPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
-        typeface = weight600
+        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
     }
     private val underlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private val cardFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -259,20 +263,24 @@ class TransformTabView(
             val left = CATS_SIDE * scale + i * (catW + gap)
             val cx = left + catW / 2f
             val label = TextTransforms.GROUPS[i].first
-            catPaint.color = if (i == activeGroup) Color.WHITE else COLOR_DIM
-            canvas.drawText(label, cx, baseline, catPaint)
             if (i == activeGroup) {
                 // round-12/item9 — the bar is now exactly as wide as ITS
                 // OWN label ("Case" gets a short bar, "Encode / Decode" a
                 // long one) instead of every group sharing one fixed
                 // CAT_UNDERLINE_W, per explicit feedback. catPaint is
                 // already sized/weighted for this exact draw call, so
-                // measureText reads back precisely what drawText just
-                // painted.
+                // measureText reads back precisely what drawText paints.
+                // The bar sits flush with the panel's top edge, like
+                // Symbols' strip.
                 val uw = catPaint.measureText(label)
-                val uh = CAT_UNDERLINE_H * scale
-                val top = CATS_TOP * scale
-                canvas.drawRect(cx - uw / 2f, top, cx + uw / 2f, top + uh, underlinePaint)
+                canvas.drawRect(cx - uw / 2f, 0f, cx + uw / 2f, CAT_UNDERLINE_H * scale, underlinePaint)
+                catPaint.color = Color.WHITE
+                catPaint.setShadowLayer(CAT_GLOW_RADIUS * scale, 0f, 0f, COLOR_CAT_GLOW)
+                canvas.drawText(label, cx, baseline, catPaint)
+                catPaint.clearShadowLayer()
+            } else {
+                catPaint.color = COLOR_DIM
+                canvas.drawText(label, cx, baseline, catPaint)
             }
         }
     }
