@@ -378,16 +378,7 @@ class SettingsActivity : Activity() {
         outer.padForSystemBars()
 
         showHome()
-        // Deep-link straight to a section (e.g. the keyboard's AI panel sends
-        // "ai" so "Get models for your phone" lands on the AI setup), and
-        // optionally to a group header in it. A Pro-locked control tapped in
-        // the keyboard sends "Clackpad Pro" plus the perk's name: the same
-        // guided upsell as proGate (the name capped, as this is exported).
-        deepLinkTarget(intent)?.let { (id, anchor) ->
-            intent?.getStringExtra("pro_feature")?.takeIf { it.isNotBlank() && !isPro() }
-                ?.let { proToast(it.take(40)) }
-            root.post { showSection(id, anchor) }
-        }
+        handleDeepLink(intent)
 
         if (intent?.action == Intent.ACTION_VIEW) intent?.data?.let { importConfigFrom(it) }
         // First-run fly-through.
@@ -415,6 +406,27 @@ class SettingsActivity : Activity() {
                 backInvokedCallback!!
             )
         }
+    }
+
+    /** The keyboard's deep links reuse a live instance (CLEAR_TOP|SINGLE_TOP,
+     *  see HorizKeebService.doOpenSettingsSection), so they arrive here, not
+     *  in [onCreate]. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (!recoveringFromCrash) handleDeepLink(intent)
+    }
+
+    /** Deep-link straight to a section (e.g. the keyboard's AI panel sends
+     *  "ai" so "Get models for your phone" lands on the AI setup), and
+     *  optionally to a group header in it. A Pro-locked control tapped in
+     *  the keyboard sends "Clackpad Pro" plus the perk's name: the same
+     *  guided upsell as proGate (the name capped, as this is exported). */
+    private fun handleDeepLink(intent: Intent?) {
+        val (id, anchor) = deepLinkTarget(intent) ?: return
+        intent?.getStringExtra("pro_feature")?.takeIf { it.isNotBlank() && !isPro() }
+            ?.let { proToast(it.take(40)) }
+        rootFrame?.post { showSection(id, anchor) }
     }
 
     private var rootFrame: android.widget.FrameLayout? = null
