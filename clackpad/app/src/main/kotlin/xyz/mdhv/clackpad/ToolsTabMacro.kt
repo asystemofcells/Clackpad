@@ -12,12 +12,18 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import android.view.MotionEvent
 import android.view.View
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeProvider
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
@@ -41,8 +47,8 @@ object ToolsTabMacro {
 
 /**
  * Native port of `assets/keyboard.html`'s `renderMacroTab()` (~12521-12608):
- * the record control, the always-visible 4-step how-to (`.cpmacro-howto*`)
- * and the saved-macros list (`.cpmacro-list`/`.cpmacro-row`/`.cpmacro-act`).
+ * the record control, the how-to (`.cpmacro-howto*`) and the saved-macros
+ * list (`.cpmacro-list`/`.cpmacro-row`/`.cpmacro-act`).
  * EVERYTHING IS DRAWN ON CANVAS, IN DESIGN UNITS, same discipline as
  * [ClipTabView]/[AiTabView]; touch is converted back to design units before
  * hit-testing. Persistence is [MacroStore]; the recorded-step shape and
@@ -50,13 +56,16 @@ object ToolsTabMacro {
  * tested).
  *
  * THE RECORD CONTROL IS HYLE'S CRATER KEY ([HyleRecordCrater]), not
- * `.cpmacro-rec`'s flat pill: a sunken bowl the size of the tab's hero,
- * labelled "Record new macro" underneath, which deepens while pressed and,
- * while recording, gains the kit's accent ring with its dot blinking at the
- * kit's REC cadence; tapping it then reads "Stop & save". The how-to sits to
- * its right when the body is wide enough, below it otherwise. Text is sized
- * for a phone (body ≥36du, headers 30du letter-spaced caps) rather than
- * `keyboard.html`'s literal 24-28px, which read far too small on device.
+ * `.cpmacro-rec`'s flat pill: a sunken bowl flush with the content's left
+ * edge, labelled "Record new macro" underneath, which sinks and ticks under
+ * the finger and, while recording, gains the kit's accent ring with its dot
+ * blinking at the kit's REC cadence; it then reads "Stop & name". The
+ * column beside it (below it on a narrow body) holds the saved list, which
+ * is what people use every day, so the how-to only fills it while nothing is
+ * saved yet; once something is, a one-line hint under the list replaces it.
+ * Text is sized for a phone (body ≥36du, headers 30du letter-spaced caps)
+ * rather than `keyboard.html`'s literal 24-28px, which read far too small on
+ * device. ✕ asks for a second tap before it deletes.
  *
  * NAMING INPUT IS NOT AN ON-CANVAS MINI KEYBOARD ANY MORE (round-7/item4).
  * `renderMacroTab()`'s naming state creates a real HTML `<input>`
@@ -141,33 +150,36 @@ class MacroTabView(
         const val HDR_MARGIN_BOTTOM = 18f
         const val COL_HDR = 0xFF8B8796.toInt()
 
-        // ── Hero column: the crater key with its label underneath ──
-        const val HERO_COL_W = 380f
-        const val CRATER_CELL_W = 300f
-        /** Below this inner width the how-to stacks under the hero instead
+        // ── Hero: the crater key, flush with the content's left edge, its
+        // label centred underneath ──
+        const val CRATER_CELL_W = 320f
+        /** Below this inner width the column stacks under the hero instead
          *  of sitting beside it. */
         const val TWO_COL_MIN_W = 1000f
         const val COL_GAP = 60f
         const val HERO_LABEL_GAP = 22f
-        const val HERO_LABEL_FONT = 40f
+        const val HERO_LABEL_FONT = 38f
         const val HERO_SUB_GAP = 4f
         const val HERO_SUB_FONT = 32f
         const val LINE_MULT = 1.25f
+        const val LABEL_RECORD = "Record new macro"
+        const val LABEL_STOP = "Stop & name"
 
-        // ── Naming: caption, name field, Save | Discard (.cpmacro-nameinput,
-        // .cpxform-pill, CSS ~1740-1743) stacked in the hero column ──
+        // ── Naming: caption, then name field | Save | Discard across the
+        // full width (.cpmacro-nameinput, .cpxform-pill, CSS ~1740-1743) ──
         const val FIELD_H = 88f
         const val FIELD_GAP = 14f
         const val FIELD_PAD_H = 24f
         const val FIELD_RADIUS = 18f
         const val FIELD_FONT = 36f
+        const val PILL_W = 200f
         const val NOTE_FONT = 30f
         const val COL_PILL_BG = 0xFF1C1C22.toInt()
         const val COL_PILL_BORDER = 0xFF2A2738.toInt()
         const val COL_PILL_TEXT = 0xFFE8E6F5.toInt()
         const val NAME_MAX_LEN = 24
 
-        // ── .cpmacro-howto* (CSS ~1747-1751) ──
+        // ── .cpmacro-howto* (CSS ~1747-1751) — empty state only ──
         const val STEP_GAP_Y = 14f
         const val BADGE_SIZE = 50f
         const val BADGE_FONT = 28f
@@ -179,31 +191,40 @@ class MacroTabView(
         const val COL_STEP_TEXT = 0xFFA8A4BC.toInt()
 
         val HOWTO_STEPS = listOf(
-            "Tap Record to start.",
-            "Close this panel and type, paste or transform like normal — a red \"Recording…\" badge stays on the keyboard the whole time.",
-            "Tap that badge (or reopen Macros) and hit Stop, then give it a name to save.",
-            "Tap ▶ next to any saved macro to replay it.",
+            "Tap the record button. The panel closes so you can type, paste or transform as usual, while a red \"Recording macro…\" badge stays on the keyboard.",
+            "Tap that badge (or reopen Macros), tap Stop, then name it and Save.",
+            "Tap ▶ on a saved macro to replay it.",
         )
 
         // ── .cpmacro-list / .cpmacro-row / .cpmacro-name / .cpmacro-act
         // (CSS ~1752-1755) ──
         const val LIST_GAP = 12f
-        const val ROW_PAD_V = 12f
+        const val ROW_H = 96f
         const val ROW_PAD_H = 30f
         const val ROW_RADIUS = 20f
-        const val ROW_GAP = 16f
+        /** Between the name text and the ▶ target. */
+        const val ROW_GAP = 24f
         const val COL_ROW_BG = 0xFF1C1C22.toInt()
         const val COL_ROW_BORDER = 0xFF2A2738.toInt()
         const val NAME_FONT = 36f
+        /** The drawn ▶/✕ circle. */
         const val ACT_SIZE = 72f
+        /** Each of ▶/✕'s tap targets: this wide and the full row tall, so a
+         *  slightly-off tap still lands on the button it was aimed at. */
+        const val ACT_HIT_W = 120f
         const val ACT_FONT = 32f
         const val COL_ACT_BG = 0xFF26242F.toInt()
         const val COL_PLAY = 0xFF54E0B0.toInt()
         const val COL_DEL = 0xFFFF6B6B.toInt()
+        /** A first tap on ✕ only arms it; a second within this window deletes. */
+        const val DELETE_CONFIRM_MS = 2500L
         const val EMPTY_FONT = 32f
         const val COL_EMPTY = 0xFF6B6878.toInt()
+        const val HINT_GAP = 20f
 
-        const val EMPTY_TEXT = "No macros yet — record a sequence above, then replay it here any time."
+        const val EMPTY_TEXT = "No macros yet — record one, then replay it here any time."
+        const val HINT_TEXT = "While recording, tap the red \"Recording macro…\" badge on the keyboard to stop."
+        const val ARMED_TEXT = "Tap ✕ again to delete"
         const val REFUSED_TEXT = "Macro naming is unavailable right now."
     }
 
@@ -241,6 +262,9 @@ class MacroTabView(
     internal var craterPressed = false
     /** Drives the recording dot's blink; a seam so tests and renders can pin its phase. */
     internal var blinkClock: () -> Long = { SystemClock.uptimeMillis() }
+    /** The saved macro whose ✕ was tapped once and now waits for a confirming tap. */
+    internal var armedDelete: String? = null
+        private set
 
     private var scrollY = 0f
 
@@ -254,6 +278,10 @@ class MacroTabView(
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.SANS_SERIF }
     private val boldPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) }
+    private val heroPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        textSize = HERO_LABEL_FONT
+    }
     private val hdrPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         textSize = HDR_FONT
@@ -276,8 +304,14 @@ class MacroTabView(
         color = COL_HDR
     }
     private val wrapCache = HashMap<Pair<String, Int>, StaticLayout>()
+    /** Both labels share one width so the key does not shift between states. */
+    private val heroLabelW = max(heroPaint.measureText(LABEL_RECORD), heroPaint.measureText(LABEL_STOP))
 
     private val blinkTick = Runnable { invalidate() }
+    // The main looper rather than [postDelayed]: a detached view's run queue
+    // would hold the disarm until it is attached again.
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val disarmTick = Runnable { disarmDelete() }
 
     init {
         isClickable = true
@@ -287,6 +321,7 @@ class MacroTabView(
 
     private fun refresh() {
         macros = store.list()
+        disarmDelete()
         // Mirrors renderMacroTab() re-deriving its UI state from the live
         // recorder each time it (re)builds, rather than caching it — a
         // reopen while MacroRecorder is still recording lands on the
@@ -315,23 +350,34 @@ class MacroTabView(
     internal class Layout(
         val duW: Float,
         val contentH: Float,
-        /** IDLE: `record`; RECORDING: `stop` — the whole hero column (key +
+        /** IDLE: `record`; RECORDING: `stop` — the whole hero (key +
          *  label). NAMING: `save`, `discard`. */
         val recRects: List<Rect2>,
         val nameInputRect: RectF?,
+        /** Each row's ▶/✕ rects are their full-row-height tap targets. */
         val rows: List<RowRects>,
-        val howtoStartY: Float,
-        val hdr2Y: Float,
+        /** The hero's width (IDLE/RECORDING); the full inner width while naming. */
         val heroW: Float,
         /** The crater's slab cell (IDLE/RECORDING only). */
         val craterCell: RectF?,
         val heroLabelY: Float,
-        val howtoX: Float,
-        val howtoW: Float,
+        /** The column holding the how-to and the saved list: beside the
+         *  hero on a wide body, under it (or under the naming band) otherwise. */
+        val colX: Float,
+        val colW: Float,
+        /** The how-to is shown only while nothing is saved yet. */
+        val showHowto: Boolean,
         val howtoHdrY: Float,
-        val noteY: Float,
+        val howtoStartY: Float,
+        val hdr2Y: Float,
         val listY: Float,
+        /** The one-line hint under a non-empty list (not while naming); NaN when absent. */
+        val hintY: Float,
+        val noteY: Float,
     )
+
+    /** Everything a tap (or TalkBack) can activate, in wrap-local content coordinates. */
+    internal data class Target(val id: String, val rect: RectF, val label: String)
 
     private fun wrap(text: String, paint: TextPaint, width: Float, lineMult: Float = LINE_MULT): StaticLayout {
         val w = width.coerceAtLeast(1f).roundToInt()
@@ -354,24 +400,25 @@ class MacroTabView(
     internal fun computeLayout(): Layout {
         val duW = toDuX(width.toFloat())
         val innerW = (duW - 2 * WRAP_PAD_SIDE).coerceAtLeast(1f)
-        val twoCol = innerW >= TWO_COL_MIN_W
-        val heroW = min(HERO_COL_W, innerW)
         val top = WRAP_PAD_TOP
 
         val recRects = ArrayList<Rect2>()
         var nameInputRect: RectF? = null
         var craterCell: RectF? = null
+        val heroW: Float
         var heroLabelY = top
         var noteY = 0f
         val heroBottom: Float
+        val colX: Float
+        var y: Float
 
         if (uiState == UiState.NAMING) {
-            var y = top + HERO_SUB_FONT * LINE_MULT + FIELD_GAP
-            nameInputRect = RectF(0f, y, heroW, y + FIELD_H)
-            y += FIELD_H + FIELD_GAP
-            val half = (heroW - FIELD_GAP) / 2f
-            recRects += Rect2("save", RectF(0f, y, half, y + FIELD_H))
-            recRects += Rect2("discard", RectF(half + FIELD_GAP, y, heroW, y + FIELD_H))
+            y = top + HERO_SUB_FONT * LINE_MULT + FIELD_GAP
+            val pillW = min(PILL_W, innerW / 4f)
+            val fieldRight = innerW - 2 * (pillW + FIELD_GAP)
+            nameInputRect = RectF(0f, y, fieldRight, y + FIELD_H)
+            recRects += Rect2("save", RectF(fieldRight + FIELD_GAP, y, fieldRight + FIELD_GAP + pillW, y + FIELD_H))
+            recRects += Rect2("discard", RectF(innerW - pillW, y, innerW, y + FIELD_H))
             y += FIELD_H
             // round-7/item4 — the naming mini-keyboard that used to grow out
             // of this row is GONE (see the class doc's own "NAMING INPUT IS
@@ -380,11 +427,15 @@ class MacroTabView(
             if (namingHandoffRefused) {
                 y += FIELD_GAP
                 noteY = y
-                y += wrap(REFUSED_TEXT, notePaint, heroW).height
+                y += wrap(REFUSED_TEXT, notePaint, innerW).height
             }
+            heroW = innerW
             heroBottom = y
+            colX = 0f
+            y += SECTION_GAP
         } else {
-            val cellW = min(CRATER_CELL_W, heroW)
+            val cellW = min(CRATER_CELL_W, innerW)
+            heroW = min(innerW, max(cellW, heroLabelW))
             val cell = RectF((heroW - cellW) / 2f, top, (heroW + cellW) / 2f, top + cellW * HyleRecordCrater.CELL_ASPECT)
             craterCell = cell
             heroLabelY = cell.bottom + HERO_LABEL_GAP
@@ -392,47 +443,75 @@ class MacroTabView(
             if (uiState == UiState.RECORDING) bottom += HERO_SUB_GAP + HERO_SUB_FONT * LINE_MULT
             recRects += Rect2(if (uiState == UiState.RECORDING) "stop" else "record", RectF(0f, top, heroW, bottom))
             heroBottom = bottom
+            val twoCol = innerW >= TWO_COL_MIN_W
+            colX = if (twoCol) heroW + COL_GAP else 0f
+            y = if (twoCol) top else heroBottom + SECTION_GAP
+        }
+        val colW = (innerW - colX).coerceAtLeast(1f)
+
+        val showHowto = macros.isEmpty()
+        var howtoHdrY = Float.NaN
+        var howtoStartY = Float.NaN
+        if (showHowto) {
+            howtoHdrY = y
+            y += HDR_FONT + HDR_MARGIN_BOTTOM
+            howtoStartY = y
+            val steps = stepLayouts(colW)
+            for ((i, sl) in steps.withIndex()) {
+                y += stepHeight(sl)
+                if (i != steps.lastIndex) y += STEP_GAP_Y
+            }
+            y += SECTION_GAP
         }
 
-        val howtoX = if (twoCol) heroW + COL_GAP else 0f
-        val howtoW = innerW - howtoX
-        var y = if (twoCol) top else heroBottom + SECTION_GAP
-        val howtoHdrY = y
-        y += HDR_FONT + HDR_MARGIN_BOTTOM
-        val howtoStartY = y
-        val steps = stepLayouts(howtoW)
-        for ((i, sl) in steps.withIndex()) {
-            y += stepHeight(sl)
-            if (i != steps.lastIndex) y += STEP_GAP_Y
-        }
-        if (twoCol) y = max(y, heroBottom)
-
-        y += SECTION_GAP
         val hdr2Y = y
         y += HDR_FONT + HDR_MARGIN_BOTTOM
         val listY = y
 
         val rows = ArrayList<RowRects>()
+        var hintY = Float.NaN
         if (macros.isEmpty()) {
-            y += wrap(EMPTY_TEXT, emptyPaint, innerW).height
+            y += wrap(EMPTY_TEXT, emptyPaint, colW).height
         } else {
+            val right = colX + colW
             for ((i, macro) in macros.withIndex()) {
-                val rowH = ROW_PAD_V * 2 + ACT_SIZE
-                val rowTop = y
-                val nameRight = innerW - ROW_PAD_V - 2 * ACT_SIZE - ROW_GAP
-                val playRect = RectF(nameRight, rowTop + ROW_PAD_V, nameRight + ACT_SIZE, rowTop + ROW_PAD_V + ACT_SIZE)
-                val delRect = RectF(playRect.right + ROW_GAP, rowTop + ROW_PAD_V, playRect.right + ROW_GAP + ACT_SIZE, rowTop + ROW_PAD_V + ACT_SIZE)
-                rows += RowRects(macro, RectF(0f, rowTop, innerW, rowTop + rowH), playRect, delRect)
-                y += rowH
+                val delRect = RectF(right - ACT_HIT_W, y, right, y + ROW_H)
+                val playRect = RectF(delRect.left - ACT_HIT_W, y, delRect.left, y + ROW_H)
+                rows += RowRects(macro, RectF(colX, y, right, y + ROW_H), playRect, delRect)
+                y += ROW_H
                 if (i != macros.lastIndex) y += LIST_GAP
             }
+            if (uiState != UiState.NAMING) {
+                y += HINT_GAP
+                hintY = y
+                y += wrap(HINT_TEXT, emptyPaint, colW).height
+            }
         }
-        y += WRAP_PAD_BOTTOM
+        y = max(y, heroBottom) + WRAP_PAD_BOTTOM
 
         return Layout(
-            duW, y, recRects, nameInputRect, rows, howtoStartY, hdr2Y,
-            heroW, craterCell, heroLabelY, howtoX, howtoW, howtoHdrY, noteY, listY,
+            duW, y, recRects, nameInputRect, rows, heroW, craterCell, heroLabelY,
+            colX, colW, showHowto, howtoHdrY, howtoStartY, hdr2Y, listY, hintY, noteY,
         )
+    }
+
+    internal fun targets(l: Layout = computeLayout()): List<Target> {
+        val out = ArrayList<Target>()
+        for (r in l.recRects) {
+            val label = when (r.id) {
+                "record" -> LABEL_RECORD
+                "stop" -> "Stop recording, ${stepsLabel(recordedStepsLive().size)}"
+                "save" -> "Save macro"
+                else -> "Discard recording"
+            }
+            out += Target(r.id, r.rect, label)
+        }
+        l.nameInputRect?.let { out += Target("name", it, "Macro name, ${nameText.ifEmpty { "empty" }}") }
+        for ((i, row) in l.rows.withIndex()) {
+            out += Target("play:$i", row.playRect, "Play ${row.macro.name}")
+            out += Target("del:$i", row.delRect, "Delete ${row.macro.name}")
+        }
+        return out
     }
 
     private fun recordedStepsLive(): List<MacroMath.MacroStep> = MacroRecorder.steps
@@ -456,9 +535,11 @@ class MacroTabView(
         canvas.translate(WRAP_PAD_SIDE, -scrollY)
 
         drawHero(canvas, l)
-        drawHeader(canvas, "How it works", l.howtoX, l.howtoHdrY)
-        drawHowto(canvas, l)
-        drawHeader(canvas, "Saved macros", 0f, l.hdr2Y)
+        if (l.showHowto) {
+            drawHeader(canvas, "How it works", l.colX, l.howtoHdrY)
+            drawHowto(canvas, l)
+        }
+        drawHeader(canvas, "Saved macros", l.colX, l.hdr2Y)
         drawList(canvas, l)
 
         canvas.restore()
@@ -475,6 +556,7 @@ class MacroTabView(
 
     override fun onDetachedFromWindow() {
         removeCallbacks(blinkTick)
+        mainHandler.removeCallbacks(disarmTick)
         super.onDetachedFromWindow()
     }
 
@@ -490,17 +572,16 @@ class MacroTabView(
             val dotAlpha = if (on && !recDotLit()) HyleRecordCrater.BLINK_DIM_ALPHA else 1f
             crater.draw(canvas, cell, craterPressed, on, dotAlpha)
 
-            boldPaint.color = COL_PILL_TEXT
-            boldPaint.textSize = HERO_LABEL_FONT
-            val label = if (on) "Stop & save" else "Record new macro"
-            val fitted = TextUtils.ellipsize(label, boldPaint, l.heroW, TextUtils.TruncateAt.END).toString()
+            heroPaint.color = if (craterPressed) COL_STEP_TEXT else COL_PILL_TEXT
+            val label = if (on) LABEL_STOP else LABEL_RECORD
+            val fitted = TextUtils.ellipsize(label, heroPaint, l.heroW, TextUtils.TruncateAt.END).toString()
             val labelMid = l.heroLabelY + HERO_LABEL_FONT * LINE_MULT / 2f
-            drawBaselineCentered(canvas, fitted, l.heroW / 2f, labelMid, boldPaint, Paint.Align.CENTER)
+            drawBaselineCentered(canvas, fitted, cell.centerX(), labelMid, heroPaint, Paint.Align.CENTER)
             if (on) {
                 textPaint.color = HyleRecordCrater.ACC_HI
                 textPaint.textSize = HERO_SUB_FONT
                 val subMid = l.heroLabelY + HERO_LABEL_FONT * LINE_MULT + HERO_SUB_GAP + HERO_SUB_FONT * LINE_MULT / 2f
-                drawBaselineCentered(canvas, stepsLabel(recordedStepsLive().size), l.heroW / 2f, subMid, textPaint, Paint.Align.CENTER)
+                drawBaselineCentered(canvas, stepsLabel(recordedStepsLive().size), cell.centerX(), subMid, textPaint, Paint.Align.CENTER)
             }
             return
         }
@@ -556,8 +637,8 @@ class MacroTabView(
 
     private fun drawHowto(canvas: Canvas, l: Layout) {
         var y = l.howtoStartY
-        val x = l.howtoX
-        for ((i, sl) in stepLayouts(l.howtoW).withIndex()) {
+        val x = l.colX
+        for ((i, sl) in stepLayouts(l.colW).withIndex()) {
             fillPaint.color = COL_BADGE_BG
             canvas.drawCircle(x + BADGE_SIZE / 2f, y + BADGE_SIZE / 2f, BADGE_SIZE / 2f, fillPaint)
             boldPaint.color = COL_BADGE_TEXT
@@ -572,25 +653,30 @@ class MacroTabView(
         }
     }
 
+    private fun drawWrapped(canvas: Canvas, text: String, x: Float, y: Float, width: Float) {
+        canvas.save()
+        canvas.translate(x, y)
+        wrap(text, emptyPaint, width).draw(canvas)
+        canvas.restore()
+    }
+
     private fun drawList(canvas: Canvas, l: Layout) {
         if (l.rows.isEmpty()) {
-            canvas.save()
-            canvas.translate(0f, l.listY)
-            wrap(EMPTY_TEXT, emptyPaint, l.duW - 2 * WRAP_PAD_SIDE).draw(canvas)
-            canvas.restore()
+            drawWrapped(canvas, EMPTY_TEXT, l.colX, l.listY, l.colW)
             return
         }
         for (row in l.rows) {
             val full = row.nameRect
+            val armed = row.macro.name == armedDelete
             fillPaint.color = COL_ROW_BG
             canvas.drawRoundRect(full, ROW_RADIUS, ROW_RADIUS, fillPaint)
             strokePaint.strokeWidth = 1.5f
             strokePaint.color = COL_ROW_BORDER
             canvas.drawRoundRect(full, ROW_RADIUS, ROW_RADIUS, strokePaint)
 
-            boldPaint.color = COL_PILL_TEXT
+            boldPaint.color = if (armed) COL_DEL else COL_PILL_TEXT
             boldPaint.textSize = NAME_FONT
-            val label = "${row.macro.name} (${row.macro.steps.size})"
+            val label = if (armed) ARMED_TEXT else "${row.macro.name} (${row.macro.steps.size})"
             val avail = row.playRect.left - ROW_GAP - (full.left + ROW_PAD_H)
             val ellipsized = TextUtils.ellipsize(label, boldPaint, avail, TextUtils.TruncateAt.END)
             drawBaselineCentered(canvas, ellipsized.toString(), full.left + ROW_PAD_H, full.centerY(), boldPaint, Paint.Align.LEFT)
@@ -601,10 +687,12 @@ class MacroTabView(
             textPaint.textSize = ACT_FONT
             drawBaselineCentered(canvas, "▶", row.playRect.centerX(), row.playRect.centerY(), textPaint, Paint.Align.CENTER)
 
+            fillPaint.color = if (armed) COL_DEL else COL_ACT_BG
             canvas.drawCircle(row.delRect.centerX(), row.delRect.centerY(), ACT_SIZE / 2f, fillPaint)
-            textPaint.color = COL_DEL
+            textPaint.color = if (armed) COL_PILL_TEXT else COL_DEL
             drawBaselineCentered(canvas, "✕", row.delRect.centerX(), row.delRect.centerY(), textPaint, Paint.Align.CENTER)
         }
+        if (!l.hintY.isNaN()) drawWrapped(canvas, HINT_TEXT, l.colX, l.hintY, l.colW)
     }
 
     private fun drawBaselineCentered(canvas: Canvas, text: String, x: Float, y: Float, p: Paint, align: Paint.Align) {
@@ -632,7 +720,10 @@ class MacroTabView(
                 trackingPointerId = event.getPointerId(0)
                 downXpx = event.x; downYpx = event.y; lastYpx = event.y
                 verticalDrag = false; moved = false
-                setCraterPressed(hitsCrater(toDuX(event.x), toDuY(event.y) + scrollY))
+                val onKey = hitsCrater(toDuX(event.x), toDuY(event.y) + scrollY)
+                setCraterPressed(onKey)
+                // hy-crater's HX.click(): the key answers the finger, not the lift.
+                if (onKey) host.vibrate("key")
             }
             MotionEvent.ACTION_MOVE -> {
                 if (trackingPointerId < 0) return true
@@ -652,13 +743,18 @@ class MacroTabView(
             }
             MotionEvent.ACTION_UP -> {
                 setCraterPressed(false)
-                if (!moved) handleTap(toDuX(downXpx), toDuY(downYpx) + scrollY)
+                if (!moved) {
+                    performClick()
+                    handleTap(toDuX(downXpx), toDuY(downYpx) + scrollY)
+                }
                 reset()
             }
             MotionEvent.ACTION_CANCEL -> reset()
         }
         return true
     }
+
+    override fun performClick(): Boolean = super.performClick()
 
     private fun reset() {
         trackingPointerId = -1; verticalDrag = false; moved = false
@@ -675,64 +771,81 @@ class MacroTabView(
         computeLayout().recRects.any { (it.id == "record" || it.id == "stop") && it.rect.contains(duX - WRAP_PAD_SIDE, contentY) }
 
     private fun handleTap(duX: Float, contentY: Float) {
-        val l = computeLayout()
         val localX = duX - WRAP_PAD_SIDE
+        val hit = targets().firstOrNull { it.rect.contains(localX, contentY) }
+        if (hit == null || !hit.id.startsWith("del:")) disarmDelete()
+        if (hit != null) activate(hit.id, viaTouch = true)
+    }
 
-        for (r in l.recRects) {
-            if (r.rect.contains(localX, contentY)) {
-                when (r.id) {
-                    "record" -> {
-                        MacroRecorder.start()
-                        uiState = UiState.RECORDING
-                        env.closePanel()
-                    }
-                    "stop" -> {
-                        recordedSteps = MacroRecorder.stop()
-                        nameText = ""
-                        uiState = UiState.NAMING
-                        openNamingSearch()
-                    }
-                    "save" -> {
-                        val name = nameText.trim()
-                        if (name.isNotEmpty() && recordedSteps.isNotEmpty()) store.save(name, recordedSteps)
-                        MacroRecorder.discard()
-                        recordedSteps = emptyList()
-                        uiState = UiState.IDLE
-                        namingHandoffRefused = false
-                        refresh()
-                    }
-                    "discard" -> {
-                        MacroRecorder.discard()
-                        recordedSteps = emptyList()
-                        uiState = UiState.IDLE
-                        namingHandoffRefused = false
-                        refresh()
-                    }
-                }
-                return
-            }
-        }
-        // round-7/item4 — tapping the name field (re)opens the naming
-        // search: the normal way in (right after "Stop" auto-opens it), and
-        // the recovery path if a handoff was refused (rotate, then tap it).
-        l.nameInputRect?.let { box ->
-            if (box.contains(localX, contentY)) {
-                openNamingSearch()
-                return
-            }
-        }
-        for (row in l.rows) {
-            if (row.playRect.contains(localX, contentY)) {
-                MacroMath.play(host, row.macro.steps)
+    /** Runs a [Target]. A touch on ✕ arms it first; TalkBack's own
+     *  focus-then-activate already is that confirmation, so it deletes. */
+    private fun activate(id: String, viaTouch: Boolean): Boolean {
+        val rowIndex = id.substringAfter(':', "").toIntOrNull()
+        when {
+            id == "record" -> {
+                MacroRecorder.start()
                 host.vibrate("action")
-                return
+                uiState = UiState.RECORDING
+                env.closePanel()
             }
-            if (row.delRect.contains(localX, contentY)) {
-                store.delete(row.macro.name)
+            id == "stop" -> {
+                recordedSteps = MacroRecorder.stop()
+                nameText = ""
+                uiState = UiState.NAMING
+                // A touch already ticked on ACTION_DOWN.
+                openNamingSearch(haptic = !viaTouch)
+            }
+            id == "save" -> {
+                val name = nameText.trim()
+                if (name.isNotEmpty() && recordedSteps.isNotEmpty()) store.save(name, recordedSteps)
+                MacroRecorder.discard()
+                recordedSteps = emptyList()
+                uiState = UiState.IDLE
+                namingHandoffRefused = false
                 refresh()
-                return
             }
+            id == "discard" -> {
+                MacroRecorder.discard()
+                recordedSteps = emptyList()
+                uiState = UiState.IDLE
+                namingHandoffRefused = false
+                refresh()
+            }
+            // round-7/item4 — tapping the name field (re)opens the naming
+            // search: the normal way in (right after "Stop" auto-opens it), and
+            // the recovery path if a handoff was refused (rotate, then tap it).
+            id == "name" -> openNamingSearch()
+            id.startsWith("play:") -> {
+                val macro = macros.getOrNull(rowIndex ?: -1) ?: return false
+                MacroMath.play(host, macro.steps)
+                host.vibrate("action")
+            }
+            id.startsWith("del:") -> {
+                val macro = macros.getOrNull(rowIndex ?: -1) ?: return false
+                if (viaTouch && armedDelete != macro.name) {
+                    armDelete(macro.name)
+                } else {
+                    store.delete(macro.name)
+                    refresh()
+                }
+            }
+            else -> return false
         }
+        return true
+    }
+
+    private fun armDelete(name: String) {
+        armedDelete = name
+        mainHandler.removeCallbacks(disarmTick)
+        mainHandler.postDelayed(disarmTick, DELETE_CONFIRM_MS)
+        invalidate()
+    }
+
+    private fun disarmDelete() {
+        mainHandler.removeCallbacks(disarmTick)
+        if (armedDelete == null) return
+        armedDelete = null
+        invalidate()
     }
 
     /** round-7/item4 — hands the naming query to the REAL keyboard (see the
@@ -740,8 +853,8 @@ class MacroTabView(
      *  MORE"). Seeded with whatever [nameText] already holds, so retrying
      *  after a refused handoff (or reopening the name field to edit it)
      *  resumes rather than starting blank. */
-    private fun openNamingSearch() {
-        host.vibrate("key")
+    private fun openNamingSearch(haptic: Boolean = true) {
+        if (haptic) host.vibrate("key")
         val handed = host.openKeyboardSearch(KeyboardSearchKind.TEXT, ToolsTabMacro.ID, "Macro name", nameText, this)
         namingHandoffRefused = !handed
         invalidate()
@@ -772,6 +885,62 @@ class MacroTabView(
     override fun onDone(query: String) {
         nameText = query.take(NAME_MAX_LEN)
     }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // Accessibility — one virtual node per [Target] (the record/stop key,
+    // the name field, Save/Discard, each row's ▶ and ✕), so TalkBack can
+    // reach and press what is otherwise a single canvas. Same shape as
+    // [RecoveryTabView]'s provider.
+    // ─────────────────────────────────────────────────────────────────────
+
+    private var nodeProvider: MacroNodeProvider? = null
+
+    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider =
+        nodeProvider ?: MacroNodeProvider().also { nodeProvider = it }
+
+    private inner class MacroNodeProvider : AccessibilityNodeProvider() {
+        @Suppress("DEPRECATION") // obtain(): its constructor replacement needs API 30; minSdk is 28
+        override fun createAccessibilityNodeInfo(virtualViewId: Int): AccessibilityNodeInfo? {
+            val view = this@MacroTabView
+            val targets = targets()
+            if (virtualViewId == View.NO_ID) {
+                val info = AccessibilityNodeInfo.obtain(view)
+                onInitializeAccessibilityNodeInfo(info)
+                for (i in targets.indices) info.addChild(view, i)
+                return info
+            }
+            val t = targets.getOrNull(virtualViewId) ?: return null
+            val info = AccessibilityNodeInfo.obtain(view, virtualViewId)
+            info.setParent(view)
+            info.packageName = context.packageName
+            info.className = android.widget.Button::class.java.name
+            info.contentDescription = t.label
+            info.isClickable = true
+            info.isEnabled = true
+            info.isFocusable = true
+            val s = env.scale
+            val b = android.graphics.Rect(
+                ((t.rect.left + WRAP_PAD_SIDE) * s).roundToInt(), ((t.rect.top - scrollY) * s).roundToInt(),
+                ((t.rect.right + WRAP_PAD_SIDE) * s).roundToInt(), ((t.rect.bottom - scrollY) * s).roundToInt(),
+            )
+            info.setBoundsInParent(b)
+            val loc = IntArray(2)
+            view.getLocationOnScreen(loc)
+            info.setBoundsInScreen(android.graphics.Rect(b.left + loc[0], b.top + loc[1], b.right + loc[0], b.bottom + loc[1]))
+            info.isVisibleToUser = b.bottom > 0 && b.top < height
+            info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
+            return info
+        }
+
+        override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
+            if (virtualViewId == View.NO_ID) return performAccessibilityAction(action, arguments)
+            if (action != AccessibilityNodeInfo.ACTION_CLICK) return false
+            val t = targets().getOrNull(virtualViewId) ?: return false
+            if (!activate(t.id, viaTouch = false)) return false
+            sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED)
+            return true
+        }
+    }
 }
 
 /**
@@ -798,6 +967,12 @@ internal class HyleRecordCrater {
         /** The kit's REC flag cadence: the dot alternates lit/dim every 450ms. */
         const val BLINK_MS = 450L
         const val BLINK_DIM_ALPHA = 0.25f
+        /** Pressed, beyond the kit's `:active` (whose deeper shadows alone are
+         *  imperceptible at phone size): the bowl darkens and the dot sinks
+         *  [PRESS_DOT_DY] kit px and shrinks, its glow with it. */
+        const val PRESS_SHADE = 0x40000000
+        const val PRESS_DOT_DY = 1.5f
+        const val PRESS_DOT_SCALE = 0.9f
 
         const val SRF = 0xFF16161A.toInt()
         const val SRF2 = 0xFF212128.toInt()
@@ -868,8 +1043,9 @@ internal class HyleRecordCrater {
 
     /**
      * Draws the key into [cell] (height `width × `[CELL_ASPECT]). [pressed] is
-     * `.crater-cell:active`, [on] is `.crater-cell.on`; [dotAlpha] dims the
-     * dot and its glow together, as the kit's blinking REC dot does.
+     * `.crater-cell:active` plus [PRESS_SHADE]'s sink, [on] is
+     * `.crater-cell.on`; [dotAlpha] dims the dot and its glow together, as
+     * the kit's blinking REC dot does.
      */
     fun draw(canvas: Canvas, cell: RectF, pressed: Boolean, on: Boolean, dotAlpha: Float) {
         val w = cell.width()
@@ -921,12 +1097,21 @@ internal class HyleRecordCrater {
             canvas.drawCircle(cx, cy, br, paint)
         }
         paint.shader = null
+        if (pressed) {
+            paint.color = PRESS_SHADE
+            canvas.drawCircle(cx, cy, br, paint)
+        }
 
         // .g-rec: `0 0 10px rgba(acc,.4)` under `0 1px 5px rgba(acc,.6)`, then the dot.
         val rd = dotRadius(w)
         val alpha = (dotAlpha.coerceIn(0f, 1f) * 255).roundToInt()
         val reach = rd + 16f * u
         val layered = alpha < 255
+        canvas.save()
+        if (pressed) {
+            canvas.translate(0f, PRESS_DOT_DY * u)
+            canvas.scale(PRESS_DOT_SCALE, PRESS_DOT_SCALE, cx, cy)
+        }
         if (layered) canvas.saveLayerAlpha(cx - reach, cy - reach, cx + reach, cy + reach + u, alpha)
         paint.color = Color.BLACK
         paint.shader = glowWide
@@ -937,6 +1122,7 @@ internal class HyleRecordCrater {
         paint.color = ACC
         canvas.drawCircle(cx, cy, rd, paint)
         if (layered) canvas.restore()
+        canvas.restore()
 
         canvas.restore()
     }

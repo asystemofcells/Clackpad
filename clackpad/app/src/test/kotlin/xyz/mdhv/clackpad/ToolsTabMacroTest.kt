@@ -1,7 +1,12 @@
 package xyz.mdhv.clackpad
 
+import android.graphics.Typeface
+import android.os.Looper
+import android.text.TextPaint
 import android.view.MotionEvent
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
+import java.time.Duration
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -12,7 +17,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Interaction coverage for [MacroTabView] — [ToolsTabMacroRenderTest] covers
@@ -282,14 +289,51 @@ class ToolsTabMacroTest {
     }
 
     @Test
-    fun `tapping delete on a saved macro removes it from the store`() {
+    fun `tapping delete twice on a saved macro removes it from the store`() {
         val seedStore = MacroStore(RuntimeEnvironment.getApplication())
         seedStore.save("Keep", listOf(MacroMath.MacroStep("deleteBack")))
         seedStore.save("Gone", listOf(MacroMath.MacroStep("deleteBack")))
         val view = newView()
         val row = view.computeLayout().rows.first { it.macro.name == "Gone" }
         tap(view, row.delRect.centerX() + 30f, row.delRect.centerY())
+        assertEquals("one tap only arms it", setOf("Keep", "Gone"), view.store.list().map { it.name }.toSet())
+        assertEquals("Gone", view.armedDelete)
+        tap(view, row.delRect.centerX() + 30f, row.delRect.centerY())
         assertEquals(listOf("Keep"), view.store.list().map { it.name })
+        assertNull(view.armedDelete)
+    }
+
+    @Test
+    fun `an armed delete lapses after its window, and any other tap disarms it`() {
+        MacroStore(RuntimeEnvironment.getApplication()).save("Gone", listOf(MacroMath.MacroStep("deleteBack")))
+        val view = newView()
+        val row = view.computeLayout().rows.single()
+        val x = row.delRect.centerX() + MacroTabView.WRAP_PAD_SIDE
+
+        tap(view, x, row.delRect.centerY())
+        assertEquals("Gone", view.armedDelete)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(MacroTabView.DELETE_CONFIRM_MS + 100))
+        assertNull(view.armedDelete)
+        tap(view, x, row.delRect.centerY())
+        assertEquals("a tap after the window arms again rather than deleting", 1, view.store.list().size)
+
+        tap(view, row.playRect.centerX() + MacroTabView.WRAP_PAD_SIDE, row.playRect.centerY())
+        assertNull("tapping play disarms", view.armedDelete)
+        tap(view, x, row.delRect.centerY())
+        assertEquals(1, view.store.list().size)
+    }
+
+    @Test
+    fun `play and delete are full-row-height targets with a clear gap between their circles`() {
+        MacroStore(RuntimeEnvironment.getApplication()).save("Greeting", listOf(MacroMath.MacroStep("deleteBack")))
+        val row = newView().computeLayout().rows.single()
+        for (r in listOf(row.playRect, row.delRect)) {
+            assertEquals(row.nameRect.height(), r.height(), 0.01f)
+            assertTrue(r.width() >= 110f)
+        }
+        assertEquals("the targets abut, so no tap between them is lost", row.playRect.right, row.delRect.left, 0.01f)
+        val circleGap = (row.delRect.centerX() - row.playRect.centerX()) - MacroTabView.ACT_SIZE
+        assertTrue("circles at least 24du apart, was $circleGap", circleGap >= 24f)
     }
 
     @Test
@@ -371,8 +415,30 @@ class ToolsTabMacroTest {
     fun `pressing a how-to step does not press the crater`() {
         val view = newView()
         val l = view.computeLayout()
-        touch(view, MotionEvent.ACTION_DOWN, l.howtoX + 200f + MacroTabView.WRAP_PAD_SIDE, l.howtoStartY + 10f)
+        touch(view, MotionEvent.ACTION_DOWN, l.colX + 200f + MacroTabView.WRAP_PAD_SIDE, l.howtoStartY + 10f)
         assertFalse(view.craterPressed)
+        assertFalse("only the key ticks", host.calls.contains("vibrate(key)"))
+    }
+
+    @Test
+    fun `the crater ticks under the finger, and starting a recording buzzes`() {
+        val view = newView()
+        val cell = requireNotNull(view.computeLayout().craterCell)
+        val x = cell.centerX() + MacroTabView.WRAP_PAD_SIDE
+        touch(view, MotionEvent.ACTION_DOWN, x, cell.centerY())
+        assertEquals("the press itself is felt, before the lift", listOf("vibrate(key)"), host.calls)
+        touch(view, MotionEvent.ACTION_UP, x, cell.centerY())
+        assertEquals(listOf("vibrate(key)", "vibrate(action)"), host.calls)
+    }
+
+    @Test
+    fun `Stop ticks once on the press, not again when naming opens`() {
+        MacroRecorder.start()
+        val view = newView()
+        val cell = requireNotNull(view.computeLayout().craterCell)
+        tap(view, cell.centerX() + MacroTabView.WRAP_PAD_SIDE, cell.centerY())
+        assertEquals(1, host.calls.count { it.startsWith("vibrate(") })
+        assertEquals(MacroTabView.UiState.NAMING, view.uiState)
     }
 
     @Test
@@ -411,12 +477,81 @@ class ToolsTabMacroTest {
     @Test
     fun `the how-to sits beside the key on a wide body and under it on a narrow one`() {
         val wide = newView().computeLayout()
-        assertTrue(wide.howtoX >= wide.heroW)
+        assertTrue(wide.showHowto)
+        assertTrue(wide.colX >= wide.heroW)
         assertEquals(wide.recRects.single().rect.top, wide.howtoHdrY, 0.01f)
 
         val narrow = newView(widthPx = 800).computeLayout()
-        assertEquals(0f, narrow.howtoX, 0.01f)
+        assertEquals(0f, narrow.colX, 0.01f)
         assertTrue(narrow.howtoHdrY > narrow.recRects.single().rect.bottom)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // real font metrics: the label must fit under the key
+    fun `the crater sits flush with the content's left edge`() {
+        val l = newView().computeLayout()
+        val cell = requireNotNull(l.craterCell)
+        assertEquals(0f, cell.left, 0.01f)
+        assertEquals("the hero is no wider than the key", cell.width(), l.heroW, 0.01f)
+    }
+
+    private fun seedMacros(n: Int) {
+        val store = MacroStore(RuntimeEnvironment.getApplication())
+        for (i in 1..n) store.save("Macro $i", listOf(MacroMath.MacroStep("deleteBack")))
+    }
+
+    @Test
+    fun `once something is saved the list takes the column beside the key and the how-to steps aside`() {
+        seedMacros(3)
+        val l = newView().computeLayout()
+        assertFalse(l.showHowto)
+        assertEquals(l.recRects.single().rect.top, l.hdr2Y, 0.01f)
+        assertTrue(l.rows.all { it.nameRect.left >= l.heroW })
+        assertFalse("a one-line hint replaces the how-to", l.hintY.isNaN())
+    }
+
+    /** A phone's tools body is about 650du tall (482px at 1215px wide). */
+    @Test
+    fun `three saved rows fit in a phone-sized body while idle and while recording`() {
+        seedMacros(3)
+        val bodyH = 650f
+        val idle = newView().computeLayout()
+        assertEquals(3, idle.rows.size)
+        assertTrue("idle rows end at ${idle.rows.last().nameRect.bottom}", idle.rows.all { it.nameRect.bottom <= bodyH })
+
+        MacroRecorder.start()
+        val rec = newView().computeLayout()
+        assertTrue("recording rows end at ${rec.rows.last().nameRect.bottom}", rec.rows.all { it.nameRect.bottom <= bodyH })
+        assertTrue(rec.recRects.single().rect.bottom <= bodyH)
+    }
+
+    @Test
+    fun `naming lays the field, Save and Discard across the full width`() {
+        seedMacros(1)
+        MacroRecorder.start()
+        MacroRecorder.record("deleteBack")
+        val view = newView()
+        tapRect(view, "stop")
+        val l = view.computeLayout()
+        val field = requireNotNull(l.nameInputRect)
+        val discard = l.recRects.first { it.id == "discard" }.rect
+        assertEquals(0f, field.left, 0.01f)
+        assertEquals(1637f - 2 * MacroTabView.WRAP_PAD_SIDE, discard.right, 0.01f)
+        assertTrue(field.width() > 1000f)
+        assertTrue("the list follows below the naming band", l.hdr2Y > field.bottom)
+        assertTrue("the stop-recording hint is moot once stopped", l.hintY.isNaN())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `a name of the maximum length fits the naming field without ellipsis`() {
+        MacroRecorder.start()
+        val view = newView()
+        tapRect(view, "stop")
+        val field = requireNotNull(view.computeLayout().nameInputRect)
+        val paint = TextPaint().apply { typeface = Typeface.SANS_SERIF; textSize = MacroTabView.FIELD_FONT }
+        val widest = paint.measureText("W".repeat(MacroTabView.NAME_MAX_LEN))
+        assertTrue("$widest du of text in a ${field.width()} du field", widest <= field.width() - 2 * MacroTabView.FIELD_PAD_H)
     }
 
     @Test
@@ -426,6 +561,26 @@ class ToolsTabMacroTest {
         assertTrue(MacroTabView.EMPTY_FONT >= 32f)
         assertTrue(MacroTabView.NAME_FONT >= 36f)
         assertTrue(MacroTabView.FIELD_FONT >= 36f)
+    }
+
+    @Test
+    fun `TalkBack can reach and press the record key and each row's play and delete`() {
+        MacroStore(RuntimeEnvironment.getApplication()).save("Greeting", listOf(MacroMath.MacroStep("commitText", listOf("hi"))))
+        val view = newView()
+        val p = view.accessibilityNodeProvider
+        val root = p.createAccessibilityNodeInfo(View.NO_ID)!!
+        val labels = (0 until root.childCount).map { p.createAccessibilityNodeInfo(it)!!.contentDescription.toString() }
+        assertEquals(listOf("Record new macro", "Play Greeting", "Delete Greeting"), labels)
+
+        assertTrue(p.performAction(1, AccessibilityNodeInfo.ACTION_CLICK, null))
+        assertTrue(host.calls.contains("commitText(hi)"))
+        assertTrue("TalkBack's own focus-then-activate is the confirmation", p.performAction(2, AccessibilityNodeInfo.ACTION_CLICK, null))
+        assertTrue(view.store.list().isEmpty())
+
+        assertTrue(p.performAction(0, AccessibilityNodeInfo.ACTION_CLICK, null))
+        assertTrue(MacroRecorder.recording)
+        val stop = p.createAccessibilityNodeInfo(0)!!.contentDescription.toString()
+        assertEquals("Stop recording, 0 steps recorded", stop)
     }
 
     @Test

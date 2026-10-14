@@ -15,8 +15,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Macros tab at phone density — idle, idle with saved macros, recording
- *  (dot lit and dimmed), and pressed — see [DeviceParityHarness]. */
+/** Macros tab at phone density — idle, with saved macros (pressed, a delete
+ *  armed, scrolled), recording (dot lit and dimmed) and naming, each with and
+ *  without saved macros — see [DeviceParityHarness]. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w405dp-h900dp-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -48,31 +49,50 @@ class DeviceParityMacroRenderTest {
         }
     }
 
+    private fun seeded(n: Int): (android.content.SharedPreferences.Editor) -> Unit = { prefs ->
+        val names = listOf("Sign-off", "Delete word", "Address block", "Meeting reply", "Bug template", "Shrug", "Greeting", "Tracking link")
+        prefs.putString(
+            MacroStore.KEY_MACROS,
+            MacroMath.encodeMacros(
+                names.take(n).mapIndexed { i, name ->
+                    MacroMath.Macro(name, List(i % 3 + 1) { MacroMath.MacroStep("commitText", listOf("step $it")) })
+                },
+            ),
+        )
+    }
+
+    private fun tapAt(v: MacroTabView, duX: Float, duY: Float) {
+        val scale = v.width / v.computeLayout().duW
+        val x = (duX + MacroTabView.WRAP_PAD_SIDE) * scale
+        val y = duY * scale
+        for (action in intArrayOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val e = MotionEvent.obtain(0, 0, action, x, y, 0)
+            v.onTouchEvent(e)
+            e.recycle()
+        }
+    }
+
     private fun render(prefix: String) {
         val idle = DeviceParityHarness.build()
         DeviceParityHarness.openTab(idle, ToolsTabMacro.ID)
         DeviceParityHarness.snap(idle, "${prefix}_macro_idle.png")
 
-        val saved = DeviceParityHarness.build {
-            it.putString(
-                MacroStore.KEY_MACROS,
-                MacroMath.encodeMacros(
-                    listOf(
-                        MacroMath.Macro("Sign-off", listOf(MacroMath.MacroStep("commitText", listOf("Best,\nAlex")))),
-                        MacroMath.Macro("Delete word", listOf(MacroMath.MacroStep("deleteBack"), MacroMath.MacroStep("deleteBack"))),
-                    ),
-                ),
-            )
-        }
+        val saved = DeviceParityHarness.build(seeded(3))
         DeviceParityHarness.openTab(saved, ToolsTabMacro.ID)
         DeviceParityHarness.snap(saved, "${prefix}_macro_saved.png")
         macroView(saved).craterPressed = true
         DeviceParityHarness.snap(saved, "${prefix}_macro_pressed.png")
         macroView(saved).craterPressed = false
-        drag(macroView(saved), -400f)
-        DeviceParityHarness.snap(saved, "${prefix}_macro_saved_scrolled.png")
+        val del = macroView(saved).computeLayout().rows[1].delRect
+        tapAt(macroView(saved), del.centerX(), del.centerY())
+        DeviceParityHarness.snap(saved, "${prefix}_macro_delete_armed.png")
 
-        val rec = DeviceParityHarness.build()
+        val many = DeviceParityHarness.build(seeded(8))
+        DeviceParityHarness.openTab(many, ToolsTabMacro.ID)
+        drag(macroView(many), -400f)
+        DeviceParityHarness.snap(many, "${prefix}_macro_saved_scrolled.png")
+
+        val rec = DeviceParityHarness.build(seeded(3))
         MacroRecorder.start()
         MacroRecorder.record("commitText", "hello")
         MacroRecorder.record("typeKey", "!")
@@ -84,20 +104,24 @@ class DeviceParityMacroRenderTest {
 
         // Stop through a real tap: it hands naming to the keyboard; "Done"
         // with a name, then the tab reopens on the naming row.
-        val v = macroView(rec)
-        val l = v.computeLayout()
-        val stop = l.recRects.first { it.id == "stop" }.rect
-        val scale = v.width / l.duW
-        val x = (stop.centerX() + MacroTabView.WRAP_PAD_SIDE) * scale
-        val y = stop.centerY() * scale
-        for (action in intArrayOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
-            val e = MotionEvent.obtain(0, 0, action, x, y, 0)
-            v.onTouchEvent(e)
-            e.recycle()
-        }
-        v.onDone("Sign-off")
+        val stop = macroView(rec).computeLayout().recRects.first { it.id == "stop" }.rect
+        tapAt(macroView(rec), stop.centerX(), stop.centerY())
+        macroView(rec).onDone("Weekly status update")
         DeviceParityHarness.openTab(rec, ToolsTabMacro.ID)
         DeviceParityHarness.snap(rec, "${prefix}_macro_naming.png")
+        MacroRecorder.discard()
+        resetMacroNamingStateForTest()
+
+        val recEmpty = DeviceParityHarness.build()
+        MacroRecorder.start()
+        MacroRecorder.record("deleteBack")
+        DeviceParityHarness.openTab(recEmpty, ToolsTabMacro.ID)
+        macroView(recEmpty).blinkClock = { 0L }
+        DeviceParityHarness.snap(recEmpty, "${prefix}_macro_recording_empty.png")
+        val stop2 = macroView(recEmpty).computeLayout().recRects.first { it.id == "stop" }.rect
+        tapAt(macroView(recEmpty), stop2.centerX(), stop2.centerY())
+        DeviceParityHarness.openTab(recEmpty, ToolsTabMacro.ID)
+        DeviceParityHarness.snap(recEmpty, "${prefix}_macro_naming_empty.png")
         MacroRecorder.discard()
     }
 
