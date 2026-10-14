@@ -472,6 +472,10 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private var altPointerId = -1
     /** Whether a key was typed during the current ctrl/alt hold. */
     private var modHoldUsed = false
+    /** The held chip's arm before its DOWN toggled it, and that DOWN's
+     *  event time — see [endModHold]. */
+    private var modHoldPrevArm = false
+    private var modHoldDownMs = 0L
     private val ctrlOn: Boolean get() = ctrlArmed || ctrlPointerId >= 0
     private val altOn: Boolean get() = altArmed || altPointerId >= 0
 
@@ -2753,8 +2757,16 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                     if (searchStripBand().contains(xd, yd)) { onSearchStripDown(id, xd, yd); return true }
                     if (searchResultsBand().contains(xd, yd)) { onSearchResultsDown(id, xd, yd); return true }
                 }
-                if (inRect(g.ctrlRect, xd, yd)) { onCtrlTap(); startModHold(id, ctrl = true); return true }
-                if (inRect(g.altRect, xd, yd)) { onAltTap(); startModHold(id, ctrl = false); return true }
+                if (inRect(g.ctrlRect, xd, yd)) {
+                    val prev = ctrlArmed
+                    onCtrlTap(); startModHold(id, ctrl = true, prevArm = prev, downMs = event.eventTime)
+                    return true
+                }
+                if (inRect(g.altRect, xd, yd)) {
+                    val prev = altArmed
+                    onAltTap(); startModHold(id, ctrl = false, prevArm = prev, downMs = event.eventTime)
+                    return true
+                }
                 if (inRect(g.clickLeftRect, xd, yd)) {
                     listener?.onFeedback("key")
                     // item16-g7 — see [NativeKeyboardListener.onCursorClickShortcut]'s
@@ -2897,7 +2909,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 // round-9/item1 — same "this pointer belongs to query mode"
                 // early-out as the ACTION_MOVE branch above.
                 if (id == searchPointerId) { onSearchUp(uxd, uyd); return true }
-                if (id == ctrlPointerId || id == altPointerId) { endModHold(); return true }
+                if (id == ctrlPointerId || id == altPointerId) { endModHold(event.eventTime); return true }
                 if (id == modeTogPointerId) {
                     // item9-x2: UP before longPressMs (and never dragged
                     // off) still does the old prev/next; the hold already
@@ -2936,7 +2948,9 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_CANCEL -> {
                 cancelAllHolds()
-                endModHold()
+                // A long release: portrait's row never fires the toggling
+                // tap on CANCEL either.
+                endModHold(upMs = Long.MAX_VALUE)
                 resetSearchPress()
                 handler.removeCallbacks(modeTogHoldRunnable)
                 modeTogPointerId = -1
@@ -3075,21 +3089,31 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     /** The ctrl/alt chip's DOWN already toggled the one-shot arm (today's
      *  tap); this additionally keeps the modifier live for every key until
      *  [pointerId] lifts. ctrl and alt stay mutually exclusive, so a new hold
-     *  replaces any other one. */
-    private fun startModHold(pointerId: Int, ctrl: Boolean) {
+     *  replaces any other one. [prevArm] is the held chip's arm before that
+     *  toggle and [downMs] the DOWN's event time, for [endModHold]. */
+    private fun startModHold(pointerId: Int, ctrl: Boolean, prevArm: Boolean, downMs: Long) {
         ctrlPointerId = if (ctrl) pointerId else -1
         altPointerId = if (ctrl) -1 else pointerId
         modHoldUsed = false
+        modHoldPrevArm = prevArm
+        modHoldDownMs = downMs
         invalidate()
     }
 
-    /** The holding finger lifted: a hold that typed ends the modifier, one
-     *  that typed nothing keeps whatever its DOWN toggle left, so a plain tap
-     *  is still a one-shot. */
-    private fun endModHold() {
+    /** The holding finger lifted at [upMs]: a hold that typed ends the
+     *  modifier; a quick one that typed nothing keeps whatever its DOWN
+     *  toggle left, so a plain tap is still a one-shot; a slow one that typed
+     *  nothing undoes that toggle, as portrait's row reports a hold past
+     *  [longPressMs] as a long press instead of the toggling tap. */
+    private fun endModHold(upMs: Long) {
         if (ctrlPointerId < 0 && altPointerId < 0) return
+        val heldCtrl = ctrlPointerId >= 0
         ctrlPointerId = -1; altPointerId = -1
-        if (modHoldUsed) { ctrlArmed = false; altArmed = false }
+        if (modHoldUsed) {
+            ctrlArmed = false; altArmed = false
+        } else if (upMs - modHoldDownMs >= longPressMs) {
+            if (heldCtrl) ctrlArmed = modHoldPrevArm else altArmed = modHoldPrevArm
+        }
         modHoldUsed = false
         invalidate()
     }

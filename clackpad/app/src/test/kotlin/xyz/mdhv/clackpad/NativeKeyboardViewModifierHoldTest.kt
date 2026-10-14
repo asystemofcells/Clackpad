@@ -377,4 +377,96 @@ class NativeLandscapeModifierHoldTest {
         assertEquals(listOf("c"), listener.combos)
         assertEquals(listOf("v"), listener.chars)
     }
+
+    /** Down on [r] at [t], up [heldMs] later with nothing typed. */
+    private fun hold(view: NativeLandscapeKeyboardView, r: RectF, t: Long, heldMs: Long) {
+        val sim = MultiPointerSim(view, t)
+        sim.down(0, r.centerX(), r.centerY(), t)
+        sim.up(0, t + heldMs)
+    }
+
+    @Test
+    fun `a ctrl chip tap just under the long-press threshold still arms`() {
+        val (view, _) = buildView()
+        hold(view, view.ctrlRectPxForTest(), 1_000L, heldMs = 399L)
+        assertTrue(view.ctrlOnForTest)
+    }
+
+    @Test
+    fun `a slow ctrl chip hold that typed nothing leaves ctrl unarmed`() {
+        val (view, listener) = buildView()
+        hold(view, view.ctrlRectPxForTest(), 1_000L, heldMs = 600L)
+        assertFalse("a long empty hold is not a tap, so it must not arm ctrl", view.ctrlOnForTest)
+
+        MultiPointerSim(view, 2_000L).tap(0, key(view, 'c'), 2_000L)
+        assertEquals(listOf("c"), listener.chars)
+        assertTrue(listener.combos.isEmpty())
+    }
+
+    @Test
+    fun `a slow alt chip hold that typed nothing leaves alt unarmed`() {
+        val (view, listener) = buildView()
+        hold(view, view.altRectPxForTest(), 1_000L, heldMs = 600L)
+        assertFalse("a long empty hold is not a tap, so it must not arm alt", view.altOnForTest)
+
+        MultiPointerSim(view, 2_000L).tap(0, key(view, 'q'), 2_000L)
+        assertEquals(listOf("q"), listener.chars)
+    }
+
+    @Test
+    fun `a slow empty hold on an already-armed ctrl chip leaves it armed`() {
+        val (view, listener) = buildView()
+        MultiPointerSim(view, 1_000L).tap(0, view.ctrlRectPxForTest(), 1_000L)
+        hold(view, view.ctrlRectPxForTest(), 1_100L, heldMs = 600L)
+        assertTrue("like portrait, a long empty hold leaves the arm as it was", view.ctrlOnForTest)
+
+        MultiPointerSim(view, 2_000L).tap(0, key(view, 'c'), 2_000L)
+        assertEquals(listOf("c"), listener.combos)
+    }
+
+    @Test
+    fun `a cancelled ctrl chip hold leaves ctrl unarmed`() {
+        val (view, _) = buildView()
+        val ctrl = view.ctrlRectPxForTest()
+        MultiPointerSim(view, 1_000L).down(0, ctrl.centerX(), ctrl.centerY(), 1_000L)
+        val cancel = MotionEvent.obtain(1_000L, 1_010L, MotionEvent.ACTION_CANCEL, ctrl.centerX(), ctrl.centerY(), 0)
+        view.dispatchTouchEvent(cancel)
+        assertFalse(view.ctrlOnForTest)
+    }
+
+    @Test
+    fun `a slow ctrl chip hold that typed applies to every key and ends unarmed`() {
+        val (view, listener) = buildView()
+        val ctrl = view.ctrlRectPxForTest()
+        val sim = MultiPointerSim(view, 1_000L)
+        sim.down(0, ctrl.centerX(), ctrl.centerY(), 1_000L)
+        sim.tap(1, key(view, 'a'), 1_500L)
+        sim.tap(1, key(view, 's'), 1_550L)
+        sim.up(0, 1_700L)
+
+        assertEquals(listOf("a", "s"), listener.combos)
+        assertTrue(listener.chars.isEmpty())
+        assertFalse(view.ctrlOnForTest)
+        assertFalse(view.altOnForTest)
+    }
+
+    @Test
+    fun `ctrl and alt chips stay mutually exclusive, quick or slow`() {
+        val (view, _) = buildView()
+        MultiPointerSim(view, 1_000L).tap(0, view.altRectPxForTest(), 1_000L)
+        assertTrue(view.altOnForTest)
+
+        val ctrl = view.ctrlRectPxForTest()
+        val sim = MultiPointerSim(view, 1_100L)
+        sim.down(0, ctrl.centerX(), ctrl.centerY(), 1_100L)
+        assertFalse("holding ctrl must drop a pending alt", view.altOnForTest)
+        assertTrue(view.ctrlOnForTest)
+        sim.up(0, 1_110L)
+        assertTrue(view.ctrlOnForTest)
+        assertFalse(view.altOnForTest)
+
+        hold(view, view.altRectPxForTest(), 2_000L, heldMs = 600L)
+        assertFalse("a slow alt hold still drops the armed ctrl", view.ctrlOnForTest)
+        assertFalse(view.altOnForTest)
+    }
 }
