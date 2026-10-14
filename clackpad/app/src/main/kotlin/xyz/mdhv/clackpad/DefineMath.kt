@@ -87,4 +87,60 @@ object DefineMath {
         } else synonym
         return expect.length to cased
     }
+
+    /**
+     * Edit distance where swapping two neighbouring letters costs ONE edit
+     * (optimal string alignment), capped: returns [cap] + 1 as soon as the
+     * distance provably exceeds [cap]. Plain Levenshtein scores "teh" -> "the"
+     * as two edits, which would rank "ten" and "tea" above the word the user
+     * obviously meant.
+     */
+    fun osaDistance(a: String, b: String, cap: Int): Int {
+        if (kotlin.math.abs(a.length - b.length) > cap) return cap + 1
+        var prev2 = IntArray(b.length + 1)
+        var prev = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val cur = IntArray(b.length + 1)
+            cur[0] = i
+            var rowMin = i
+            for (j in 1..b.length) {
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                var v = minOf(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost)
+                if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) v = minOf(v, prev2[j - 2] + 1)
+                cur[j] = v
+                if (v < rowMin) rowMin = v
+            }
+            if (rowMin > cap) return cap + 1
+            prev2 = prev
+            prev = cur
+        }
+        return if (prev[b.length] <= cap) prev[b.length] else cap + 1
+    }
+
+    /**
+     * "Did you mean" candidates for a word with no dictionary entry, best
+     * first: one-edit neighbours, then prefix completions, then two-edit
+     * neighbours. [words] and [completions] are frequency-ordered (most
+     * common first), so within each band the common word wins. The caller
+     * still has to keep only the ones that actually define.
+     */
+    fun didYouMeanCandidates(query: String, words: List<String>, completions: List<String>, perBand: Int = 8): List<String> {
+        val q = query.lowercase()
+        if (q.isEmpty()) return emptyList()
+        val near = ArrayList<String>(perBand)
+        val far = ArrayList<String>(perBand)
+        for (w in words) {
+            if (near.size >= perBand && far.size >= perBand) break
+            if (w.length < 2 || w == q) continue
+            when (osaDistance(q, w, 2)) {
+                1 -> if (near.size < perBand) near.add(w)
+                2 -> if (far.size < perBand && q.length > 3) far.add(w)
+            }
+        }
+        val out = LinkedHashSet<String>()
+        out.addAll(near)
+        completions.asSequence().map { it.lowercase() }.filter { it != q }.take(perBand).forEach { out.add(it) }
+        out.addAll(far)
+        return out.toList()
+    }
 }

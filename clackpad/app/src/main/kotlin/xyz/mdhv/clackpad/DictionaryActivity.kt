@@ -129,11 +129,56 @@ object Dict {
         return DictEntry(word, senses)
     }
 
+    /** WordNet has no closed-class parts of speech at all, so "the", "of",
+     *  "because" or "she" have no entry, and words like "in"/"was"/"lest"
+     *  resolve only to an abbreviation, a bad alias ("was" -> Washington) or
+     *  a data error. This small hand-written file (same row format as the
+     *  letter shards) fills that gap; it is loaded once and kept. */
+    private const val FUNCTION_WORDS = "defs/function_words.txt"
+    @Volatile private var functionWords: Map<String, String>? = null
+
+    private fun functionWords(context: Context): Map<String, String> {
+        functionWords?.let { return it }
+        val m = runCatching {
+            val out = HashMap<String, String>()
+            context.assets.open(FUNCTION_WORDS).bufferedReader(Charsets.UTF_8).useLines { lines ->
+                lines.forEach { line ->
+                    val t = line.indexOf('\t')
+                    if (t > 0) out[line.substring(0, t)] = line.substring(t + 1)
+                }
+            }
+            out
+        }.getOrDefault(emptyMap())
+        functionWords = m
+        return m
+    }
+
+    /** True when [raw] resolves through the function-word supplement. */
+    fun isFunctionWord(context: Context, raw: String): Boolean = normalize(raw) in functionWords(context)
+
+    private fun normalize(raw: String): String =
+        raw.lowercase().replace('’', '\'').filter { it in 'a'..'z' || it == '\'' || it == '-' }
+
     /** Look a word up. Resolves to a DictEntry or null. Follows ONE alias hop
      *  (a payload starting with "=" points at the lemma carrying the senses) and
-     *  falls back through candidates() exactly like lookupWord() in keyboard.html. */
+     *  falls back through candidates() exactly like lookupWord() in keyboard.html.
+     *
+     *  A function word resolves to its supplement senses first, followed by
+     *  WordNet's own senses for that exact headword when it has any ("in"
+     *  keeps "inch"/"indium" after the preposition). WordNet aliases and
+     *  inflection peels are not followed for these words — they are what
+     *  turned "was" into Washington and "does" into a deer. Every other word
+     *  is resolved by WordNet alone, exactly as before. */
     fun lookup(context: Context, raw: String): DictEntry? {
-        val w = raw.lowercase().filter { it in 'a'..'z' || it == '\'' || it == '-' }
+        val w = normalize(raw)
+        functionWords(context)[w]?.let { fw ->
+            val own = parsePayload(w, fw)
+            val letter = w.firstOrNull()
+            val wn = if (w.length >= 2 && letter != null && letter in 'a'..'z') {
+                shard(context, letter)[w]?.takeUnless { it.startsWith("=") }
+            } else null
+            return if (wn == null) own else DictEntry(w, own.senses + parsePayload(w, wn).senses)
+        }
         if (w.length < 2) return null
         for (c in candidates(w)) {
             val letter = c.firstOrNull() ?: continue

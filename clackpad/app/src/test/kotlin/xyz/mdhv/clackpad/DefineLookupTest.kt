@@ -72,6 +72,40 @@ class DefineLookupTest {
     }
 
     @Test
+    fun `a capitalised function word resolves and is marked as one`() {
+        val context = RuntimeEnvironment.getApplication()
+        val r = await { cb -> DefineLookup.lookup(context, "The", MultiLangDict.ENGLISH, epoch = 1, callback = cb) }
+        assertEquals("the", r.asked)
+        assertEquals("the", r.entry?.word)
+        assertTrue(r.functionWord)
+        assertTrue("a hit needs no suggestions", r.suggestions.isEmpty())
+
+        val light = await { cb -> DefineLookup.lookup(context, "light", MultiLangDict.ENGLISH, epoch = 2, callback = cb) }
+        assertTrue("a plain WordNet word is not a function word", !light.functionWord)
+    }
+
+    @Test
+    fun `a misspelling comes back with near spellings that really define`() {
+        val context = RuntimeEnvironment.getApplication()
+        val r = await { cb -> DefineLookup.lookup(context, "happpy", MultiLangDict.ENGLISH, epoch = 1, callback = cb) }
+        assertNull(r.entry)
+        assertEquals("happy", r.suggestions.firstOrNull())
+        assertTrue(r.suggestions.size <= DefineLookup.MAX_SUGGESTIONS)
+        assertEquals("one suggestion per headword", r.suggestions.size, r.suggestions.map { Dict.lookup(context, it)!!.word }.toSet().size)
+
+        val teh = await { cb -> DefineLookup.lookup(context, "teh", MultiLangDict.ENGLISH, epoch = 2, callback = cb) }
+        assertEquals("a swapped pair is one edit, so 'the' leads", "the", teh.suggestions.firstOrNull())
+    }
+
+    @Test
+    fun `a miss outside English offers no English suggestions`() {
+        val context = RuntimeEnvironment.getApplication()
+        val r = await { cb -> DefineLookup.lookup(context, "zzznichtswort", "de", epoch = 1, callback = cb) }
+        assertNull(r.entry)
+        assertTrue(r.suggestions.isEmpty())
+    }
+
+    @Test
     fun `a blank query short-circuits without touching the executor`() {
         val context = RuntimeEnvironment.getApplication()
         var fired = false

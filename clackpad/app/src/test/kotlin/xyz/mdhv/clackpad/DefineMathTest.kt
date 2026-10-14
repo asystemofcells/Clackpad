@@ -84,4 +84,25 @@ class DefineMathTest {
     fun `swapPlan is null when the seed word no longer sits at the cursor`() {
         assertEquals(null, DefineMath.swapPlan("I am sad", "happy", "glad"))
     }
+
+    @Test
+    fun `osaDistance counts a swapped neighbouring pair as one edit`() {
+        assertEquals(1, DefineMath.osaDistance("teh", "the", 2))
+        assertEquals(1, DefineMath.osaDistance("happpy", "happy", 2))
+        assertEquals(0, DefineMath.osaDistance("run", "run", 2))
+        assertEquals(2, DefineMath.osaDistance("happpy", "hippy", 2))
+        assertEquals("over the cap reports cap + 1", 3, DefineMath.osaDistance("cat", "elephant", 2))
+    }
+
+    @Test
+    fun `did-you-mean puts one-edit words first, then completions, then two-edit words`() {
+        val words = listOf("the", "hippy", "happen", "happy", "happily")
+        val out = DefineMath.didYouMeanCandidates("happpy", words, completions = listOf("happppyland"))
+        assertEquals(listOf("happy", "happppyland", "hippy", "happen", "happily"), out)
+    }
+
+    @Test
+    fun `did-you-mean never offers the query itself`() {
+        assertEquals(listOf("tea"), DefineMath.didYouMeanCandidates("teas", listOf("teas", "tea"), listOf("teas")))
+    }
 }

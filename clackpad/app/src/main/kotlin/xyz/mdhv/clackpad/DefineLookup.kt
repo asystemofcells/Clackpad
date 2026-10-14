@@ -46,8 +46,21 @@ object DefineLookup {
      *  match. [reading] is "" whenever [entry] is null or the language
      *  carries no reading (mirrors [MultiLangDict.reading]). [epoch] echoes
      *  whatever the caller passed to [lookup], for it to recognise a stale
-     *  callback. */
-    data class Query(val asked: String, val lang: String, val epoch: Int, val entry: DictEntry?, val reading: String)
+     *  callback. [suggestions] is only filled for an English miss: up to
+     *  [MAX_SUGGESTIONS] near spellings that DO have an entry, best first.
+     *  [functionWord] marks an English entry led by Clackpad's own
+     *  function-word senses (see [Dict.lookup]), for the credit line. */
+    data class Query(
+        val asked: String,
+        val lang: String,
+        val epoch: Int,
+        val entry: DictEntry?,
+        val reading: String,
+        val suggestions: List<String> = emptyList(),
+        val functionWord: Boolean = false,
+    )
+
+    const val MAX_SUGGESTIONS = 5
 
     private val executor: Executor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "DefineLookup").apply { isDaemon = true }
@@ -79,9 +92,34 @@ object DefineLookup {
             val reading = if (entry != null) {
                 runCatching { MultiLangDict.reading(appCtx, entry.word, lang) }.getOrDefault("")
             } else ""
-            val result = Query(q, lang, epoch, entry, reading)
+            val suggestions = if (entry == null && lang == MultiLangDict.ENGLISH) {
+                runCatching { didYouMean(appCtx, q) }.getOrDefault(emptyList())
+            } else emptyList()
+            val functionWord = entry != null && lang == MultiLangDict.ENGLISH &&
+                runCatching { Dict.isFunctionWord(appCtx, q) }.getOrDefault(false)
+            val result = Query(q, lang, epoch, entry, reading, suggestions, functionWord)
             main.post { callback(result) }
         }
+    }
+
+    /** Near spellings of an English [query] that resolve to an entry, one per
+     *  headword ("runs" and "run" are the same suggestion), at most
+     *  [MAX_SUGGESTIONS]. Blocking: corpus scan plus shard reads — call it on
+     *  [executor] only. */
+    internal fun didYouMean(context: Context, query: String): List<String> {
+        val q = query.lowercase()
+        if (q.length < 2 || q.any { it !in 'a'..'z' && it != '\'' && it != '-' }) return emptyList()
+        val words = NativeSuggest.words(context)
+        val completions = NativeSuggest.suggest(context, q, 8)
+        val out = ArrayList<String>(MAX_SUGGESTIONS)
+        val heads = HashSet<String>()
+        // Each candidate can cost a shard read; a dozen bounds the worst case.
+        for (cand in DefineMath.didYouMeanCandidates(q, words, completions).take(12)) {
+            if (out.size >= MAX_SUGGESTIONS) break
+            val entry = Dict.lookup(context, cand) ?: continue
+            if (heads.add(entry.word)) out.add(cand)
+        }
+        return out
     }
 
     /** item9-f: record a keyboard-side lookup into the shared Wordbook, off

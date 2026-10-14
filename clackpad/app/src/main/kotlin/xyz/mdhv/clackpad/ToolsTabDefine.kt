@@ -6,12 +6,15 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.Bundle
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeProvider
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -39,13 +42,14 @@ object ToolsTabDefine {
  *
  * THE LOOKUP ITSELF lives in [DefineLookup] — a thin facade over the exact
  * same `Dict`/[MultiLangDict] corpora [DictionaryActivity] already reads, so
- * this tab and that screen can never disagree about a word's meaning. This
- * class only turns a [DefineLookup.Query] into Canvas draw calls.
+ * this tab and that screen can never disagree about a word's meaning. The
+ * entry is drawn by [DictEntryRenderer], shared with [NativeDefineSheet].
  *
- * DESIGN UNITS: same discipline as [ClipTabView] — every constant here is
- * the literal CSS pixel value from keyboard.html's `.cpdef-*`/`.cpmedia-*`
- * rules, and [DefineContentView.onDraw] wraps its whole body in one
- * `canvas.scale(env.scale, env.scale)`.
+ * DESIGN UNITS: same discipline as [ClipTabView] — every size here is in
+ * board design units and [DefineContentView.onDraw] wraps its whole body in
+ * one `canvas.scale(env.scale, env.scale)`, so the tab looks the same at any
+ * density. The language picker shows ISO 639-1 codes (en, de, fr, …) on one
+ * segmented track; TalkBack reads each option's full name.
  *
  * ONE ARCHITECTURAL DEPARTURE FROM [ClipTabView]: this tab is a
  * [ViewGroup] (a plain [android.widget.FrameLayout]) hosting TWO children —
@@ -180,9 +184,11 @@ class DefineTabView(
 }
 
 /**
- * Everything but the drift backdrop: search box + mini keyboard, language
- * chips, and the result/landing/empty body. One [View], one
+ * Everything but the drift backdrop: the search box, the language picker,
+ * and the result/landing/empty body. One [View], one
  * `canvas.scale(env.scale, env.scale)`, same convention as [ClipTabView].
+ * The entry itself is drawn by [DictEntryRenderer], the same renderer
+ * [NativeDefineSheet] uses.
  */
 internal class DefineContentView(
     context: Context,
@@ -192,113 +198,68 @@ internal class DefineContentView(
 ) : View(context) {
 
     private companion object {
-        // ── .cpmedia-search (~1651) ──
+        // ── search box ──
         const val SEARCH_MARGIN_H = 24f
-        const val SEARCH_MARGIN_B = 24f
-        const val SEARCH_PAD_V = 22f
-        const val SEARCH_PAD_H = 26f
-        const val SEARCH_RADIUS = 20f
-        const val SEARCH_FONT = 34f
-
-        // round-5/item1 — the SEARCHKB_* mini-keyboard constants that used to
-        // sit here are gone with the grid they sized; the real board is the
-        // query keyboard now. See this file's own header.
+        const val SEARCH_H = 104f
+        const val SEARCH_PAD_H = 34f
+        const val SEARCH_RADIUS = 24f
+        const val SEARCH_FONT = 38f
 
         /** round-5/item1 — the note drawn under the search field when
          *  [ToolsHost.openKeyboardSearch] refuses the handoff. */
-        const val NOTE_FONT = 24f
-        const val NOTE_PAD_TOP = 10f
+        const val NOTE_FONT = 34f
+        const val NOTE_PAD_TOP = 12f
 
-        // ── .cpdef-langs / .cpdef-lang (~1962-1966) ──
-        const val LANGS_PAD_TOP = 2f
-        const val LANGS_PAD_H = 30f
-        const val LANGS_PAD_B = 14f
-        const val LANGS_GAP = 10f
-        const val LANG_PAD_V = 11f
-        const val LANG_PAD_H = 20f
-        const val LANG_RADIUS = 16f
-        const val LANG_FONT = 28f
+        // ── language picker: one segmented track, ISO 639-1 codes ──
+        // Each option's touch box spans the whole band between the search box
+        // and the entry (plus the entry's empty top padding), so the row has
+        // no dead gaps: about 40dp tall on a phone. Nine options across a
+        // ~410dp-wide phone cannot each be 48dp wide in any case, and growing
+        // the band further would come straight out of the entry's space.
+        const val LANGS_PAD_TOP = 18f
+        const val LANGS_PAD_H = 24f
+        const val LANGS_H = 108f
+        const val LANGS_PAD_B = 20f
+        const val LANG_FONT = 40f
 
-        // ── result body (out{padding:6px 30px 26px}) + .cpdef-* (~1935-1951) ──
-        const val OUT_PAD_TOP = 6f
-        const val OUT_PAD_H = 30f
-        const val OUT_PAD_BOTTOM = 26f
-        const val FROM_FONT = 26f
-        const val FROM_PAD_TOP = 6f
-        const val FROM_PAD_BOTTOM = 10f
-        const val READING_FONT = 26f
-        const val READING_PAD_BOTTOM = 8f
-        const val SENSE_MARGIN_B = 26f
-        const val POS_FONT = 23f
-        const val POS_MARGIN_B = 10f
-        const val GLOSS_FONT = 33f
-        const val GLOSS_LINE_MULT = 1.42f
-        const val ROW_MARGIN_T = 12f
-        const val ROW_GAP = 10f
-        const val LBL_FONT = 23f
-        const val LBL_MARGIN_R = 4f
-        const val CHIP_PAD_V = 11f
-        const val CHIP_PAD_H = 20f
-        const val CHIP_RADIUS = 14f
-        const val CHIP_FONT = 28f
-        const val EMPTY_PAD_TOP = 40f
-        const val EMPTY_PAD_BOTTOM = 46f
-        const val EMPTY_FONT = 30f
-        const val EMPTY_LINE_MULT = 1.45f
-        const val ATTRIB_FONT = 19f
-        const val ATTRIB_PAD_TOP = 14f
-        const val ATTRIB_PAD_BOTTOM = 8f
-        const val ATTRIB_LINE_MULT = 1.5f
+        // ── result body ──
+        const val OUT_PAD_TOP = 16f
+        const val OUT_PAD_H = 40f
+        const val OUT_PAD_BOTTOM = 30f
 
         // ── landing invitation copy (.cpdef-driftcopy, ~2011) ──
-        const val DRIFTCOPY_FONT = 31f
-        const val DRIFTCOPY_LINE_MULT = 1.5f
+        const val DRIFTCOPY_FONT = 38f
+        const val DRIFTCOPY_LINE_MULT = 1.45f
         const val DRIFTCOPY_PAD_H = 30f
 
         // ── colours ──
-        const val COL_SEARCH_BG = 0x12FFFFFF // rgba(255,255,255,.07)
+        const val COL_SEARCH_BG = 0x14FFFFFF
         const val COL_SEARCH_TEXT = 0xFFF2F2F4.toInt()
-        const val COL_SEARCH_PH = 0xFF7A7A82.toInt()
+        const val COL_SEARCH_PH = 0xFF8A8A94.toInt()
         const val COL_NOTE = 0xFFB7B3CC.toInt()
-        const val COL_LANG_BG = 0x0FFFFFFF // rgba(255,255,255,.06)
-        const val COL_LANG_TEXT = 0xFFB9B4C6.toInt()
-        const val COL_LANG_ON_BG = 0xFF5B53D6.toInt()
-        const val COL_LANG_ON_TEXT = Color.WHITE
-        const val COL_FROM = 0xFF8B8796.toInt()
-        const val COL_READING = 0xFF9D97AD.toInt()
-        const val COL_GLOSS = 0xFFE4E4EC.toInt()
-        const val COL_LBL = 0xFF7E7A8C.toInt()
-        const val COL_SYN_BG = 0x248E7BFF // rgba(142,123,255,.14)
-        const val COL_SYN_BORDER = 0x4D8E7BFF.toInt() // rgba(142,123,255,.30)
-        const val COL_SYN_TEXT = 0xFFD9D4FF.toInt()
-        const val COL_ANT_BG = 0x0DFFFFFF // rgba(255,255,255,.05)
-        const val COL_ANT_TEXT = 0xFFA9A6B4.toInt()
-        const val COL_EMPTY = 0xFF8B8796.toInt()
-        const val COL_ATTRIB = 0xFF6E6A7C.toInt()
+        const val COL_LANG_TRACK = 0xFF17181D.toInt()
         const val COL_DRIFTCOPY = 0xE6E8D5B7.toInt() // rgba(232,213,183,.90)
-
     }
 
     private val d = resources.displayMetrics.density
     private fun toDuX(px: Float): Float = px / env.scale
     private fun toDuY(px: Float): Float = px / env.scale
 
-    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.SANS_SERIF }
-    private val boldTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) }
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val renderer = DictEntryRenderer()
 
     // ── state ──
-    // round-5/item1 — a `val` now, not a `var`: this tab no longer types into
-    // its own query at all (the mini keyboard that used to is gone — see the
-    // file header), so the word it shows is the one seeded from the field
-    // when the tab opened, start to finish. Editing a lookup means handing it
-    // to the real keyboard, which is what tapping the search box does.
+    // round-5/item1 — a `val`: this tab never types into its own query (the
+    // real keyboard does, via the search handoff), so the word it was seeded
+    // with is the field word start to finish.
     private val query: String = DefineMath.lastWordToken(runCatching { host.textBeforeCursor(64) }.getOrDefault(""))
     // item9-d: the ORIGINAL seed, captured once and never mutated -- used to
     // decide whether a synonym tap may safely delete-and-replace the word
     // still sitting in the text field, vs. falling back to a plain insert.
     private val seedWord = query
+    /** What is being looked up: [query], or a picked "Did you mean" word. */
+    private var lookupWord: String = query
     // item9-c: reopen on whatever language the user left the tab on last
     // time, instead of always defaulting to English.
     private var lang: String = host.dictLang()
@@ -310,7 +271,6 @@ internal class DefineContentView(
     private var epoch = 0
     private var scrollY = 0f
     private var maxScrollY = 0f
-
 
     init {
         isClickable = true
@@ -324,15 +284,27 @@ internal class DefineContentView(
      *  is blank (the landing state never awaits anything). */
     internal fun hasSettledResultForTest(): Boolean = query.isBlank() || result?.epoch == epoch
 
+    /** Test seam: each language option's label, spoken description and
+     *  touch box (design units), in picker order. */
+    internal fun langOptionsForTest(): List<Triple<String, String, RectF>> =
+        computeRegions().langs.map { Triple(it.label, it.description, RectF(it.hit)) }
+    internal fun currentLangForTest(): String = lang
+    /** Test seam: tappable words from the last frame (kind, word, box), in
+     *  content coordinates with no scroll folded in. */
+    internal fun hitsForTest(): List<DictEntryRenderer.Hit> = renderer.hits.toList()
+    internal fun lookupWordForTest(): String = lookupWord
+    /** Test seam: a tap at a design-unit point, through the real hit-testing. */
+    internal fun tapForTest(duX: Float, duY: Float) = handleTap(duX, duY)
+
     /** Design-unit Y where the drift/result area begins — the parent
      *  [DefineTabView] uses this to size [WordDriftView] to just that
-     *  region (below the search box + language chips). */
+     *  region (below the search box + language picker). */
     fun driftTopPx(): Float = computeTopY() * env.scale
 
     private fun computeTopY(): Float {
-        var y = SEARCH_MARGIN_B + SEARCH_PAD_V * 2 + SEARCH_FONT * 1.15f
+        var y = SEARCH_H
         if (handoffRefused) y += NOTE_PAD_TOP + NOTE_FONT * 1.4f
-        y += LANGS_PAD_TOP + LANG_PAD_V * 2 + LANG_FONT * 1.15f + LANGS_PAD_B
+        y += LANGS_PAD_TOP + LANGS_H + LANGS_PAD_B
         return y
     }
 
@@ -350,7 +322,7 @@ internal class DefineContentView(
     private fun runQueryImmediate() {
         epoch++
         val myEpoch = epoch
-        DefineLookup.lookup(context, query, lang, myEpoch) { r -> onResult(myEpoch, r) }
+        DefineLookup.lookup(context, lookupWord, lang, myEpoch) { r -> onResult(myEpoch, r) }
     }
 
     private fun onResult(forEpoch: Int, r: DefineLookup.Query) {
@@ -371,22 +343,27 @@ internal class DefineContentView(
     // Regions (design units)
     // ─────────────────────────────────────────────────────────────────────
 
-    private data class LangRect(val code: String, val label: String, val ariaEnglish: String, val rect: RectF)
+    /** One option in the language picker: its ISO 639-1 [label], the full
+     *  name TalkBack reads, the drawn slice of the track and its touch box. */
+    private class LangOption(val code: String, val label: String, val description: String, val slice: RectF, val hit: RectF)
 
     private class Regions(
         val duW: Float, val duH: Float,
         val searchRect: RectF,
         val noteRect: RectF?,
-        val langs: List<LangRect>,
+        val langTrack: RectF,
+        val langs: List<LangOption>,
         val outRect: RectF,
     )
+
+    private fun langDescription(l: MultiLangDict.Lang): String =
+        if (l.english == l.native) l.english else "${l.english} (${l.native})"
 
     private fun computeRegions(): Regions {
         val duW = toDuX(width.toFloat())
         val duH = toDuY(height.toFloat())
-        var y = 0f
-        val searchRect = RectF(SEARCH_MARGIN_H, y, duW - SEARCH_MARGIN_H, y + SEARCH_PAD_V * 2 + SEARCH_FONT * 1.15f)
-        y = searchRect.bottom + SEARCH_MARGIN_B
+        val searchRect = RectF(SEARCH_MARGIN_H, 0f, duW - SEARCH_MARGIN_H, SEARCH_H)
+        var y = searchRect.bottom
         // round-5/item1 — where the mini keyboard used to expand. Nothing is
         // reserved here unless the handoff was refused and there is a line to
         // explain that.
@@ -397,18 +374,21 @@ internal class DefineContentView(
             y += NOTE_PAD_TOP + h
         }
         y += LANGS_PAD_TOP
-        val langs = ArrayList<LangRect>()
-        run {
-            var x = LANGS_PAD_H
-            for ((code, native, english) in MultiLangDict.LANGS.map { Triple(it.code, it.native, it.english) }) {
-                val w = boldTextPaint.let { p -> p.textSize = LANG_FONT; p.measureText(native) } + 2 * LANG_PAD_H
-                langs += LangRect(code, native, english, RectF(x, y, x + w, y + LANG_PAD_V * 2 + LANG_FONT * 1.15f))
-                x += w + LANGS_GAP
-            }
+        val track = RectF(LANGS_PAD_H, y, duW - LANGS_PAD_H, y + LANGS_H)
+        val n = MultiLangDict.LANGS.size
+        val sliceW = track.width() / n
+        val hitTop = searchRect.bottom
+        val hitBottom = track.bottom + LANGS_PAD_B + OUT_PAD_TOP
+        val langs = MultiLangDict.LANGS.mapIndexed { i, l ->
+            val slice = RectF(track.left + sliceW * i, track.top, track.left + sliceW * (i + 1), track.bottom)
+            // Neighbouring touch boxes meet halfway; the outer two run to the edges.
+            val hl = if (i == 0) 0f else slice.left
+            val hr = if (i == n - 1) duW else slice.right
+            LangOption(l.code, l.code, langDescription(l), slice, RectF(hl, hitTop, hr, hitBottom))
         }
-        y += LANG_PAD_V * 2 + LANG_FONT * 1.15f + LANGS_PAD_B
+        y = track.bottom + LANGS_PAD_B
         val outRect = RectF(0f, y, duW, max(y, duH))
-        return Regions(duW, duH, searchRect, noteRect, langs, outRect)
+        return Regions(duW, duH, searchRect, noteRect, track, langs, outRect)
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -420,8 +400,12 @@ internal class DefineContentView(
         canvas.save()
         canvas.scale(env.scale, env.scale)
         val r = computeRegions()
+        renderer.accent = env.theme.glowColor or (0xFF shl 24)
         drawSearchBox(canvas, r)
-        drawLangChips(canvas, r)
+        renderer.drawSegments(
+            canvas, r.langTrack, r.langs.map { it.label },
+            r.langs.indexOfFirst { it.code == lang }, font = LANG_FONT, trackColor = COL_LANG_TRACK,
+        )
         canvas.save()
         canvas.clipRect(r.outRect)
         canvas.translate(0f, -scrollY)
@@ -435,9 +419,8 @@ internal class DefineContentView(
         fillPaint.color = COL_SEARCH_BG
         canvas.drawRoundRect(r.searchRect, SEARCH_RADIUS, SEARCH_RADIUS, fillPaint)
         textPaint.textSize = SEARCH_FONT
-        textPaint.textAlign = Paint.Align.LEFT
-        textPaint.color = if (query.isEmpty()) COL_SEARCH_PH else COL_SEARCH_TEXT
-        val label = query.ifEmpty { "Look up a word" }
+        textPaint.color = if (lookupWord.isEmpty()) COL_SEARCH_PH else COL_SEARCH_TEXT
+        val label = lookupWord.ifEmpty { "Look up a word" }
         val availW = (r.searchRect.width() - 2 * SEARCH_PAD_H).coerceAtLeast(1f)
         val ellipsized = android.text.TextUtils.ellipsize(label, textPaint, availW, android.text.TextUtils.TruncateAt.END)
         drawBaselineCentered(canvas, ellipsized.toString(), r.searchRect.left + SEARCH_PAD_H, r.searchRect.centerY(), textPaint, Paint.Align.LEFT)
@@ -445,23 +428,10 @@ internal class DefineContentView(
         // round-5/item1 — the handoff was refused (no board mounted): say
         // so, in the space the mini keyboard used to open into.
         r.noteRect?.let { noteRect ->
-            textPaint.color = COL_NOTE
-            textPaint.textSize = NOTE_FONT
-            val tp = TextPaint(textPaint)
+            val tp = TextPaint(textPaint).apply { color = COL_NOTE; textSize = NOTE_FONT }
             val layout = StaticLayout.Builder.obtain(handoffNote, 0, handoffNote.length, tp, noteRect.width().roundToInt().coerceAtLeast(1))
                 .setAlignment(Layout.Alignment.ALIGN_CENTER).setLineSpacing(0f, 1.3f).build()
             canvas.save(); canvas.translate(noteRect.left, noteRect.top); layout.draw(canvas); canvas.restore()
-        }
-    }
-
-    private fun drawLangChips(canvas: Canvas, r: Regions) {
-        for (lr in r.langs) {
-            val on = lr.code == lang
-            fillPaint.color = if (on) COL_LANG_ON_BG else COL_LANG_BG
-            canvas.drawRoundRect(lr.rect, LANG_RADIUS, LANG_RADIUS, fillPaint)
-            boldTextPaint.color = if (on) COL_LANG_ON_TEXT else COL_LANG_TEXT
-            boldTextPaint.textSize = LANG_FONT
-            drawBaselineCentered(canvas, lr.label, lr.rect.centerX(), lr.rect.centerY(), boldTextPaint, Paint.Align.CENTER)
         }
     }
 
@@ -469,7 +439,7 @@ internal class DefineContentView(
      *  (already translated/clipped by the caller) and returns the total
      *  content height, so [onDraw] can clamp [scrollY]. */
     private fun drawBody(canvas: Canvas, outRect: RectF): Float {
-        synHitRects.clear()
+        renderer.reset()
         if (query.isBlank()) {
             drawLandingCopy(canvas, outRect)
             return outRect.height()
@@ -481,102 +451,21 @@ internal class DefineContentView(
         val left = outRect.left + OUT_PAD_H
         val contentW = (outRect.width() - 2 * OUT_PAD_H).coerceAtLeast(1f)
         if (entry == null) {
-            val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = COL_EMPTY; textSize = EMPTY_FONT; textAlign = Paint.Align.CENTER
-            }
-            val text = "No entry for “${r.asked}”."
-            val layout = StaticLayout.Builder.obtain(text, 0, text.length, tp, contentW.roundToInt())
-                .setAlignment(Layout.Alignment.ALIGN_CENTER).setLineSpacing(0f, EMPTY_LINE_MULT).build()
-            canvas.save(); canvas.translate(left, y + EMPTY_PAD_TOP); layout.draw(canvas); canvas.restore()
-            return y + EMPTY_PAD_TOP + layout.height + EMPTY_PAD_BOTTOM - outRect.top
+            val langName = if (r.lang == MultiLangDict.ENGLISH) null else MultiLangDict.langFor(r.lang).english
+            y += renderer.drawNotFound(canvas, r.asked, r.suggestions, langName, left, y, contentW)
+            return y + OUT_PAD_BOTTOM - outRect.top
         }
-        if (entry.word != r.asked) {
-            textPaint.color = COL_FROM; textPaint.textSize = FROM_FONT; textPaint.textAlign = Paint.Align.LEFT
-            y += FROM_PAD_TOP
-            drawBaselineCentered(canvas, "${r.asked} · ${entry.word}", left, y + FROM_FONT / 2f, textPaint, Paint.Align.LEFT)
-            y += FROM_FONT + FROM_PAD_BOTTOM
-        }
-        if (r.reading.isNotEmpty()) {
-            textPaint.color = COL_READING; textPaint.textSize = READING_FONT; textPaint.textAlign = Paint.Align.LEFT
-            drawBaselineCentered(canvas, r.reading, left, y + READING_FONT / 2f, textPaint, Paint.Align.LEFT)
-            y += READING_FONT + READING_PAD_BOTTOM
-        }
-        for (sense in entry.senses) {
-            boldTextPaint.color = env.theme.glowColor
-            boldTextPaint.textSize = POS_FONT
-            boldTextPaint.textAlign = Paint.Align.LEFT
-            drawBaselineCentered(canvas, sense.pos.uppercase(), left, y + POS_FONT / 2f, boldTextPaint, Paint.Align.LEFT)
-            y += POS_FONT + POS_MARGIN_B
-
-            val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = COL_GLOSS; textSize = GLOSS_FONT }
-            val layout = StaticLayout.Builder.obtain(sense.gloss, 0, sense.gloss.length, tp, contentW.roundToInt())
-                .setAlignment(Layout.Alignment.ALIGN_NORMAL).setLineSpacing(0f, GLOSS_LINE_MULT).build()
-            canvas.save(); canvas.translate(left, y); layout.draw(canvas); canvas.restore()
-            y += layout.height
-
-            if (sense.syn.isNotEmpty()) y = drawChipRow(canvas, left, y + ROW_MARGIN_T, contentW, "also", sense.syn, isSyn = true)
-            if (sense.ant.isNotEmpty()) y = drawChipRow(canvas, left, y + ROW_MARGIN_T, contentW, "opposite", sense.ant, isSyn = false)
-            y += SENSE_MARGIN_B
-        }
+        y += renderer.drawHeadword(canvas, entry.word, DictEntryRenderer.secondaryLine(r.asked, entry.word, r.reading), left, y, contentW)
+        y += renderer.drawEntry(canvas, entry, DictEntryRenderer.Mode.DEFINE, left, y, contentW)
         if (!MultiLangDict.hasThesaurus(lang)) {
-            // item9-g: the language chips imply a thesaurus for every
-            // language; there isn't one outside English. Drawn INSIDE the
-            // scrolled body (before `y` is returned) so it participates in
-            // the content-height clamp like every other line here.
-            val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = COL_ATTRIB; textSize = ATTRIB_FONT }
-            val text = "No thesaurus for this language yet — synonyms and opposites are English-only."
-            val layout = StaticLayout.Builder.obtain(text, 0, text.length, tp, contentW.roundToInt())
-                .setAlignment(Layout.Alignment.ALIGN_NORMAL).setLineSpacing(0f, ATTRIB_LINE_MULT).build()
-            canvas.save(); canvas.translate(left, y + ATTRIB_PAD_TOP); layout.draw(canvas); canvas.restore()
-            y += ATTRIB_PAD_TOP + layout.height
+            // item9-g: the language picker implies a thesaurus for every
+            // language; there isn't one outside English.
+            y += 24f
+            y += renderer.drawNote(canvas, "Synonyms and opposites are English-only for now.", left, y, contentW)
         }
-        run {
-            val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = COL_ATTRIB; textSize = ATTRIB_FONT }
-            val text = MultiLangDict.sourceLine(lang)
-            val layout = StaticLayout.Builder.obtain(text, 0, text.length, tp, contentW.roundToInt())
-                .setAlignment(Layout.Alignment.ALIGN_NORMAL).setLineSpacing(0f, ATTRIB_LINE_MULT).build()
-            canvas.save(); canvas.translate(left, y + ATTRIB_PAD_TOP); layout.draw(canvas); canvas.restore()
-            y += ATTRIB_PAD_TOP + layout.height + ATTRIB_PAD_BOTTOM
-        }
-        return y - outRect.top
+        y += renderer.drawAttribution(canvas, lang, left, y, contentW, r.functionWord)
+        return y + OUT_PAD_BOTTOM - outRect.top
     }
-
-    /** One `.cpdef-row`: a bold label then wrapping chips (`.cpdef-syn`/
-     *  `.cpdef-ant`), flex-wrap semantics — pack left to right, wrap the
-     *  whole row (label included) onto a new line once it overflows
-     *  [maxW]. Returns the Y just past the last line drawn. */
-    private fun drawChipRow(canvas: Canvas, left: Float, top: Float, maxW: Float, label: String, items: List<String>, isSyn: Boolean): Float {
-        val rowH = CHIP_PAD_V * 2 + CHIP_FONT * 1.15f
-        var x = left
-        var y = top
-        boldTextPaint.textSize = LBL_FONT
-        val labelW = boldTextPaint.measureText(label.uppercase())
-        boldTextPaint.color = COL_LBL
-        drawBaselineCentered(canvas, label.uppercase(), x, y + rowH / 2f, boldTextPaint, Paint.Align.LEFT)
-        x += labelW + LBL_MARGIN_R + ROW_GAP
-        boldTextPaint.textSize = CHIP_FONT
-        for (t in items) {
-            val w = boldTextPaint.measureText(t) + 2 * CHIP_PAD_H
-            if (x + w > left + maxW && x > left) { x = left; y += rowH + ROW_GAP }
-            val rect = RectF(x, y, x + w, y + rowH)
-            fillPaint.color = if (isSyn) COL_SYN_BG else COL_ANT_BG
-            canvas.drawRoundRect(rect, CHIP_RADIUS, CHIP_RADIUS, fillPaint)
-            if (isSyn) {
-                strokePaint.strokeWidth = 2f
-                strokePaint.color = COL_SYN_BORDER
-                canvas.drawRoundRect(rect, CHIP_RADIUS, CHIP_RADIUS, strokePaint)
-            }
-            boldTextPaint.color = if (isSyn) COL_SYN_TEXT else COL_ANT_TEXT
-            drawBaselineCentered(canvas, t, rect.centerX(), rect.centerY(), boldTextPaint, Paint.Align.CENTER)
-            synHitRects.add(Triple(rect, t, isSyn))
-            x += w + ROW_GAP
-        }
-        return y + rowH
-    }
-
-    /** Rebuilt every [drawBody] call (cheap — a handful of chips per
-     *  sense), consumed by [handleTap] for synonym-tap-to-insert. */
-    private val synHitRects = ArrayList<Triple<RectF, String, Boolean>>()
 
     private fun landingCopyLayout(outRect: RectF): StaticLayout {
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -611,7 +500,7 @@ internal class DefineContentView(
      *  [DefineTabView.onLayout]'s coordinate space) -- null unless the
      *  landing state is actually showing. [DefineTabView] subtracts its own
      *  top offset before handing this to [WordDriftView.avoidRect], since
-     *  that view is laid out starting below the search box + language chips. */
+     *  that view is laid out starting below the search box + language picker. */
     fun landingCopyRectPx(): RectF? {
         if (query.isNotBlank()) return null
         val r = computeRegions()
@@ -628,6 +517,55 @@ internal class DefineContentView(
         val fm = p.fontMetrics
         canvas.drawText(text, x, y - (fm.ascent + fm.descent) / 2f, p)
         p.textAlign = prevAlign
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // Accessibility — the picker is drawn, so expose each language as a
+    // virtual node carrying its full name rather than a bare "de".
+    // ─────────────────────────────────────────────────────────────────────
+
+    private var nodeProvider: LangNodeProvider? = null
+
+    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider =
+        nodeProvider ?: LangNodeProvider().also { nodeProvider = it }
+
+    private inner class LangNodeProvider : AccessibilityNodeProvider() {
+        override fun createAccessibilityNodeInfo(virtualViewId: Int): AccessibilityNodeInfo? {
+            val langs = computeRegions().langs
+            if (virtualViewId == View.NO_ID) {
+                val info = AccessibilityNodeInfo.obtain(this@DefineContentView)
+                onInitializeAccessibilityNodeInfo(info)
+                for (i in langs.indices) info.addChild(this@DefineContentView, i)
+                return info
+            }
+            val opt = langs.getOrNull(virtualViewId) ?: return null
+            val info = AccessibilityNodeInfo.obtain(this@DefineContentView, virtualViewId)
+            info.contentDescription = opt.description
+            info.className = android.widget.Button::class.java.name
+            info.isClickable = true
+            info.isEnabled = true
+            info.isSelected = opt.code == lang
+            info.setParent(this@DefineContentView)
+            val s = env.scale
+            val bounds = android.graphics.Rect(
+                (opt.slice.left * s).roundToInt(), (opt.slice.top * s).roundToInt(),
+                (opt.slice.right * s).roundToInt(), (opt.slice.bottom * s).roundToInt(),
+            )
+            info.setBoundsInParent(bounds)
+            val loc = IntArray(2)
+            getLocationOnScreen(loc)
+            info.setBoundsInScreen(android.graphics.Rect(bounds.left + loc[0], bounds.top + loc[1], bounds.right + loc[0], bounds.bottom + loc[1]))
+            info.addAction(AccessibilityNodeInfo.ACTION_CLICK)
+            return info
+        }
+
+        override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
+            if (virtualViewId == View.NO_ID) return performAccessibilityAction(action, arguments)
+            if (action != AccessibilityNodeInfo.ACTION_CLICK) return false
+            val opt = computeRegions().langs.getOrNull(virtualViewId) ?: return false
+            selectLang(opt.code)
+            return true
+        }
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -673,9 +611,11 @@ internal class DefineContentView(
 
     /** item9-d: swap the still-typed seed word for a tapped synonym ONLY
      *  when that's unambiguous -- otherwise fall back to a plain insert
-     *  (today's behaviour, and JS parity for the cases below). */
+     *  (today's behaviour, and JS parity for the cases below). A "Did you
+     *  mean" pick does not change which word that is: the seed is still
+     *  what sits in the field. */
     private fun applySynonym(text: String) {
-        if (seedWord.isEmpty() || text.contains(' ') || query != seedWord) {
+        if (seedWord.isEmpty() || text.contains(' ')) {
             host.commitText(text)
             return
         }
@@ -689,6 +629,16 @@ internal class DefineContentView(
         host.commitText(plan.second)
     }
 
+    private fun selectLang(code: String) {
+        if (code == lang) return
+        lang = code
+        lookupWord = query
+        handoffRefused = false
+        host.setDictLang(lang)
+        runQueryImmediate()
+        invalidate(); requestLayout()
+    }
+
     private fun handleTap(duX: Float, duY: Float) {
         val r = computeRegions()
         if (r.searchRect.contains(duX, duY)) {
@@ -700,26 +650,33 @@ internal class DefineContentView(
             invalidate(); requestLayout()
             return
         }
-        for (lr in r.langs) {
-            if (lr.rect.contains(duX, duY)) {
-                if (lr.code == lang) return
-                lang = lr.code
-                handoffRefused = false
-                host.setDictLang(lang)
-                runQueryImmediate()
-                invalidate(); requestLayout()
+        // Words in the body win over the language picker's extended touch
+        // boxes, which may reach a little way into the body.
+        if (duY >= r.outRect.top) {
+            val localY = duY + scrollY
+            for (hit in renderer.hits) {
+                if (!hit.rect.contains(duX, localY)) continue
+                when (hit.kind) {
+                    DictEntryRenderer.HitKind.SYNONYM -> {
+                        applySynonym(hit.word)
+                        host.vibrate("suggest")
+                        env.closePanel()
+                    }
+                    DictEntryRenderer.HitKind.SUGGESTION -> {
+                        host.vibrate("suggest")
+                        lookupWord = hit.word
+                        scrollY = 0f
+                        runQueryImmediate()
+                        invalidate()
+                    }
+                }
                 return
             }
         }
-        if (r.outRect.contains(duX, duY)) {
-            val localY = duY + scrollY
-            for ((rect, text, isSyn) in synHitRects) {
-                if (isSyn && rect.contains(duX, localY)) {
-                    applySynonym(text)
-                    host.vibrate("suggest")
-                    env.closePanel()
-                    return
-                }
+        for (opt in r.langs) {
+            if (opt.hit.contains(duX, duY)) {
+                selectLang(opt.code)
+                return
             }
         }
     }

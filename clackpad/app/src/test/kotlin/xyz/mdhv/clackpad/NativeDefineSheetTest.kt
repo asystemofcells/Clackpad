@@ -197,17 +197,14 @@ class NativeDefineSheetTest {
      * halves); this one proves the DRAWN BODY still tracks the mode, for the
      * SAME word, on every flip.
      *
-     * [NativeDefineSheet.synonymHitsForTest] is NOT the right signal here —
-     * `drawBody` attaches a sense's `also`/`opposite` rows whenever that
-     * sense HAS them, in BOTH modes (matching [ToolsTabDefine]'s own
-     * `.cpdef-*` port, which the class doc promises to stay identical to);
-     * DEFINE is the FULL entry (gloss + those rows), SIMILAR is the same
-     * rows with the gloss PROSE dropped and gloss-free senses skipped. So
-     * the one thing guaranteed to differ for any real entry is total drawn
-     * height — DEFINE's extra gloss text always makes it the taller of the
-     * two — which is exactly what [NativeDefineSheet.bodyHeightForTest]
-     * exposes; a flip that only toggled a visual flag without redrawing the
-     * body would leave that number frozen.
+     * Both modes carry the same tappable synonyms, so the hit LIST alone is
+     * not the signal. DEFINE sets them inline on a "Synonyms:" line under
+     * the full gloss; SIMILAR sets them as thesaurus chips under a short
+     * italic gloss heading. So for any real entry the drawn body height and
+     * each synonym's touch box differ between the two — which is exactly
+     * what [NativeDefineSheet.bodyHeightForTest] and
+     * [NativeDefineSheet.synonymHitsForTest] expose; a flip that only toggled
+     * a visual flag without redrawing the body would leave both frozen.
      */
     @Test
     fun `flipping the header mode redisplays the body for the current word, not just a visual flag`() {
@@ -218,18 +215,21 @@ class NativeDefineSheetTest {
         val defineHeight = v.bodyHeightForTest()
         assertTrue("a real entry must draw SOMETHING", defineHeight > 0f)
         val glossHits = v.synonymHitsForTest().map { it.first }
-        assertTrue("DEFINE must still surface its 'also' synonyms, got $glossHits", "glad" in glossHits)
+        assertTrue("DEFINE must still surface its synonyms, got $glossHits", "glad" in glossHits)
+        val gladInline = v.synonymHitsForTest().first { it.first == "glad" }.second
 
         v.setMode(NativeDefineSheet.Mode.SIMILAR)
         frame(v)
         val similarHeight = v.bodyHeightForTest()
         assertTrue(
-            "SIMILAR drops the gloss prose DEFINE just drew — the body must actually shrink " +
+            "SIMILAR lays the entry out as a thesaurus — the body must actually change " +
                 "(define=$defineHeight, similar=$similarHeight), not just flip a flag",
-            similarHeight < defineHeight,
+            similarHeight != defineHeight,
         )
         val similarHits = v.synonymHitsForTest().map { it.first }
         assertTrue("SIMILAR keeps the same tappable synonyms, got $similarHits", "glad" in similarHits)
+        val gladChip = v.synonymHitsForTest().first { it.first == "glad" }.second
+        assertTrue("'glad' must be redrawn as a chip, not left where the inline word was", gladChip != gladInline)
 
         v.setMode(NativeDefineSheet.Mode.DEFINE)
         frame(v)
@@ -289,6 +289,78 @@ class NativeDefineSheetTest {
                 bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
             }
         }
+    }
+
+    // ── function words, did-you-mean, other languages ──────────────────
+
+    @Test
+    fun `a capitalised function word opens a real entry instead of No entry`() {
+        val v = sheet()
+        v.open("The", NativeDefineSheet.Mode.DEFINE)
+        settle(v)
+        val entry = v.entryForTest()
+        assertNotNull("'The' must resolve through the function-word supplement", entry)
+        assertEquals("the", entry!!.word)
+        assertEquals("article", entry.senses.first().pos)
+        assertEquals("the field word is still what the sheet was opened on", "The", v.currentWord())
+        frame(v)
+        assertTrue(v.bodyHeightForTest() > 0f)
+    }
+
+    @Test
+    fun `an unknown word offers tappable near spellings that re-target the lookup`() {
+        val v = sheet()
+        val replacements = mutableListOf<String>()
+        v.onSynonymTap = { replacements.add(it) }
+        v.open("happpy", NativeDefineSheet.Mode.DEFINE)
+        settle(v)
+        assertNull(v.entryForTest())
+        frame(v)
+        val suggestions = v.suggestionHitsForTest()
+        val words = suggestions.map { it.first }
+        assertTrue("expected 'happy' among the suggestions, got $words", "happy" in words)
+        assertTrue("at most five suggestions, got $words", words.size <= DefineLookup.MAX_SUGGESTIONS)
+        assertTrue("a suggestion is not a synonym", v.synonymHitsForTest().isEmpty())
+
+        val happy = suggestions.first { it.first == "happy" }.second
+        tap(v, happy.centerX(), happy.centerY())
+        assertTrue("a suggestion tap looks the word up, never edits the field", replacements.isEmpty())
+        assertEquals("happy", v.lookupWordForTest())
+        assertEquals("the word to replace is still the one in the field", "happpy", v.currentWord())
+        settle(v)
+        assertEquals("happy", v.entryForTest()?.word)
+    }
+
+    @Test
+    fun `Similar in a language with no thesaurus still shows the meaning, never a blank sheet`() {
+        val v = sheet()
+        v.open("Haus", NativeDefineSheet.Mode.SIMILAR, "de")
+        settle(v)
+        assertNotNull(v.entryForTest())
+        frame(v)
+        assertTrue("nothing to tap — there are no German synonyms", v.synonymHitsForTest().isEmpty())
+        assertTrue("the note plus the definition fill the body", v.bodyHeightForTest() > 300f)
+    }
+
+    /** At phone density the board's design units are under a pixel each,
+     *  so the header's touch boxes are sized from dp at runtime. */
+    @Test
+    @Config(qualifiers = "w405dp-h900dp-xxhdpi")
+    fun `every header control is at least 48dp to touch at phone density`() {
+        val app = RuntimeEnvironment.getApplication()
+        val px = app.resources.displayMetrics.widthPixels
+        val scale = px.toFloat() / KBW
+        val v = NativeDefineSheet(app)
+        v.setGeometry(KBW, KBH, scale)
+        val minPx = 48f * app.resources.displayMetrics.density
+        val rects = v.headerRectsForTest()
+        for ((i, r) in rects.withIndex()) {
+            assertTrue("control $i is ${r.height() * scale}px tall, under 48dp ($minPx px)", r.height() * scale >= minPx - 0.5f)
+            assertTrue("control $i is ${r.width() * scale}px wide, under 48dp ($minPx px)", r.width() * scale >= minPx - 0.5f)
+        }
+        val track = v.segmentTrackForTest()
+        assertEquals("Define and Similar share one track, split down the middle", track.centerX(), rects[0].right, 0.01f)
+        assertEquals(track.centerX(), rects[1].left, 0.01f)
     }
 
     // ── the round-5 brief's own copy: header shows the word + an X ───────
