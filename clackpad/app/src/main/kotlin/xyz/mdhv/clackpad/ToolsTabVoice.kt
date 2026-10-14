@@ -83,23 +83,17 @@ class VoiceTabView(
 
         const val MIC_SIZE = 168f // .cpvoice-mic svg{width:168px;height:168px}
 
-        const val MODEBTN_TOP = 26f
-        const val MODEBTN_RIGHT = 26f
-        // R5 item 7 "too tiny" — bumped from keyboard.html's literal 14/22/30/26
-        // for legibility (placement/shape unchanged, only size). The drawn pill
-        // was ~14.6dp tall at that original size on a representative phone —
-        // a third of Android's 48dp minimum touch target, matching the user's
-        // screenshot. See modeBtnHitRect() below for the separate, load-bearing
-        // 48dp hit-area guarantee (that one is not a visual/legibility call).
-        const val MODEBTN_PAD_V = 20f
-        const val MODEBTN_PAD_H = 26f
-        const val MODEBTN_RADIUS = 999f
-        const val MODEBTN_FONT = 30f
-        // round-16 — pixel-measured against the reference image (box edges,
-        // text glyphs): the gap between the two options is about 30% of one
-        // option's own box width, not touching/seamed.
-        const val MODEBTN_GAP = 54f
-        const val MODEBTN_GLOW_RADIUS = 8f
+        // Hold/Tap segmented control, pixel-measured from the user's round-16
+        // "Updated" reference: one black track holding both options, with the
+        // active option's half inset as a lighter rounded segment.
+        const val MODEBTN_TOP = 60f
+        const val MODEBTN_RIGHT = 69f
+        const val MODEBTN_TRACK_W = 357f
+        const val MODEBTN_TRACK_H = 95f
+        const val MODEBTN_TRACK_RADIUS = 19f
+        const val MODEBTN_SEG_INSET = 4f
+        const val MODEBTN_SEG_RADIUS = 15f
+        const val MODEBTN_FONT = 45f
 
         const val STATUS_BOTTOM = 34f
         const val STATUS_FONT = 28f
@@ -113,16 +107,10 @@ class VoiceTabView(
         const val COL_RING_BASE_R = 12
         const val COL_RING_BASE_G = 16
         const val COL_RING_BASE_B = 180
-        val COL_MODEBTN_TEXT = Color.parseColor("#C8C8D0")
-        // Reported: the old swap-icon pill (which named only the CURRENT mode
-        // and relied on a ⇄ glyph to imply "tap to cycle") read as a single
-        // mystery button. Now a real two-option segmented control — both
-        // "Hold"/"Tap" always on screen, the selected one marked by its own
-        // dark rounded-rect box and a glowing white label; the other option
-        // is plain text with no box at all, not a second half of a shared
-        // pill (round-16 correction — see [drawModeBtn]'s own doc history).
+        val COL_MODEBTN_TRACK = Color.BLACK
         val COL_MODEBTN_ACTIVE_BG = Color.parseColor("#15161A")
-        val COL_MODEBTN_ACTIVE_TEXT = Color.WHITE
+        val COL_MODEBTN_ACTIVE_TEXT = Color.parseColor("#FCFEFF")
+        val COL_MODEBTN_TEXT = Color.parseColor("#C2C2C2")
         val COL_STATUS = Color.parseColor("#9A9AA6")
         val COL_PARTIAL = Color.parseColor("#E6E6EE")
     }
@@ -202,7 +190,6 @@ class VoiceTabView(
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.SANS_SERIF }
-    private val boldTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) }
     private val iconCache = HashMap<Int, android.graphics.drawable.Drawable?>()
 
     override fun onDraw(canvas: Canvas) {
@@ -294,48 +281,36 @@ class VoiceTabView(
     }
 
     /**
-     * Reported: "Hold to talk" (a single pill naming only the CURRENT mode,
-     * with a ⇄ glyph implying tap-to-cycle) replaced with a real two-option
-     * segmented control — "Hold" and "Tap" both on screen at once, the
-     * selected one marked.
-     *
-     * round-16 correction: the FIRST shot at this drew both options inside
-     * one shared, continuously-filled outer pill (light fill on the active
-     * half, clipped to a flat inner seam). Pixel-measuring the actual
-     * reference image (box edges and glyph colours, not an eyeball guess)
-     * showed that isn't the design at all — there is no shared pill: only
-     * the ACTIVE option gets its own dark rounded-rect box and a glowing
-     * white label; the OTHER option is plain dim text with no box, sitting
-     * in the clear a [MODEBTN_GAP] away. So each option's rect is now
-     * independent (not two halves of one clipped shape), and only the
-     * active one is ever filled/boxed.
+     * Hold/Tap segmented control: one black track holding both options, the
+     * track split into equal halves, and the active half drawn as an inset
+     * lighter rounded segment. (Round 16 shipped the options as two
+     * independent boxes with no track — the reference's track is near-black
+     * on a dark background and was missed when sampling it.)
      */
     private fun drawModeBtn(canvas: Canvas, panelW: Float) {
-        boldTextPaint.textSize = MODEBTN_FONT
-        boldTextPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        val holdBoxW = boldTextPaint.measureText("Hold") + MODEBTN_PAD_H * 2f
-        val tapBoxW = boldTextPaint.measureText("Tap") + MODEBTN_PAD_H * 2f
-        val h = MODEBTN_FONT + MODEBTN_PAD_V * 2f
         val right = panelW - MODEBTN_RIGHT
-        val tapRect = android.graphics.RectF(right - tapBoxW, MODEBTN_TOP, right, MODEBTN_TOP + h)
-        val holdRect = android.graphics.RectF(
-            tapRect.left - MODEBTN_GAP - holdBoxW, MODEBTN_TOP,
-            tapRect.left - MODEBTN_GAP, MODEBTN_TOP + h,
-        )
+        val track = android.graphics.RectF(right - MODEBTN_TRACK_W, MODEBTN_TOP, right, MODEBTN_TOP + MODEBTN_TRACK_H)
+        val midX = track.centerX()
+        val holdRect = android.graphics.RectF(track.left, track.top, midX, track.bottom)
+        val tapRect = android.graphics.RectF(midX, track.top, track.right, track.bottom)
 
-        val activeRect = if (holdMode) holdRect else tapRect
+        fillPaint.color = COL_MODEBTN_TRACK
+        canvas.drawRoundRect(track, MODEBTN_TRACK_RADIUS, MODEBTN_TRACK_RADIUS, fillPaint)
+
+        val i = MODEBTN_SEG_INSET
+        val active = if (holdMode) {
+            android.graphics.RectF(track.left + i, track.top + i, midX, track.bottom - i)
+        } else {
+            android.graphics.RectF(midX, track.top + i, track.right - i, track.bottom - i)
+        }
         fillPaint.color = COL_MODEBTN_ACTIVE_BG
-        canvas.drawRoundRect(activeRect, MODEBTN_RADIUS, MODEBTN_RADIUS, fillPaint)
+        canvas.drawRoundRect(active, MODEBTN_SEG_RADIUS, MODEBTN_SEG_RADIUS, fillPaint)
 
-        boldTextPaint.color = if (holdMode) COL_MODEBTN_ACTIVE_TEXT else COL_MODEBTN_TEXT
-        if (holdMode) boldTextPaint.setShadowLayer(MODEBTN_GLOW_RADIUS * env.scale, 0f, 0f, env.theme.glowColor)
-        drawBaselineCentered(canvas, "Hold", holdRect.centerX(), holdRect.centerY(), boldTextPaint, Paint.Align.CENTER)
-        boldTextPaint.setShadowLayer(0f, 0f, 0f, 0)
-
-        boldTextPaint.color = if (!holdMode) COL_MODEBTN_ACTIVE_TEXT else COL_MODEBTN_TEXT
-        if (!holdMode) boldTextPaint.setShadowLayer(MODEBTN_GLOW_RADIUS * env.scale, 0f, 0f, env.theme.glowColor)
-        drawBaselineCentered(canvas, "Tap", tapRect.centerX(), tapRect.centerY(), boldTextPaint, Paint.Align.CENTER)
-        boldTextPaint.setShadowLayer(0f, 0f, 0f, 0)
+        textPaint.textSize = MODEBTN_FONT
+        textPaint.color = if (holdMode) COL_MODEBTN_ACTIVE_TEXT else COL_MODEBTN_TEXT
+        drawBaselineCentered(canvas, "Hold", holdRect.centerX(), holdRect.centerY(), textPaint, Paint.Align.CENTER)
+        textPaint.color = if (!holdMode) COL_MODEBTN_ACTIVE_TEXT else COL_MODEBTN_TEXT
+        drawBaselineCentered(canvas, "Tap", tapRect.centerX(), tapRect.centerY(), textPaint, Paint.Align.CENTER)
 
         holdRectCache = holdRect
         tapRectCache = tapRect
@@ -344,9 +319,8 @@ class VoiceTabView(
     private var holdRectCache: android.graphics.RectF? = null
     private var tapRectCache: android.graphics.RectF? = null
 
-    /** Test/geometry seam only — the two options' own independent drawn
-     *  rects (round-16: no longer touching — see [drawModeBtn]'s own doc),
-     *  combined into the one bounding rect they together occupy. */
+    /** Test/geometry seam only — the two options' drawn halves combined into
+     *  the track rect they together occupy. */
     internal fun drawnModeBtnRectForTest(): android.graphics.RectF? {
         val h = holdRectCache ?: return null
         val t = tapRectCache ?: return null
@@ -354,9 +328,7 @@ class VoiceTabView(
     }
 
     /** The design-unit X splitting the combined hit area into its Hold
-     *  (left) and Tap (right) halves — the midpoint of the [MODEBTN_GAP]
-     *  between the two drawn rects, so a tap in that gap still picks
-     *  whichever option it's visually closer to instead of always one side. */
+     *  (left) and Tap (right) halves — the track's own centre. */
     private fun modeBtnSeamX(): Float? {
         val h = holdRectCache ?: return null
         val t = tapRectCache ?: return null
