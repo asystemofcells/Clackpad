@@ -116,8 +116,7 @@ class ToolsTabRecoveryRenderTest {
 
         val context = RuntimeEnvironment.getApplication()
         // recovery_window must read "on" for RecoveryTabView to show the
-        // list instead of the off-explainer — see that class's own
-        // "CFG.recoveryWindow GAP" doc for why this is a direct pref read.
+        // list instead of its on/off control — see that class's own doc.
         context.getSharedPreferences("clackpad_prefs", android.content.Context.MODE_PRIVATE)
             .edit().putString("recovery_window", "60s").apply()
 
