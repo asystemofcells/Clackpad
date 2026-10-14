@@ -52,6 +52,24 @@ interface ToolsTabEnv {
      *  [NativeToolsPanel.open], so an id with no registered factory still
      *  degrades to the "coming soon" placeholder). */
     fun switchTab(id: String)
+    /** The nav shape framing this tab's body: `"hfixed"`/`"hscroll"` (a
+     *  bottom bar with Back at its left), `"vscroll"` (a column on the
+     *  body's left with Back at its bottom), or [NativeToolsPanel.NAV_NONE]
+     *  while the nav is suppressed. Read it live — it can change while the
+     *  tab is open. */
+    val navLayout: String get() = "hfixed"
+}
+
+/**
+ * A tab [View] that paints a little below its own body rect, into the
+ * bottom bar's top margin above the Back pill (the Clipboard tab's filter
+ * rail ends just above Back). [NativeToolsPanel] widens only that child's
+ * clip, by at most [ToolsNavLayout.BACK_MARGIN_TOP] and only for the
+ * bottom-bar layouts; touches still stop at the body rect.
+ */
+interface ToolsTabBottomBleed {
+    /** Design units below the body rect this view may paint. */
+    val bottomBleedDu: Float
 }
 
 /**
@@ -115,6 +133,9 @@ class NativeToolsPanel(
     )
 
     companion object {
+        /** [ToolsTabEnv.navLayout] while the nav is suppressed. */
+        const val NAV_NONE = "none"
+
         // ── tab registry ─────────────────────────────────────────────────
         private val registry = LinkedHashMap<String, ToolsTabFactory>()
 
@@ -474,6 +495,9 @@ class NativeToolsPanel(
         val view = factory?.create(context, host, TabEnv())
             ?: emptyMessageView("Coming to the native keyboard soon")
         currentTabView = view
+        // drawChild clips each child itself; only a bleeding tab needs the
+        // framework's own clip-to-bounds off.
+        clipChildren = view !is ToolsTabBottomBleed
         addView(view)
         onTabChanged?.invoke(id)
     }
@@ -509,6 +533,7 @@ class NativeToolsPanel(
         override val scale: Float get() = this@NativeToolsPanel.scale
         override fun closePanel() = close()
         override fun switchTab(id: String) = open(id)
+        override val navLayout: String get() = if (navSuppressed) NAV_NONE else this@NativeToolsPanel.navLayout
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -580,6 +605,22 @@ class NativeToolsPanel(
         // Whole panel: pure black (.cpclip{background:#000}).
         canvas.drawColor(Color.BLACK)
         if (!navSuppressed) drawNav(canvas)
+    }
+
+    /** Clips every child to its own bounds — plus, for a
+     *  [ToolsTabBottomBleed] tab, [bottomBleedPx] below them. */
+    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
+        canvas.save()
+        canvas.clipRect(child.left.toFloat(), child.top.toFloat(), child.right.toFloat(), child.bottom + bottomBleedPx(child))
+        val more = super.drawChild(canvas, child, drawingTime)
+        canvas.restore()
+        return more
+    }
+
+    private fun bottomBleedPx(child: View): Float {
+        if (navSuppressed || navLayout == "vscroll") return 0f
+        val du = (child as? ToolsTabBottomBleed)?.bottomBleedDu ?: return 0f
+        return du.coerceIn(0f, ToolsNavLayout.BACK_MARGIN_TOP) * scale
     }
 
     private fun drawNav(canvas: Canvas) {

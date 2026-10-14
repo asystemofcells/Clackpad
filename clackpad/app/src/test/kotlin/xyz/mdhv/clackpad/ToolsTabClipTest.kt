@@ -30,9 +30,11 @@ import org.robolectric.annotation.Config
 class ToolsTabClipTest {
 
     private class FakeHost(private val clipsJson: String) : ToolsHost {
+        val pasted = ArrayList<String>()
+        val pins = ArrayList<Pair<String, Boolean>>()
         override fun commitText(text: String) {}
         override fun typeKey(ch: String) {}
-        override fun commitPastedText(text: String) {}
+        override fun commitPastedText(text: String) { pasted += text }
         override fun vibrate(type: String) {}
         override fun openSettings() {}
         override fun openSettingsSection(section: String) {}
@@ -41,7 +43,7 @@ class ToolsTabClipTest {
         override fun textAfterCursor(n: Int): String = ""
         override fun speak(text: String) {}
         override fun clipHistory(): String = clipsJson
-        override fun clipPin(id: String, pinned: Boolean, revealed: Boolean) {}
+        override fun clipPin(id: String, pinned: Boolean, revealed: Boolean) { pins += id to pinned }
         override fun clipDelete(id: String) {}
         override fun clipClear() {}
         override fun gifList(): String = "[]"
@@ -80,7 +82,7 @@ class ToolsTabClipTest {
         )
     }
 
-    private class FakeEnv(override val host: ToolsHost) : ToolsTabEnv {
+    private class FakeEnv(override val host: ToolsHost, override val navLayout: String = "hfixed") : ToolsTabEnv {
         override val theme: SkinTheme = SkinTheme()
         override val scale: Float = 1f
         override fun closePanel() {}
@@ -108,13 +110,18 @@ class ToolsTabClipTest {
     @Before
     fun setUp() {
         host = FakeHost(sixClipsJson())
+        view = buildView("hfixed")
+    }
+
+    private fun buildView(navLayout: String): ClipTabView {
         val context = RuntimeEnvironment.getApplication()
-        view = ClipTabView(context, host, FakeEnv(host))
-        view.measure(
+        val v = ClipTabView(context, host, FakeEnv(host, navLayout))
+        v.measure(
             View.MeasureSpec.makeMeasureSpec(flowWidthPx.toInt(), View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(flowHeightPx.toInt(), View.MeasureSpec.EXACTLY),
         )
-        view.layout(0, 0, flowWidthPx.toInt(), flowHeightPx.toInt())
+        v.layout(0, 0, flowWidthPx.toInt(), flowHeightPx.toInt())
+        return v
     }
 
     private fun motionEvent(action: Int, x: Float, y: Float, downTime: Long, eventTime: Long): MotionEvent =
@@ -207,7 +214,7 @@ class ToolsTabClipTest {
         assertEquals(start + 3, view.centerIndexForTest())
     }
 
-    // ── round-7/item3: chips are a vertical column, same width as Back ────
+    // ── the filter rail: a search box over a filter box, right above Back ──
 
     private fun tap(xDu: Float, yDu: Float) {
         val t0 = 0L
@@ -216,29 +223,120 @@ class ToolsTabClipTest {
     }
 
     @Test
-    fun `chip column is one left-pinned vertical stack, each chip exactly BACK_W wide, below the search button`() {
-        // round-12/item2 reworked the rail's CONTENT (full-word pills +
-        // a separate search bar -> compact tabs + a merged search button)
-        // but, per the Figma mock's own alignment guides (its rail's left
-        // AND right edges pin to the Back pill's own edges below it), kept
-        // the rail's WIDTH at ToolsNavLayout.BACK_W — same rationale the
-        // original round-7/item3 pill column used. A square-ish search
-        // button (96 tall, RAIL_W wide — not square, see SEARCH_BTN_H's
-        // own doc) sits above the chip stack, so the first chip's top is
-        // no longer 0 — it's SEARCH_BTN_H + CHIPS_GAP.
-        // CHIPS_GAP (10du, per the spec) is private to ClipTabView — derived
-        // here from consecutive chip tops instead of hard-coding it twice.
+    fun `the rail is a search box over a filter box, both exactly the Back pill's width and left edge`() {
+        val left = ToolsNavLayout.BACK_MARGIN_LEFT
+        val search = view.searchBoxRectForTest()!!
+        assertEquals(left, search.left, 0.01f)
+        assertEquals(ToolsNavLayout.BACK_W, search.width(), 0.01f)
+        assertEquals(14f, search.top, 0.01f)
+        assertEquals(110f, search.height(), 0.01f)
+        val box = view.filterBoxRectForTest()!!
+        assertEquals(left, box.left, 0.01f)
+        assertEquals(ToolsNavLayout.BACK_W, box.width(), 0.01f)
+        assertEquals(search.bottom + 7f, box.top, 0.01f)
+    }
+
+    @Test
+    fun `with a bottom bar the filter box runs on to 12 du above the Back pill`() {
+        // The view IS the body, so Back's top is BACK_MARGIN_TOP below it.
+        val backTop = flowHeightPx + ToolsNavLayout.BACK_MARGIN_TOP
+        assertEquals(backTop - 12f, view.filterBoxRectForTest()!!.bottom, 0.01f)
+        assertEquals(8f, view.bottomBleedDu, 0.01f)
+        assertEquals(8f, buildView("hscroll").bottomBleedDu, 0.01f)
+    }
+
+    @Test
+    fun `the five filter tabs split the filter box into equal slots`() {
+        val box = view.filterBoxRectForTest()!!
         val chips = view.chipRectsForTest()
         assertEquals(ClipFlowMath.CLIP_CATS.size, chips.size)
+        assertEquals(box.top, chips.first().top, 0.01f)
+        assertEquals(box.bottom, chips.last().bottom, 0.01f)
         for (rect in chips) {
-            assertEquals(ToolsNavLayout.BACK_MARGIN_LEFT, rect.left, 0.01f)
-            assertEquals(ToolsNavLayout.BACK_W, rect.width(), 0.01f)
+            assertEquals(box.left, rect.left, 0.01f)
+            assertEquals(box.width(), rect.width(), 0.01f)
+            assertEquals(box.height() / chips.size, rect.height(), 0.01f)
         }
-        assertEquals(106f, chips.first().top, 0.01f) // 96 (search button) + 10 (gap)
-        for (i in 1 until chips.size) {
-            val gap = chips[i].top - chips[i - 1].bottom
-            assertEquals(10f, gap, 0.01f)
-        }
+        for (i in 1 until chips.size) assertEquals(chips[i - 1].bottom, chips[i].top, 0.01f)
+    }
+
+    @Test
+    fun `the coverflow centres in the space right of the rail`() {
+        val flow = view.flowRectForTest()
+        val railRight = ToolsNavLayout.BACK_MARGIN_LEFT + ToolsNavLayout.BACK_W
+        assertEquals(railRight + ToolsNavLayout.BACK_MARGIN_RIGHT, flow.left, 0.01f)
+        assertEquals(flowWidthPx, flow.right, 0.01f)
+        assertEquals(flow.centerX(), view.centeredCardCenterXForTest(), 0.5f)
+    }
+
+    @Test
+    fun `with the vscroll nav column the rail moves to the body's right edge, mirrored`() {
+        val v = buildView("vscroll")
+        val search = v.searchBoxRectForTest()!!
+        val box = v.filterBoxRectForTest()!!
+        val right = flowWidthPx - ToolsNavLayout.BACK_MARGIN_LEFT
+        assertEquals(right, search.right, 0.01f)
+        assertEquals(right, box.right, 0.01f)
+        assertEquals(ToolsNavLayout.BACK_W, box.width(), 0.01f)
+        // No Back below it: the box stops as far above the bottom as the
+        // search box starts below the top, and paints nothing past the body.
+        assertEquals(flowHeightPx - search.top, box.bottom, 0.01f)
+        assertEquals(0f, v.bottomBleedDu, 0.01f)
+        val flow = v.flowRectForTest()
+        assertEquals(0f, flow.left, 0.01f)
+        assertEquals(search.left - ToolsNavLayout.BACK_MARGIN_RIGHT, flow.right, 0.01f)
+        for (chip in v.chipRectsForTest()) assertTrue(chip.left >= flow.right)
+    }
+
+    @Test
+    fun `with the nav suppressed the rail stays left but ends above the body's own bottom`() {
+        val v = buildView(NativeToolsPanel.NAV_NONE)
+        assertEquals(ToolsNavLayout.BACK_MARGIN_LEFT, v.searchBoxRectForTest()!!.left, 0.01f)
+        assertEquals(flowHeightPx - 14f, v.filterBoxRectForTest()!!.bottom, 0.01f)
+        assertEquals(0f, v.bottomBleedDu, 0.01f)
+    }
+
+    @Test
+    fun `a swipe up that starts on the rail never pastes the card tucked under it`() {
+        // The outer card on the left runs on under the rail; a swipe up is
+        // "paste this card" anywhere else.
+        val chip = view.chipRectsForTest()[2]
+        val x = chip.right - 10f
+        val y = chip.centerY()
+        val t0 = 0L
+        view.dispatchTouchEvent(motionEvent(MotionEvent.ACTION_DOWN, x, y, t0, t0))
+        for (i in 1..5) view.dispatchTouchEvent(motionEvent(MotionEvent.ACTION_MOVE, x, y - 20f * i, t0, t0 + 8L * i))
+        view.dispatchTouchEvent(motionEvent(MotionEvent.ACTION_UP, x, y - 100f, t0, t0 + 50))
+        assertTrue(host.pasted.isEmpty())
+        // ...while the same swipe on the card itself, just right of the rail, does.
+        val x2 = view.flowRectForTest().left + 5f
+        view.dispatchTouchEvent(motionEvent(MotionEvent.ACTION_DOWN, x2, y, t0, t0))
+        for (i in 1..5) view.dispatchTouchEvent(motionEvent(MotionEvent.ACTION_MOVE, x2, y - 20f * i, t0, t0 + 8L * i))
+        view.dispatchTouchEvent(motionEvent(MotionEvent.ACTION_UP, x2, y - 100f, t0, t0 + 50))
+        assertEquals(1, host.pasted.size)
+    }
+
+    @Test
+    fun `tapping the centred card pastes it`() {
+        val cx = view.centeredCardCenterXForTest()
+        tap(cx, view.flowRectForTest().centerY())
+        assertEquals(listOf("clip number 1"), host.pasted)
+    }
+
+    @Test
+    fun `tapping the centred card's pin pins it instead of pasting`() {
+        // Regression: the pin hit-test used to look up the FIRST copy of the
+        // clip in the 3-copy looping list, off-screen to the left, so a tap
+        // on the visible card's pin pasted it instead.
+        val flow = view.flowRectForTest()
+        val cardW = ClipFlowMath.CARD_W
+        val cardH = flow.height() * ClipFlowMath.CARD_HEIGHT_FRAC
+        val s = cardW / 573f
+        val pinX = view.centeredCardCenterXForTest() + cardW / 2f - (14f + 57.6f / 2f) * s
+        val pinY = flow.centerY() - cardH / 2f + (14f + 57.6f / 2f) * s
+        tap(pinX, pinY)
+        assertTrue(host.pasted.isEmpty())
+        assertEquals(listOf("c1" to true), host.pins)
     }
 
     @Test

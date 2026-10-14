@@ -1,5 +1,6 @@
 package xyz.mdhv.clackpad
 
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -7,14 +8,11 @@ import org.junit.Test
 
 /**
  * Coverage for [ClipFlowMath] — the Android-free logic behind
- * [ToolsTabClip]'s native port of `renderClipTab()`. Several values below
- * are pinned against a REAL run of `scripts/tools_panel_ref.mjs --tab clip`
- * (five sample clips — one pinned, one sensitive/masked — at the reference
- * renderer's fixed 1637-wide, scale=1 viewport; see that script's own
- * `CLIP_SAMPLES` const, which matches [ToolsTabClipRenderTest]'s fixture),
- * not just re-derived from reading the JS — e.g. the exact card
- * width/height/opacity sequence in `at rest, five clips` below is the
- * literal `tab_clip.json` dump from that run.
+ * [ToolsTabClip]'s native port of `renderClipTab()`. The data-shaping
+ * values are pinned against a REAL run of `scripts/tools_panel_ref.mjs
+ * --tab clip`; the coverflow geometry is pinned against the user's edited
+ * reference (refs/ref_clip.png, 1216 px wide: 1 du = 0.7428 px), which
+ * supersedes that run's card sizes and spacing.
  */
 class ClipFlowMathTest {
 
@@ -24,34 +22,41 @@ class ClipFlowMathTest {
     // ── centerPad / PITCH ───────────────────────────────────────────────
 
     @Test
-    fun `PITCH is 503_05 design units — no-overlap formula, round-12 item4`() {
-        // CARD_W/2 + (CARD_W*FLOW_FALLOFF)/2 + CARD_GAP
-        // = 286.5 + 200.55 + 16 = 503.05 — see PITCH's own doc for why this
-        // specific pair (the centred card's full half-width + its immediate
-        // neighbour's shrunk half-width) is the one that sizes PITCH for
-        // every pair at once.
-        assertEquals(503.05f, ClipFlowMath.PITCH, 0.01f)
+    fun `PITCH and SIDE_PITCH match the edited reference's card spacing`() {
+        // refs/ref_clip.png (1 du = 0.7428 px): the immediate neighbours'
+        // centres sit ~250 px from the centred card's, the next ones ~396 px.
+        assertEquals(337f, ClipFlowMath.PITCH, 0.01f)
+        assertEquals(196f, ClipFlowMath.SIDE_PITCH, 0.01f)
+        assertEquals(250f, ClipFlowMath.PITCH * 0.7428f, 1f)
+        assertEquals(396f, (ClipFlowMath.PITCH + ClipFlowMath.SIDE_PITCH) * 0.7428f, 1f)
     }
 
     @Test
-    fun `the centred card and its immediate neighbour never overlap, by exactly CARD_GAP`() {
-        // The worst case (largest combined half-width of any adjacent
-        // pair) is the centred card (scale 1) against its immediate
-        // neighbour (scale FLOW_FALLOFF) — PITCH is sized so this exact
-        // pair clears by CARD_GAP, which then guarantees at least that
-        // much clearance for every pair farther out too (PITCH's own doc).
+    fun `the centred card overlaps its immediate neighbour, as in the reference`() {
+        // Replaces round-12/item4's no-overlap CARD_GAP spacing: the newest
+        // reference tucks each neighbour under the centred card.
         val neighbourW = ClipFlowMath.CARD_W * ClipFlowMath.FLOW_FALLOFF
-        val halfWidthSum = ClipFlowMath.CARD_W / 2f + neighbourW / 2f
-        val gap = ClipFlowMath.PITCH - halfWidthSum
-        assertEquals(ClipFlowMath.CARD_GAP, gap, 0.01f)
+        val overlap = ClipFlowMath.CARD_W / 2f + neighbourW / 2f - ClipFlowMath.PITCH
+        assertEquals(268.4f, overlap, 0.5f) // ~199 px in the reference
     }
 
     @Test
-    fun `centerPad at the reference 1637-wide viewport is 567`() {
-        // Math.max(24, Math.round((1637-503.05)/2)) = Math.round(566.975) = 567
-        // — matches tab_clip.json's pinned-card centre landing at exactly
-        // flowWidth/2 (see the "at rest" tests below).
-        assertEquals(567f, ClipFlowMath.centerPad(flowWidth), 0.001f)
+    fun `cardOffset is linear out to the neighbours, then steps by SIDE_PITCH, and is continuous`() {
+        assertEquals(0f, ClipFlowMath.cardOffset(0f), 0.001f)
+        assertEquals(168.5f, ClipFlowMath.cardOffset(0.5f), 0.001f)
+        assertEquals(ClipFlowMath.PITCH, ClipFlowMath.cardOffset(1f), 0.001f)
+        assertEquals(-ClipFlowMath.PITCH, ClipFlowMath.cardOffset(-1f), 0.001f)
+        assertEquals(533f, ClipFlowMath.cardOffset(2f), 0.001f)
+        assertEquals(-729f, ClipFlowMath.cardOffset(-3f), 0.001f)
+        // No jump either side of the knee, so a drag never makes a card hop.
+        assertEquals(ClipFlowMath.PITCH, ClipFlowMath.cardOffset(0.999f), 0.5f)
+        assertEquals(ClipFlowMath.PITCH, ClipFlowMath.cardOffset(1.001f), 0.5f)
+    }
+
+    @Test
+    fun `centerPad at the reference 1637-wide viewport is 650`() {
+        // Math.max(24, Math.round((1637-337)/2)) = 650.
+        assertEquals(650f, ClipFlowMath.centerPad(flowWidth), 0.001f)
     }
 
     @Test
@@ -177,14 +182,14 @@ class ClipFlowMathTest {
         assertEquals(5, ClipFlowMath.startIndex(5))
     }
 
-    // ── coverflow magnitudes — pinned against the real browser render ──
+    // ── coverflow magnitudes ────────────────────────────────────────────
 
     @Test
-    fun `at rest, five clips reproduces the reference render's card sequence exactly`() {
-        // scripts/tools_panel_ref.mjs --tab clip, tab_clip.json: 15 flat
-        // cards (3 copies of 5), centred (isCenter/opacity 1/scale 1) on
-        // flat index 5 — the middle copy's first item. Measured cx/w/h for
-        // flat indices 0..10 (centred ± up to 5 pitches):
+    fun `at rest, five clips gives the reference's card sequence`() {
+        // 15 flat cards (3 copies of 5), centred on flat index 5 — the middle
+        // copy's first item. Sizes step by FLOW_FALLOFF per slot (the
+        // reference's 433 -> 382 -> 340 px card heights) and every card is
+        // opaque, since they overlap.
         val setLen = 5
         val total = ClipFlowMath.renderCount(setLen) // 15
         val start = ClipFlowMath.startIndex(setLen) // 5
@@ -194,37 +199,51 @@ class ClipFlowMathTest {
         val center = frames[5]
         assertTrue(center.isCenter)
         assertEquals(818.5f, center.centerX, 0.5f) // flowWidth/2
-        assertEquals(573f, center.width, 0.5f)
+        assertEquals(642f, center.width, 0.5f)
         assertEquals(464f, center.height, 1f) // round(0.88*527)
-        assertEquals(1f, center.opacity, 0.001f)
 
-        // Immediate neighbour (flat index 4 / 6): 0.70x scale, 0.905 opacity.
         for (i in intArrayOf(4, 6)) {
-            assertEquals(401f, frames[i].width, 1f)
-            assertEquals(325f, frames[i].height, 1f)
-            assertEquals(0.905f, frames[i].opacity, 0.001f)
+            assertEquals(569f, frames[i].width, 1f)
+            assertEquals(411f, frames[i].height, 1f)
             assertFalse(frames[i].isCenter)
         }
-        // Two pitches out (flat index 3 / 7): 0.49x scale, 0.81 opacity.
-        for (i in intArrayOf(3, 7)) {
-            assertEquals(281f, frames[i].width, 1f)
-            assertEquals(0.81f, frames[i].opacity, 0.001f)
-        }
-        // Three pitches out (flat index 2 / 8): 0.343x scale, 0.715 opacity.
-        for (i in intArrayOf(2, 8)) {
-            assertEquals(197f, frames[i].width, 1f)
-            assertEquals(0.715f, frames[i].opacity, 0.001f)
-        }
-        // Four+ pitches out: both scale and opacity hit their floors
-        // (FLOW_MINSCALE=0.34, opacity 0.62) — flat indices 0,1,9,10.
-        for (i in intArrayOf(0, 1, 9, 10)) {
-            assertEquals(195f, frames[i].width, 1f) // 573*0.34, rounded
-            assertEquals(0.62f, frames[i].opacity, 0.001f)
+        for (i in intArrayOf(3, 7)) assertEquals(504f, frames[i].width, 1f)
+        for (i in intArrayOf(2, 8)) assertEquals(446.5f, frames[i].width, 1f)
+        // Nine slots out (flat index 14) the scale hits FLOW_MINSCALE.
+        assertEquals(218f, frames[14].width, 1f) // 642*0.34
+        // Five cards show: the centred one and two each side; the rest are
+        // faded right out.
+        for (i in 0 until 15) {
+            assertEquals("opacity of flat card $i", if (i in 3..7) 1f else 0f, frames[i].opacity, 0.001f)
         }
 
-        // Consecutive card centres are exactly one PITCH (445) apart.
+        // Centres: PITCH to each neighbour, then SIDE_PITCH per card beyond.
         assertEquals(ClipFlowMath.PITCH, frames[6].centerX - frames[5].centerX, 0.5f)
         assertEquals(ClipFlowMath.PITCH, frames[5].centerX - frames[4].centerX, 0.5f)
+        assertEquals(ClipFlowMath.SIDE_PITCH, frames[7].centerX - frames[6].centerX, 0.5f)
+        assertEquals(ClipFlowMath.SIDE_PITCH, frames[4].centerX - frames[3].centerX, 0.5f)
+    }
+
+    @Test
+    fun `the backmost card fades in over one slot instead of popping in`() {
+        // Half a slot into a drag, the card 2.5 slots out is half faded.
+        val rest = ClipFlowMath.scrollLeftForCenteredIndex(5, flowWidth)
+        val frames = ClipFlowMath.computeCardFrames(15, flowWidth, bodyHeight, rest + ClipFlowMath.PITCH / 2f)
+        assertEquals(2.5f, frames[3].distance, 0.001f)
+        assertEquals(0.5f, frames[3].opacity, 0.001f)
+        assertEquals(2.5f, frames[8].distance, 0.001f)
+        assertEquals(0.5f, frames[8].opacity, 0.001f)
+    }
+
+    @Test
+    fun `mid-drag the cards move continuously and the centred one tracks the finger 1 to 1`() {
+        val rest = ClipFlowMath.scrollLeftForCenteredIndex(5, flowWidth)
+        val a = ClipFlowMath.computeCardFrames(15, flowWidth, bodyHeight, rest + 100f)
+        val b = ClipFlowMath.computeCardFrames(15, flowWidth, bodyHeight, rest + 101f)
+        assertEquals(flowWidth / 2f - 100f, a[5].centerX, 0.01f)
+        for (i in 0 until 15) {
+            assertTrue("card $i jumped", abs(a[i].centerX - b[i].centerX) < 1.5f)
+        }
     }
 
     @Test

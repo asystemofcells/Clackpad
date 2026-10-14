@@ -3,8 +3,10 @@ package xyz.mdhv.clackpad
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
@@ -15,6 +17,7 @@ import android.view.animation.AnimationUtils
 import androidx.core.content.ContextCompat
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -56,10 +59,12 @@ private object ClipSearchState {
  *
  * EVERYTHING IS DRAWN ON CANVAS, IN DESIGN UNITS. [onDraw] wraps its whole
  * body in one `canvas.scale(env.scale, env.scale)`, so every constant below
- * is the literal CSS pixel number from keyboard.html's `.cpclip-*` rules
- * (~1579-1632, ~2093-2166) — same discipline as [NativeToolsPanel] /
- * [ToolsNavLayout]. Touch coordinates arrive in px and are converted back
- * to design units with [toDuX]/[toDuY] before any hit-testing.
+ * is a design unit: the literal CSS pixel number from keyboard.html's
+ * `.cpclip-*` rules (~1579-1632, ~2093-2166), or — for the rail and the
+ * card sizes — measured off the user's edited reference (same discipline
+ * as [NativeToolsPanel] / [ToolsNavLayout]). Touch coordinates arrive in
+ * px and are converted back to design units with [toDuX]/[toDuY] before
+ * any hit-testing.
  *
  * COVERFLOW MATH lives entirely in [ClipFlowMath] (Android-free, unit
  * tested against a real browser render of this exact tab —
@@ -112,57 +117,59 @@ private object ClipSearchState {
  * with a separate full-width search bar above the coverflow (round-7/
  * item3), reworked on further feedback to compact labels/glyphs with a
  * glow selected-state and a search BUTTON merged into the rail instead of
- * a separate bar (round-12/item2) — see [computeRegions]'s own doc for the
- * current shape.
+ * a separate bar (round-12/item2), and now (matching the user's edited
+ * reference) a separate search box above one filter box that runs down to
+ * just above Back — see [computeRegions]'s own doc for the current shape.
+ * With the `vscroll` nav (a column on the body's LEFT) the rail moves to
+ * the body's RIGHT edge instead, so it never sits beside the nav column.
  */
 class ClipTabView(
     context: Context,
     private val host: ToolsHost,
     private val env: ToolsTabEnv,
-) : View(context), ToolsHost.KeyboardSearchCallback {
+) : View(context), ToolsHost.KeyboardSearchCallback, ToolsTabBottomBleed {
 
     private companion object {
-        // round-12/item2 — the rail is now a search button + compact tabs
-        // instead of a full-word pill column with a separate full-width
-        // search bar above the coverflow — see [computeRegions]'s own doc
-        // for the full reasoning. The Figma mock's own alignment guides
-        // (red lines) pin the rail's LEFT and RIGHT edges to exactly the
-        // Back pill's own edges below it — i.e. the "extension of the Back
-        // pill" width rationale that originally picked
-        // [ToolsNavLayout.BACK_W] still holds; only the CONTENT inside that
-        // width changed (compact labels + a merged search button, not full
-        // words + a separate bar). RAIL_W is kept as its own named constant
-        // (rather than referencing BACK_W directly at every call site)
-        // since it's a width this tab's own geometry owns, not a value it
-        // borrows from the nav bar each time it's read.
+        // ── the filter rail — measured off the user's edited reference
+        // (refs/ref_clip.png: 1216 px wide, so 1 du = 0.7428 px). Two dark
+        // rounded boxes in one column whose left and right edges are the
+        // Back pill's own (hence RAIL_W == BACK_W): a search box, then a
+        // filter box holding the five category tabs, ending just above
+        // Back. ──
         const val RAIL_W = ToolsNavLayout.BACK_W
-        const val SEARCH_BTN_H = 96f // search button height; RAIL_W x SEARCH_BTN_H, not square
-        const val SEARCH_ICON_SIZE = 32f
-        const val SEARCH_BTN_RADIUS = 20f
+        /** The rail's inset from the body edge it hugs — Back's own left
+         *  margin, so the rail sits exactly above Back. */
+        const val RAIL_MARGIN_X = ToolsNavLayout.BACK_MARGIN_LEFT
+        const val RAIL_TOP = 14f
+        /** Gap between the filter box's bottom and Back's top (bottom-bar
+         *  layouts) — the box paints [bottomBleedDu] past the body for it. */
+        const val RAIL_BACK_GAP = 12f
+        /** Gap between the search box and the filter box. */
+        const val RAIL_GAP = 7f
+        /** Gap between the rail and the area the coverflow centres in —
+         *  the same gap the nav bar leaves between Back and its first tab. */
+        const val RAIL_FLOW_GAP = ToolsNavLayout.BACK_MARGIN_RIGHT
+        const val RAIL_RADIUS = 20f
+        const val SEARCH_BTN_H = 110f
+        /** ic_search's glyph is ~78% of its box: ~46 du (34 px) of violet
+         *  magnifier, as in the reference. */
+        const val SEARCH_ICON_SIZE = 58f
         const val SEARCH_TEXT_SIZE = 28f
-
-        const val CHIPS_H = 56f
-        // round-7/item3 — CHIPS_GAP is now BOTH the vertical gap between
-        // stacked chips (was horizontal) and the "10 design-unit gaps"
-        // this stage's own spec calls for; CHIP_PAD_H (the old
-        // measureText()-based horizontal padding that used to size each
-        // chip individually) is gone now that every chip is a fixed
-        // [RAIL_W] wide regardless of its label. round-12/item2: also the
-        // gap between the search button and the first chip, same value.
-        const val CHIPS_GAP = 10f
-        const val CHIP_FONT = 26f
-        // round-12/item2 — selected state is now a GLOW on the label
-        // (matching [KeycapPainter]'s own "glow" legend effect — see
-        // [drawChips]'s own doc) instead of a filled pill background +
-        // border ring. The thin lines between rail items the Figma mock
-        // shows are plain separators (always drawn, independent of
-        // selection — see [drawRailSeparators]), not an underline.
-        const val CHIP_GLOW_RADIUS = 10f
+        const val NOTE_GAP = 10f
+        const val CHIP_FONT = 46f
+        /** ic_clip_link's glyph is ~90% of its box: ~48 du (36 px). */
+        const val CHIP_ICON_SIZE = 54f
+        const val SEPARATOR_W = 133f
+        const val SEPARATOR_H = 6.5f
 
         // ── coverflow card content (.cpclip-card / .cpclip-ctext /
         // .cpclip-shdr / .cpclip-stip / .cpclip-aff / .cpclip-pin,
-        // ~1589-1632) ──
-        const val CARD_RADIUS = 36f
+        // ~1589-1632) — all in a card's LOCAL units: content is laid out
+        // on a CARD_CONTENT_W-wide card and drawn magnified to the frame's
+        // own width (x1.12 for the centred card), the way the reference
+        // scales each card with its content. ──
+        const val CARD_CONTENT_W = 573f // `.cpclip-card{width:573px}`
+        const val CARD_RADIUS = 28.5f // 32 du (24 px) on the centred card
         const val CARD_PAD_V = 56f
         const val CARD_PAD_H = 48f
         const val CTEXT_FONT = 38f
@@ -174,11 +181,15 @@ class ClipTabView(
         const val AFF_FONT = 26f
         const val AFF_BOTTOM = 20f
         const val AFF_PAD_H = 40f
-        const val PIN_SIZE = 57.6f // calc(48px*var(--keyh,1)) at KEYH_DEFAULT
+        const val PIN_SIZE = 57.6f // calc(48px*var(--keyh,1)) at CFG.keyH's default 1.2
         const val PIN_MARGIN = 14f
         const val PIN_FONT = 26f
         const val DELICON_SIZE = 96f
         const val DELICON_GAP_ABOVE = 230f // .cpclip-delicon{margin-top:-230px}
+        /** How far a card's shadow reaches onto the card behind it (flow
+         *  units, not scaled with the card — ~24 px in the reference at
+         *  every depth). */
+        const val CARD_SHADOW_W = 32f
 
         // ── empty / no-match message (.cpclip-empty, ~1576) ──
         const val EMPTY_FONT = 36f
@@ -186,9 +197,11 @@ class ClipTabView(
         const val EMPTY_PAD_V = 40f
         const val EMPTY_PAD_H = 70f
 
-        // ── colours (from the same CSS block) ──
-        const val COL_CARD_BG = 0xFF26262B.toInt()
-        const val COL_CARD_BG_CENTER = 0xFF303036.toInt() // .pri
+        // ── colours ──
+        /** Every card, centred or not, as in the reference. */
+        const val COL_CARD_BG = 0xFF313036.toInt()
+        /** Darkens the card behind by ~25% right at the front card's edge. */
+        const val COL_CARD_SHADOW = 0x40000000
         const val COL_CTEXT = 0xFFF2F2F4.toInt()
         const val COL_CTEXT_MASKED = 0xFFFFD27A.toInt()
         const val COL_STIP = 0xFFD2D2DC.toInt()
@@ -196,20 +209,17 @@ class ClipTabView(
         const val COL_AFF_DN = 0x99FF7878.toInt() // rgba(255,120,120,.60)
         const val COL_PIN_BG = 0x8C141418.toInt() // rgba(20,20,24,.55)
         const val COL_PIN_BG_ON = 0x29FFB020.toInt() // rgba(255,176,32,.16)
-        const val COL_SEARCH_BG = 0xFF15151C.toInt()
-        const val COL_SEARCH_BORDER = 0x17FFFFFF // rgba(255,255,255,.09)
+        const val COL_RAIL_BG = 0xFF15161B.toInt()
         const val COL_SEARCH_PH = 0xFF6D6885.toInt()
-        const val COL_SEARCH_ICON = 0xFF8A84A8.toInt()
-        const val COL_CHIP_OFF_TEXT = 0xFF8A84A8.toInt()
-        const val COL_CHIP_ON_TEXT = 0xFFE6E6EE.toInt()
-        // round-12/item2 — the hairline between consecutive rail items,
-        // same subtle on-dark-bg divider language as NativeToolsPanel's own
-        // nav-tab seams (COL_SEAM there).
-        const val COL_RAIL_SEPARATOR = 0x17FFFFFF
+        const val COL_CHIP_OFF = 0xFF8A8A8D.toInt()
+        const val COL_CHIP_ON = 0xFFFFFFFF.toInt()
+        /** The separators between filter tabs: the theme accent muted
+         *  toward [COL_CHIP_OFF] by this much, at [SEPARATOR_ALPHA] over the
+         *  rail — the reference's #5A518C with the default accent. */
+        const val SEPARATOR_MUTE = 0.25f
+        const val SEPARATOR_ALPHA = 0.57f
         const val COL_DIM = 0xFF8E89A8.toInt() // --dim
         const val COL_DELICON_BG = 0xFFFF5C5C.toInt()
-
-        const val KEYH_DEFAULT = 1.2f // CFG.keyH's default — see the class doc
 
         const val TAP_SLOP_DP = 8f
         const val VSWIPE_DU = 40f // JS's literal `Math.abs(dy)>40` (design units, not dp)
@@ -257,6 +267,11 @@ class ClipTabView(
     private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.SANS_SERIF }
     private val boldTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) }
     private val iconCache = HashMap<Int, android.graphics.drawable.Drawable?>()
+    /** Horizontal fade from [COL_CARD_SHADOW] at x=0 to clear at
+     *  [CARD_SHADOW_W]; [drawCardShadow] translates/mirrors it per edge. */
+    private val shadowPaint = Paint().apply {
+        shader = LinearGradient(0f, 0f, CARD_SHADOW_W, 0f, COL_CARD_SHADOW, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+    }
 
     init {
         isClickable = true
@@ -303,84 +318,73 @@ class ClipTabView(
         val duW: Float,
         val duH: Float,
         val hasHistory: Boolean,
+        /** The whole rail column, search box top to filter box bottom. */
+        val railRect: RectF?,
         val searchBoxRect: RectF?,
         val searchClearRect: RectF?,
+        val filterBoxRect: RectF?,
         val chips: List<ChipRect>,
+        /** Cards are centred in this and sized from its height. */
         val flowRect: RectF,
+        /** What the cards may paint into: they run on under the rail (drawn
+         *  on top of them) but never past its outer edge. */
+        val flowClip: RectF,
     )
+
+    /** `true` while Back sits in a bottom bar right below this view (and so
+     *  the rail runs on down to just above it). */
+    private fun bottomBarNav(): Boolean = env.navLayout != "vscroll" && env.navLayout != NativeToolsPanel.NAV_NONE
+
+    override val bottomBleedDu: Float
+        get() = if (bottomBarNav()) ToolsNavLayout.BACK_MARGIN_TOP - RAIL_BACK_GAP else 0f
 
     private fun computeRegions(): Regions {
         val duW = toDuX(width.toFloat())
         val duH = toDuY(height.toFloat())
         if (allClips.isEmpty()) {
-            return Regions(duW, duH, false, null, null, emptyList(), RectF(0f, 0f, duW, duH))
+            val all = RectF(0f, 0f, duW, duH)
+            return Regions(duW, duH, false, null, null, null, null, emptyList(), all, RectF(all))
         }
-        // round-12/item2 — on-device feedback (then confirmed against a
-        // Figma mock) was that a separate full-width search bar sitting
-        // above the coverflow wasted vertical room the cards could use
-        // instead, and that the chip column's own full-word pill labels
-        // ("Link"/"Number"/"Email"/"Text") read as heavier than the rail
-        // needed to be. The rail is still pinned to the body's left edge,
-        // still [RAIL_W] wide (== [ToolsNavLayout.BACK_W] — the Figma
-        // mock's own alignment guides pin the rail's left AND right edges
-        // to the Back pill's own edges below it, so the original "extension
-        // of the Back pill" width rationale still holds; only the CONTENT
-        // changed): a search BUTTON first (compact — see
-        // [drawSearchButton] — tapping it still hands off to the real
-        // keyboard exactly like the old bar did, see [handleTap]), then the
-        // same 5 category tabs below it, now compact labels/glyphs with a
-        // GLOW selected-state instead of a filled pill (see
-        // [compactChipLabel]/[drawChips] — not an underline; the Figma
-        // mock's thin lines between rail items are plain separators, see
-        // [drawRailSeparators]). This column is laid out FIRST and
-        // independently of the coverflow column (its height never depends
-        // on the coverflow's) — same reasoning as round-7/item3's own doc,
-        // still true here.
-        val chips = ArrayList<ChipRect>()
-        run {
-            var chipY = SEARCH_BTN_H + CHIPS_GAP
-            for ((id, label) in ClipFlowMath.CLIP_CATS) {
-                chips += ChipRect(
-                    id, label,
-                    RectF(ToolsNavLayout.BACK_MARGIN_LEFT, chipY, ToolsNavLayout.BACK_MARGIN_LEFT + RAIL_W, chipY + CHIPS_H),
-                )
-                chipY += CHIPS_H + CHIPS_GAP
-            }
+        // The rail hugs the body edge AWAY from a `vscroll` nav column (on
+        // the body's left), else the left edge right above Back. Below the
+        // search box, ONE filter box holds the five category tabs in equal
+        // slots, running down to just above Back (painting [bottomBleedDu]
+        // past this view for it) — or, with no Back below, to RAIL_TOP above
+        // the body's own bottom.
+        val railOnRight = env.navLayout == "vscroll"
+        val railLeft = if (railOnRight) duW - RAIL_MARGIN_X - RAIL_W else RAIL_MARGIN_X
+        val railRight = railLeft + RAIL_W
+        val railBottom = if (bottomBarNav()) duH + bottomBleedDu else duH - RAIL_TOP
+        val searchBoxRect = RectF(railLeft, RAIL_TOP, railRight, RAIL_TOP + SEARCH_BTN_H)
+        val filterBoxRect = RectF(railLeft, searchBoxRect.bottom + RAIL_GAP, railRight, max(searchBoxRect.bottom + RAIL_GAP, railBottom))
+        val slotH = filterBoxRect.height() / ClipFlowMath.CLIP_CATS.size
+        val chips = ClipFlowMath.CLIP_CATS.mapIndexed { i, (id, label) ->
+            ChipRect(id, label, RectF(railLeft, filterBoxRect.top + i * slotH, railRight, filterBoxRect.top + (i + 1) * slotH))
         }
-        val searchBoxRect = RectF(
-            ToolsNavLayout.BACK_MARGIN_LEFT, 0f,
-            ToolsNavLayout.BACK_MARGIN_LEFT + RAIL_W, SEARCH_BTN_H,
-        )
         // A query clears on a second tap of the SAME button (see
         // [handleTap] — this makes [searchClearRect] exactly [searchBoxRect]
         // while a query is live, which is already enough for that existing
         // logic to resolve "tap while querying -> clear" with no changes of
-        // its own): there is no room for a separate tiny clear target once
-        // the whole button is this compact, and [drawSearchButton] paints
-        // this state distinctly (filled, not outlined) so it is still an
-        // obvious, deliberate tap target, not a hidden gesture.
+        // its own): there is no room for a separate tiny clear target in a
+        // box this compact, and [drawSearchButton] paints this state
+        // distinctly (filled), so it is still an obvious tap target.
         val searchClearRect = if (searchQuery.isNotEmpty()) RectF(searchBoxRect) else null
-        // The coverflow takes whatever width is left to the right of the
-        // rail, with the same gap the bottom nav bar uses between its own
-        // Back pill and the tab row right after it
-        // ([ToolsNavLayout.BACK_MARGIN_RIGHT]) — [ClipFlowMath] itself needs
-        // no change for this: [liveFrames]/[drawCard] already resolve every
-        // card position relative to `flowRect.left` + the rect's own width,
-        // so a narrower, right-shifted [flowRect] centres the coverflow
-        // within exactly this remaining area for free. It now starts at
-        // the body's own top (y=0) — nothing sits above it any more, so it
-        // reclaims the vertical room the old full-width search bar used.
-        val contentX = ToolsNavLayout.BACK_MARGIN_LEFT + RAIL_W + ToolsNavLayout.BACK_MARGIN_RIGHT
-        val contentW = (duW - contentX).coerceAtLeast(0f)
-        var y = 0f
-        // While a handoff was refused, the one-line note takes a strip at
-        // the coverflow's own top instead of growing the (now tiny) search
-        // button downward — there is no room for a sentence beside a
-        // RAIL_W-wide button, but the coverflow column is as wide as the
-        // old search bar was.
-        if (searchHandoffRefused) y += SEARCH_TEXT_SIZE + CHIPS_GAP * 2f
-        val flowRect = RectF(contentX, y, contentX + contentW, max(y, duH))
-        return Regions(duW, duH, true, searchBoxRect, searchClearRect, chips, flowRect)
+        // The coverflow centres in what's left beside the rail (leaving the
+        // nav bar's own Back-to-first-tab gap), and spans the rail's own
+        // height. While a handoff was refused, a one-line note takes a strip
+        // at its top.
+        var flowTop = RAIL_TOP
+        if (searchHandoffRefused) flowTop += SEARCH_TEXT_SIZE + NOTE_GAP * 2f
+        val flowRect = if (railOnRight) {
+            RectF(0f, flowTop, max(0f, railLeft - RAIL_FLOW_GAP), max(flowTop, railBottom))
+        } else {
+            RectF(min(duW, railRight + RAIL_FLOW_GAP), flowTop, duW, max(flowTop, railBottom))
+        }
+        val flowClip = if (railOnRight) RectF(0f, 0f, railRight, duH) else RectF(railLeft, 0f, duW, duH)
+        return Regions(
+            duW, duH, true, RectF(railLeft, RAIL_TOP, railRight, filterBoxRect.bottom),
+            searchBoxRect, searchClearRect, filterBoxRect, chips, flowRect, flowClip,
+        )
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -393,11 +397,8 @@ class ClipTabView(
         canvas.scale(env.scale, env.scale)
         val r = computeRegions()
         if (!r.hasHistory) {
-            drawCoverflow(canvas, r.flowRect, ClipFlowMath.SAMPLES.size, isSamples = true, items = emptyList())
+            drawCoverflow(canvas, r, ClipFlowMath.SAMPLES.size, isSamples = true, items = emptyList())
         } else {
-            drawSearchButton(canvas, r)
-            drawChips(canvas, r)
-            drawRailSeparators(canvas, r)
             if (searchHandoffRefused) drawSearchRefusedNote(canvas, r)
             val filtered = filteredClips()
             if (filtered.isEmpty()) {
@@ -406,103 +407,74 @@ class ClipTabView(
                     if (searchQuery.isNotEmpty()) "No clips match \"$searchQuery\"." else "No clips in this category.",
                 )
             } else {
-                drawCoverflow(canvas, r.flowRect, filtered.size, isSamples = false, items = filtered)
+                drawCoverflow(canvas, r, filtered.size, isSamples = false, items = filtered)
             }
+            // After the coverflow: the cards tuck under the rail.
+            drawSearchButton(canvas, r)
+            drawFilterBox(canvas, r)
         }
         canvas.restore()
     }
 
-    /** round-12/item2 — the old wide search BAR (placeholder text + an
-     *  inline clear "×") is now one square icon BUTTON at the top of the
-     *  rail. Tapping it still hands off to the real keyboard exactly like
-     *  the bar did (see [handleTap], unchanged); a live query is shown by
-     *  filling the button with the theme accent instead of a visible query
-     *  string (there's no room to show the text itself in a button this
-     *  small) — tapping it again then clears the query (see
-     *  [computeRegions]'s [searchClearRect] doc for how that reuses
-     *  [handleTap]'s existing box-vs-clear logic unchanged). */
+    /** The search box: a violet magnifier on the rail's dark fill. Tapping
+     *  it hands off to the real keyboard (see [handleTap]); a live query is
+     *  shown by filling the box with the theme accent instead of showing
+     *  the query text (no room for it) — tapping it again then clears the
+     *  query (see [computeRegions]'s [Regions.searchClearRect] doc). */
     private fun drawSearchButton(canvas: Canvas, r: Regions) {
         val box = r.searchBoxRect ?: return
         val active = searchQuery.isNotEmpty()
-        fillPaint.color = if (active) env.theme.glowColor else COL_SEARCH_BG
-        canvas.drawRoundRect(box, SEARCH_BTN_RADIUS, SEARCH_BTN_RADIUS, fillPaint)
-        if (!active) {
-            strokePaint.strokeWidth = 1f
-            strokePaint.color = COL_SEARCH_BORDER
-            canvas.drawRoundRect(box, SEARCH_BTN_RADIUS, SEARCH_BTN_RADIUS, strokePaint)
-        }
-        drawIconRes(canvas, R.drawable.ic_search, box.centerX(), box.centerY(), SEARCH_ICON_SIZE, if (active) Color.WHITE else COL_SEARCH_ICON)
+        fillPaint.color = if (active) env.theme.glowColor else COL_RAIL_BG
+        canvas.drawRoundRect(box, RAIL_RADIUS, RAIL_RADIUS, fillPaint)
+        drawIconRes(canvas, R.drawable.ic_search, box.centerX(), box.centerY(), SEARCH_ICON_SIZE, if (active) Color.WHITE else env.theme.glowColor)
     }
 
-    /** round-12/item2 — repositioned from growing the search bar downward
-     *  (there's no room beside a button this small) to a strip at the
-     *  coverflow's own top, which [computeRegions] reserves for exactly
-     *  this when [searchHandoffRefused]. */
+    /** Sits centred over the coverflow, in the strip [computeRegions]
+     *  reserves at its top while [searchHandoffRefused]. */
     private fun drawSearchRefusedNote(canvas: Canvas, r: Regions) {
         textPaint.color = COL_SEARCH_PH
         textPaint.textSize = SEARCH_TEXT_SIZE
         drawBaselineCentered(
             canvas, "Clip search is unavailable right now.",
-            r.flowRect.left, SEARCH_TEXT_SIZE, textPaint, Paint.Align.LEFT,
+            r.flowRect.centerX(), RAIL_TOP + NOTE_GAP + SEARCH_TEXT_SIZE / 2f, textPaint, Paint.Align.CENTER,
         )
     }
 
-    /** round-12/item2 — the full-word pill labels ("Link"/"Number"/"Email"/
-     *  "Text") don't fit legibly in [RAIL_W]'s narrower column, so each tab
-     *  shows a short stand-in instead: the category's own INITIAL glyph
-     *  where one reads unambiguously alone (a link icon, "123", "@"), and a
-     *  short-form word otherwise ("ALL", "Abc") — [ClipFlowMath.CLIP_CATS]
-     *  itself is unchanged (still the filter logic's own id/full-label
-     *  source of truth; this is a display-only lookup beside it). */
+    /** The category tabs don't fit as full words ("Link"/"Number"/...) in
+     *  [RAIL_W], so each shows a short stand-in: "ALL", a link icon (see
+     *  [drawFilterBox]), "123", "@", "Abc". [ClipFlowMath.CLIP_CATS] itself
+     *  is unchanged (still the filter logic's id/full-label source). */
     private fun compactChipLabel(id: String): String = when (id) {
         "all" -> "ALL"
-        "link" -> "🔗"
         "number" -> "123"
         "email" -> "@"
         "text" -> "Abc"
         else -> id
     }
 
-    /** round-12/item2 — the selected tab's label GLOWS rather than sitting
-     *  on a filled pill or an underline — same two-pass idiom
-     *  [KeycapPainter.paintGlyphWithEffect]'s own `"glow"` branch uses for a
-     *  keycap legend (a wide blurred pass in the accent colour behind a
-     *  crisp normal-colour pass on top; [Paint.setShadowLayer] is the right
-     *  primitive here specifically BECAUSE this is `drawText`, not a
-     *  drawable/bitmap icon — see [NativeFunctionRow.haloBitmap]'s own doc
-     *  for why that view needs the heavier `extractAlpha` route instead).
-     *  [boldTextPaint] is shared (see [drawSampleCard]'s own comment on
-     *  it), so the shadow layer set here must be cleared before returning,
-     *  not just left for the next unrelated draw call to inherit. */
-    private fun drawChips(canvas: Canvas, r: Regions) {
+    /** The filter box: the five category tabs in equal slots, the selected
+     *  one white and the rest grey, with a short accent bar between each
+     *  pair of slots (always drawn — not a selection marker). */
+    private fun drawFilterBox(canvas: Canvas, r: Regions) {
+        val box = r.filterBoxRect ?: return
+        fillPaint.color = COL_RAIL_BG
+        canvas.drawRoundRect(box, RAIL_RADIUS, RAIL_RADIUS, fillPaint)
+        textPaint.textSize = CHIP_FONT
         for (chip in r.chips) {
-            val on = chip.id == categoryFilter
-            boldTextPaint.textSize = CHIP_FONT
-            if (on) {
-                boldTextPaint.color = COL_CHIP_ON_TEXT
-                boldTextPaint.setShadowLayer(CHIP_GLOW_RADIUS, 0f, 0f, env.theme.glowColor)
+            val color = if (chip.id == categoryFilter) COL_CHIP_ON else COL_CHIP_OFF
+            if (chip.id == "link") {
+                drawIconRes(canvas, R.drawable.ic_clip_link, chip.rect.centerX(), chip.rect.centerY(), CHIP_ICON_SIZE, color)
             } else {
-                boldTextPaint.color = COL_CHIP_OFF_TEXT
+                textPaint.color = color
+                drawBaselineCentered(canvas, compactChipLabel(chip.id), chip.rect.centerX(), chip.rect.centerY(), textPaint, Paint.Align.CENTER)
             }
-            drawBaselineCentered(canvas, compactChipLabel(chip.id), chip.rect.centerX(), chip.rect.centerY(), boldTextPaint, Paint.Align.CENTER)
-            if (on) boldTextPaint.clearShadowLayer()
         }
-    }
-
-    /** round-12/item2 — a plain hairline between EVERY consecutive rail
-     *  item (the search button and each of the 5 category tabs), always
-     *  drawn regardless of which tab is selected — not a selection
-     *  indicator (that's [drawChips]'s own glow). One line per gap, centred
-     *  in it, spanning the rail's full width. */
-    private fun drawRailSeparators(canvas: Canvas, r: Regions) {
-        val box = r.searchBoxRect ?: return
-        strokePaint.strokeWidth = 1f
-        strokePaint.color = COL_RAIL_SEPARATOR
-        val tops = listOf(box.top) + r.chips.map { it.rect.top }
-        val bottoms = listOf(box.bottom) + r.chips.map { it.rect.bottom }
-        for (i in 1 until tops.size) {
-            val y = (bottoms[i - 1] + tops[i]) / 2f
-            canvas.drawLine(box.left, y, box.left + RAIL_W, y, strokePaint)
+        fillPaint.color = withAlpha(blend(env.theme.glowColor, COL_CHIP_OFF, SEPARATOR_MUTE), SEPARATOR_ALPHA)
+        val half = SEPARATOR_H / 2f
+        for (i in 1 until r.chips.size) {
+            val y = r.chips[i].rect.top
+            val sep = RectF(box.centerX() - SEPARATOR_W / 2f, y - half, box.centerX() + SEPARATOR_W / 2f, y + half)
+            canvas.drawRoundRect(sep, half, half, fillPaint)
         }
     }
 
@@ -589,15 +561,17 @@ class ClipTabView(
     }
 
     /** The coverflow: [liveFrames] gives every card's frame; each is drawn
-     *  by rendering its FULL content at native (CARD_W-wide) size into a
-     *  translated+scaled canvas layer — exactly mirroring CSS
+     *  by rendering its FULL content at [CARD_CONTENT_W]-wide local size
+     *  into a translated+scaled canvas layer — exactly mirroring CSS
      *  `transform:scale()` on `.cpclip-card`, which shrinks the whole box
      *  (background, text, padding, font size) uniformly rather than
-     *  reflowing a smaller layout. */
-    private fun drawCoverflow(canvas: Canvas, flowRect: RectF, setLen: Int, isSamples: Boolean, items: List<ClipFlowMath.ClipItem>) {
+     *  reflowing a smaller layout. Painted into [Regions.flowClip], so the
+     *  outer cards run on under the rail. */
+    private fun drawCoverflow(canvas: Canvas, r: Regions, setLen: Int, isSamples: Boolean, items: List<ClipFlowMath.ClipItem>) {
         if (setLen <= 0) return
+        val flowRect = r.flowRect
         canvas.save()
-        canvas.clipRect(flowRect)
+        canvas.clipRect(r.flowClip)
         val frames = liveFrames(flowRect, setLen)
         // Farthest-first so nearer (overlapping) cards paint on top — mirrors
         // applyFlowMag's z-index rule (200-round(dist*10): smaller distance wins).
@@ -609,8 +583,7 @@ class ClipTabView(
             // for ~60 text layouts per frame to show the ~7 that are
             // actually visible. The browser never does this work at all —
             // applyFlowMag only re-transforms already-laid-out DOM nodes.
-            val halfW = f.width / 2f
-            if (f.centerX + halfW < 0f || f.centerX - halfW > flowRect.width()) continue
+            if (!isDrawn(r, f)) continue
             val itemIndex = f.index % setLen
             if (isSamples) {
                 val sample = ClipFlowMath.SAMPLES.getOrNull(itemIndex) ?: continue
@@ -623,21 +596,42 @@ class ClipTabView(
         canvas.restore()
     }
 
+    /** Visible at all: not faded out, and not wholly outside the clip. */
+    private fun isDrawn(r: Regions, f: ClipFlowMath.CardFrame): Boolean {
+        if (f.opacity <= 0f) return false
+        val cx = r.flowRect.left + f.centerX
+        val halfW = f.width / 2f
+        return cx + halfW >= r.flowClip.left && cx - halfW <= r.flowClip.right
+    }
+
+    /** Where card [f] sits, in this view's design units — the ONE mapping
+     *  [drawCard] and every hit-test share. Its local layout is
+     *  [CARD_CONTENT_W] x `2*localHalfH`, centred on ([cx], [cy]) and drawn
+     *  magnified by [s]. */
+    private class CardPlacement(val cx: Float, val cy: Float, val s: Float, val localHalfH: Float) {
+        val localHalfW: Float get() = CARD_CONTENT_W / 2f
+    }
+
+    private fun placeCard(flowRect: RectF, f: ClipFlowMath.CardFrame): CardPlacement {
+        val s = f.width / CARD_CONTENT_W
+        return CardPlacement(flowRect.left + f.centerX, flowRect.centerY(), s, f.height / s / 2f)
+    }
+
     private fun drawCard(canvas: Canvas, flowRect: RectF, f: ClipFlowMath.CardFrame, sample: Pair<String, String>?, item: ClipFlowMath.ClipItem?) {
-        val cardBaseH = flowRect.height() * ClipFlowMath.CARD_HEIGHT_FRAC
-        val cx = flowRect.left + f.centerX
-        val cy = flowRect.top + flowRect.height() / 2f
-        val scale = f.width / ClipFlowMath.CARD_W
+        val p = placeCard(flowRect, f)
+        val cx = p.cx
+        val cy = p.cy
         val armed = item != null && item.id == armedId
 
         // .cpclip-delicon sits on the SLOT (a sibling of the transformed
         // card, per that class's own CSS comment), so its position is
         // fixed relative to the FLOW's centre — never multiplied by this
-        // card's own magnification [scale]. Drawn before the card's own
+        // card's own magnification. Drawn before the card's own
         // save/translate/scale block below for exactly that reason.
         if (armed) drawDeleteIcon(canvas, cx, cy - DELICON_GAP_ABOVE)
 
         val extraY = if (armed) 60f else 0f
+        drawCardShadow(canvas, cx, cy + extraY, f.width, f.height, f.opacity)
         canvas.save()
         canvas.translate(cx, cy)
         // CSS applies `translateY(extraY) scale(s)` — transform functions
@@ -646,19 +640,17 @@ class ClipTabView(
         // scale, not after (a translate AFTER `canvas.scale` would itself
         // get shrunk by `scale`, which is not what the reference does).
         canvas.translate(0f, extraY)
-        canvas.scale(scale, scale)
+        canvas.scale(p.s, p.s)
         // From here on: LOCAL card coordinates, origin at the card's own
         // centre, at NATIVE (unscaled) size — i.e. exactly a CSS box before
         // `transform:scale()` is applied.
-        val halfW = ClipFlowMath.CARD_W / 2f
-        val halfH = cardBaseH / 2f
-        val localRect = RectF(-halfW, -halfH, halfW, halfH)
+        val localRect = RectF(-p.localHalfW, -p.localHalfH, p.localHalfW, p.localHalfH)
 
         val alphaMul = f.opacity
         val masked = item != null && item.sensitive && item.id !in revealedIds
         val pinned = item?.pinned == true
 
-        fillPaint.color = withAlpha(if (f.isCenter) COL_CARD_BG_CENTER else COL_CARD_BG, alphaMul)
+        fillPaint.color = withAlpha(COL_CARD_BG, alphaMul)
         canvas.drawRoundRect(localRect, CARD_RADIUS, CARD_RADIUS, fillPaint)
 
         canvas.save()
@@ -677,6 +669,23 @@ class ClipTabView(
         canvas.restore() // undo translate/scale — back to flow-local coords
     }
 
+    /** The shadow a card casts sideways onto the (farther, already painted)
+     *  cards it overlaps; on the black background it is invisible. */
+    private fun drawCardShadow(canvas: Canvas, cx: Float, cy: Float, w: Float, h: Float, alphaMul: Float) {
+        val top = cy - h / 2f
+        val bottom = cy + h / 2f
+        shadowPaint.alpha = (255 * alphaMul.coerceIn(0f, 1f)).roundToInt()
+        canvas.save()
+        canvas.translate(cx + w / 2f, 0f)
+        canvas.drawRect(0f, top, CARD_SHADOW_W, bottom, shadowPaint)
+        canvas.restore()
+        canvas.save()
+        canvas.translate(cx - w / 2f, 0f)
+        canvas.scale(-1f, 1f)
+        canvas.drawRect(0f, top, CARD_SHADOW_W, bottom, shadowPaint)
+        canvas.restore()
+    }
+
     private fun drawSampleCard(canvas: Canvas, box: RectF, header: String, tip: String, alphaMul: Float) {
         var y = box.top + CARD_PAD_V
         boldTextPaint.color = withAlpha(env.theme.glowColor, alphaMul)
@@ -684,8 +693,7 @@ class ClipTabView(
         boldTextPaint.textAlign = Paint.Align.LEFT
         // .cpclip-shdr{letter-spacing:.05em} (keyboard.html:1630) — Android's
         // Paint.letterSpacing is already in em, same unit as the CSS. Reset
-        // to 0 immediately after: boldTextPaint is shared with drawChips AND
-        // with computeRegions()'s own chip-width measureText().
+        // to 0 immediately after: boldTextPaint is shared.
         boldTextPaint.letterSpacing = 0.05f
         val shdrFm = boldTextPaint.fontMetrics
         // `.cpclip-shdr` sets no line-height, so it inherits `normal` — the
@@ -767,6 +775,16 @@ class ClipTabView(
 
     // ── small drawing helpers ──────────────────────────────────────────
 
+    /** [a] moved [t] of the way toward [b], per RGB channel (alpha from [a]). */
+    private fun blend(a: Int, b: Int, t: Float): Int {
+        fun ch(shift: Int): Int {
+            val ca = (a ushr shift) and 0xFF
+            val cb = (b ushr shift) and 0xFF
+            return (ca + (cb - ca) * t).roundToInt() shl shift
+        }
+        return (a and 0xFF000000.toInt()) or ch(16) or ch(8) or ch(0)
+    }
+
     private fun withAlpha(color: Int, mul: Float): Int {
         val a = ((color ushr 24) and 0xFF) * mul.coerceIn(0f, 1f)
         return (a.roundToInt() shl 24) or (color and 0x00FFFFFF)
@@ -807,6 +825,9 @@ class ClipTabView(
      *  once half a pitch has gone by. */
     private var dragAccumDu = 0f
     private var touchedCardId: String? = null // real clip id under the DOWN point, if any
+    /** Flat render-list index of the card under the DOWN point — the copy
+     *  actually on screen, since all three copies share [touchedCardId]. */
+    private var touchedFlatIndex = -1
     private var downOnDeleteIcon = false
 
     // ── release settle (the native stand-in for scroll-snap-type:x mandatory) ──
@@ -895,6 +916,7 @@ class ClipTabView(
         verticalCandidate = false
         moved = false
         touchedCardId = null
+        touchedFlatIndex = -1
     }
 
     private fun applyDragScroll() {
@@ -1004,21 +1026,24 @@ class ClipTabView(
      *  JS, independent of which card is currently magnified. */
     private fun resolveTouchedCard(duX: Float, duY: Float) {
         touchedCardId = null
+        touchedFlatIndex = -1
         val r = computeRegions()
-        if (!r.flowRect.contains(duX, duY)) return
+        if (!r.flowClip.contains(duX, duY)) return
+        // The rail column (gaps included) covers the cards under it.
+        r.railRect?.let { if (duX >= it.left && duX <= it.right) return }
         val setLen = displayedSetLength()
         val frames = liveFrames(r.flowRect, setLen)
         if (frames.isEmpty()) return
         // Nearest-to-viewer wins ties (mirrors z-index: smaller distance on top).
         val hit = frames.filter { f ->
-            val left = r.flowRect.left + f.centerX - f.width / 2f
-            val right = r.flowRect.left + f.centerX + f.width / 2f
-            val top = r.flowRect.top + (r.flowRect.height() - f.height) / 2f
-            val bottom = top + f.height
-            duX in left..right && duY in top..bottom
+            if (f.opacity <= 0f) return@filter false
+            val cx = r.flowRect.left + f.centerX
+            val top = r.flowRect.centerY() - f.height / 2f
+            duX in (cx - f.width / 2f)..(cx + f.width / 2f) && duY in top..(top + f.height)
         }.minByOrNull { it.distance } ?: return
         if (allClips.isNotEmpty()) {
             touchedCardId = filteredClips().getOrNull(hit.index % setLen)?.id
+            touchedFlatIndex = hit.index
         }
     }
 
@@ -1063,7 +1088,7 @@ class ClipTabView(
         val filtered = if (allClips.isEmpty()) emptyList() else filteredClips()
         val item = filtered.firstOrNull { it.id == touchedCardId }
         if (item != null) {
-            if (isOverPinBadge(duX, duY, item)) {
+            if (isOverPinBadge(duX, duY)) {
                 val masked = item.sensitive && item.id !in revealedIds
                 if (!masked) {
                     val revealedNow = !item.sensitive || item.id in revealedIds
@@ -1084,27 +1109,20 @@ class ClipTabView(
         }
     }
 
-    private fun isOverPinBadge(duX: Float, duY: Float, item: ClipFlowMath.ClipItem): Boolean {
+    private fun isOverPinBadge(duX: Float, duY: Float): Boolean {
         val r = computeRegions()
-        val setLen = displayedSetLength()
-        val frames = liveFrames(r.flowRect, setLen)
-        val filtered = filteredClips()
-        val f = frames.firstOrNull { filtered.getOrNull(it.index % setLen)?.id == item.id } ?: return false
+        val f = liveFrames(r.flowRect, displayedSetLength()).getOrNull(touchedFlatIndex) ?: return false
         // Same local→screen mapping drawCard's own canvas.translate(cx,cy);
-        // canvas.scale(scale,scale) applies: local (x,y), origin at the
-        // card's own centre, maps to screen (cx+x*scale, cy+y*scale).
-        val scale = f.width / ClipFlowMath.CARD_W
-        val cardCx = r.flowRect.left + f.centerX
-        val cardCy = r.flowRect.top + r.flowRect.height() / 2f
-        val halfW = ClipFlowMath.CARD_W / 2f
-        val halfH = (r.flowRect.height() * ClipFlowMath.CARD_HEIGHT_FRAC) / 2f
+        // canvas.scale(s,s) applies: local (x,y), origin at the card's own
+        // centre, maps to screen (cx+x*s, cy+y*s).
+        val p = placeCard(r.flowRect, f)
         val pinLocal = RectF(
-            halfW - PIN_MARGIN - PIN_SIZE, -halfH + PIN_MARGIN,
-            halfW - PIN_MARGIN, -halfH + PIN_MARGIN + PIN_SIZE,
+            p.localHalfW - PIN_MARGIN - PIN_SIZE, -p.localHalfH + PIN_MARGIN,
+            p.localHalfW - PIN_MARGIN, -p.localHalfH + PIN_MARGIN + PIN_SIZE,
         )
         val pinScreen = RectF(
-            cardCx + pinLocal.left * scale, cardCy + pinLocal.top * scale,
-            cardCx + pinLocal.right * scale, cardCy + pinLocal.bottom * scale,
+            p.cx + pinLocal.left * p.s, p.cy + pinLocal.top * p.s,
+            p.cx + pinLocal.right * p.s, p.cy + pinLocal.bottom * p.s,
         )
         return pinScreen.contains(duX, duY)
     }
@@ -1119,11 +1137,14 @@ class ClipTabView(
         val frames = liveFrames(r.flowRect, setLen)
         if (frames.isEmpty()) return false
         val filtered = filteredClips()
-        val f = frames.firstOrNull { filtered.getOrNull(it.index % setLen)?.id == armedItemId } ?: return false
-        val cx = r.flowRect.left + f.centerX
-        val cy = r.flowRect.top + r.flowRect.height() / 2f - DELICON_GAP_ABOVE
+        // Every copy of the armed clip draws its icon; any visible one counts.
         val half = DELICON_SIZE / 2f
-        return duX in (cx - half)..(cx + half) && duY in (cy - half)..(cy + half)
+        val cy = r.flowRect.centerY() - DELICON_GAP_ABOVE
+        return frames.any { f ->
+            val cx = r.flowRect.left + f.centerX
+            filtered.getOrNull(f.index % setLen)?.id == armedItemId &&
+                duX in (cx - half)..(cx + half) && duY in (cy - half)..(cy + half)
+        }
     }
 
     private fun handleVerticalSwipe(dyDu: Float) {
@@ -1213,14 +1234,22 @@ class ClipTabView(
      *  [onTouchEvent] and assert where the coverflow actually lands. */
     internal fun centerIndexForTest(): Int = centerIndex
 
-    /** Test-only seam: the chip column's rects (design units), in
-     *  [ClipFlowMath.CLIP_CATS] order — same rects [drawChips] draws and
+    /** Test-only seam: the filter tabs' rects (design units), in
+     *  [ClipFlowMath.CLIP_CATS] order — same rects [drawFilterBox] draws and
      *  [handleTap] hit-tests. Empty while there's no clip history at all
      *  (see [computeRegions]'s early return). */
     internal fun chipRectsForTest(): List<RectF> = computeRegions().chips.map { it.rect }
 
-    /** Test-only seam: the coverflow's own rect (design units) — the area
-     *  [chipRectsForTest] must never overlap. */
+    /** Test-only seam: the search box's rect (design units), or null with
+     *  no clip history. */
+    internal fun searchBoxRectForTest(): RectF? = computeRegions().searchBoxRect
+
+    /** Test-only seam: the filter box's rect (design units) — it may run
+     *  [bottomBleedDu] past this view's own bottom. */
+    internal fun filterBoxRectForTest(): RectF? = computeRegions().filterBoxRect
+
+    /** Test-only seam: the rect (design units) the coverflow centres its
+     *  cards in — the area [chipRectsForTest] must never overlap. */
     internal fun flowRectForTest(): RectF = computeRegions().flowRect
 
     /** Test-only seam onto the active category filter chip id. */
@@ -1247,9 +1276,7 @@ class ClipTabView(
      *  (i.e. survive the off-screen cull) for the current state. */
     internal fun drawnCardCountForTest(): Int {
         val r = computeRegions()
-        return liveFrames(r.flowRect, displayedSetLength()).count { f ->
-            f.centerX + f.width / 2f >= 0f && f.centerX - f.width / 2f <= r.flowRect.width()
-        }
+        return liveFrames(r.flowRect, displayedSetLength()).count { isDrawn(r, it) }
     }
 
     /** Test-only seam: build the same [StaticLayout] [drawSampleCard] /

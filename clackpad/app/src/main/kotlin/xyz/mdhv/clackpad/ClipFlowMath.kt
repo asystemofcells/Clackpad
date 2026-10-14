@@ -147,68 +147,68 @@ object ClipFlowMath {
     )
 
     // ─────────────────────────────────────────────────────────────────────
-    // Coverflow geometry — mirrors centerFlowPad()/applyFlowMag()/
-    // wireLoopingCoverflow() (~13410-13515) exactly. All values are the
-    // CSS pixel numbers from `.cpclip-card`/`.cpclip-flow` (~1579-1612),
-    // which — at the reference renderer's 1637-wide viewport and
-    // deviceScaleFactor 1 — equal design units 1:1 (verified against
-    // `scripts/tools_panel_ref.mjs --tab clip`'s `tab_clip.json` dump: the
-    // centred card lands at exactly `flowWidth/2`, width 573, height
-    // `0.88*flowHeight`, and its immediate neighbour sits at 0.70x that
-    // size with 0.905 opacity — see [ClipFlowMathTest]).
+    // Coverflow geometry. The slot/scroll model still mirrors
+    // centerFlowPad()/applyFlowMag()/wireLoopingCoverflow() (~13410-13515):
+    // slots sit [PITCH] apart in a linear scroll space, and a card's scale
+    // falls off geometrically with its distance (in slots) from the
+    // viewport centre. The SIZES and where each card is drawn come from the
+    // user's edited reference (refs/ref_clip.png, 1216 px wide, so
+    // 1 du = 0.7428 px there), not from keyboard.html's `.cpclip-card` CSS
+    // — see each constant's own doc.
     // ─────────────────────────────────────────────────────────────────────
 
-    /** `.cpclip-card{width:573px}` (~1597). */
-    const val CARD_W = 573f
+    /** The centred card's width — 477 px in the reference. (Was
+     *  `.cpclip-card{width:573px}`; the reference scales the whole card,
+     *  content included, up by ~1.12 — see [ClipTabView]'s
+     *  `CARD_CONTENT_W`.) */
+    const val CARD_W = 642f
 
     /** `.cpclip-card{height:88%}` (~1597) of the flow's own height. */
     const val CARD_HEIGHT_FRAC = 0.88f
 
-    /** `FLOW_FALLOFF` (~13425): each pitch further from centre multiplies
-     *  scale by this. */
-    const val FLOW_FALLOFF = 0.70f
+    /** Each slot further from centre multiplies a card's scale by this —
+     *  the reference's card heights step 433 -> 382 -> 340 px. (Was
+     *  keyboard.html's `FLOW_FALLOFF=0.70`.) */
+    const val FLOW_FALLOFF = 0.886f
 
     /** `FLOW_MINSCALE` (~13425): the floor a very-distant card's scale
      *  never drops below. */
     const val FLOW_MINSCALE = 0.34f
 
-    /** round-12/item4 — the fixed visual gap [PITCH] now leaves between
-     *  every adjacent pair of cards, confirmed against a Figma mock (on-
-     *  device feedback was that the centred card and its immediate
-     *  neighbour visibly OVERLAPPED while farther cards had a gap instead
-     *  — see [PITCH]'s own doc for why that inconsistency was inherent to
-     *  the old margin-based formula). ~16 design units measured off the
-     *  mock's own gap between its visible neighbour/centre pair. */
-    const val CARD_GAP = 16f
+    /** Cards stay opaque out to this many slots from centre, then fade out
+     *  over one more slot — so at rest five show (the centred one and two
+     *  each side, as in the reference), and the backmost one never pops in
+     *  or out mid-drag. */
+    const val VISIBLE_SLOTS = 2f
 
     /**
-     * The fixed spacing between consecutive card centres; independent of
-     * on-screen card size since neighbours are magnified/shrunk in place,
-     * never moved apart.
+     * The slot pitch — and so the distance between the centred card's
+     * centre and each immediate neighbour's (~250 px in the reference).
+     * A drag moves the flow 1:1 in this slot space, so the centred card
+     * tracks the finger exactly.
      *
-     * round-12/item4 — previously `CARD_W - 2*CARD_MARGIN` (445, mirroring
-     * `.cpclip-card{margin:0 -64px}`'s negative margins): a FIXED pitch
-     * that size, combined with per-card scale shrinking by [FLOW_FALLOFF]
-     * per pitch of distance, meant the largest adjacent pair — the centred
-     * card (scale 1, full [CARD_W]) and its immediate neighbour (scale
-     * [FLOW_FALLOFF]) — overlapped by ~42 units, while every pair farther
-     * out (smaller combined half-width, same fixed pitch) had a GAP
-     * instead. That overlap-near-centre/gap-farther-out split is the
-     * classic Apple Cover Flow look `keyboard.html`'s own CSS reproduced,
-     * but on-device feedback (confirmed against a Figma mock showing a
-     * plain gap, never an overlap, between its own visible pair) asked for
-     * the inconsistency gone.
-     *
-     * Since scale shrinks monotonically with distance, the combined half-
-     * width of any adjacent pair is LARGEST for the centred-card/immediate-
-     * neighbour pair and strictly smaller for every pair farther out — so
-     * sizing PITCH to leave exactly [CARD_GAP] between THAT one pair
-     * guarantees at least that much gap (never an overlap) between every
-     * other pair too. Native-only departure from `keyboard.html`'s own
-     * `.cpclip-card` CSS, same category as [ToolsTabClip]'s own rail
-     * redesign (round-12/item2).
+     * The cards OVERLAP (the neighbour's inner part tucks under the centred
+     * card, which is painted on top), like a classic Cover Flow — this
+     * deliberately replaces round-12/item4's no-overlap `CARD_GAP` spacing:
+     * the newest edited reference shows overlapping cards.
      */
-    const val PITCH = CARD_W / 2f + (CARD_W * FLOW_FALLOFF) / 2f + CARD_GAP // 503.05
+    const val PITCH = 337f
+
+    /** Centre-to-centre distance between consecutive cards BEYOND the
+     *  immediate neighbours — the outer cards stack tighter behind each
+     *  other (the reference's second card out sits ~396 px from centre, not
+     *  2 x 250). See [cardOffset]. */
+    const val SIDE_PITCH = 196f
+
+    /** Where a card [signedSlots] slots from the viewport centre is drawn,
+     *  relative to that centre: linear at [PITCH] per slot out to the
+     *  immediate neighbours, then [SIDE_PITCH] per slot beyond. Continuous,
+     *  so a drag never makes a card jump. */
+    fun cardOffset(signedSlots: Float): Float {
+        val t = abs(signedSlots)
+        val mag = if (t <= 1f) t * PITCH else PITCH + (t - 1f) * SIDE_PITCH
+        return if (signedSlots < 0f) -mag else mag
+    }
 
     /** Symmetric end-padding so the first/last card can reach dead-centre.
      *  Mirrors `centerFlowPad()` (~13410-13414):
@@ -223,7 +223,10 @@ object ClipFlowMath {
      *  `scrollLeft` — a caller draws at `centerX ± width/2`, never adds
      *  `scrollLeft` itself again). [distance] is in PITCHES (a float — 0 at
      *  the centred card, growing continuously while the user drags, unlike
-     *  [isCenter] which is only ever true for the single nearest slot). */
+     *  [isCenter] which is only ever true for the single nearest slot).
+     *  [opacity] is 1 out to [VISIBLE_SLOTS], then fades to 0 over one more
+     *  slot: the cards overlap, so only the backmost card on either side —
+     *  with nothing but background behind it — is ever translucent. */
     data class CardFrame(
         val index: Int,
         val centerX: Float,
@@ -235,16 +238,14 @@ object ClipFlowMath {
     )
 
     /**
-     * The coverflow magnifier. Mirrors `applyFlowMag()` (~13426-13458)
-     * exactly: geometric falloff by distance-in-pitches from whichever slot
-     * is nearest the viewport's own centre (`flow.scrollLeft +
-     * flow.clientWidth/2`), floored at [FLOW_MINSCALE]; opacity fades
-     * linearly over the 4 pitches either side of centre, floored at 0.62.
-     * [itemCount] is the FLAT render-list length (already tripled by the
-     * caller for a looping coverflow — this function itself knows nothing
-     * about looping, same as `applyFlowMag` itself, which just iterates
-     * `flow.children`). Returns one [CardFrame] per index, in the same
-     * order.
+     * The coverflow magnifier: geometric falloff by distance-in-slots from
+     * the viewport's own centre (`scrollLeft + flowWidth/2`), floored at
+     * [FLOW_MINSCALE] — same rule as `applyFlowMag()` (~13426-13458) — with
+     * each card drawn at [cardOffset] from that centre. [itemCount] is the
+     * FLAT render-list length (already tripled by the caller for a looping
+     * coverflow — this function itself knows nothing about looping, same as
+     * `applyFlowMag` itself, which just iterates `flow.children`). Returns
+     * one [CardFrame] per index, in the same order.
      */
     fun computeCardFrames(itemCount: Int, flowWidth: Float, flowHeight: Float, scrollLeft: Float): List<CardFrame> {
         if (itemCount <= 0) return emptyList()
@@ -252,11 +253,11 @@ object ClipFlowMath {
         val vc = scrollLeft + flowWidth / 2f
         var centerIndex = 0
         var bestD = Float.MAX_VALUE
-        val dist = FloatArray(itemCount)
+        val signed = FloatArray(itemCount)
         for (i in 0 until itemCount) {
             val slotCenter = pad + i * PITCH + PITCH / 2f
+            signed[i] = (slotCenter - vc) / PITCH
             val d = abs(slotCenter - vc)
-            dist[i] = d / PITCH
             if (d < bestD) {
                 bestD = d
                 centerIndex = i
@@ -264,17 +265,15 @@ object ClipFlowMath {
         }
         val baseH = flowHeight * CARD_HEIGHT_FRAC
         return (0 until itemCount).map { i ->
-            val slotCenter = pad + i * PITCH + PITCH / 2f
-            val viewportX = slotCenter - scrollLeft
-            val scale = max(FLOW_MINSCALE, FLOW_FALLOFF.pow(dist[i]))
-            val opacity = 0.62f + 0.38f * max(0f, 1f - abs(i - centerIndex) / 4f)
+            val dist = abs(signed[i])
+            val scale = max(FLOW_MINSCALE, FLOW_FALLOFF.pow(dist))
             CardFrame(
                 index = i,
-                centerX = viewportX,
+                centerX = flowWidth / 2f + cardOffset(signed[i]),
                 width = CARD_W * scale,
                 height = baseH * scale,
-                opacity = opacity,
-                distance = dist[i],
+                opacity = (1f - (dist - VISIBLE_SLOTS)).coerceIn(0f, 1f),
+                distance = dist,
                 isCenter = i == centerIndex,
             )
         }

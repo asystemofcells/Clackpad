@@ -328,22 +328,15 @@ class ToolsTabClipSamplesDragTest {
     @Test
     fun `the coverflow geometry the reference render pins is unchanged`() {
         // Guard-rail: the spacing fix above must not have moved any of the
-        // card magnitudes measured off scripts/tools_panel_ref.mjs --tab clip
-        // (and independently re-measured on the user's device frames).
-        //
-        // round-12/item4 updated PITCH itself (445 -> 503.05, see its own
-        // doc in ClipFlowMath) on further confirmed feedback, to remove the
-        // centre/neighbour overlap that formula produced — this guard-rail
-        // now pins THAT value, so a future unrelated change (like the
-        // line-height fix above) can't silently perturb it again either.
-        // Per-distance width/height/opacity are untouched by PITCH's own
-        // value (ClipFlowMathTest's own doc on why), so those stay pinned
-        // to the same reference numbers as before.
-        assertEquals(503.05f, ClipFlowMath.PITCH, 0.01f)
+        // card magnitudes measured off the user's edited reference
+        // (refs/ref_clip.png) — overlapping cards, PITCH to each neighbour
+        // and SIDE_PITCH beyond (see ClipFlowMath's own docs).
+        assertEquals(337f, ClipFlowMath.PITCH, 0.01f)
+        assertEquals(196f, ClipFlowMath.SIDE_PITCH, 0.01f)
         val frames = ClipFlowMath.cardFramesAtRest(15, 1637f, 527f, 5)
-        assertEquals(573f, frames[5].width, 0.5f)
-        assertEquals(401f, frames[6].width, 1f)
-        assertEquals(0.905f, frames[6].opacity, 0.001f)
+        assertEquals(642f, frames[5].width, 0.5f)
+        assertEquals(569f, frames[6].width, 1f)
+        assertEquals(1f, frames[6].opacity, 0.001f)
         assertEquals(ClipFlowMath.PITCH, frames[6].centerX - frames[5].centerX, 0.5f)
     }
 }
