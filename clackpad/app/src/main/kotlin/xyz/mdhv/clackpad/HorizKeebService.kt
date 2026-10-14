@@ -1706,16 +1706,17 @@ class HorizKeebService : InputMethodService() {
     /** Shared body of `AndroidBridge.openSettingsSection`/[ToolsHost.openSettingsSection]
      *  and [ToolsHost.openProSettings]: [anchor] names a group header in that
      *  section to scroll to, [proFeature] a locked perk for Settings' Pro toast.
-     *  A deep link clears to a live Settings instance and reuses it, so it
-     *  reaches [SettingsActivity.onNewIntent]: keyboard-launched Settings
-     *  intents are all filterEquals-identical (extras don't count), so with
-     *  NEW_TASK alone a task rooted on an earlier one was just brought to
-     *  front and the link ignored. */
+     *  A deep link reuses a live Settings on top of its task, so it reaches
+     *  [SettingsActivity.onNewIntent]: keyboard-launched Settings intents
+     *  are all filterEquals-identical (extras don't count), so with NEW_TASK
+     *  alone a task rooted on an earlier one was just brought to front and
+     *  the link ignored. Not CLEAR_TOP: that would finish whatever the user
+     *  opened from Settings on top of it (Dictionary, the typing game). */
     private fun doOpenSettingsSection(section: String, anchor: String? = null, proFeature: String? = null) {
         val i = Intent(this, SettingsActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (section.isNotBlank() || anchor != null) {
-            i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            i.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
         if (section.isNotBlank()) i.putExtra("section", section)
         anchor?.let { i.putExtra("anchor", it) }

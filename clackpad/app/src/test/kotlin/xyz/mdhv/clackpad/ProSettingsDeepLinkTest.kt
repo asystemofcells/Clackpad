@@ -63,7 +63,7 @@ class ProSettingsDeepLinkTest {
         assertNull(started.getStringExtra("pro_feature"))
     }
 
-    private val reuseFlags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+    private val reuseFlags = Intent.FLAG_ACTIVITY_SINGLE_TOP
 
     @Test
     fun `a section or anchor deep link reuses a live Settings instance`() {
@@ -74,6 +74,8 @@ class ProSettingsDeepLinkTest {
         val pro = shadowOf(service).nextStartedActivity!!
         assertEquals(Intent.FLAG_ACTIVITY_NEW_TASK, pro.flags and Intent.FLAG_ACTIVITY_NEW_TASK)
         assertEquals(reuseFlags, pro.flags and reuseFlags)
+        assertEquals("never CLEAR_TOP: it would finish Dictionary or the typing game opened from Settings",
+            0, pro.flags and Intent.FLAG_ACTIVITY_CLEAR_TOP)
 
         host.openSettingsSection("ai")
         val section = shadowOf(service).nextStartedActivity!!
@@ -113,7 +115,7 @@ class ProSettingsDeepLinkTest {
         .putExtra("anchor", "Clackpad Pro")
         .putExtra("pro_feature", "AI rewriting")
 
-    /** What the platform does for a CLEAR_TOP|SINGLE_TOP launch into it. */
+    /** What the platform does for a SINGLE_TOP launch into it (Settings on top of its task). */
     private fun deliver(controller: ActivityController<SettingsActivity>, link: Intent) {
         controller.newIntent(link).restart().resume()
         shadowOf(Looper.getMainLooper()).idle()
@@ -146,7 +148,40 @@ class ProSettingsDeepLinkTest {
         assertTrue("the anchor must scroll down to the Pro card", scroll.scrollY > 0)
         assertEquals("scrolled to the Clackpad Pro header",
             (header.top - 12 * d).toInt(), scroll.scrollY)
-        assertEquals("AI rewriting", activity.intent.getStringExtra("pro_feature"))
+        assertNull("the link is consumed once acted on", activity.intent.getStringExtra("pro_feature"))
+    }
+
+    @Test
+    fun `a recreate after a deep link does not fire it again`() {
+        val controller = liveSettings(pro = false)
+        deliver(controller, proLink())
+        ShadowToast.reset()
+
+        controller.recreate()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertNull("rotation must not re-toast", ShadowToast.getLatestToast())
+        assertNull(controller.get().intent.getStringExtra("section"))
+    }
+
+    @Test
+    fun `a config file opened from a file manager is imported once, not on every recreate`() {
+        val app = RuntimeEnvironment.getApplication()
+        app.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE).edit().clear()
+            .putBoolean("tutorial_seen", true).putBoolean("preview_enabled", false).commit()
+        val uri = android.net.Uri.parse("content://xyz.mdhv.clackpad.test/config.json")
+        val json = "{\"prefs\":{\"key_click\":{\"t\":\"b\",\"v\":true}}}"
+        shadowOf(app.contentResolver).registerInputStream(uri, java.io.ByteArrayInputStream(json.toByteArray()))
+        val controller = Robolectric.buildActivity(SettingsActivity::class.java,
+            Intent(Intent.ACTION_VIEW, uri, app, SettingsActivity::class.java)).setup()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Settings restored.", ShadowToast.getTextOfLatestToast())
+        assertEquals(1, ShadowToast.shownToastCount())
+
+        controller.recreate()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals("the import must not run again on recreate", 1, ShadowToast.shownToastCount())
     }
 
     @Test

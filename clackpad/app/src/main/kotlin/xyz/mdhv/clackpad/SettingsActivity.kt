@@ -378,9 +378,15 @@ class SettingsActivity : Activity() {
         outer.padForSystemBars()
 
         showHome()
-        handleDeepLink(intent)
-
-        if (intent?.action == Intent.ACTION_VIEW) intent?.data?.let { importConfigFrom(it) }
+        // Only on a fresh launch: a recreate (rotation, importConfigFrom's
+        // own recreate()) passes saved state and must not act again.
+        if (savedInstanceState == null) {
+            handleDeepLink(intent)
+            if (intent?.action == Intent.ACTION_VIEW) intent?.data?.let { uri ->
+                consumeLaunchIntent()
+                importConfigFrom(uri)
+            }
+        }
         // First-run fly-through.
         if (!prefs.getBoolean("tutorial_seen", false)) root.post { showTutorial(false) }
 
@@ -408,9 +414,9 @@ class SettingsActivity : Activity() {
         }
     }
 
-    /** The keyboard's deep links reuse a live instance (CLEAR_TOP|SINGLE_TOP,
-     *  see HorizKeebService.doOpenSettingsSection), so they arrive here, not
-     *  in [onCreate]. */
+    /** The keyboard's deep links reuse a live instance on top of its task
+     *  (SINGLE_TOP, see HorizKeebService.doOpenSettingsSection), so they
+     *  arrive here, not in [onCreate]. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -426,7 +432,21 @@ class SettingsActivity : Activity() {
         val (id, anchor) = deepLinkTarget(intent) ?: return
         intent?.getStringExtra("pro_feature")?.takeIf { it.isNotBlank() && !isPro() }
             ?.let { proToast(it.take(40)) }
+        consumeLaunchIntent()
         rootFrame?.post { showSection(id, anchor) }
+    }
+
+    /** Strip what [onCreate]/[onNewIntent] act on once — the file-manager
+     *  VIEW import and the deep-link extras — so a recreate (rotation, the
+     *  live-preview toggle, [importConfigFrom]'s own recreate()) doesn't act
+     *  on it again: the import would recreate forever, and the deep link
+     *  would re-toast and jump back to its section. */
+    private fun consumeLaunchIntent() {
+        val i = intent ?: return
+        setIntent(Intent(i).apply {
+            if (action == Intent.ACTION_VIEW) { action = null; data = null }
+            removeExtra("section"); removeExtra("anchor"); removeExtra("pro_feature")
+        })
     }
 
     private var rootFrame: android.widget.FrameLayout? = null
