@@ -5403,14 +5403,7 @@ class HorizKeebService : InputMethodService() {
         // SMART_ACTION_APPS never came from a tab or a panel (it opens
         // straight off the strip's phone chip — see [openSmartActionApps]),
         // so there is no panel to give back; just drop its own state.
-        override fun onSearchClosed(kind: KeyboardSearchKind) {
-            if (kind == KeyboardSearchKind.SMART_ACTION_APPS) {
-                smartActionAppsAll = emptyList()
-                toolsRowModeTabIdBeforeSearch = null
-                return
-            }
-            exitSearchToPanel()
-        }
+        override fun onSearchClosed(kind: KeyboardSearchKind) = exitSearch(kind)
 
         // ── Wave C — trackpad / edit overlay / gestures / tokens / one-hand ──
         // Every one of these routes onto the SAME shared host operations the
@@ -6126,7 +6119,8 @@ class HorizKeebService : InputMethodService() {
 
     /** Leave query mode AND restore the tools panel it displaced — the
      *  board's own exits (✕, empty-buffer backspace) and a hardware Back
-     *  press ([onKeyDown]) both land here. Silent by the same rule
+     *  press ([onKeyDown]) both land here through [exitSearch] for every
+     *  tab-owned search kind. Silent by the same rule
      *  [closeKeyboardSearch] documents: nothing left to tell the board,
      *  since either it already closed itself or is about to be told to. */
     private fun exitSearchToPanel() {
@@ -6134,6 +6128,21 @@ class HorizKeebService : InputMethodService() {
         val wasRowMode = toolsRowModeTabIdBeforeSearch != null
         toolsRowModeTabIdBeforeSearch = null
         openToolsTab(lastToolsTab, suppressNav = wasRowMode)
+    }
+
+    /** Leave query mode the way [kind] needs, for every exit (✕,
+     *  empty-buffer backspace, hardware Back). The smart-action app list
+     *  ([openSmartActionApps]) was opened from the suggestion strip, not a
+     *  tab, so it just closes; every other kind restores the panel it
+     *  displaced ([exitSearchToPanel]). */
+    private fun exitSearch(kind: KeyboardSearchKind?) {
+        if (kind == KeyboardSearchKind.SMART_ACTION_APPS) {
+            closeKeyboardSearch()
+            smartActionAppsAll = emptyList()
+            toolsRowModeTabIdBeforeSearch = null
+            return
+        }
+        exitSearchToPanel()
     }
 
     /**
@@ -9618,7 +9627,7 @@ class HorizKeebService : InputMethodService() {
      */
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK && nativeView?.searchActive == true) {
-            exitSearchToPanel()
+            exitSearch(nativeView?.searchKind())
             return true
         }
         return super.onKeyDown(keyCode, event)

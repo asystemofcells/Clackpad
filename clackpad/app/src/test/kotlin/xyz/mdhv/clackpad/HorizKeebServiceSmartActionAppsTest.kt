@@ -268,4 +268,29 @@ class HorizKeebServiceSmartActionAppsTest {
         assertNull("no tab ever opened this search, so none should be reopened",
             toolsPanelField.get(service))
     }
+
+    @Test
+    fun `Back closes the app list without opening the tools panel`() {
+        val service = newService()
+        attachField(service, "+918817837644 ")
+        val view = installNativeView(service)
+        view.setSmartChip(SmartActionDetector.Match("phone", "Call", "+918817837644"))
+        // A real, closed panel, as after any earlier visit to More: without
+        // one, openToolsTab no-ops and this test could not see the bug.
+        val ensure = HorizKeebService::class.java.getDeclaredMethod("ensureToolsPanel", android.widget.FrameLayout::class.java)
+        ensure.isAccessible = true
+        val panel = ensure.invoke(service, android.widget.FrameLayout(service)) as NativeToolsPanel
+        panel.close()
+        nativeListenerOf(service).onSmartChipActOn("+918817837644")
+
+        val handled = service.onKeyDown(android.view.KeyEvent.KEYCODE_BACK,
+            android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_BACK))
+
+        assertEquals("Back is consumed by the open search", true, handled)
+        assertNull("Back must leave query mode", view.searchKind())
+        assertEquals("Back must not open a tools panel the user never had open", false, panel.isOpen)
+        val all = HorizKeebService::class.java.getDeclaredField("smartActionAppsAll")
+        all.isAccessible = true
+        assertEquals(emptyList<Any>(), all.get(service))
+    }
 }
