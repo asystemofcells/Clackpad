@@ -153,8 +153,8 @@ class NativeToolsPanelScrollTest {
     @Test
     fun `hscroll — dragging past the end clamps at maxScroll, not an arbitrarily large offset`() {
         panel = buildPanel("hscroll")
-        val max = ToolsNavLayout.maxScroll(kbw, kbh, "hscroll", 16)
-        assertTrue("fixture sanity: this suite's 16-tab catalogue must actually overflow hscroll", max > 0f)
+        val max = ToolsNavLayout.maxScroll(kbw, kbh, "hscroll", 15)
+        assertTrue("fixture sanity: this suite's 15-tab catalogue (One-handed is not in the nav) must actually overflow hscroll", max > 0f)
 
         touchDown(2000f, barY)
         touchMove(-5000f, barY) // a drag far bigger than any real screen width
@@ -225,8 +225,8 @@ class NativeToolsPanelScrollTest {
     @Test
     fun `vscroll — dragging past the end clamps at maxScroll`() {
         panel = buildPanel("vscroll")
-        val max = ToolsNavLayout.maxScroll(kbw, kbh, "vscroll", 16)
-        assertTrue("fixture sanity: this suite's 16-tab catalogue must actually overflow vscroll", max > 0f)
+        val max = ToolsNavLayout.maxScroll(kbw, kbh, "vscroll", 15)
+        assertTrue("fixture sanity: this suite's 15-tab catalogue (One-handed is not in the nav) must actually overflow vscroll", max > 0f)
 
         touchDown(colX, 1800f)
         touchMove(colX, -5000f)

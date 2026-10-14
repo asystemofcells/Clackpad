@@ -186,7 +186,6 @@ class NativeToolsPanel(
         )
         private val RECOVER_TAB = NavTabSpec("recover", "Recovery", textIcon = "Rec")
         private val FLOAT_TAB = NavTabSpec("float", "Float", textIcon = "Flt")
-        private val HAND_TAB = NavTabSpec("hand", "One-handed", iconRes = R.drawable.ic_fn_hand)
         /** item5-x4 — the ONE deliberate departure from this catalogue's
          *  "mirrors buildClipboard()'s NAV_TABS exactly" rule: keyboard.html
          *  has no vernacular-viewer tab at all to mirror (see that gap's own
@@ -466,7 +465,9 @@ class NativeToolsPanel(
         out += MID_TABS
         if (caps.canRecover) out += RECOVER_TAB
         if (caps.canFloat) out += FLOAT_TAB
-        out += HAND_TAB
+        // One-handed is deliberately not offered here (reported: "one-handed
+        // mode config should not be there at all"); it stays reachable from
+        // a Trackpad Row "hand" icon and Settings.
         out += VERNACULAR_TAB
         return out.filter { it.id !in rowShortcutTabs }
     }

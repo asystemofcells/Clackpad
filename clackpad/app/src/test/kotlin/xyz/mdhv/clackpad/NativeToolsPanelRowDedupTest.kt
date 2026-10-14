@@ -150,6 +150,15 @@ class NativeToolsPanelRowDedupTest {
     }
 
     @Test
+    fun `one-handed is never offered in the nav, on any layout`() {
+        for (layout in listOf("hfixed", "hscroll", "vscroll")) {
+            val p = panel(layout)
+            p.setRowShortcutTabs(emptySet())
+            assertNull("$layout must not list One-handed", p.tabColorForTest("hand"))
+        }
+    }
+
+    @Test
     fun `clearing the row-shortcut set restores every previously-hidden tab`() {
         val p = panel("hscroll")
         p.setRowShortcutTabs(setOf("clip", "emoji"))
