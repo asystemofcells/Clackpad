@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.text.TextUtils
 import android.view.MotionEvent
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
@@ -45,7 +46,8 @@ import kotlin.math.roundToInt
  * rather than at the next field focus. No extra [ToolsHost] method needed.
  * It is the whole body while the feature is off or nothing has been captured
  * yet; over a list of entries it hides behind a small chip in the corner, so
- * the cards keep their full size.
+ * the cards keep their full size, and gains Done and a Clear all
+ * ([ToolsHost.recoveryClear]).
  *
  * COVERFLOW MATH comes from [ClipFlowMath] (shared with the Clipboard tab,
  * so the overlapping cover flow looks the same here). `keyboard.html`'s own
@@ -83,6 +85,7 @@ class RecoveryTabView @JvmOverloads constructor(
 
         internal const val TARGET_INFO = "info"
         internal const val TARGET_DONE = "done"
+        internal const val TARGET_CLEAR = "clear"
         internal const val TARGET_CHIP = "chip"
 
         internal const val HEAD_OFF = "Bring back text you deleted by mistake"
@@ -92,7 +95,20 @@ class RecoveryTabView @JvmOverloads constructor(
         internal const val PRIVACY_NOTE =
             "Only text you type here — never pasted, autofilled, password or incognito text.\n" +
                 "At most 5 entries, hidden until you tap, shown only in the app you typed them in.\n" +
-                "Kept in memory for the time you pick, never saved."
+                "Also keeps a long draft you leave unsent. In memory only, for the time you pick."
+
+        /** What a masked card may say about its entry without showing any of
+         *  it: how it was captured, how long ago, and how long it is — enough
+         *  to tell entries apart before revealing one. */
+        internal fun maskedMeta(item: RecoveryHelpers.RecoveryItem, nowMs: Long): List<String> {
+            val what = if (item.kind == "leave") "Draft you left" else "Deleted"
+            val age = if (item.at <= 0L) null else {
+                val min = (nowMs - item.at).coerceAtLeast(0L) / 60_000L
+                if (min < 1L) "just now" else "$min min ago"
+            }
+            val n = item.text.codePointCount(0, item.text.length)
+            return listOf(if (age != null) "$what $age" else what, if (n == 1) "1 character" else "$n characters")
+        }
 
         // ── the control block (design units) ──
         private const val SIDE_PAD = 60f
@@ -110,13 +126,12 @@ class RecoveryTabView @JvmOverloads constructor(
         private const val SEG_W = 224f
         private const val SEG_H = 108f
         private const val SEG_FONT = 42f
-        private const val SEG_INSET = 6f
-        private const val TRACK_RADIUS = 24f
-        private const val SEG_RADIUS = 18f
-        private const val SEP_H_FRAC = 0.38f
-        private const val SEP_W = 2f
-        private const val DONE_GAP = 40f
-        private const val DONE_PAD_H = 44f
+        // The Voice tab's Hold/Tap track: same radii and inset.
+        private const val SEG_INSET = 4f
+        private const val TRACK_RADIUS = 19f
+        private const val SEG_RADIUS = 15f
+        private const val ACTION_GAP = 28f
+        private const val ACTION_PAD_H = 36f
         private const val NOTE_GAP = 44f
         private const val NOTE_FONT = 34f
         private const val NOTE_LINE_MULT = 1.42f
@@ -124,13 +139,17 @@ class RecoveryTabView @JvmOverloads constructor(
 
         // ── the settings chip over the coverflow ──
         private const val CHIP_X = ToolsNavLayout.BACK_MARGIN_LEFT
-        private const val CHIP_Y = 16f
-        private const val CHIP_H = 84f
-        private const val CHIP_PAD_H = 26f
-        private const val CHIP_ICON = 48f
-        private const val CHIP_ICON_GAP = 14f
-        private const val CHIP_FONT = 38f
-        private const val CHIP_RADIUS = 22f
+        private const val CHIP_Y = 10f
+        private const val CHIP_H = 72f
+        private const val CHIP_PAD_H = 22f
+        private const val CHIP_ICON = 44f
+        private const val CHIP_ICON_GAP = 12f
+        private const val CHIP_FONT = 36f
+        private const val CHIP_RADIUS = 19f
+        /** Clear space between the chip and the top of a resting side card. */
+        private const val CHIP_FLOW_GAP = 10f
+        /** The least the flow keeps below its centred card when it drops to clear the chip. */
+        private const val FLOW_MIN_BOTTOM = 8f
 
         // ── a card's own LOCAL units (drawn magnified by its coverflow scale) ──
         private const val CARD_RADIUS = 32f
@@ -141,6 +160,11 @@ class RecoveryTabView @JvmOverloads constructor(
         private const val CTEXT_LINE_MULT = 1.4f
         private const val FOOT_FONT = 32f
         private const val REVEAL_HINT_GAP = 14f
+        private const val EYE_ICON = 40f
+        private const val EYE_GAP = 12f
+        private const val META_GAP = 34f
+        private const val META_FONT = 34f
+        private const val META_LINE_MULT = 1.35f
         private const val DEL_SIZE = 84f
         private const val DEL_INSET = 38f
         private const val DEL_RADIUS = 20f
@@ -155,10 +179,13 @@ class RecoveryTabView @JvmOverloads constructor(
         private val COLOR_HEAD = Color.parseColor("#ECEAF6")
         private val COLOR_LABEL = Color.parseColor("#A29EB8")
         private val COLOR_NOTE = Color.parseColor("#A8A5B8")
-        private val COLOR_TRACK = Color.parseColor("#18181D")
-        private val COLOR_TRACK_PRESSED = Color.parseColor("#24232B")
-        private val COLOR_SEP = Color.parseColor("#33313D")
-        private val COLOR_SEG_TEXT = Color.parseColor("#B4B1C2")
+        // The Voice tab's segmented control (COL_MODEBTN_*), one step lighter
+        // throughout: its black track sits on a blue field, this one on black.
+        private val COLOR_TRACK = Color.parseColor("#15161A")
+        private val COLOR_SEG_ACTIVE = Color.parseColor("#2B2C33")
+        private val COLOR_TRACK_PRESSED = Color.parseColor("#212228")
+        private val COLOR_SEG_TEXT = Color.parseColor("#C2C2C2")
+        private val COLOR_SEG_ACTIVE_TEXT = Color.parseColor("#FCFEFF")
         private val COLOR_OFF_BG = Color.parseColor("#3A2125")
         private val COLOR_OFF_TEXT = Color.parseColor("#FF9A9A")
         private val COLOR_CHIP_BG = Color.parseColor("#1C1B22")
@@ -169,6 +196,7 @@ class RecoveryTabView @JvmOverloads constructor(
         private val COLOR_MASK_TEXT = Color.parseColor("#FFD27A")      // .masked .cpclip-ctext
         private val COLOR_RECOV_STRIPE = Color.argb(140, 255, 176, 32) // .recov{border-left:...,.55}
         private val COLOR_FOOT = Color.parseColor("#9C97B8")
+        private val COLOR_META = Color.parseColor("#C6C3D6")
         private val COLOR_DEL_BG = Color.argb(20, 255, 255, 255)
         private val COLOR_DEL_GLYPH = Color.parseColor("#B4B0C8")
     }
@@ -206,12 +234,10 @@ class RecoveryTabView @JvmOverloads constructor(
     /** The control block fills the body: off, nothing captured yet, or opened from the chip. */
     private fun showingControls(): Boolean = !enabled || items.isEmpty() || controlsOpen
 
+    /** What TalkBack reads for the tab itself: the headline actually on
+     *  screen while the control shows, else the tab's name. */
     private fun updateDescription() {
-        contentDescription = when {
-            !enabled -> "Text recovery is off"
-            items.isEmpty() -> RecoveryHelpers.recoveryEmptyText(recoveryWindow)
-            else -> "Text recovery"
-        }
+        contentDescription = if (showingControls()) headlineText() else "Text recovery"
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -224,6 +250,7 @@ class RecoveryTabView @JvmOverloads constructor(
     private fun selectWindow(win: String) {
         if (win == recoveryWindow) {
             controlsOpen = false
+            if (!showingControls()) infoOpen = false
             return
         }
         prefs.edit().putString(KEY_WINDOW, win).apply()
@@ -238,19 +265,38 @@ class RecoveryTabView @JvmOverloads constructor(
             revealedIds.clear()
         }
         controlsOpen = false
+        if (!showingControls()) infoOpen = false
         scrollX = 0f
         updateDescription()
     }
 
     private fun performTarget(id: String) {
         when (id) {
-            TARGET_INFO -> { infoOpen = !infoOpen; host.vibrate("action") }
+            TARGET_INFO -> {
+                infoOpen = !infoOpen
+                host.vibrate("action")
+                if (infoOpen) announce(PRIVACY_NOTE)
+            }
             TARGET_DONE -> { controlsOpen = false; infoOpen = false; host.vibrate("action") }
-            TARGET_CHIP -> { controlsOpen = true; host.vibrate("action") }
+            TARGET_CHIP -> { controlsOpen = true; infoOpen = false; host.vibrate("action") }
+            TARGET_CLEAR -> {
+                host.recoveryClear()
+                host.vibrate("del")
+                refresh()
+            }
             else -> if (WINDOWS.any { it.first == id }) selectWindow(id)
         }
+        updateDescription()
         invalidate()
         sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+    }
+
+    /** Reads [text] out under TalkBack: the privacy note is drawn text with
+     *  no view of its own, so opening it would otherwise say nothing. */
+    @Suppress("DEPRECATION") // still delivered on API 36; a virtual node has no live region to lean on instead
+    private fun announce(text: String) {
+        val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager
+        if (am?.isEnabled == true) announceForAccessibility(text)
     }
 
     private class Target(val id: String, val drawn: RectF, val hit: RectF)
@@ -292,7 +338,10 @@ class RecoveryTabView @JvmOverloads constructor(
         return out
     }
 
-    private fun showDone(): Boolean = enabled && items.isNotEmpty()
+    /** Done and Clear all only make sense over a list (the chip-opened control). */
+    private fun showActions(): Boolean = enabled && items.isNotEmpty()
+
+    private fun actionLabel(id: String): String = if (id == TARGET_CLEAR) "Clear all" else "Done"
 
     private fun headlineText(): String = when {
         !enabled -> HEAD_OFF
@@ -321,8 +370,9 @@ class RecoveryTabView @JvmOverloads constructor(
         val labelW = labelPaint.measureText(CONTROL_LABEL)
         val trackW = SEG_W * WINDOWS.size
         segPaint.textSize = SEG_FONT
-        val doneW = if (showDone()) segPaint.measureText("Done") + 2 * DONE_PAD_H else 0f
-        val trackRowW = trackW + if (doneW > 0f) DONE_GAP + doneW else 0f
+        val actions = if (showActions()) listOf(TARGET_CLEAR, TARGET_DONE) else emptyList()
+        val actionWs = actions.map { segPaint.measureText(actionLabel(it)) + 2 * ACTION_PAD_H }
+        val trackRowW = trackW + actionWs.sumOf { (ACTION_GAP + it).toDouble() }.toFloat()
         val labelStacked = labelW + LABEL_GAP + trackRowW > avail
         val labelLineH = LABEL_FONT * 1.3f
 
@@ -376,9 +426,11 @@ class RecoveryTabView @JvmOverloads constructor(
             val seg = RectF(track.left + i * SEG_W, track.top, track.left + (i + 1) * SEG_W, track.bottom)
             targets += Target(id, seg, expandHit(seg, minT))
         }
-        if (doneW > 0f) {
-            val done = RectF(track.right + DONE_GAP, track.top, track.right + DONE_GAP + doneW, track.bottom)
-            targets += Target(TARGET_DONE, done, expandHit(done, minT))
+        var actionLeft = track.right
+        actions.forEachIndexed { i, id ->
+            val r = RectF(actionLeft + ACTION_GAP, track.top, actionLeft + ACTION_GAP + actionWs[i], track.bottom)
+            targets += Target(id, r, expandHit(r, minT))
+            actionLeft = r.right
         }
         val noteLeft = (w - (note?.width ?: 0)) / 2f
         val noteTop = track.bottom + NOTE_GAP
@@ -389,7 +441,8 @@ class RecoveryTabView @JvmOverloads constructor(
         )
     }
 
-    private fun chipLabel(): String = WINDOWS.firstOrNull { it.first == recoveryWindow }?.second ?: ""
+    /** Names the setting, not just its value: a bare "5 min" read as an age. */
+    private fun chipLabel(): String = "Keep: " + (WINDOWS.firstOrNull { it.first == recoveryWindow }?.second ?: "")
 
     private fun chipTarget(): Target {
         chipPaint.textSize = CHIP_FONT
@@ -403,7 +456,8 @@ class RecoveryTabView @JvmOverloads constructor(
         if (showingControls()) computeControls().targets else listOf(chipTarget())
 
     /** The control under ([xDu],[yDu]): one whose drawn rect holds the point
-     *  wins, else the nearest of those whose widened hit rect does. */
+     *  wins, else the nearest of those whose widened hit rect does. (Over
+     *  the coverflow, [coverflowTargetAt] decides instead.) */
     private fun targetAt(xDu: Float, yDu: Float, targets: List<Target> = visibleTargets()): Target? {
         targets.firstOrNull { it.drawn.contains(xDu, yDu) }?.let { return it }
         return targets.filter { it.hit.contains(xDu, yDu) }
@@ -414,6 +468,34 @@ class RecoveryTabView @JvmOverloads constructor(
         visibleTargets().firstOrNull { it.id == id }?.hit?.let { RectF(it.left * scale, it.top * scale, it.right * scale, it.bottom * scale) }
 
     internal fun targetDrawnRectDuForTest(id: String): RectF? = visibleTargets().firstOrNull { it.id == id }?.drawn
+
+    /** The open privacy note's text block, design units; null while shut. */
+    private fun noteRectDu(): RectF? {
+        if (!infoOpen || !showingControls()) return null
+        val c = computeControls()
+        val note = c.note ?: return null
+        return RectF(c.noteLeft, c.noteTop, c.noteLeft + note.width, c.noteTop + note.height)
+    }
+
+    /** The open note's laid-out line count and its block in px. */
+    internal fun noteForTest(): Pair<Int, RectF>? {
+        val r = noteRectDu() ?: return null
+        return computeControls().note!!.lineCount to RectF(r.left * scale, r.top * scale, r.right * scale, r.bottom * scale)
+    }
+
+    internal fun centerCardForTest(index: Int) {
+        scrollX = ClipFlowMath.scrollLeftForCenteredIndex(index, duW()).coerceIn(0f, maxScrollDu())
+    }
+
+    internal fun revealedCountForTest(): Int = revealedIds.size
+
+    /** Where card [index]'s top-left text starts on screen (its first
+     *  line, a little in from the card's corner), px. */
+    internal fun cardTextPointPxForTest(index: Int): Pair<Float, Float>? {
+        val f = currentFrames().getOrNull(index) ?: return null
+        val (x, y) = localToDu(f, CARD_PAD_H + 30f, CARD_PAD_TOP + 20f)
+        return x * scale to y * scale
+    }
 
     internal fun infoHitRectPxForTest(): RectF? = targetHitRectPxForTest(TARGET_INFO)
     internal fun showingControlsForTest(): Boolean = showingControls()
@@ -437,12 +519,23 @@ class RecoveryTabView @JvmOverloads constructor(
 
     private fun baseCardH(): Float = duH() * ClipFlowMath.CARD_HEIGHT_FRAC
 
+    /** The flow's vertical centre: dropped below the body's middle just far
+     *  enough that a resting side card's top clears the corner chip, while
+     *  keeping [FLOW_MIN_BOTTOM] under the centred card. */
+    private fun flowCy(): Float {
+        val baseH = baseCardH()
+        val sideTop = duH() / 2f - baseH * ClipFlowMath.FLOW_FALLOFF / 2f
+        val need = CHIP_Y + CHIP_H + CHIP_FLOW_GAP - sideTop
+        val room = (duH() - baseH) / 2f - FLOW_MIN_BOTTOM
+        return duH() / 2f + need.coerceAtMost(room).coerceAtLeast(0f)
+    }
+
     /** Frontmost-first (nearest the coverflow centre) so an overlapping tap
      *  resolves to whichever card actually covers that point, same as the
      *  z-index rule `applyFlowMag()` itself sets. A faded-out card (the
      *  cover flow's hidden third slot) is never hit. */
     private fun hitCard(xDu: Float, yDu: Float): Int? {
-        val cy = duH() / 2f
+        val cy = flowCy()
         for (f in currentFrames().filter { it.opacity > 0f }.sortedBy { it.distance }) {
             val halfW = f.width / 2f
             val halfH = f.height / 2f
@@ -473,14 +566,14 @@ class RecoveryTabView @JvmOverloads constructor(
 
     private fun localToDu(frame: ClipFlowMath.CardFrame, lx: Float, ly: Float): Pair<Float, Float> {
         val s = frame.width / ClipFlowMath.CARD_W
-        return (frame.centerX + (lx - ClipFlowMath.CARD_W / 2f) * s) to (duH() / 2f + (ly - baseCardH() / 2f) * s)
+        return (frame.centerX + (lx - ClipFlowMath.CARD_W / 2f) * s) to (flowCy() + (ly - baseCardH() / 2f) * s)
     }
 
     private fun hitsDeleteButton(xDu: Float, yDu: Float, frame: ClipFlowMath.CardFrame): Boolean {
         val r = deleteHitLocal(frame) ?: return false
         val s = frame.width / ClipFlowMath.CARD_W
         val localX = (xDu - frame.centerX) / s + ClipFlowMath.CARD_W / 2f
-        val localY = (yDu - duH() / 2f) / s + baseCardH() / 2f
+        val localY = (yDu - flowCy()) / s + baseCardH() / 2f
         return r.contains(localX, localY)
     }
 
@@ -550,7 +643,7 @@ class RecoveryTabView @JvmOverloads constructor(
                 trackingPointerId = event.getPointerId(0)
                 downX = event.x; downY = event.y; lastX = event.x
                 drag = Drag.NONE
-                downTarget = targetAt(downX / scale, downY / scale)?.id
+                downTarget = coverflowTargetAt(downX / scale, downY / scale)
                 pressedTarget = downTarget
                 downCard = if (downTarget == null) hitCard(downX / scale, downY / scale) else null
                 downHitDelete = downCard?.let { idx ->
@@ -592,7 +685,7 @@ class RecoveryTabView @JvmOverloads constructor(
                         val target = downTarget
                         val card = downCard
                         if (target != null) {
-                            if (targetAt(x / scale, y / scale)?.id == target) performTarget(target)
+                            if (coverflowTargetAt(x / scale, y / scale) == target) performTarget(target)
                         } else if (card != null) {
                             if (downHitDelete) forget(card) else tap(card)
                         }
@@ -603,6 +696,19 @@ class RecoveryTabView @JvmOverloads constructor(
             MotionEvent.ACTION_CANCEL -> resetTouch()
         }
         return true
+    }
+
+    /** The chip, if a touch at ([xDu],[yDu]) over the coverflow is its: its
+     *  drawn pill always is, but its widened 48dp area gives way to any
+     *  visible card, so a tap on a side card's top-left text reaches it. */
+    private fun coverflowTargetAt(xDu: Float, yDu: Float): String? {
+        val chip = chipTarget()
+        return when {
+            chip.drawn.contains(xDu, yDu) -> chip.id
+            hitCard(xDu, yDu) != null -> null
+            chip.hit.contains(xDu, yDu) -> chip.id
+            else -> null
+        }
     }
 
     private fun handleControlsTouch(event: MotionEvent): Boolean {
@@ -648,17 +754,20 @@ class RecoveryTabView @JvmOverloads constructor(
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
     }
     private val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_LABEL }
-    private val segPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-    }
+    // Regular weight, as the Voice tab's Hold/Tap labels.
+    private val segPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.SANS_SERIF }
     private val notePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_NOTE; textSize = NOTE_FONT }
     private val chipPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = COLOR_HEAD
-        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        typeface = Typeface.SANS_SERIF
     }
     private val footPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = FOOT_FONT
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+    }
+    private val metaPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = META_FONT
+        typeface = Typeface.SANS_SERIF
     }
     private val shadowPaint = Paint().apply {
         shader = LinearGradient(0f, 0f, CARD_SHADOW_W, 0f, COLOR_CARD_SHADOW, Color.TRANSPARENT, Shader.TileMode.CLAMP)
@@ -683,8 +792,6 @@ class RecoveryTabView @JvmOverloads constructor(
         canvas.restore()
     }
 
-    private fun accentFill(): Int = blend(COLOR_TRACK, env.theme.glowColor, 0.5f)
-
     private fun drawControls(canvas: Canvas, c: Controls) {
         drawIconRes(canvas, R.drawable.ic_tools_recents, c.headIcon.centerX(), c.headIcon.centerY(), c.headIcon.width(), env.theme.glowColor)
         headPaint.textSize = c.headFont
@@ -699,16 +806,20 @@ class RecoveryTabView @JvmOverloads constructor(
         drawBaselineCentered(canvas, CONTROL_LABEL, c.labelX, c.labelCenterY, labelPaint, c.labelAlign)
         drawTrack(canvas, c)
 
-        c.targets.firstOrNull { it.id == TARGET_DONE }?.let { t ->
-            fillPaint.color = if (pressedTarget == TARGET_DONE) COLOR_TRACK_PRESSED else COLOR_TRACK
+        // Done, the way back to the list, outlined in the accent; Clear all
+        // in the same muted red as an active Off — both wipe.
+        c.targets.filter { it.id == TARGET_DONE || it.id == TARGET_CLEAR }.forEach { t ->
+            fillPaint.color = if (pressedTarget == t.id) COLOR_TRACK_PRESSED else COLOR_TRACK
             canvas.drawRoundRect(t.drawn, TRACK_RADIUS, TRACK_RADIUS, fillPaint)
-            strokePaint.color = env.theme.glowColor
-            strokePaint.strokeWidth = 3f
-            val inner = RectF(t.drawn).apply { inset(1.5f, 1.5f) }
-            canvas.drawRoundRect(inner, TRACK_RADIUS, TRACK_RADIUS, strokePaint)
+            if (t.id == TARGET_DONE) {
+                strokePaint.color = env.theme.glowColor
+                strokePaint.strokeWidth = 3f
+                val inner = RectF(t.drawn).apply { inset(1.5f, 1.5f) }
+                canvas.drawRoundRect(inner, TRACK_RADIUS, TRACK_RADIUS, strokePaint)
+            }
             segPaint.textSize = SEG_FONT
-            segPaint.color = Color.WHITE
-            drawBaselineCentered(canvas, "Done", t.drawn.centerX(), t.drawn.centerY(), segPaint, Paint.Align.CENTER)
+            segPaint.color = if (t.id == TARGET_DONE) COLOR_SEG_ACTIVE_TEXT else COLOR_OFF_TEXT
+            drawBaselineCentered(canvas, actionLabel(t.id), t.drawn.centerX(), t.drawn.centerY(), segPaint, Paint.Align.CENTER)
         }
 
         c.note?.let { note ->
@@ -719,39 +830,35 @@ class RecoveryTabView @JvmOverloads constructor(
         }
     }
 
-    /** One dark track holding the three options, the chosen one an inset
-     *  segment — accent for a time, muted red for Off (Settings paints Off
-     *  as its destructive choice too: switching off wipes the buffer). */
+    /** The Voice tab's segmented control: one dark track, the chosen
+     *  option an inset lighter segment — except an active Off, muted red as
+     *  Settings paints it (switching off wipes the buffer). */
     private fun drawTrack(canvas: Canvas, c: Controls) {
         val track = c.track
         fillPaint.color = COLOR_TRACK
         canvas.drawRoundRect(track, TRACK_RADIUS, TRACK_RADIUS, fillPaint)
         val active = if (enabled) recoveryWindow else "off"
-        val segs = c.targets.filter { t -> WINDOWS.any { it.first == t.id } }
         segPaint.textSize = SEG_FONT
-        segs.forEachIndexed { i, t ->
+        for (t in c.targets.filter { t -> WINDOWS.any { it.first == t.id } }) {
             val isActive = t.id == active
             val r = RectF(t.drawn).apply { inset(SEG_INSET, SEG_INSET) }
-            if (isActive) {
-                fillPaint.color = if (t.id == "off") COLOR_OFF_BG else accentFill()
-                canvas.drawRoundRect(r, SEG_RADIUS, SEG_RADIUS, fillPaint)
-            } else if (pressedTarget == t.id) {
-                fillPaint.color = COLOR_TRACK_PRESSED
+            val fill = when {
+                isActive && t.id == "off" -> COLOR_OFF_BG
+                isActive -> COLOR_SEG_ACTIVE
+                pressedTarget == t.id -> COLOR_TRACK_PRESSED
+                else -> null
+            }
+            if (fill != null) {
+                fillPaint.color = fill
                 canvas.drawRoundRect(r, SEG_RADIUS, SEG_RADIUS, fillPaint)
             }
             segPaint.color = when {
                 isActive && t.id == "off" -> COLOR_OFF_TEXT
-                isActive -> Color.WHITE
+                isActive -> COLOR_SEG_ACTIVE_TEXT
                 else -> COLOR_SEG_TEXT
             }
             val label = WINDOWS.first { it.first == t.id }.second
             drawBaselineCentered(canvas, label, t.drawn.centerX(), t.drawn.centerY(), segPaint, Paint.Align.CENTER)
-            val next = segs.getOrNull(i + 1)
-            if (next != null && !isActive && next.id != active) {
-                fillPaint.color = COLOR_SEP
-                val sepH = track.height() * SEP_H_FRAC
-                canvas.drawRect(t.drawn.right - SEP_W / 2f, track.centerY() - sepH / 2f, t.drawn.right + SEP_W / 2f, track.centerY() + sepH / 2f, fillPaint)
-            }
         }
     }
 
@@ -763,7 +870,7 @@ class RecoveryTabView @JvmOverloads constructor(
         strokePaint.strokeWidth = 2f
         canvas.drawRoundRect(RectF(r).apply { inset(1f, 1f) }, CHIP_RADIUS, CHIP_RADIUS, strokePaint)
         val iconCx = r.left + CHIP_PAD_H + CHIP_ICON / 2f
-        drawIconRes(canvas, R.drawable.ic_tools_recents, iconCx, r.centerY(), CHIP_ICON, env.theme.glowColor)
+        drawIconRes(canvas, R.drawable.ic_fn_gear, iconCx, r.centerY(), CHIP_ICON, env.theme.glowColor)
         chipPaint.textSize = CHIP_FONT
         drawBaselineCentered(canvas, chipLabel(), iconCx + CHIP_ICON / 2f + CHIP_ICON_GAP, r.centerY(), chipPaint, Paint.Align.LEFT)
     }
@@ -796,7 +903,7 @@ class RecoveryTabView @JvmOverloads constructor(
         val s = frame.width / ClipFlowMath.CARD_W
         if (s <= 0f) return
         val baseH = baseCardH()
-        val cy = duH() / 2f
+        val cy = flowCy()
         drawCardShadow(canvas, frame.centerX, cy, frame.width, frame.height, frame.opacity)
 
         canvas.save()
@@ -839,17 +946,15 @@ class RecoveryTabView @JvmOverloads constructor(
         val textLayout = StaticLayout.Builder.obtain(bodyStr, 0, bodyStr.length, ctp, (textRight - textLeft).coerceAtLeast(1f).roundToInt())
             .setLineSpacing(add, 1f)
             .setIncludePad(false)
+            .setMaxLines(cardTextMaxLines(textBottom))
+            .setEllipsize(TextUtils.TruncateAt.END)
             .build()
         canvas.save()
         canvas.clipRect(textLeft, CARD_PAD_TOP, textRight, textBottom.coerceAtLeast(CARD_PAD_TOP))
         canvas.translate(textLeft, CARD_PAD_TOP + add / 2f)
         textLayout.draw(canvas)
         canvas.restore()
-        if (!revealed) {
-            footPaint.color = COLOR_FOOT
-            val hintY = CARD_PAD_TOP + textLayout.height + REVEAL_HINT_GAP + FOOT_FONT / 2f
-            drawBaselineCentered(canvas, "Tap to reveal", textLeft, hintY, footPaint, Paint.Align.LEFT)
-        }
+        if (!revealed) drawMaskedExtras(canvas, frame, item, textLeft, CARD_PAD_TOP + textLayout.height + REVEAL_HINT_GAP)
 
         // Short enough to clear the centred card when this card is its
         // neighbour, as the Clipboard's "↑ paste" does.
@@ -864,6 +969,40 @@ class RecoveryTabView @JvmOverloads constructor(
         layer?.let { canvas.restoreToCount(it) }
         canvas.restore() // the translate+scale
     }
+
+    /** Whole lines of card text that fit above [textBottom] (local units),
+     *  so a long entry ends on an ellipsis rather than a sliced line. */
+    private fun cardTextMaxLines(textBottom: Float): Int =
+        ((textBottom - CARD_PAD_TOP) / (CTEXT_FONT * CTEXT_LINE_MULT)).toInt().coerceAtLeast(1)
+
+    /** Under a masked card's dots: an eye + "Tap to reveal", then [maskedMeta].
+     *  Both fade out with distance from the centre — the meta by the first
+     *  neighbour, the hint by the second — so a neighbour half-covered by the
+     *  card in front never shows a word cut in two. */
+    private fun drawMaskedExtras(canvas: Canvas, frame: ClipFlowMath.CardFrame, item: RecoveryHelpers.RecoveryItem, left: Float, top: Float) {
+        val hintA = fadeOut(frame.distance, 1.2f, 1.6f)
+        val rowCy = top + EYE_ICON / 2f
+        if (hintA > 0f) {
+            val a = (255 * hintA).roundToInt()
+            drawIconRes(canvas, R.drawable.ic_pwgen_eye, left + EYE_ICON / 2f, rowCy, EYE_ICON, COLOR_FOOT, a)
+            footPaint.color = COLOR_FOOT
+            footPaint.alpha = a
+            drawBaselineCentered(canvas, "Tap to reveal", left + EYE_ICON + EYE_GAP, rowCy, footPaint, Paint.Align.LEFT)
+        }
+        val metaA = fadeOut(frame.distance, 0.5f, 0.9f)
+        if (metaA <= 0f) return
+        val lineH = META_FONT * META_LINE_MULT
+        var y = top + EYE_ICON + META_GAP
+        maskedMeta(item, System.currentTimeMillis()).forEachIndexed { i, line ->
+            metaPaint.color = if (i == 0) COLOR_META else COLOR_FOOT
+            metaPaint.alpha = (255 * metaA).roundToInt()
+            drawBaselineCentered(canvas, line, left, y + lineH / 2f, metaPaint, Paint.Align.LEFT)
+            y += lineH
+        }
+    }
+
+    /** 1 at or under [from], 0 at or past [to], linear between. */
+    private fun fadeOut(d: Float, from: Float, to: Float): Float = 1f - ((d - from) / (to - from)).coerceIn(0f, 1f)
 
     // ── small drawing helpers ──────────────────────────────────────────
 
@@ -882,28 +1021,20 @@ class RecoveryTabView @JvmOverloads constructor(
         p.textAlign = prevAlign
     }
 
-    private fun drawIconRes(canvas: Canvas, resId: Int, cx: Float, cy: Float, sizeDu: Float, color: Int) {
+    private fun drawIconRes(canvas: Canvas, resId: Int, cx: Float, cy: Float, sizeDu: Float, color: Int, alpha: Int = 255) {
         val dw = iconCache.getOrPut(resId) { ContextCompat.getDrawable(context, resId)?.mutate() } ?: return
         val half = sizeDu / 2f
         dw.setTint(color)
+        dw.alpha = alpha
         dw.setBounds((cx - half).roundToInt(), (cy - half).roundToInt(), (cx + half).roundToInt(), (cy + half).roundToInt())
         dw.draw(canvas)
     }
 
-    /** [a] moved [t] of the way toward [b], per RGB channel (alpha from [a]). */
-    private fun blend(a: Int, b: Int, t: Float): Int {
-        fun ch(shift: Int): Int {
-            val ca = (a ushr shift) and 0xFF
-            val cb = (b ushr shift) and 0xFF
-            return (ca + (cb - ca) * t).roundToInt() shl shift
-        }
-        return (a and 0xFF000000.toInt()) or ch(16) or ch(8) or ch(0)
-    }
-
     // ─────────────────────────────────────────────────────────────────────
-    // Accessibility — one virtual node per control, and over the coverflow
-    // one per card + its delete button, each card carrying the MASK-AWARE
-    // label [RecoveryHelpers.recoveryCardState] computes ("a masked card must
+    // Accessibility — one virtual node per control (plus the privacy note's
+    // text while it is open), and over the coverflow one per VISIBLE card +
+    // its delete button, each card carrying the MASK-AWARE label
+    // [RecoveryHelpers.recoveryCardState] computes ("a masked card must
     // NEVER read its contents aloud").
     // ─────────────────────────────────────────────────────────────────────
 
@@ -915,18 +1046,23 @@ class RecoveryTabView @JvmOverloads constructor(
     private inner class RecoveryNodeProvider : AccessibilityNodeProvider() {
         // virtualId 2*i = card i, 2*i+1 = its delete button; controls from CONTROL_BASE.
         private val CONTROL_BASE = 1000
-        private val controlIds = listOf(TARGET_CHIP, TARGET_INFO) + WINDOWS.map { it.first } + TARGET_DONE
+        private val NOTE_ID = CONTROL_BASE + 50
+        private val controlIds = listOf(TARGET_CHIP, TARGET_INFO) + WINDOWS.map { it.first } + TARGET_DONE + TARGET_CLEAR
+
+        /** Card [i] is on screen: the cover flow's faded third slot is not,
+         *  so TalkBack must not find (or activate) it either. */
+        private fun cardVisible(i: Int): Boolean = (currentFrames().getOrNull(i)?.opacity ?: 0f) > 0f
 
         private fun duToPx(r: RectF) = RectF(r.left * scale, r.top * scale, r.right * scale, r.bottom * scale)
 
         private fun rectForCard(i: Int): RectF? {
-            val f = currentFrames().getOrNull(i) ?: return null
-            val cy = duH() / 2f
+            val f = currentFrames().getOrNull(i)?.takeIf { it.opacity > 0f } ?: return null
+            val cy = flowCy()
             return duToPx(RectF(f.centerX - f.width / 2f, cy - f.height / 2f, f.centerX + f.width / 2f, cy + f.height / 2f))
         }
 
         private fun rectForDelete(i: Int): RectF? {
-            val f = currentFrames().getOrNull(i) ?: return null
+            val f = currentFrames().getOrNull(i)?.takeIf { it.opacity > 0f } ?: return null
             val r = deleteHitLocal(f) ?: return null
             val (l, t) = localToDu(f, r.left, r.top)
             val (rr, b) = localToDu(f, r.right, r.bottom)
@@ -937,6 +1073,7 @@ class RecoveryTabView @JvmOverloads constructor(
             TARGET_CHIP -> "Text recovery settings, keeping deleted text for " + if (recoveryWindow == "5m") "5 minutes" else "1 minute"
             TARGET_INFO -> if (infoOpen) "Hide privacy details" else "Privacy details"
             TARGET_DONE -> "Done, back to recovered text"
+            TARGET_CLEAR -> "Clear all recovered text"
             "off" -> "Text recovery off"
             "60s" -> "Keep deleted text for 1 minute"
             "5m" -> "Keep deleted text for 5 minutes"
@@ -948,13 +1085,31 @@ class RecoveryTabView @JvmOverloads constructor(
                 val info = AccessibilityNodeInfo.obtain(this@RecoveryTabView)
                 onInitializeAccessibilityNodeInfo(info)
                 if (!showingControls()) {
-                    for (i in items.indices) { info.addChild(this@RecoveryTabView, 2 * i); info.addChild(this@RecoveryTabView, 2 * i + 1) }
+                    for (i in items.indices) {
+                        if (!cardVisible(i)) continue
+                        info.addChild(this@RecoveryTabView, 2 * i)
+                        info.addChild(this@RecoveryTabView, 2 * i + 1)
+                    }
                 }
-                visibleTargets().forEach { t -> info.addChild(this@RecoveryTabView, CONTROL_BASE + controlIds.indexOf(t.id)) }
+                val noteOpen = noteRectDu() != null
+                visibleTargets().forEach { t ->
+                    info.addChild(this@RecoveryTabView, CONTROL_BASE + controlIds.indexOf(t.id))
+                    // Read right after the (i) that opened it.
+                    if (t.id == TARGET_INFO && noteOpen) info.addChild(this@RecoveryTabView, NOTE_ID)
+                }
                 return info
             }
             val rectPx: RectF
             val info = AccessibilityNodeInfo.obtain(this@RecoveryTabView, virtualViewId)
+            if (virtualViewId == NOTE_ID) {
+                rectPx = duToPx(noteRectDu() ?: return null)
+                info.text = PRIVACY_NOTE
+                info.className = "android.widget.TextView"
+                info.setParent(this@RecoveryTabView)
+                info.isEnabled = true
+                setBounds(info, rectPx)
+                return info
+            }
             if (virtualViewId >= CONTROL_BASE) {
                 val id = controlIds.getOrNull(virtualViewId - CONTROL_BASE) ?: return null
                 val t = visibleTargets().firstOrNull { it.id == id } ?: return null
@@ -974,13 +1129,24 @@ class RecoveryTabView @JvmOverloads constructor(
                 val isDelete = virtualViewId % 2 == 1
                 val item = items.getOrNull(cardIndex) ?: return null
                 rectPx = (if (isDelete) rectForDelete(cardIndex) else rectForCard(cardIndex)) ?: return null
-                info.contentDescription = if (isDelete) "forget this recovered text"
-                else RecoveryHelpers.recoveryCardState(item, revealedIds).label
+                val state = RecoveryHelpers.recoveryCardState(item, revealedIds)
+                info.contentDescription = when {
+                    isDelete -> "forget this recovered text"
+                    // The same length-and-age a masked card shows, none of the text.
+                    state.masked -> state.label + ". " + maskedMeta(item, System.currentTimeMillis()).joinToString(", ")
+                    else -> state.label
+                }
                 info.className = View::class.java.name
             }
             info.setParent(this@RecoveryTabView)
             info.isClickable = true
             info.isEnabled = true
+            setBounds(info, rectPx)
+            info.addAction(AccessibilityNodeInfo.ACTION_CLICK)
+            return info
+        }
+
+        private fun setBounds(info: AccessibilityNodeInfo, rectPx: RectF) {
             val boundsInParent = android.graphics.Rect(
                 rectPx.left.roundToInt(), rectPx.top.roundToInt(), rectPx.right.roundToInt(), rectPx.bottom.roundToInt(),
             )
@@ -993,8 +1159,6 @@ class RecoveryTabView @JvmOverloads constructor(
                     loc[0] + boundsInParent.right, loc[1] + boundsInParent.bottom,
                 ),
             )
-            info.addAction(AccessibilityNodeInfo.ACTION_CLICK)
-            return info
         }
 
         override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
@@ -1009,7 +1173,7 @@ class RecoveryTabView @JvmOverloads constructor(
             if (showingControls()) return false
             val cardIndex = virtualViewId / 2
             val isDelete = virtualViewId % 2 == 1
-            if (cardIndex !in items.indices) return false
+            if (cardIndex !in items.indices || !cardVisible(cardIndex)) return false
             if (isDelete) forget(cardIndex) else tap(cardIndex)
             sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED)
             return true

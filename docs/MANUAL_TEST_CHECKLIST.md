@@ -2095,7 +2095,11 @@ appeared.
 32. [ ] **On a fresh install**, before touching any setting: type and delete a
         long passage, then open the Recovery tab. → the tab shows the
         **explainer**, not entries. Nothing was retained.
-33. [ ] The explainer's "Turn on in Settings" button opens Clackpad Config.
+33. [ ] The tab's own Off / 1 min / 5 min control turns recovery on right
+        there (no trip to Settings), and Settings → Privacy → Text recovery
+        then shows the same choice. With entries listed, the "Keep: …" chip
+        opens the same control, plus "Clear all" and "Done"; Off there wipes
+        the entries.
 34. [ ] `clearField`'s existing **4-second Undo flash** (scrub-clear gesture)
         still works with recovery **OFF** — this is the always-on,
         zero-retention safety net and P8.1 must not have changed it.
@@ -2113,8 +2117,9 @@ appeared.
         important a11y item in this section: masking that is defeated by the
         screen reader is not masking.
 37. [ ] Reveal it, then focus it again → it announces "restore text: …".
-38. [ ] The `×`, "Clear all" and "Turn on in Settings" controls all announce
-        with their labels.
+38. [ ] The `×`, the (i), the "Keep: …" chip, the Off / 1 min / 5 min
+        choices, "Clear all" and "Done" all announce with their labels, and
+        opening (i) reads the privacy note aloud.
 
 ### 10.8 No typing regression
 

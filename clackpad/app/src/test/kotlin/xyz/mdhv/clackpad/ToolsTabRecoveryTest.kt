@@ -15,6 +15,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -39,6 +40,7 @@ class ToolsTabRecoveryTest {
         val windowAtRead = mutableListOf<String?>()
         val deleted = mutableListOf<String>()
         val pasted = mutableListOf<String>()
+        var cleared = 0
         override fun recoveryHistory(): String {
             val win = prefs.getString("recovery_window", "off")
             windowAtRead += win
@@ -48,7 +50,7 @@ class ToolsTabRecoveryTest {
             }
         }
         override fun recoveryDelete(id: String) { deleted += id; entries.removeAll { it.first == id } }
-        override fun recoveryClear() {}
+        override fun recoveryClear() { cleared++; entries.clear() }
         override fun commitText(text: String) {}
         override fun commitPastedText(text: String) { pasted += text }
         override fun typeKey(ch: String) {}
@@ -116,12 +118,15 @@ class ToolsTabRecoveryTest {
 
     private class Fixture(val view: RecoveryTabView, val host: FakeHost, val env: FakeEnv)
 
-    private fun fixture(window: String, entries: List<Pair<String, String>> = emptyList()): Fixture {
+    /** The body's width beside a `vscroll` nav column. */
+    private val vscrollDuW = 1637f - ToolsNavLayout.VSCROLL_W
+
+    private fun fixture(window: String, entries: List<Pair<String, String>> = emptyList(), duW: Float = 1637f): Fixture {
         prefs.edit().clear().putString("recovery_window", window).commit()
         val host = FakeHost(entries.toMutableList())
         val env = FakeEnv(host, scale)
         val view = RecoveryTabView(RuntimeEnvironment.getApplication(), host, env)
-        val w = (1637 * scale).roundToInt()
+        val w = (duW * scale).roundToInt()
         val h = (bodyDuH * scale).roundToInt()
         view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         view.layout(0, 0, w, h)
@@ -253,6 +258,74 @@ class ToolsTabRecoveryTest {
     @Test
     fun `the privacy note fits in three lines`() {
         assertEquals(3, RecoveryTabView.PRIVACY_NOTE.lines().size)
+        // As laid out, not just as written: no line wraps, and the block
+        // ends inside the body — at full width and beside a vscroll column,
+        // in both the off control and the taller chip-opened one.
+        for (duW in listOf(1637f, vscrollDuW)) {
+            val off = fixture("off", duW = duW)
+            val on = fixture("5m", listOf("r1" to "first"), duW = duW)
+            tapTarget(on, RecoveryTabView.TARGET_CHIP)
+            for (f in listOf(off, on)) {
+                tapTarget(f, RecoveryTabView.TARGET_INFO)
+                val (lines, rect) = f.view.noteForTest()!!
+                assertEquals("at $duW du", 3, lines)
+                assertTrue("note ends at ${rect.bottom} of ${f.view.height} px", rect.bottom <= f.view.height)
+                assertTrue(rect.left >= 0f && rect.right <= f.view.width)
+            }
+        }
+    }
+
+    @Test
+    fun `the note says that a long unsent draft is kept too`() {
+        assertTrue(RecoveryTabView.PRIVACY_NOTE.contains("draft you leave unsent"))
+    }
+
+    @Test
+    fun `TalkBack reads the privacy note once it is open`() {
+        val f = fixture("off")
+        val provider = f.view.accessibilityNodeProvider
+        fun noteNodes() = (0..1100).mapNotNull { provider.createAccessibilityNodeInfo(it) }
+            .filter { it.text?.toString() == RecoveryTabView.PRIVACY_NOTE }
+        fun rootChildren() = provider.createAccessibilityNodeInfo(View.NO_ID)!!.childCount
+        val shutChildren = rootChildren()
+        assertTrue(noteNodes().isEmpty())
+
+        tapTarget(f, RecoveryTabView.TARGET_INFO)
+
+        val note = noteNodes().single()
+        assertFalse("text to read, not a button", note.isClickable)
+        val b = android.graphics.Rect().also { note.getBoundsInParent(it) }
+        val (_, drawn) = f.view.noteForTest()!!
+        assertEquals(drawn.top, b.top.toFloat(), 1f)
+        assertEquals(drawn.bottom, b.bottom.toFloat(), 1f)
+        assertEquals("the root lists it", shutChildren + 1, rootChildren())
+
+        tapTarget(f, RecoveryTabView.TARGET_INFO)
+        assertTrue(noteNodes().isEmpty())
+        assertEquals(shutChildren, rootChildren())
+    }
+
+    @Test
+    fun `the tab describes itself with the headline on screen`() {
+        assertEquals(RecoveryTabView.HEAD_OFF, fixture("off").view.contentDescription)
+        assertEquals(RecoveryTabView.HEAD_EMPTY, fixture("60s").view.contentDescription)
+        val on = fixture("5m", listOf("r1" to "first"))
+        assertEquals("Text recovery", on.view.contentDescription)
+        tapTarget(on, RecoveryTabView.TARGET_CHIP)
+        assertEquals(RecoveryTabView.HEAD_ON, on.view.contentDescription)
+    }
+
+    @Test
+    fun `the note starts shut each time the chip opens the control`() {
+        val f = fixture("5m", listOf("r1" to "first"))
+        tapTarget(f, RecoveryTabView.TARGET_CHIP)
+        tapTarget(f, RecoveryTabView.TARGET_INFO)
+        assertTrue(f.view.infoOpenForTest())
+        tapTarget(f, "60s") // back to the list
+        assertFalse(f.view.showingControlsForTest())
+        assertFalse(f.view.infoOpenForTest())
+        tapTarget(f, RecoveryTabView.TARGET_CHIP)
+        assertFalse(f.view.infoOpenForTest())
     }
 
     @Test
@@ -284,7 +357,7 @@ class ToolsTabRecoveryTest {
         val on = fixture("5m", listOf("r1" to "first"))
         check(on, listOf(RecoveryTabView.TARGET_CHIP))
         tapTarget(on, RecoveryTabView.TARGET_CHIP)
-        check(on, listOf(RecoveryTabView.TARGET_INFO, "off", "60s", "5m", RecoveryTabView.TARGET_DONE))
+        check(on, listOf(RecoveryTabView.TARGET_INFO, "off", "60s", "5m", RecoveryTabView.TARGET_CLEAR, RecoveryTabView.TARGET_DONE))
     }
 
     @Test
@@ -311,10 +384,14 @@ class ToolsTabRecoveryTest {
     fun `the cross forgets the card and the last one gone shows the control`() {
         val f = fixture("5m", listOf("r1" to "first"))
         // The centred card at rest: CARD_W wide, CARD_HEIGHT_FRAC of the body
-        // tall, × inset 38 du from its bottom-right corner, 84 du square.
+        // tall, × inset 38 du from its bottom-right corner, 84 du square —
+        // wherever the flow's centre sits (it drops to clear the chip), the
+        // × sits where TalkBack says it is.
         val cardLeft = 1637f / 2f - ClipFlowMath.CARD_W / 2f
-        val cardBottom = bodyDuH / 2f + bodyDuH * ClipFlowMath.CARD_HEIGHT_FRAC / 2f
-        tapDu(f.view, cardLeft + ClipFlowMath.CARD_W - 38f - 42f, cardBottom - 38f - 42f)
+        val del = android.graphics.Rect().also { f.view.accessibilityNodeProvider.createAccessibilityNodeInfo(1)!!.getBoundsInParent(it) }
+        val crossX = (cardLeft + ClipFlowMath.CARD_W - 38f - 42f) * scale
+        assertTrue("× node at ${del.exactCenterX()} vs drawn $crossX", abs(del.exactCenterX() - crossX) < 30f)
+        tapPx(f.view, crossX, del.exactCenterY())
         assertEquals(listOf("r1"), f.host.deleted)
         assertTrue(f.view.showingControlsForTest())
         assertEquals("5m", window())
@@ -333,5 +410,105 @@ class ToolsTabRecoveryTest {
         assertNull(f.view.cardAtPxForTest((slot2Right + 20f) * scale, midY * scale))
         assertEquals(2, f.view.cardAtPxForTest((slot2Right - 20f) * scale, midY * scale))
         assertEquals(0, f.view.cardAtPxForTest(1637f / 2f * scale, midY * scale))
+    }
+
+    @Test
+    fun `TalkBack finds only the cards on screen`() {
+        val f = fixture("5m", (1..5).map { "r$it" to "entry $it" })
+        val provider = f.view.accessibilityNodeProvider
+        // At rest on the first card, cards 0-2 show and 3-4 are faded out.
+        for (i in 0..2) assertTrue("card $i", provider.createAccessibilityNodeInfo(2 * i) != null)
+        for (i in 3..4) {
+            assertNull("card $i", provider.createAccessibilityNodeInfo(2 * i))
+            assertNull("card $i ×", provider.createAccessibilityNodeInfo(2 * i + 1))
+            assertFalse(provider.performAction(2 * i + 1, android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null))
+        }
+        assertEquals(emptyList<String>(), f.host.deleted)
+        val root = provider.createAccessibilityNodeInfo(View.NO_ID)!!
+        assertEquals(3 * 2 + 1, root.childCount) // three cards, their ×, the chip
+    }
+
+    @Test
+    fun `a masked card's TalkBack label gives its length and age but none of its text`() {
+        val f = fixture("5m", listOf("r1" to "zqxjv"))
+        val label = f.view.accessibilityNodeProvider.createAccessibilityNodeInfo(0)!!.contentDescription.toString()
+        assertTrue(label, label.startsWith("hidden recovered text, tap to reveal"))
+        assertTrue(label, label.contains("5 characters"))
+        assertFalse(label, label.contains("zqxjv"))
+    }
+
+    // ── the corner chip vs the cards ─────────────────────────────────────
+
+    @Test
+    fun `in a scrolled flow a tap on the leftmost card's text reaches the card, not the chip`() {
+        val f = fixture("60s", (1..5).map { "r$it" to "entry $it" })
+        f.view.centerCardForTest(2)
+        val chipHit = f.view.targetHitRectPxForTest(RecoveryTabView.TARGET_CHIP)!!
+        val (x, y) = f.view.cardTextPointPxForTest(0)!!
+        assertTrue("the point is inside the chip's 48dp area", chipHit.contains(x, y))
+        assertEquals(0, f.view.cardAtPxForTest(x, y))
+
+        tapPx(f.view, x, y)
+
+        assertFalse("the chip did not open the control", f.view.showingControlsForTest())
+        assertEquals("the card was revealed", 1, f.view.revealedCountForTest())
+    }
+
+    @Test
+    fun `the chip still takes its whole 48dp area where no card is`() {
+        val f = fixture("60s", listOf("r1" to "first", "r2" to "second"))
+        // At rest on the first card the left of the flow is empty.
+        val chipHit = f.view.targetHitRectPxForTest(RecoveryTabView.TARGET_CHIP)!!
+        val drawn = f.view.targetDrawnRectDuForTest(RecoveryTabView.TARGET_CHIP)!!
+        val belowDrawnPx = (drawn.bottom + 30f) * scale
+        assertTrue(chipHit.contains(chipHit.centerX(), belowDrawnPx))
+        assertNull(f.view.cardAtPxForTest(chipHit.centerX(), belowDrawnPx))
+        tapPx(f.view, chipHit.centerX(), belowDrawnPx)
+        assertTrue(f.view.showingControlsForTest())
+    }
+
+    @Test
+    fun `a resting side card's top clears the chip`() {
+        for (duW in listOf(1637f, vscrollDuW)) {
+            val f = fixture("5m", (1..5).map { "r$it" to "entry $it" }, duW = duW)
+            f.view.centerCardForTest(2)
+            val chip = f.view.targetDrawnRectDuForTest(RecoveryTabView.TARGET_CHIP)!!
+            val provider = f.view.accessibilityNodeProvider
+            for (i in 0..4) {
+                val node = provider.createAccessibilityNodeInfo(2 * i) ?: continue // faded out
+                val b = android.graphics.Rect().also { node.getBoundsInParent(it) }
+                val overlaps = b.left < chip.right * scale && b.top < chip.bottom * scale
+                assertFalse("card $i at $b under the chip at ${chip.right * scale},${chip.bottom * scale} ($duW du)", overlaps)
+            }
+        }
+    }
+
+    // ── Clear all ────────────────────────────────────────────────────────
+
+    @Test
+    fun `Clear all in the chip-opened control wipes every entry and keeps recovery on`() {
+        val f = fixture("5m", listOf("r1" to "first", "r2" to "second"))
+        assertNull("no Clear all until the chip opens the control", f.view.targetHitRectPxForTest(RecoveryTabView.TARGET_CLEAR))
+        tapTarget(f, RecoveryTabView.TARGET_CHIP)
+        tapTarget(f, RecoveryTabView.TARGET_CLEAR)
+        assertEquals(1, f.host.cleared)
+        assertEquals(0, f.view.itemCountForTest())
+        assertEquals("5m", window())
+        assertTrue(f.view.showingControlsForTest())
+        assertEquals(RecoveryTabView.HEAD_EMPTY, f.view.contentDescription)
+        assertNull(f.view.targetHitRectPxForTest(RecoveryTabView.TARGET_CLEAR))
+    }
+
+    // ── what a masked card says ──────────────────────────────────────────
+
+    @Test
+    fun `masked meta gives how it was captured, how long ago and how long it is`() {
+        val now = 10_000_000L
+        val del = RecoveryHelpers.RecoveryItem("a", "secret words", now - 5_000L, "delete")
+        assertEquals(listOf("Deleted just now", "12 characters"), RecoveryTabView.maskedMeta(del, now))
+        val leave = RecoveryHelpers.RecoveryItem("b", "x", now - 3 * 60_000L - 1L, "leave")
+        assertEquals(listOf("Draft you left 3 min ago", "1 character"), RecoveryTabView.maskedMeta(leave, now))
+        val noTime = RecoveryHelpers.RecoveryItem("c", "\uD83D\uDE00ok", 0L, "delete")
+        assertEquals(listOf("Deleted", "3 characters"), RecoveryTabView.maskedMeta(noTime, now))
     }
 }

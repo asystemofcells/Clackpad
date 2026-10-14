@@ -73,4 +73,27 @@ class ToolsTabRecoveryServiceTest {
         assertTrue("turning off is a wipe", store.isEmpty())
         assertTrue(v.showingControlsForTest())
     }
+
+    @Test
+    fun `Clear all from the tab empties the service's store and leaves recovery on`() {
+        val f = DeviceParityHarness.build { it.putString("recovery_window", "5m") }
+        @Suppress("UNCHECKED_CAST")
+        val store = DeviceParityHarness.field(f.service, "recoveryItems") as ArrayDeque<Any>
+        val cls = Class.forName("xyz.mdhv.clackpad.HorizKeebService\$RecoveryItem")
+        val ctor = cls.declaredConstructors.first { it.parameterCount == 5 }.apply { isAccessible = true }
+        store.addLast(ctor.newInstance("r0", "deleted words", System.currentTimeMillis(), "delete", ""))
+        store.addLast(ctor.newInstance("r1", "more deleted words", System.currentTimeMillis(), "delete", ""))
+        DeviceParityHarness.openTab(f, ToolsTabRecovery.ID)
+        DeviceParityHarness.settle(f)
+        val v = recoveryView(f)
+        assertEquals(2, v.itemCountForTest())
+
+        tapTarget(v, RecoveryTabView.TARGET_CHIP)
+        tapTarget(v, RecoveryTabView.TARGET_CLEAR)
+
+        assertTrue(store.isEmpty())
+        assertEquals("5m", prefWindow())
+        assertEquals(5 * 60_000L, ttl(f))
+        assertEquals(0, v.itemCountForTest())
+    }
 }
