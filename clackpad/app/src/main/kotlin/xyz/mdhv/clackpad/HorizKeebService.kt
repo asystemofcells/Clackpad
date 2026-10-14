@@ -1703,11 +1703,15 @@ class HorizKeebService : InputMethodService() {
         return o.toString()
     }
 
-    /** Shared body of `AndroidBridge.openSettingsSection`/[ToolsHost.openSettingsSection]. */
-    private fun doOpenSettingsSection(section: String) {
+    /** Shared body of `AndroidBridge.openSettingsSection`/[ToolsHost.openSettingsSection]
+     *  and [ToolsHost.openProSettings]: [anchor] names a group header in that
+     *  section to scroll to, [proFeature] a locked perk for Settings' Pro toast. */
+    private fun doOpenSettingsSection(section: String, anchor: String? = null, proFeature: String? = null) {
         val i = Intent(this, SettingsActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (section.isNotBlank()) i.putExtra("section", section)
+        anchor?.let { i.putExtra("anchor", it) }
+        proFeature?.let { i.putExtra("pro_feature", it) }
         startActivity(i)
     }
 
@@ -3959,6 +3963,9 @@ class HorizKeebService : InputMethodService() {
 
         override fun openSettings() = openSettingsSection("")
         override fun openSettingsSection(section: String) { doOpenSettingsSection(section) }
+        override fun openProSettings(feature: String) {
+            doOpenSettingsSection("advanced", anchor = "Clackpad Pro", proFeature = feature)
+        }
 
         override fun getSelectionInfo(): String = doGetSelectionInfo()
 

@@ -379,9 +379,15 @@ class SettingsActivity : Activity() {
 
         showHome()
         // Deep-link straight to a section (e.g. the keyboard's AI panel sends
-        // "ai" so "Get models for your phone" lands on the AI setup).
-        intent?.getStringExtra("section")?.takeIf { id -> SECTIONS.any { it.id == id } }
-            ?.let { root.post { showSection(it) } }
+        // "ai" so "Get models for your phone" lands on the AI setup), and
+        // optionally to a group header in it. A Pro-locked control tapped in
+        // the keyboard sends "Clackpad Pro" plus the perk's name: the same
+        // guided upsell as proGate (the name capped, as this is exported).
+        deepLinkTarget(intent)?.let { (id, anchor) ->
+            intent?.getStringExtra("pro_feature")?.takeIf { it.isNotBlank() && !isPro() }
+                ?.let { proToast(it.take(40)) }
+            root.post { showSection(id, anchor) }
+        }
 
         if (intent?.action == Intent.ACTION_VIEW) intent?.data?.let { importConfigFrom(it) }
         // First-run fly-through.
@@ -805,11 +811,20 @@ class SettingsActivity : Activity() {
     // locks. When locked, the tap is a guided upsell: short toast + jump to the
     // Pro card, so the price and the perk list are one tap from the lock.
     private fun isPro() = prefs.getBoolean("pro_unlocked", false)
+    private fun proToast(feature: String) = toast("$feature is part of Clackpad Pro")
     private fun proGate(feature: String): Boolean {
         if (isPro()) return true
-        toast("$feature is part of Clackpad Pro")
+        proToast(feature)
         showSection("advanced", "Clackpad Pro")
         return false
+    }
+
+    /** The section id (and group-header anchor, if any) an incoming
+     *  [Intent]'s "section"/"anchor" extras deep-link to; null for an
+     *  unknown or missing section. */
+    private fun deepLinkTarget(intent: Intent?): Pair<String, String?>? {
+        val id = intent?.getStringExtra("section")?.takeIf { s -> SECTIONS.any { it.id == s } } ?: return null
+        return id to intent.getStringExtra("anchor")?.takeIf { it.isNotBlank() }
     }
 
     /** A dimmed stand-in row for a Pro-locked control (label + PRO pill).

@@ -1,5 +1,8 @@
 package xyz.mdhv.clackpad
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.view.MotionEvent
 import android.view.View
 import org.junit.Assert.assertEquals
@@ -10,6 +13,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Interaction coverage for [AiTabView] — [ToolsTabAiRenderTest] covers
@@ -37,6 +41,7 @@ class ToolsTabAiTest {
         override fun vibrate(type: String) { calls += "vibrate($type)" }
         override fun openSettings() {}
         override fun openSettingsSection(section: String) { calls += "openSettingsSection($section)" }
+        override fun openProSettings(feature: String) { calls += "openProSettings($feature)" }
         override fun getSelectionInfo(): String = "{}"
         override fun textBeforeCursor(n: Int): String { calls += "textBeforeCursor($n)"; return contextText }
         override fun textAfterCursor(n: Int): String = ""
@@ -129,9 +134,39 @@ class ToolsTabAiTest {
         val content = view.resolveContent(H.toFloat()) as AiTabView.Content.Cards
         assertTrue(content.locked)
         assertTrue("hint strip should fit at this height", content.hintH > 0f)
-        // Translate keeps its natural height; the tone row gets the rest.
-        assertTrue(content.translateRowH < H / 2f)
         assertEquals(H.toFloat(), content.translateRowH + content.toneRowH, 0.01f)
+        assertEqualCardHeights(content)
+    }
+
+    /** Pro's even split, applied to the cards: the Translate card and the
+     *  tone cards come out equally tall, the hint strip on top of the tone
+     *  row's share. */
+    private fun assertEqualCardHeights(c: AiTabView.Content.Cards) {
+        val pads = AiCardMath.ROW_PAD_TOP + AiCardMath.ROW_PAD_BOTTOM
+        assertEquals(c.translateRowH - pads, c.toneRowH - c.hintH - pads, 0.01f)
+    }
+
+    @Test
+    fun `a tall body (vertical nav) keeps the free cards level with Translate, not tall portrait tiles`() {
+        val view = newView(FakeHost(proUnlocked = false))
+        val content = view.resolveContent(864f) as AiTabView.Content.Cards
+        assertTrue(content.hintH > 0f)
+        assertEqualCardHeights(content)
+        // Tone cards scroll at their 340-unit basis; they stay roughly square.
+        val cardH = content.toneRowH - content.hintH - AiCardMath.ROW_PAD_TOP - AiCardMath.ROW_PAD_BOTTOM
+        assertTrue("cardH=$cardH", cardH < AiCardMath.CARD_BASIS * 1.1f)
+    }
+
+    @Test
+    fun `the Compact key size keeps the Pro hint, and Translate still holds its label`() {
+        // key_h 0.9's tab body at phone width.
+        val view = newView(FakeHost(proUnlocked = false))
+        val content = view.resolveContent(551f) as AiTabView.Content.Cards
+        assertTrue("hint dropped at Compact: $content", content.hintH > 0f)
+        assertEqualCardHeights(content)
+        // icon + the narrowest icon/label gap + Roboto's ~62-unit label line.
+        val cardH = content.translateRowH - AiCardMath.ROW_PAD_TOP - AiCardMath.ROW_PAD_BOTTOM
+        assertTrue("cardH=$cardH", cardH >= 98f + 16f + 62f + 2 * 10f)
     }
 
     @Test
@@ -158,7 +193,7 @@ class ToolsTabAiTest {
             val view = newView(host)
             val (cx, cy) = toneCardCenterFor(view, host, tone)
             tap(view, cx, cy)
-            assertEquals("tone=$tone", listOf("openSettingsSection(advanced)"), host.calls)
+            assertEquals("tone=$tone", listOf("openProSettings(AI rewriting)"), host.calls)
         }
     }
 
@@ -172,7 +207,7 @@ class ToolsTabAiTest {
         tap(view, 40f, H - AiCardMath.ROW_PAD_BOTTOM / 2f)
         assertTrue(host.calls.isEmpty())
         tap(view, W / 2f, H - AiCardMath.ROW_PAD_BOTTOM / 2f)
-        assertEquals(listOf("openSettingsSection(advanced)"), host.calls)
+        assertEquals(listOf("openProSettings(AI rewriting)"), host.calls)
     }
 
     @Test
@@ -278,9 +313,90 @@ class ToolsTabAiTest {
         val content = view.resolveContent(H.toFloat()) as AiTabView.Content.Cards
         val availW = W - 2 * AiCardMath.ROW_PAD_SIDE
         val r = AiCardMath.cardRects(5, availW)[index]
-        val cx = AiCardMath.ROW_PAD_SIDE + r.x + r.width / 2f
-        val cy = content.translateRowH + content.toneRowH / 2f
+        val cy = content.translateRowH + (content.toneRowH - content.hintH) / 2f
+        // A card past the row's right edge is only reachable by scrolling
+        // the row to its end first, as a finger would.
+        var scroll = 0f
+        if (AiCardMath.ROW_PAD_SIDE + r.x + r.width > W - AiCardMath.ROW_PAD_SIDE) {
+            dragTonesToEnd(view, cy)
+            scroll = AiCardMath.maxScroll(5, availW)
+        }
+        val cx = AiCardMath.ROW_PAD_SIDE + r.x - scroll + r.width / 2f
+        assertTrue("card centre x=$cx is off-screen", cx in 0f..W.toFloat())
         return cx to cy
+    }
+
+    private fun dragTonesToEnd(view: AiTabView, y: Float) {
+        val events = listOf(
+            MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 800f, y, 0),
+            MotionEvent.obtain(0, 10, MotionEvent.ACTION_MOVE, 790f, y, 0),
+            MotionEvent.obtain(0, 20, MotionEvent.ACTION_MOVE, -1200f, y, 0),
+            MotionEvent.obtain(0, 30, MotionEvent.ACTION_UP, -1200f, y, 0),
+        )
+        events.forEach { view.onTouchEvent(it); it.recycle() }
+    }
+
+    private fun drawn(view: AiTabView): Bitmap =
+        Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+
+    /** The brightest channel value inside [r] of [bmp]. */
+    private fun maxChannel(bmp: Bitmap, r: android.graphics.Rect): Int {
+        var m = 0
+        for (y in r.top until r.bottom) for (x in r.left until r.right) {
+            val c = bmp.getPixel(x, y)
+            m = maxOf(m, Color.red(c), Color.green(c), Color.blue(c))
+        }
+        return m
+    }
+
+    /** The first tone card's box at [W]×[H] (scale 1, unscrolled). */
+    private fun firstToneBox(c: AiTabView.Content.Cards): android.graphics.Rect {
+        val r = AiCardMath.cardRects(5, W - 2 * AiCardMath.ROW_PAD_SIDE)[0]
+        val left = (AiCardMath.ROW_PAD_SIDE + r.x).toInt()
+        val top = (c.translateRowH + AiCardMath.ROW_PAD_TOP).toInt()
+        val bottom = (c.translateRowH + c.toneRowH - c.hintH - AiCardMath.ROW_PAD_BOTTOM).toInt()
+        return android.graphics.Rect(left, top, left + r.width.toInt(), bottom)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `free tone cards are drawn padlocked and dimmed, with the hint under them`() {
+        val view = newView(FakeHost(proUnlocked = false))
+        val c = view.resolveContent(H.toFloat()) as AiTabView.Content.Cards
+        val bmp = drawn(view)
+        val box = firstToneBox(c)
+        // Padlock body: 44-unit badge inset 24 from the top-right corner;
+        // its solid body sits a little below the badge's centre.
+        val lock = bmp.getPixel(box.right - 24 - 22, box.top + 24 + 22 + 8)
+        assertEquals(0x8A.toFloat(), Color.red(lock).toFloat(), 6f)
+        assertEquals(0x8A.toFloat(), Color.blue(lock).toFloat(), 6f)
+        // Icon and label at 70% white over the card: nothing reaches full white.
+        val bright = maxChannel(bmp, android.graphics.Rect(box.left, box.top + 80, box.right, box.bottom))
+        assertTrue("locked content max=$bright", bright in 150..210)
+        val hint = maxChannel(bmp, android.graphics.Rect(0, box.bottom + 4, W, H))
+        assertTrue("hint strip max=$hint", hint > 0x60)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `Pro tone cards are drawn with no padlock, full-white, and no hint`() {
+        val view = newView(FakeHost(proUnlocked = true))
+        val c = view.resolveContent(H.toFloat()) as AiTabView.Content.Cards
+        val bmp = drawn(view)
+        val box = firstToneBox(c)
+        val lockSpot = bmp.getPixel(box.right - 24 - 22, box.top + 24 + 22 + 8)
+        assertTrue("no padlock on a Pro card", Color.red(lockSpot) < 0x50)
+        val bright = maxChannel(bmp, android.graphics.Rect(box.left, box.top + 80, box.right, box.bottom))
+        assertTrue("Pro content max=$bright", bright > 240)
+        assertEquals(0, maxChannel(bmp, android.graphics.Rect(0, box.bottom + 2, W, H)))
+    }
+
+    @Test
+    fun `TalkBack hears that the tone cards are Pro-locked`() {
+        val free = newView(FakeHost(proUnlocked = false)).createAccessibilityNodeInfo().contentDescription.toString()
+        assertTrue(free, free.contains("part of Clackpad Pro"))
+        val pro = newView(FakeHost(proUnlocked = true)).createAccessibilityNodeInfo().contentDescription.toString()
+        assertEquals("AI", pro)
     }
 
     @Test

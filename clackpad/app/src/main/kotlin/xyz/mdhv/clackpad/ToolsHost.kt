@@ -82,6 +82,12 @@ interface ToolsHost {
      *  ~2600) — an empty [section] behaves like [openSettings]. */
     fun openSettingsSection(section: String)
 
+    /** Launch Settings scrolled to the Clackpad Pro card, with the same
+     *  "[feature] is part of Clackpad Pro" toast Settings' own Pro gate
+     *  shows — for a Pro-locked control tapped in the panel. The default
+     *  (test fakes) just opens the section that card lives in. */
+    fun openProSettings(feature: String) = openSettingsSection("advanced")
+
     /**
      * The current selection, as JSON. Mirrors
      * `AndroidBridge.getSelectionInfo()` (HorizKeebService.kt ~1956) exactly,

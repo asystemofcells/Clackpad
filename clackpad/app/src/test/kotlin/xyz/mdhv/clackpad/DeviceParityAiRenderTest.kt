@@ -1,5 +1,6 @@
 package xyz.mdhv.clackpad
 
+import android.content.SharedPreferences
 import org.junit.Assume
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -13,10 +14,10 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DeviceParityAiRenderTest {
 
-    private fun render(prefix: String) {
-        val free = DeviceParityHarness.build { it.putBoolean("pro_unlocked", false) }
+    private fun snapBoth(name: String, extra: (SharedPreferences.Editor) -> Unit = {}) {
+        val free = DeviceParityHarness.build { it.putBoolean("pro_unlocked", false); extra(it) }
         DeviceParityHarness.openTab(free, "ai")
-        DeviceParityHarness.snap(free, "${prefix}_ai_free.png")
+        DeviceParityHarness.snap(free, "${name}_free.png")
 
         // A saved BYO endpoint makes aiAvailable true without a real on-device model.
         val pro = DeviceParityHarness.build {
@@ -24,21 +25,29 @@ class DeviceParityAiRenderTest {
             it.putBoolean("byo_enabled", true)
             it.putString("byo_endpoint", "https://example.com/v1")
             it.putString("byo_key", "sk-test")
+            extra(it)
         }
         DeviceParityHarness.openTab(pro, "ai")
-        DeviceParityHarness.snap(pro, "${prefix}_ai_pro.png")
+        DeviceParityHarness.snap(pro, "${name}_pro.png")
     }
 
     @Test
     fun `render the AI tab at phone density`() {
         Assume.assumeTrue(System.getProperty("skinparity") != null)
-        render("phone")
+        snapBoth("phone_ai")
+        // Vertical nav rail (taller body) and the Compact key size (shorter).
+        snapBoth("phone_ai_vscroll") { it.putString("nav_bar_layout", "vscroll") }
+        snapBoth("phone_ai_compact") { it.putFloat("key_h", 0.9f) }
+        // Pro with no model: Translate over the get-models block.
+        val noModel = DeviceParityHarness.build { it.putBoolean("pro_unlocked", true) }
+        DeviceParityHarness.openTab(noModel, "ai")
+        DeviceParityHarness.snap(noModel, "phone_ai_pro_nomodel.png")
     }
 
     @Test
     @Config(qualifiers = "w675dp-h1400dp-288dpi")
     fun `render the AI tab at a lower density`() {
         Assume.assumeTrue(System.getProperty("skinparity") != null)
-        render("lowdpi")
+        snapBoth("lowdpi_ai")
     }
 }

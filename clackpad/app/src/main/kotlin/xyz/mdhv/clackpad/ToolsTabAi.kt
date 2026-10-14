@@ -181,8 +181,11 @@ class AiTabView(
          *  toward white, the same "pressed" idiom [ToolsTabStickers]/
          *  [ToolsTabSymbols] use for their own cards. */
         const val CARD_PRESS_LIGHTEN = 0.06f
-        /** icon + gap + one label line — the least a card must hold. */
-        const val CARD_CONTENT_H = ICON_SIZE + CARD_CONTENT_GAP + LABEL_FONT * LABEL_LINE_MULT
+        /** A card too short for icon + [CARD_CONTENT_GAP] + label closes
+         *  that gap down to this (keeping [CARD_PAD_MIN_V] above and below)
+         *  before its content would clip against the card's edges. */
+        const val CARD_GAP_MIN = 16f
+        const val CARD_PAD_MIN_V = 10f
 
         // ── Free (non-Pro) users: the tone cards still show, dimmed, with a
         // padlock top-right; tapping one opens Settings at the Pro card
@@ -192,23 +195,23 @@ class AiTabView(
         const val CARD_LOCK_SIZE = 44f
         const val CARD_LOCK_INSET = 24f
         const val COL_CARD_LOCK = 0xFF8A8A8A.toInt()
-        const val PRO_HINT_H = 52f
+        const val PRO_HINT_H = 36f
         const val PRO_HINT_FONT = 34f
         const val PRO_HINT_LOCK = 30f
         const val PRO_HINT_LOCK_GAP = 12f
         const val COL_PRO_HINT = 0xFF9A9AA2.toInt()
         const val PRO_HINT_TEXT = "Tone & rewrite tools are part of Clackpad Pro"
-        /** Settings section holding the Clackpad Pro card. */
-        const val PRO_SETTINGS_SECTION = "advanced"
+        /** Names the perk in Settings' "… is part of Clackpad Pro" toast. */
+        const val PRO_FEATURE = "AI rewriting"
 
         // ── item6-x5 — the Translate card's "change target language"
         // affordance: a small chevron + uppercase label at the card's right
-        // edge, same 22du/uppercase treatment as a chip's tag line. Tapping
+        // edge, sized to match the Pro hint's text. Tapping
         // it opens Settings ▸ AI instead of firing a translation — see
         // [drawChangeAffordance]/[hitTranslateChange]. ──
-        const val CHANGE_FONT = 22f
+        const val CHANGE_FONT = 30f
         const val CHANGE_PAD_RIGHT = 34f
-        const val CHANGE_HIT_W = 200f
+        const val CHANGE_HIT_W = 240f
         const val COL_CHANGE = 0xFFB9B5D6.toInt()
 
         // ── .cpai-empty* (no model, CSS ~1766-1783) ──
@@ -234,7 +237,7 @@ class AiTabView(
         // no chin — see [ToolsTabAiRenderTest]'s own "ai-empty" case, kbw
         // 1637×kbh 800 -> a 586-du tab body), the fixed heading+subtitle+
         // button block alone (measured: 62+92+82=236du) already leaves only
-        // ~97du of the ~333du below the Translate card for the WHOLE rest
+        // ~88du of the ~324du below the Translate card for the WHOLE rest
         // of the empty state — not enough room for a full [CAROUSEL_H]
         // (266du) carousel even at zero gap. That is true in the real
         // browser too (this file's own class doc already documents the JS
@@ -448,6 +451,27 @@ class AiTabView(
         contentDescription = "AI"
     }
 
+    override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        val locked = !host.proUnlocked && !host.capabilities.privateMode
+        info.contentDescription = if (locked) "AI tools. $PRO_HINT_TEXT" else contentDescription
+    }
+
+    /** One label line's real [StaticLayout] height: font padding included,
+     *  so ~1.33× [LABEL_FONT] in Roboto rather than [LABEL_LINE_MULT]'s
+     *  1.15× (which a single, last line never gets). A card sized from it
+     *  doesn't clip its label's descenders. */
+    private val labelLineH: Float by lazy {
+        max(LABEL_FONT * LABEL_LINE_MULT, buildLabelLayout("Ag", 1000f).height.toFloat())
+    }
+
+    /** icon + gap + one label line, at the gap's natural size. */
+    private val cardContentH: Float get() = ICON_SIZE + CARD_CONTENT_GAP + labelLineH
+
+    /** The shortest card that still holds its icon and label unclipped
+     *  (gap closed to [CARD_GAP_MIN]) — see [drawCard]. */
+    private val cardMinH: Float get() = ICON_SIZE + CARD_GAP_MIN + labelLineH + 2 * CARD_PAD_MIN_V
+
     // ─────────────────────────────────────────────────────────────────────
     // Layout regions (design units)
     // ─────────────────────────────────────────────────────────────────────
@@ -459,9 +483,9 @@ class AiTabView(
     internal sealed class Content {
         object Private : Content()
         /** Translate row over the tone-card row. [locked] (not Pro): the
-         *  tone cards show padlocked and route taps to the Pro settings;
-         *  [hintH] is the "part of Clackpad Pro" strip reserved at the
-         *  bottom of the tone row (0 when it doesn't fit, and always for
+         *  tone cards show padlocked and route taps to the Pro card in
+         *  Settings; [hintH] is the "part of Clackpad Pro" strip reserved at
+         *  the bottom of the tone row (0 when it doesn't fit, and always for
          *  Pro). */
         data class Cards(val translateRowH: Float, val toneRowH: Float, val locked: Boolean, val hintH: Float = 0f) : Content()
         /** No model: Translate over the carousel/get-models block. */
@@ -471,20 +495,22 @@ class AiTabView(
     internal fun resolveContent(bodyH: Float): Content {
         val caps = host.capabilities
         if (caps.privateMode) return Content.Private
-        // transCards flex:'0 0 auto' — natural height (icon+gap+label+pad).
-        val naturalH = AiCardMath.ROW_PAD_TOP + CARD_CONTENT_H + AiCardMath.ROW_PAD_BOTTOM
+        val rowPadV = AiCardMath.ROW_PAD_TOP + AiCardMath.ROW_PAD_BOTTOM
         if (!host.proUnlocked) {
             // keyboard.html swaps the whole tone row for one upsell card
-            // here; natively the cards stay, locked. Translate keeps its
-            // natural height so the tone row (plus hint) gets the rest —
-            // never more than half, so a short body still shows both rows.
-            val translateH = minOf(naturalH, bodyH / 2f)
-            val toneH = max(0f, bodyH - translateH)
-            val cardRoom = toneH - AiCardMath.ROW_PAD_TOP - AiCardMath.ROW_PAD_BOTTOM - PRO_HINT_H
-            val hintH = if (cardRoom >= CARD_CONTENT_H) PRO_HINT_H else 0f
-            return Content.Cards(translateRowH = translateH, toneRowH = toneH, locked = true, hintH = hintH)
+            // here; natively the cards stay, locked. Pro's even split, but
+            // of the CARD heights: the hint strip comes out of the body
+            // first, then both rows get equally tall cards. The hint is
+            // dropped when keeping it would squeeze the cards below
+            // [cardMinH].
+            val withHint = (bodyH - 2 * rowPadV - PRO_HINT_H) / 2f
+            val hintH = if (withHint >= cardMinH) PRO_HINT_H else 0f
+            val cardH = max(0f, (bodyH - 2 * rowPadV - hintH) / 2f)
+            val translateH = rowPadV + cardH
+            return Content.Cards(translateRowH = translateH, toneRowH = max(0f, bodyH - translateH), locked = true, hintH = hintH)
         }
-        if (!caps.aiAvailable) return Content.Empty(rowH = naturalH)
+        // transCards flex:'0 0 auto' — natural height (icon+gap+label+pad).
+        if (!caps.aiAvailable) return Content.Empty(rowH = rowPadV + cardContentH)
         // Both rows default flex:1 — split the body evenly.
         val half = bodyH / 2f
         return Content.Cards(translateRowH = half, toneRowH = bodyH - half, locked = false)
@@ -603,10 +629,11 @@ class AiTabView(
             drawIconRes(canvas, iconRes, box.left + box.width() * WM_LEFT_FRAC + wmW / 2f, box.top + box.height() * WM_TOP_FRAC + wmW / 2f, wmW, withAlpha(Color.WHITE, WM_ALPHA * contentAlpha))
         }
         val labelLayout = buildLabelLayout(label, box.width(), withAlpha(Color.WHITE, contentAlpha))
-        val contentH = ICON_SIZE + CARD_CONTENT_GAP + labelLayout.height
+        val gap = (box.height() - ICON_SIZE - labelLayout.height - 2 * CARD_PAD_MIN_V).coerceIn(CARD_GAP_MIN, CARD_CONTENT_GAP)
+        val contentH = ICON_SIZE + gap + labelLayout.height
         var y = box.centerY() - contentH / 2f
         drawIconRes(canvas, iconRes, box.centerX(), y + ICON_SIZE / 2f, ICON_SIZE, withAlpha(Color.WHITE, contentAlpha))
-        y += ICON_SIZE + CARD_CONTENT_GAP
+        y += ICON_SIZE + gap
         canvas.save()
         canvas.translate(box.left, y)
         labelLayout.draw(canvas)
@@ -1176,7 +1203,7 @@ class AiTabView(
                     val i = toneCardAt(duW, c, duX, duY)
                     val onHint = c.hintH > 0f && proHintBounds(duW, c.translateRowH, c.toneRowH, c.hintH).contains(duX, duY)
                     when {
-                        c.locked && (i != null || onHint) -> host.openSettingsSection(PRO_SETTINGS_SECTION)
+                        c.locked && (i != null || onHint) -> host.openProSettings(PRO_FEATURE)
                         i != null -> onToneTapped(TONES[i].first)
                     }
                 }
