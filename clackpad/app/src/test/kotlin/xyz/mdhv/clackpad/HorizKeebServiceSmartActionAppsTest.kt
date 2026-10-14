@@ -155,6 +155,25 @@ class HorizKeebServiceSmartActionAppsTest {
     }
 
     @Test
+    fun `a number already acted on is not offered again at the next keystroke`() {
+        val service = newService()
+        attachField(service, "Call +918817837644 ")
+        val view = installNativeView(service)
+        val listener = nativeListenerOf(service)
+        // Baseline: the live detector really does offer this number here.
+        listener.onPrefixChanged("")
+        assertEquals("fixture sanity: the number must be detected before Yes is tapped",
+            "+918817837644", view.smartChip()?.text)
+
+        listener.onSmartChipActOn("+918817837644")
+        view.closeSearch()
+        listener.onSearchClosed(KeyboardSearchKind.SMART_ACTION_APPS)
+        listener.onPrefixChanged("")
+
+        assertNull("Yes already handled this number; it must not come straight back", view.smartChip())
+    }
+
+    @Test
     fun `typing yes after a phone smart chip is an ordinary word`() {
         val service = newService()
         val text = "Call +918817837644 yes "

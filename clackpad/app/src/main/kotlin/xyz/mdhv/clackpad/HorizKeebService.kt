@@ -6014,6 +6014,9 @@ class HorizKeebService : InputMethodService() {
      * actually act on [phoneText] on THIS device.
      */
     private fun openSmartActionApps(phoneText: String) {
+        // Acted on counts as handled: without this the very next keystroke
+        // after the list closes re-detects the same number and re-offers it.
+        smartChipDismissedText = phoneText
         nativeView?.setSmartChip(null)
         nativeLandscapeView?.setSmartChip(null)
         smartActionAppsAll = SmartActionApps.availableFor(phoneText, packageManager)
