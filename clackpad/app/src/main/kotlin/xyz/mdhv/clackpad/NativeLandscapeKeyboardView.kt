@@ -465,6 +465,15 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
 
     private var ctrlArmed = false
     private var altArmed = false
+    /** The pointer physically holding the ctrl/alt chip (-1 when none) —
+     *  portrait's `ctrlHeld`/`altHeld`: while held, every key gets the
+     *  modifier instead of only the first. */
+    private var ctrlPointerId = -1
+    private var altPointerId = -1
+    /** Whether a key was typed during the current ctrl/alt hold. */
+    private var modHoldUsed = false
+    private val ctrlOn: Boolean get() = ctrlArmed || ctrlPointerId >= 0
+    private val altOn: Boolean get() = altArmed || altPointerId >= 0
 
     // item9-x2: holding the ‹ ▣ › mode-toggle icon opens the tools panel --
     // the only entry point to it in landscape (keyboard.html:13721's own
@@ -532,6 +541,18 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         val g = geometry.clickRightRect
         return RectF(g.x * scale, g.y * scale, g.right * scale, g.bottom * scale)
     }
+    /** Test seam — the ctrl/alt chips' pixel rects, and ctrl/alt as keys
+     *  read them (armed or held). */
+    internal fun ctrlRectPxForTest(): RectF {
+        val g = geometry.ctrlRect
+        return RectF(g.x * scale, g.y * scale, g.right * scale, g.bottom * scale)
+    }
+    internal fun altRectPxForTest(): RectF {
+        val g = geometry.altRect
+        return RectF(g.x * scale, g.y * scale, g.right * scale, g.bottom * scale)
+    }
+    internal val ctrlOnForTest: Boolean get() = ctrlOn
+    internal val altOnForTest: Boolean get() = altOn
     /** landport-glide-dies-on-first-off-key-sample regression seam — the
      *  pixel-space suggestion strip rect, same convention as
      *  [modeTogRectPxForTest]: lets a glide test drive a real touch sample
@@ -869,6 +890,9 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         pointerKeys.clear()
         ctrlArmed = false
         altArmed = false
+        ctrlPointerId = -1
+        altPointerId = -1
+        modHoldUsed = false
         glidePointerId = -1
         glideVisited.clear(); glidePath.clear(); setGlideTrail(null)
         listener?.onPrefixChanged("")
@@ -2362,8 +2386,8 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         chipTextPaint.textSize = 40f
         drawCentered(canvas, "T", togRect, chipTextPaint)
 
-        chipRect(canvas, g.ctrlRect, ctrlArmed, "ctrl")
-        chipRect(canvas, g.altRect, altArmed, "alt")
+        chipRect(canvas, g.ctrlRect, ctrlOn, "ctrl")
+        chipRect(canvas, g.altRect, altOn, "alt")
 
         val cb = g.clickboxRect
         val cbRect = RectF(cb.x, cb.y, cb.right, cb.bottom)
@@ -2729,8 +2753,8 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                     if (searchStripBand().contains(xd, yd)) { onSearchStripDown(id, xd, yd); return true }
                     if (searchResultsBand().contains(xd, yd)) { onSearchResultsDown(id, xd, yd); return true }
                 }
-                if (inRect(g.ctrlRect, xd, yd)) { onCtrlTap(); return true }
-                if (inRect(g.altRect, xd, yd)) { onAltTap(); return true }
+                if (inRect(g.ctrlRect, xd, yd)) { onCtrlTap(); startModHold(id, ctrl = true); return true }
+                if (inRect(g.altRect, xd, yd)) { onAltTap(); startModHold(id, ctrl = false); return true }
                 if (inRect(g.clickLeftRect, xd, yd)) {
                     listener?.onFeedback("key")
                     // item16-g7 — see [NativeKeyboardListener.onCursorClickShortcut]'s
@@ -2873,6 +2897,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 // round-9/item1 — same "this pointer belongs to query mode"
                 // early-out as the ACTION_MOVE branch above.
                 if (id == searchPointerId) { onSearchUp(uxd, uyd); return true }
+                if (id == ctrlPointerId || id == altPointerId) { endModHold(); return true }
                 if (id == modeTogPointerId) {
                     // item9-x2: UP before longPressMs (and never dragged
                     // off) still does the old prev/next; the hold already
@@ -2911,6 +2936,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_CANCEL -> {
                 cancelAllHolds()
+                endModHold()
                 resetSearchPress()
                 handler.removeCallbacks(modeTogHoldRunnable)
                 modeTogPointerId = -1
@@ -3044,6 +3070,34 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         altArmed = !altArmed; ctrlArmed = false
         listener?.onFeedback("key")
         invalidate()
+    }
+
+    /** The ctrl/alt chip's DOWN already toggled the one-shot arm (today's
+     *  tap); this additionally keeps the modifier live for every key until
+     *  [pointerId] lifts. ctrl and alt stay mutually exclusive, so a new hold
+     *  replaces any other one. */
+    private fun startModHold(pointerId: Int, ctrl: Boolean) {
+        ctrlPointerId = if (ctrl) pointerId else -1
+        altPointerId = if (ctrl) -1 else pointerId
+        modHoldUsed = false
+        invalidate()
+    }
+
+    /** The holding finger lifted: a hold that typed ends the modifier, one
+     *  that typed nothing keeps whatever its DOWN toggle left, so a plain tap
+     *  is still a one-shot. */
+    private fun endModHold() {
+        if (ctrlPointerId < 0 && altPointerId < 0) return
+        ctrlPointerId = -1; altPointerId = -1
+        if (modHoldUsed) { ctrlArmed = false; altArmed = false }
+        modHoldUsed = false
+        invalidate()
+    }
+
+    /** A key just used ctrl/alt: a one-shot arm is spent, a held one stays. */
+    private fun spendOneShotModifiers() {
+        if (ctrlPointerId >= 0 || altPointerId >= 0) return
+        ctrlArmed = false; altArmed = false
     }
 
     private fun onKeyDown(k: LandportKey, pointerId: Int) {
@@ -3286,6 +3340,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     // ─────────────────────────────────────────────────────────────────────
 
     private fun fireKey(k: LandportKey) {
+        if (ctrlPointerId >= 0 || altPointerId >= 0) modHoldUsed = true
         // round-9/item1 — the three NON-character keys need their own query
         // meanings; a plain LETTER tap always types its BASE letter into the
         // query (no ctrl/alt combo, no case beyond whatever [outputChar]
@@ -3373,13 +3428,13 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 val base = k.label.lowercase()
                 val ch0 = base.firstOrNull()
                 when {
-                    ctrlArmed && ch0 != null && ch0.isLetter() -> {
-                        ctrlArmed = false; altArmed = false
+                    ctrlOn && ch0 != null && ch0.isLetter() -> {
+                        spendOneShotModifiers()
                         listener?.onFeedback("key")
                         listener?.onCtrlCombo(ch0.lowercaseChar().toString())
                     }
-                    altArmed && k.alt != null -> {
-                        ctrlArmed = false; altArmed = false
+                    altOn && k.alt != null -> {
+                        spendOneShotModifiers()
                         commit(k.alt, breaksWord = !k.alt[0].isLetterOrDigit(), digit = k.alt[0].isDigit())
                     }
                     else -> commit(outputChar(k), breaksWord = false, digit = false)
@@ -3390,6 +3445,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     }
 
     private fun commit(ch: String, breaksWord: Boolean, digit: Boolean = false) {
+        if (ctrlPointerId >= 0 || altPointerId >= 0) modHoldUsed = true
         // round-9/item1 — belt-and-braces choke point: EVERY path that can
         // still reach [commit] during a search (the alt long-press's
         // [longPressRunnable], chiefly — [fireKey]'s own LETTER/SPACE/BKSP/

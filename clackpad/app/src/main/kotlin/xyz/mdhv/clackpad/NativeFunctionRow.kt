@@ -41,9 +41,9 @@ fun interface NativeFunctionRowListener {
 
     /** R6-3/6 — a real finger just went down on this tile (ACTION_DOWN, or
      *  the pointer's own ACTION_POINTER_DOWN if it's a later finger — see
-     *  [NativeFunctionRow.onTouchEvent]). Fired for every tile, not just
-     *  shift, but only shift's own [NativeKeyboardView] wiring does anything
-     *  with it today — see that class's `functionRowListener`. Default-
+     *  [NativeFunctionRow.onTouchEvent]). Fired for every tile; shift, ctrl
+     *  and alt use it to stay held while another finger types — see
+     *  [NativeKeyboardView]'s `functionRowListener`. Default-
      *  bodied for the same SAM/back-compat reason as [onTokenLongPress]. */
     fun onTokenDown(token: String) {}
 

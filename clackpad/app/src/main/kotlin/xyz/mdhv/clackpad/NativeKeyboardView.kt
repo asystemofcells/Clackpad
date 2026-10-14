@@ -1008,9 +1008,26 @@ class NativeKeyboardView @JvmOverloads constructor(
     private var popupKey: PortraitKeyPlan.KeySlot? = null
     private var popupText = ""
 
-    // ── function-row modifiers (armed for exactly the next char) ──────────
+    // ── function-row modifiers (armed for the next char, or held for many) ─
     private var ctrlArmed = false
     private var altArmed = false
+    /** True while a finger is physically down on the row's ctrl/alt tile
+     *  ([modifierDown]/[modifierUp]) — keyboard.html's `ctrlHeld`/`altHeld`.
+     *  A held modifier applies to EVERY key typed during the hold instead of
+     *  being spent by the first one, like [shiftHeld]. */
+    private var ctrlHeld = false
+    private var altHeld = false
+    /** Whether a key was typed while the current ctrl/alt hold was down —
+     *  keyboard.html's `ctrlUsed`/`altUsed`. A hold that typed ends on
+     *  release instead of leaving the modifier armed. */
+    private var modHoldUsed = false
+    /** The token whose hold just ended in [modifierUp] after typing: the
+     *  row reports that same release as a tap ([handleFunctionToken]) right
+     *  after, and that tap must not re-arm what the hold just used. */
+    private var modTapToSwallow: String? = null
+    /** ctrl/alt as every key reads them: armed one-shot, or held. */
+    private val ctrlOn: Boolean get() = ctrlArmed || ctrlHeld
+    private val altOn: Boolean get() = altArmed || altHeld
     /** R5-14 — the lowercase letters [KbConfig.ctrlCombosJson] currently maps
      *  to an action, read fresh in [applyPrefs] (falls back to the built-in
      *  6-letter default on a parse failure, matching that function's own
@@ -1142,6 +1159,9 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  [SHIFT_OFF]/[SHIFT_ON]/[SHIFT_LOCKED] ints, which live on this
      *  class's PRIVATE companion and stay that way. */
     internal val shiftArmedForTest: Boolean get() = shiftState != SHIFT_OFF
+    /** Test seam only — ctrl/alt as keys read them (armed or held). */
+    internal val ctrlOnForTest: Boolean get() = ctrlOn
+    internal val altOnForTest: Boolean get() = altOn
 
     /** Test seam only — round-8/item4: the word this view believes is
      *  currently being typed, without a test needing to reach into private
@@ -1865,8 +1885,8 @@ class NativeKeyboardView @JvmOverloads constructor(
                 shiftOn = shiftState == SHIFT_ON,
                 capsLock = shiftState == SHIFT_LOCKED,
                 symOn = symLayer,
-                ctrlOn = ctrlArmed,
-                altOn = altArmed,
+                ctrlOn = ctrlOn,
+                altOn = altOn,
                 // Stage 1 has no double-tap sticky-alt lock yet (altArmed is a
                 // plain one-shot toggle) — always unlocked; see the "still
                 // does not match" list in the integration summary.
@@ -1928,6 +1948,10 @@ class NativeKeyboardView @JvmOverloads constructor(
         popupKey = null
         ctrlArmed = false
         altArmed = false
+        ctrlHeld = false
+        altHeld = false
+        modHoldUsed = false
+        modTapToSwallow = null
         multiTouchActive = false
         gestureAdapter.reset()
         spacePull.onCancel()
@@ -3510,7 +3534,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         // rest of the board stays usable while ctrl is held) — a
         // one-line widen of this guard if that scoping turns out to be wrong.
         var ctrlHi = false
-        if (ctrlArmed && kind == CapKind.LETTER) {
+        if (ctrlOn && kind == CapKind.LETTER) {
             val base = baseChar(k)
             ctrlHi = base.length == 1 && ctrlComboLetters.contains(base[0])
             extraFilter = keycapPainter.brightnessFilterForCtrl(if (ctrlHi) 1.22f else CTRL_DIM_FACTOR)
@@ -4264,7 +4288,7 @@ class NativeKeyboardView @JvmOverloads constructor(
      * original behaviour that actually matters.
      */
     private fun drawCtrlPopup(canvas: Canvas, g: PortraitGeometry) {
-        if (!ctrlArmed) return
+        if (!ctrlOn) return
         canvas.save()
         canvas.scale(scale, scale)
 
@@ -5644,6 +5668,7 @@ class NativeKeyboardView @JvmOverloads constructor(
     // ─────────────────────────────────────────────────────────────────────
 
     private fun fireKey(k: PortraitKeyPlan.KeySlot, ux: Float = 0f, uy: Float = 0f) {
+        if (ctrlHeld || altHeld) modHoldUsed = true
         // round-5/item1 — the three NON-character keys need their own query
         // meanings; every other key still runs its ordinary path and is caught
         // at [commit]'s own intercept (see that method's doc for why that is
@@ -5736,18 +5761,18 @@ class NativeKeyboardView @JvmOverloads constructor(
                 val base = baseChar(k)
                 val ch0 = base.firstOrNull()
                 when {
-                    ctrlArmed && ch0 != null && ch0.isLetter() -> {
-                        ctrlArmed = false; altArmed = false
+                    ctrlOn && ch0 != null && ch0.isLetter() -> {
+                        spendOneShotModifiers()
                         listener?.onFeedback("key")
                         listener?.onCtrlCombo(ch0.lowercaseChar().toString())
                     }
-                    altArmed && altFor(k) != null -> {
-                        ctrlArmed = false; altArmed = false
+                    altOn && altFor(k) != null -> {
+                        spendOneShotModifiers()
                         val alt = altFor(k)!!
                         commit(alt, breaksWord = !alt[0].isLetterOrDigit(), digit = alt[0].isDigit())
                     }
                     else -> {
-                        ctrlArmed = false; altArmed = false
+                        spendOneShotModifiers()
                         val ch = if (k.kind == PortraitKeyPlan.Kind.PUNC) k.label else outputChar(k)
                         commit(ch, breaksWord = !ch[0].isLetter() && ch[0] != '\'', digit = ch[0].isDigit())
                     }
@@ -5960,6 +5985,49 @@ class NativeKeyboardView @JvmOverloads constructor(
         }
     }
 
+    /**
+     * A finger went down on the row's ctrl or alt tile — keyboard.html's
+     * ctrlBtn/altBtn `down` (~10555-10558/10580-10584). The hold makes the
+     * modifier live at once (so a second finger's keys get it) and keeps it
+     * live for every key until [modifierUp]; the other modifier drops, as
+     * ctrl and alt stay mutually exclusive. The tap toggle itself stays in
+     * [handleFunctionToken], which the row fires on release as before.
+     */
+    private fun modifierDown(token: String) {
+        modTapToSwallow = null
+        modHoldUsed = false
+        if (token == "ctrl") { ctrlHeld = true; altHeld = false; altArmed = false }
+        else { altHeld = true; ctrlHeld = false; ctrlArmed = false }
+        syncFunctionRowState()
+        invalidate()
+    }
+
+    /**
+     * The release half of [modifierDown] — keyboard.html's `up`
+     * (`if(!(quick&&!ctrlUsed)) setCtrl(false)`). A hold that typed ends the
+     * modifier outright and swallows the tap the row reports for this same
+     * release; a hold that typed nothing leaves that tap to toggle it as
+     * before, so a plain tap is still a one-shot.
+     */
+    private fun modifierUp(token: String) {
+        val wasHeld = if (token == "ctrl") ctrlHeld else altHeld
+        if (!wasHeld) return
+        ctrlHeld = false; altHeld = false
+        if (modHoldUsed) {
+            ctrlArmed = false; altArmed = false
+            modTapToSwallow = token
+        }
+        modHoldUsed = false
+        syncFunctionRowState()
+        invalidate()
+    }
+
+    /** A key just used ctrl/alt: a one-shot arm is spent, a held one stays. */
+    private fun spendOneShotModifiers() {
+        if (ctrlHeld || altHeld) return
+        ctrlArmed = false; altArmed = false
+    }
+
     /** Every character this view produces spends a pending one-shot
      *  [SHIFT_ON] — but NOT while the shift finger is still physically down
      *  ([shiftHeld]): keyboard.html's own guard is
@@ -5978,6 +6046,7 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     /** Emit one character and keep the word/auto-cap bookkeeping honest. */
     private fun commit(ch: String, breaksWord: Boolean, digit: Boolean = false) {
+        if (ctrlHeld || altHeld) modHoldUsed = true
         // round-5/item1 — THE ONE INTERCEPT that makes query mode work, and
         // the reason it lives HERE rather than in [fireKey]: every character
         // this view can produce funnels through this method (an ordinary tap,
@@ -6195,8 +6264,12 @@ class NativeKeyboardView @JvmOverloads constructor(
                 // relayout(), never a bare requestLayout(). See its comment.
                 relayout()
             }
-            "ctrl" -> { ctrlArmed = !ctrlArmed; altArmed = false; listener?.onFeedback("key"); syncFunctionRowState(); invalidate() }
-            "alt" -> { altArmed = !altArmed; ctrlArmed = false; listener?.onFeedback("key"); syncFunctionRowState(); invalidate() }
+            "ctrl", "alt" -> {
+                if (modTapToSwallow == token) { modTapToSwallow = null; return }
+                if (token == "ctrl") { ctrlArmed = !ctrlArmed; altArmed = false }
+                else { altArmed = !altArmed; ctrlArmed = false }
+                listener?.onFeedback("key"); syncFunctionRowState(); invalidate()
+            }
             "collapse" -> listener?.onGesture("hidekb")
             else -> listener?.onToken(token)
         }
@@ -6463,8 +6536,14 @@ class NativeKeyboardView @JvmOverloads constructor(
         // from the real finger going down/up on the tile, entirely separate
         // from the plain-tap [onToken] dispatch above (which [NativeFunctionRow]
         // skips for "shift" so the two paths never both fire for one press).
-        override fun onTokenDown(token: String) { if (token == "shift") shiftDown() }
-        override fun onTokenUp(token: String) { if (token == "shift") shiftUp() }
+        // ctrl/alt add hold-to-type on top of their tap toggle: see
+        // [modifierDown]/[modifierUp].
+        override fun onTokenDown(token: String) {
+            when (token) { "shift" -> shiftDown(); "ctrl", "alt" -> modifierDown(token) }
+        }
+        override fun onTokenUp(token: String) {
+            when (token) { "shift" -> shiftUp(); "ctrl", "alt" -> modifierUp(token) }
+        }
 
         override fun onTokenPullEngaged(token: String): List<String> {
             when (token) {
