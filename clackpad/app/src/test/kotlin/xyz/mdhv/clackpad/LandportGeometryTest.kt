@@ -192,15 +192,19 @@ class LandportGeometryTest {
     @Test
     fun `console touch targets at 2688x1216 are at least 37dp wide and 40dp tall for the chips`() {
         val dpPerDu = (2688f / 3200f) / 3f
-        val g = LandportLayout.compute(LandportInput(landLayout = "console", rows = qwertyRows))
-        for ((name, r) in listOf("shift" to g.shiftRect, "ctrl" to g.ctrlRect, "alt" to g.altRect)) {
-            assertTrue("$name wide enough: ${r.w * dpPerDu}dp", r.w * dpPerDu >= 37f)
-            assertTrue("$name tall enough: ${r.h * dpPerDu}dp", r.h * dpPerDu >= 40f)
-        }
-        // the mode toggle (hold = Tools) and each click pad keep real hit areas too
-        for ((name, r) in listOf("modeTog" to g.modeTogRect, "left click" to g.clickLeftRect, "right click" to g.clickRightRect)) {
-            assertTrue("$name wide enough: ${r.w * dpPerDu}dp", r.w * dpPerDu >= 36f)
-            assertTrue("$name tall enough: ${r.h * dpPerDu}dp", r.h * dpPerDu >= 40f)
+        // 1.0 is the neutral baseline, 1.2 the app's default "Key Height", 1.5 the slider's top
+        // (its bottom, 0.8, is a deliberately thin board whose chips are ~33 dp tall).
+        for (keyH in listOf(1.0f, 1.2f, 1.5f)) {
+            val g = LandportLayout.compute(LandportInput(landLayout = "console", keyH = keyH, rows = qwertyRows))
+            for ((name, r) in listOf("shift" to g.shiftRect, "ctrl" to g.ctrlRect, "alt" to g.altRect)) {
+                assertTrue("keyH=$keyH $name wide enough: ${r.w * dpPerDu}dp", r.w * dpPerDu >= 37f)
+                assertTrue("keyH=$keyH $name tall enough: ${r.h * dpPerDu}dp", r.h * dpPerDu >= 40f)
+            }
+            // the mode toggle (hold = Tools) and each click pad keep real hit areas too
+            for ((name, r) in listOf("modeTog" to g.modeTogRect, "left click" to g.clickLeftRect, "right click" to g.clickRightRect)) {
+                assertTrue("keyH=$keyH $name wide enough: ${r.w * dpPerDu}dp", r.w * dpPerDu >= 36f)
+                assertTrue("keyH=$keyH $name tall enough: ${r.h * dpPerDu}dp", r.h * dpPerDu >= 40f)
+            }
         }
     }
 
@@ -341,13 +345,15 @@ class LandportGeometryTest {
     @Test
     fun `linear touch targets at 2688x1216 are at least 36dp wide and 40dp tall for the chips`() {
         val dpPerDu = (2688f / 3200f) / 3f
-        val g = LandportLayout.compute(LandportInput(landLayout = "linear", rows = qwertyRows))
-        for ((name, r) in listOf("shift" to g.shiftRect, "ctrl" to g.ctrlRect, "alt" to g.altRect)) {
-            assertTrue("$name wide enough: ${r.w * dpPerDu}dp", r.w * dpPerDu >= 36f)
-            assertTrue("$name tall enough: ${r.h * dpPerDu}dp", r.h * dpPerDu >= 40f)
+        for (keyH in listOf(1.0f, 1.2f, 1.5f)) {
+            val g = LandportLayout.compute(LandportInput(landLayout = "linear", keyH = keyH, rows = qwertyRows))
+            for ((name, r) in listOf("shift" to g.shiftRect, "ctrl" to g.ctrlRect, "alt" to g.altRect)) {
+                assertTrue("keyH=$keyH $name wide enough: ${r.w * dpPerDu}dp", r.w * dpPerDu >= 36f)
+                assertTrue("keyH=$keyH $name tall enough: ${r.h * dpPerDu}dp", r.h * dpPerDu >= 40f)
+            }
+            // and the trackpad it shares the column with is still a real pad
+            assertTrue("keyH=$keyH pad: ${g.trackpad!!.rest.w * dpPerDu}dp", g.trackpad!!.rest.w * dpPerDu >= 48f)
         }
-        // and the trackpad it shares the column with is still a real pad
-        assertTrue(g.trackpad!!.rest.w * dpPerDu >= 48f)
     }
 
     @Test
