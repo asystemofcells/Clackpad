@@ -5593,6 +5593,7 @@ class HorizKeebService : InputMethodService() {
         val kbw = toolsKbw()
         val scale = vw.toFloat() / kbw
         val kbh = if (scale > 0f) Math.round(v.height / scale) else 0
+        panel.setLandscape(isLandscape())
         panel.setGeometry(kbw, kbh, scale)
         defineSheet?.setGeometry(kbw, kbh, scale)
     }
@@ -5619,10 +5620,11 @@ class HorizKeebService : InputMethodService() {
      *    the one thing left showing through.
      *
      * Portrait-native only (mirrors [NativeAppSuggestOverlay]'s own scope):
-     * [NativeLandscapeKeyboardView] has no [PortraitGeometry.funcY]/[NativeFunctionRow]
-     * geometry to reposition in the first place, so a row-sourced open in
-     * landscape just keeps the ordinary full-nav panel ([openToolsTab]'s own
-     * `rowModeAvailable` guard).
+     * [NativeLandscapeKeyboardView]'s quick-access strip (the landscape twin of the Trackpad
+     * Row) lives INSIDE its centre console, so there is no row band to vacate and keep visible;
+     * a quick-access tap in landscape opens the panel over the whole board, with its nav
+     * ([openToolsTab]'s own `rowModeAvailable` guard) as the side column
+     * [NativeToolsPanel.setLandscape] gives that board — Back closes it.
      */
     private fun enterToolsRowMode() {
         val panel = toolsPanel ?: return
@@ -5702,6 +5704,7 @@ class HorizKeebService : InputMethodService() {
         val fixedCsv = p.getString("nav_fixed_tabs", "") ?: ""
         val fixed = fixedCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
         panel.setNav(layout, labelMode, fixed)
+        panel.setLandscape(isLandscape())
         val rowTabs = NativeFunctionRow.parseTokens(KbConfig.rowItems(p))
             .mapNotNull { ToolsTabs.tabForToken(it) }.toSet()
         panel.setRowShortcutTabs(rowTabs)

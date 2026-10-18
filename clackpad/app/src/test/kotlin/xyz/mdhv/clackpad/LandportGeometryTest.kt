@@ -452,4 +452,171 @@ class LandportGeometryTest {
         val row3 = letters.filter { it.row == 3 }.sortedBy { it.col }
         assertEquals("TUVWXYZ".map { it.toString() }, row3.map { it.label })
     }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // CLACKPAD ADDITION — the Trackpad Row's quick-access strip (LandportQuickRow) is carved out
+    // of the suggestion column: under the strip in the console, under it in the linear column too.
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** The user's phone: 2688 px wide at density 3.0 -> a design unit is 0.28 dp. */
+    private val dpPerDu = (2688f / 3200f) / 3f
+
+    private fun withQuick(layout: String, keyH: Float = 1.2f, portCursor: String = "pad", split: Float = 1.0f) =
+        LandportLayout.compute(LandportInput(landLayout = layout, keyH = keyH, portCursor = portCursor, landSplit = split, rows = qwertyRows, quickRow = true))
+
+    @Test
+    fun `without the quick row the strip is the whole column, exactly as before`() {
+        for (layout in listOf("console", "linear")) {
+            val g = LandportLayout.compute(LandportInput(landLayout = layout, rows = qwertyRows))
+            assertNull(layout, g.quickRowRect)
+            assertEquals(layout, g.stripRect, g.stripFullRect)
+        }
+        // (the strip itself is the full console height, as the default-split test pins)
+        val c = LandportLayout.compute(LandportInput(landLayout = "console", rows = qwertyRows))
+        assertEquals(c.centerPanelRect!!.y, c.stripRect.y, 0f)
+        assertEquals(c.centerPanelRect!!.h, c.stripRect.h, 0f)
+    }
+
+    @Test
+    fun `console quick row sits under the strip, bottom-aligned with the click pads and as wide as the strip`() {
+        // keyH 1.2: rows 130/125/130 -> cTop=10, bezelY=437, cH=427; strip column x/w as the full strip.
+        val plain = LandportLayout.compute(LandportInput(landLayout = "console", keyH = 1.2f, rows = qwertyRows))
+        val g = withQuick("console")
+        val q = g.quickRowRect!!
+        assertEquals(plain.stripRect.x, q.x, 0f)
+        assertEquals(plain.stripRect.w, q.w, 0f)
+        assertEquals(g.clickboxRect.bottom, q.bottom, 0f)
+        // height = round(427 * 0.40) = 171 (above the 158 floor, below the 190 cap)
+        assertEquals(171f, q.h, 0f)
+        // the suggestion strip keeps the top, with an 8 du gap above the quick row
+        assertEquals(plain.stripRect.y, g.stripRect.y, 0f)
+        assertEquals(q.y - 8f, g.stripRect.bottom, 0f)
+        assertEquals(427f - 171f - 8f, g.stripRect.h, 0f)
+        // the full band is the old strip
+        assertEquals(plain.stripRect, g.stripFullRect)
+        // never over the trackpad or the right column
+        assertTrue(q.x >= g.trackpad!!.rest.right)
+        assertTrue(q.right <= g.shiftRect.x)
+    }
+
+    @Test
+    fun `console quick row touch targets are 44dp tall and the candidates keep two lines down to key height 0_85`() {
+        for (keyH in listOf(0.85f, 0.9f, 1.0f, 1.2f, 1.5f)) {
+            val g = withQuick("console", keyH)
+            val q = g.quickRowRect!!
+            assertTrue("keyH=$keyH quick row ${q.h * dpPerDu}dp tall", q.h * dpPerDu >= 44f)
+            // two candidate lines: the primary word's line (56+12) + gap 6 + a normal line (48+12),
+            // within the strip less its 2 du of breathing room each side
+            assertTrue("keyH=$keyH strip ${g.stripRect.h} du holds two lines", g.stripRect.h - 4f >= 68f + 6f + 60f)
+        }
+        // the default board (key height 1.2: cH=427, strip 427-171-8=248) keeps three whole lines
+        // (68+6+60+6+60) for the candidates
+        assertEquals(248f, withQuick("console", 1.2f).stripRect.h, 0f)
+        assertTrue(withQuick("console", 1.2f).stripRect.h - 4f >= 200f)
+        // the neutral 1.0 (cH=362, strip 362-158-8=196) keeps two
+        assertEquals(196f, withQuick("console", 1.0f).stripRect.h, 0f)
+    }
+
+    @Test
+    fun `a tall board gives its spare height to the candidates, not to oversized icons`() {
+        val g = withQuick("console", 1.5f)
+        assertEquals(190f, g.quickRowRect!!.h, 0f)
+        assertTrue(g.stripRect.h > 300f)
+    }
+
+    @Test
+    fun `console quick row follows the strip when the trackpad is off`() {
+        val on = withQuick("console", portCursor = "pad")
+        val off = withQuick("console", portCursor = "off")
+        assertNull(off.trackpad)
+        // midX shifts left by the trackpad column and its gap; the row spans the whole widened strip
+        assertTrue(off.quickRowRect!!.x < on.quickRowRect!!.x)
+        assertTrue(off.quickRowRect!!.w > on.quickRowRect!!.w)
+        assertEquals(off.stripFullRect.x, off.quickRowRect!!.x, 0f)
+        assertEquals(off.stripFullRect.right, off.quickRowRect!!.right, 0f)
+        // 983 du wide: all of the tokens a long row has fit nowhere near, but six do at >= 158
+        assertEquals(983f, off.quickRowRect!!.w, 0f)
+    }
+
+    @Test
+    fun `console quick row at every split stays inside the console and clear of the right column`() {
+        for (split in listOf(0.7f, 1.0f, 1.3f)) for (keyH in listOf(0.8f, 1.2f, 1.5f)) {
+            val g = withQuick("console", keyH, split = split)
+            val q = g.quickRowRect!!
+            val msg = "split=$split keyH=$keyH"
+            assertTrue(msg, q.x >= g.centerPanelRect!!.x && q.bottom <= g.centerPanelRect!!.bottom)
+            assertTrue(msg, q.right < g.shiftRect.x)
+            assertTrue(msg, q.bottom <= g.clickboxRect.bottom + 0.001f)
+            assertTrue(msg, g.stripRect.bottom <= q.y)
+        }
+    }
+
+    @Test
+    fun `linear quick row sits under the suggestion strip, at the bottom of the key rows`() {
+        val g = withQuick("linear")
+        val q = g.quickRowRect!!
+        // the column is widened to 490 du (390 without the strip) so three 158 du buttons + 2 x 8 du fit
+        assertEquals(490f, g.stripFullRect.w, 0f)
+        assertEquals(g.stripFullRect.x, q.x, 0f)
+        assertEquals(g.stripFullRect.w, q.w, 0f)
+        assertTrue(q.w >= 3 * LandportQuickRow.MIN_TILE_W + 2 * LandportQuickRow.PAD_X)
+        // colH = bezelY(437) - r1Y(24) = 413 -> round(413 * 0.40) = 165
+        assertEquals(165f, q.h, 0f)
+        assertEquals(g.stripFullRect.bottom, q.bottom, 0f)
+        assertEquals(q.y - 8f, g.stripRect.bottom, 0f)
+        assertEquals(g.stripFullRect.y, g.stripRect.y, 0f)
+        assertTrue("candidates keep two lines", g.stripRect.h - 4f >= 134f)
+        // 44 dp tall
+        assertTrue(q.h * dpPerDu >= 44f)
+        // between the key clusters, never over a key or a chip
+        val leftKeysRight = g.keys.filter { !it.right }.maxOf { it.x + it.w }
+        val rightKeysLeft = g.keys.filter { it.right }.minOf { it.x }
+        assertTrue(q.x > leftKeysRight && q.right < rightKeysLeft)
+        assertTrue(q.right < g.modeTogRect.x)
+    }
+
+    @Test
+    fun `linear quick row fits the default three buttons without scrolling, and scrolls from four`() {
+        val q = withQuick("linear").quickRowRect!!
+        assertTrue(!LandportQuickRow.Layout(3, q.w, q.h).scrolls)
+        assertTrue(LandportQuickRow.Layout(4, q.w, q.h).scrolls)
+    }
+
+    @Test
+    fun `linear quick row costs the keys 10 du of width and moves no outer edge`() {
+        val plain = LandportLayout.compute(LandportInput(landLayout = "linear", keyH = 1.2f, rows = qwertyRows))
+        val g = withQuick("linear")
+        assertEquals(181f, plain.keys.first { it.kind == LandportKey.Kind.LETTER }.w, 0f)
+        assertEquals(171f, g.keys.first { it.kind == LandportKey.Kind.LETTER }.w, 0f)
+        assertEquals(plain.keys.minOf { it.x }, g.keys.minOf { it.x }, 0f)
+        assertEquals(plain.keys.maxOf { it.x + it.w }, g.keys.maxOf { it.x + it.w }, 0f)
+        assertEquals(plain.modeTogRect, g.modeTogRect)
+        assertEquals(plain.clickboxRect, g.clickboxRect)
+        assertEquals(plain.shiftRect, g.shiftRect)
+        // 171 du x 0.28 dp = 47.9 dp
+        assertTrue(171f * dpPerDu >= 47f)
+    }
+
+    @Test
+    fun `linear quick row with the trackpad off leaves the suggestion column where it was`() {
+        val on = withQuick("linear", portCursor = "pad")
+        val off = withQuick("linear", portCursor = "off")
+        assertEquals(on.quickRowRect!!.x, off.quickRowRect!!.x, 0f)
+        assertEquals(on.quickRowRect!!.w, off.quickRowRect!!.w, 0f)
+    }
+
+    @Test
+    fun `the quick row never changes the board height, and in the console no key either`() {
+        for (layout in listOf("console", "linear")) {
+            val plain = LandportLayout.compute(LandportInput(landLayout = layout, keyH = 1.2f, rows = qwertyRows))
+            val g = withQuick(layout)
+            assertEquals(plain.kbh, g.kbh)
+            assertEquals(plain.keys.map { it.y to it.h }, g.keys.map { it.y to it.h })
+        }
+        val plain = LandportLayout.compute(LandportInput(landLayout = "console", keyH = 1.2f, rows = qwertyRows))
+        val g = withQuick("console")
+        assertEquals(plain.keys, g.keys)
+        assertEquals(plain.shiftRect, g.shiftRect)
+        assertEquals(plain.clickboxRect, g.clickboxRect)
+    }
 }

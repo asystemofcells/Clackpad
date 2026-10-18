@@ -30,6 +30,13 @@ package xyz.mdhv.clackpad
  * for the re-flowed rects, and LandportGeometryTest, which pins them (and scripts/landport_diff.py,
  * which scores those regions as DEVIATES rather than as a diff against the JS board).
  *
+ * ONE ADDITION keyboard.html's landscape has no counterpart for (it has no function row): with
+ * [LandportInput.quickRow] the suggestion column is split into the suggestion strip and a strip
+ * of the user's Trackpad Row buttons under it ([LandportGeometry.quickRowRect], see
+ * [LandportQuickRow]) — in the console the column between the trackpad and the modifier cluster,
+ * in the linear layout the column between the two key halves (widened 390 -> 490 du to fit three
+ * 44 dp buttons, 10 du off each key).
+ *
  * NO ANDROID TYPES, NO I/O — this file compiles and is unit-tested on a
  * plain JVM (see LandportGeometryTest.kt), same as [PortraitGeometry] /
  * [SkinTokens].
@@ -111,6 +118,13 @@ data class LandportInput(
      *  native path only (the legacy `keyboard.html` WebView fallback is
      *  unchanged — see [LandportLayout.LKH]'s own doc). */
     val keyH: Float = 1.0f,
+    /** CLACKPAD-ONLY — the user's Trackpad Row quick-access buttons ([LandportQuickRow]) get a
+     *  strip of their own under the suggestion words (console) / under the suggestion strip
+     *  (linear): [LandportGeometry.quickRowRect] is carved out of the suggestion column and
+     *  [LandportGeometry.stripRect] shrinks to what is left. Off by default, so every caller that
+     *  omits it (and the legacy WebView mirror) keeps the full-height strip it always had; the view
+     *  turns it on exactly when the user's row has at least one button this board can show. */
+    val quickRow: Boolean = false,
 )
 
 /** Every rect the landport board needs to draw + hit-test, in 3200x390 design units. */
@@ -130,8 +144,16 @@ data class LandportGeometry(
     val dividerRects: List<LRect>,
     /** `.lport-center` backdrop — console only, null for linear. */
     val centerPanelRect: LRect?,
-    /** `.lport-strip` (suggestion/emoji strip). */
+    /** `.lport-strip` (suggestion/emoji strip). With [LandportInput.quickRow] this is the part of
+     *  the column ABOVE [quickRowRect]; [stripFullRect] is the whole column. */
     val stripRect: LRect,
+    /** CLACKPAD-ONLY: the Trackpad Row quick-access strip, under [stripRect] — null unless
+     *  [LandportInput.quickRow]. Touch height is the whole rect; see [LandportLayout.quickRowHeight]. */
+    val quickRowRect: LRect?,
+    /** The suggestion column's full band — [stripRect] plus [quickRowRect] — which is what the
+     *  in-keyboard query mode's readout takes over while it runs (the quick buttons give way to it,
+     *  like every other token control). Equals [stripRect] when there is no quick row. */
+    val stripFullRect: LRect,
     /** `attachLandPad`'s target, or null when `port_cursor==='off'`. */
     val trackpad: LandportTrackpad?,
     /** `.lport-modetog` (‹ mode ›). */
@@ -192,6 +214,22 @@ object LandportLayout {
     /** Console: vertical gap between the modifier row and the mode-toggle/click row, and
      *  the horizontal gap between the mode toggle and the click box. */
     private const val ROW_GAP = 10f
+    /** The quick-access strip's height as a fraction of the suggestion column, floored at
+     *  [QUICK_MIN_H] (44 dp on the 2688 px phone, a design unit being 0.28 dp there; 48 dp at the
+     *  default key height) and capped at [QUICK_MAX_H] so a tall board gives the spare height to the
+     *  candidates, not to oversized icons. At the default key height this leaves the candidates
+     *  three full lines (200 du) in the console; down to a key height of 0.85 two lines still fit,
+     *  and at the thinnest the Settings slider allows (0.8) only one does — the same thin board
+     *  whose chips are already ~33 dp (see LandportGeometryTest). */
+    private const val QUICK_ROW_FRAC = 0.40f
+    const val QUICK_MIN_H = 158f
+    private const val QUICK_MAX_H = 190f
+    /** Gap between the suggestion strip and the quick-access strip under it. */
+    private const val QUICK_GAP = 8f
+    /** Linear: the suggestion column's width when it carries the quick-access strip — three
+     *  [LandportQuickRow.MIN_TILE_W] buttons plus its [LandportQuickRow.PAD_X] either side. */
+    private const val LIN_QUICK_SUGW = 490f
+
     /** Linear: the chip row's height (40.6 dp on a 2688 px phone), capped at
      *  [LIN_MOD_MAX_FRAC] of the column so a short board keeps a usable trackpad. */
     private const val LIN_MOD_H = 145f
@@ -220,6 +258,10 @@ object LandportLayout {
          *  neutral `keyH=1.0`. This is what [LandportGeometry.kbh] carries. */
         val lkh = Math.round(bezelY + BEZELL)
     }
+
+    /** The quick-access strip's height for a suggestion column [colH] design units tall. */
+    fun quickRowHeight(colH: Float): Float =
+        Math.round(colH * QUICK_ROW_FRAC).toFloat().coerceIn(QUICK_MIN_H, QUICK_MAX_H)
 
     fun compute(input: LandportInput): LandportGeometry {
         val rg = RowGeom(input.keyH)
@@ -341,7 +383,13 @@ object LandportLayout {
             LandportTrackpad(isBall, rest, engaged)
         }
 
-        val stripRect = LRect(midX, cTop, midW, cH)
+        val stripFullRect = LRect(midX, cTop, midW, cH)
+        // CLACKPAD ADDITION (keyboard.html's landscape has no function row at all): the user's
+        // Trackpad Row buttons sit under the suggestion words, bottom-aligned with the click pads
+        // and as wide as the strip, so the console reads as the two columns it always was.
+        val quickH = quickRowHeight(cH)
+        val quickRowRect = if (input.quickRow) LRect(midX, cBot - quickH, midW, quickH) else null
+        val stripRect = if (quickRowRect != null) LRect(midX, cTop, midW, cH - quickH - QUICK_GAP) else stripFullRect
 
         // CLACKPAD DEVIATION from buildLandPort() (which has a 2-chip ctrl/alt cluster
         // beside the mode toggle and no shift at all): the right column is re-flowed into
@@ -370,7 +418,7 @@ object LandportLayout {
             kbw = LW, kbh = rg.lkh, landLayout = "console", keys = keys,
             lipRects = lipRects, bezelRects = bezelRects, fretRects = fretRects,
             dividerRects = dividerRects, centerPanelRect = centerPanelRect,
-            stripRect = stripRect, trackpad = trackpad,
+            stripRect = stripRect, quickRowRect = quickRowRect, stripFullRect = stripFullRect, trackpad = trackpad,
             modeTogRect = modeTogRect, shiftRect = shiftRect, ctrlRect = ctrlRect, altRect = altRect,
             clickboxRect = clickboxRect, clickLeftRect = clickLeftRect, clickRightRect = clickRightRect,
         )
@@ -384,7 +432,13 @@ object LandportLayout {
         // CLACKPAD DEVIATION: TBW 300->450 (a third modifier chip needs >= 40 dp: 144 du) paid for
         // by SUGW 470->390 and, through KWL's own formula, 7 du per key (188->181). Every column's
         // right edge past the keys is unchanged (xFR stays 2836).
-        val pad = 26f; val gap = 20f; val kgap = 10f; val tbw = 450f; val sugw = 390f; val frw = 338f
+        // CLACKPAD DEVIATION (quick-access strip): with [LandportInput.quickRow] SUGW 390->490, so the
+        // user's default Trackpad Row (emoji, tools, clip) fits under the suggestion strip as three
+        // 44 dp buttons (3 x 158 du + 2 x 8 du of padding) instead of scrolling from the first
+        // glance; paid for, through KWL's own formula, by 10 du per key (181->171, 50.7 -> 47.9 dp
+        // at the phone's 0.28 dp per du). Every column's right edge is still unchanged (xFR 2836).
+        val pad = 26f; val gap = 20f; val kgap = 10f; val tbw = 450f; val frw = 338f
+        val sugw = if (input.quickRow) LIN_QUICK_SUGW else 390f
         // const KWL=Math.floor((LW-2*PAD-4*GAP-TBW-SUGW-FRW-8*KGAP)/10);
         val kwl = Math.floor(((LW - 2 * pad - 4 * gap - tbw - sugw - frw - 8 * kgap) / 10.0)).toFloat()
         // const leftW=5*KWL+4*KGAP;
@@ -446,7 +500,12 @@ object LandportLayout {
         val ctrlRect = LRect(xTB + chipW + CHIP_GAP, modTop, chipW, modH)
         val altRect = LRect(xTB + 2 * (chipW + CHIP_GAP), modTop, tbw - 2 * (chipW + CHIP_GAP), modH)
 
-        val stripRect = LRect(xSUG, colY, sugw, colH)
+        val stripFullRect = LRect(xSUG, colY, sugw, colH)
+        // CLACKPAD ADDITION: the Trackpad Row buttons under the suggestion strip — the linear board
+        // has no console to put them in, and this column is the only one wide enough to scroll them.
+        val quickH = quickRowHeight(colH)
+        val quickRowRect = if (input.quickRow) LRect(xSUG, colY + colH - quickH, sugw, quickH) else null
+        val stripRect = if (quickRowRect != null) LRect(xSUG, colY, sugw, colH - quickH - QUICK_GAP) else stripFullRect
 
         // const togH2=Math.round(colH*0.34);
         val togH2 = Math.round(colH * 0.34f).toFloat()
@@ -464,7 +523,7 @@ object LandportLayout {
             kbw = LW, kbh = rg.lkh, landLayout = "linear", keys = keys,
             lipRects = lipRects, bezelRects = bezelRects, fretRects = fretRects,
             dividerRects = emptyList(), centerPanelRect = null,
-            stripRect = stripRect, trackpad = trackpad,
+            stripRect = stripRect, quickRowRect = quickRowRect, stripFullRect = stripFullRect, trackpad = trackpad,
             modeTogRect = modeTogRect, shiftRect = shiftRect, ctrlRect = ctrlRect, altRect = altRect,
             clickboxRect = clickboxRect, clickLeftRect = clickLeftRect, clickRightRect = clickRightRect,
         )

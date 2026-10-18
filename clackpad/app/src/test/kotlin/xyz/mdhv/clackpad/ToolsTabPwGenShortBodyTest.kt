@@ -1,0 +1,128 @@
+package xyz.mdhv.clackpad
+
+import android.view.MotionEvent
+import android.view.View
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/**
+ * The Generator tab on a SHORT body — the landscape board's, 455 du tall against the ~650 du its
+ * stack of fixed-height pieces (four 144 du side buttons, the dial, the preview, the strength label
+ * and slider) was laid out for. It used to push the right column's Use button and the left column's
+ * Symbols toggle below the tab's bottom edge and print the strength label over the generated text;
+ * the tab now draws everything at the scale that fits ([PwGenTabView]'s own `scale` doc).
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ToolsTabPwGenShortBodyTest {
+
+    private val pasted = mutableListOf<String>()
+
+    private fun fakeHost(): ToolsHost = object : ToolsHost {
+        override fun commitText(text: String) {}
+        override fun commitPastedText(text: String) { pasted.add(text) }
+        override fun vibrate(type: String) {}
+        override fun openSettings() {}
+        override fun openSettingsSection(section: String) {}
+        override fun getSelectionInfo(): String = "{}"
+        override fun textBeforeCursor(n: Int): String = ""
+        override fun textAfterCursor(n: Int): String = ""
+        override fun speak(text: String) {}
+        override fun clipHistory(): String = "[]"
+        override fun clipPin(id: String, pinned: Boolean, revealed: Boolean) {}
+        override fun clipDelete(id: String) {}
+        override fun clipClear() {}
+        override fun gifList(): String = "[]"
+        override fun insertGif(name: String) {}
+        override fun gifSearchOnline(query: String) {}
+        override fun insertGifOnline(url: String) {}
+        override fun stickerList(): String = "[]"
+        override fun insertSticker(name: String) {}
+        override fun saveStickerPng(bytes: ByteArray): String = ""
+        override fun insertSignaturePng(bytes: ByteArray) {}
+        override fun recognizeInk(payload: String) {}
+        override fun aiSupported(): Boolean = true
+        override fun aiRewrite(text: String, tone: String) {}
+        override fun aiComplete(context: String) {}
+        override fun translateText(text: String) {}
+        override fun autoTranslate(source: String) {}
+        override fun addNeverCorrectWord(w: String) {}
+        override fun learnedWords(): String = "{}"
+        override fun saveLearnedWords(json: String) {}
+        override fun startVoice() {}
+        override fun holdVoiceStart() {}
+        override fun holdVoiceStop() {}
+        override fun setVoiceHoldMode(on: Boolean) {}
+        override fun recoveryHistory(): String = "[]"
+        override fun recoveryDelete(id: String) {}
+        override fun recoveryClear() {}
+        override fun setFloatMode(on: Boolean): String = "ok"
+        override fun setFloatPreset(i: Int) {}
+        override fun setOneHand(mult: Int, side: String) {}
+        override fun setDictLang(v: String) {}
+        override fun lastLang2(): String = ""
+        override fun setLang2(v: String) {}
+        override fun typeKey(ch: String) {}
+        override fun deleteBack() {}
+        override fun deleteForward() {}
+        override fun moveCursor(steps: Int) {}
+        override fun moveCursorVert(steps: Int) {}
+        override fun selectExtend(steps: Int) {}
+        override val proUnlocked: Boolean = true
+        override fun translateTargetLabel(): String = "Spanish"
+        override val capabilities: ToolsCapabilities = ToolsCapabilities(
+            canRecover = true, canFloat = true, privateMode = false,
+            aiAvailable = true, onlineGifAllowed = true,
+        )
+    }
+
+    private fun env(scale: Float): ToolsTabEnv = object : ToolsTabEnv {
+        override val host: ToolsHost get() = fakeHost()
+        override val theme: SkinTheme = SkinTheme()
+        override val scale: Float = scale
+        override fun closePanel() {}
+        override fun switchTab(id: String) {}
+    }
+
+    private fun tabAt(widthPx: Int, heightPx: Int, scale: Float): PwGenTabView {
+        val v = PwGenTabView(RuntimeEnvironment.getApplication(), fakeHost(), env(scale))
+        v.measure(View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, widthPx, heightPx)
+        return v
+    }
+
+    private fun tap(v: View, x: Float, y: Float) {
+        v.dispatchTouchEvent(MotionEvent.obtain(1, 1, MotionEvent.ACTION_DOWN, x, y, 0))
+        v.dispatchTouchEvent(MotionEvent.obtain(1, 60, MotionEvent.ACTION_UP, x, y, 0))
+    }
+
+    @Test
+    fun `on the landscape body the Use button is on the tab and inserts the password`() {
+        pasted.clear()
+        // 2688 px wide (scale 0.84), a body 455 du tall = 382 px: the landscape board beside its side column
+        val w = 2688 - Math.round(ToolsNavLayout.VSCROLL_W * 0.84f)
+        val h = Math.round(455 * 0.84f)
+        val v = tabAt(w, h, 0.84f)
+        val fit = minOf(0.84f, h / 650f)
+        assertTrue("the fit scale is below the panel's", fit < 0.84f)
+        // Use = the right column's 4th button: x centre = width - 26 - 80 du, y centre = 16 + 3 x 158 + 72 du
+        tap(v, w - (26f + 80f) * fit, (16f + 3 * 158f + 72f) * fit)
+        assertEquals("Use inserted the generated password once", 1, pasted.size)
+        assertTrue(pasted[0].isNotEmpty())
+        assertTrue("and the whole button was on the tab", (16f + 3 * 158f + 144f) * fit <= h + 0.5f)
+    }
+
+    @Test
+    fun `a body as tall as the layout is drawn at the panel's own scale`() {
+        pasted.clear()
+        // 1637 du wide x 900 du tall at scale 1 (a portrait body): nothing shrinks, Use sits where it always did
+        val v = tabAt(1637, 900, 1f)
+        tap(v, 1637 - (26f + 80f), 16f + 3 * 158f + 72f)
+        assertEquals(1, pasted.size)
+    }
+}

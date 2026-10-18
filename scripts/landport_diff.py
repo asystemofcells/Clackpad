@@ -57,8 +57,13 @@ REGION_NAMES = ["tpad", "strip", "modetog", "ctrl", "clickbox", "center", "lette
 #     widened (RCW 0.27->0.32 of the console, paid for by the trackpad column 0.27->0.23, whose pad
 #     is height-bound and keeps its size), so tpad shifts and the strip starts earlier and is narrower.
 #   linear: the left column widened 300->450 (so tpad/strip/every key column moved) for the third chip.
+# The user's Trackpad Row buttons (LandportQuickRow) are a further addition keyboard.html's landscape has
+# no counterpart for: a strip of icon buttons under the suggestion words, which also makes the strip
+# shorter. In the console that puts new content inside the "center" panel too (its strip is already
+# listed); in the linear layout the suggestion column is 100 du wider (490, not 390) while the
+# buttons are shown, every key 10 du narrower — "strip", "letter" and "space" are already listed there.
 DEVIATES_BY_DESIGN = {
-    "console": {"tpad", "strip", "ctrl", "modetog", "clickbox"},
+    "console": {"tpad", "strip", "ctrl", "modetog", "clickbox", "center"},
     "linear": {"tpad", "strip", "ctrl", "letter", "space"},
 }
 PAD = 4  # design-unit padding around each cropped region (landport's own unit == 1px at scale 0.5 x 3200)

@@ -661,23 +661,33 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
     }
 
     /** `.cpfstrip .fi` icon colour (330) / black-pitch override (978-981). */
-    fun stripIconColor(): Int = when (theme.keyStyle) {
-        "candy" -> if (theme.colorway == "black") hex("#d6d8dc") else hex("#33383f")
-        "jelly" -> if (theme.colorway == "black") hex("#d6d8dc") else hex("#4a4a4c")
-        // R8-10: routes through caseForStyle so chalk's dark #393b38 ink (its
-        // toolIc — see SkinTokens.CASE_CHALK) reaches NativeFunctionRow's icons
-        // instead of the light toolIc every dark colorway carries.
-        else -> SkinTokens.caseForStyle(theme.keyStyle, theme.colorway).toolIc
-    }
+    fun stripIconColor(): Int = stripIconColor(theme.keyStyle, theme.colorway)
 
     /** `.fsep` separator colour (334) / per-style overrides (830, 922) / black-pitch (982).
      *  R8-10: chalk gets a dark-on-light hairline — the generic white.16 separator
      *  would be nearly invisible on its light strip. */
-    fun stripSeparatorColor(): Int = when (theme.keyStyle) {
-        "candy" -> if (theme.colorway == "black") rgba(255, 255, 255, .22f) else rgba(0, 0, 0, .16f)
-        "jelly" -> if (theme.colorway == "black") rgba(255, 255, 255, .22f) else rgba(0, 0, 0, .14f)
-        "chalk", "katli" -> rgba(0, 0, 0, .14f)
-        else -> rgba(255, 255, 255, .16f)
+    fun stripSeparatorColor(): Int = stripSeparatorColor(theme.keyStyle, theme.colorway)
+
+    companion object {
+        /** [stripIconColor] for a bare skin — the landscape console's quick-access strip has no
+         *  [CasePainter] (that class paints portrait's case), but its icons are the same tokens
+         *  and must take the same ink. */
+        fun stripIconColor(keyStyle: String, colorway: String): Int = when (keyStyle) {
+            "candy" -> if (colorway == "black") SkinTokens.hex("#d6d8dc") else SkinTokens.hex("#33383f")
+            "jelly" -> if (colorway == "black") SkinTokens.hex("#d6d8dc") else SkinTokens.hex("#4a4a4c")
+            // R8-10: routes through caseForStyle so chalk's dark #393b38 ink (its
+            // toolIc — see SkinTokens.CASE_CHALK) reaches NativeFunctionRow's icons
+            // instead of the light toolIc every dark colorway carries.
+            else -> SkinTokens.caseForStyle(keyStyle, colorway).toolIc
+        }
+
+        /** [stripSeparatorColor] for a bare skin — see [stripIconColor]. */
+        fun stripSeparatorColor(keyStyle: String, colorway: String): Int = when (keyStyle) {
+            "candy" -> if (colorway == "black") SkinTokens.rgba(255, 255, 255, .22f) else SkinTokens.rgba(0, 0, 0, .16f)
+            "jelly" -> if (colorway == "black") SkinTokens.rgba(255, 255, 255, .22f) else SkinTokens.rgba(0, 0, 0, .14f)
+            "chalk", "katli" -> SkinTokens.rgba(0, 0, 0, .14f)
+            else -> SkinTokens.rgba(255, 255, 255, .16f)
+        }
     }
 
     // ── public: fret bars (live) ─────────────────────────────────────────

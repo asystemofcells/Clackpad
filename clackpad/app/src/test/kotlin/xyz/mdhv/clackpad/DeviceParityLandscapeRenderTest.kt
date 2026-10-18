@@ -27,6 +27,12 @@ import org.robolectric.annotation.GraphicsMode
  * Gated like every other device-parity render: runs only with `-Dskinparity=1`, and writes
  * `build/device-parity/landscape_<layout>_shift_<state>.png`. The chip is driven with real
  * touches through the real state machine (a second quick tap locks), never by poking a field.
+ *
+ * The Trackpad Row's quick-access strip ([LandportQuickRow]) is rendered too: the default row, a
+ * long row (overflowing, then scrolled by a real drag to its far end), the trackpad off, the linear
+ * layout, a pressed button, other key styles, and each Tools Panel tab opened by a REAL tap on its
+ * button (the touch goes through the board, the service's token path and the panel) and closed by a
+ * real tap on the panel's Back — `landscape_quick_*.png` / `landscape_panel_*.png`.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w896dp-h405dp-land-xxhdpi")
@@ -49,6 +55,37 @@ class DeviceParityLandscapeRenderTest {
             container.layout(0, 0, w, h)
         }
 
+        /** A real touch at ([x],[y]) through the container, so whatever is on top (the board, or
+         *  the Tools Panel while it is open) gets it, exactly as on the device. */
+        fun touch(x: Float, y: Float, holdMs: Long = 40L, moves: List<Pair<Float, Float>> = emptyList(), keepDown: Boolean = false) {
+            val t = now
+            container.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0))
+            for ((mx, my) in moves) {
+                now += 16
+                container.dispatchTouchEvent(MotionEvent.obtain(t, now, MotionEvent.ACTION_MOVE, mx, my, 0))
+            }
+            now += holdMs
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(holdMs))
+            if (!keepDown) {
+                val (ux, uy) = moves.lastOrNull() ?: (x to y)
+                container.dispatchTouchEvent(MotionEvent.obtain(t, now, MotionEvent.ACTION_UP, ux, uy, 0))
+                lastDown = 0L
+            } else lastDown = t
+        }
+
+        private var lastDown = 0L
+        /** Lifts the finger [touch] left down (keepDown = true) at ([x],[y]). */
+        fun lift(x: Float, y: Float) {
+            now += 30
+            container.dispatchTouchEvent(MotionEvent.obtain(lastDown, now, MotionEvent.ACTION_UP, x, y, 0))
+        }
+
+        /** Drags the strip from ([fromX],[y]) to ([toX],[y]) in a few steps. */
+        fun dragQuick(fromX: Float, toX: Float, y: Float) {
+            val steps = 6
+            touch(fromX, y, moves = (1..steps).map { fromX + (toX - fromX) * it / steps to y })
+        }
+
         fun tapShift(holdMs: Long = 50L) {
             val r = view.shiftRectPxForTest()
             val t = now
@@ -58,7 +95,7 @@ class DeviceParityLandscapeRenderTest {
         }
     }
 
-    private fun build(seed: (SharedPreferences.Editor) -> Unit): Fixture {
+    private fun build(seed: (SharedPreferences.Editor) -> Unit, withPanel: Boolean = false): Fixture {
         org.robolectric.shadows.ShadowChoreographer.setPaused(true)
         val app = RuntimeEnvironment.getApplication()
         val prefs = app.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
@@ -80,7 +117,20 @@ class DeviceParityLandscapeRenderTest {
         // The strip as in the user's screen recording (rest state: the host's starter list).
         view.setSuggestions(listOf("the", "and", "you", "that", "have", "for", "with", "this"))
         f.relayout()
+        if (withPanel) mountPanel(f)
         return f
+    }
+
+    /** The Tools Panel, mounted the way the service mounts it over whichever board is active. */
+    private fun mountPanel(f: Fixture) {
+        ToolsTabs.registerAll()
+        DeviceParityHarness.call(f.service, "ensureToolsPanel", FrameLayout::class.java to f.container)
+        f.relayout()
+        DeviceParityHarness.call(f.service, "syncToolsPanelGeometry")
+        DeviceParityHarness.call(f.service, "pushToolsNav")
+        DeviceParityHarness.call(f.service, "pushToolsTheme")
+        DeviceParityHarness.call(f.service, "refreshToolsCapabilities")
+        f.relayout()
     }
 
     private fun snap(f: Fixture, name: String): File {
@@ -90,6 +140,15 @@ class DeviceParityLandscapeRenderTest {
         val file = File(DeviceParityHarness.outDir, name)
         file.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         return file
+    }
+
+    private fun snapSettled(f: Fixture, name: String): File {
+        val looper = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        repeat(3) {
+            looper.idleFor(java.time.Duration.ofMillis(400))
+            Thread.sleep(150)
+        }
+        return snap(f, name)
     }
 
     private fun renderStates(tag: String, seed: (SharedPreferences.Editor) -> Unit) {
@@ -122,5 +181,117 @@ class DeviceParityLandscapeRenderTest {
     fun `render the landscape board with shift off, on and locked at the 288dpi device`() {
         Assume.assumeTrue(System.getProperty("skinparity") != null)
         renderAll("d288")
+    }
+
+    private val longRow = "shift,sym,emoji,tools,clip,hand,punct,ctrl,alt,collapse,gif,ai,xform,macro,sticker,voice,sign,pwgen,define,pad,blank"
+
+    /** Everything the strip is judged on, at one density: file names are `landscape_quick_<name>_<density>.png`. */
+    private fun renderQuick(density: String) {
+        fun name(n: String) = "landscape_quick_${n}_$density.png"
+
+        // the default Trackpad Row (emoji, tools, clip), console layout, with the strip's usual words
+        build({ it.putString("land_layout", "console") }).let { snap(it, name("default_console")) }
+
+        // a typed word: the candidates keep their room above the buttons
+        build({ it.putString("land_layout", "console") }).let { f ->
+            f.view.setSuggestions((1..24).map { w -> listOf("were", "well", "week", "went", "we're", "west", "weeks", "website", "we've", "weight", "western", "welcome")[w % 12] })
+            snap(f, name("default_console_many_words"))
+        }
+
+        // a long row: overflowing at the start, dragged part-way, and at the far end
+        build({ it.putString("land_layout", "console").putString("row_items", longRow) }).let { f ->
+            snap(f, name("long_console_start"))
+            val row = f.view.quickRowRectPxForTest()!!
+            f.dragQuick(row.right - 30f, row.left + 160f, row.centerY())
+            snap(f, name("long_console_scrolled"))
+            repeat(6) { f.dragQuick(row.right - 30f, row.left + 30f, row.centerY()) }
+            snap(f, name("long_console_end"))
+        }
+
+        // pressed: a finger held on "tools"
+        build({ it.putString("land_layout", "console") }).let { f ->
+            val r = f.view.quickTileRectPxForTest("tools")!!
+            f.touch(r.centerX(), r.centerY(), holdMs = 120L, keepDown = true)
+            snap(f, name("pressed_console"))
+            f.lift(r.centerX(), r.centerY())
+        }
+
+        // the trackpad off: the strip widens
+        build({ it.putString("land_layout", "console").putString("port_cursor", "off") }).let { snap(it, name("default_cursoroff")) }
+        build({ it.putString("land_layout", "console").putString("port_cursor", "off").putString("row_items", longRow) }).let { snap(it, name("long_cursoroff")) }
+
+        // the linear layout: under its suggestion strip
+        build({ it.putString("land_layout", "linear") }).let { snap(it, name("default_linear")) }
+        build({ it.putString("land_layout", "linear").putString("row_items", longRow) }).let { f ->
+            snap(f, name("long_linear_start"))
+            val row = f.view.quickRowRectPxForTest()!!
+            f.dragQuick(row.right - 20f, row.left + 30f, row.centerY())
+            snap(f, name("long_linear_scrolled"))
+        }
+        build({ it.putString("land_layout", "linear").putString("port_cursor", "off") }).let { snap(it, name("default_linear_cursoroff")) }
+
+        // an empty / all-excluded row: no strip at all, the suggestions keep the whole column
+        build({ it.putString("land_layout", "console").putString("row_items", "shift,ctrl,alt,pad") }).let { snap(it, name("none_console")) }
+
+        // a short row of two, centred
+        build({ it.putString("land_layout", "console").putString("row_items", "clip,voice") }).let { snap(it, name("two_console")) }
+
+        // other key styles: the strip takes each skin's ink and tray
+        for (style in listOf("candy", "jelly", "slate", "chalk", "katli", "holo")) {
+            build({ it.putString("land_layout", "console").putString("key_style", style).putString("row_items", "emoji,tools,clip,gif,ai,xform") }).let { snap(it, name("style_$style")) }
+        }
+        build({ it.putString("land_layout", "console").putString("key_style", "slate").putString("colorway", "violet") }).let { snap(it, name("style_slate_violet")) }
+    }
+
+    @Test
+    fun `render the quick-access strip variants at phone density`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        renderQuick("phone")
+    }
+
+    @Test
+    @Config(qualifiers = "w1400dp-h675dp-land-288dpi")
+    fun `render the quick-access strip variants at the 288dpi device`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        renderQuick("d288")
+    }
+
+    /** Back, in the landscape panel's side column, in view pixels. */
+    private fun backCentre(f: Fixture): Pair<Float, Float> {
+        val scale = f.view.width / LandportLayout.LW.toFloat()
+        val kbh = Math.round(f.view.height / scale)
+        val r = ToolsNavLayout.backRect(LandportLayout.LW, kbh, "vscroll")
+        return (r.x + r.w / 2f) * scale to (r.y + r.h / 2f) * scale
+    }
+
+    @Test
+    fun `render each Tools Panel tab opened from its button at landscape size`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        val row = "emoji,tools,clip,gif,ai,sticker,voice,xform,macro"
+        for (tab in listOf("clip", "emoji", "gif", "ai", "sticker", "voice")) {
+            val f = build({ it.putString("land_layout", "console").putString("row_items", row) }, withPanel = true)
+            val row0 = f.view.quickRowRectPxForTest()!!
+            val i = f.view.quickTokensForTest.indexOf(tab)
+            f.view.setQuickScrollForTest(i * LandportQuickRow.MIN_TILE_W)
+            f.relayout()
+            val r = f.view.quickTileRectPxForTest(tab)!!
+            f.touch(r.centerX(), r.centerY().coerceIn(row0.top, row0.bottom))
+            snapSettled(f, "landscape_panel_$tab.png")
+            val (bx, by) = backCentre(f)
+            f.touch(bx, by)
+            snapSettled(f, "landscape_panel_${tab}_closed.png")
+        }
+    }
+
+    /** The rest of the panel's tabs at landscape size, opened the way the board reaches them: the
+     *  buttons for the ones on the row, the panel's own side column (`openToolsTab`) for the others. */
+    @Test
+    fun `render the remaining Tools Panel tabs at landscape size`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        for (tab in listOf("xform", "macro", "sign", "pwgen", "define", "sym", "recover", "float", "vernacular", "hand")) {
+            val f = build({ it.putString("land_layout", "console") }, withPanel = true)
+            DeviceParityHarness.call(f.service, "openToolsTab", String::class.java to tab, Boolean::class.javaPrimitiveType!! to false)
+            snapSettled(f, "landscape_panel_more_$tab.png")
+        }
     }
 }

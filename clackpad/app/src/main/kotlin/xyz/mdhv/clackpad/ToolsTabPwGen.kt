@@ -83,6 +83,10 @@ class PwGenTabView(
 ) : View(context) {
 
     companion object {
+        /** The design height the stack of pieces below needs: the side column's 16 + 4 x 144 + 3 x 14
+         *  + 16 (the centre column and its bottom-anchored slider block need less, ~570). */
+        private const val FIT_H = 650f
+
         // ── .cppwgen (CSS ~1869): padding:16px 26px, gap:16px ───────────────
         private const val OUTER_PAD_TOP = 16f
         private const val OUTER_PAD_BOTTOM = 16f
@@ -184,7 +188,16 @@ class PwGenTabView(
     private val random = SecureRandom()
     private val generator = PasswordGenerator(random)
 
-    private val scale: Float get() = env.scale
+    /**
+     * px per design unit this tab draws at: the panel's [ToolsTabEnv.scale], unless the body is too
+     * short for the layout's design height ([FIT_H]) — then everything shrinks together (see
+     * [recompute]). The layout is a stack of fixed-height pieces (four 144 du side buttons, the
+     * dial, the preview, the strength label and slider) that needs ~650 du; a portrait body has
+     * far more, but the landscape board's has 455, which pushed the left column's Symbols toggle
+     * and the right column's Use button off the bottom of the tab and printed the strength label
+     * over the generated text.
+     */
+    private var scale: Float = env.scale
 
     /** `font-weight:600` (kind tab, dial base, stack button…) — a true
      *  weight-600 instance (API 28+; `minSdk=28`), not [Typeface.BOLD]'s 700. */
@@ -315,6 +328,7 @@ class PwGenTabView(
 
     private fun recompute() {
         if (width <= 0 || height <= 0) return
+        scale = minOf(env.scale, height / FIT_H)
         val leftX = OUTER_PAD_H * scale
         val sideW = SIDE_COL_W * scale
         val rightX = width - OUTER_PAD_H * scale - sideW

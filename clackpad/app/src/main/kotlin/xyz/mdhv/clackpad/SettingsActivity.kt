@@ -6924,20 +6924,7 @@ class SettingsActivity : Activity() {
         "hand" to "✋", "punct" to ".,?", "ctrl" to "ctrl", "alt" to "alt", "collapse" to "⌄",
         "gif" to "GIF", "ai" to "✦", "xform" to "Tt", "macro" to "●",
         "sticker" to "STK", "voice" to "MIC", "sign" to "SIGN", "pwgen" to "ID", "define" to "DEF")
-    private val ROW_NAME = mapOf(
-        "shift" to "Shift", "sym" to "Symbols", "emoji" to "Emoji", "tools" to "Tools",
-        // 'hand' is the ✋ one-handed-mode toggle (JS: handBtn → cycleOneHand), not
-        // the trackball — the old "Trackball" label named the wrong control.
-        "hand" to "One-handed", "punct" to "Punctuation", "ctrl" to "Ctrl", "alt" to "Alt",
-        "pad" to "Trackpad", "blank" to "Blank", "collapse" to "Collapse keyboard",
-        // 'clip' (JS: clipDirectBtn) always jumps straight to the Clipboard tab —
-        // unlike 'tools' (⋯), which reopens the tools panel wherever it was last
-        // left. Row default's 5th slot as of the "clip instead of one-handed by
-        // default" change; 'hand' moved off the default row but stays a token.
-        "clip" to "Clipboard",
-        "gif" to "GIFs", "ai" to "AI", "xform" to "Transform", "macro" to "Macros",
-        "sticker" to "Stickers", "voice" to "Voice", "sign" to "Sign",
-        "pwgen" to "Generator", "define" to "Dictionary")
+    private val ROW_NAME = NativeFunctionRow.NAME
     private val ROW_ALL = listOf(
         "shift", "sym", "emoji", "tools", "clip", "hand", "punct", "ctrl", "alt", "collapse",
         "gif", "ai", "xform", "macro", "sticker", "voice", "sign", "pwgen", "define",

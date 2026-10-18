@@ -68,8 +68,21 @@ import kotlin.math.roundToInt
  * rule as portrait's `displayChar`. (Before the chip existed this board had no
  * way to leave capitals once a field armed them — it never spent the one-shot.)
  *
+ * QUICK-ACCESS STRIP (Clackpad-only — keyboard.html's landscape has no function row at all):
+ * the user's Trackpad Row (`row_items`, the same pref and [NativeFunctionRow.parseTokens] portrait
+ * reads) shows as a strip of icon buttons INSIDE the centre console, under the suggestion words
+ * ([LandportGeometry.quickRowRect]; under the suggestion strip in the linear layout). Which tokens
+ * get a button, and why the rest do not, is [LandportQuickRow]'s doc; the icons / printed faces
+ * and the slate roundel are [FunctionTileInk], the skin ink [CasePainter.stripIconColor]. A tap
+ * reports exactly what portrait's row does ([fireQuickToken]), a hold on "tools" its held
+ * behaviour, a drag along a strip with more buttons than fit scrolls it, and every button is a
+ * labelled accessibility node. The strip follows the Settings editor live ([quickPrefsListener]) as
+ * well as at every [applyPrefs]. The suggestion strip is correspondingly shorter, and shows only
+ * the candidate lines that fit it whole (>= 2 down to the 0.85 key height).
+ *
  * NO SYMBOL LAYER, NO PUNCTUATION MINI-STRIP, NO POPUP PREVIEW, NO CHIN, NO
- * ONE-HANDED MODE, NO FUNCTION ROW: `mkLPKey()` never builds any of these —
+ * ONE-HANDED MODE, NO FUNCTION ROW OF ITS OWN (the quick-access strip above is the Trackpad Row's
+ * stand-in): `mkLPKey()` never builds any of these —
  * row1/row2/row3's per-key `a:` alt hint (digit/symbol/punctuation,
  * [LandportKey.alt]) is the ONLY way to reach those characters, via the same
  * `alt_gesture` portrait uses (hold / swipe / double-tap / off) PLUS the "alt" console button
@@ -204,6 +217,10 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         const val SEARCH_PILL_FONT = 36f
         const val SEARCH_EMOJI_FONT_FRAC = 0.6f
         const val SEARCH_HINT_FONT = 32f
+        /** Breathing room kept above and below the candidate lines when the suggestion strip is the
+         *  shorter one over the quick-access strip (see [updateSuggestionLayout]); two design units
+         *  because a candidate's line box already carries 12 du of its own padding. */
+        const val QUICK_STRIP_PAD = 2f
         /** Minimal local copy of [NativeKeyboardView]'s own `STRIP_DRAG_SLOP`
          *  (house rules forbid editing that file to share the constant). */
         const val STRIP_DRAG_SLOP = 16f
@@ -571,6 +588,43 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         listener?.onToken("tools")
     }
 
+    // ── the Trackpad Row quick-access strip (see [LandportQuickRow]) ─────
+    /** The user's Trackpad Row as this board shows it ([LandportQuickRow.forConsole]). */
+    private var quickTokens: List<String> = emptyList()
+    /** Where those buttons sit in [LandportGeometry.quickRowRect] — null when there is no strip. */
+    private var quickLayout: LandportQuickRow.Layout? = null
+    /** How far the strip is scrolled, design units (0 = first button at the left end). */
+    private var quickScroll = 0f
+    private var quickPointerId = -1
+    private var quickDownXd = 0f
+    private var quickDownYd = 0f
+    private var quickScrollStart = 0f
+    /** The button the current touch went down on, and the one drawn pressed (-1 once the finger
+     *  has dragged away from it or the strip started scrolling). */
+    private var quickDownIdx = -1
+    private var quickPressed = -1
+    private var quickDragging = false
+    private var quickHoldFired = false
+    private val quickHoldRunnable = Runnable {
+        val idx = quickDownIdx
+        val token = quickTokens.getOrNull(idx) ?: return@Runnable
+        if (quickPointerId < 0 || quickDragging || token !in LandportQuickRow.LONG_PRESS_TOKENS) return@Runnable
+        quickHoldFired = true
+        quickPressed = -1
+        listener?.onFeedback("action")
+        listener?.onTokenLongPress(token)
+        invalidate()
+    }
+    /** The icons / printed faces / slate roundels — the same ink [NativeFunctionRow] draws with. */
+    private val quickInk = FunctionTileInk(context)
+    private val quickMaskPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    /** The Settings ▸ Trackpad Row editor writes `row_items` (or, after its reset, falls back to the
+     *  legacy `strip_order`); the strip follows it live — see [onQuickPrefsChanged]. Held strongly:
+     *  SharedPreferences keeps only a weak reference to its listeners. */
+    private val quickPrefsListener = SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
+        if (key == null || key == "row_items" || key == "strip_order") onQuickPrefsChanged(p)
+    }
+
     // ── prefs mirror ────────────────────────────────────────────────────
     private var layoutName = "qwerty"
     private var capsOnKeys = true
@@ -656,6 +710,26 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         val g = geometry.stripRect
         return RectF(g.x * scale, g.y * scale, g.right * scale, g.bottom * scale)
     }
+    // ── quick-access strip seams (NativeLandscapeQuickRowTest) ─────────
+    internal val quickTokensForTest: List<String> get() = quickTokens
+    internal val quickScrollForTest: Float get() = quickScroll
+    internal val quickMaxScrollForTest: Float get() = quickLayout?.maxScroll ?: 0f
+    internal val quickPressedTokenForTest: String? get() = quickTokens.getOrNull(quickPressed)
+    internal fun setQuickScrollForTest(du: Float) { quickScroll = quickLayout?.clamp(du) ?: 0f; invalidate() }
+    /** The strip's tray in view pixels, or null when the board has none. */
+    internal fun quickRowRectPxForTest(): RectF? = geometry.quickRowRect?.let {
+        RectF(it.x * scale, it.y * scale, it.right * scale, it.bottom * scale)
+    }
+    /** [token]'s button in view pixels at the current scroll — unclipped, so a button scrolled
+     *  out of the strip reports where it WOULD be — or null when it has no button. */
+    internal fun quickTileRectPxForTest(token: String): RectF? {
+        val i = quickTokens.indexOf(token)
+        val r = geometry.quickRowRect ?: return null
+        val t = quickLayout?.tileRect(i.takeIf { it >= 0 } ?: return null, quickScroll) ?: return null
+        return RectF((r.x + t.x) * scale, r.y * scale, (r.x + t.right) * scale, r.bottom * scale)
+    }
+    internal fun quickNodeIdForTest(token: String): Int = quickNodeId(quickTokens.indexOf(token))
+
     /** Test seam — the laid-out smart-chip row, each item with its box in
      *  pixels (same convention as [stripRectPxForTest]). */
     internal fun smartChipRowPxForTest(): List<Pair<SmartChipItem, RectF>> =
@@ -944,9 +1018,15 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         val landscapeRows = if (KbConfig.layoutGeometry(p) == "custom") {
             KbConfig.flattenCustomGridForLandscape(KbConfig.customGridRows(p))
         } else null
+        // The Trackpad Row's buttons (Settings ▸ Trackpad Row — the SAME `row_items` pref portrait's
+        // [NativeFunctionRow.applyPrefs] reads, through the same [KbConfig.rowItems] fallback and
+        // [NativeFunctionRow.parseTokens]); this board shows the ones it has a use for.
+        bindPrefs(p)
+        quickTokens = quickTokensFor(p)
         input = LandportInput(
             landLayout = landLayout, landSplit = landSplit, portCursor = portCursor,
             rows = landscapeRows ?: KeyLayouts.forName(layoutName).rows().toList(), keyH = keyH,
+            quickRow = quickTokens.isNotEmpty(),
         )
 
         // `mkLPKey`'s landport pad never carries the portrait pad's edit-mode
@@ -957,6 +1037,33 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         // `24*scale` caption size once [scale] is known.
         trackpad.padChrome = PadChrome.LANDPORT
         trackpad.applyPrefs(p, glowOverride)
+        relayout()
+    }
+
+    /** The store [applyPrefs] last read — the one [quickPrefsListener] watches while attached. */
+    private var boundPrefs: SharedPreferences? = null
+
+    private fun bindPrefs(p: SharedPreferences) {
+        if (boundPrefs === p) return
+        if (isAttachedToWindow) {
+            boundPrefs?.unregisterOnSharedPreferenceChangeListener(quickPrefsListener)
+            p.registerOnSharedPreferenceChangeListener(quickPrefsListener)
+        }
+        boundPrefs = p
+    }
+
+    private fun quickTokensFor(p: SharedPreferences): List<String> =
+        LandportQuickRow.forConsole(NativeFunctionRow.parseTokens(KbConfig.rowItems(p)))
+
+    /** The Trackpad Row was edited while this board is on screen (Settings runs in this same
+     *  process, so its `row_items` write reaches this listener at once): re-lay the strip out
+     *  without waiting for the next field focus, which is when the portrait board picks it up. */
+    private fun onQuickPrefsChanged(p: SharedPreferences) {
+        val next = quickTokensFor(p)
+        if (next == quickTokens) return
+        quickTokens = next
+        input = input.copy(quickRow = next.isNotEmpty())
+        resetQuickTouch()
         relayout()
     }
 
@@ -985,6 +1092,8 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         // scaleLandPort() never clamps either, it only fits the width.
         scale = if (cw > 0) cw / LandportLayout.LW.toFloat() else 1f
         keycapPainter.setScale(scale)
+        quickLayout = geometry.quickRowRect?.let { LandportQuickRow.Layout(quickTokens.size, it.w, it.h) }
+        quickScroll = quickLayout?.clamp(quickScroll) ?: 0f
         // `.lport-tplabel{font-size:24px}` is a design-canvas px value — see
         // NativeTrackpad.landportCaptionSizePx's own doc for why this view
         // (the one that actually knows [scale]) computes it, not the pad.
@@ -1309,7 +1418,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     /** The query readout's band — the SAME rect the ordinary suggestion
      *  strip occupies (landport has no one-handed rail to clamp around). */
     private fun searchStripBand(): RectF {
-        val s = geometry.stripRect
+        val s = geometry.stripFullRect
         return RectF(s.x, s.y, s.right, s.bottom)
     }
 
@@ -1822,9 +1931,6 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         return RectF(strip.x, strip.y, strip.right, strip.bottom)
     }
 
-    /** Lays [suggestions] out centred, left-to-right, inside [LandportGeometry.stripRect]
-     *  — `.lport-strip{gap:6px 30px}`'s column gap, no scrolling attempted
-     *  (the strip only ever needs to hold up to three words here). */
     /**
      * `.lport-strip{display:flex;flex-wrap:wrap;justify-content:center;
      * align-content:safe center;gap:6px 30px;padding:10px 26px}` +
@@ -1836,7 +1942,10 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      * instead only if the block is taller than the box). [suggRects] ends up
      * one box per [suggestions] entry, in order, spanning as many rows as
      * needed — [suggAt]/tap-to-pick need no changes since they only ever
-     * scan this list for a containing rect, never assume one row.
+     * scan this list for a containing rect, never assume one row. With the quick-access strip
+     * under it the strip is shorter and ends up with FEWER boxes than [suggestions]: only the
+     * lines that fit whole are laid out (the best-ranked come first), so nothing is drawn over
+     * the buttons.
      */
     private fun updateSuggestionLayout() {
         suggRects.clear()
@@ -1872,15 +1981,30 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         }
         lineStarts.add(n) // sentinel end
 
-        val lineCount = lineStarts.size - 1
-        val lineHeights = FloatArray(lineCount) { li ->
+        val allLines = lineStarts.size - 1
+        val lineHeights = FloatArray(allLines) { li ->
             var h = 0f
             for (i in lineStarts[li] until lineStarts[li + 1]) h = maxOf(h, heights[i])
             h
         }
-        val totalH = lineHeights.sum() + rowGap * (lineCount - 1).coerceAtLeast(0)
+        // With the quick-access strip carved out of the column the strip is shorter than the
+        // 4-5 lines a long candidate list wraps to, and a line below its bottom edge would be
+        // drawn over the buttons: keep the lines that fit WHOLE (the best-ranked come first) —
+        // always at least the first. Without the strip nothing is dropped, as it always was.
+        var lineCount = allLines
+        var totalH = lineHeights.sum() + rowGap * (allLines - 1).coerceAtLeast(0)
+        if (geometry.quickRowRect != null) {
+            val budget = strip.h - 2 * QUICK_STRIP_PAD
+            lineCount = 1
+            totalH = lineHeights[0]
+            while (lineCount < allLines && totalH + rowGap + lineHeights[lineCount] <= budget) {
+                totalH += rowGap + lineHeights[lineCount]
+                lineCount++
+            }
+        }
         // align-content:safe center — centre when it fits, else start from the top.
-        var y = strip.y + maxOf(padY, (strip.h - totalH) / 2f)
+        var y = strip.y + if (geometry.quickRowRect != null) maxOf(0f, (strip.h - totalH) / 2f)
+            else maxOf(padY, (strip.h - totalH) / 2f)
 
         for (li in 0 until lineCount) {
             val from = lineStarts[li]; val to = lineStarts[li + 1]
@@ -2116,6 +2240,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             drawSuggestionStrip(canvas, g)
         } else {
             drawModetogAndClusters(canvas, g)
+            drawQuickRow(canvas, g)
             drawSuggestionStrip(canvas, g)
             // item5-x2 — unconditional, same "draws over whatever the strip
             // just painted" z-order as portrait's own onDraw call site;
@@ -2581,6 +2706,36 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         canvas.drawRoundRect(rect, 16f, 16f, strokePaint)
     }
 
+    /**
+     * The click box's dark tray (`.lport-clickbox`: the skin's deck material or `#0d0d15`, the
+     * colourway wash over it, the style's own hairline border) — also what the quick-access strip
+     * sits on, so the two read as the same family of console widgets.
+     */
+    private fun drawTray(canvas: Canvas, cbRect: RectF) {
+        val deck = candyJellyDeckFill()
+        if (deck != null) {
+            canvas.drawRoundRect(cbRect, 16f, 16f, SkinShaders.paintFor(cbRect, deck, fillPaint))
+            tintOverDeck(canvas, cbRect)
+        } else {
+            fillPaint.shader = null
+            fillPaint.color = STRIP_BG
+            canvas.drawRoundRect(cbRect, 16f, 16f, fillPaint)
+            // landport-clickbox-missing-keytint — `.lport-clickbox{background:
+            // linear-gradient(var(--key-tint),var(--key-tint)),#0d0d15}`
+            // (2403-2405) layers the SAME colourway wash the modetog/ctrl/alt
+            // chips' own else-branches already apply just above/below this one
+            // — this branch alone was missing it (see [tintOverDeck]'s own doc
+            // for the sibling bug this mirrors).
+            val tint = SkinTokens.case(theme.colorway).keyTint
+            if ((tint ushr 24) != 0) {
+                fillPaint.color = tint
+                canvas.drawRoundRect(cbRect, 16f, 16f, fillPaint)
+            }
+        }
+        strokePaint.color = styledClickboxBorder()
+        canvas.drawRoundRect(cbRect, 16f, 16f, strokePaint)
+    }
+
     private fun drawModetogAndClusters(canvas: Canvas, g: LandportGeometry) {
         // ‹ mode › — see the class doc's KNOWN GAPS: only ever shows the text
         // (suggestion) panel icon; the arrows report onToken for the host.
@@ -2622,28 +2777,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
 
         val cb = g.clickboxRect
         val cbRect = RectF(cb.x, cb.y, cb.right, cb.bottom)
-        val cbDeck = candyJellyDeckFill()
-        if (cbDeck != null) {
-            canvas.drawRoundRect(cbRect, 16f, 16f, SkinShaders.paintFor(cbRect, cbDeck, fillPaint))
-            tintOverDeck(canvas, cbRect)
-        } else {
-            fillPaint.shader = null
-            fillPaint.color = STRIP_BG
-            canvas.drawRoundRect(cbRect, 16f, 16f, fillPaint)
-            // landport-clickbox-missing-keytint — `.lport-clickbox{background:
-            // linear-gradient(var(--key-tint),var(--key-tint)),#0d0d15}`
-            // (2403-2405) layers the SAME colourway wash the modetog/ctrl/alt
-            // chips' own else-branches already apply just above/below this one
-            // — this branch alone was missing it (see [tintOverDeck]'s own doc
-            // for the sibling bug this mirrors).
-            val tint = SkinTokens.case(theme.colorway).keyTint
-            if ((tint ushr 24) != 0) {
-                fillPaint.color = tint
-                canvas.drawRoundRect(cbRect, 16f, 16f, fillPaint)
-            }
-        }
-        strokePaint.color = styledClickboxBorder()
-        canvas.drawRoundRect(cbRect, 16f, 16f, strokePaint)
+        drawTray(canvas, cbRect)
         fillPaint.shader = null
         fillPaint.color = dividerColor()
         canvas.drawRect(g.clickLeftRect.right - 1f, cb.y, g.clickLeftRect.right + 1f, cb.bottom, fillPaint)
@@ -2654,8 +2788,102 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         drawBottomAligned(canvas, "Right Click", RectF(g.clickRightRect.x, g.clickRightRect.y, g.clickRightRect.right, g.clickRightRect.bottom), padBottom, textPaint)
     }
 
+    /**
+     * The Trackpad Row's quick-access buttons, on a tray like the click box's. Each is a full-height
+     * tap target drawn exactly as portrait's function row draws that token ([FunctionTileInk]: the
+     * same icon or printed face, the same skin ink [CasePainter.stripIconColor], the same
+     * hairlines between neighbours and slate roundels), dimmed to 60% while pressed like
+     * `.fi:active` and, on top of that, lit by a soft accent pill so a thumb on a 48 dp target
+     * sees the press. A strip with more buttons than fit fades out (and shows a chevron) at the
+     * edge that has more — no icon is ever cut in half without that hint.
+     */
+    private fun drawQuickRow(canvas: Canvas, g: LandportGeometry) {
+        val r = g.quickRowRect ?: return
+        val lay = quickLayout ?: return
+        val tray = RectF(r.x, r.y, r.right, r.bottom)
+        drawTray(canvas, tray)
+        val ink = CasePainter.stripIconColor(theme.keyStyle, theme.colorway)
+        val sep = CasePainter.stripSeparatorColor(theme.keyStyle, theme.colorway)
+        val accent = theme.glowColor or (0xFF shl 24)
+        val layer = canvas.saveLayer(tray, null)
+        canvas.translate(r.x, r.y)
+        // `.fsep` — a hairline between two neighbouring buttons, UNDER them.
+        fillPaint.shader = null
+        fillPaint.color = sep
+        val sepH = r.h * LandportQuickRow.SEP_H_FRAC
+        for (i in 1 until quickTokens.size) {
+            val x = lay.tileRect(i, quickScroll).x
+            if (x < 0f || x > r.w) continue
+            canvas.drawRect(x - LandportQuickRow.SEP_W / 2f, (r.h - sepH) / 2f, x + LandportQuickRow.SEP_W / 2f, (r.h + sepH) / 2f, fillPaint)
+        }
+        for (i in quickTokens.indices) {
+            val t = lay.tileRect(i, quickScroll)
+            if (t.right < 0f || t.x > r.w) continue
+            drawQuickTile(canvas, quickTokens[i], RectF(t.x, t.y, t.right, t.bottom), i == quickPressed, ink, accent)
+        }
+        val moreL = lay.moreLeft(quickScroll)
+        val moreR = lay.moreRight(quickScroll)
+        if (moreL || moreR) {
+            val clear = LandportQuickRow.FADE_CLEAR_W / r.w
+            val ramp = LandportQuickRow.FADE_W / r.w
+            val l0 = if (moreL) Color.TRANSPARENT else Color.BLACK
+            val r0 = if (moreR) Color.TRANSPARENT else Color.BLACK
+            quickMaskPaint.shader = LinearGradient(
+                0f, 0f, r.w, 0f,
+                intArrayOf(l0, l0, Color.BLACK, Color.BLACK, r0, r0),
+                floatArrayOf(0f, clear, ramp, 1f - ramp, 1f - clear, 1f), Shader.TileMode.CLAMP,
+            )
+            quickMaskPaint.xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+            canvas.drawRect(0f, 0f, r.w, r.h, quickMaskPaint)
+            quickMaskPaint.xfermode = null
+            quickMaskPaint.shader = null
+        }
+        canvas.restoreToCount(layer)
+        if (moreL) drawQuickChevron(canvas, tray.left + LandportQuickRow.CHEVRON_INSET, tray.centerY(), -1, accent)
+        if (moreR) drawQuickChevron(canvas, tray.right - LandportQuickRow.CHEVRON_INSET, tray.centerY(), 1, accent)
+    }
+
+    private fun drawQuickTile(canvas: Canvas, token: String, rect: RectF, pressed: Boolean, ink: Int, accent: Int) {
+        if (pressed) {
+            fillPaint.shader = null
+            fillPaint.color = Color.argb(70, Color.red(accent), Color.green(accent), Color.blue(accent))
+            canvas.drawRoundRect(RectF(rect.left + 6f, rect.top + 8f, rect.right - 6f, rect.bottom - 8f), 14f, 14f, fillPaint)
+        }
+        if (theme.keyStyle == "slate") quickInk.drawSlateRoundBg(canvas, rect, 1f)
+        // `.cpfstrip .fi:active{filter:brightness(.6)}`
+        val color = FunctionTileInk.dim(ink, if (pressed) 0.6f else 1f)
+        val icon = NativeFunctionRow.ICON_RES[token]
+        if (icon != null) quickInk.drawIcon(canvas, icon, rect.centerX(), rect.centerY(), rect.height() * LandportQuickRow.ICON_FRAC, color)
+        else quickInk.drawGlyph(canvas, token, rect, color, rect.height(), 1f)
+    }
+
+    /** A "more this way" chevron (‹ / ›, [dir] -1 / +1) centred on ([cx], [cy]) — [strokePaint] is
+     *  shared, so its width/cap/join are put back as they were. */
+    private fun drawQuickChevron(canvas: Canvas, cx: Float, cy: Float, dir: Int, accent: Int) {
+        val prevW = strokePaint.strokeWidth
+        val prevJoin = strokePaint.strokeJoin
+        val prevCap = strokePaint.strokeCap
+        strokePaint.color = Color.argb(215, Color.red(accent), Color.green(accent), Color.blue(accent))
+        strokePaint.strokeWidth = 6f
+        strokePaint.strokeJoin = Paint.Join.ROUND
+        strokePaint.strokeCap = Paint.Cap.ROUND
+        val tipX = cx + dir * 8f
+        val backX = cx - dir * 8f
+        val p = shiftArrowPath
+        p.reset()
+        p.moveTo(backX, cy - 18f)
+        p.lineTo(tipX, cy)
+        p.lineTo(backX, cy + 18f)
+        canvas.drawPath(p, strokePaint)
+        strokePaint.strokeWidth = prevW
+        strokePaint.strokeJoin = prevJoin
+        strokePaint.strokeCap = prevCap
+    }
+
     private fun drawSuggestionStrip(canvas: Canvas, g: LandportGeometry) {
-        val strip = g.stripRect
+        // The query readout takes the whole column, quick-access strip included (it is hidden
+        // while a search runs, like every other token control).
+        val strip = if (searchActive) g.stripFullRect else g.stripRect
         val rect = RectF(strip.x, strip.y, strip.right, strip.bottom)
         // landport-strip-mask-image-missing — `.lport-strip{mask-image:
         // linear-gradient(180deg,transparent,#000 12%,#000 88%,transparent)}`
@@ -3027,6 +3255,9 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                     handler.postDelayed(modeTogHoldRunnable, longPressMs.toLong())
                     return true
                 }
+                g.quickRowRect?.let { qr ->
+                    if (inRect(qr, xd, yd)) { onQuickDown(id, xd, yd); return true }
+                }
                 if (inRect(g.stripRect, xd, yd)) { onStripDown(xd, yd); return true }
                 val ki = keyAt(xd, yd)
                 if (ki < 0) return true
@@ -3058,6 +3289,10 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                             modeTogPendingDir = null
                         }
                     }
+                }
+                if (quickPointerId >= 0) {
+                    val qpi = event.findPointerIndex(quickPointerId)
+                    if (qpi >= 0) onQuickMove(toDesignX(event.getX(qpi)), toDesignY(event.getY(qpi)))
                 }
                 // glide-capture-robust — the landport twin of
                 // [NativeKeyboardView]'s own ACTION_MOVE glide block. The
@@ -3156,6 +3391,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 if (id == searchPointerId) { onSearchUp(uxd, uyd); return true }
                 if (id == shiftPointerId) { shiftPointerId = -1; shiftUp(); return true }
                 if (id == ctrlPointerId || id == altPointerId) { endModHold(event.eventTime); return true }
+                if (id == quickPointerId) { onQuickUp(uxd, uyd); return true }
                 if (id == modeTogPointerId) {
                     // item9-x2: UP before longPressMs (and never dragged
                     // off) still does the old prev/next; the hold already
@@ -3230,6 +3466,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 // tap on CANCEL either.
                 endModHold(upMs = Long.MAX_VALUE)
                 resetSearchPress()
+                resetQuickTouch()
                 handler.removeCallbacks(modeTogHoldRunnable)
                 modeTogPointerId = -1
                 modeTogPendingDir = null
@@ -3251,6 +3488,89 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             }
         }
         return true
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // The quick-access strip's touches — one tracked pointer, like portrait's row (the buttons are
+    // never chorded): a tap fires the token, a hold on "tools" its held behaviour, a drag along a
+    // strip that has more buttons than fit scrolls it.
+    // ─────────────────────────────────────────────────────────────────────
+
+    private fun onQuickDown(pointerId: Int, xd: Float, yd: Float) {
+        val lay = quickLayout ?: return
+        val r = geometry.quickRowRect ?: return
+        handler.removeCallbacks(quickHoldRunnable)
+        quickPointerId = pointerId
+        quickDownXd = xd
+        quickDownYd = yd
+        quickScrollStart = quickScroll
+        quickDragging = false
+        quickHoldFired = false
+        quickDownIdx = lay.tileAt(xd - r.x, quickScroll)
+        quickPressed = quickDownIdx
+        val token = quickTokens.getOrNull(quickDownIdx)
+        if (token != null && token in LandportQuickRow.LONG_PRESS_TOKENS) handler.postDelayed(quickHoldRunnable, longPressMs.toLong())
+        invalidate()
+    }
+
+    private fun onQuickMove(xd: Float, yd: Float) {
+        val lay = quickLayout ?: return
+        val r = geometry.quickRowRect ?: return
+        val dx = xd - quickDownXd
+        val dy = yd - quickDownYd
+        if (!quickDragging && lay.scrolls && abs(dx) > LandportQuickRow.DRAG_SLOP && abs(dx) > abs(dy)) {
+            // Past the slop and mostly sideways: this is a scroll, not a tap — the button stops
+            // reading as pressed and nothing fires on release.
+            quickDragging = true
+            handler.removeCallbacks(quickHoldRunnable)
+            quickPressed = -1
+        }
+        if (quickDragging) {
+            quickScroll = lay.clamp(quickScrollStart - dx)
+        } else if (quickPressed >= 0) {
+            // Sliding off the button before lifting cancels the tap, as on portrait's row.
+            val still = inRect(r, xd, yd) && lay.tileAt(xd - r.x, quickScroll) == quickDownIdx
+            if (!still) { quickPressed = -1; handler.removeCallbacks(quickHoldRunnable) }
+        }
+        invalidate()
+    }
+
+    private fun onQuickUp(xd: Float, yd: Float) {
+        val idx = quickDownIdx
+        val tapped = quickPressed == idx && !quickDragging && !quickHoldFired
+        // The buttons' bounds moved; a screen reader's tree is stale until told.
+        if (quickDragging) notifyA11yKeysChanged()
+        resetQuickTouch()
+        if (!tapped) return
+        val lay = quickLayout ?: return
+        val r = geometry.quickRowRect ?: return
+        val token = quickTokens.getOrNull(idx) ?: return
+        if (!inRect(r, xd, yd) || lay.tileAt(xd - r.x, quickScroll) != idx) return
+        fireQuickToken(token)
+    }
+
+    private fun resetQuickTouch() {
+        handler.removeCallbacks(quickHoldRunnable)
+        val dirty = quickPointerId >= 0 || quickPressed >= 0
+        quickPointerId = -1
+        quickDownIdx = -1
+        quickPressed = -1
+        quickDragging = false
+        quickHoldFired = false
+        if (dirty) invalidate()
+    }
+
+    /**
+     * What a tap on a quick-access button does: exactly what the same token does on portrait's
+     * row — [NativeKeyboardView.handleFunctionToken]: "collapse" hides the keyboard (the same
+     * `hidekb` gesture), every other token goes to the host's [NativeKeyboardListener.onToken]
+     * (`HorizKeebService.handleNativeToolsToken`, which opens its Tools Panel tab). The key click
+     * and haptic are the ones every other console control fires. (Portrait's row fires none for
+     * these tokens, which reads as a dead button on a screen this small.)
+     */
+    private fun fireQuickToken(token: String) {
+        listener?.onFeedback("key")
+        if (token == "collapse") listener?.onGesture("hidekb") else listener?.onToken(token)
     }
 
     private fun onStripDown(xd: Float, yd: Float) {
@@ -4116,7 +4436,18 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         override fun onEditRequested() {}
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        boundPrefs?.let { p ->
+            p.registerOnSharedPreferenceChangeListener(quickPrefsListener)
+            // An edit made while this view was detached must not wait for the next change to show.
+            onQuickPrefsChanged(p)
+        }
+    }
+
     override fun onDetachedFromWindow() {
+        boundPrefs?.unregisterOnSharedPreferenceChangeListener(quickPrefsListener)
+        resetQuickTouch()
         cancelAllHolds()
         pointerKeys.clear()
         // A finger can't still be on the chip once the view is gone; a stuck [shiftHeld] would
@@ -4197,6 +4528,111 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      *  because its state (off / on / locked) is visible nowhere else to a screen reader. */
     private fun shiftNodeId(): Int = keys.size
 
+    /** The quick-access buttons' nodes follow the shift chip's, numbered in strip order (as
+     *  ephemeral as the key indices: a Settings edit renumbers them). */
+    private fun quickNodeId(i: Int): Int = keys.size + 1 + i
+
+    private fun quickIndexOfNode(id: Int): Int =
+        if (searchActive || quickLayout == null) -1
+        else (id - quickNodeId(0)).takeIf { it in quickTokens.indices } ?: -1
+
+    /** The virtual node screen-reader focus is on, if it is one of the quick buttons. */
+    private var quickA11yFocus = View.NO_ID
+
+    /** A button's own node: labelled with the Settings ▸ Trackpad Row editor's name for it, clickable,
+     *  and — for the one token that has a hold ("tools" → Float) — long-clickable. A button scrolled
+     *  out of the strip keeps a node (so swipe navigation can reach it and focusing it scrolls it
+     *  into view, [revealQuickTile]); its bounds are then the part of it inside the tray, collapsed
+     *  to the tray's edge when none is. */
+    private fun createQuickNodeInfo(i: Int): AccessibilityNodeInfo {
+        val id = quickNodeId(i)
+        val token = quickTokens[i]
+        val r = geometry.quickRowRect!!
+        val t = quickLayout!!.tileRect(i, quickScroll)
+        val tray = RectF(r.x * scale, r.y * scale, r.right * scale, r.bottom * scale)
+        val tile = RectF((r.x + t.x) * scale, tray.top, (r.x + t.right) * scale, tray.bottom)
+        val shown = RectF(tile)
+        if (!shown.intersect(tray)) {
+            val edge = if (tile.right <= tray.left) tray.left else tray.right
+            shown.set(edge, tray.top, edge, tray.bottom)
+        }
+        val info = AccessibilityNodeInfo.obtain(this, id)
+        info.contentDescription = LandportQuickRow.label(token)
+        info.className = "android.widget.Button"
+        info.isClickable = true
+        info.isEnabled = true
+        info.isVisibleToUser = true
+        val boundsInParent = Rect(shown.left.roundToInt(), shown.top.roundToInt(), shown.right.roundToInt(), shown.bottom.roundToInt())
+        info.setBoundsInParent(boundsInParent)
+        val loc = IntArray(2)
+        getLocationOnScreen(loc)
+        info.setBoundsInScreen(
+            Rect(loc[0] + boundsInParent.left, loc[1] + boundsInParent.top, loc[0] + boundsInParent.right, loc[1] + boundsInParent.bottom),
+        )
+        info.addAction(AccessibilityNodeInfo.ACTION_CLICK)
+        if (token in LandportQuickRow.LONG_PRESS_TOKENS) info.addAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN)
+        if (quickA11yFocus == id) {
+            info.isAccessibilityFocused = true
+            info.addAction(AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS)
+        } else {
+            info.addAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
+        }
+        return info
+    }
+
+    /** Scrolls the strip the least distance that shows button [i] whole. */
+    private fun revealQuickTile(i: Int) {
+        val lay = quickLayout ?: return
+        val next = lay.scrollToReveal(i, quickScroll)
+        if (next == quickScroll) return
+        quickScroll = next
+        invalidate()
+        notifyA11yKeysChanged()
+    }
+
+    private fun sendQuickA11yEvent(i: Int, type: Int) {
+        val am = context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        if (am?.isEnabled != true) return
+        val p = parent ?: return
+        val event = AccessibilityEvent.obtain(type)
+        event.setSource(this, quickNodeId(i))
+        event.packageName = context.packageName
+        event.className = "android.widget.Button"
+        event.contentDescription = LandportQuickRow.label(quickTokens[i])
+        p.requestSendAccessibilityEvent(this, event)
+    }
+
+    private fun performQuickNodeAction(i: Int, action: Int): Boolean {
+        val token = quickTokens[i]
+        return when (action) {
+            AccessibilityNodeInfo.ACTION_CLICK -> { fireQuickToken(token); true }
+            AccessibilityNodeInfo.ACTION_LONG_CLICK -> {
+                if (token !in LandportQuickRow.LONG_PRESS_TOKENS) false
+                else { listener?.onFeedback("action"); listener?.onTokenLongPress(token); true }
+            }
+            AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id -> { revealQuickTile(i); true }
+            AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS -> {
+                val id = quickNodeId(i)
+                if (quickA11yFocus == id) return false
+                val old = quickA11yFocus
+                quickA11yFocus = id
+                if (old != View.NO_ID) quickIndexOfNode(old).takeIf { it >= 0 }?.let { sendQuickA11yEvent(it, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED) }
+                revealQuickTile(i)
+                sendQuickA11yEvent(i, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED)
+                true
+            }
+            AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS -> {
+                val id = quickNodeId(i)
+                if (quickA11yFocus != id) return false
+                quickA11yFocus = View.NO_ID
+                sendQuickA11yEvent(i, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
+                true
+            }
+            else -> false
+        }
+    }
+
     /** keyboard.html's `shiftAriaLabel()`: the label carries the state. */
     private fun shiftA11yLabel(): String = when (shiftState) {
         SHIFT_LOCKED -> "shift, locked"
@@ -4237,9 +4673,11 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 val info = AccessibilityNodeInfo.obtain(this@NativeLandscapeKeyboardView)
                 for (i in keys.indices) info.addChild(this@NativeLandscapeKeyboardView, i)
                 if (!searchActive) info.addChild(this@NativeLandscapeKeyboardView, shiftNodeId())
+                if (!searchActive && quickLayout != null) for (i in quickTokens.indices) info.addChild(this@NativeLandscapeKeyboardView, quickNodeId(i))
                 return info
             }
             if (virtualViewId == shiftNodeId() && !searchActive) return createShiftNodeInfo()
+            quickIndexOfNode(virtualViewId).takeIf { it >= 0 }?.let { return createQuickNodeInfo(it) }
             val k = keys.getOrNull(virtualViewId) ?: return null
             val rectPx = keyRectPx(k)
             val info = AccessibilityNodeInfo.obtain(this@NativeLandscapeKeyboardView, virtualViewId)
@@ -4266,6 +4704,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         }
 
         override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
+            quickIndexOfNode(virtualViewId).takeIf { it >= 0 }?.let { return performQuickNodeAction(it, action) }
             if (action != AccessibilityNodeInfo.ACTION_CLICK) return false
             if (virtualViewId == shiftNodeId() && !searchActive) {
                 // A click has no press/release pair: the plain-tap path, which locks on a

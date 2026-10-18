@@ -233,7 +233,13 @@ class NativeToolsPanel(
     private var scale = 1f
 
     // ── nav prefs (pushed by the host) ────────────────────────────────────
+    /** The user's pick (`CFG.navBarLayout`) — what decides WHICH tabs are listed ([visibleTabs]). */
     private var navLayout = "hfixed"
+    /** The nav SHAPE actually drawn and hit-tested. The user's pick, except on the landscape
+     *  board, where it is always the side column ("vscroll") — see [setLandscape]. */
+    private val navShape: String get() = if (landscape) "vscroll" else navLayout
+    /** `true` while this panel covers the landscape board — see [setLandscape]. */
+    private var landscape = false
     private var navLabelMode = "both"
     private var fixedTabsPref: List<String> = DEFAULT_FIXED_TABS
     /** Tab ids ALSO reachable via a one-tap Trackpad Row shortcut (Settings
@@ -399,6 +405,27 @@ class NativeToolsPanel(
         invalidate()
     }
 
+    /**
+     * The landscape board is only ~127 dp tall (a 2688 x 1216 phone), and the bottom bar the
+     * portrait layouts use ([ToolsNavLayout.BAR_H], 214 design units — 60 dp at that board's scale)
+     * would leave ~67 dp for the tab itself: the Clipboard cards, the AI cards and the emoji grid
+     * were cut off, and the Voice caption overprinted its own mic. So on that board the nav is the
+     * side column ("vscroll": Back pinned at its foot, the tabs scrolling above it) whatever
+     * `nav_bar_layout` says, which hands the tab the board's full height; the tabs the column LISTS
+     * are still the user's pick (`hfixed`'s chosen set, or every tab for the two scrolling layouts),
+     * and tabs see `env.navLayout == "vscroll"`, so they lay themselves out for it exactly as they
+     * do for a portrait user who chose that column. The host calls this with `isLandscape()`
+     * whenever it pushes the geometry.
+     */
+    fun setLandscape(on: Boolean) {
+        if (landscape == on) return
+        landscape = on
+        navScrollOffset = 0f
+        scrollStartOffset = 0f
+        requestLayout()
+        invalidate()
+    }
+
     /** Push the nav bar's shape: [layout] one of `"hfixed"|"hscroll"|
      *  "vscroll"` (`CFG.navBarLayout`), [labelMode] one of `"both"|"icon"|
      *  "text"` (`CFG.navLabelMode`), and [fixedTabs] the user's chosen 7
@@ -532,7 +559,7 @@ class NativeToolsPanel(
         override val scale: Float get() = this@NativeToolsPanel.scale
         override fun closePanel() = close()
         override fun switchTab(id: String) = open(id)
-        override val navLayout: String get() = if (navSuppressed) NAV_NONE else this@NativeToolsPanel.navLayout
+        override val navLayout: String get() = if (navSuppressed) NAV_NONE else this@NativeToolsPanel.navShape
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -568,7 +595,7 @@ class NativeToolsPanel(
      *  being drawn). */
     private fun bodyBounds(): ToolsNavLayout.NavRect =
         if (navSuppressed) ToolsNavLayout.NavRect(0f, 0f, kbw.toFloat(), kbh.toFloat())
-        else ToolsNavLayout.bodyBounds(kbw, kbh, navLayout)
+        else ToolsNavLayout.bodyBounds(kbw, kbh, navShape)
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -617,7 +644,7 @@ class NativeToolsPanel(
     }
 
     private fun bottomBleedPx(child: View): Float {
-        if (navSuppressed || navLayout == "vscroll") return 0f
+        if (navSuppressed || navShape == "vscroll") return 0f
         val du = (child as? ToolsTabBottomBleed)?.bottomBleedDu ?: return 0f
         return du.coerceIn(0f, ToolsNavLayout.BACK_MARGIN_TOP) * scale
     }
@@ -625,19 +652,19 @@ class NativeToolsPanel(
     private fun drawNav(canvas: Canvas) {
         val tabs = visibleTabs()
         val tabIds = tabs.map { it.id }
-        val navPx = ToolsNavLayout.navBounds(kbw, kbh, navLayout).px()
-        val backPx = ToolsNavLayout.backRect(kbw, kbh, navLayout).px()
+        val navPx = ToolsNavLayout.navBounds(kbw, kbh, navShape).px()
+        val backPx = ToolsNavLayout.backRect(kbw, kbh, navShape).px()
         // Re-clamp every draw, not only in setNav/setRowShortcutTabs: the
         // visible tab COUNT can also shrink from a capabilities change
         // (Private Mode dropping AI, Pro lapsing on Recovery/Float, …) or
         // the Trackpad Row dedup above, any of which can leave a stale
         // offset pointing past the now-shorter strip's own end.
-        navScrollOffset = navScrollOffset.coerceIn(0f, ToolsNavLayout.maxScroll(kbw, kbh, navLayout, tabIds.size))
-        val tabRectsPx = ToolsNavLayout.tabRects(kbw, kbh, navLayout, tabIds, navScrollOffset).map { it.px() }
+        navScrollOffset = navScrollOffset.coerceIn(0f, ToolsNavLayout.maxScroll(kbw, kbh, navShape, tabIds.size))
+        val tabRectsPx = ToolsNavLayout.tabRects(kbw, kbh, navShape, tabIds, navScrollOffset).map { it.px() }
 
         // Nav border: top hairline (bottom-bar layouts) or right hairline (vscroll).
         borderPaint.color = COLOR_BORDER
-        if (navLayout == "vscroll") {
+        if (navShape == "vscroll") {
             canvas.drawRect(navPx.right - 1f * scale, navPx.top, navPx.right, navPx.bottom, borderPaint)
         } else {
             canvas.drawRect(navPx.left, navPx.top, navPx.right, navPx.top + 1f * scale, borderPaint)
@@ -663,7 +690,7 @@ class NativeToolsPanel(
         // (rather than just drawing Back on top last, which would leave a
         // tab's tail visible in the gap above it) — bottom-bar layouts have
         // no such list/pill overlap to begin with, so they draw unclipped.
-        if (navLayout == "vscroll") {
+        if (navShape == "vscroll") {
             // `.cpclip-navlist{flex:1}` stops above Back's OWN top margin,
             // not at Back's box edge — i.e. the clip boundary is
             // `backPx.top - VSCROLL_BACK_MARGIN_V`, leaving a plain black
@@ -693,14 +720,14 @@ class NativeToolsPanel(
         for ((i, spec) in tabs.withIndex()) {
             drawTab(canvas, spec, tabRectsPx.getOrNull(i) ?: continue, dimAll)
         }
-        if (navLayout == "vscroll") canvas.restore()
+        if (navShape == "vscroll") canvas.restore()
 
         drawBack(canvas, backPx)
     }
 
     private fun drawSeam(canvas: Canvas, r: RectF) {
         seamPaint.color = COLOR_SEAM
-        if (navLayout == "vscroll") {
+        if (navShape == "vscroll") {
             // Horizontal hairline at the tab's TOP edge, inset 24 units each side
             // (.cpclip-nav.vscroll .cpclip-navtab::before, CSS ~1567-1568).
             val inset = 24f * scale
@@ -750,7 +777,7 @@ class NativeToolsPanel(
      * rect in the first place ([ToolsNavLayout.backRect]'s vscroll branch
      * pins Back to the COLUMN's bottom, not to any tab's rect) — a Back
      * pill with no neighbouring tab in the same row has nothing to align
-     * with, so callers gate this on `navLayout != "vscroll"` and keep the
+     * with, so callers gate this on `navShape != "vscroll"` and keep the
      * old self-centred math there, unchanged.
      */
     private fun rowLabelCenterY(barCenterY: Float): Float {
@@ -801,7 +828,7 @@ class NativeToolsPanel(
             // Row layouts: the shared label line (see [rowLabelCenterY] —
             // this is a no-op for drawTab's OWN rendering, by construction).
             // vscroll: unchanged self-centred math.
-            val labelCenterY = if (navLayout != "vscroll") rowLabelCenterY(r.centerY()) else cy + labelH / 2f
+            val labelCenterY = if (navShape != "vscroll") rowLabelCenterY(r.centerY()) else cy + labelH / 2f
             drawCenteredBaseline(canvas, spec.label, r.centerX(), labelCenterY, labelPaint)
         }
     }
@@ -851,7 +878,7 @@ class NativeToolsPanel(
             // Back's own icon above stays exactly where it was, untouched.
             // vscroll: unchanged self-centred math (out of this fix's
             // scope — Back has no neighbouring tab there to align with).
-            val labelCenterY = if (navLayout != "vscroll") rowLabelCenterY(r.centerY()) else y + labelH / 2f
+            val labelCenterY = if (navShape != "vscroll") rowLabelCenterY(r.centerY()) else y + labelH / 2f
             drawCenteredBaseline(canvas, "Back", r.centerX(), labelCenterY, labelPaint)
             labelPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
         }
@@ -865,15 +892,15 @@ class NativeToolsPanel(
      *  `vscroll` (out of this fix's scope, see [rowLabelCenterY]'s class
      *  doc) and when `navLabelMode=="icon"` (no label drawn at all). */
     internal fun backLabelCenterYForTest(): Float? {
-        if (navLayout == "vscroll" || navLabelMode == "icon") return null
-        return rowLabelCenterY(ToolsNavLayout.backRect(kbw, kbh, navLayout).px().centerY())
+        if (navShape == "vscroll" || navLabelMode == "icon") return null
+        return rowLabelCenterY(ToolsNavLayout.backRect(kbw, kbh, navShape).px().centerY())
     }
 
     /** Test seam only — same as [backLabelCenterYForTest] for tab [id]'s own
      *  label. Null if [id] isn't currently visible, on top of the same
      *  `vscroll`/`navLabelMode=="icon"` exclusions. */
     internal fun tabLabelCenterYForTest(id: String): Float? {
-        if (navLayout == "vscroll" || navLabelMode == "icon") return null
+        if (navShape == "vscroll" || navLabelMode == "icon") return null
         val ids = visibleTabs().map { it.id }
         val idx = ids.indexOf(id)
         if (idx < 0) return null
@@ -881,8 +908,8 @@ class NativeToolsPanel(
         // Y on) is already excluded above, so this is a no-op today — kept
         // for consistency with every other tabRects call site, not because
         // the result would currently differ.
-        val offset = navScrollOffset.coerceIn(0f, ToolsNavLayout.maxScroll(kbw, kbh, navLayout, ids.size))
-        val r = ToolsNavLayout.tabRects(kbw, kbh, navLayout, ids, offset).getOrNull(idx)?.px() ?: return null
+        val offset = navScrollOffset.coerceIn(0f, ToolsNavLayout.maxScroll(kbw, kbh, navShape, ids.size))
+        val r = ToolsNavLayout.tabRects(kbw, kbh, navShape, ids, offset).getOrNull(idx)?.px() ?: return null
         return rowLabelCenterY(r.centerY())
     }
 
@@ -903,11 +930,14 @@ class NativeToolsPanel(
      *  actually moved the strip without rasterising a bitmap and measuring
      *  where a tab's glyph landed. */
     internal fun navScrollOffsetForTest(): Float =
-        navScrollOffset.coerceIn(0f, ToolsNavLayout.maxScroll(kbw, kbh, navLayout, visibleTabs().size))
+        navScrollOffset.coerceIn(0f, ToolsNavLayout.maxScroll(kbw, kbh, navShape, visibleTabs().size))
 
     /** Test seam only — whether the nav bar is currently suppressed (see
      *  [open]'s `suppressNav` param). */
     internal fun navSuppressedForTest(): Boolean = navSuppressed
+
+    /** The nav shape actually in force — the user's pick, or the side column on the landscape board. */
+    internal fun navShapeForTest(): String = navShape
 
     /** Test seam only — the current tab's own content rect, design units,
      *  exactly as [onMeasure]/[onLayout] compute it right now. */
@@ -944,10 +974,10 @@ class NativeToolsPanel(
         if (navSuppressed) return null // nothing drawn here to hit
         val tabs = visibleTabs()
         val tabIds = tabs.map { it.id }
-        val backPx = ToolsNavLayout.backRect(kbw, kbh, navLayout).px()
+        val backPx = ToolsNavLayout.backRect(kbw, kbh, navShape).px()
         if (backPx.contains(x, y)) return Hit.Back
-        val offset = navScrollOffset.coerceIn(0f, ToolsNavLayout.maxScroll(kbw, kbh, navLayout, tabIds.size))
-        val tabRectsPx = ToolsNavLayout.tabRects(kbw, kbh, navLayout, tabIds, offset).map { it.px() }
+        val offset = navScrollOffset.coerceIn(0f, ToolsNavLayout.maxScroll(kbw, kbh, navShape, tabIds.size))
+        val tabRectsPx = ToolsNavLayout.tabRects(kbw, kbh, navShape, tabIds, offset).map { it.px() }
         for ((i, r) in tabRectsPx.withIndex()) {
             if (r.contains(x, y)) return Hit.Tab(tabIds[i])
         }
@@ -972,14 +1002,14 @@ class NativeToolsPanel(
                 if (idx < 0) return true
                 val x = event.getX(idx)
                 val y = event.getY(idx)
-                if (navLayout == "hscroll" || navLayout == "vscroll") {
-                    val maxScroll = ToolsNavLayout.maxScroll(kbw, kbh, navLayout, visibleTabs().size)
+                if (navShape == "hscroll" || navShape == "vscroll") {
+                    val maxScroll = ToolsNavLayout.maxScroll(kbw, kbh, navShape, visibleTabs().size)
                     if (maxScroll > 0f) {
                         // Finger drags toward the strip's start (left for
                         // hscroll, up for vscroll) reveals more of what's
                         // further along it — the same convention as any
                         // ordinary ScrollView.
-                        val deltaPx = if (navLayout == "hscroll") (downX - x) else (downY - y)
+                        val deltaPx = if (navShape == "hscroll") (downX - x) else (downY - y)
                         navScrollOffset = (scrollStartOffset + deltaPx / scale).coerceIn(0f, maxScroll)
                         invalidate()
                     }
@@ -1056,9 +1086,9 @@ class NativeToolsPanel(
     /** Where the tab strip shows, px: past Back on a bottom bar, above
      *  Back's gap in the `vscroll` column (where [drawNav] clips it). */
     private fun navTrackPx(): RectF {
-        val nav = ToolsNavLayout.navBounds(kbw, kbh, navLayout).px()
-        if (navLayout == "vscroll") {
-            val back = ToolsNavLayout.backRect(kbw, kbh, navLayout).px()
+        val nav = ToolsNavLayout.navBounds(kbw, kbh, navShape).px()
+        if (navShape == "vscroll") {
+            val back = ToolsNavLayout.backRect(kbw, kbh, navShape).px()
             return RectF(nav.left, nav.top, nav.right, back.top - ToolsNavLayout.VSCROLL_BACK_MARGIN_V * scale)
         }
         val start = (ToolsNavLayout.BACK_MARGIN_LEFT + ToolsNavLayout.BACK_W + ToolsNavLayout.BACK_MARGIN_RIGHT) * scale
@@ -1073,11 +1103,11 @@ class NativeToolsPanel(
         val ids = tabs.map { it.id }
         // Same live, clamped offset drawNav/hitTest use, so a scrolled
         // strip reports each tab where it is actually drawn.
-        val offset = navScrollOffset.coerceIn(0f, ToolsNavLayout.maxScroll(kbw, kbh, navLayout, ids.size))
-        val rects = ToolsNavLayout.tabRects(kbw, kbh, navLayout, ids, offset)
+        val offset = navScrollOffset.coerceIn(0f, ToolsNavLayout.maxScroll(kbw, kbh, navShape, ids.size))
+        val rects = ToolsNavLayout.tabRects(kbw, kbh, navShape, ids, offset)
         val track = navTrackPx()
         val out = ArrayList<DrawnControlsA11y.Control>(tabs.size + 1)
-        out += DrawnControlsA11y.Control("Back", ToolsNavLayout.backRect(kbw, kbh, navLayout).px().toRect())
+        out += DrawnControlsA11y.Control("Back", ToolsNavLayout.backRect(kbw, kbh, navShape).px().toRect())
         tabs.forEachIndexed { i, spec ->
             val r = rects[i].px()
             val shown = RectF(r)

@@ -6,10 +6,8 @@ import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.os.Handler
@@ -18,7 +16,6 @@ import android.util.LruCache
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import androidx.core.content.ContextCompat
 import kotlin.math.abs
 
 /**
@@ -220,11 +217,24 @@ class NativeFunctionRow(
             "xform" to "Tt", "macro" to "●", "sticker" to "STK", "voice" to "MIC",
             "sign" to "SIGN", "pwgen" to "ID", "define" to "DEF"
         )
-        /** Word-ish glyphs (SettingsActivity's ROW_WORDLIKE_GLYPHS) print
-         *  smaller so multi-character labels fit the tile. Only consulted for
-         *  tokens with no [ICON_RES] entry and not 'sym'/'ctrl'/'alt' (which
-         *  have their own dedicated text styling below). */
-        private val WORDLIKE = setOf("gif", "xform", "sticker", "voice", "sign", "pwgen")
+        /** The name of every token, as the Settings ▸ Trackpad Row editor shows it and a screen
+         *  reader speaks it (the landscape quick-access strip labels its buttons from this;
+         *  SettingsActivity's own `ROW_NAME` IS this map, so the two can never drift). */
+        val NAME: Map<String, String> = mapOf(
+            "shift" to "Shift", "sym" to "Symbols", "emoji" to "Emoji", "tools" to "Tools",
+            // 'hand' is the ✋ one-handed-mode toggle (JS: handBtn → cycleOneHand), not
+            // the trackball — the old "Trackball" label named the wrong control.
+            "hand" to "One-handed", "punct" to "Punctuation", "ctrl" to "Ctrl", "alt" to "Alt",
+            "pad" to "Trackpad", "blank" to "Blank", "collapse" to "Collapse keyboard",
+            // 'clip' (JS: clipDirectBtn) always jumps straight to the Clipboard tab —
+            // unlike 'tools' (⋯), which reopens the tools panel wherever it was last
+            // left. Row default's 5th slot as of the "clip instead of one-handed by
+            // default" change; 'hand' moved off the default row but stays a token.
+            "clip" to "Clipboard",
+            "gif" to "GIFs", "ai" to "AI", "xform" to "Transform", "macro" to "Macros",
+            "sticker" to "Stickers", "voice" to "Voice", "sign" to "Sign",
+            "pwgen" to "Generator", "define" to "Dictionary"
+        )
 
         /**
          * keyboard.html's `IC` icon set (~9987-10021) for every token this
@@ -340,10 +350,6 @@ class NativeFunctionRow(
     private var hasPadSlot = false
 
     // ── paints ───────────────────────────────────────────────────────────
-    private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    }
     private val f123Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
@@ -355,13 +361,9 @@ class NativeFunctionRow(
     private val chipPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val sepPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-    // R8-10 (NEW — no keyboard.html equivalent): slate's `.round` function-row
-    // chrome (see [drawSlateRoundBg]'s own doc) — a dedicated paint pair rather
-    // than reusing [chipPaint], since fill and stroke need independent Style/
-    // shader state drawn back-to-back on every tile every frame.
-    private val roundBtnFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val roundBtnStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val iconCache = HashMap<Int, Drawable?>()
+    /** The icon / printed-face / slate-roundel drawing every surface that shows a Trackpad Row
+     *  token shares — see [FunctionTileInk]. */
+    private val ink = FunctionTileInk(context)
 
     // R5-13 — see [haloBitmap]'s own doc: the baked bloom-halo bitmaps behind
     // an armed `.fi` icon, keyed by "$resId:$sizePx:$accentColor". Evicted on
@@ -626,7 +628,7 @@ class NativeFunctionRow(
         // unchanged") but draws each token as one of the reference's own
         // `.round` buttons instead of the plain flat icon every other style
         // uses here. Drawn first so the icon/text below still lands on top.
-        if (keyStyle == "slate") drawSlateRoundBg(canvas, r)
+        if (keyStyle == "slate") ink.drawSlateRoundBg(canvas, r, scale)
         val isFkey = tile.token == "ctrl" || tile.token == "alt"
         val vs = visualState(tile.token, pressed && isFkey)
         // `.cpfstrip .fi:active{filter:brightness(.6)}` (337) has no `.fkey`
@@ -655,7 +657,7 @@ class NativeFunctionRow(
             }
         }
 
-        val color = dim(colorFor(vs, isFkey), dropDim)
+        val color = FunctionTileInk.dim(colorFor(vs, isFkey), dropDim)
         val icon = ICON_RES[tile.token]
         if (icon != null) {
             // R5-13 (item 13: "shift key glow still not visible") — keyboard.html's
@@ -666,7 +668,7 @@ class NativeFunctionRow(
             // hand, not shift-specifically — see [drawIconHalo]'s own doc for why
             // vs==2 (caps-locked) intentionally gets no halo here.
             if (vs == 1 && iconGlow) drawIconHalo(canvas, icon, r.centerX(), r.centerY(), ICON_SIZE * scale, accent)
-            drawIcon(canvas, icon, r.centerX(), r.centerY(), ICON_SIZE * scale, if (lockChip) dim(Color.WHITE, if (tile.token == "shift") dropDim else 1f) else color)
+            ink.drawIcon(canvas, icon, r.centerX(), r.centerY(), ICON_SIZE * scale, if (lockChip) FunctionTileInk.dim(Color.WHITE, if (tile.token == "shift") dropDim else 1f) else color)
             return
         }
         when (tile.token) {
@@ -683,72 +685,8 @@ class NativeFunctionRow(
                 fkeyPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                 drawCentered(canvas, GLYPH[tile.token] ?: tile.token, r, fkeyPaint)
             }
-            else -> {
-                val label = GLYPH[tile.token] ?: tile.token
-                if (label.isNotEmpty()) {
-                    glyphPaint.color = color
-                    glyphPaint.textSize = glyphSizeFor(tile.token, label, r.width())
-                    drawCentered(canvas, label, r, glyphPaint)
-                }
-            }
+            else -> ink.drawGlyph(canvas, tile.token, r, color, geomFuncH * scale, scale)
         }
-    }
-
-    /**
-     * SLATE (R8-10, NEW — no keyboard.html equivalent). `.round{aspect-ratio:1;
-     * border-radius:50%;border:2px solid #080908;background:linear-gradient(
-     * #303130,#202120);box-shadow:0 5px 9px #0009}` (preview/index.html — see
-     * this class's own doc). [tile]'s rect is the full tap-target COLUMN (same
-     * width as a letter key), not the reference's own compact `.round` cell, so
-     * the button is drawn at a fraction of the tile's shorter side rather than
-     * stretched to fill it — big enough to read as a distinct roundel around
-     * the icon/glyph drawn on top of it afterwards, small enough to keep clear
-     * of the neighbouring `.fsep` hairlines this file still draws underneath.
-     * No shader/gradient caching: at most ~9 tiles redraw this per frame, and a
-     * 2-stop `LinearGradient` is cheap next to the bitmap work every OTHER key
-     * style in this codebase already does per frame.
-     */
-    private fun drawSlateRoundBg(canvas: Canvas, r: RectF) {
-        val d = minOf(r.width(), r.height()) * 0.62f
-        val rad = d / 2f
-        val cx = r.centerX()
-        val cy = r.centerY()
-        // box-shadow: 0 5px 9px #0009 (rgba(0,0,0,.6)).
-        roundBtnFillPaint.shader = null
-        roundBtnFillPaint.color = Color.argb(153, 0, 0, 0)
-        roundBtnFillPaint.maskFilter = BlurMaskFilter(9f * scale, BlurMaskFilter.Blur.NORMAL)
-        canvas.drawCircle(cx, cy + 5f * scale, rad, roundBtnFillPaint)
-        roundBtnFillPaint.maskFilter = null
-        // background: linear-gradient(#303130,#202120) — top to bottom.
-        roundBtnFillPaint.shader = LinearGradient(
-            cx, cy - rad, cx, cy + rad,
-            Color.parseColor("#303130"), Color.parseColor("#202120"), Shader.TileMode.CLAMP,
-        )
-        canvas.drawCircle(cx, cy, rad, roundBtnFillPaint)
-        roundBtnFillPaint.shader = null
-        // border: 2px solid #080908 — centered stroke inset by half its own
-        // width so the OUTER edge lands on the nominal radius (border-box).
-        roundBtnStrokePaint.color = Color.parseColor("#080908")
-        roundBtnStrokePaint.strokeWidth = 2f * scale
-        canvas.drawCircle(cx, cy, (rad - scale).coerceAtLeast(0f), roundBtnStrokePaint)
-    }
-
-    private fun dim(color: Int, factor: Float): Int {
-        if (factor >= 1f) return color
-        return Color.argb(
-            Color.alpha(color),
-            (Color.red(color) * factor).toInt().coerceIn(0, 255),
-            (Color.green(color) * factor).toInt().coerceIn(0, 255),
-            (Color.blue(color) * factor).toInt().coerceIn(0, 255),
-        )
-    }
-
-    private fun drawIcon(canvas: Canvas, resId: Int, cx: Float, cy: Float, sizePx: Float, color: Int) {
-        val dw = iconCache.getOrPut(resId) { ContextCompat.getDrawable(context, resId) } ?: return
-        val half = sizePx / 2f
-        dw.setTint(color)
-        dw.setBounds((cx - half).toInt(), (cy - half).toInt(), (cx + half).toInt(), (cy + half).toInt())
-        dw.draw(canvas)
     }
 
     /**
@@ -787,7 +725,7 @@ class NativeFunctionRow(
     private fun haloBitmap(resId: Int, sizePx: Float, accentColor: Int): Bitmap? {
         val key = "$resId:${sizePx.toInt()}:$accentColor"
         haloCache.get(key)?.let { return it }
-        val dw = iconCache.getOrPut(resId) { ContextCompat.getDrawable(context, resId) } ?: return null
+        val dw = ink.drawable(resId) ?: return null
         val iconSize = sizePx.toInt().coerceAtLeast(1)
         val silhouette = Bitmap.createBitmap(iconSize, iconSize, Bitmap.Config.ARGB_8888)
         dw.setTint(Color.WHITE)
@@ -836,14 +774,6 @@ class NativeFunctionRow(
         sepPaint.strokeWidth = 1.4f * scale
         canvas.drawLine(cx - armLen, cy, cx + armLen, cy, sepPaint)
         canvas.drawLine(cx, cy - armLen, cx, cy + armLen, sepPaint)
-    }
-
-    private fun glyphSizeFor(token: String, label: String, width: Float): Float {
-        val base = if (token in WORDLIKE) geomFuncH * 0.20f * scale else geomFuncH * 0.32f * scale
-        glyphPaint.textSize = base
-        val avail = width - 6f * scale
-        val wNeeded = glyphPaint.measureText(label)
-        return if (wNeeded > avail && wNeeded > 0f) base * (avail / wNeeded) else base
     }
 
     private fun drawCentered(canvas: Canvas, text: String, r: RectF, p: Paint) {
