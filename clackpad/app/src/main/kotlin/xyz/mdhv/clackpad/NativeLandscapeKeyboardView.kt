@@ -70,7 +70,7 @@ import kotlin.math.roundToInt
  * ONE-HANDED MODE, NO FUNCTION ROW: `mkLPKey()` never builds any of these —
  * row1/row2/row3's per-key `a:` alt hint (digit/symbol/punctuation,
  * [LandportKey.alt]) is the ONLY way to reach those characters, via the same
- * long-press-for-alt gesture portrait uses PLUS the "alt" console button
+ * `alt_gesture` portrait uses (hold / swipe / double-tap / off) PLUS the "alt" console button
  * (`lpAltBtn` — a one-shot arm-then-type-the-next-key's-alt, mirrored here as
  * [altArmed], the same shape as [NativeKeyboardView]'s own inlined
  * `altArmed`/`ctrlArmed`). "ctrl" is the same one-shot arm-then-
@@ -515,6 +515,20 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private var delActive = false
     private var delRepeated = false
 
+    /** `alt_gesture` — "hold" (default) | "swipe" | "doubletap" | "off"; see [armHolds]. */
+    private var altGesture = "hold"
+    // The touch-down state of the key the "swipe"/"doubletap" alt gesture resolves against at
+    // release, and the double-tap memory — [NativeKeyboardView]'s `altGesture*`/`lastTap*` twins.
+    private var altGesturePointerId = -1
+    private var altGestureDownX = 0f
+    private var altGestureDownY = 0f
+    private var altGestureRow = -1
+    private var altGestureCol = -1
+    private var altGestureAlt: String? = null
+    private var lastTapRow = -1
+    private var lastTapCol = -1
+    private var lastTapAtMs = 0L
+
     private var ctrlArmed = false
     private var altArmed = false
     /** The pointer physically holding the ctrl/alt chip (-1 when none) —
@@ -876,6 +890,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         capsOnKeys = p.getBoolean("caps_on_keys", true)
         autocap = p.getBoolean("autocap_on", true)
         dblTapMs = p.getInt("dbltap_ms", 300).coerceIn(120, 900)
+        altGesture = KbConfig.altGesture(p)
         longPressMs = p.getInt("longpress_ms", 400).coerceIn(150, 1200)
         suggSizeVal = p.getFloat("sugg_size", 1.0f).coerceIn(1.0f, 1.7f)
         // Landscape typing parity — same KbConfig.kt:399 pref, same default,
@@ -994,6 +1009,8 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         modHoldUsed = false
         spacePointerId = -1
         spacePull.onCancel()
+        altGesturePointerId = -1
+        lastTapRow = -1; lastTapCol = -1
         glidePointerId = -1
         glideVisited.clear(); glidePath.clear(); setGlideTrail(null)
         listener?.onPrefixChanged("")
@@ -2994,7 +3011,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 val ki = keyAt(xd, yd)
                 if (ki < 0) return true
                 pointerKeys.put(id, ki)
-                onKeyDown(keys[ki], id)
+                onKeyDown(keys[ki], id, xd, yd)
                 if (keys[ki].kind == LandportKey.Kind.SPACE) {
                     spacePointerId = id
                     spacePull.onDown(xd.toDouble(), yd.toDouble())
@@ -3139,11 +3156,19 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 // sample and Android does not promise an ACTION_MOVE at it;
                 // see [NativeKeyboardView]'s own ACTION_UP note.
                 if (id == glidePointerId) glideSample(uxd, uyd)
+                // item3c twin — captured BEFORE tryFireGlide() clears [glideVisited]: whether this
+                // stroke ever became a real glide attempt (2+ distinct letter keys). One that then
+                // fails the deliberateness gate (short travel, exactly 2 keys) must type NOTHING on
+                // release — keyboard.html's `glideActive` — not whatever key the finger lifts over.
+                val hadRealGlide = id == glidePointerId && glideVisited.size >= 2
                 // Landscape typing parity — deliberateness gate + decode
                 // dispatch (mirrors NativeKeyboardView's own ACTION_UP glide
                 // handling): ALWAYS resets glide state either way, so a
                 // short/failed swipe can't leak into the next stroke.
                 val glideFired = id == glidePointerId && tryFireGlide()
+                // item16-g6 twin — alt_gesture "swipe"/"doubletap" resolve here, at release, whether
+                // or not the finger still sits on a key (a ~24 du swipe easily leaves a keycap).
+                val altGestureFired = !hadRealGlide && !glideFired && tryFireAltGesture(id, uxd, uyd)
                 val ki = pointerKeys.get(id, -1)
                 // The space bar's release is decided by [SpacebarPullDetector] against where
                 // THIS pointer went down; [spacePointerId] stays pinned to the space slot for
@@ -3152,7 +3177,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 if (wasSpacePull) spacePointerId = -1
                 if (ki >= 0 && ki < keys.size) {
                     val k = keys[ki]
-                    val consumed = glideFired || consumedPointers.get(id, false) ||
+                    val consumed = glideFired || hadRealGlide || altGestureFired || consumedPointers.get(id, false) ||
                         (k.kind == LandportKey.Kind.BKSP && delRepeated)
                     cancelHolds(id)
                     pointerKeys.delete(id)
@@ -3168,6 +3193,8 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                             }
                         } else fireKey(k)
                     }
+                } else if (altGestureFired) {
+                    cancelHolds(id)
                 }
                 invalidate()
             }
@@ -3178,6 +3205,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 if (shiftPointerId >= 0) { shiftPointerId = -1; shiftUp(cancelled = true) }
                 spacePointerId = -1
                 spacePull.onCancel()
+                altGesturePointerId = -1
                 // A long release: portrait's row never fires the toggling
                 // tap on CANCEL either.
                 endModHold(upMs = Long.MAX_VALUE)
@@ -3507,7 +3535,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         ctrlArmed = false; altArmed = false
     }
 
-    private fun onKeyDown(k: LandportKey, pointerId: Int) {
+    private fun onKeyDown(k: LandportKey, pointerId: Int, x: Float, y: Float) {
         when (k.kind) {
             LandportKey.Kind.BKSP -> listener?.onFeedback("del")
             LandportKey.Kind.SPACE -> listener?.onFeedback("space")
@@ -3515,6 +3543,16 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             else -> listener?.onFeedback("key")
         }
         armHolds(k, pointerId)
+        // item16-g6 twin — capture THIS key's true touch-down point/identity for the
+        // "swipe"/"doubletap" alt-gesture release check ([tryFireAltGesture]): once per real
+        // touch-down, never re-armed by [armHolds]' own re-target on a slide (keyboard.html's
+        // per-element `sx,sy` closures never move either). Letters only; katli's "⌘" is not one.
+        if (k.kind == LandportKey.Kind.LETTER && k.label != "⌘" && k.alt != null) {
+            altGesturePointerId = pointerId
+            altGestureDownX = x; altGestureDownY = y
+            altGestureRow = k.row; altGestureCol = k.col ?: -1
+            altGestureAlt = k.alt
+        }
         // Landscape typing parity — only ever armed from a LETTER key's own
         // touch-down, one stroke at a time: [pointerKeys] already holds this
         // pointer by the time onKeyDown runs (see the ACTION_DOWN call site),
@@ -3654,10 +3692,65 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         longPressPointer = -1
         consumedPointers.delete(pointerId)
         if (k.kind == LandportKey.Kind.BKSP && !delActive) startDelRepeat()
-        if (k.kind == LandportKey.Kind.LETTER && k.alt != null) {
+        // item16-g6 twin — `alt_gesture` governs how a letter's alt glyph is reached: "hold" (the
+        // default) is this dwell timer; "swipe"/"doubletap" resolve at release instead
+        // ([tryFireAltGesture]) and "off" never types it. (Ignored here, the setting did nothing on
+        // this board and a held letter always typed its digit.)
+        if (k.kind == LandportKey.Kind.LETTER && k.alt != null && altGesture == "hold") {
             longPressPointer = pointerId
             handler.postDelayed(longPressRunnable, longPressMs.toLong())
         }
+    }
+
+    /**
+     * keyboard.html's altGestureFire() — the release-time half of `alt_gesture`; the exact twin of
+     * [NativeKeyboardView.tryFireAltGesture] (see its doc for the thresholds' provenance). "hold" is
+     * entirely [armHolds]/[longPressRunnable]; "off" never fires; this covers "swipe" (travel >= 24
+     * du commits the alt glyph, 20..24 is a dead zone that types nothing) and "doubletap" (a second
+     * clean tap on the SAME key within [dblTapMs] swaps tap #1's letter for the alt glyph).
+     * Returns true iff it committed or the release fell in the dead zone: the caller must then skip
+     * the ordinary tap.
+     */
+    private fun tryFireAltGesture(id: Int, ux: Float, uy: Float): Boolean {
+        if (id != altGesturePointerId) return false
+        val alt = altGestureAlt
+        val row = altGestureRow
+        val col = altGestureCol
+        val downX = altGestureDownX
+        val downY = altGestureDownY
+        altGesturePointerId = -1
+        if (alt == null || altGesture == "off" || altGesture == "hold") return false
+        val dist = hypot((ux - downX).toDouble(), (uy - downY).toDouble())
+        return when (altGesture) {
+            "swipe" -> when {
+                dist >= 24.0 -> { commitAltGesture(alt); true }
+                dist >= 20.0 -> true
+                else -> false
+            }
+            "doubletap" -> {
+                if (dist >= 14.0) return false
+                val now = System.currentTimeMillis()
+                if (lastTapRow == row && lastTapCol == col && (now - lastTapAtMs) < dblTapMs) {
+                    lastTapRow = -1; lastTapCol = -1
+                    // Undo tap #1's letter through the exact sequence a real backspace runs.
+                    if (listener?.onBackspaceIntercept() != true) {
+                        listener?.onBackspace()
+                        noteBackspace()
+                    }
+                    commitAltGesture(alt)
+                    true
+                } else {
+                    lastTapRow = row; lastTapCol = col; lastTapAtMs = now
+                    false
+                }
+            }
+            else -> false
+        }
+    }
+
+    private fun commitAltGesture(alt: String) {
+        listener?.onFeedback("key")
+        commit(alt, breaksWord = !alt[0].isLetterOrDigit(), digit = alt[0].isDigit())
     }
 
     private fun cancelHolds(pointerId: Int) {

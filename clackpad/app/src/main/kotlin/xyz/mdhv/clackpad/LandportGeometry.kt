@@ -24,6 +24,12 @@ package xyz.mdhv.clackpad
  * step multiplies every rect here by a single `scale = viewWidthPx / 3200`
  * (with NO height clamp, unlike portrait's 58%-of-screen guard) at draw time.
  *
+ * ONE DELIBERATE DEVIATION from those two functions (keyboard.html's board has no landscape shift
+ * key): the modifier cluster is three chips, "shift | ctrl | alt" — see [LandportGeometry.shiftRect],
+ * the "CLACKPAD DEVIATION" comments in [LandportLayout.computeConsole]/[LandportLayout.computeLinear]
+ * for the re-flowed rects, and LandportGeometryTest, which pins them (and scripts/landport_diff.py,
+ * which scores those regions as DEVIATES rather than as a diff against the JS board).
+ *
  * NO ANDROID TYPES, NO I/O — this file compiles and is unit-tested on a
  * plain JVM (see LandportGeometryTest.kt), same as [PortraitGeometry] /
  * [SkinTokens].

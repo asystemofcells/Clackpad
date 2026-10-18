@@ -47,6 +47,18 @@ from skin_parity_diff import (  # noqa: E402
 
 DEFAULT_ROOT = "/tmp/claude-0/-home-user/2335ba79-a1f6-5c73-8c1f-721ab9d6f587/scratchpad/skin-parity"
 REGION_NAMES = ["tpad", "strip", "modetog", "ctrl", "clickbox", "center", "letter", "space"]
+
+# CLACKPAD DEVIATIONS (see LandportGeometry.kt's "CLACKPAD DEVIATION" notes, pinned by
+# LandportGeometryTest): the native board adds a shift chip that keyboard.html's DOM does not have
+# and re-flows the modifier cluster to fit it. The reference rects in _manifest.json are the DOM's,
+# so for these regions the two sides crop DIFFERENT content by design — they are still scored and
+# printed, but with the verdict "DEVIATES" and never counted as NEAR/FLAG.
+#   console: the right column became two rows (shift|ctrl|alt over mode toggle + click pads).
+#   linear: the left column widened 300->410 (so tpad/strip/every key column moved) for the third chip.
+DEVIATES_BY_DESIGN = {
+    "console": {"ctrl", "modetog", "clickbox"},
+    "linear": {"tpad", "strip", "ctrl", "letter", "space"},
+}
 PAD = 4  # design-unit padding around each cropped region (landport's own unit == 1px at scale 0.5 x 3200)
 
 
@@ -63,6 +75,12 @@ def load_manifest(root: Path) -> dict:
     path = root / "landport" / "ref" / "_manifest.json"
     entries = json.loads(path.read_text())
     return {e["name"]: e for e in entries if e.get("ok")}
+
+
+def deviating_regions(stem: str) -> set:
+    """Regions of [stem]'s layout (console_*/linear_*) that differ from keyboard.html by design."""
+    layout = "linear" if stem.startswith("linear_") else "console"
+    return DEVIATES_BY_DESIGN[layout]
 
 
 def process_stem(root: Path, stem: str, rects: dict, pass_thr: float, flag_thr: float, out_dir: Path):
@@ -99,6 +117,7 @@ def process_stem(root: Path, stem: str, rects: dict, pass_thr: float, flag_thr: 
 
     region_report = {}
     region_rows = []
+    by_design = deviating_regions(stem)
     for name in REGION_NAMES:
         r = rects.get(name)
         if not r:
@@ -110,7 +129,7 @@ def process_stem(root: Path, stem: str, rects: dict, pass_thr: float, flag_thr: 
         nat_c = nat_im.crop(box)
         diff_c, pp = diff_image(ref_c, nat_c)
         stats = mean_p95_max(pp)
-        stats["verdict"] = verdict(stats["mean"], pass_thr, flag_thr)
+        stats["verdict"] = "DEVIATES" if name in by_design else verdict(stats["mean"], pass_thr, flag_thr)
         region_report[name] = stats
 
         def up(im, factor=3):
@@ -126,6 +145,8 @@ def process_stem(root: Path, stem: str, rects: dict, pass_thr: float, flag_thr: 
 
     worst_region, worst_mean = None, -1.0
     for name, r in region_report.items():
+        if r["verdict"] == "DEVIATES":
+            continue
         if r["mean"] > worst_mean:
             worst_mean, worst_region = r["mean"], name
     near_regions = [n for n, r in region_report.items() if r["verdict"] == "NEAR"]

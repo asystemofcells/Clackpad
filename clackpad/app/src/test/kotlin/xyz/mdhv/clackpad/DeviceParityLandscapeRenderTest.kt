@@ -77,6 +77,8 @@ class DeviceParityLandscapeRenderTest {
         view.shiftClockForTest = { f.now }
         // A mid-sentence field, so shift starts OFF and every state below is one the user reached.
         view.onFieldStart("see you")
+        // The strip as in the user's screen recording (rest state: the host's starter list).
+        view.setSuggestions(listOf("the", "and", "you", "that", "have", "for", "with", "this"))
         f.relayout()
         return f
     }
