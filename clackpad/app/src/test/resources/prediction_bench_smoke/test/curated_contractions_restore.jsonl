@@ -1,0 +1,10 @@
+{"id":"cr3","set":"contractions_restore","typed":"im on my way home","expected":"I'm on my way home","focus":"im"}
+{"id":"cr4","set":"contractions_restore","typed":"ive been waiting for an hour","expected":"I've been waiting for an hour","focus":"ive"}
+{"id":"cr5","set":"contractions_restore","typed":"youre going to love it","expected":"You're going to love it","focus":"youre"}
+{"id":"cr10","set":"contractions_restore","typed":"it isnt ready yet","expected":"It isn't ready yet","focus":"isnt"}
+{"id":"cr11","set":"contractions_restore","typed":"we arent late","expected":"We aren't late","focus":"arent"}
+{"id":"cr13","set":"contractions_restore","typed":"they werent home","expected":"They weren't home","focus":"werent"}
+{"id":"cr14","set":"contractions_restore","typed":"she hasnt called back","expected":"She hasn't called back","focus":"hasnt"}
+{"id":"cr15","set":"contractions_restore","typed":"we havent started","expected":"We haven't started","focus":"havent"}
+{"id":"cr16","set":"contractions_restore","typed":"he hadnt finished","expected":"He hadn't finished","focus":"hadnt"}
+{"id":"cr18","set":"contractions_restore","typed":"i didnt see you","expected":"I didn't see you","focus":"didnt"}

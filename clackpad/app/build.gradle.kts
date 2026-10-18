@@ -190,6 +190,14 @@ android {
             // defeat the gate.
             all {
                 System.getProperty("skinparity")?.let { p -> it.systemProperty("skinparity", p) }
+                // Prediction benchmark (PredictionBenchmarkTest): gated the same way, so an
+                // ordinary `test` run never sees these. A benchmark run must always execute
+                // (never be satisfied from Gradle's up-to-date cache: the data it reads is outside
+                // the task's declared inputs).
+                for (k in listOf("bench", "bench.data", "bench.split", "bench.out", "bench.scale", "bench.dump", "bench.commit")) {
+                    System.getProperty(k)?.let { v -> it.systemProperty(k, v) }
+                }
+                if (System.getProperty("bench") != null) it.outputs.upToDateWhen { false }
                 // Gradle/AGP's default unit-test worker heap (512m) is too
                 // small for this suite's scale (1300+ tests, many rasterising
                 // real bitmaps through Robolectric's native graphics mode —

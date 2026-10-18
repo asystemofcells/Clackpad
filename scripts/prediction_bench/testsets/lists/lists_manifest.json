@@ -1,0 +1,43 @@
+{
+ "conv_sources": [
+  "sms_uci",
+  "oasst1",
+  "hh_rlhf_helpful",
+  "tatoeba_eng"
+ ],
+ "files": {
+  "phrases_curated.txt": {
+   "bytes": 3151,
+   "sha256": "1f6e62f4b9ed395738b154dbd0965536ffbc6cad7f0108aaff742051829a02cc"
+  },
+  "phrases_top.tsv": {
+   "bytes": 25994,
+   "sha256": "72c8398c083ce317b6d31b7244c6a4cfd9dae63b94482381ea2e5370de26d3c1"
+  },
+  "phrases_top.txt": {
+   "bytes": 15832,
+   "sha256": "b2676bf9278c1d04c529d6d19d8e8ed24c1c52ca1071ea105959a21980c6f073"
+  },
+  "top_bigrams_2000.tsv": {
+   "bytes": 42578,
+   "sha256": "bab63c068958d771cdabfe35ffada4c76441532c50b54eb11941a2bfff4e8996"
+  },
+  "top_trigrams_2000.tsv": {
+   "bytes": 48570,
+   "sha256": "5cc24ea03433c299a4174e3bba95786f58e7a8b8cc671ba40a2d82ae8718492b"
+  },
+  "top_words_5000.tsv": {
+   "bytes": 97339,
+   "sha256": "bab87799d7fc67e2867b92d463e36b5cd192443ca4eb1da45ce4b33213552f1f"
+  }
+ },
+ "vocabulary_size_seen": 65306,
+ "weights": {
+  "c4_en": 0.3,
+  "gutenberg": 0.1,
+  "hh_rlhf_helpful": 0.15,
+  "oasst1": 0.15,
+  "sms_uci": 0.15,
+  "tatoeba_eng": 0.15
+ }
+}
