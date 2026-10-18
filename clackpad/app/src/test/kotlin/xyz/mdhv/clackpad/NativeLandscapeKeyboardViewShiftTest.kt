@@ -605,6 +605,25 @@ class NativeLandscapeKeyboardViewShiftTest {
     }
 
     @Test
+    fun `a touch on the shift chip is swallowed by the results band while a query is open`() {
+        for (layout in listOf("console", "linear")) {
+            val r = rig("band_$layout", layout = layout)   // mid-sentence: shift starts OFF
+            r.view.openSearch(KeyboardSearchKind.EMOJI)
+            val chip = r.view.shiftRectPxForTest()
+            assertTrue(
+                "$layout: the shift chip lies inside the results band",
+                r.view.searchResultsBandPxForTest().contains(chip.centerX(), chip.centerY()),
+            )
+            // two quick taps would LOCK caps if the chip were live under the band
+            r.tapShift(); r.advance(80L); r.tapShift()
+            assertTrue("$layout: shift is untouched", r.off)
+            assertFalse("$layout: no lock", r.locked)
+            assertTrue("$layout: the query is still open and empty", r.view.searchActive && r.view.searchQuery().isEmpty())
+            assertEquals(layout, emptyList<String>(), r.listener.chars)
+        }
+    }
+
+    @Test
     fun `a touch on the shift chip never types anything and never reaches a key or the trackpad`() {
         for (layout in listOf("console", "linear")) {
             val r = rig("inert_$layout", layout = layout)

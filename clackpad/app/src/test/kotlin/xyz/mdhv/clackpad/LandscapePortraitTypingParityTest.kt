@@ -85,8 +85,11 @@ class LandscapePortraitTypingParityTest {
     fun `backspacing over an auto-capitalised letter re-arms the capital`() =
         assertParity("h <bksp> x", "X") { it.letter('h'); it.backspace(); it.letter('x') }
 
+    // The rig's plain EditText is a single-line field, where Enter performs the editor action and
+    // types no newline: this scenario only proves Enter re-arms the capital. The REAL newline (a
+    // multi-line field) is covered, through the host's own field start, in HorizKeebServiceFieldStartTest.
     @Test
-    fun `a capital after a newline`() =
+    fun `a capital after Enter in a single-line field`() =
         assertParity("hello <enter> world", "HelloWorld") { it.typeKeys("hello\nworld") }
 
     // ── punctuation / spaces ─────────────────────────────────────────────

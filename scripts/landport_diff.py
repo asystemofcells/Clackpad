@@ -53,10 +53,12 @@ REGION_NAMES = ["tpad", "strip", "modetog", "ctrl", "clickbox", "center", "lette
 # and re-flows the modifier cluster to fit it. The reference rects in _manifest.json are the DOM's,
 # so for these regions the two sides crop DIFFERENT content by design — they are still scored and
 # printed, but with the verdict "DEVIATES" and never counted as NEAR/FLAG.
-#   console: the right column became two rows (shift|ctrl|alt over mode toggle + click pads).
-#   linear: the left column widened 300->410 (so tpad/strip/every key column moved) for the third chip.
+#   console: the right column became two rows (shift|ctrl|alt over mode toggle + click pads) and
+#     widened (RCW 0.27->0.32 of the console, paid for by the trackpad column 0.27->0.23, whose pad
+#     is height-bound and keeps its size), so tpad shifts and the strip starts earlier and is narrower.
+#   linear: the left column widened 300->450 (so tpad/strip/every key column moved) for the third chip.
 DEVIATES_BY_DESIGN = {
-    "console": {"ctrl", "modetog", "clickbox"},
+    "console": {"tpad", "strip", "ctrl", "modetog", "clickbox"},
     "linear": {"tpad", "strip", "ctrl", "letter", "space"},
 }
 PAD = 4  # design-unit padding around each cropped region (landport's own unit == 1px at scale 0.5 x 3200)

@@ -59,9 +59,11 @@ import kotlin.math.roundToInt
  * portrait's exact semantics — tap = one-shot ON, a second tap within
  * `dbltap_ms` = caps LOCK, a clean tap on a locked shift releases it, a chord
  * (letters typed while it is held) keeps a lock, auto-capitalisation never
- * overrides a lock. [shiftState] is seeded at field start from the autocap pref
- * and [WordPrefixRules.sentenceStartArmed] exactly like [NativeKeyboardView]'s
- * own `onFieldStart`, a one-shot is spent by the first character it produces,
+ * overrides a lock. [shiftState] is seeded at field start from the autocap pref, the
+ * FIELD's own capitalisation request ([capsRequest] — a search box or URL / e-mail /
+ * password field asks for none and types lower-case) and
+ * [WordPrefixRules.sentenceStartArmed] (portrait's own rule; portrait does not read
+ * the field's flags yet). A one-shot is spent by the first character it produces,
  * and `caps_on_keys` governs the PRINTED case independent of all that, same
  * rule as portrait's `displayChar`. (Before the chip existed this board had no
  * way to leave capitals once a field armed them — it never spent the one-shot.)
@@ -137,6 +139,12 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private val handler = Handler(Looper.getMainLooper())
 
     companion object {
+        /** The `TYPE_TEXT_FLAG_CAP_*` bits of an `inputType`: a field's capitalisation request. */
+        const val CAPS_REQUEST_MASK = android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or
+            android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        /** What a board that was never told its field's request ([onFieldStart] without one) assumes. */
+        const val DEFAULT_CAPS_REQUEST = android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+
         /** Minimal local copy of [NativeKeyboardView]'s own `ENTER_ICONS` —
          *  house rules forbid editing that file to make the map shared, and
          *  it is six map entries, so a duplicate is the pragmatic call. */
@@ -567,6 +575,11 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private var layoutName = "qwerty"
     private var capsOnKeys = true
     private var autocap = true
+    /** Which automatic capitalisation the FOCUSED field asked for: the `TYPE_TEXT_FLAG_CAP_*` bits of its
+     *  `inputType` (0 = none — a search box, URL / e-mail / password field, a field with no cap flag),
+     *  pushed by the host at every field start ([onFieldStart]). The [autocap] pref only ever turns
+     *  capitalising OFF; it cannot make a field that never asked for capitals type them. */
+    private var capsRequest = DEFAULT_CAPS_REQUEST
     private var longPressMs = 400
     private var suggSizeVal = 1f
     /** item16-g7 — `tp_click_mode`: ""|"mouse" (default, plain click via
@@ -985,16 +998,20 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      *  "" in a private/unreadable field); see [NativeKeyboardView.onFieldStart]'s
      *  own doc for why blindly assuming a blank field is wrong for a reused
      *  field with existing text. [tail] seeds from it and [shiftState] is then
-     *  seeded exactly like portrait's: ON only when auto-capitalise is on AND the
-     *  text before the caret is at a sentence start (an empty field is one), OFF
+     *  seeded: ON only when auto-capitalise is on, the FIELD asked for capitals
+     *  ([capsRequestBits] — the host's read of its `inputType`; a search box or a
+     *  URL / e-mail / password field asks for none and types lower-case from the
+     *  first letter), AND the text before the caret is where that request applies
+     *  (a sentence start — an empty field is one — for `CAP_SENTENCES`), OFF
      *  otherwise — and a caps lock never survives into a new field. */
-    fun onFieldStart(realBefore: String = "") {
+    fun onFieldStart(realBefore: String = "", capsRequestBits: Int = DEFAULT_CAPS_REQUEST) {
         prefix = ""
         prefixLeadCap = false
         tail = realBefore.takeLast(TAIL_MAX)
+        capsRequest = capsRequestBits and CAPS_REQUEST_MASK
         suggestions = emptyList()
         primarySuggIndex = 0
-        shiftState = if (autocap && WordPrefixRules.sentenceStartArmed(tail)) SHIFT_ON else SHIFT_OFF
+        shiftState = if (capsWanted(tail)) SHIFT_ON else SHIFT_OFF
         shiftHeld = false
         shiftPointerId = -1
         shiftDownWasLocked = false
@@ -1029,11 +1046,14 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      * host re-cases every other entry with — so the strip reads
      * [typed word, best suggestion, ...] with [primarySuggIndex] on the real best
      * suggestion. Skipped in the REST state (no [prefix]) and when the top
-     * candidate already is the typed word.
+     * candidate already is the typed word. [echoTyped] = false turns that off: the
+     * host passes it (with an empty list) in a password / no-learning / incognito
+     * field, where nothing typed may be shown on the strip — the app masks the field
+     * and so must this.
      */
-    fun setSuggestions(words: List<String>) {
+    fun setSuggestions(words: List<String>, echoTyped: Boolean = true) {
         val capped = words.take(MAX_CANDIDATES)
-        val verbatim = if (prefix.isEmpty()) null
+        val verbatim = if (!echoTyped || prefix.isEmpty()) null
             else if (prefixLeadCap) prefix.replaceFirstChar { it.uppercaseChar() } else prefix
         val prepend = verbatim != null && capped.firstOrNull()?.equals(verbatim, ignoreCase = true) != true
         suggestions = if (prepend) (listOf(verbatim!!) + capped).take(MAX_CANDIDATES) else capped
@@ -4009,6 +4029,9 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             if (prefix.isEmpty() && ch.isNotEmpty() && ch.first().isUpperCase()) prefixLeadCap = true
             prefix = WordPrefixRules.append(prefix, ch)
             listener?.onPrefixChanged(prefix)
+            // CAP_CHARACTERS wants the NEXT letter capital too, mid-word: re-arm what the character
+            // just typed spent. (Sentence / word capitals can only newly apply after a breaking one.)
+            if (capsRequest and android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS != 0) autoCapFromTail()
         }
         // landscape typing parity — mirrors NativeKeyboardView.commit's own
         // maybeEvalCalc call site (keyboard.html:8965/8975/9038): unconditional
@@ -4037,19 +4060,33 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      *  not a separate onBackspace()+onChar("I") pair; see that method's own
      *  doc for why. */
     private fun fixLoneI() {
-        if (!autocap || prefix != "i") return
+        // A field that asked for no capitals (search box, e-mail, URL, password) keeps its "i" — an
+        // address "i@x.com" must not become "I@x.com".
+        if (!autocap || capsRequest == 0 || prefix != "i") return
         listener?.onFixLoneI()
         if (tail.isNotEmpty()) tail = tail.dropLast(1) + "I"
         prefix = "I"
     }
 
-    /** Sentence auto-capitalisation — [NativeKeyboardView.autoCapFromTail] verbatim, minus
-     *  its symbols-layer guard (this board has none): the SAME [WordPrefixRules.sentenceStartArmed]
-     *  rule (closing quote/bracket after the terminator, any whitespace, several spaces),
-     *  derived only from [tail], and never touching a caps LOCK. */
+    /** Whether the field's own capitalisation request ([capsRequest]) wants the NEXT letter capital
+     *  after [t], with auto-capitalise on: `CAP_CHARACTERS` always, `CAP_WORDS` at a word start,
+     *  `CAP_SENTENCES` at a sentence start — the SAME [WordPrefixRules.sentenceStartArmed] rule as
+     *  portrait (closing quote/bracket after the terminator, any whitespace, several spaces) — and
+     *  never for a field that asked for none. */
+    private fun capsWanted(t: CharSequence): Boolean = when {
+        !autocap -> false
+        capsRequest and android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS != 0 -> true
+        capsRequest and android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS != 0 -> t.isEmpty() || t.last().isWhitespace()
+        capsRequest and android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES != 0 -> WordPrefixRules.sentenceStartArmed(t)
+        else -> false
+    }
+
+    /** Sentence auto-capitalisation — [NativeKeyboardView.autoCapFromTail] minus its symbols-layer
+     *  guard (this board has none) and plus the field's own request ([capsWanted]); derived only
+     *  from [tail], and never touching a caps LOCK. */
     private fun autoCapFromTail() {
         if (!autocap || shiftState == SHIFT_LOCKED) return
-        val want = if (WordPrefixRules.sentenceStartArmed(tail)) SHIFT_ON else SHIFT_OFF
+        val want = if (capsWanted(tail)) SHIFT_ON else SHIFT_OFF
         if (want != shiftState) { shiftState = want; invalidate(); notifyA11yKeysChanged() }
     }
 

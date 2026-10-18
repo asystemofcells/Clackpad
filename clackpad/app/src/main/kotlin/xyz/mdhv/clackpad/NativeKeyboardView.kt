@@ -2005,7 +2005,9 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  right after it. Skipped when [prefix] is empty (the REST state has no
      *  typed word) or when the top suggestion already IS the typed word
      *  (case-insensitively) — showing the same word twice, adjacent, would
-     *  be redundant.
+     *  be redundant. [echoTyped] = false (the host's password / no-learning /
+     *  incognito gate, which sends an empty list) turns the prepend off: nothing
+     *  typed may be printed on the strip of a field the app masks.
      *
      *  round-5/item5 — this also re-establishes the truthful highlight:
      *  every push of new completions happens BECAUSE the typed word changed,
@@ -2013,9 +2015,9 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  ([selectedWord] = the same `verbatim` string prepended above, or ""
      *  in the REST state). A suggestion tap overwrites it for the instant
      *  between the tap and the host's next push — see [acceptSuggestion]. */
-    fun setSuggestions(words: List<String>) {
+    fun setSuggestions(words: List<String>, echoTyped: Boolean = true) {
         val capped = words.take(MAX_CANDIDATES)
-        val verbatim = if (prefix.isEmpty()) null
+        val verbatim = if (!echoTyped || prefix.isEmpty()) null
             else if (prefixLeadCap) prefix.replaceFirstChar { it.uppercaseChar() } else prefix
         val prepend = verbatim != null && capped.firstOrNull()?.equals(verbatim, ignoreCase = true) != true
         suggestions = if (prepend) (listOf(verbatim!!) + capped).take(MAX_CANDIDATES) else capped

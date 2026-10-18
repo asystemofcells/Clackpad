@@ -179,6 +179,14 @@ object LandportLayout {
     // CLACKPAD-ONLY modifier-cluster metrics (see [computeConsole]/[computeLinear]).
     /** Console: the "shift | ctrl | alt" row's height as a fraction of the console height. */
     private const val MOD_ROW_FRAC = 0.40f
+    /** Console: the trackpad / right columns as a fraction of the console width. keyboard.html
+     *  has 0.27 for both; the trackpad is square and bounded by the console HEIGHT at the neutral
+     *  key height (354 du in a 421 du column), so it gives 47 du to the right column, where three
+     *  chips need >= 40 dp each, without shrinking the pad. */
+    private const val CON_TP_FRAC = 0.23f
+    private const val CON_RC_FRAC = 0.32f
+    /** Console: the mode toggle's share of the second row (its two chevron halves stay ~30 dp). */
+    private const val CON_TOG_FRAC = 0.44f
     /** Gap between two chips of the modifier row. */
     private const val CHIP_GAP = 8f
     /** Console: vertical gap between the modifier row and the mode-toggle/click row, and
@@ -306,8 +314,9 @@ object LandportLayout {
         // const cursorOff=(CFG.portCursor||'pad')==='off';
         val cursorOff = input.portCursor == "off"
         // const TPW=cursorOff?0:Math.round(CW*0.27), RCW=Math.round(CW*0.27);
-        val tpw = if (cursorOff) 0f else Math.round(cw * 0.27f).toFloat()
-        val rcw = Math.round(cw * 0.27f).toFloat()
+        // CLACKPAD DEVIATION: 0.23 / 0.32 instead of 0.27 / 0.27 — see [CON_TP_FRAC].
+        val tpw = if (cursorOff) 0f else Math.round(cw * CON_TP_FRAC).toFloat()
+        val rcw = Math.round(cw * CON_RC_FRAC).toFloat()
         // const MIDX=cursorOff?(CGX+PADIN):(CGX+PADIN+TPW+COLG);
         val midX = if (cursorOff) (cgx + padIn) else (cgx + padIn + tpw + colG)
         // const MIDW=cursorOff?(CW-2*PADIN-RCW-COLG):(CW-2*PADIN-TPW-RCW-2*COLG);
@@ -340,7 +349,7 @@ object LandportLayout {
         //   row 1: shift | ctrl | alt   (full column width, MODH tall)
         //   row 2: ‹ T › | Left Click | Right Click
         // At the phone's 2688 px a design unit is 0.84 px = 0.28 dp, so the chips are
-        // 135 du (37.8 dp) wide and 145 du (40.6 dp) tall at the neutral keyH.
+        // 161 du (45 dp) wide and 145 du (40.6 dp) tall at the neutral keyH.
         val modH = Math.round(cH * MOD_ROW_FRAC).toFloat()
         val chipW = Math.floor(((rcw - 2 * CHIP_GAP) / 3f).toDouble()).toFloat()
         val shiftRect = LRect(rcx, cTop, chipW, modH)
@@ -348,7 +357,7 @@ object LandportLayout {
         val altRect = LRect(rcx + 2 * (chipW + CHIP_GAP), cTop, rcw - 2 * (chipW + CHIP_GAP), modH)
         val rowTop = cTop + modH + ROW_GAP
         val rowH = cH - modH - ROW_GAP
-        val tgW = Math.round(rcw * 0.31f).toFloat()
+        val tgW = Math.round(rcw * CON_TOG_FRAC).toFloat()
         val modeTogRect = LRect(rcx, rowTop, tgW, rowH)
         val clickboxRect = LRect(rcx + tgW + ROW_GAP, rowTop, rcw - tgW - ROW_GAP, rowH)
         val clickHalfW = clickboxRect.w / 2f
@@ -372,10 +381,10 @@ object LandportLayout {
     // ─────────────────────────────────────────────────────────────────────
     private fun computeLinear(input: LandportInput, rg: RowGeom): LandportGeometry {
         // const PAD=26, GAP=20, KGAP=10, TBW=300, SUGW=470, FRW=338;
-        // CLACKPAD DEVIATION: TBW 300->410 (a third modifier chip needs the width) paid for by
-        // SUGW 470->400 and, through KWL's own formula, 4 du per key (188->184). Every column's
+        // CLACKPAD DEVIATION: TBW 300->450 (a third modifier chip needs >= 40 dp: 144 du) paid for
+        // by SUGW 470->390 and, through KWL's own formula, 7 du per key (188->181). Every column's
         // right edge past the keys is unchanged (xFR stays 2836).
-        val pad = 26f; val gap = 20f; val kgap = 10f; val tbw = 410f; val sugw = 400f; val frw = 338f
+        val pad = 26f; val gap = 20f; val kgap = 10f; val tbw = 450f; val sugw = 390f; val frw = 338f
         // const KWL=Math.floor((LW-2*PAD-4*GAP-TBW-SUGW-FRW-8*KGAP)/10);
         val kwl = Math.floor(((LW - 2 * pad - 4 * gap - tbw - sugw - frw - 8 * kgap) / 10.0)).toFloat()
         // const leftW=5*KWL+4*KGAP;

@@ -1,5 +1,6 @@
 package xyz.mdhv.clackpad
 
+import android.text.InputType
 import android.view.KeyEvent
 import android.widget.FrameLayout
 import org.junit.Assert.assertEquals
@@ -14,8 +15,9 @@ import org.robolectric.annotation.Config
  * The in-keyboard query mode (KeyboardSearchKind) and the other host-side reads of "the live board",
  * on the LANDSCAPE board, through the real [HorizKeebService] and real touches ([TypingRig]):
  *
- *  - a query typed on the landscape board must read "Weff", never the "WEFF" the stuck-caps board
- *    produced (the user's screen recording: a search field showing "WEFF" and "E");
+ *  - a query typed on the landscape board must read "weff" in a field that asked for no capitals and
+ *    "Weff" in one that asked for sentence capitals, never the "WEFF" the stuck-caps board produced
+ *    (the user's screen recording: a search field showing "WEFF" and "E");
  *  - hardware Back must leave a landscape query exactly like it leaves a portrait one — the host
  *    only ever looked at portrait's `nativeView`, so on the landscape board Back did nothing;
  *  - the ✓ proofread chip must not be offered on top of the Complete chip on the landscape board
@@ -51,11 +53,21 @@ class HorizKeebServiceLandscapeSearchParityTest {
     }
 
     @Test
-    fun `a query typed in an empty field is capitalised once, not stuck in caps`() {
-        val r = TypingRig.landscape()      // empty field: shift starts armed
+    fun `a query typed in an empty field that asked for sentence capitals is capitalised once, not stuck in caps`() {
+        val r = TypingRig.landscape(field = TypingRig.Field(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES))
         r.openSearch(KeyboardSearchKind.SMART_ACTION_APPS)
         r.typeKeys("weff")
         assertEquals("Weff", r.board().searchQuery())
+        assertEquals("a query never reaches the field", "", r.text)
+    }
+
+    @Test
+    fun `a query typed over a search box that asked for no capitals is lower-case`() {
+        // the user's recording: the launcher's "Search apps" field has no cap flag
+        val r = TypingRig.landscape(field = TypingRig.Field(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS))
+        r.openSearch(KeyboardSearchKind.SMART_ACTION_APPS)
+        r.typeKeys("weff")
+        assertEquals("weff", r.board().searchQuery())
         assertEquals("a query never reaches the field", "", r.text)
     }
 

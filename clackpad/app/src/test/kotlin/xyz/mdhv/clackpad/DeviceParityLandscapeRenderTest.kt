@@ -115,4 +115,12 @@ class DeviceParityLandscapeRenderTest {
         Assume.assumeTrue(System.getProperty("skinparity") != null)
         renderAll("phone")
     }
+
+    /** The second density the brief asks for: the 675 x 1400 dp, 288 dpi device turned on its side. */
+    @Test
+    @Config(qualifiers = "w1400dp-h675dp-land-288dpi")
+    fun `render the landscape board with shift off, on and locked at the 288dpi device`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        renderAll("d288")
+    }
 }

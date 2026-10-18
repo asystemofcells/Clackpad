@@ -27,15 +27,30 @@ import org.robolectric.shadows.ShadowLooper
  * landscape at 3200 px wide) so a key's design-unit rect IS its pixel rect; the
  * test config must be a density-1 qualifier ("w1637dp-h3000dp-mdpi").
  *
+ * By default a field is started the way the unit tests of the boards do it, by calling the
+ * board's `onFieldStart(realBefore)` directly. Pass a [Field] and the rig instead goes through the
+ * REAL service start path — `onCreateInputView()` builds the board, `onStartInputView(info)` seeds it
+ * from the field's `inputType` / `imeOptions` (cap flags, password, search ...) exactly as the phone
+ * does, and every [fieldStart] is a real field (re)start. That is the path the "search box types
+ * capitals" and "password echoed on the strip" bugs lived on, and the direct call cannot see it.
+ *
  * The suggestion/autocorrect pipeline is asynchronous (a background executor
  * that posts back to the main looper), so [settle] pumps real time until
  * the text AND strip stop changing.
  */
-class TypingRig private constructor(val landscape: Boolean, seed: (SharedPreferences.Editor) -> Unit) {
+class TypingRig private constructor(
+    val landscape: Boolean,
+    seed: (SharedPreferences.Editor) -> Unit,
+    private val field: Field? = null,
+) {
+
+    /** A focused field as the host app declares it: `EditorInfo.inputType` / `imeOptions`. */
+    data class Field(val inputType: Int, val imeOptions: Int = 0, val packageName: String = "com.example.typingparity")
 
     val service: HorizKeebService
     val edit: EditText
     val prefs: SharedPreferences
+    private lateinit var fieldInfo: EditorInfo
     private val portraitView: NativeKeyboardView?
     private val landView: NativeLandscapeKeyboardView?
 
@@ -62,13 +77,24 @@ class TypingRig private constructor(val landscape: Boolean, seed: (SharedPrefere
         service = Robolectric.buildService(HorizKeebService::class.java).create().get()
 
         edit = EditText(service)
+        field?.let { edit.inputType = it.inputType }
         edit.setText("")
         edit.setSelection(0)
-        val info = EditorInfo().apply { packageName = "com.example.typingparity" }
+        val info = EditorInfo().apply { packageName = field?.packageName ?: "com.example.typingparity" }
         val ic = requireNotNull(edit.onCreateInputConnection(info))
+        // The EditText describes itself in `info`; the declared field wins (a real app's EditorInfo).
+        field?.let { info.inputType = it.inputType; info.imeOptions = it.imeOptions }
+        fieldInfo = info
         val f = InputMethodService::class.java.getDeclaredField("mStartedInputConnection")
         f.isAccessible = true
         f.set(service, ic)
+        if (field != null) {
+            val g = InputMethodService::class.java.getDeclaredField("mInputEditorInfo")
+            g.isAccessible = true
+            g.set(service, info)
+            service.onCreateInputView()
+            service.onStartInputView(info, false)
+        }
 
         val host = hostField("nativeListener") as NativeKeyboardListener
         // The real host listener, with the two intents that leave no trace in the field recorded.
@@ -77,7 +103,8 @@ class TypingRig private constructor(val landscape: Boolean, seed: (SharedPrefere
             override fun onToken(token: String) { tokens.add(token); host.onToken(token) }
         }
         if (landscape) {
-            val v = NativeLandscapeKeyboardView(service)
+            val v = if (field != null) hostField("nativeLandscapeView") as NativeLandscapeKeyboardView
+                else NativeLandscapeKeyboardView(service)
             v.applyPrefs(prefs)
             v.listener = listener
             v.measure(
@@ -85,10 +112,10 @@ class TypingRig private constructor(val landscape: Boolean, seed: (SharedPrefere
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
             )
             v.layout(0, 0, v.measuredWidth, v.measuredHeight)
-            setHostField("nativeLandscapeView", v)
+            if (field == null) setHostField("nativeLandscapeView", v)
             landView = v; portraitView = null
         } else {
-            val v = NativeKeyboardView(service)
+            val v = if (field != null) hostField("nativeView") as NativeKeyboardView else NativeKeyboardView(service)
             v.applyPrefs(prefs)
             v.listener = listener
             v.measure(
@@ -96,11 +123,13 @@ class TypingRig private constructor(val landscape: Boolean, seed: (SharedPrefere
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
             )
             v.layout(0, 0, v.measuredWidth, v.measuredHeight)
-            setHostField("nativeView", v)
+            if (field == null) setHostField("nativeView", v)
             portraitView = v; landView = null
         }
-        setHostField("usingNative", true)
-        fieldStart("")
+        if (field == null) {
+            setHostField("usingNative", true)
+            fieldStart("")
+        }
     }
 
     private fun hostField(name: String): Any? {
@@ -122,10 +151,12 @@ class TypingRig private constructor(val landscape: Boolean, seed: (SharedPrefere
     }
 
     /** What the host does on every field focus: re-seed the board from the
-     *  real text before the caret. */
+     *  real text before the caret. With a [Field] this IS the host's own
+     *  `onStartInputView` (which also reads the field's cap flags and privacy). */
     fun fieldStart(before: String = "") {
         edit.setText(before)
         edit.setSelection(before.length)
+        if (field != null) { service.onStartInputView(fieldInfo, false); return }
         portraitView?.onFieldStart(before)
         landView?.onFieldStart(before)
     }
@@ -313,7 +344,7 @@ class TypingRig private constructor(val landscape: Boolean, seed: (SharedPrefere
     }
 
     companion object {
-        fun portrait(seed: (SharedPreferences.Editor) -> Unit = {}) = TypingRig(false, seed)
-        fun landscape(seed: (SharedPreferences.Editor) -> Unit = {}) = TypingRig(true, seed)
+        fun portrait(seed: (SharedPreferences.Editor) -> Unit = {}, field: Field? = null) = TypingRig(false, seed, field)
+        fun landscape(seed: (SharedPreferences.Editor) -> Unit = {}, field: Field? = null) = TypingRig(true, seed, field)
     }
 }
