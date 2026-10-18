@@ -93,10 +93,12 @@ class NativeKeyboardViewA11yTest {
     }
 
     /** Every live virtual node, in id (== [keys] index) order — [View.NO_ID]'s
-     *  own root node's `childCount` is exactly `keys.size` (one `addChild`
-     *  per key, see `KeyGridNodeProvider.createAccessibilityNodeInfo`'s own
-     *  root branch), so ids `0 until childCount` cover every key with none
-     *  skipped and none stale. */
+     *  own root node's `childCount` is `keys.size` (one `addChild` per key,
+     *  see `KeyGridNodeProvider.createAccessibilityNodeInfo`'s own root
+     *  branch) plus the one shift node numbered right after the last key
+     *  (the function row's shift tile, NativeKeyboardViewShiftLockTest), so
+     *  ids `0 until childCount` cover every node with none skipped and none
+     *  stale. */
     private fun allNodes(view: NativeKeyboardView): List<AccessibilityNodeInfo> {
         val provider = view.accessibilityNodeProvider!!
         val root = provider.createAccessibilityNodeInfo(View.NO_ID)!!

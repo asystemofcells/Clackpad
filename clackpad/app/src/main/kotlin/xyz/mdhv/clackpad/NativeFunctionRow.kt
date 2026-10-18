@@ -54,6 +54,12 @@ fun interface NativeFunctionRowListener {
      *  even when nothing else about the gesture "counts". */
     fun onTokenUp(token: String) {}
 
+    /** The press ended in ACTION_CANCEL (a parent took the gesture over)
+     *  instead of a real release: it must not count as the user's deliberate
+     *  tap — a caps lock is not released by a cancelled press. Defaults to
+     *  [onTokenUp], the behaviour every implementor had before this existed. */
+    fun onTokenCancel(token: String) = onTokenUp(token)
+
     // ── item4 — Quick-pull (keyboard.html's attachQuickPull, ~11189-11297):
     // hold a token in [NativeFunctionRow.QUICK_PULL_TOKENS] and pull DOWN
     // over the keys to reveal/step through its items, sliding back up
@@ -294,7 +300,12 @@ class NativeFunctionRow(
      *  never are — see [computeGeometry]'s own doc). The [NativeKeyboardView]
      *  twin ([NativeKeyboardView.functionRowTileRectPxForTest]) adds this
      *  row's own layout offset to land in the BOARD's final pixel space. */
-    internal fun tileRectForTest(token: String): RectF? = tiles.firstOrNull { it.token == token }?.rect
+    internal fun tileRectForTest(token: String): RectF? = tileRect(token)
+
+    /** [token]'s laid-out tile rect in this row's own pixel space, or null when
+     *  the row has no such tile — what [NativeKeyboardView]'s accessibility
+     *  provider hangs the shift node's bounds on. */
+    internal fun tileRect(token: String): RectF? = tiles.firstOrNull { it.token == token }?.rect
 
     // ── prefs mirror (tokens/pad only — colour/scale come from setSkin) ────
     private var tokens: List<String> = ROW_DEFAULT.split(",")
@@ -625,10 +636,23 @@ class NativeFunctionRow(
 
         // Alt's sticky lock is a FILLED violet chip with white text/icon
         // (`.fkey.lock{color:#fff;background:var(--v)}`, 352) — draw the chip
-        // before the glyph/icon so it sits behind it.
-        if (tile.token == "alt" && state.altLocked) {
+        // before the glyph/icon so it sits behind it. Shift's caps LOCK wears
+        // the same chip: its arrow is only ever recoloured otherwise, and a
+        // recolour alone left LOCKED indistinguishable from a one-shot ON
+        // whenever icon_glow is off (both flat accent) — keycaps print uppercase
+        // regardless of shift, so this icon is the one cue the user has.
+        val lockChip = (tile.token == "alt" && state.altLocked) || (tile.token == "shift" && state.capsLock)
+        if (lockChip) {
             chipPaint.color = accent
-            canvas.drawRoundRect(RectF(r.left + 6f * scale, r.top + r.height() * 0.18f, r.right - 6f * scale, r.bottom - r.height() * 0.18f), 8f * scale, 8f * scale, chipPaint)
+            if (tile.token == "shift") {
+                // Hugs the arrow — the full-tile chip alt uses would touch the
+                // screen edge on the leftmost column, where shift lives.
+                val side = minOf(ICON_SIZE * scale * 1.45f, r.height() * 0.84f, r.width() - 12f * scale)
+                val chip = RectF(r.centerX() - side / 2f, r.centerY() - side / 2f, r.centerX() + side / 2f, r.centerY() + side / 2f)
+                canvas.drawRoundRect(chip, side * 0.24f, side * 0.24f, chipPaint)
+            } else {
+                canvas.drawRoundRect(RectF(r.left + 6f * scale, r.top + r.height() * 0.18f, r.right - 6f * scale, r.bottom - r.height() * 0.18f), 8f * scale, 8f * scale, chipPaint)
+            }
         }
 
         val color = dim(colorFor(vs, isFkey), dropDim)
@@ -642,7 +666,7 @@ class NativeFunctionRow(
             // hand, not shift-specifically — see [drawIconHalo]'s own doc for why
             // vs==2 (caps-locked) intentionally gets no halo here.
             if (vs == 1 && iconGlow) drawIconHalo(canvas, icon, r.centerX(), r.centerY(), ICON_SIZE * scale, accent)
-            drawIcon(canvas, icon, r.centerX(), r.centerY(), ICON_SIZE * scale, if (tile.token == "alt" && state.altLocked) Color.WHITE else color)
+            drawIcon(canvas, icon, r.centerX(), r.centerY(), ICON_SIZE * scale, if (lockChip) dim(Color.WHITE, if (tile.token == "shift") dropDim else 1f) else color)
             return
         }
         when (tile.token) {
@@ -960,7 +984,7 @@ class NativeFunctionRow(
                 // Same "the finger left the key" notification as ACTION_UP
                 // above — a parent intercepting this gesture must not leave
                 // shift latched on forever.
-                downTile.takeIf { it in tiles.indices }?.let { listener?.onTokenUp(tiles[it].token) }
+                downTile.takeIf { it in tiles.indices }?.let { listener?.onTokenCancel(tiles[it].token) }
                 if (pullEngaged) pullToken?.let { listener?.onTokenPullCancel(it) }
                 reset()
             }

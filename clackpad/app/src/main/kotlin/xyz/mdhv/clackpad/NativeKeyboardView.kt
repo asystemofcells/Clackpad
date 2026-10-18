@@ -858,6 +858,12 @@ class NativeKeyboardView @JvmOverloads constructor(
     private var symLayer = false
     private var shiftState = SHIFT_OFF
     private var lastShiftTapMs = 0L
+    /** Test seam only — the wall clock [tapShift]/[shiftDown]/[shiftUp] time
+     *  their double-tap window and "quick release" with. `System.currentTimeMillis()`
+     *  is real time even under Robolectric, so a test of "slower than
+     *  [dblTapMs]" would otherwise have to sleep. */
+    internal var shiftClockForTest: (() -> Long)? = null
+    private fun shiftNowMs(): Long = shiftClockForTest?.invoke() ?: System.currentTimeMillis()
     /** R6-3/6 — true for as long as a real finger is physically down on the
      *  shift key (set by [shiftDown], cleared by [shiftUp]) — the native twin
      *  of keyboard.html's own `shiftHeld` (assets/keyboard.html :2997). Every
@@ -879,6 +885,20 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  type something must end on release even if the whole press-type-
      *  release cycle was fast enough to otherwise read as "quick". */
     private var shiftUsedDuringHold = false
+    /** When the current shift press went down (wall clock) — [shiftUp]'s own
+     *  "quick" measure, kept apart from [lastShiftTapMs] because that one is
+     *  also zeroed/re-stamped to steer the double-tap window. */
+    private var shiftDownAtMs = 0L
+    /** Whether shift was already [SHIFT_LOCKED] when the current press began.
+     *  Only such a press may RELEASE the lock on lift-off: the press that
+     *  locked it (a double-tap's second tap) must leave it locked. */
+    private var shiftDownWasLocked = false
+    /** The previous shift tap was the one that released a caps lock. A quick
+     *  follow-up tap is then the second half of an "unlock" double-tap, not
+     *  the first half of a "lock" one, so it must not re-lock. */
+    private var lastTapReleasedLock = false
+    /** The current press is such a swallowed follow-up tap: it does nothing. */
+    private var shiftPressSwallowed = false
     private var suggestions: List<String> = emptyList()
     /** item14 — index into [suggestions] of "the best suggestion". Usually 0
      *  (also 0 in the REST/empty-prefix state, which has no typed word to
@@ -1940,6 +1960,9 @@ class NativeKeyboardView @JvmOverloads constructor(
         symLayer = false
         shiftState = if (autocap && WordPrefixRules.sentenceStartArmed(tail)) SHIFT_ON else SHIFT_OFF
         shiftHeld = false
+        shiftDownWasLocked = false
+        shiftPressSwallowed = false
+        lastTapReleasedLock = false
         stopDelRepeat()
         pointerKeys.clear()
         popupKey = null
@@ -5878,15 +5901,39 @@ class NativeKeyboardView @JvmOverloads constructor(
         return PointF((p.x * scale + xOffset).toFloat(), (p.y * scale).toFloat())
     }
 
+    /**
+     * The plain-tap shift toggle — for callers that only ever see a resolved
+     * tap (an accessibility click, [handleFunctionToken]'s own callers), with
+     * no press/release pair. Same state machine as [shiftDown]/[shiftUp]'s
+     * live-finger path, collapsed to one step:
+     *  - OFF → ON, and ON → LOCKED when tapped again within [dblTapMs];
+     *  - LOCKED → OFF on any tap, and the quick follow-up tap of a double-tap
+     *    does nothing rather than re-locking ([lastTapReleasedLock]);
+     *  - ON → OFF on a slower second tap (cancels the pending one-shot).
+     */
     private fun tapShift() {
-        val now = System.currentTimeMillis()
-        shiftState = when {
-            shiftState == SHIFT_LOCKED -> SHIFT_OFF
-            now - lastShiftTapMs < dblTapMs -> SHIFT_LOCKED
-            shiftState == SHIFT_ON -> SHIFT_OFF
-            else -> SHIFT_ON
+        val now = shiftNowMs()
+        val quickRepeat = now - lastShiftTapMs < dblTapMs
+        when {
+            shiftState == SHIFT_LOCKED -> {
+                shiftState = SHIFT_OFF
+                lastShiftTapMs = now
+                lastTapReleasedLock = true
+            }
+            quickRepeat && lastTapReleasedLock -> {
+                lastShiftTapMs = 0L
+                lastTapReleasedLock = false
+            }
+            quickRepeat -> {
+                shiftState = SHIFT_LOCKED
+                lastShiftTapMs = 0L
+            }
+            else -> {
+                shiftState = if (shiftState == SHIFT_ON) SHIFT_OFF else SHIFT_ON
+                lastShiftTapMs = now
+                lastTapReleasedLock = false
+            }
         }
-        lastShiftTapMs = now
         syncFunctionRowState()
         invalidate()
         notifyA11yKeysChanged()
@@ -5907,52 +5954,97 @@ class NativeKeyboardView @JvmOverloads constructor(
      * latches on for the duration, which is what keeps EVERY letter typed
      * during the hold capitalised (see [spendOneShotShift]'s `!shiftHeld`
      * guard).
+     *
+     * A press that lands on an already-LOCKED shift changes nothing yet: it
+     * is a tap-to-release or a chord, and only [shiftUp] can tell which. The
+     * lock is NOT toggled by the double-tap here (keyboard.html's
+     * `setCapsLock(!capsLock)`) — the first tap of such a pair has already
+     * released it, so the second must be swallowed, not re-lock.
      */
     private fun shiftDown() {
-        val now = System.currentTimeMillis()
-        if (shiftState != SHIFT_LOCKED && now - lastShiftTapMs < dblTapMs) {
-            lastShiftTapMs = 0L
-            shiftState = SHIFT_LOCKED
-            shiftHeld = true
-            syncFunctionRowState()
-            invalidate()
-            return
-        }
-        lastShiftTapMs = now
-        shiftDownWasOn = shiftState != SHIFT_OFF
+        val now = shiftNowMs()
+        val quickRepeat = now - lastShiftTapMs < dblTapMs
         shiftHeld = true
         shiftUsedDuringHold = false
-        if (shiftState == SHIFT_OFF) {
-            shiftState = SHIFT_ON
-            syncFunctionRowState()
-            invalidate()
+        shiftDownAtMs = now
+        shiftDownWasOn = shiftState != SHIFT_OFF
+        shiftDownWasLocked = shiftState == SHIFT_LOCKED
+        shiftPressSwallowed = false
+        when {
+            shiftDownWasLocked -> {
+                lastShiftTapMs = now
+                lastTapReleasedLock = false
+            }
+            quickRepeat && lastTapReleasedLock -> {
+                shiftPressSwallowed = true
+                lastShiftTapMs = 0L
+                lastTapReleasedLock = false
+            }
+            quickRepeat -> {
+                lastShiftTapMs = 0L
+                shiftState = SHIFT_LOCKED
+                syncFunctionRowState()
+                invalidate()
+                notifyA11yKeysChanged()
+            }
+            else -> {
+                lastShiftTapMs = now
+                lastTapReleasedLock = false
+                if (shiftState == SHIFT_OFF) {
+                    shiftState = SHIFT_ON
+                    syncFunctionRowState()
+                    invalidate()
+                    notifyA11yKeysChanged()
+                }
+            }
         }
     }
 
     /**
      * The release half of [shiftDown] — keyboard.html's shiftBtn `up` handler
-     * (~10419-10430). Caps-lock (armed by a double-tap in [shiftDown]) latches
-     * on regardless of how this release looks. Otherwise: tapping shift again
-     * while it was already on, then releasing quickly, cancels the pending
-     * one-shot (toggles off); any REAL hold — whether or not it typed a
-     * letter — ends here too, via [shiftUsedDuringHold] (set by [commit] for
-     * any character produced while [shiftHeld] was true, so a hold that types
-     * fast enough to still look "quick" still ends on release).
+     * (~10419-10430). A caps lock engaged by a double-tap in [shiftDown]
+     * latches on past ITS OWN release. A press that began on an already-locked
+     * shift releases the lock on lift-off when nothing was typed during it
+     * (a clean tap) and keeps it when something was (a chord —
+     * [shiftUsedDuringHold]); a [cancelled] press never counts as a tap.
+     * Otherwise: tapping shift again while it was already on, then releasing
+     * quickly, cancels the pending one-shot (toggles off); any REAL hold —
+     * whether or not it typed a letter — ends here too, via
+     * [shiftUsedDuringHold] (set by [commit] for any character produced while
+     * [shiftHeld] was true, so a hold that types fast enough to still look
+     * "quick" still ends on release).
      */
-    private fun shiftUp() {
+    private fun shiftUp(cancelled: Boolean = false) {
         shiftHeld = false
-        if (shiftState == SHIFT_LOCKED) return
-        val quick = System.currentTimeMillis() - lastShiftTapMs < 280L
+        val wasLocked = shiftDownWasLocked
+        shiftDownWasLocked = false
+        if (shiftPressSwallowed) {
+            shiftPressSwallowed = false
+            return
+        }
+        if (shiftState == SHIFT_LOCKED) {
+            if (wasLocked && !cancelled && !shiftUsedDuringHold) {
+                shiftState = SHIFT_OFF
+                lastTapReleasedLock = true
+                syncFunctionRowState()
+                invalidate()
+                notifyA11yKeysChanged()
+            }
+            return
+        }
+        val quick = shiftNowMs() - shiftDownAtMs < 280L
         if (shiftDownWasOn && quick) {
             shiftState = SHIFT_OFF
             syncFunctionRowState()
             invalidate()
+            notifyA11yKeysChanged()
             return
         }
         if (!quick || shiftUsedDuringHold) {
             shiftState = SHIFT_OFF
             syncFunctionRowState()
             invalidate()
+            notifyA11yKeysChanged()
         }
     }
 
@@ -6515,6 +6607,9 @@ class NativeKeyboardView @JvmOverloads constructor(
         override fun onTokenUp(token: String) {
             when (token) { "shift" -> shiftUp(); "ctrl", "alt" -> modifierUp(token) }
         }
+        override fun onTokenCancel(token: String) {
+            when (token) { "shift" -> shiftUp(cancelled = true); "ctrl", "alt" -> modifierUp(token) }
+        }
 
         override fun onTokenPullEngaged(token: String): List<String> {
             when (token) {
@@ -6707,9 +6802,9 @@ class NativeKeyboardView @JvmOverloads constructor(
     //
     // SHIFT itself is not a [PortraitKeyPlan.KeySlot] — it lives on
     // [functionRow] ([NativeFunctionRow]), a sibling View drawn separately
-    // (its own tiles, including shift, are exposed only via that view's
-    // single whole-row `contentDescription`, with no per-tile virtual nodes
-    // of its own yet) — out of scope for a provider hung off THIS view.
+    // whose other tiles have no per-tile virtual nodes of their own yet. It
+    // gets the ONE extra node [shiftNodeId] below, because its state
+    // (off / on / locked) is not visible anywhere else to a screen reader.
     // ─────────────────────────────────────────────────────────────────────
 
     private var keyNodeProvider: KeyGridNodeProvider? = null
@@ -6820,13 +6915,64 @@ class NativeKeyboardView @JvmOverloads constructor(
         return super.onHoverEvent(event)
     }
 
+    /** Shift is not a [PortraitKeyPlan.KeySlot] — it is a tile of [functionRow] —
+     *  so TalkBack reaches it through one extra virtual node numbered right
+     *  after the last key (as ephemeral as the key indices, see the note at
+     *  the top of this section). */
+    private fun shiftNodeId(): Int = keys.size
+
+    /** The shift tile's rect in this view's px space; null when the row is
+     *  hidden (tools-row mode, a full-screen panel) or has no shift token. */
+    private fun shiftTileRectPx(): RectF? {
+        if (functionRow.visibility != VISIBLE) return null
+        val r = functionRow.tileRect("shift") ?: return null
+        return RectF(r.left + functionRow.left, r.top + functionRow.top, r.right + functionRow.left, r.bottom + functionRow.top)
+    }
+
+    /** keyboard.html's `shiftAriaLabel()`: the label carries the state, so a
+     *  locked caps shift is announced as locked, not as a plain "on". */
+    private fun shiftA11yLabel(): String = when (shiftState) {
+        SHIFT_LOCKED -> "shift, locked"
+        SHIFT_ON -> "shift, on"
+        else -> "shift, off"
+    }
+
+    private fun createShiftNodeInfo(): AccessibilityNodeInfo? {
+        val rectPx = shiftTileRectPx() ?: return null
+        val info = AccessibilityNodeInfo.obtain(this, shiftNodeId())
+        info.contentDescription = shiftA11yLabel()
+        info.className = "android.widget.Button"
+        info.isClickable = true
+        info.isEnabled = true
+        info.isVisibleToUser = true
+        info.isCheckable = true
+        info.isChecked = shiftState != SHIFT_OFF
+        val boundsInParent = Rect(
+            rectPx.left.roundToInt(), rectPx.top.roundToInt(),
+            rectPx.right.roundToInt(), rectPx.bottom.roundToInt(),
+        )
+        info.setBoundsInParent(boundsInParent)
+        val loc = IntArray(2)
+        getLocationOnScreen(loc)
+        info.setBoundsInScreen(
+            Rect(
+                loc[0] + boundsInParent.left, loc[1] + boundsInParent.top,
+                loc[0] + boundsInParent.right, loc[1] + boundsInParent.bottom,
+            ),
+        )
+        info.addAction(AccessibilityNodeInfo.ACTION_CLICK)
+        return info
+    }
+
     private inner class KeyGridNodeProvider : AccessibilityNodeProvider() {
         override fun createAccessibilityNodeInfo(virtualViewId: Int): AccessibilityNodeInfo? {
             if (virtualViewId == View.NO_ID) {
                 val info = AccessibilityNodeInfo.obtain(this@NativeKeyboardView)
                 for (i in keys.indices) info.addChild(this@NativeKeyboardView, i)
+                if (shiftTileRectPx() != null) info.addChild(this@NativeKeyboardView, shiftNodeId())
                 return info
             }
+            if (virtualViewId == shiftNodeId()) return createShiftNodeInfo()
             val k = keys.getOrNull(virtualViewId) ?: return null
             val rectPx = keyRectPx(k)
             val info = AccessibilityNodeInfo.obtain(this@NativeKeyboardView, virtualViewId)
@@ -6854,6 +7000,13 @@ class NativeKeyboardView @JvmOverloads constructor(
 
         override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
             if (action != AccessibilityNodeInfo.ACTION_CLICK) return false
+            if (virtualViewId == shiftNodeId() && shiftTileRectPx() != null) {
+                // A click has no press/release pair: the plain-tap path, which
+                // locks on a quick second click and releases a lock on any.
+                handleFunctionToken("shift")
+                sendA11yEventForVirtualKey(virtualViewId, AccessibilityEvent.TYPE_VIEW_CLICKED)
+                return true
+            }
             val k = keys.getOrNull(virtualViewId) ?: return false
             performVirtualKeyClick(k)
             sendA11yEventForVirtualKey(virtualViewId, AccessibilityEvent.TYPE_VIEW_CLICKED)
