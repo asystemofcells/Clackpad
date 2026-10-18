@@ -349,4 +349,6 @@ class NorvigCorrector:
         if word in self.counts:
             return word
         c = self.known(self.edits1(word)) or self.known(self.edits2(word)) or {word}
-        return max(c, key=self.p)
+        # sorted: `max` keeps the first of equally frequent candidates, and a set's iteration order changes
+        # from run to run (hash randomisation), which made tied corrections, and so a few intervals, irreproducible
+        return max(sorted(c), key=self.p)

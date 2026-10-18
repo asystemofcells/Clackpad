@@ -33,8 +33,11 @@ SLICES = ("conv", "formal", "unseen")
 class Task:
     """Observations for one task; same grouping scheme as the Kotlin Task class."""
 
-    def __init__(self, metrics):
+    def __init__(self, metrics, ratios=()):
+        """ratios: (name, numerator column, denominator column) triples, each a ratio of sums over the group
+        with its own cluster-bootstrap interval (KSR = sum(saved) / sum(plain))."""
         self.metrics = metrics
+        self.ratios = list(ratios)
         self.recs = []
 
     def add(self, doc, slc, src, tags, *v, pooled=True):
@@ -54,12 +57,22 @@ class Task:
         out = {}
         for k in sorted(groups):
             idx = groups[k]
-            g = {"n": len(idx), "docs": len({self.recs[i][0] for i in idx})}
             docs = [self.recs[i][0] for i in idx]
+            g = {"n": len(idx), "docs": len(set(docs)), "eff_docs": round(M.effective_docs(docs), 1)}
+            wilson_cols = []
             for mi, name in enumerate(self.metrics):
                 vals = [self.recs[i][4][mi] for i in idx]
-                v, lo, hi, _, _ = M.cluster_bootstrap_mean(docs, vals, iters)
+                v, lo, hi, _, _, w = M.mean_ci(docs, vals, iters)
                 g[name] = {"v": round(v, 6), "lo": round(lo, 6), "hi": round(hi, 6)}
+                if w:
+                    wilson_cols.append(name)
+            for name, ni, di in self.ratios:
+                num = [self.recs[i][4][ni] for i in idx]
+                den = [self.recs[i][4][di] for i in idx]
+                v, lo, hi, _, _ = M.cluster_bootstrap_ratio(docs, num, den, iters)
+                g[name] = {"v": round(v, 6), "lo": round(lo, 6), "hi": round(hi, 6)}
+            if wilson_cols:
+                g["wilson"] = wilson_cols
             out[k] = g
         return {"metrics": self.metrics, "groups": out}
 
@@ -184,7 +197,7 @@ def pick_units(units_by_src, per_source):
 
 
 def task_ksr(model, units, strict=True):
-    t = Task(["saved", "plain"])
+    t = Task(["saved", "plain"], ratios=[("ksr", 0, 1)])
     for u in units:
         s = ModelSurface(model)
         r = M.run_ksr(u["text"], s, 3, strict)
@@ -339,16 +352,26 @@ def _g(res, task, key):
     return res.get("tasks", {}).get(task, {}).get("groups", {}).get(key)
 
 
+FEW_CLUSTERS = 30   # a cluster-bootstrap interval over fewer effective documents than this is marked with a dagger
+
+
 def _p(g, m):
     if not g or m not in g:
         return "n/a"
     x = g[m]
-    return f"{pct1(x['v'])} [{pct1(x['lo'])}, {pct1(x['hi'])}]"
+    wilson = m in g.get("wilson", ())
+    dagger = " †" if g.get("eff_docs", FEW_CLUSTERS) < FEW_CLUSTERS and not wilson else ""
+    if wilson and pct1(x["lo"]) == pct1(x["hi"]):   # a Wilson bound at 0 % / 100 % of thousands of items: show the hundredths
+        return f"{x['v'] * 100:.2f} [{x['lo'] * 100:.2f}, {x['hi'] * 100:.2f}]"
+    return f"{pct1(x['v'])} [{pct1(x['lo'])}, {pct1(x['hi'])}]{dagger}"
 
 
 def render_markdown(res, engine):
     """Side-by-side tables: the shipped engine (Kotlin metrics.json, if given) next to each baseline."""
-    L = ["# Baselines vs the shipped engine", "", f"split `{res['split']}`. Percent with a 95% document-level bootstrap interval.", ""]
+    L = ["# Baselines vs the shipped engine", "",
+         f"split `{res['split']}`. Percent with a 95% interval: document-level bootstrap (KSR: bootstrap of sum(saved)/sum(plain)); "
+         "Wilson for 0/1 metrics at 0 % or 100 % and for sets where every item is its own document. † = fewer than "
+         f"{FEW_CLUSTERS} effective documents (Kish), so the interval is too narrow.", ""]
 
     def eng(task, key):
         if engine is None:
@@ -375,19 +398,14 @@ def render_markdown(res, engine):
     for j in (1, 2, 3):
         table(f"Prefix completion after {j} letter(s), top-3 (engine list)", "prefix_completion", "top3", [(f"nprev={p}", f"j={j}|nprev={p}") for p in range(3)], nm, "prefix_completion")
     table("Prefix completion, visible-strip top-3 (1 letter)", "prefix_completion", "strip_top3", [(f"nprev={p}", f"j=1|nprev={p}") for p in range(3)], nm, "prefix_completion")
-    # KSR
+    # KSR: a ratio of sums, with its own document-level interval
     L.append("## Keystroke saving rate (3 visible suggestions, strict case)\n")
     L.append("| group | engine (shipped) | " + " | ".join(nm) + " |")
     L.append("|---|---|" + "---|" * len(nm))
     for label, key in sl:
-        def ksr_of(g):
-            if not g:
-                return "n/a"
-            s, p = g["saved"]["v"], g["plain"]["v"]
-            return pct1(s / p if p else 0)
-        row = [label, ksr_of(eng("ksr", key))]
+        row = [label, _p(eng("ksr", key), "ksr") if engine else "n/a"]
         for m in nm:
-            row.append(ksr_of(_g(res, f"ksr/{m}", key)))
+            row.append(_p(_g(res, f"ksr/{m}", key), "ksr"))
         L.append("| " + " | ".join(row) + " |")
     L.append("")
     cm = [m for m in ("symspell_d1", "symspell_d2", "norvig") if f"typos_r03/{m}" in res["tasks"]]

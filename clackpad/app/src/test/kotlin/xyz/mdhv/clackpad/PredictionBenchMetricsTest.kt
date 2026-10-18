@@ -88,6 +88,50 @@ class PredictionBenchMetricsTest {
     }
 
     @Test
+    fun `wilson interval - textbook value and width at the boundaries`() {
+        // 5 of 10 -> (0.2366, 0.7634)
+        val (lo, hi) = M.wilson(5.0, 10)
+        assertEquals(0.2366, lo, 5e-5); assertEquals(0.7634, hi, 5e-5)
+        // k = 0: upper bound z^2/(n+z^2); k = n: lower bound n/(n+z^2)   (z = 1.959964)
+        val z2 = 1.959964 * 1.959964
+        val (l0, h0) = M.wilson(0.0, 247)
+        assertEquals(0.0, l0, 0.0); assertEquals(z2 / (247 + z2), h0, 1e-9); assertEquals(0.0153, h0, 5e-5)
+        val (l1, h1) = M.wilson(35.0, 35)
+        assertEquals(35 / (35 + z2), l1, 1e-9); assertEquals(0.9011, l1, 5e-5); assertEquals(1.0, h1, 0.0)
+        assertTrue(M.wilson(0.0, 0).first.isNaN())
+    }
+
+    @Test
+    fun `meanCi - boundary and one-document-per-item proportions use Wilson, clustered ones the bootstrap`() {
+        val zero = M.meanCi((0 until 50).map { "d${it % 5}" }, DoubleArray(50))
+        assertTrue(zero.wilson); assertEquals(0.0, zero.value, 0.0); assertEquals(0.0, zero.lo, 0.0)
+        assertTrue(zero.hi > 0.05)                      // a bootstrap would have said [0, 0]
+        val rows = M.meanCi((0 until 10).map { "row$it" }, DoubleArray(10) { if (it < 5) 1.0 else 0.0 })
+        assertTrue(rows.wilson); assertEquals(0.2366, rows.lo, 5e-5); assertEquals(0.7634, rows.hi, 5e-5)
+        val clustered = M.meanCi(listOf("a", "a", "b", "b"), doubleArrayOf(1.0, 1.0, 0.0, 0.0))
+        assertFalse(clustered.wilson); assertEquals(0.0, clustered.lo, 0.0); assertEquals(1.0, clustered.hi, 0.0)
+        assertFalse(M.meanCi(listOf("x", "y", "z"), doubleArrayOf(1.0, 2.0, 3.0)).wilson)   // not 0/1
+    }
+
+    @Test
+    fun `effectiveDocs is the Kish number of clusters`() {
+        assertEquals(9.0 / 5, M.effectiveDocs(listOf("a", "a", "b")), 1e-12)      // (2+1)^2 / (4+1)
+        assertEquals(4.0, M.effectiveDocs(listOf("a", "b", "c", "d")), 1e-12)
+        // five books of 100 items among 500 one-item documents: 1000^2 / (5*100^2 + 500) = 19.80
+        val docs = (0 until 5).flatMap { b -> List(100) { "book$b" } } + (0 until 500).map { "w$it" }
+        assertEquals(1_000_000.0 / 50_500, M.effectiveDocs(docs), 1e-9)
+        assertEquals(0.0, M.effectiveDocs(emptyList()), 0.0)
+    }
+
+    @Test
+    fun `the paired lenient-minus-strict difference is a ratio of per-unit differences`() {
+        // two units, plain keys 10 and 20; strict saved 2 and 4; lenient saved 3 and 4
+        // paired difference = ((3-2) + (4-4)) / (10 + 20) = 1/30
+        val ci = M.clusterBootstrapRatio(listOf("u1", "u2"), doubleArrayOf(3.0 - 2.0, 4.0 - 4.0), doubleArrayOf(10.0, 20.0))
+        assertEquals(1.0 / 30, ci.value, 1e-12)
+    }
+
+    @Test
     fun `truncateCtx keeps the last n words and the raw text between them`() {
         assertEquals("you doing ", M.truncateCtx("how are you doing ", 2))
         assertEquals("", M.truncateCtx("how are you doing ", 0))

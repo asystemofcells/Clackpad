@@ -2,7 +2,7 @@
  "files": {
   "dev/curated_casing_entities.jsonl": {
    "rows": 65,
-   "sha256": "d2d96d7a512c762768a3bbee20c21c4223e5a1edead5fe4690d4c536915e91d2"
+   "sha256": "63f383aa54cd5649e47aac94d8b7f45fb051ff8c275ad4c66b021acef5edf697"
   },
   "dev/curated_casing_traps.jsonl": {
    "rows": 14,
@@ -21,8 +21,8 @@
    "sha256": "7f1422b734d6fb2d6d2cb27f70f00224e872733a9c7766c258718a7dfa1cfdb3"
   },
   "dev/curated_misspell_curated.jsonl": {
-   "rows": 94,
-   "sha256": "dceaebc6d524d7a74813714b727f01a6923433e1f1d1fc3219a8403b4a7b6208"
+   "rows": 100,
+   "sha256": "c45179424141511a0dafcd802a1680267a550b1904e2892798eaaf908dd6e2d5"
   },
   "dev/curated_textspeak.jsonl": {
    "rows": 27,
@@ -30,7 +30,7 @@
   },
   "test/curated_casing_entities.jsonl": {
    "rows": 61,
-   "sha256": "318e8ca08bf455cd87d661583d38578e76922afb77a8e7e1c1a39491be53dd64"
+   "sha256": "e57bdad444c465ddd6b4c29f2988a5d98f7e0011ce2fd9c9f5221cef9cd4cb3d"
   },
   "test/curated_casing_traps.jsonl": {
    "rows": 14,
@@ -49,8 +49,8 @@
    "sha256": "d1374b5c760812c2161e415f3a05cc6a1750467846c5ca8da034c2fb1eb221d8"
   },
   "test/curated_misspell_curated.jsonl": {
-   "rows": 96,
-   "sha256": "4a1fb5bd025fea7f0e2a1ea7a918bc08ef00174d262b96958d9acc8b7612972b"
+   "rows": 90,
+   "sha256": "88dac5f386e1c59402d06b74092f5be9e2087ef1c592d331223fa32944317dd7"
   },
   "test/curated_textspeak.jsonl": {
    "rows": 21,

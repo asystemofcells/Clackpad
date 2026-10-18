@@ -1,13 +1,22 @@
-"""Hand-curated behaviour sets. Written by hand for this benchmark (no external
-source, so no licence constraint; they are committed).
+"""Hand-curated behaviour sets, written for this benchmark and committed.
 
-Every row is split 50/50 into dev/test by a hash of (set, row id), so tuning on
-the dev half cannot touch the test half. A row says what the user TYPES (lazily:
-all lowercase, no shift, exactly as someone typing fast would) and what text the
-user would WANT to end up with; expected text is derived by `reference_text`,
-which applies only the replacements the row lists plus the three universal
-rules: capitalise the first letter of each sentence, lone "i" -> "I", and
-"i'm/i'll/i've/i'd" -> "I'm/I'll/I've/I'd".
+Provenance. The contraction, casing, lone-"i", text-speak and phrase rows are original to this repository.
+The `misspell_curated` pairs were picked by hand from commonly cited English misspellings, and most of them
+turn out to be in the public lists too: 143 of the 190 pairs are verbatim entries of Wikipedia's "Lists of
+common misspellings/For machines" (CC BY-SA 4.0), 149 are in the Birkbeck spelling-error corpus (licence not
+stated) and 34 in the aspell test list (checked against the cached copies). A typed->gold pair is a fact,
+not creative expression, but the overlap is real, so the set is NOT described as having no external source:
+`testsets/NOTICE.md` attributes Wikipedia and distributes `curated_misspell_curated.jsonl` under CC BY-SA 4.0.
+These pairs are used for evaluation only and never feed shipped data.
+
+Every row is split 50/50 into dev/test, so tuning on the dev half cannot touch the test half: by a hash of
+(set, row id) for the behaviour sets, and by the hash of the GOLD word (common.gold_split_of, the function the
+public misspelling set uses too) for `misspell_curated`, so a word's misspellings never straddle the halves.
+
+A row says what the user TYPES (lazily: all lowercase, no shift, exactly as someone typing fast would) and what
+text the user would WANT to end up with; expected text is derived by `reference_text`, which applies only the
+replacements the row lists plus the three universal rules: capitalise the first letter of each sentence, lone
+"i" -> "I", and "i'm/i'll/i've/i'd" -> "I'm/I'll/I've/I'd".
 
 Sets
   contractions_restore  apostrophe-less contractions that SHOULD be restored
@@ -26,7 +35,7 @@ Sets
 
 import re
 
-from common import stable_hash
+from common import gold_split_of, stable_hash
 
 # ---------------------------------------------------------------------------
 _WORD = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)*")
@@ -80,6 +89,18 @@ def accept_variants(accept):
 
 def _split_of(set_name: str, row_id: str) -> str:
     return "dev" if stable_hash("clackpad-pred-bench-v1", "curated-split", set_name, row_id) % 100 < 50 else "test"
+
+
+def curated_misspelling_pairs():
+    """The (typed, gold) pairs of the curated misspelling set, in file order, deduplicated. The public
+    real-misspelling set drops these so no pair is scored twice."""
+    seen, out = set(), []
+    for typed, gold in MISSPELL_CURATED:
+        if typed == gold or (typed, gold) in seen or " " in gold or "'" in gold:
+            continue
+        seen.add((typed, gold))
+        out.append((typed, gold))
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -219,11 +240,13 @@ LONE_I = [
 # ---------------------------------------------------------------------------
 # casing
 # ---------------------------------------------------------------------------
+# No frame may START with {x}: the board's auto-capitalisation capitalises the first word of a sentence whatever the
+# casing table contains, so such a row would credit the engine for a capital it did not choose.
 _FRAMES = {
     "day": ["see you on {x} morning", "we meet every {x} at noon", "is {x} ok for you", "not until next {x}"],
     "month": ["the deadline is in {x} sometime", "we moved here last {x}", "my trip is planned for {x}", "nothing happens until {x}"],
     "place": ["we flew to {x} last week", "she grew up in {x} before moving", "have you ever been to {x}", "the flight from {x} was late"],
-    "name": ["i talked to {x} yesterday", "ask {x} about the plan", "{x} is coming to dinner", "give this to {x} please"],
+    "name": ["i talked to {x} yesterday", "ask {x} about the plan", "we invited {x} to dinner", "give this to {x} please"],
     "brand": ["i just bought a new {x} yesterday", "did you see it on {x} today", "i forgot my password for {x} again", "she works with {x} every day"],
     "acronym": ["i saw it on the {x} website", "does it support {x} yet", "we need the {x} report today", "the {x} said it was fine"],
     "lang": ["she speaks {x} at home", "the menu was in {x} only", "can you translate this to {x}", "he is learning {x} online"],
@@ -318,6 +341,8 @@ TEXTSPEAK = [
     ("abt time", ["abt time", "about time"]),
 ]
 
+# Evaluation-only. 143 of these 190 pairs are verbatim in Wikipedia's "Lists of common misspellings/For machines"
+# (CC BY-SA 4.0, attribution in testsets/NOTICE.md) and 149 in the Birkbeck corpus; see the module docstring.
 MISSPELL_CURATED = [
     ("teh", "the"), ("recieve", "receive"), ("definately", "definitely"), ("seperate", "separate"), ("occured", "occurred"),
     ("untill", "until"), ("wich", "which"), ("becuase", "because"), ("adress", "address"), ("accomodate", "accommodate"),
@@ -372,7 +397,9 @@ def make_curated_sets(split: str):
     out = {}
 
     def add(name, rows):
-        out.setdefault(name, []).extend(r for r in rows if _split_of(name, r["id"]) == split)
+        # misspellings are split by GOLD word, like the public set; everything else by row id
+        half = (lambda r: gold_split_of(r["gold"])) if name == "misspell_curated" else (lambda r: _split_of(name, r["id"]))
+        out.setdefault(name, []).extend(r for r in rows if half(r) == split)
 
     rows = []
     for k, (typed, repl) in enumerate(CONTRACTION_RESTORE):
@@ -405,12 +432,7 @@ def make_curated_sets(split: str):
         rows.append({"id": f"ts{k}", "set": "textspeak", "typed": typed, "accept": [reference_text(a, {}) for a in accept_variants(accept)],
                      "reference": reference_text(typed, {})})
     add("textspeak", rows)
-    rows = []
-    seen = set()
-    for typed, gold in MISSPELL_CURATED:
-        if typed == gold or (typed, gold) in seen or " " in gold or "'" in gold:
-            continue
-        seen.add((typed, gold))
-        rows.append({"id": f"mc:{typed}", "set": "misspell_curated", "typed": typed, "gold": gold})
+    rows = [{"id": f"mc:{typed}", "set": "misspell_curated", "typed": typed, "gold": gold}
+            for typed, gold in curated_misspelling_pairs()]
     add("misspell_curated", rows)
     return out

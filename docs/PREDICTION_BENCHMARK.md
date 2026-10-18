@@ -50,7 +50,7 @@ python3 -m venv venv && venv/bin/pip install numpy pyarrow symspellpy onnxruntim
 venv/bin/python scripts/prediction_bench/fetch_corpora.py --cache $BENCH_CACHE      # ~2 min, ~190 MB, prints the licence ledger
 venv/bin/python scripts/prediction_bench/make_splits.py   --cache $BENCH_CACHE      # ~1.5 min, writes $BENCH_CACHE/derived/sets/{dev,test}/
 venv/bin/python scripts/prediction_bench/build_lists.py   --cache $BENCH_CACHE      # ~35 s, top words / n-grams / phrases from TRAIN
-python3 -m unittest discover -s scripts/prediction_bench/tests                      # 48 tests, < 1 s
+python3 -m unittest discover -s scripts/prediction_bench/tests                      # 70 tests, ~1 s
 ```
 
 Kotlin side, full run (about 3 minutes on a 4-core machine; test split; use `-Dbench.split=dev` while tuning):
@@ -60,7 +60,8 @@ cd clackpad
 ./gradlew :app:testDebugUnitTest --tests xyz.mdhv.clackpad.PredictionBenchmarkTest \
     -Dbench=1 -Dbench.data=$BENCH_CACHE/derived/sets -Dbench.split=test \
     -Dbench.commit=$(git rev-parse HEAD)
-# writes app/build/prediction-bench/metrics.json and metrics.md   (-Dbench.out=DIR overrides)
+# writes app/build/prediction-bench/metrics.json, metrics.md and per_item.jsonl.gz   (-Dbench.out=DIR overrides)
+# per_item.jsonl.gz = every observation (id, document, groups, 0/1 values, no text): what the paired comparison below reads
 ```
 
 The committed test excerpts and lists can be used without any download:
@@ -86,7 +87,8 @@ venv/bin/python scripts/prediction_bench/run_baselines.py --cache $BENCH_CACHE -
 venv/bin/python scripts/prediction_bench/lm_baseline.py --cache $BENCH_CACHE --split test        # optional LM ceiling, ~80 s
 # prove the Python port of the engine equals the Kotlin engine (run the Kotlin side with -Dbench.dump=1 first):
 python3 scripts/prediction_bench/check_port.py --dump <metrics dir> --data $BENCH_CACHE/derived/sets --split test --scale 1.0
-# compare a new run with the frozen baseline:
+# compare a new run with the frozen baseline. PAIRED per-item test when per_item.jsonl.gz sits next to the new metrics.json and
+# <baseline>_items.jsonl.gz next to the baseline; --unpaired (or a missing file) falls back to "do the two intervals overlap"
 python3 scripts/prediction_bench/compare_to_baseline.py <new metrics.json> [--baseline scripts/prediction_bench/baseline_current_dev.json]
 ```
 
@@ -95,8 +97,11 @@ The two ungated test classes added here (`PredictionBenchMetricsTest`, `Predicti
 run in about 6 seconds.
 
 `scripts/prediction_bench/baseline_current.json` (TEST split) and `baseline_current_dev.json`
-(DEV split) are the FROZEN numbers of the shipped engine, from the runs reported below, before
-anyone changed it. Do not regenerate them to make a change look better; compare against them.
+(DEV split), with their `*_items.jsonl.gz` per-item companions, are the FROZEN numbers of the shipped engine, from the runs
+reported below, before anyone changed it. Do not regenerate them to make a change look better; compare against them.
+(They were regenerated once, with the engine untouched, after the adversarial review of this benchmark changed the
+measurement itself: KSR got intervals, lenient KSR moved to the same units as strict, the misspelling sets are now split by gold
+word, and the casing name frames lost their sentence-start row. See section 4.)
 
 ## 3. Data ledger and licences
 
@@ -123,8 +128,8 @@ allow it, because the individual pages carry their own copyright.
 | `gutenberg` | Project Gutenberg, 40 public-domain books | Public domain (US) | ship (train statistics allowed) | test excerpts | 28,285,624 | - |
 | `dailydialog` | DailyDialog (ConvLab mirror of li2017dailydialog) | CC BY-NC-SA 4.0 | **eval-only, never feeds shipped data** | no (regenerated from the host) | 3,738,236 | 745c1796cfe2… |
 | `empathetic` | EmpatheticDialogues (Estwld parquet mirror, train+valid+test) | CC BY-NC 4.0 upstream (Rashkin et al. 2019; the mirror's card says Apache-2.0, which contradicts the upstream licence, so the stricter one is assumed) | **eval-only, never feeds shipped data** | no (regenerated from the host) | 6,021,423 | e85c6e00b972… |
-| `wiki_misspellings` | Wikipedia: Lists of common misspellings / For machines | CC BY-SA 4.0 (share-alike) | **eval-only, never feeds shipped data** | no (regenerated from the host) | 99,150 | - |
-| `birkbeck` | Birkbeck spelling-error corpus (R. Mitton; the 'birkbeck' amalgamation is served as missp.dat) + aspell.dat | unclear (no licence stated on the host page; originates from the Oxford Text Archive) -> treated as eval-only | **eval-only, never feeds shipped data** | no (regenerated from the host) | 378,259 | - |
+| `wiki_misspellings` | Wikipedia: Lists of common misspellings / For machines | CC BY-SA 4.0 (share-alike) | **eval-only, never feeds shipped data** | no (regenerated from the host); but 143 of the 190 hand-picked pairs in `curated_misspell_curated.jsonl` are entries of this list, so that one file is attributed to Wikipedia and distributed under CC BY-SA 4.0 | 99,150 | - |
+| `birkbeck` | Birkbeck spelling-error corpus (R. Mitton; the 'birkbeck' amalgamation is served as missp.dat) + aspell.dat | unclear (no licence stated on the host page; originates from the Oxford Text Archive) -> treated as eval-only | **eval-only, never feeds shipped data** | no (regenerated from the host); 149 of the 190 hand-picked pairs in `curated_misspell_curated.jsonl` also occur here (single-word facts; see the note below the table) | 378,259 | - |
 
 Exact URLs and sha256 of every downloaded file (retrieved 2026-10-18):
 
@@ -189,6 +194,11 @@ Notes on individual entries:
 - EmpatheticDialogues: the mirror's card says Apache-2.0, the upstream licence is CC BY-NC 4.0; the stricter one is assumed.
 - Birkbeck: the host page states no licence and the corpus comes from the Oxford Text Archive; treated as eval-only.
   The Wikipedia list is share-alike, which is fine for evaluation and not for shipping.
+- The hand-written misspelling set (190 typed-to-gold pairs) is NOT independent of the public lists (the first version of `curated.py` called it
+  external-source-free, which was wrong): 143 of its pairs are verbatim entries of the Wikipedia list, 149 are in the Birkbeck
+  corpus, 34 in the aspell list (176 of 190 are in at least one list; 14 in none), checked against the cached copies. A single typed
+  to gold word pair is a fact rather than prose, but the overlap is real, so `curated_misspell_curated.jsonl` is attributed to Wikipedia
+  in `testsets/NOTICE.md` and distributed under CC BY-SA 4.0; it is used for evaluation only. The full lists are never copied.
 - Ideas not used: Enron email (personal data), WildChat/LMSYS (terms of use), Reddit and Twitter dumps (unclear licence).
   No commercial keyboard logs exist here, which is the biggest gap in the data (see Limitations).
 
@@ -212,17 +222,35 @@ Notes on individual entries:
   is verbatim train text. Within a split a unit text appears once.
 - **Deterministic sampling.** Which units/targets/typos are kept is a hash rank of their ids (`unit_rank`), never a PRNG
   state; `make_splits.py` has been run three times and every file that no one edited in between (all but the six curated files
-  that were corrected once, see the hand-written-sets bullet) was byte-identical (`diff -r`). Two full Kotlin runs of the final
-  data with the same engine produced identical `tasks` tables (all 21 compared, values and intervals; the failure lists and the
-  false-positive offender lists too); only the cost block (timings) differs between them.
+  that were corrected once, see the hand-written-sets bullet) was byte-identical (`diff -r`). The re-run after the adversarial
+  review changed exactly six of the 70 evaluation files (the dev and test halves of `misspell_real`, `curated_misspell_curated`
+  and `curated_casing_entities`) and reproduced the other 64 byte for byte. Three full Kotlin runs of the final
+  data with the same engine (the one before the frozen run, the frozen run, and a run of the committed code) produced identical
+  `tasks` tables (all 20 tasks, 466 groups, values and intervals; the failure lists and the false-positive offender lists too) and a
+  byte-identical `per_item.jsonl.gz`; only the cost block (timings) differs between them.
 - **Dictionary contamination cannot be excluded.** `dict_full_en.txt` has unknown provenance and could have been built
   from text that overlaps these corpora; nothing in the benchmark can check that.
-- **Hand-written sets** (`curated.py`) are split 50/50 dev/test by a hash of the row id. They were corrected once after the
+- **Misspellings are split by gold word, not by pair.** The public misspelling lists hold several misspellings per target
+  word (Birkbeck: about six). The first version split by a hash of the (typed, gold) pair, and the adversarial review measured the
+  result: 1,690 of the 2,500 test pairs (68 %) had a gold word that also occurred in dev, 8 curated-dev pairs sat in the public test
+  set and 7 curated-test rows were scored twice. A tuner who adds per-word entries on dev (typo-map rows, per-word boosts) would have
+  been rewarded on test. Both misspelling sets now use ONE function, `common.gold_split_of(gold)` (sha1 of the gold word, 50/50),
+  so every misspelling of a word, from every list, is on the same side, and the curated pairs are removed from the public pool.
+  `make_splits.py` asserts this on every run (`manifest.json` records `gold_words_on_both_sides: 0`,
+  `curated_pairs_in_public_pool: 0`); the measured overlap is now 0 of 2,500 test pairs. One residual channel remains:
+  22 misspelled strings occur on both sides aimed at different words (ambiguous slips such as `form`), which cannot be separated by gold word.
+- **Hand-written sets** (`curated.py`) are split 50/50 dev/test by a hash of the row id (misspellings: by gold word, above). They were corrected once after the
   first full run, before the baseline was frozen, because reading that run's failure list showed three errors in the SETS (not in the
   engine): a brand frame that contained the word `cant` (so the row also tested contraction restoring), a reference text that
   capitalised the letter after a leading digit (`2Day`), and text-speak rows that did not accept the conventional all-caps form of
   an initialism (`LOL`). 16 more contraction look-alike rows were added and `tests/test_data.py` now guards all three. No engine
-  behaviour was changed or looked at to decide any of this beyond those failure lists.
+  behaviour was changed or looked at to decide any of this beyond those failure lists. Two consequences to keep in mind: the
+  text-speak row accepts the all-caps initialism form because the engine produces it, which makes that row partly fitted to the
+  engine under test (read it as a regression check, not an independent measurement); and the test rows are frozen from now on.
+  The adversarial review then found a fourth defect and it was fixed once, before the baseline was re-frozen: the name frame
+  `{x} is coming to dinner` put the name at the start of a sentence, where the board's auto-capitalisation capitalises it whatever the
+  casing table contains, so 5 of the 9 test name rows were passed for free. That frame is replaced by `we invited {x} to dinner`
+  and `tests/test_data.py` forbids any frame that starts with the entity.
 
 Corpus sizes after normalisation (`manifest.json`; units are typeable messages or sentences of at most 160 characters):
 
@@ -268,11 +296,28 @@ assets, the way `HorizKeebService.nativeListener` wires them per keystroke:
 
 ## 6. Metric definitions
 
-All rates carry a 95 % **document-level (cluster) percentile bootstrap** interval (1,000 resamples of documents, seed
-20260101): items from one document are correlated, so resampling items would give intervals that are too narrow.
-Ratios (KSR) resample documents and recompute sum(saved)/sum(plain). `PredictionBenchMetricsTest` (15 tests) and
-`tests/test_metrics.py` check every definition below on toy cases whose answers are worked out by hand; the Python and
-Kotlin implementations are line-for-line twins.
+**Intervals.** Every rate carries a 95 % interval. The default is a **document-level (cluster) percentile bootstrap** (1,000
+resamples of documents, seed 20260101): items from one document are correlated, so resampling items would give intervals that are
+too narrow. **KSR is a ratio** and has its own interval from the same bootstrap, recomputing sum(saved)/sum(plain) on each
+resample (the harness stores it as `ksr`, `ksr_lenient`, `ksr_lenient_minus_strict` next to the `saved` and `plain` columns, whose
+own intervals are of the numerator and denominator separately and are not the KSR interval). Two exceptions, flagged in
+`metrics.json` (`"wilson": [...]`): a 0/1 metric that is exactly 0 % or 100 % in a group, and a 0/1 metric in a set where every item
+is its own document (the hand-written rows, the real-misspelling pairs), get the **Wilson score interval** treating the items as
+independent. A percentile bootstrap collapses to a point at the boundary (it used to print `0.0 [0.0, 0.0]` for 0 of 247
+contraction targets and for 0 of 26,592 dictionary words, and `100.0 [100.0, 100.0]` for 35 of 35 curated rows); Wilson gives
+an upper bound of 1.5 % for 0 of 247 and a lower bound of 90.1 % for 35 of 35. At the boundary the clustering cannot be
+estimated, so a Wilson bound there is a lower bound on the true uncertainty. A dagger (†) marks a group whose bootstrap
+interval rests on fewer than 30 **effective documents** (Kish: (sum n_d)² / sum n_d²). The formal slice is the case: half of its
+items come from 5 test books, so its effective cluster count is about 12 to 13 for the next-word, KSR and false-positive tasks (27 for
+the typo sets; the conversational and unseen slices have hundreds) and its intervals, although wide, are narrower
+than they should be (resampling 5 books cannot capture how another set of books would behave). The bootstrap does not reach the
+uncertainty of the choice of corpora at all.
+`PredictionBenchMetricsTest` (19 tests) and `tests/test_metrics.py` check every definition below on toy cases whose answers are
+worked out by hand. The Python and Kotlin metric code use the same definitions and the same user model, but their bootstrap random
+number generators differ (`java.util.Random` against numpy's `default_rng`, same seed), so the same observations give interval
+endpoints that can differ by a tenth of a point between the Kotlin table and a Python baseline column (for example `app_python`,
+whose candidate lists are proven identical to the engine's, shows 10.9 where the engine shows 11.0 as the lower end of next-word
+top-3); point estimates are identical.
 
 **Matching.** Gold and candidate are compared lower-cased with the curly apostrophe folded (`don’t` = `don't`). A second
 "exact case" figure requires the candidate's case to match the gold word's (a sentence-initial `The` is not satisfied by `the`).
@@ -293,8 +338,10 @@ strip** top-3 after `NativeKeyboardView.setSuggestions` has prepended the typed 
 follows the word directly, deleting the auto-inserted space costs 1 key; every other character costs 1 key; shift is free;
 the space the board inserts after a comma costs nothing in either arm; if autocorrect changed what was typed at a boundary
 the user taps backspace once (the engine's own revert) and retypes the breaker if the revert dropped it. `keys_plain` is the
-character count minus those comma spaces. Reported strict (exact case) and lenient (case-insensitive), plus keystrokes saved
-per word (= characters saved per word), taps per word, undos per word, and how often the final text equals the gold text.
+character count minus those comma spaces. Reported strict (exact case) and lenient (case-insensitive), BOTH on the same 1,200
+units (an earlier version ran the lenient pass on every second unit, which made the two columns incomparable), plus the paired
+per-unit difference lenient minus strict with its own interval; and keystrokes saved per word (= characters saved per word), taps per word,
+undos per word, and how often the final text equals the gold text.
 
 **Phrases.** The same KSR user model on the top-1,000 phrases built from the TRAIN split (`build_lists.py`; a phrase must
 be common in at least two conversational sources and is dropped if it is a contiguous part of a longer kept phrase that
@@ -304,7 +351,7 @@ These are not held-out data (they are train-derived or hand-written); they are t
 
 **Autocorrect on typos.** The field holds `so ` (mid-sentence), the misspelling is typed and a space ends the word. Outcome:
 *corrected* = output equals gold; *left as typed*; *changed to a wrong word* = anything else. Slices: edit distance (OSA)
-1 / 2 / 3+, whether the typed form is itself a dictionary word (a real-word error, which this engine never touches),
+1 / 2 / 3+, whether the typed form is itself a dictionary word (a real-word error, which this engine almost never corrects, F5),
 whether the gold word is in the dictionary, and "gold in the visible strip" (could the user at least tap it).
 
 **False positives.** Every unit of correct text is typed exactly as written, no suggestions taps; every word boundary the
@@ -353,61 +400,63 @@ are the comparable ones.
 
 ## 8. Results: the shipped engine
 
-Frozen run: test split, engine commit `809a0e3586`, `-Dbench=1`, 162 s wall. Full output is in
+Frozen run: test split, engine commit `809a0e3586`, `-Dbench=1`, 161 s wall. Full output is in
 [Appendix A](#appendix-a-full-output-of-the-frozen-test-run) and `scripts/prediction_bench/baseline_current.json`.
 Headline numbers (percent, 95 % CI):
 
 | metric | all | conv | formal | unseen |
 |---|---|---|---|---|
-| next word top-1 | 5.4 [5.0, 5.9] | 5.2 [4.6, 5.9] | 5.2 [4.4, 6.1] | 6.0 [5.0, 7.0] |
-| next word top-3 | 11.6 [11.0, 12.2] | 11.4 [10.6, 12.3] | 12.2 [11.0, 13.4] | 11.3 [10.1, 12.6] |
-| next word top-5 | 14.9 [14.2, 15.5] | 14.8 [13.8, 15.8] | 14.8 [13.4, 15.9] | 15.2 [13.7, 16.6] |
-| next word MRR@8 | 9.2 [8.8, 9.7] | 9.1 [8.4, 9.8] | 9.3 [8.3, 10.1] | 9.6 [8.5, 10.6] |
-| next word top-3, targets that are contractions | 0.0 [0.0, 0.0] | 0.0 [0.0, 0.0] | 0.0 [0.0, 0.0] | 0.0 [0.0, 0.0] |
-| prefix, 1 letter(s), 1 previous word: top-3 (engine list) | 38.6 [37.3, 39.7] | 38.1 [36.3, 39.9] | 36.3 [31.8, 38.5] | 41.7 [39.3, 44.2] |
-| prefix, 1 letter(s), 1 previous word: top-3 (visible strip) | 31.6 [30.4, 32.8] | 31.0 [29.2, 32.5] | 30.3 [26.7, 32.5] | 34.2 [31.7, 36.6] |
-| prefix, 2 letter(s), 1 previous word: top-3 (engine list) | 53.6 [52.1, 55.1] | 52.9 [50.8, 54.9] | 48.2 [42.6, 50.9] | 60.8 [57.8, 63.8] |
-| prefix, 2 letter(s), 1 previous word: top-3 (visible strip) | 44.6 [43.1, 46.3] | 44.3 [41.9, 46.4] | 38.0 [31.9, 41.2] | 52.3 [49.2, 55.3] |
-| prefix, 3 letter(s), 1 previous word: top-3 (engine list) | 70.9 [69.3, 72.5] | 70.6 [68.6, 72.8] | 63.8 [58.9, 67.3] | 79.3 [76.4, 82.0] |
-| prefix, 3 letter(s), 1 previous word: top-3 (visible strip) | 63.3 [61.6, 64.9] | 63.9 [61.8, 66.3] | 56.3 [50.4, 60.1] | 69.7 [66.4, 72.8] |
-| KSR strict (3 visible suggestions) | 30.3 | 29.5 | 30.5 | 31.5 |
-| KSR lenient (case-insensitive) | 30.6 | 30.1 | 31.1 | 30.9 |
+| next word top-1 | 5.4 [5.0, 5.9] | 5.2 [4.6, 5.9] | 5.2 [4.4, 6.1] † | 6.0 [5.0, 7.0] |
+| next word top-3 | 11.6 [11.0, 12.2] | 11.4 [10.6, 12.3] | 12.2 [11.0, 13.4] † | 11.3 [10.1, 12.6] |
+| next word top-5 | 14.9 [14.2, 15.5] | 14.8 [13.8, 15.8] | 14.8 [13.4, 15.9] † | 15.2 [13.7, 16.6] |
+| next word MRR@8 | 9.2 [8.8, 9.7] | 9.1 [8.4, 9.8] | 9.3 [8.3, 10.1] † | 9.6 [8.5, 10.6] |
+| next word top-3, targets that are contractions | 0.0 [0.0, 1.5] | 0.0 [0.0, 3.0] | 0.0 [0.0, 12.9] | 0.0 [0.0, 3.9] |
+| prefix, 1 letter(s), 1 previous word: top-3 (engine list) | 38.6 [37.3, 39.7] | 38.1 [36.3, 39.9] | 36.3 [31.8, 38.5] † | 41.7 [39.3, 44.2] |
+| prefix, 1 letter(s), 1 previous word: top-3 (visible strip) | 31.6 [30.4, 32.8] | 31.0 [29.2, 32.5] | 30.3 [26.7, 32.5] † | 34.2 [31.7, 36.6] |
+| prefix, 2 letter(s), 1 previous word: top-3 (engine list) | 53.6 [52.1, 55.1] | 52.9 [50.8, 54.9] | 48.2 [42.6, 50.9] † | 60.8 [57.8, 63.8] |
+| prefix, 2 letter(s), 1 previous word: top-3 (visible strip) | 44.6 [43.1, 46.3] | 44.3 [41.9, 46.4] | 38.0 [31.9, 41.2] † | 52.3 [49.2, 55.3] |
+| prefix, 3 letter(s), 1 previous word: top-3 (engine list) | 70.9 [69.3, 72.5] | 70.6 [68.6, 72.8] | 63.8 [58.9, 67.3] † | 79.3 [76.4, 82.0] |
+| prefix, 3 letter(s), 1 previous word: top-3 (visible strip) | 63.3 [61.6, 64.9] | 63.9 [61.8, 66.3] | 56.3 [50.4, 60.1] † | 69.7 [66.4, 72.8] |
+| KSR strict (3 visible suggestions) | 30.3 [29.7, 30.9] | 29.5 [28.6, 30.3] | 30.5 [29.3, 32.6] † | 31.5 [30.6, 32.3] |
+| KSR lenient (case-insensitive, same units) | 30.7 [30.1, 31.4] | 30.2 [29.4, 30.9] | 30.8 [29.6, 32.9] † | 31.7 [30.8, 32.5] |
+| KSR lenient minus strict (paired) | +0.4 pp [0.3, 0.6] | +0.7 pp [0.5, 1.0] | +0.3 pp [0.2, 0.4] | +0.2 pp [0.1, 0.3] |
 | keystrokes saved per word | 1.53 | 1.48 | 1.64 | 1.50 |
-| text typed with suggestions ends equal to gold | 98.3 [97.5, 99.0] | 97.8 [96.6, 99.0] | 100.0 [100.0, 100.0] | 97.7 [95.7, 99.0] |
-| typos 1%/char: corrected to gold | 35.9 [33.8, 37.9] | 34.8 [31.0, 38.3] | 35.6 [32.7, 38.6] | 37.9 [33.7, 42.1] |
-| typos 1%/char: changed to a WRONG word | 17.5 [15.8, 19.1] | 17.8 [15.1, 20.6] | 18.3 [16.2, 20.8] | 15.6 [12.6, 18.8] |
-| typos 3%/char: corrected to gold | 30.8 [28.6, 32.8] | 28.5 [25.4, 31.8] | 32.4 [28.6, 35.8] | 31.4 [27.3, 35.5] |
-| typos 3%/char: changed to a WRONG word | 17.2 [15.5, 18.7] | 17.5 [14.5, 20.4] | 17.5 [15.0, 19.9] | 16.0 [12.6, 19.7] |
-| typos 6%/char: corrected to gold | 32.1 [29.8, 34.2] | 33.3 [30.0, 37.0] | 31.8 [28.0, 35.4] | 30.8 [26.6, 35.0] |
-| typos 6%/char: changed to a WRONG word | 15.8 [14.1, 17.4] | 15.7 [13.0, 18.4] | 16.2 [13.6, 18.5] | 15.1 [12.1, 18.4] |
-| real public misspellings: corrected / wrong word (all lists) | 3.6 [2.9, 4.4] / 22.0 [20.3, 23.8] | | | |
-| real misspellings, edit distance 1: corrected / wrong word | 8.5 [6.8, 10.4] / 23.5 [20.7, 26.2] | | | |
-| curated common misspellings: corrected / wrong word | 15.6 [8.3, 22.9] / 9.4 [4.2, 14.6] | | | |
-| FALSE POSITIVE: correct word changed to another spelling | 0.4 [0.3, 0.5] | 0.5 [0.4, 0.7] | 0.3 [0.2, 0.4] | 0.1 [0.0, 0.2] |
-| ... of which common dictionary words | 0.0 [0.0, 0.0] | | | |
-| ... of which rarer dictionary words | 0.0 [0.0, 0.0] | | | |
+| text typed with suggestions ends equal to gold | 98.3 [97.5, 99.0] | 97.8 [96.6, 99.0] | 100.0 [98.7, 100.0] | 97.7 [95.7, 99.0] |
+| typos 1%/char: corrected to gold | 35.9 [33.8, 37.9] | 34.8 [31.0, 38.3] | 35.6 [32.7, 38.6] † | 37.9 [33.7, 42.1] |
+| typos 1%/char: changed to a WRONG word | 17.5 [15.8, 19.1] | 17.8 [15.1, 20.6] | 18.3 [16.2, 20.8] † | 15.6 [12.6, 18.8] |
+| typos 3%/char: corrected to gold | 30.8 [28.6, 32.8] | 28.5 [25.4, 31.8] | 32.4 [28.6, 35.8] † | 31.4 [27.3, 35.5] |
+| typos 3%/char: changed to a WRONG word | 17.2 [15.5, 18.7] | 17.5 [14.5, 20.4] | 17.5 [15.0, 19.9] † | 16.0 [12.6, 19.7] |
+| typos 6%/char: corrected to gold | 32.1 [29.8, 34.2] | 33.3 [30.0, 37.0] | 31.8 [28.0, 35.4] † | 30.8 [26.6, 35.0] |
+| typos 6%/char: changed to a WRONG word | 15.8 [14.1, 17.4] | 15.7 [13.0, 18.4] | 16.2 [13.6, 18.5] † | 15.1 [12.1, 18.4] |
+| real misspellings, edit distance 1 (the comparable row): corrected / wrong word | 7.9 [6.3, 9.7] / 27.0 [24.3, 29.9] | | | |
+| real misspellings, Wikipedia list (adult slips): corrected / wrong word | 8.2 [5.4, 12.3] / 17.6 [13.5, 22.8] | | | |
+| real misspellings, all lists pooled (88 % Birkbeck children's errors; diluted): corrected / wrong word | 3.7 [3.0, 4.5] / 22.9 [21.3, 24.6] | | | |
+| curated common misspellings: corrected / wrong word | 16.7 [10.4, 25.7] / 17.8 [11.2, 26.9] | | | |
+| FALSE POSITIVE: correct word changed to another spelling | 0.4 [0.3, 0.5] | 0.5 [0.4, 0.7] | 0.3 [0.2, 0.4] † | 0.1 [0.0, 0.2] |
+| ... of which common dictionary words | 0.00 [0.00, 0.02] | | | |
+| ... of which rarer dictionary words | 0.0 [0.0, 0.1] | | | |
 | ... of which unknown lower-case words (slang, rare, typos in the source) | 4.5 [3.5, 5.7] | | | |
 | ... of which names (capitalised, unknown) | 4.4 [2.3, 6.4] | | | |
-| ... of which ALL-CAPS acronyms | 25.0 [11.1, 44.1] | | | |
+| ... of which ALL-CAPS acronyms | 25.0 [11.1, 44.1] † | | | |
 | ... of which URL / number / handle chunks | 3.1 [0.4, 7.1] | | | |
-| apostrophe inserted into a correct word (separate, may be wanted) | 0.2 [0.1, 0.3] | 0.3 [0.2, 0.4] | 0.0 [0.0, 0.0] | 0.3 [0.2, 0.5] |
-| whole text typed exactly: left unchanged | 89.5 [88.0, 91.3] | 88.3 [86.3, 90.1] | 88.8 [85.2, 94.8] | 92.5 [90.4, 94.7] |
+| apostrophe inserted into a correct word (separate, may be wanted) | 0.2 [0.1, 0.3] | 0.3 [0.2, 0.4] | 0.0 [0.0, 0.0] † | 0.3 [0.2, 0.5] |
+| whole text typed exactly: left unchanged | 89.5 [88.0, 91.3] | 88.3 [86.3, 90.1] | 88.8 [85.2, 94.8] † | 92.5 [90.4, 94.7] |
 | typed in lower case: sentence starts capitalised | 95.1 [91.3, 98.2] | | | |
 | typed in lower case: pronoun I (I, I'm, I'll ...) | 91.8 [88.9, 94.6] | | | |
 | typed in lower case: proper nouns capitalised | 9.7 [7.3, 12.8] | | | |
-| typed in lower case: ALL-CAPS acronyms restored | 7.8 [3.2, 16.5] | | | |
+| typed in lower case: ALL-CAPS acronyms restored | 7.8 [3.2, 16.5] † | | | |
 | typed in lower case: false capital on a lower-case word (lower is better) | 0.3 [0.2, 0.5] | | | |
-| curated, contractions restored (dont to don't) (n=35) | 100.0 [100.0, 100.0] | | | |
-| curated, contraction look-alikes left alone (n=17) | 76.5 [52.9, 94.1] | | | |
-| curated, i / i'm capitalisation (n=16) | 87.5 [68.8, 100.0] | | | |
-| curated, lower-case proper nouns / brands / acronyms capitalised (n=61) | 83.6 [73.8, 93.4] | | | |
-| curated, names that are ordinary words left alone (n=14) | 100.0 [100.0, 100.0] | | | |
-| curated, text-speak kept or acceptable (n=21) | 95.2 [85.7, 100.0] | | | |
-| KSR on the top-1,000 data-driven phrases | 36.7 (14.8 keys plain, 9.4 with suggestions, per phrase) | | | |
-| KSR on the hand-written everyday phrases | 38.3 (14.6 keys plain, 9.0 with suggestions, per phrase) | | | |
+| curated, contractions restored (dont to don't) (n=35) | 100.0 [90.1, 100.0] | | | |
+| curated, contraction look-alikes left alone (n=17) | 76.5 [52.7, 90.4] | | | |
+| curated, i / i'm capitalisation (n=16) | 87.5 [64.0, 96.5] | | | |
+| curated, lower-case proper nouns / brands / acronyms capitalised (n=61) | 75.4 [63.3, 84.5] | | | |
+| curated, names that are ordinary words left alone (n=14) | 100.0 [78.5, 100.0] | | | |
+| curated, text-speak kept or acceptable (n=21) | 95.2 [77.3, 99.2] | | | |
+| KSR on the top-1,000 data-driven phrases | 36.7 [35.8, 37.5] (14.8 keys plain, 9.4 with suggestions, per phrase) | | | |
+| KSR on the hand-written everyday phrases | 38.3 [36.4, 40.3] (14.6 keys plain, 9.0 with suggestions, per phrase) | | | |
 
 
-Cost on the JVM (not a device; the machine was shared with a Python job during the frozen run, so an identical rerun on an otherwise idle machine is quoted at the end for comparison): letter key p50 0.065 ms, p95 1.01 ms, p99 1.26 ms (155,190 keys); word-boundary key p50 0.013 ms, p95 0.060 ms, p99 3.1 ms (38,963 keys; autocorrect on an unknown word scans the dictionary); cold load 4.0 s for the first engine in the JVM (class loading and JIT) and 80 ms with a warm JIT; retained heap of the loaded tables 23.3 MB; assets 1,172,055 bytes (`dict_full_en.txt` 1,041,323, `bigrams_en.txt` 123,134, `casing_en.txt` 7,598). Idle-machine rerun: letter key p50 0.066 ms, p99 1.30 ms; word-boundary key p99 3.1 ms; cold load 2.7 s first, 80 ms warm; heap 23.3 MB. The accuracy tables of the two runs are identical.
+Cost on the JVM (not a device; the machine is shared with other jobs, so the first of two identical runs is quoted at the end for comparison): letter key p50 0.065 ms, p95 1.04 ms, p99 1.28 ms (155,190 keys); word-boundary key p50 0.013 ms, p95 0.060 ms, p99 3.1 ms (38,963 keys; autocorrect on an unknown word scans the dictionary); cold load 2.7 s for the first engine in the JVM (class loading and JIT) and 95 ms with a warm JIT; retained heap of the loaded tables 23.3 MB; assets 1,172,055 bytes (`dict_full_en.txt` 1,041,323, `bigrams_en.txt` 123,134, `casing_en.txt` 7,598). Other run: letter key p50 0.065 ms, p99 1.31 ms; word-boundary key p99 3.1 ms; cold load 2.6 s first, 136 ms warm; heap 23.3 MB. The accuracy tables of the two runs are identical (checked key by key).
 
 ## 9. Results: Python baselines and headroom
 
@@ -422,7 +471,7 @@ not in the lexicon with its most frequent neighbour within edit distance 1 (SymS
 names list, no casing and no strength setting. They are references for what a plain edit-distance lookup achieves on the same items,
 not candidates to ship.
 
-split `test`. Percent with a 95% document-level bootstrap interval.
+split `test`. Percent with a 95% interval: document-level bootstrap (KSR: bootstrap of sum(saved)/sum(plain)); Wilson for 0/1 metrics at 0 % or 100 % and for sets where every item is its own document. † = fewer than 30 effective documents (Kish), so the interval is too narrow.
 
 #### Next word, top-3 (natural context)
 
@@ -430,7 +479,7 @@ split `test`. Percent with a 95% document-level bootstrap interval.
 |---|---|---|---|---|---|
 | all | 11.6 [11.0, 12.2] | 7.7 [7.1, 8.4] | 11.6 [10.9, 12.2] | 11.6 [10.9, 12.2] | 29.8 [28.9, 30.9] |
 | conv | 11.4 [10.6, 12.3] | 6.9 [6.2, 7.6] | 11.4 [10.4, 12.4] | 11.4 [10.4, 12.4] | 31.8 [30.3, 33.1] |
-| formal | 12.2 [11.0, 13.4] | 9.8 [8.3, 10.9] | 12.2 [11.0, 13.3] | 12.2 [11.0, 13.3] | 24.9 [22.6, 26.4] |
+| formal | 12.2 [11.0, 13.4] † | 9.8 [8.3, 10.9] † | 12.2 [11.0, 13.3] † | 12.2 [11.0, 13.3] † | 24.9 [22.6, 26.4] † |
 | unseen | 11.3 [10.1, 12.6] | 7.2 [6.1, 8.3] | 11.3 [10.2, 12.5] | 11.3 [10.2, 12.5] | 30.8 [29.1, 32.6] |
 
 #### Next word, top-1
@@ -439,7 +488,7 @@ split `test`. Percent with a 95% document-level bootstrap interval.
 |---|---|---|---|---|---|
 | all | 5.4 [5.0, 5.9] | 3.7 [3.2, 4.2] | 5.4 [5.0, 5.9] | 5.4 [5.0, 5.9] | 18.5 [17.6, 19.5] |
 | conv | 5.2 [4.6, 5.9] | 3.2 [2.7, 3.8] | 5.2 [4.6, 5.8] | 5.2 [4.6, 5.8] | 20.2 [19.0, 21.4] |
-| formal | 5.2 [4.4, 6.1] | 5.8 [4.8, 6.6] | 5.2 [4.4, 6.0] | 5.2 [4.4, 6.0] | 14.8 [13.6, 16.0] |
+| formal | 5.2 [4.4, 6.1] † | 5.8 [4.8, 6.6] † | 5.2 [4.4, 6.0] † | 5.2 [4.4, 6.0] † | 14.8 [13.6, 16.0] † |
 | unseen | 6.0 [5.0, 7.0] | 2.5 [1.9, 3.2] | 6.0 [5.0, 6.9] | 6.0 [5.0, 6.9] | 18.8 [17.4, 20.3] |
 
 #### Next word, MRR@8
@@ -448,7 +497,7 @@ split `test`. Percent with a 95% document-level bootstrap interval.
 |---|---|---|---|---|---|
 | all | 9.2 [8.8, 9.7] | 6.2 [5.6, 6.8] | 9.2 [8.8, 9.7] | 9.2 [8.8, 9.7] | 25.7 [24.8, 26.6] |
 | conv | 9.1 [8.4, 9.8] | 5.5 [5.0, 6.1] | 9.1 [8.4, 9.8] | 9.1 [8.4, 9.8] | 27.5 [26.3, 28.7] |
-| formal | 9.3 [8.3, 10.1] | 8.5 [7.2, 9.4] | 9.3 [8.4, 10.1] | 9.3 [8.4, 10.1] | 21.1 [19.5, 22.3] |
+| formal | 9.3 [8.3, 10.1] † | 8.5 [7.2, 9.4] † | 9.3 [8.4, 10.1] † | 9.3 [8.4, 10.1] † | 21.1 [19.5, 22.3] † |
 | unseen | 9.6 [8.5, 10.6] | 5.3 [4.6, 6.1] | 9.6 [8.6, 10.5] | 9.6 [8.6, 10.5] | 26.6 [25.2, 28.0] |
 
 #### Next word, top-3 by words of context (same targets)
@@ -495,10 +544,10 @@ split `test`. Percent with a 95% document-level bootstrap interval.
 
 | group | engine (shipped) | app_freq_only | app_python | app_python_ctxfix | kn_trigram |
 |---|---|---|---|---|---|
-| all | 30.3 | 29.9 | 30.6 | 30.6 | 41.6 |
-| conv | 29.5 | 29.2 | 30.0 | 30.1 | 42.7 |
-| formal | 30.5 | 30.2 | 30.6 | 30.6 | 39.7 |
-| unseen | 31.5 | 31.0 | 31.7 | 31.7 | 42.3 |
+| all | 30.3 [29.7, 30.9] | 29.9 [29.3, 30.5] | 30.6 [30.0, 31.2] | 30.6 [29.9, 31.2] | 41.6 [40.9, 42.4] |
+| conv | 29.5 [28.6, 30.3] | 29.2 [28.3, 29.9] | 30.0 [29.1, 30.7] | 30.1 [29.2, 30.9] | 42.7 [41.5, 43.8] |
+| formal | 30.5 [29.3, 32.6] † | 30.2 [29.1, 31.9] † | 30.6 [29.4, 32.4] † | 30.6 [29.3, 32.6] † | 39.7 [38.9, 41.0] † |
+| unseen | 31.5 [30.6, 32.3] | 31.0 [30.2, 31.9] | 31.7 [30.9, 32.6] | 31.7 [30.9, 32.6] | 42.3 [41.4, 43.3] |
 
 #### Synthetic typos, 1% per character: corrected to gold
 
@@ -506,9 +555,9 @@ split `test`. Percent with a 95% document-level bootstrap interval.
 |---|---|---|---|---|
 | all | 35.9 [33.8, 37.9] | 66.7 [64.4, 68.9] | 68.2 [65.8, 70.3] | 68.2 [65.8, 70.4] |
 | ed:1 | 36.1 [34.0, 38.2] | 68.1 [66.0, 70.2] | 68.1 [66.0, 70.2] | 68.1 [66.0, 70.2] |
-| ed:2 | 22.0 [10.0, 35.7] | 0.0 [0.0, 0.0] | 70.7 [55.8, 85.0] | 70.7 [55.8, 85.0] |
+| ed:2 | 22.0 [10.0, 35.7] | 0.0 [0.0, 8.6] | 70.7 [55.8, 85.0] | 70.7 [55.8, 85.0] |
 | ed:3+ | n/a | n/a | n/a | n/a |
-| typed_in_dict:true | 2.3 [1.1, 3.9] | 0.0 [0.0, 0.0] | 0.0 [0.0, 0.0] | 0.0 [0.0, 0.0] |
+| typed_in_dict:true | 2.3 [1.1, 3.9] | 0.0 [0.0, 0.9] | 0.0 [0.0, 0.9] | 0.0 [0.0, 0.9] |
 | typed_in_dict:false | 45.1 [43.0, 47.4] | 85.1 [83.3, 86.8] | 87.0 [85.3, 88.6] | 87.0 [85.3, 88.6] |
 
 #### Synthetic typos, 1% per character: changed to a wrong word
@@ -519,7 +568,7 @@ split `test`. Percent with a 95% document-level bootstrap interval.
 | ed:1 | 17.3 [15.6, 19.0] | 8.7 [7.4, 9.9] | 9.4 [8.3, 10.7] | 9.4 [8.2, 10.7] |
 | ed:2 | 26.8 [14.3, 41.9] | 22.0 [9.5, 36.4] | 26.8 [12.8, 41.9] | 26.8 [12.8, 41.9] |
 | ed:3+ | n/a | n/a | n/a | n/a |
-| typed_in_dict:true | 1.4 [0.4, 2.6] | 0.0 [0.0, 0.0] | 0.0 [0.0, 0.0] | 0.0 [0.0, 0.0] |
+| typed_in_dict:true | 1.4 [0.4, 2.6] | 0.0 [0.0, 0.9] | 0.0 [0.0, 0.9] | 0.0 [0.0, 0.9] |
 | typed_in_dict:false | 22.0 [20.0, 23.9] | 11.4 [9.8, 13.0] | 12.5 [10.9, 14.2] | 12.5 [10.9, 14.2] |
 
 #### Synthetic typos, 3% per character: corrected to gold
@@ -528,9 +577,9 @@ split `test`. Percent with a 95% document-level bootstrap interval.
 |---|---|---|---|---|
 | all | 30.8 [28.6, 32.8] | 61.7 [59.7, 63.7] | 64.9 [62.9, 66.9] | 65.0 [63.0, 67.0] |
 | ed:1 | 32.5 [30.0, 34.8] | 66.3 [64.0, 68.5] | 66.3 [64.0, 68.5] | 66.4 [64.1, 68.6] |
-| ed:2 | 8.1 [3.9, 13.4] | 0.0 [0.0, 0.0] | 47.4 [37.0, 57.8] | 48.1 [37.8, 58.6] |
-| ed:3+ | 0.0 [0.0, 0.0] | 0.0 [0.0, 0.0] | 0.0 [0.0, 0.0] | 0.0 [0.0, 0.0] |
-| typed_in_dict:true | 1.9 [0.7, 3.3] | 0.0 [0.0, 0.0] | 0.0 [0.0, 0.0] | 0.0 [0.0, 0.0] |
+| ed:2 | 8.1 [3.9, 13.4] | 0.0 [0.0, 2.8] | 47.4 [37.0, 57.8] | 48.1 [37.8, 58.6] |
+| ed:3+ | 0.0 [0.0, 49.0] | 0.0 [0.0, 49.0] | 0.0 [0.0, 49.0] | 0.0 [0.0, 49.0] |
+| typed_in_dict:true | 1.9 [0.7, 3.3] | 0.0 [0.0, 0.9] | 0.0 [0.0, 0.9] | 0.0 [0.0, 0.9] |
 | typed_in_dict:false | 38.8 [36.1, 41.2] | 78.7 [76.8, 80.7] | 82.8 [81.1, 84.7] | 82.9 [81.2, 84.8] |
 
 #### Synthetic typos, 3% per character: changed to a wrong word
@@ -540,8 +589,8 @@ split `test`. Percent with a 95% document-level bootstrap interval.
 | all | 17.2 [15.5, 18.7] | 10.8 [9.3, 12.2] | 12.6 [11.2, 14.0] | 12.5 [11.0, 13.9] |
 | ed:1 | 17.0 [15.4, 18.6] | 9.5 [8.0, 10.8] | 10.5 [9.1, 11.9] | 10.4 [9.1, 11.8] |
 | ed:2 | 18.5 [11.8, 24.7] | 28.9 [21.6, 36.4] | 41.5 [32.8, 49.3] | 40.7 [32.3, 48.6] |
-| ed:3+ | 25.0 [0.0, 75.0] | 0.0 [0.0, 0.0] | 25.0 [0.0, 75.0] | 25.0 [0.0, 75.0] |
-| typed_in_dict:true | 1.2 [0.2, 2.3] | 0.0 [0.0, 0.0] | 0.0 [0.0, 0.0] | 0.0 [0.0, 0.0] |
+| ed:3+ | 25.0 [4.6, 69.9] | 0.0 [0.0, 49.0] | 25.0 [4.6, 69.9] | 25.0 [4.6, 69.9] |
+| typed_in_dict:true | 1.2 [0.2, 2.3] | 0.0 [0.0, 0.9] | 0.0 [0.0, 0.9] | 0.0 [0.0, 0.9] |
 | typed_in_dict:false | 21.6 [19.5, 23.6] | 13.7 [11.9, 15.4] | 16.1 [14.2, 17.7] | 15.9 [14.1, 17.6] |
 
 #### Synthetic typos, 6% per character: corrected to gold
@@ -550,9 +599,9 @@ split `test`. Percent with a 95% document-level bootstrap interval.
 |---|---|---|---|---|
 | all | 32.1 [29.8, 34.2] | 58.7 [56.2, 60.7] | 63.9 [61.7, 65.9] | 63.9 [61.7, 65.9] |
 | ed:1 | 35.1 [32.9, 37.6] | 66.9 [64.5, 69.2] | 66.9 [64.5, 69.2] | 66.9 [64.5, 69.2] |
-| ed:2 | 11.6 [7.6, 16.4] | 0.0 [0.0, 0.0] | 46.9 [40.3, 53.7] | 46.9 [40.3, 53.7] |
-| ed:3+ | 0.0 [0.0, 0.0] | 0.0 [0.0, 0.0] | 0.0 [0.0, 0.0] | 0.0 [0.0, 0.0] |
-| typed_in_dict:true | 1.8 [0.7, 3.3] | 0.0 [0.0, 0.0] | 0.0 [0.0, 0.0] | 0.0 [0.0, 0.0] |
+| ed:2 | 11.6 [7.6, 16.4] | 0.0 [0.0, 1.7] | 46.9 [40.3, 53.7] | 46.9 [40.3, 53.7] |
+| ed:3+ | 0.0 [0.0, 14.3] | 0.0 [0.0, 14.3] | 0.0 [0.0, 14.3] | 0.0 [0.0, 14.3] |
+| typed_in_dict:true | 1.8 [0.7, 3.3] | 0.0 [0.0, 0.9] | 0.0 [0.0, 0.9] | 0.0 [0.0, 0.9] |
 | typed_in_dict:false | 40.4 [37.7, 43.3] | 74.9 [72.4, 77.0] | 81.6 [79.5, 83.5] | 81.6 [79.5, 83.5] |
 
 #### Synthetic typos, 6% per character: changed to a wrong word
@@ -562,24 +611,24 @@ split `test`. Percent with a 95% document-level bootstrap interval.
 | all | 15.8 [14.1, 17.4] | 10.5 [9.0, 12.1] | 12.9 [11.4, 14.4] | 12.9 [11.4, 14.4] |
 | ed:1 | 15.3 [13.7, 16.9] | 7.6 [6.3, 9.1] | 8.5 [7.2, 9.9] | 8.5 [7.2, 9.9] |
 | ed:2 | 20.5 [14.9, 25.9] | 33.0 [27.1, 39.2] | 45.1 [38.0, 51.6] | 45.1 [38.0, 51.6] |
-| ed:3+ | 0.0 [0.0, 0.0] | 4.3 [0.0, 15.0] | 34.8 [14.3, 54.2] | 34.8 [14.3, 54.2] |
-| typed_in_dict:true | 2.1 [0.8, 3.5] | 0.0 [0.0, 0.0] | 0.0 [0.0, 0.0] | 0.0 [0.0, 0.0] |
+| ed:3+ | 0.0 [0.0, 14.3] | 4.3 [0.0, 15.0] † | 34.8 [14.3, 54.2] † | 34.8 [14.3, 54.2] † |
+| typed_in_dict:true | 2.1 [0.8, 3.5] | 0.0 [0.0, 0.9] | 0.0 [0.0, 0.9] | 0.0 [0.0, 0.9] |
 | typed_in_dict:false | 19.5 [17.7, 21.5] | 13.3 [11.6, 15.5] | 16.5 [14.5, 18.7] | 16.5 [14.5, 18.7] |
 
 #### Real public misspellings: corrected to gold
 
 | group | engine (shipped) | symspell_d1 | symspell_d2 | norvig |
 |---|---|---|---|---|
-| all | 3.6 [2.9, 4.4] | 26.4 [24.6, 28.2] | 36.9 [35.0, 38.8] | 36.9 [35.0, 38.9] |
-| ed:1 | 8.5 [6.8, 10.4] | 70.5 [67.6, 73.2] | 70.5 [67.6, 73.2] | 70.4 [67.5, 73.1] |
-| ed:2 | 1.7 [0.7, 2.9] | 0.0 [0.0, 0.0] | 43.8 [39.9, 48.0] | 43.8 [39.9, 48.0] |
-| ed:3+ | 0.1 [0.0, 0.3] | 0.0 [0.0, 0.0] | 0.0 [0.0, 0.0] | 0.2 [0.0, 0.5] |
+| all | 3.7 [3.0, 4.5] | 27.0 [25.3, 28.7] | 36.4 [34.6, 38.3] | 36.6 [34.8, 38.5] |
+| ed:1 | 7.9 [6.3, 9.7] | 69.7 [66.7, 72.5] | 69.7 [66.7, 72.5] | 69.7 [66.7, 72.5] |
+| ed:2 | 2.7 [1.6, 4.3] | 0.0 [0.0, 0.7] | 41.9 [37.9, 46.1] | 42.1 [38.1, 46.2] |
+| ed:3+ | 0.1 [0.0, 0.6] | 0.0 [0.0, 0.4] | 0.0 [0.0, 0.4] | 0.4 [0.2, 1.1] |
 
 #### Real public misspellings: changed to a wrong word
 
 | group | engine (shipped) | symspell_d1 | symspell_d2 | norvig |
 |---|---|---|---|---|
-| all | 22.0 [20.3, 23.8] | 19.7 [18.2, 21.3] | 34.9 [33.1, 36.8] | 34.9 [33.1, 36.8] |
+| all | 22.9 [21.3, 24.6] | 20.4 [18.9, 22.0] | 35.8 [34.0, 37.7] | 35.6 [33.8, 37.5] |
 
 #### FALSE POSITIVES: correct words changed (spelling)
 
@@ -587,13 +636,13 @@ split `test`. Percent with a 95% document-level bootstrap interval.
 |---|---|---|---|---|
 | all | 0.4 [0.3, 0.5] | 0.7 [0.5, 0.8] | 1.0 [0.8, 1.1] | 1.0 [0.8, 1.1] |
 | conv | 0.5 [0.4, 0.7] | 1.0 [0.8, 1.2] | 1.3 [1.1, 1.6] | 1.3 [1.1, 1.6] |
-| formal | 0.3 [0.2, 0.4] | 0.6 [0.4, 0.7] | 1.0 [0.8, 1.3] | 1.0 [0.8, 1.3] |
+| formal | 0.3 [0.2, 0.4] † | 0.6 [0.4, 0.7] † | 1.0 [0.8, 1.3] † | 1.0 [0.8, 1.3] † |
 | unseen | 0.1 [0.0, 0.2] | 0.1 [0.1, 0.2] | 0.2 [0.1, 0.3] | 0.2 [0.1, 0.3] |
-| dict_top5k | 0.0 [0.0, 0.0] | 0.0 [0.0, 0.0] | 0.0 [0.0, 0.0] | 0.0 [0.0, 0.0] |
-| dict_rare | 0.0 [0.0, 0.0] | 0.0 [0.0, 0.0] | 0.0 [0.0, 0.0] | 0.0 [0.0, 0.0] |
+| dict_top5k | 0.00 [0.00, 0.02] | 0.00 [0.00, 0.02] | 0.00 [0.00, 0.02] | 0.00 [0.00, 0.02] |
+| dict_rare | 0.0 [0.0, 0.1] | 0.0 [0.0, 0.1] | 0.0 [0.0, 0.1] | 0.0 [0.0, 0.1] |
 | oov_lower | 4.5 [3.5, 5.7] | 7.3 [5.8, 8.7] | 10.1 [8.5, 12.0] | 10.1 [8.5, 12.0] |
 | oov_name | 4.4 [2.3, 6.4] | 7.9 [4.3, 10.9] | 14.7 [8.9, 19.9] | 14.7 [8.9, 19.9] |
-| oov_acronym | 25.0 [11.1, 44.1] | 71.1 [56.0, 87.5] | 81.6 [70.4, 93.3] | 81.6 [70.4, 93.3] |
+| oov_acronym | 25.0 [11.1, 44.1] † | 71.1 [56.0, 87.5] † | 81.6 [70.4, 93.3] † | 81.6 [70.4, 93.3] † |
 | url_number_handle | 3.1 [0.4, 7.1] | 5.8 [0.9, 11.7] | 8.1 [3.0, 14.1] | 8.1 [3.0, 14.1] |
 
 
@@ -619,8 +668,14 @@ targets with exactly 1, 2 and 3 previous words gives identical results to the la
 rows; the sweep table in Appendix A). The next-word list comes from `NativeSuggest.bigramFollowers(prevWord)`, a table of
 3,651 head words with at most 6 followers each, topped up with a fixed starter list (`the and you that have for with this`).
 A Kneser-Ney trigram trained on the same TRAIN split reaches 29.8 % top-3 on the same targets (the shipped path
-11.6 %, frequency-only 7.7 %), so about 18.2 points of next-word accuracy are available to a model that
-uses the context it is given; the distilgpt2 ceiling is 31.5 % top-3 on single-token targets.
+11.6 %, frequency-only 7.7 %), a gap of 18.2 points. That gap is NOT all "using the context it is given",
+because the Kneser-Ney model is trained in-domain (on the train split of the same corpora the test items come from) while the engine's
+bigram table was built from WordNet glosses. The context sweep separates the two: with ONE word of context the trigram model
+(effectively an interpolated bigram) already reaches 18.2 % against the engine's 11.7 %, so about 6.5 points are better bigram
+DATA, and the other 11 or so (18.2 to 29.5) come from the second context word. The unseen-domain slice, whose sources are in
+nobody's train split, is a partial control for memorisation: the trigram still scores 30.8 % there against the engine's 11.3 %
+(conv 31.8 against 11.4), so the gap is not an artefact of testing on the training domain, although the trained text is
+conversational too. The distilgpt2 ceiling is 31.5 % top-3 on single-token targets.
 
 **F2. While a word is being typed, the bigram table is looked up under the half-typed word, so it never helps
 completion.** `NativeTypingEngine.candidates` takes the "previous word" from the last run of letters in the field text before the
@@ -639,27 +694,33 @@ engine's list but 31.6 % for what is visible (2 letters: 53.6 vs 44.6; 3 letters
 its cost (it is the place the user taps to keep the word as typed) is a product decision, but it is a measurable one now.
 
 **F4. Contractions and the pronoun "I" cannot be predicted.** None of the 247 contraction targets (`don't`, `it's`, `I'm`) is in the
-engine's top 8 (0.0 %; the bigram table contains no apostrophe forms at all), and the pronoun "I" is in the top 3 for 3.1 % of its
+engine's top 8 (0.0 % [0.0, 1.5], Wilson; the bigram table contains no apostrophe forms at all), and the pronoun "I" is in the top 3 for 3.1 % of its
 294 targets, always as lower-case `i` (exact-case top-3: 0 of 294). Such words are only rescued afterwards by `ContractionRules`
 and `fixLoneI`, when the user has already typed them.
 
-**F5. Autocorrect fixes about a third of typing slips, changes another sixth into a wrong word, and never touches a real word.**
+**F5. Autocorrect fixes about a third of typing slips, changes another sixth into a wrong word, and does nothing about real-word errors.**
 At 3 % errors per character: 30.8 % corrected [28.6, 32.8], 52.1 % left as typed, 17.2 % changed to a wrong word [15.5, 18.7]. When
 the engine acts, it is right about 64 % of the time. Typos that happen to spell another word (21.6 % of the set, for example
-`from` typed as `form`) are corrected 1.9 % of the time: the engine does no context-sensitive correction. Typos two edits away are
-corrected 8.1 % of the time. On real public misspellings the engine corrects 3.6 % [2.9, 4.4] and changes 22.0 % [20.3, 23.8] to a
-wrong word, i.e. it is wrong six times as often as right (edit distance 1: 8.5 % vs 23.5 %). On the 96 hand-picked common misspellings
-of the test half 15.6 % [8.3, 22.9] are corrected, 75.0 % are left as typed and 9.4 % are changed to a wrong word (`fourty` becomes
-`fourth`, `interupt` becomes `interior`; `adress`, `accomodate`, `begining`, `grammer`, `knowlege` and 67 more are left as typed).
+`from` typed as `form`) are corrected 1.9 % [0.7, 3.3] of the time and changed to another word 1.2 %: the engine does no context-sensitive correction. (So "never
+touches a real word" is true of words typed as intended, F6, with the contraction look-alikes of F8 as the exception, not of real-word slips.)
+Typos two edits away are corrected 8.1 % of the time. On real public misspellings the rows to read are the comparable ones: at edit
+distance 1 (967 pairs) the engine corrects 7.9 % [6.3, 9.7] and changes 27.0 % [24.3, 29.9] to a wrong word, i.e. it is wrong three to
+four times as often as right; on the Wikipedia list (255 pairs, adult slips) 8.2 % [5.4, 12.3] against 17.6 % [13.5, 22.8]. The pooled
+headline (3.7 % [3.0, 4.5] corrected, 22.9 % [21.3, 24.6] wrong, 2,500 pairs) is diluted by Birkbeck, which is 88 % of the set
+(2,211 pairs, children's orthographic errors, 968 pairs in all at edit distance 3 or more). On the 90 hand-picked common misspellings
+of the test half 16.7 % [10.4, 25.7] are corrected, 65.6 % are left as typed and 17.8 % are changed to a wrong word (`gaurd` becomes
+`gauge`, `cheif` becomes `shelf`, `dilema` becomes `cinema`, `preceed` becomes `pressed`; `acheive`, `calender`, `concious`,
+`enviroment`, `occassion` and 54 more are left as typed).
 For contrast (section 9), SymSpell at edit distance 1 over the same lexicon corrects 61.7 % of the 3 % synthetic typos with
-10.8 % changed to a wrong word, and 26.4 % of the real misspellings (edit distance 1: 70.5 % against the engine's 8.5 %),
-at a false-positive rate of 0.7 % against the engine's 0.4 % (the intervals do not overlap). The engine is more careful with
+10.8 % changed to a wrong word, and 27.0 % of the real misspellings (edit distance 1: 69.7 % against the engine's 7.9 %),
+at a false-positive rate of 0.7 % against the engine's 0.4 % (the intervals do not overlap: the engine's upper end is 0.47 %, SymSpell's lower end 0.55 %, which the one-decimal tables round to the same 0.5). The engine is more careful with
 words it does not know (4.5 % of unknown lower-case words changed against 7.3 %; acronyms 25.0 % against 71.1 %), yet it gives
 up about half of the fixes a plain edit-distance lookup finds and is wrong more often when it does act. So the fix rate has
 headroom, and combining an edit-distance lookup with a gate for names and acronyms is the obvious experiment.
 
 **F6. Autocorrect's false positives are all unknown words: names, slang, acronyms, handles.** 0.4 % of word events (109 of 28,930) are
-changed to a different spelling [0.3, 0.5]; none of the 26,592 dictionary words is. For words not in the dictionary: lower-case
+changed to a different spelling [0.3, 0.5]; none of the 26,592 dictionary words is (95 % upper bound 0.014 %, Wilson, events treated as
+independent; the 58 apostrophe insertions, F8, are counted in a separate column). For words not in the dictionary: lower-case
 slang or typos in the source 4.5 % [3.5, 5.7], capitalised names 4.4 % [2.3, 6.4], ALL-CAPS acronyms 25.0 % [11.1, 44.1],
 URL / number / handle chunks 3.1 % [0.4, 7.1]. The most frequent offenders in the test split: `Ziri` to `Siri` (9), `Manette` to `Nanette` (3),
 `chikku` to `chinky` (3), `numpy` to `bumpy` (2), `mrng` to `meng` (2), plus single hits such as `Grisha`, `Stiva`, `Barsad`, `AAMI`,
@@ -671,24 +732,26 @@ frequent single change.
 case.** The casing table has 351 entries: 301 "always" entries (acronyms, tech and consumer brands, places, languages and nationalities,
 months, days) and 50 context-dependent words; it has no section for given names. Sentence starts (95.1 %) and the pronoun I (91.8 %)
 work, false capitals are rare (0.3 %), and all-caps acronyms are restored for 7.8 % of the cases in running text. On the curated
-checklist 51 of 61 entities are capitalised; the misses are `scotland`, `robert`, `jennifer`, `matthew`, `rachel`, `snapchat`, `atm`,
-`vpn`, `american`, `british`: the table is a list, not a model.
+checklist 46 of 61 entities are capitalised; the misses are all nine given names (0 of 9: `robert`, `michael`, `jennifer`, `matthew`,
+`emma`, `liam`, `laura`, `rachel`, `amanda`) and `scotland`, `snapchat`, `atm`, `vpn`, `american`, `british`: the table is a list, not a
+model. (An earlier version of the set passed 5 of the 9 name rows for free: their frame put the name at the start of a sentence, where
+the board's auto-capitalisation capitalises it whatever the table says. Removing that frame lowered this row from 83.6 % to 75.4 %.)
 
 **F8. Contraction and text-speak rules have sharp edges (curated sets, test half).** Restoring `dont`, `im`, `ive` ... works
-(35 of 35). Real words that look like contractions are rewritten: `ill` becomes `I'll` ("i feel ill today" becomes "I feel I'll
+(35 of 35; Wilson lower bound 90.1 %). Real words that look like contractions are rewritten: `ill` becomes `I'll` ("i feel ill today" becomes "I feel I'll
 today", "the hospital treats the ill" becomes "the I'll"), and `lets` becomes `let's` in "she lets the dog out" (13 of 17 look-alike
-rows pass, 76.5 % [52.9, 94.1]). `i'm` and `i'll` typed WITH the apostrophe mid-sentence are not capitalised ("well i'll see" becomes
+rows pass, 76.5 % [52.7, 90.4]). `i'm` and `i'll` typed WITH the apostrophe mid-sentence are not capitalised ("well i'll see" becomes
 "Well i'll see", "i'm not sure if i'm ready" keeps its second `i'm`: 14 of 16 `i` rows pass). The chat abbreviations survive (20 of 21 rows; the
 casing table turns `thx` into `THX`). Names that are also ordinary words (`may`, `will`, `mark`, `apple`) are left alone (14 of 14).
 
 **F9. At the start of a sentence the empty-prefix suggestion list is lower-case.** Of 1,087 sentence-start targets the right word is in
 the top 3 for 5.1 %, but with the right capitalisation for none (0 of 1,087); the same holds for capitalised mid-sentence words (3.1 %
-ignoring case, 0 with case) and the pronoun I (3.1 % and 0). KSR strict (30.3 %) and lenient (30.6 %) differ little, so the effect on
-keystroke savings is small. This benchmark does not score what the board does with a tapped lower-case word at a sentence start.
+ignoring case, 0 with case) and the pronoun I (3.1 % and 0). KSR strict (30.3 %) and lenient (30.7 %), run on the same 1,200 units, differ by +0.4 points
+[0.3, 0.6] (paired), so the effect on keystroke savings is small. This benchmark does not score what the board does with a tapped lower-case word at a sentence start.
 
 **F10. Typing messages with the suggestions saves 30.3 % of key presses, and whole common phrases 37 to 38 %.** KSR strict is 30.3 %
-(conv 29.5, formal 30.5, unseen 31.5); keystrokes saved per word 1.53; 0.82 suggestion taps per word. The 1,000 most frequent training phrases
-save 36.7 % (14.8 keys down to 9.4), the 202 hand-written everyday phrases 38.3 % (14.6 down to 9.0). 98.3 % of the texts typed with
+[29.7, 30.9] (conv 29.5 [28.6, 30.3], formal 30.5 [29.3, 32.6] †, unseen 31.5 [30.6, 32.3]); keystrokes saved per word 1.53; 0.82 suggestion taps per word. The 1,000 most frequent training phrases
+save 36.7 % [35.8, 37.5] (14.8 keys down to 9.4), the 202 hand-written everyday phrases 38.3 % [36.4, 40.3] (14.6 down to 9.0). 98.3 % of the texts typed with
 suggestions end up character-for-character equal to the target, i.e. suggestion taps and autocorrect rarely corrupt text under this
 user model; the exceptions are the false positives of F6. The cost side is small: see section 8.
 
@@ -702,7 +765,7 @@ document on 2026-10-18; anything not found is said to be not found.
 
 | source | what it reports | metric and conditions | comparable to our numbers? |
 |---|---|---|---|
-| Hard, Rao, Mathews, Ramaswamy, Beaufays, Augenstein, Eichner, Kiddon, Ramage. *Federated Learning for Mobile Keyboard Prediction.* 2018 (v2 2019), arXiv:1811.03604 (cs.CL), https://arxiv.org/abs/1811.03604 | Gboard next-word prediction. Table 3, server-hosted logs: **n-gram FST baseline top-1 13.0 %, top-3 22.1 %**; server-trained CIFG 16.5 % / 27.1 %; federated CIFG 16.4 % / 27.0 %. Table 4, client caches, top-1: n-gram 12.5 ± 0.2, server CIFG 15.0 ± 0.5, federated CIFG 15.8 ± 0.3. Table 5, live traffic "prediction impression recall": n-gram 5.24 / 11.05 (top-1 / top-3), federated CIFG 5.82 / 13.75. | Recall = correct predictions / total tokens. Test: 25,000 sentences from opted-in US Gboard users' text logs (60 % chat, 4.1 words per sentence on average); the n-gram is Gboard's production 5-gram FST (1.25 M n-grams, 164 k unigrams) and **includes personalised user-history, contacts and email models**; the CIFG has a 10,000-word vocabulary and is 1.4 MB. | **No.** Different text (real keyboard logs, mostly chat, vs public corpora here), personalised baseline, different token counting (all tokens vs our word targets, OOV counted as misses), different vocabulary. Same order of magnitude as our next-word 5.4 % top-1 / 11.6 % top-3 only in the weakest sense: our engine has NO trigram and ONE word of context; their production n-gram is 5-gram with personalisation. |
+| Hard, Rao, Mathews, Ramaswamy, Beaufays, Augenstein, Eichner, Kiddon, Ramage. *Federated Learning for Mobile Keyboard Prediction.* 2018 (v2 2019), arXiv:1811.03604 (cs.CL), https://arxiv.org/abs/1811.03604 | Gboard next-word prediction. Table 3, server-hosted logs: **n-gram FST baseline top-1 13.0 %, top-3 22.1 %**; server-trained CIFG 16.5 % / 27.1 %; federated CIFG 16.4 % / 27.0 %. Table 4, client caches, top-1: n-gram 12.5 ± 0.2, server CIFG 15.0 ± 0.5, federated CIFG 15.8 ± 0.3. Table 5, live traffic "prediction impression recall": n-gram 5.24 / 11.05 (top-1 / top-3), federated CIFG 5.82 / 13.75. | Recall = correct predictions / total tokens. Test: 25,000 sentences from opted-in US Gboard users' text logs (4.1 words per sentence on average; the paper gives the logs data overall as about 60 % chat, not a figure for this test set specifically); the n-gram is Gboard's production 5-gram FST (1.25 M n-grams, 164 k unigrams) and **includes personalised user-history, contacts and email models**; the CIFG has a 10,000-word vocabulary and is 1.4 MB. | **No.** Different text (real keyboard logs, mostly chat, vs public corpora here), personalised baseline, different token counting (all tokens vs our word targets, OOV counted as misses), different vocabulary. Same order of magnitude as our next-word 5.4 % top-1 / 11.6 % top-3 only in the weakest sense: our engine has NO trigram and ONE word of context; their production n-gram is 5-gram with personalisation. |
 | Trnka and McCoy. *Evaluating Word Prediction: Framing Keystroke Savings.* ACL-08: HLT Short Papers, pp. 261-264, 2008, https://aclanthology.org/P08-2066/ | The definition we use: KS = (keys_normal - keys_with_prediction) / keys_normal. Table 1: a trigram model trained and tested separately on each corpus reaches 48.9 % (AAC email), 43.8 % (Callhome), 48.3 % (Charlotte), 42.3 % (SBCSAE), 49.0 % (MICASE), 60.4 % (Switchboard), 53.1 % (Slate) keystroke savings. Text: 58.7 % with 5 predictions on Switchboard word prediction (theoretical limit 78.4 %). The paper cites Copestake (1997) that 50-60 % may be the most to expect in practice. | Simulated "perfect" user who takes a prediction as soon as it appears; punctuation outside words removed; capitals count as one key press; a speak/newline key is included; windows of 1-10 predictions in the figures (the text I read does not state the window for Table 1); in-domain training and testing per corpus. | **No.** Our KSR (30.3 % strict, 3 visible slots, one of which holds the typed word after the first letter, punctuation costs keys, no in-domain training) uses a stricter user model; it is the same formula. The paper is the reason this document states its user model explicitly: a KSR number is meaningless without it. |
 | Yu, Kulkarni, Lee, Kim (Samsung). *An Embedded Deep Learning based Word Prediction.* 2017, arXiv:1707.01662 (cs.CL), https://arxiv.org/abs/1707.01662 | Table 3, keystroke savings / word prediction rate: proposed model 65.11 / 34.38 %, **Apple 64.35 / 33.73, SwiftKey 62.39 / 31.14, Samsung 59.81 / 28.84, Google 58.89 / 28.02**. | A manually curated set of 102 sentences (926 words, 3,746 characters, formal and informal) typed into each commercial keyboard and judged by three human evaluators; personalisation minimised "to the best of our efforts"; the same number of predictions for all solutions. KSS = share of key strokes not pressed against a keyboard without prediction or completion; WPR = percent of correct word predictions. Keyboard versions are not stated. | **No.** The authors are Samsung employees and the paper proposes a model that tops the table; 102 sentences is a small sample; the version of each keyboard is not given; the metric is the same family as ours but the data, the user model and the number of predictions differ. It is the only third-party-style comparison across the four products found. |
 | Xu, Zhang, Andrew, Choquette-Choo, Kairouz, McMahan, Rosenstock, Zhang. *Federated Learning of Gboard Language Models with Differential Privacy.* 2023, arXiv:2305.18465 (comment: ACL industry track), https://arxiv.org/abs/2305.18465 | Gboard's language-model features: next-word prediction (NWP, vocabulary about 10-20 k words), Smart Compose inline suggestions, on-the-fly rescoring (about 30 k words); training accuracy tracked as "top-1 in-vocab accuracy". No end-user accuracy table to compare with. | n/a | Not comparable (no numbers for our metrics). Cited for the architecture and vocabulary sizes: tens of thousands of words, neural, trained on-device. |
@@ -729,10 +792,10 @@ repository's code at the benchmarked commit.
 |---|---|---|---|---|---|
 | Autocorrect as you type | "Misspelled words might be corrected as you type." [G1] | With autocorrect or quick prediction insert on, "Microsoft SwiftKey will automatically insert a prediction for you when you tap the spacebar"; without it the spacebar inserts a plain space [S1] | "Auto-Correction uses your keyboard dictionary to spellcheck words as you type"; on by default [A1] | "Auto replace will complete or replace the word you are typing with the word it thinks is the most likely for the sentence"; accepted with space or enter [M1] | **Yes**: typo map + edit-distance, strength gentle/balanced/aggressive, never-correct list |
 | Undo / reject a correction | "To undo any corrections that may have been made automatically, tap Backspace" [G1] | "Undo autocorrect on backspace" restores what you typed; Android only, "not currently support[ed] ... on Microsoft SwiftKey for iOS" [S2] | "Reject a correction: Tap the 'x'. If you reject the same suggestion a few times, iPhone stops suggesting it" [A2]; iOS 17+ underlines corrected words and a tap opens alternatives [A1] | Not found [M1, M2] | **Yes**: backspace within 4 s restores the typed word, plus a typed/fixed chip; reverting adds the word to the never-correct list |
-| Next-word prediction | Suggestion types "like next words or emojis" can be chosen [G1]; three candidates in the strip, centre one first [G3] | "predicting the words that you are going to want to write next (next word prediction)"; the bar offers three options [S1] | "you can see choices for words and phrases you'd probably type next", based on past conversations, writing style and Safari sites [A1] | "The keyboard will suggest words for you as you are typing"; "Over time, predictive text learns your typing habits" [M1] | **Yes, weak**: 3,651-head bigram table with at most 6 followers, one word of context |
-| Phrase / longer prediction | Smart Compose offers inline suggestions "to make sentences easier to complete" [G1] | Not found [S1] | "Predictions that complete your word or phrase appear inline as you're typing" (language-dependent) [A2] | "Text suggestions" correct grammar and phrases, green underlines, per-app control [M2] | **Partial**: optional AI "Complete" chip; no n-gram phrase prediction |
+| Next-word prediction | Suggestion types "like next words or emojis" can be chosen [G1]; three candidates in the strip, centre one first [G3] | "predicting the words that you are going to want to write next (next word prediction)"; the bar offers three options [S1] | "you can see choices for words and phrases you'd probably type next", based on past conversations, writing style and Safari sites [A1] | "The keyboard will suggest words for you as you are typing" [M2]; "Over time, predictive text learns your typing habits" [M1] | **Yes, weak**: 3,651-head bigram table with at most 6 followers, one word of context |
+| Phrase / longer prediction | Smart Compose offers inline suggestions "to make sentences easier to complete" [G1] | Not found [S1] | "Predictions that complete your word or phrase appear inline as you're typing" (language-dependent) [A2] | The "Suggest text corrections" option: "The keyboard will automatically correct grammar and phrases for you" [M2] | **Partial**: optional AI "Complete" chip; no n-gram phrase prediction |
 | Emoji prediction | Emoji are one of the selectable suggestion types [G1] | Android: "Emoji predictions" toggle, listed languages only, "not ... on Microsoft SwiftKey for iOS" [S4] | "suggested words, emoji, and information appear above the onscreen keyboard" [A2] | "The keyboard will suggest emojis that match what you are typing" [M2] | **No** emoji in the strip (emoji panel only) |
-| Auto-capitalisation | An "Auto-capitalization" toggle in Text correction; the page tells you to turn it off "if it causes unwanted alterations" [G2] | "Auto Capitalize allows you to start new sentences with a capital letter" [S3] | Hardware keyboard: "capitalizes proper nouns and the first words in sentences as you type" [A3]; on-screen: not found [A1, A2, A4] | "Auto capitalize will automatically capitalize the first letter of each sentence" [M1, M2] | **Yes**: sentence starts and lone `i` to `I`; proper nouns only for a short casing table |
+| Auto-capitalisation | An "Auto-capitalization" toggle in Text correction; the page tells you to turn it off "if it causes unwanted alterations" [G2] | "Auto Capitalize allows you to start new sentences with a capital letter" [S3] | Hardware keyboard (the page is titled "Change typing assistance options for Magic Keyboard with iPhone"): "capitalizes proper nouns and the first words in sentences as you type" [A3], quoted from the first read of the page; a later re-fetch returned only its navigation, so this quote is not re-verified; on-screen: not found [A1, A2, A4] | "Auto capitalize will automatically capitalize the first letter of each sentence" [M1, M2] | **Yes**: sentence starts and lone `i` to `I`; proper nouns only for a short casing table |
 | Contractions / apostrophes | Not found [G1, G2] | Not found [S1] | Not found [A1, A2] | Not found [M1, M2] | **Partial**: ~45-form table (`dont`, `im`, `ive` ...); `i'm` typed with an apostrophe is not capitalised; `ill`, `lets` always rewritten |
 | Personalisation | "Gboard saves the words you type to help you with spelling ... saved only to your device" [G2]; add words to the dictionary [G1] | "also learns from you as you type", you can teach it new words [S1] | Suggestions based on your past conversations, writing style, Safari sites [A1] | "learn your frequently used words, as well as new words"; "Erase personalized predictions" [M1, M2] | **Yes, on device only**: learned words and word pairs (promoted after 3 uses), your own words list, per-app pause; no cloud |
 | Suggestions shown | 3 [G3] | 3 [S1] | not stated on the pages opened | not stated | up to 12 in a scrolling strip, 3 visible in portrait |
@@ -770,20 +833,25 @@ revised since.
 - **Typos are synthetic or from children's spelling tests.** The noise model is documented but invented; real finger slips differ
   (first-letter accuracy, hand posture, key-specific bias). Birkbeck is orthographic, not mechanical. All typo rows are for
   isolated words; context-sensitive correction is out of scope for this engine, and the benchmark does not score it.
-- **Small curated sets.** The hand-written sets have 13 to 96 rows per half; their intervals are wide and a single row moves a
-  number by 1 to 8 points. Treat them as a checklist of behaviours, not a statistic. The dev half of a set is for tuning; the test
+- **Small curated sets.** The hand-written sets have 14 to 90 rows per half; their Wilson intervals are wide (35 of 35 is
+  "at least 90 %", not "100 %") and a single row moves a number by 1 to 8 points. Treat them as a checklist of behaviours, not a
+  statistic. The dev half of a set is for tuning; the test
   half stays frozen (but these rows are public in this repository, so they are not secret).
 - **Test text can be partly seen at train time by the dictionary.** `dict_full_en.txt` has unknown provenance; the benchmark's
   train statistics (n-gram baseline, lists) cannot leak into the test split but the shipped dictionary might overlap it.
-- **Gutenberg is lumpy.** 40 books split by document gives 1 dev book and 5 test books; its numbers are driven by those books.
+- **Gutenberg is lumpy, and the formal slice is thin.** 40 books split by document gives 1 dev book and 5 test books; half of the
+  formal slice's items come from those 5 books, so its effective number of clusters is about 12 to 13 (Kish) and every formal-slice
+  bootstrap interval is marked †. A bootstrap over 5 books understates how much another set of books would differ; read the formal
+  slice as indicative and the all-slice and conversational numbers as the ones with usable intervals. More books or a finer
+  grain of document would change the split protocol and every number, so it is left as a known weakness.
 - **Duplicates.** 11 % of the SMS test units also occur in train (see section 4); exact-duplicate-free numbers would be lower
   for any memorising model.
 - **JVM cost numbers.** Latency, cold load and heap are measured on a desktop JVM under Robolectric. They rank versions of
   the engine against each other on one machine; they are not Android numbers and vary run to run (the p99 especially).
 - **Strip assumptions.** Three visible suggestions in portrait is taken from the task brief; the actual number depends on
   word widths. The "visible strip" figures include the typed word the strip prepends; the "engine list" figures do not.
-- **Keystroke counts use the first 150 units per source** (1,200 units), so the KSR intervals reflect that sample, not the
-  whole test split.
+- **Keystroke counts use the first 150 units per source** (1,200 units), so the KSR intervals (a bootstrap of sum(saved)/sum(plain)
+  over documents) reflect that sample, not the whole test split. The strict and lenient KSR use the same units.
 - **Comparison with commercial keyboards is by literature only** (section 11), with all the caveats stated there.
 
 ## Appendix A: full output of the frozen test run
@@ -791,7 +859,7 @@ revised since.
 Pasted verbatim from `scripts/prediction_bench/baseline_current.json`'s companion `metrics.md` (test split, engine
 `809a0e3586`). The corresponding dev-split output is in `baseline_current_dev.json`.
 
-mode `full`, split `test`, 161.789408 s wall. Values are percentages with a 95% document-level bootstrap interval in brackets. n is items.
+mode `full`, split `test`, 161.483357 s wall. Values are percentages with a 95% interval in brackets: a document-level bootstrap (KSR: of sum(saved)/sum(plain)), or a Wilson interval for 0/1 metrics at 0% / 100% and for sets where every item is its own document. † = fewer than 30 effective documents (Kish), so the bootstrap interval is too narrow. n is items.
 
 ### Next word (empty prefix, natural context of up to 3 previous words)
 
@@ -799,7 +867,7 @@ mode `full`, split `test`, 161.789408 s wall. Values are percentages with a 95% 
 |---|---|---|---|---|---|---|---|
 | all | 9600 | 5.4% [5.0, 5.9] | 11.6% [11.0, 12.2] | 14.9% [14.2, 15.5] | 18.4% [17.7, 19.2] | 9.2% [8.8, 9.7] | 10.8% [10.2, 11.4] |
 | conv | 4800 | 5.2% [4.6, 5.9] | 11.4% [10.6, 12.3] | 14.8% [13.8, 15.8] | 18.3% [17.2, 19.5] | 9.1% [8.4, 9.8] | 10.6% [9.8, 11.5] |
-| formal | 2400 | 5.2% [4.4, 6.1] | 12.2% [11.0, 13.4] | 14.8% [13.4, 15.9] | 18.8% [17.1, 20.0] | 9.3% [8.3, 10.1] | 11.3% [10.1, 12.4] |
+| formal | 2400 | 5.2% [4.4, 6.1] † | 12.2% [11.0, 13.4] † | 14.8% [13.4, 15.9] † | 18.8% [17.1, 20.0] † | 9.3% [8.3, 10.1] † | 11.3% [10.1, 12.4] † |
 | unseen | 2400 | 6.0% [5.0, 7.0] | 11.3% [10.1, 12.6] | 15.2% [13.7, 16.6] | 18.3% [16.8, 19.8] | 9.6% [8.5, 10.6] | 10.8% [9.6, 12.1] |
 
 ### Next word by number of previous words (same targets, context truncated)
@@ -815,8 +883,8 @@ mode `full`, split `test`, 161.789408 s wall. Values are percentages with a 95% 
 | group | n | top-1 | top-3 | MRR@8 |
 |---|---|---|---|---|
 | plain | 8699 | 5.9% [5.4, 6.4] | 12.6% [11.9, 13.2] | 10.0% [9.5, 10.6] |
-| contraction | 247 | 0.0% [0.0, 0.0] | 0.0% [0.0, 0.0] | 0.0% [0.0, 0.0] |
-| pronoun_I | 294 | 0.0% [0.0, 0.0] | 3.1% [1.1, 5.2] | 1.0% [0.4, 1.7] |
+| contraction | 247 | 0.0% [0.0, 1.5] | 0.0% [0.0, 1.5] | 0.0% [0.0, 1.5] |
+| pronoun_I | 294 | 0.0% [0.0, 1.3] | 3.1% [1.1, 5.2] | 1.0% [0.4, 1.7] |
 | cap_mid | 360 | 2.2% [0.8, 3.9] | 3.1% [1.4, 5.0] | 2.6% [1.2, 4.3] |
 | sentence start | 1087 | 2.9% [1.7, 3.9] | 5.1% [3.5, 6.5] | 4.3% [3.1, 5.5] |
 | not sentence start | 8513 | 5.7% [5.3, 6.3] | 12.4% [11.8, 13.1] | 9.9% [9.4, 10.4] |
@@ -853,17 +921,19 @@ mode `full`, split `test`, 161.789408 s wall. Values are percentages with a 95% 
 |---|---|---|---|
 | all | 5856 | 38.6% [37.3, 39.7] | 31.6% [30.4, 32.8] |
 | conv | 2896 | 38.1% [36.3, 39.9] | 31.0% [29.2, 32.5] |
-| formal | 1488 | 36.3% [31.8, 38.5] | 30.3% [26.7, 32.5] |
+| formal | 1488 | 36.3% [31.8, 38.5] † | 30.3% [26.7, 32.5] † |
 | unseen | 1472 | 41.7% [39.3, 44.2] | 34.2% [31.7, 36.6] |
 
 ### Keystroke saving rate (3 visible suggestions)
 
-| group | n units | KSR strict (exact case) | KSR lenient |
-|---|---|---|---|
-| all | 1200 | 30.3% | 30.6% |
-| conv | 600 | 29.5% | 30.1% |
-| formal | 300 | 30.5% | 31.1% |
-| unseen | 300 | 31.5% | 30.9% |
+Strict and lenient are run on the same units; the last column is the paired per-unit difference with its own interval.
+
+| group | n units | KSR strict (exact case) | KSR lenient (case-insensitive) | lenient minus strict |
+|---|---|---|---|---|
+| all | 1200 | 30.3% [29.7, 30.9] | 30.7% [30.1, 31.4] | +0.4 pp [0.3, 0.6] |
+| conv | 600 | 29.5% [28.6, 30.3] | 30.2% [29.4, 30.9] | +0.7 pp [0.5, 1.0] |
+| formal | 300 | 30.5% [29.3, 32.6] † | 30.8% [29.6, 32.9] † | +0.3 pp [0.2, 0.4] |
+| unseen | 300 | 31.5% [30.6, 32.3] | 31.7% [30.8, 32.5] | +0.2 pp [0.1, 0.3] |
 
 ### Typing with suggestions: behaviour per word
 
@@ -871,7 +941,7 @@ mode `full`, split `test`, 161.789408 s wall. Values are percentages with a 95% 
 |---|---|---|---|---|---|
 | all | 1200 | 0.82 [0.81, 0.82] | 0.01 [0.01, 0.02] | 98.3% [97.5, 99.0] | 1.53 [1.49, 1.57] |
 | conv | 600 | 0.80 [0.78, 0.81] | 0.02 [0.01, 0.02] | 97.8% [96.6, 99.0] | 1.48 [1.43, 1.54] |
-| formal | 300 | 0.84 [0.83, 0.85] | 0.01 [0.00, 0.02] | 100.0% [100.0, 100.0] | 1.64 [1.56, 1.80] |
+| formal | 300 | 0.84 [0.83, 0.85] † | 0.01 [0.00, 0.02] † | 100.0% [98.7, 100.0] | 1.64 [1.56, 1.80] † |
 | unseen | 300 | 0.82 [0.81, 0.84] | 0.01 [0.00, 0.02] | 97.7% [95.7, 99.0] | 1.50 [1.44, 1.56] |
 
 ### Autocorrect on synthetic typos, per-char error rate 1%
@@ -880,13 +950,13 @@ mode `full`, split `test`, 161.789408 s wall. Values are percentages with a 95% 
 |---|---|---|---|---|---|
 | all | 2000 | 35.9% [33.8, 37.9] | 46.7% [44.5, 48.8] | 17.5% [15.8, 19.1] | 34.1% [32.0, 36.3] |
 | conv | 702 | 34.8% [31.0, 38.3] | 47.4% [43.6, 51.3] | 17.8% [15.1, 20.6] | 34.8% [31.4, 38.1] |
-| formal | 812 | 35.6% [32.7, 38.6] | 46.1% [42.9, 49.3] | 18.3% [16.2, 20.8] | 33.0% [30.0, 36.6] |
+| formal | 812 | 35.6% [32.7, 38.6] † | 46.1% [42.9, 49.3] † | 18.3% [16.2, 20.8] † | 33.0% [30.0, 36.6] † |
 | unseen | 486 | 37.9% [33.7, 42.1] | 46.5% [41.7, 51.1] | 15.6% [12.6, 18.8] | 35.0% [31.0, 39.5] |
 | ed:1 | 1959 | 36.1% [34.0, 38.2] | 46.6% [44.3, 48.8] | 17.3% [15.6, 19.0] | 34.8% [32.9, 36.9] |
-| ed:2 | 41 | 22.0% [10.0, 35.7] | 51.2% [35.7, 66.7] | 26.8% [14.3, 41.9] | 0.0% [0.0, 0.0] |
+| ed:2 | 41 | 22.0% [10.0, 35.7] | 51.2% [35.7, 66.7] | 26.8% [14.3, 41.9] | 0.0% [0.0, 8.6] |
 | typed form is a real word | 433 | 2.3% [1.1, 3.9] | 96.3% [94.3, 97.9] | 1.4% [0.4, 2.6] | 16.9% [13.8, 20.4] |
 | typed form not a word | 1567 | 45.1% [43.0, 47.4] | 32.9% [30.7, 35.3] | 22.0% [20.0, 23.9] | 38.9% [36.6, 41.3] |
-| gold not in dictionary | 34 | 0.0% [0.0, 0.0] | 82.4% [71.0, 93.8] | 17.6% [6.3, 29.0] | 0.0% [0.0, 0.0] |
+| gold not in dictionary | 34 | 0.0% [0.0, 10.2] | 82.4% [71.0, 93.8] † | 17.6% [6.3, 29.0] † | 0.0% [0.0, 10.2] |
 
 ### Autocorrect on synthetic typos, per-char error rate 3%
 
@@ -894,14 +964,14 @@ mode `full`, split `test`, 161.789408 s wall. Values are percentages with a 95% 
 |---|---|---|---|---|---|
 | all | 2000 | 30.8% [28.6, 32.8] | 52.1% [49.7, 54.6] | 17.2% [15.5, 18.7] | 32.3% [29.6, 34.7] |
 | conv | 692 | 28.5% [25.4, 31.8] | 54.0% [50.4, 58.0] | 17.5% [14.5, 20.4] | 30.3% [27.0, 33.7] |
-| formal | 859 | 32.4% [28.6, 35.8] | 50.2% [46.6, 54.6] | 17.5% [15.0, 19.9] | 33.3% [28.4, 37.2] |
+| formal | 859 | 32.4% [28.6, 35.8] † | 50.2% [46.6, 54.6] † | 17.5% [15.0, 19.9] † | 33.3% [28.4, 37.2] † |
 | unseen | 449 | 31.4% [27.3, 35.5] | 52.6% [47.7, 56.9] | 16.0% [12.6, 19.7] | 33.2% [28.7, 37.4] |
 | ed:1 | 1861 | 32.5% [30.0, 34.8] | 50.5% [48.0, 53.0] | 17.0% [15.4, 18.6] | 34.6% [32.0, 37.2] |
 | ed:2 | 135 | 8.1% [3.9, 13.4] | 73.3% [66.2, 80.9] | 18.5% [11.8, 24.7] | 0.7% [0.0, 2.4] |
-| ed:3+ | 4 | 0.0% [0.0, 0.0] | 75.0% [25.0, 100.0] | 25.0% [0.0, 75.0] | 0.0% [0.0, 0.0] |
+| ed:3+ | 4 | 0.0% [0.0, 49.0] | 75.0% [30.1, 95.4] | 25.0% [4.6, 69.9] | 0.0% [0.0, 49.0] |
 | typed form is a real word | 432 | 1.9% [0.7, 3.3] | 97.0% [95.1, 98.6] | 1.2% [0.2, 2.3] | 18.8% [14.4, 23.1] |
 | typed form not a word | 1568 | 38.8% [36.1, 41.2] | 39.7% [37.3, 42.4] | 21.6% [19.5, 23.6] | 36.0% [33.2, 38.5] |
-| gold not in dictionary | 50 | 0.0% [0.0, 0.0] | 76.0% [62.3, 87.8] | 24.0% [12.2, 37.7] | 0.0% [0.0, 0.0] |
+| gold not in dictionary | 50 | 0.0% [0.0, 7.1] | 76.0% [62.3, 87.8] | 24.0% [12.2, 37.7] | 0.0% [0.0, 7.1] |
 
 ### Autocorrect on synthetic typos, per-char error rate 6%
 
@@ -909,33 +979,33 @@ mode `full`, split `test`, 161.789408 s wall. Values are percentages with a 95% 
 |---|---|---|---|---|---|
 | all | 2000 | 32.1% [29.8, 34.2] | 52.2% [50.0, 54.4] | 15.8% [14.1, 17.4] | 30.5% [28.5, 32.4] |
 | conv | 676 | 33.3% [30.0, 37.0] | 51.0% [47.3, 54.7] | 15.7% [13.0, 18.4] | 32.2% [28.8, 35.9] |
-| formal | 834 | 31.8% [28.0, 35.4] | 52.0% [48.9, 55.8] | 16.2% [13.6, 18.5] | 30.0% [26.8, 32.9] |
+| formal | 834 | 31.8% [28.0, 35.4] † | 52.0% [48.9, 55.8] † | 16.2% [13.6, 18.5] † | 30.0% [26.8, 32.9] † |
 | unseen | 490 | 30.8% [26.6, 35.0] | 54.1% [49.7, 58.5] | 15.1% [12.1, 18.4] | 29.0% [25.1, 32.9] |
 | ed:1 | 1753 | 35.1% [32.9, 37.6] | 49.6% [47.3, 51.7] | 15.3% [13.7, 16.9] | 34.7% [32.7, 37.2] |
 | ed:2 | 224 | 11.6% [7.6, 16.4] | 67.9% [62.0, 73.5] | 20.5% [14.9, 25.9] | 0.4% [0.0, 1.4] |
-| ed:3+ | 23 | 0.0% [0.0, 0.0] | 100.0% [100.0, 100.0] | 0.0% [0.0, 0.0] | 0.0% [0.0, 0.0] |
+| ed:3+ | 23 | 0.0% [0.0, 14.3] | 100.0% [85.7, 100.0] | 0.0% [0.0, 14.3] | 0.0% [0.0, 14.3] |
 | typed form is a real word | 434 | 1.8% [0.7, 3.3] | 96.1% [94.2, 97.9] | 2.1% [0.8, 3.5] | 15.9% [12.5, 19.4] |
 | typed form not a word | 1566 | 40.4% [37.7, 43.3] | 40.0% [37.4, 42.3] | 19.5% [17.7, 21.5] | 34.5% [32.0, 37.1] |
-| gold not in dictionary | 43 | 0.0% [0.0, 0.0] | 86.0% [74.4, 95.5] | 14.0% [4.5, 25.6] | 0.0% [0.0, 0.0] |
+| gold not in dictionary | 43 | 0.0% [0.0, 8.2] | 86.0% [74.4, 95.5] † | 14.0% [4.5, 25.6] † | 0.0% [0.0, 8.2] |
 
 ### Autocorrect on real public misspellings (eval-only lists)
 
 | group | n | corrected to gold | left as typed | changed to wrong word | gold in visible strip |
 |---|---|---|---|---|---|
-| all | 2500 | 3.6% [2.9, 4.4] | 74.3% [72.4, 76.0] | 22.0% [20.3, 23.8] | 4.2% [3.5, 5.1] |
-| wikipedia | 263 | 9.1% [5.7, 12.9] | 74.1% [69.2, 79.5] | 16.7% [12.2, 21.3] | 6.8% [3.8, 9.9] |
-| birkbeck | 2204 | 2.9% [2.3, 3.7] | 74.3% [72.4, 76.0] | 22.7% [21.1, 24.5] | 3.9% [3.2, 4.7] |
-| aspell | 33 | 6.1% [0.0, 15.2] | 75.8% [60.6, 90.9] | 18.2% [6.1, 30.3] | 6.1% [0.0, 15.2] |
-| ed:1 | 938 | 8.5% [6.8, 10.4] | 68.0% [64.8, 71.1] | 23.5% [20.7, 26.2] | 10.1% [8.2, 12.0] |
-| ed:2 | 596 | 1.7% [0.7, 2.9] | 76.7% [73.2, 80.2] | 21.6% [18.3, 25.0] | 1.3% [0.5, 2.3] |
-| ed:3+ | 966 | 0.1% [0.0, 0.3] | 79.0% [76.1, 81.5] | 20.9% [18.3, 23.8] | 0.3% [0.0, 0.7] |
-| typed form is a real word | 370 | 0.8% [0.0, 1.9] | 98.4% [97.0, 99.5] | 0.8% [0.0, 1.9] | 8.4% [5.4, 11.6] |
+| all | 2500 | 3.7% [3.0, 4.5] | 73.4% [71.6, 75.1] | 22.9% [21.3, 24.6] | 3.8% [3.2, 4.7] |
+| wikipedia | 255 | 8.2% [5.4, 12.3] | 74.1% [68.4, 79.1] | 17.6% [13.5, 22.8] | 5.9% [3.6, 9.5] |
+| birkbeck | 2211 | 3.1% [2.4, 3.9] | 73.6% [71.8, 75.4] | 23.3% [21.6, 25.1] | 3.5% [2.8, 4.4] |
+| aspell | 34 | 8.8% [3.0, 23.0] | 52.9% [36.7, 68.5] | 38.2% [23.9, 55.0] | 8.8% [3.0, 23.0] |
+| ed:1 | 967 | 7.9% [6.3, 9.7] | 65.1% [62.1, 68.1] | 27.0% [24.3, 29.9] | 9.1% [7.4, 11.1] |
+| ed:2 | 565 | 2.7% [1.6, 4.3] | 77.2% [73.5, 80.4] | 20.2% [17.1, 23.7] | 0.9% [0.4, 2.1] |
+| ed:3+ | 968 | 0.1% [0.0, 0.6] | 79.4% [76.8, 81.9] | 20.5% [18.0, 23.1] | 0.3% [0.1, 0.9] |
+| typed form is a real word | 359 | 0.0% [0.0, 1.1] | 98.3% [96.4, 99.2] | 1.7% [0.8, 3.6] | 8.1% [5.7, 11.4] |
 
 ### Autocorrect on curated common misspellings
 
 | group | n | corrected to gold | left as typed | changed to wrong word |
 |---|---|---|---|---|
-| all | 96 | 15.6% [8.3, 22.9] | 75.0% [66.7, 83.3] | 9.4% [4.2, 14.6] |
+| all | 90 | 16.7% [10.4, 25.7] | 65.6% [55.3, 74.6] | 17.8% [11.2, 26.9] |
 
 ### FALSE POSITIVES: correct words typed as written (spelling changes), by word type
 
@@ -943,14 +1013,14 @@ mode `full`, split `test`, 161.789408 s wall. Values are percentages with a 95% 
 |---|---|---|---|---|
 | all | 28930 | 0.4% [0.3, 0.5] | 0.2% [0.1, 0.3] | 0.5% [0.4, 0.6] |
 | conv | 13057 | 0.5% [0.4, 0.7] | 0.3% [0.2, 0.4] | 0.5% [0.4, 0.7] |
-| formal | 9280 | 0.3% [0.2, 0.4] | 0.0% [0.0, 0.0] | 0.4% [0.3, 0.7] |
+| formal | 9280 | 0.3% [0.2, 0.4] † | 0.0% [0.0, 0.0] † | 0.4% [0.3, 0.7] † |
 | unseen | 6593 | 0.1% [0.0, 0.2] | 0.3% [0.2, 0.5] | 0.4% [0.2, 0.6] |
-| dict_top5k | 23973 | 0.0% [0.0, 0.0] | 0.2% [0.1, 0.3] | 0.4% [0.3, 0.5] |
-| dict_rare | 2619 | 0.0% [0.0, 0.0] | 0.4% [0.1, 0.7] | 0.9% [0.5, 1.4] |
-| oov_lower | 1487 | 4.5% [3.5, 5.7] | 0.0% [0.0, 0.0] | 0.0% [0.0, 0.0] |
-| oov_name | 550 | 4.4% [2.3, 6.4] | 0.0% [0.0, 0.0] | 0.2% [0.0, 0.6] |
-| oov_acronym | 40 | 25.0% [11.1, 44.1] | 0.0% [0.0, 0.0] | 0.0% [0.0, 0.0] |
-| url_number_handle | 261 | 3.1% [0.4, 7.1] | 0.0% [0.0, 0.0] | 1.5% [0.4, 2.7] |
+| dict_top5k | 23973 | 0.00% [0.00, 0.02] | 0.2% [0.1, 0.3] | 0.4% [0.3, 0.5] |
+| dict_rare | 2619 | 0.0% [0.0, 0.1] | 0.4% [0.1, 0.7] | 0.9% [0.5, 1.4] |
+| oov_lower | 1487 | 4.5% [3.5, 5.7] | 0.0% [0.0, 0.3] | 0.0% [0.0, 0.3] |
+| oov_name | 550 | 4.4% [2.3, 6.4] | 0.0% [0.0, 0.7] | 0.2% [0.0, 0.6] |
+| oov_acronym | 40 | 25.0% [11.1, 44.1] † | 0.0% [0.0, 8.8] | 0.0% [0.0, 8.8] |
+| url_number_handle | 261 | 3.1% [0.4, 7.1] | 0.0% [0.0, 1.5] | 1.5% [0.4, 2.7] |
 
 ### Whole text typed exactly as written: output equals gold
 
@@ -958,7 +1028,7 @@ mode `full`, split `test`, 161.789408 s wall. Values are percentages with a 95% 
 |---|---|---|
 | all | 2400 | 89.5% [88.0, 91.3] |
 | conv | 1200 | 88.3% [86.3, 90.1] |
-| formal | 600 | 88.8% [85.2, 94.8] |
+| formal | 600 | 88.8% [85.2, 94.8] † |
 | unseen | 600 | 92.5% [90.4, 94.7] |
 
 ### Capitalisation when the user types in lower case (autocap + casing table)
@@ -968,70 +1038,70 @@ mode `full`, split `test`, 161.789408 s wall. Values are percentages with a 95% 
 | sentence_start_capital | 1685 | 95.1% [91.3, 98.2] |
 | pronoun_I | 636 | 91.8% [88.9, 94.6] |
 | proper_noun_capital | 703 | 9.7% [7.3, 12.8] |
-| acronym_exact | 141 | 7.8% [3.2, 16.5] |
+| acronym_exact | 141 | 7.8% [3.2, 16.5] † |
 | false_capital_on_lowercase | 15845 | 0.3% [0.2, 0.5] |
 
 ### Curated: contractions_restore
 
 | group | n | exact output | right ignoring case |
 |---|---|---|---|
-| all | 35 | 100.0% [100.0, 100.0] | 100.0% [100.0, 100.0] |
+| all | 35 | 100.0% [90.1, 100.0] | 100.0% [90.1, 100.0] |
 
 ### Curated: contractions_trap
 
 | group | n | exact output | right ignoring case |
 |---|---|---|---|
-| all | 17 | 76.5% [52.9, 94.1] | 76.5% [52.9, 94.1] |
+| all | 17 | 76.5% [52.7, 90.4] | 76.5% [52.7, 90.4] |
 
 ### Curated: lone_i
 
 | group | n | exact output | right ignoring case |
 |---|---|---|---|
-| all | 16 | 87.5% [68.8, 100.0] | 100.0% [100.0, 100.0] |
+| all | 16 | 87.5% [64.0, 96.5] | 100.0% [80.6, 100.0] |
 
 ### Curated: casing_entities
 
 | group | n | exact output | right ignoring case |
 |---|---|---|---|
-| all | 61 | 83.6% [73.8, 93.4] | 100.0% [100.0, 100.0] |
-| day | 2 | 100.0% [100.0, 100.0] | 100.0% [100.0, 100.0] |
-| month | 5 | 100.0% [100.0, 100.0] | 100.0% [100.0, 100.0] |
-| place | 15 | 93.3% [80.0, 100.0] | 100.0% [100.0, 100.0] |
-| name | 9 | 55.6% [22.2, 88.9] | 100.0% [100.0, 100.0] |
-| brand | 10 | 90.0% [70.0, 100.0] | 100.0% [100.0, 100.0] |
-| acronym | 14 | 85.7% [64.3, 100.0] | 100.0% [100.0, 100.0] |
-| lang | 6 | 66.7% [16.7, 100.0] | 100.0% [100.0, 100.0] |
+| all | 61 | 75.4% [63.3, 84.5] | 100.0% [94.1, 100.0] |
+| day | 2 | 100.0% [34.2, 100.0] | 100.0% [34.2, 100.0] |
+| month | 5 | 100.0% [56.6, 100.0] | 100.0% [56.6, 100.0] |
+| place | 15 | 93.3% [70.2, 98.8] | 100.0% [79.6, 100.0] |
+| name | 9 | 0.0% [0.0, 29.9] | 100.0% [70.1, 100.0] |
+| brand | 10 | 90.0% [59.6, 98.2] | 100.0% [72.2, 100.0] |
+| acronym | 14 | 85.7% [60.1, 96.0] | 100.0% [78.5, 100.0] |
+| lang | 6 | 66.7% [30.0, 90.3] | 100.0% [61.0, 100.0] |
 
 ### Curated: casing_traps
 
 | group | n | exact output | right ignoring case |
 |---|---|---|---|
-| all | 14 | 100.0% [100.0, 100.0] | 100.0% [100.0, 100.0] |
+| all | 14 | 100.0% [78.5, 100.0] | 100.0% [78.5, 100.0] |
 
 ### Curated: text-speak left alone
 
 | group | n | kept or acceptable | no harm (ignoring case) |
 |---|---|---|---|
-| all | 21 | 95.2% [85.7, 100.0] | 100.0% [100.0, 100.0] |
+| all | 21 | 95.2% [77.3, 99.2] | 100.0% [84.5, 100.0] |
 
 ### Top 1,000 data-driven phrases (train split), typed with suggestions
 
-1000 phrases; mean 14.83 keystrokes plain, 9.39 with suggestions: KSR 36.7%
+1000 phrases; mean 14.83 keystrokes plain, 9.39 with suggestions: KSR 36.7% [35.8, 37.5]
 
 ### Hand-written everyday messaging phrases, typed with suggestions
 
-202 phrases; mean 14.60 keystrokes plain, 9.01 with suggestions: KSR 38.3%
+202 phrases; mean 14.60 keystrokes plain, 9.01 with suggestions: KSR 38.3% [36.4, 40.3]
 
 ### Cost (JVM, not device)
 
 | key class | n | p50 ms | p95 ms | p99 ms |
 |---|---|---|---|---|
-| letter_key | 155190 | 0.065489 | 1.014541 | 1.257875 |
-| word_boundary_key | 38963 | 0.012972 | 0.059502 | 3.112968 |
-| all_keys | 194153 | 0.028074 | 0.948838 | 1.27004 |
+| letter_key | 155190 | 0.065349 | 1.038329 | 1.280606 |
+| word_boundary_key | 38963 | 0.013024 | 0.059836 | 3.057048 |
+| all_keys | 194153 | 0.027632 | 0.973537 | 1.289366 |
 
-- cold load, first engine in the JVM: 3965.181532 ms; tables released, JIT warm: 79.827254 ms
-- retained heap of the loaded tables: 23.317802 MB
+- cold load, first engine in the JVM: 2657.010651 ms; tables released, JIT warm: 95.367638 ms
+- retained heap of the loaded tables: 23.33532 MB
 - asset bytes: {"dict_full_en.txt":1041323,"bigrams_en.txt":123134,"casing_en.txt":7598,"total_bytes":1172055}
 
 Autocorrect changes on correct text (spelling/apostrophe), most frequent per slice, are in metrics.json under `autocorrect_changes_on_correct_text`.

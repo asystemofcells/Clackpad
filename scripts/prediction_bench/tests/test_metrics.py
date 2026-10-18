@@ -68,6 +68,59 @@ class Bootstrap(unittest.TestCase):
         self.assertTrue(math.isnan(M.cluster_bootstrap_mean([], [])[0]))
 
 
+class Wilson(unittest.TestCase):
+    def test_known_values(self):
+        # textbook: 5 of 10 -> (0.2366, 0.7634)
+        lo, hi = M.wilson(5, 10)
+        self.assertAlmostEqual(lo, 0.2366, places=4)
+        self.assertAlmostEqual(hi, 0.7634, places=4)
+
+    def test_boundaries_have_width(self):
+        # k = 0: upper bound z^2 / (n + z^2); k = n: lower bound n / (n + z^2)  (z = 1.959964)
+        z2 = 1.959964 ** 2
+        lo, hi = M.wilson(0, 247)
+        self.assertEqual(lo, 0.0)
+        self.assertAlmostEqual(hi, z2 / (247 + z2), places=9)
+        self.assertAlmostEqual(hi, 0.0153, places=4)
+        lo, hi = M.wilson(35, 35)
+        self.assertAlmostEqual(lo, 35 / (35 + z2), places=9)
+        self.assertAlmostEqual(lo, 0.9011, places=4)
+        self.assertEqual(hi, 1.0)
+
+    def test_empty(self):
+        self.assertTrue(math.isnan(M.wilson(0, 0)[0]))
+
+
+class MeanCi(unittest.TestCase):
+    def test_boundary_proportion_uses_wilson_not_a_point(self):
+        docs = [f"d{i % 5}" for i in range(50)]
+        v, lo, hi, n, nd, w = M.mean_ci(docs, [0.0] * 50)
+        self.assertTrue(w)
+        self.assertEqual((v, lo, n, nd), (0.0, 0.0, 50, 5))
+        self.assertGreater(hi, 0.05)             # a bootstrap would have said [0, 0]
+
+    def test_one_document_per_item_uses_wilson(self):
+        docs = [f"row{i}" for i in range(10)]
+        v, lo, hi, _, _, w = M.mean_ci(docs, [1.0] * 5 + [0.0] * 5)
+        self.assertTrue(w)
+        self.assertAlmostEqual(lo, 0.2366, places=4)
+        self.assertAlmostEqual(hi, 0.7634, places=4)
+
+    def test_clustered_or_non_binary_stay_on_the_bootstrap(self):
+        v, lo, hi, _, _, w = M.mean_ci(["a", "a", "b", "b"], [1.0, 1.0, 0.0, 0.0])
+        self.assertFalse(w)
+        self.assertEqual((lo, hi), (0.0, 1.0))   # the exact bootstrap interval worked out in Bootstrap above
+        self.assertFalse(M.mean_ci(["x", "y", "z"], [1.0, 2.0, 3.0])[5])
+
+    def test_effective_docs(self):
+        self.assertAlmostEqual(M.effective_docs(["a", "a", "b"]), 9 / 5)     # (2+1)^2 / (4+1)
+        self.assertAlmostEqual(M.effective_docs(["a", "b", "c", "d"]), 4.0)
+        # five books of 100 items among 500 one-item documents: 1000^2 / (5*100^2 + 500) = 19.80
+        docs = [f"book{i}" for i in range(5) for _ in range(100)] + [f"w{i}" for i in range(500)]
+        self.assertAlmostEqual(M.effective_docs(docs), 1_000_000 / 50_500 * 1.0, places=6)
+        self.assertEqual(M.effective_docs([]), 0.0)
+
+
 class Context(unittest.TestCase):
     def test_truncate_ctx(self):
         self.assertEqual(M.truncate_ctx("how are you doing ", 2), "you doing ")
@@ -142,6 +195,19 @@ class KsrUserModel(unittest.TestCase):
         r = M.run_ksr("teh x", Toy(autocorrect=True))
         self.assertEqual((r["undos"], r["keys"]), (1, 6))
         self.assertTrue(r["final_ok"])
+
+    def test_lenient_taps_a_wrong_case_suggestion_strict_does_not(self):
+        # gold "Cat": the toy board only offers lower-case "cat". Strict (exact case) types C, a, t = 3 keys;
+        # lenient taps "cat" at once = 1 key. Same plain keys (3), so the paired difference of keys saved
+        # is (2 - 0) / 3 on this unit.
+        strict = M.run_ksr("Cat", Toy(), strict=True)
+        lenient = M.run_ksr("Cat", Toy(), strict=False)
+        self.assertEqual((strict["keys"], strict["plain_keys"]), (3, 3))
+        self.assertEqual((lenient["keys"], lenient["plain_keys"]), (1, 3))
+        self.assertTrue(lenient["final_ok"])
+        saved_s, saved_l = strict["plain_keys"] - strict["keys"], lenient["plain_keys"] - lenient["keys"]
+        v, *_ = M.cluster_bootstrap_ratio(["u"], [saved_l - saved_s], [strict["plain_keys"]])
+        self.assertAlmostEqual(v, 2 / 3)
 
     def test_comma_auto_space(self):
         r = M.run_ksr("a, b", Toy(comma_auto_space=True))

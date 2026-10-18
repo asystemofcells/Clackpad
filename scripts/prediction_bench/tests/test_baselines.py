@@ -134,6 +134,63 @@ class TaskPooling(unittest.TestCase):
         self.assertEqual(g["slice:conv|sweep:n=2"]["n"], 1)
 
 
+class NorvigDeterminism(unittest.TestCase):
+    """Equally frequent candidates used to be ordered by set iteration, i.e. by hash randomisation."""
+
+    def test_ties_break_alphabetically(self):
+        c = baselines.NorvigCorrector({"cut": 5, "cot": 5, "cat": 5, "cit": 5, "cats": 1})
+        self.assertEqual(c("cxt"), "cat")
+
+    def test_same_answer_under_different_hash_seeds(self):
+        import os
+        import subprocess
+        code = ("import sys; sys.path.insert(0, %r); import baselines; "
+                "c = baselines.NorvigCorrector({'cut': 5, 'cot': 5, 'cat': 5, 'cit': 5, 'bat': 5}); print(c('cxt'), c('bzt'))"
+                % str(Path(__file__).resolve().parents[1]))
+        outs = {subprocess.run([sys.executable, "-c", code], env={**os.environ, "PYTHONHASHSEED": str(seed)},
+                               capture_output=True, text=True, check=True).stdout for seed in (1, 2, 3, 4)}
+        self.assertEqual(len(outs), 1, outs)
+
+
+class Intervals(unittest.TestCase):
+    """KSR carries its own interval, boundary proportions get a Wilson interval, thin clusters are flagged."""
+
+    def test_ksr_ratio_has_an_interval_over_documents(self):
+        import run_baselines as R
+        t = R.Task(["saved", "plain"], ratios=[("ksr", 0, 1)])
+        # doc a: 2 of 10 keys saved twice; doc b: 4 of 10; doc c: 0 of 20  ->  KSR = (2 + 2 + 4 + 0) / (10 + 10 + 10 + 20) = 0.16
+        for doc, saved, plain in (("a", 2.0, 10.0), ("a", 2.0, 10.0), ("b", 4.0, 10.0), ("c", 0.0, 20.0)):
+            t.add(doc, "conv", "sms", [], saved, plain)
+        g = t.summarize(iters=200)["groups"]["all"]
+        self.assertAlmostEqual(g["ksr"]["v"], 8 / 50)
+        self.assertLess(g["ksr"]["lo"], g["ksr"]["v"])
+        self.assertGreater(g["ksr"]["hi"], g["ksr"]["v"])
+        self.assertEqual(g["docs"], 3)
+
+    def test_zero_events_get_a_wilson_bound_not_a_point(self):
+        import run_baselines as R
+        t = R.Task(["changed"])
+        for i in range(300):
+            t.add(f"d{i % 7}", "conv", "sms", [], 0.0)
+        g = t.summarize(iters=50)["groups"]["all"]
+        self.assertEqual(g["changed"]["v"], 0.0)
+        self.assertEqual(g["changed"]["lo"], 0.0)
+        self.assertAlmostEqual(g["changed"]["hi"], 1.959964 ** 2 / (300 + 1.959964 ** 2), places=5)
+        self.assertEqual(g["wilson"], ["changed"])
+
+    def test_effective_documents_and_the_dagger(self):
+        import run_baselines as R
+        t = R.Task(["hit"])
+        for i in range(60):
+            t.add("one-long-book", "formal", "gutenberg", [], float(i % 2))     # 60 items in one document ...
+        for i in range(5):
+            t.add(f"w{i}", "formal", "gutenberg", [], 1.0)                      # ... and 5 singletons
+        g = t.summarize(iters=50)["groups"]["all"]
+        self.assertAlmostEqual(g["eff_docs"], 65 ** 2 / (60 ** 2 + 5), places=1)
+        self.assertLess(g["eff_docs"], R.FEW_CLUSTERS)
+        self.assertTrue(R._p(g, "hit").endswith("†"))
+
+
 class AppPort(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

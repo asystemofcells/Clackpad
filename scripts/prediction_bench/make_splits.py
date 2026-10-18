@@ -25,7 +25,7 @@ OUTPUT (under <cache>/derived/):
   sets/<split>/<source>.nextword.jsonl next-word targets
   sets/<split>/<source>.prefix.jsonl   prefix-completion targets
   sets/<split>/typos_r{01,03,06}.jsonl synthetic typos at 1/3/6 % per-char rate
-  sets/<split>/misspell_real.jsonl     public real misspellings (eval-only sources)
+  sets/<split>/misspell_real.jsonl     public real misspellings (eval-only sources); split by GOLD word, without the curated pairs
   sets/<split>/curated_*.jsonl         hand-curated behaviour sets
   manifest.json                        counts and sha256 of every file
 With --commit-dir the files whose source licence permits redistribution
@@ -268,7 +268,8 @@ def main(argv=None):
             p = base / f"typos_{rate_name}.jsonl"
             write_jsonl(p, rows)
             manifest["files"][f"{sp}/{p.name}"] = {"rows": len(rows), "sha256": sha256_of(p)}
-        real = typos.make_real_misspelling_set(cache / "raw" / "misspellings", app_rank, split=sp)
+        real = typos.make_real_misspelling_set(cache / "raw" / "misspellings", app_rank, split=sp,
+                                               exclude=set(curated.curated_misspelling_pairs()))
         p = base / "misspell_real.jsonl"
         write_jsonl(p, real)
         manifest["files"][f"{sp}/{p.name}"] = {"rows": len(real), "sha256": sha256_of(p)}
@@ -277,6 +278,24 @@ def main(argv=None):
             write_jsonl(p, rows)
             manifest["files"][f"{sp}/{p.name}"] = {"rows": len(rows), "sha256": sha256_of(p)}
             commit_files.append(p)  # hand-written by us: always redistributable
+
+    # Leakage guard for the misspelling sets: no gold word on both sides (real + curated pooled), no curated pair in the
+    # public pool. A failure here means the "test is never touched while tuning" promise is broken: stop, do not publish.
+    def _rows(sp, fname):
+        return list(read_jsonl(sets_dir / sp / fname))
+
+    mis = {sp: _rows(sp, "misspell_real.jsonl") + _rows(sp, "curated_misspell_curated.jsonl") for sp in (SPLIT_DEV, SPLIT_TEST)}
+    shared_gold = {r["gold"] for r in mis[SPLIT_DEV]} & {r["gold"] for r in mis[SPLIT_TEST]}
+    curated_pairs = set(curated.curated_misspelling_pairs())
+    in_public = [r for sp in (SPLIT_DEV, SPLIT_TEST) for r in _rows(sp, "misspell_real.jsonl") if (r["typed"], r["gold"]) in curated_pairs]
+    assert not shared_gold, f"gold words on both sides of the misspelling split: {sorted(shared_gold)[:10]}"
+    assert not in_public, f"curated pairs also in the public misspelling pool: {in_public[:3]}"
+    manifest["misspelling_leakage_check"] = {
+        "gold_words_on_both_sides": len(shared_gold),
+        "curated_pairs_in_public_pool": len(in_public),
+        # the same misspelled string aimed at two different words (ambiguous typos): informational
+        "typed_forms_on_both_sides": len({r["typed"] for r in mis[SPLIT_DEV]} & {r["typed"] for r in mis[SPLIT_TEST]}),
+    }
 
     # hand-written everyday phrase list: lives next to the data-driven lists
     lists_dir = sets_dir / "lists"
@@ -319,8 +338,22 @@ def main(argv=None):
         for sid, e in ledger.items():
             if e["commit_ok"]:
                 lines.append(f"- **{sid}** ({e['licence']}): {e['attribution']}")
-        lines += ["", "`curated_*.jsonl`, `lists/phrases_curated.txt`: written by hand for this repository (same licence as the repo).",
-                  "`lists/top_*.tsv`, `lists/phrases_top.*`: aggregate frequency counts computed from the train splits of the sources above.", ""]
+        lines += [
+            "",
+            "`curated_*.jsonl` (except the misspelling file) and `lists/phrases_curated.txt`: written by hand for this repository "
+            "(same licence as the repo).",
+            "",
+            "`curated_misspell_curated.jsonl` (typed -> gold word pairs): picked by hand from commonly cited misspellings, but "
+            "most of the pairs also occur in public lists: 143 of 190 are verbatim entries of Wikipedia's "
+            "\"Lists of common misspellings/For machines\" (Wikipedia contributors, https://en.wikipedia.org/wiki/Wikipedia:Lists_of_common_misspellings/For_machines, "
+            "CC BY-SA 4.0), 149 are in the Birkbeck spelling-error corpus (R. Mitton; licence not stated) and 34 in the aspell test list. "
+            "The pairs are facts, not prose, but this file is attributed to Wikipedia and distributed under CC BY-SA 4.0 "
+            "(https://creativecommons.org/licenses/by-sa/4.0/); it is used for evaluation only and feeds no shipped data. The full "
+            "Wikipedia, Birkbeck and aspell lists are NOT copied here.",
+            "",
+            "`lists/top_*.tsv`, `lists/phrases_top.*`: aggregate frequency counts computed from the train splits of the sources above.",
+            "",
+        ]
         (out / "NOTICE.md").write_text("\n".join(lines), encoding="utf-8")
         print(f"[splits] copied {len(sub)} redistributable files to {out}")
 

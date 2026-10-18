@@ -11,8 +11,11 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.util.zip.GZIPOutputStream
 
 private fun r6(x: Double): Any = if (x.isNaN() || x.isInfinite()) JSONObject.NULL else Math.round(x * 1e6) / 1e6
+/** Fewer effective documents than this and a cluster-bootstrap interval is too narrow: the cell gets a dagger. */
+private const val FEW_CLUSTERS = 30.0
 private fun ciJson(c: PredictionBenchMetrics.Ci) = JSONObject().put("v", r6(c.value)).put("lo", r6(c.lo)).put("hi", r6(c.hi))
 
 /**
@@ -27,8 +30,9 @@ private fun ciJson(c: PredictionBenchMetrics.Ci) = JSONObject().put("v", r6(c.va
  * NativeTypingEngine + the real bundled assets; see that class for the exact,
  * short list of what is not production) over the item files produced by
  * scripts/prediction_bench/make_splits.py, and writes
- * `build/prediction-bench/metrics.json` and `metrics.md` (override the directory
- * with -Dbench.out). Metric definitions are in docs/PREDICTION_BENCHMARK.md.
+ * `build/prediction-bench/metrics.json`, `metrics.md` and `per_item.jsonl.gz` (every
+ * observation, for the paired comparison in compare_to_baseline.py; override the
+ * directory with -Dbench.out). Metric definitions are in docs/PREDICTION_BENCHMARK.md.
  * The pure metric code is in [PredictionBenchMetrics] and unit-tested in
  * PredictionBenchMetricsTest.
  */
@@ -64,20 +68,26 @@ class PredictionBenchmarkTest {
 
     // ── aggregation ─────────────────────────────────────────────────────────
 
-    private class Rec(val doc: String, val slice: String, val src: String, val tags: List<String>, val v: DoubleArray, val pooled: Boolean)
+    /** [key] names the observation so two runs can be paired item by item (scripts/prediction_bench/compare_to_baseline.py):
+     *  stable for the same item under the same condition whatever the engine does. */
+    private class Rec(val key: String, val doc: String, val slice: String, val src: String, val tags: List<String>, val v: DoubleArray, val pooled: Boolean)
+
+    /** A ratio of sums over a group with its own cluster-bootstrap interval, e.g. KSR = sum(saved) / sum(plain).
+     *  Columns by index; with [minus] >= 0 the numerator is v[num] - v[minus] (a paired difference). */
+    private class Ratio(val name: String, val num: Int, val den: Int, val minus: Int = -1)
 
     /** Observations for one task. [metrics] names the value columns. A record is counted in the groups
      *  slice:X|tag and tag for each of its tags and, when it is [pooled], also in all, slice:X and src:Y.
      *  Records that re-evaluate the same target under another condition (context sweep, typed letters) or
      *  mix unrelated categories are added with [addTagged]: pooling them would weight some targets several
      *  times and produce numbers nobody should read. */
-    private class Task(val name: String, val metrics: List<String>) {
+    private class Task(val name: String, val metrics: List<String>, val ratios: List<Ratio> = emptyList()) {
         val recs = ArrayList<Rec>()
-        fun add(doc: String, slice: String, src: String, tags: List<String>, vararg v: Double) {
-            recs.add(Rec(doc, slice, src, tags, v, true))
+        fun add(key: String, doc: String, slice: String, src: String, tags: List<String>, vararg v: Double) {
+            recs.add(Rec(key, doc, slice, src, tags, v, true))
         }
-        fun addTagged(doc: String, slice: String, src: String, tags: List<String>, vararg v: Double) {
-            recs.add(Rec(doc, slice, src, tags, v, false))
+        fun addTagged(key: String, doc: String, slice: String, src: String, tags: List<String>, vararg v: Double) {
+            recs.add(Rec(key, doc, slice, src, tags, v, false))
         }
 
         fun summarize(iters: Int = 1000): JSONObject {
@@ -94,14 +104,38 @@ class PredictionBenchmarkTest {
                 g.put("n", idx.size)
                 val docs = idx.map { recs[it].doc }
                 g.put("docs", docs.toSet().size)
+                g.put("eff_docs", Math.round(PredictionBenchMetrics.effectiveDocs(docs) * 10) / 10.0)
+                val wilsonCols = JSONArray()
                 for ((mi, m) in metrics.withIndex()) {
                     val num = DoubleArray(idx.size) { recs[idx[it]].v[mi] }
-                    val ci = PredictionBenchMetrics.clusterBootstrapMean(docs, num, iters)
+                    val ci = PredictionBenchMetrics.meanCi(docs, num, iters)
                     g.put(m, ciJson(ci))
+                    if (ci.wilson) wilsonCols.put(m)
                 }
+                for (r in ratios) {
+                    val num = DoubleArray(idx.size) { recs[idx[it]].v[r.num] - (if (r.minus >= 0) recs[idx[it]].v[r.minus] else 0.0) }
+                    val den = DoubleArray(idx.size) { recs[idx[it]].v[r.den] }
+                    g.put(r.name, ciJson(PredictionBenchMetrics.clusterBootstrapRatio(docs, num, den, iters)))
+                }
+                if (wilsonCols.length() > 0) g.put("wilson", wilsonCols)
                 out.put(k, g)
             }
             return out
+        }
+    }
+
+    /** Every observation of every task, one JSON array per line: [task, key, doc, slice, src, pooled, [tags], [values]].
+     *  Two such files from two runs can be compared item by item (a paired test); see compare_to_baseline.py. */
+    private fun writeItems(f: File, tasks: Map<String, Task>) {
+        val seen = HashSet<String>()
+        GZIPOutputStream(f.outputStream().buffered()).bufferedWriter().use { w ->
+            for ((name, t) in tasks) for (r in t.recs) {
+                // the key must identify the observation: a duplicate would pair the wrong items in the comparison
+                check(seen.add("$name\u0001${r.key}\u0001${r.pooled}\u0001${r.tags}")) { "duplicate observation key $name ${r.key} ${r.tags}" }
+                val line = JSONArray().put(name).put(r.key).put(r.doc).put(r.slice).put(r.src).put(if (r.pooled) 1 else 0)
+                    .put(JSONArray(r.tags)).put(JSONArray().also { a -> r.v.forEach { x -> a.put(r6(x)) } })
+                w.append(line.toString()).append('\n')
+            }
         }
     }
 
@@ -197,8 +231,9 @@ class PredictionBenchmarkTest {
                         PredictionBenchMetrics.hitAt(rk, 8), PredictionBenchMetrics.reciprocalRank(rk, 8),
                         PredictionBenchMetrics.hitAt(rkx, 3),
                     )
-                    if (pooled) t.add(o.s("doc"), o.s("slice"), o.s("src"), tags, *vals)
-                    else t.addTagged(o.s("doc"), o.s("slice"), o.s("src"), tags, *vals)
+                    val key = "${o.s("id")}|n=$n"
+                    if (pooled) t.add(key, o.s("doc"), o.s("slice"), o.s("src"), tags, *vals)
+                    else t.addTagged(key, o.s("doc"), o.s("slice"), o.s("src"), tags, *vals)
                 }
                 // each target once in the pooled rows (natural context); the sweep re-asks the SAME targets
                 // with 1, 2, 3 words and is only reachable through its own tag
@@ -227,7 +262,7 @@ class PredictionBenchmarkTest {
                         val rkx = PredictionBenchMetrics.rankOf(gold, ranked, exactCase = true)
                         val rs = PredictionBenchMetrics.rankOf(gold, kb.strip())
                         t.addTagged(
-                            o.s("doc"), o.s("slice"), o.s("src"),
+                            "${o.s("id")}|nprev=$nPrev|j=$j", o.s("doc"), o.s("slice"), o.s("src"),
                             listOf("j=$j|nprev=$nPrev", "j=$j|nprev=$nPrev|in_dict=${o.getBoolean("in_dict")}"),
                             PredictionBenchMetrics.hitAt(rk, 1), PredictionBenchMetrics.hitAt(rk, 3), PredictionBenchMetrics.hitAt(rkx, 3),
                             PredictionBenchMetrics.hitAt(rs, 3), PredictionBenchMetrics.reciprocalRank(rk, 12),
@@ -244,29 +279,36 @@ class PredictionBenchmarkTest {
         val ksrUnits = pick(cfg.units(150))
         kb.recordLatency = true
         run {
-            val t = Task("ksr", listOf("saved", "plain"))   // KSR = saved/plain, as a ratio of sums
-            val t2 = Task("ksr_lenient", listOf("saved", "plain"))
+            // KSR = saved/plain, a ratio of sums with its own cluster-bootstrap interval. Strict and lenient are
+            // run on the SAME units (so "lenient - strict" is a paired difference with its own interval).
+            val t = Task(
+                "ksr", listOf("saved", "plain", "saved_lenient"),
+                listOf(Ratio("ksr", 0, 1), Ratio("ksr_lenient", 2, 1), Ratio("ksr_lenient_minus_strict", 2, 1, minus = 0)),
+            )
             val x = Task("ksr_extra", listOf("taps_per_word", "undos_per_word", "final_text_ok", "keys_saved_per_word"))
             val surf = KsrSurface(kb)
+            val strictSaved = HashMap<String, Double>()
+            val plainKeys = HashMap<String, Double>()
             for (u in ksrUnits) {
                 kb.reset("")
                 val r = PredictionBenchMetrics.runKsr(u.text, surf, 3, strict = true)
                 val plain = r.plainKeys
-                t.add(u.doc, u.slice, u.src, emptyList(), (plain - r.keys).toDouble(), plain.toDouble())
+                strictSaved[u.id] = (plain - r.keys).toDouble()
+                plainKeys[u.id] = plain.toDouble()
                 x.add(
-                    u.doc, u.slice, u.src, emptyList(),
+                    u.id, u.doc, u.slice, u.src, emptyList(),
                     r.taps.toDouble() / r.words.coerceAtLeast(1), r.undos.toDouble() / r.words.coerceAtLeast(1),
                     if (r.finalOk) 1.0 else 0.0, (plain - r.keys).toDouble() / r.words.coerceAtLeast(1),
                 )
             }
             kb.recordLatency = false
-            for (u in ksrUnits.filterIndexed { i, _ -> i % 2 == 0 }) {
+            for (u in ksrUnits) {
                 kb.reset("")
                 val r = PredictionBenchMetrics.runKsr(u.text, surf, 3, strict = false)
-                val plain = r.plainKeys
-                t2.add(u.doc, u.slice, u.src, emptyList(), (plain - r.keys).toDouble(), plain.toDouble())
+                check(r.plainKeys.toDouble() == plainKeys.getValue(u.id)) { "plain keys differ between the strict and lenient run of ${u.id}" }
+                t.add(u.id, u.doc, u.slice, u.src, emptyList(), strictSaved.getValue(u.id), plainKeys.getValue(u.id), (r.plainKeys - r.keys).toDouble())
             }
-            tasks[t.name] = t; tasks[t2.name] = t2; tasks[x.name] = x
+            tasks[t.name] = t; tasks[x.name] = x
         }
 
         // ---- plain typing of correct text: false positives, exact-match rate ---------------------------------
@@ -280,13 +322,13 @@ class PredictionBenchmarkTest {
                 kb.reset("")
                 typeText(kb, u.text, lazy = false)
                 kb.typeChar(' ', u.text.length)
-                ex.add(u.doc, u.slice, u.src, emptyList(), if (normApos(kb.text().trimEnd()) == u.text) 1.0 else 0.0)
-                for (e in kb.events) {
+                ex.add(u.id, u.doc, u.slice, u.src, emptyList(), if (normApos(kb.text().trimEnd()) == u.text) 1.0 else 0.0)
+                for ((evIdx, e) in kb.events.withIndex()) {
                     val cat = fpCategory(kb, u.text, e)
                     val kind = changeKind(e.from, e.to)
                     if (kind == "microslop") continue
                     t.add(
-                        u.doc, u.slice, u.src, listOf("cat:$cat"),
+                        "${u.id}#$evIdx", u.doc, u.slice, u.src, listOf("cat:$cat"),
                         if (kind == "spelling") 1.0 else 0.0, if (kind == "contraction") 1.0 else 0.0, if (kind == "casing") 1.0 else 0.0,
                     )
                     if (kind == "spelling" || kind == "contraction") {
@@ -358,7 +400,7 @@ class PredictionBenchmarkTest {
                 val out = normApos(kb.text().trimEnd())
                 val exp = normApos(o.s("expected"))
                 val tag = if (o.has("cat")) listOf("cat:${o.s("cat")}") else emptyList()
-                t.add(o.s("id"), "curated", "curated", tag, if (out == exp) 1.0 else 0.0, if (out.lowercase() == exp.lowercase()) 1.0 else 0.0)
+                t.add(o.s("id"), o.s("id"), "curated", "curated", tag, if (out == exp) 1.0 else 0.0, if (out.lowercase() == exp.lowercase()) 1.0 else 0.0)
                 if (out != exp) fl.put(JSONObject().put("typed", o.s("typed")).put("expected", exp).put("got", out))
             }
             curatedFailures.put(set, fl)
@@ -373,7 +415,7 @@ class PredictionBenchmarkTest {
                 kb.typeLazy(' ', o.s("typed").length)
                 val out = normApos(kb.text().trimEnd())
                 val acc = (0 until o.getJSONArray("accept").length()).map { normApos(o.getJSONArray("accept").getString(it)) }
-                t.add(o.s("id"), "curated", "curated", emptyList(), if (out in acc) 1.0 else 0.0, if (acc.any { it.lowercase() == out.lowercase() }) 1.0 else 0.0)
+                t.add(o.s("id"), o.s("id"), "curated", "curated", emptyList(), if (out in acc) 1.0 else 0.0, if (acc.any { it.lowercase() == out.lowercase() }) 1.0 else 0.0)
                 if (out !in acc) fl.put(JSONObject().put("typed", o.s("typed")).put("acceptable", JSONArray(acc)).put("got", out))
             }
             curatedFailures.put("textspeak", fl)
@@ -384,13 +426,13 @@ class PredictionBenchmarkTest {
         for ((taskName, fileName) in listOf("phrases_top1000" to "phrases_top.txt", "phrases_curated" to "phrases_curated.txt")) {
             val phraseFile = File(dataRoot, "lists/$fileName")
             if (!phraseFile.exists()) continue
-            val t = Task(taskName, listOf("saved", "plain"))
+            val t = Task(taskName, listOf("saved", "plain"), listOf(Ratio("ksr", 0, 1)))
             val ph = phraseFile.readLines().filter { it.isNotBlank() }.take(cfg.items(1000))
             val surf = KsrSurface(kb)
             for ((i, p) in ph.withIndex()) {
                 kb.reset("")
                 val r = PredictionBenchMetrics.runKsr(p, surf, 3, true)
-                t.add("phrase$i", "phrases", taskName, emptyList(), (r.plainKeys - r.keys).toDouble(), r.plainKeys.toDouble())
+                t.add("phrase$i", "phrase$i", "phrases", taskName, emptyList(), (r.plainKeys - r.keys).toDouble(), r.plainKeys.toDouble())
             }
             tasks[t.name] = t
         }
@@ -426,9 +468,14 @@ class PredictionBenchmarkTest {
                 .put("engine_commit", System.getProperty("bench.commit") ?: "unspecified (pass -Dbench.commit=<git sha>)")
                 .put("strip_visible_candidates_portrait", 3)
                 .put("engine_prefs", "autocorrect balanced, autocap on, fix_casing on, microslop on; auto_pair/dblspace/inline_calc/list_continue/auto_indent/vernacular/ai_predict OFF")
-                .put("bootstrap", "1000 document-level resamples, percentile 95% interval, seed 20260101")
+                .put(
+                    "bootstrap",
+                    "1000 document-level resamples, percentile 95% interval, seed 20260101; KSR is the bootstrap of sum(saved)/sum(plain); " +
+                        "Wilson interval for 0/1 metrics at 0% or 100% and for sets where every item is its own document (items treated as independent)",
+                )
                 .put("units_ksr", ksrUnits.size),
         )
+        writeItems(File(cfg.out, "per_item.jsonl.gz"), tasks)
         File(cfg.out, "metrics.json").writeText(result.toString(2))
         File(cfg.out, "metrics.md").writeText(renderMarkdown(result))
         println("PREDICTION_BENCH wrote ${File(cfg.out, "metrics.json").absolutePath}")
@@ -437,6 +484,10 @@ class PredictionBenchmarkTest {
         assertTrue("no next-word items were scored", tasks.getValue("next_word").recs.isNotEmpty())
         assertTrue("no KSR units were scored", tasks.getValue("ksr").recs.isNotEmpty())
         assertTrue("no autocorrect events were scored", tasks.getValue("autocorrect_false_positive").recs.isNotEmpty())
+        // the pieces other tools rely on: KSR intervals, the paired lenient-strict difference, the per-item file
+        val ksrAll = tasksJson.getJSONObject("ksr").getJSONObject("groups").getJSONObject("all")
+        for (k in listOf("ksr", "ksr_lenient", "ksr_lenient_minus_strict")) assertTrue("ksr group lacks $k", ksrAll.has(k) && !ksrAll.getJSONObject(k).isNull("lo"))
+        assertTrue("per_item.jsonl.gz is empty", File(cfg.out, "per_item.jsonl.gz").length() > 0)
     }
 
     // ── per-task helpers ──────────────────────────────────────────────────────
@@ -454,7 +505,7 @@ class PredictionBenchmarkTest {
         val fixed = PredictionBenchMetrics.norm(result) == PredictionBenchMetrics.norm(gold)
         val unchanged = result == typed
         t.add(
-            o.s("doc").ifEmpty { o.s("id") }, o.s("slice").ifEmpty { "misspellings" }, o.s("src").ifEmpty { "list" }, listOf(mainTag) + extra,
+            o.s("id"), o.s("doc").ifEmpty { o.s("id") }, o.s("slice").ifEmpty { "misspellings" }, o.s("src").ifEmpty { "list" }, listOf(mainTag) + extra,
             if (fixed) 1.0 else 0.0, if (unchanged) 1.0 else 0.0, if (!fixed && !unchanged) 1.0 else 0.0, if (stripHas) 1.0 else 0.0,
         )
         return result
@@ -514,7 +565,7 @@ class PredictionBenchmarkTest {
                     val ot = ow[j]
                     val prevEnd = if (i > 0) g[i - 1].end else 0
                     val sentStart = i == 0 || u.text.substring(prevEnd, g[i].start).any { it in ".!?" }
-                    fun add(cat: String, v: Boolean) = t.addTagged(u.doc, u.slice, u.src, listOf("cat:$cat"), if (v) 1.0 else 0.0)
+                    fun add(cat: String, v: Boolean) = t.addTagged("${u.id}#$i", u.doc, u.slice, u.src, listOf("cat:$cat"), if (v) 1.0 else 0.0)
                     when {
                         gt == "I" || gt.startsWith("I'") -> add("pronoun_I", normApos(ot) == normApos(gt))
                         sentStart && gt[0].isUpperCase() -> add("sentence_start_capital", ot[0].isUpperCase())
@@ -582,13 +633,27 @@ class PredictionBenchmarkTest {
 
     // ── markdown ───────────────────────────────────────────────────────────────
 
-    /** Percent with interval; metrics whose name ends in `_per_word` are plain per-word numbers. */
+    /** Percent with interval; metrics whose name ends in `_per_word` are plain per-word numbers. A dagger marks an
+     *  interval that is a cluster bootstrap over fewer than [FEW_CLUSTERS] effective documents (too narrow). */
     private fun pct(g: JSONObject?, m: String): String {
         val x = g?.optJSONObject(m) ?: return "n/a"
         if (x.isNull("v")) return "n/a"
         val plain = m.endsWith("_per_word")
-        fun f(k: String) = if (x.isNull(k)) "?" else if (plain) "%.2f".format(x.getDouble(k)) else "%.1f".format(x.getDouble(k) * 100)
-        return if (plain) "${f("v")} [${f("lo")}, ${f("hi")}]" else "${f("v")}% [${f("lo")}, ${f("hi")}]"
+        val wilson = g.optJSONArray("wilson")?.let { a -> (0 until a.length()).any { a.getString(it) == m } } ?: false
+        // a Wilson bound at 0% / 100% of thousands of items is a few hundredths of a point: show it instead of "[0.0, 0.0]"
+        val tight = wilson && !x.isNull("lo") && !x.isNull("hi") && "%.1f".format(x.getDouble("lo") * 100) == "%.1f".format(x.getDouble("hi") * 100)
+        fun f(k: String) = if (x.isNull(k)) "?" else if (plain) "%.2f".format(x.getDouble(k))
+        else if (tight) "%.2f".format(x.getDouble(k) * 100) else "%.1f".format(x.getDouble(k) * 100)
+        val dagger = if (g.optDouble("eff_docs", FEW_CLUSTERS) < FEW_CLUSTERS && !wilson) " †" else ""
+        return if (plain) "${f("v")} [${f("lo")}, ${f("hi")}]$dagger" else "${f("v")}% [${f("lo")}, ${f("hi")}]$dagger"
+    }
+
+    /** A paired difference of two ratios in percentage points, with its interval: "+0.3 pp [0.1, 0.5]". */
+    private fun pp(g: JSONObject?, m: String): String {
+        val x = g?.optJSONObject(m) ?: return "n/a"
+        if (x.isNull("v")) return "n/a"
+        fun f(k: String) = if (x.isNull(k)) "?" else "%.1f".format(x.getDouble(k) * 100)
+        return "%+.1f pp [${f("lo")}, ${f("hi")}]".format(x.getDouble("v") * 100)
     }
 
     private fun renderMarkdown(res: JSONObject): String {
@@ -599,7 +664,9 @@ class PredictionBenchmarkTest {
         val slices = listOf("all", "slice:conv", "slice:formal", "slice:unseen")
         sb.append("# Prediction benchmark: shipped engine\n\n")
         sb.append("mode `${meta.getString("mode")}`, split `${meta.getString("split")}`, ${meta.getDouble("wall_seconds")} s wall. ")
-        sb.append("Values are percentages with a 95% document-level bootstrap interval in brackets. n is items.\n\n")
+        sb.append("Values are percentages with a 95% interval in brackets: a document-level bootstrap (KSR: of sum(saved)/sum(plain)), or a Wilson ")
+        sb.append("interval for 0/1 metrics at 0% / 100% and for sets where every item is its own document. † = fewer than ${FEW_CLUSTERS.toInt()} ")
+        sb.append("effective documents (Kish), so the bootstrap interval is too narrow. n is items.\n\n")
 
         fun table(title: String, task: String, metrics: List<Pair<String, String>>, rows: List<Pair<String, String>>) {
             sb.append("## $title\n\n| ${"group"} | n | ${metrics.joinToString(" | ") { it.second }} |\n|---|---|${metrics.joinToString("|") { "---" }}|\n")
@@ -626,16 +693,12 @@ class PredictionBenchmarkTest {
         }
         table("Prefix completion, top-3 by slice (1 letter, 1 previous word)", "prefix_completion", listOf("top3" to "top-3", "strip_top3" to "visible strip top-3"),
             slices.map { s -> (if (s == "all") "all" else s.removePrefix("slice:")) to (if (s == "all") "j=1|nprev=1" else "$s|j=1|nprev=1") })
-        sb.append("## Keystroke saving rate (3 visible suggestions)\n\n| group | n units | KSR strict (exact case) | KSR lenient |\n|---|---|---|---|\n")
+        sb.append("## Keystroke saving rate (3 visible suggestions)\n\n")
+        sb.append("Strict and lenient are run on the same units; the last column is the paired per-unit difference with its own interval.\n\n")
+        sb.append("| group | n units | KSR strict (exact case) | KSR lenient (case-insensitive) | lenient minus strict |\n|---|---|---|---|---|\n")
         for ((label, key) in sliceRows) {
             val g = grp("ksr", key) ?: continue
-            fun ksrCell(task: String): String {
-                val gg = grp(task, key) ?: return "n/a"
-                val s = gg.getJSONObject("saved").getDouble("v")
-                val p = gg.getJSONObject("plain").getDouble("v")
-                return "%.1f%%".format(if (p == 0.0) 0.0 else s / p * 100)
-            }
-            sb.append("| $label | ${g.getInt("n")} | ${ksrCell("ksr")} | ${ksrCell("ksr_lenient")} |\n")
+            sb.append("| $label | ${g.getInt("n")} | ${pct(g, "ksr")} | ${pct(g, "ksr_lenient")} | ${pp(g, "ksr_lenient_minus_strict")} |\n")
         }
         sb.append("\n")
         table("Typing with suggestions: behaviour per word", "ksr_extra",
@@ -665,7 +728,7 @@ class PredictionBenchmarkTest {
             grp(task, "all")?.let { g ->
                 val s = g.getJSONObject("saved").getDouble("v")
                 val p = g.getJSONObject("plain").getDouble("v")
-                sb.append("## $title, typed with suggestions\n\n${g.getInt("n")} phrases; mean ${"%.2f".format(p)} keystrokes plain, ${"%.2f".format(p - s)} with suggestions: KSR ${"%.1f".format(if (p == 0.0) 0.0 else s / p * 100)}%\n\n")
+                sb.append("## $title, typed with suggestions\n\n${g.getInt("n")} phrases; mean ${"%.2f".format(p)} keystrokes plain, ${"%.2f".format(p - s)} with suggestions: KSR ${pct(g, "ksr")}\n\n")
             }
         }
         val cost = res.getJSONObject("cost")

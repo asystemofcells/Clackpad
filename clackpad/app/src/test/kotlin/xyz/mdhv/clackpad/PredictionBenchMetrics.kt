@@ -43,8 +43,9 @@ object PredictionBenchMetrics {
         return s[rank - 1]
     }
 
-    /** A point estimate with a 95% percentile-bootstrap interval. [n] items from [docs] documents. */
-    data class Ci(val value: Double, val lo: Double, val hi: Double, val n: Int, val docs: Int)
+    /** A point estimate with a 95% interval. [n] items from [docs] documents. [wilson] is true when the
+     *  interval is a Wilson score interval ([meanCi]) rather than a percentile bootstrap. */
+    data class Ci(val value: Double, val lo: Double, val hi: Double, val n: Int, val docs: Int, val wilson: Boolean = false)
 
     /**
      * Cluster bootstrap over DOCUMENTS (items from one document are correlated,
@@ -96,6 +97,48 @@ object PredictionBenchMetrics {
 
     fun clusterBootstrapMean(docs: List<String>, values: DoubleArray, iters: Int = 1000, seed: Long = 20260101L): Ci =
         clusterBootstrapRatio(docs, values, DoubleArray(values.size) { 1.0 }, iters, seed)
+
+    private const val Z95 = 1.959964
+
+    /** Wilson score interval (lo, hi) for [k] successes in [n] independent trials. Unlike a percentile
+     *  bootstrap it has width at k == 0 and k == n: 0 of 247 gives an upper bound of z^2/(n+z^2) = 1.5%. */
+    fun wilson(k: Double, n: Int, z: Double = Z95): Pair<Double, Double> {
+        if (n <= 0) return Double.NaN to Double.NaN
+        val p = k / n
+        val d = 1.0 + z * z / n
+        val centre = (p + z * z / (2.0 * n)) / d
+        val half = z * Math.sqrt(p * (1.0 - p) / n + z * z / (4.0 * n * n)) / d
+        return maxOf(0.0, centre - half) to minOf(1.0, centre + half)
+    }
+
+    /** Kish effective number of clusters, (sum n_d)^2 / sum n_d^2 with n_d the items of document d: the
+     *  document count when every document contributes equally, smaller when a few documents (five books in a
+     *  slice of 500 documents) hold most of the items. */
+    fun effectiveDocs(docs: List<String>): Double {
+        if (docs.isEmpty()) return 0.0
+        val counts = docs.groupingBy { it }.eachCount().values
+        val total = counts.sum().toDouble()
+        return total * total / counts.sumOf { it.toDouble() * it }
+    }
+
+    /**
+     * Interval for a mean: the document-level percentile bootstrap, except for a 0/1 metric that sits at the
+     * boundary (all 0 or all 1: a bootstrap interval would collapse to a point) or whose every item is its
+     * own document (hand-written rows, real-misspelling pairs: the bootstrap is then an item bootstrap, which
+     * is poor at small n). Those get the Wilson interval, treating the items as independent. At the boundary
+     * the clustering cannot be estimated, so read such an interval as a lower bound on the true uncertainty.
+     */
+    fun meanCi(docs: List<String>, values: DoubleArray, iters: Int = 1000, seed: Long = 20260101L): Ci {
+        val b = clusterBootstrapMean(docs, values, iters, seed)
+        if (b.n > 0 && values.all { it == 0.0 || it == 1.0 }) {
+            val k = values.sum()
+            if (k == 0.0 || k == b.n.toDouble() || b.docs == b.n) {
+                val (lo, hi) = wilson(k, b.n)
+                return Ci(b.value, lo, hi, b.n, b.docs, wilson = true)
+            }
+        }
+        return b
+    }
 
     // ── tokenisation shared with the Python side (see scripts/prediction_bench/common.py) ──
 

@@ -1,10 +1,11 @@
-"""Metric code for the Python baselines. A line-for-line twin of
-clackpad/app/src/test/kotlin/xyz/mdhv/clackpad/PredictionBenchMetrics.kt (same
-definitions, same user model), so a baseline and the shipped engine are scored by
-the same rules. Both are unit-tested on toy cases with hand-computed answers
-(tests/test_metrics.py here, PredictionBenchMetricsTest.kt there); the toy cases are
-mirrored by hand, so a change to a definition has to be made, and its test updated,
-in both places.
+"""Metric code for the Python baselines. The same definitions and the same user model as
+clackpad/app/src/test/kotlin/xyz/mdhv/clackpad/PredictionBenchMetrics.kt, so a baseline and the
+shipped engine are scored by the same rules. Both are unit-tested on toy cases with hand-computed
+answers (tests/test_metrics.py here, PredictionBenchMetricsTest.kt there); the toy cases are
+mirrored by hand, so a change to a definition has to be made, and its test updated, in both places.
+The one deliberate difference: the bootstrap's random number generator (numpy's default_rng here,
+java.util.Random there), so the same observations give slightly different interval endpoints on the
+two sides. Point estimates are identical.
 """
 
 import math
@@ -85,6 +86,50 @@ def cluster_bootstrap_ratio(docs, num, den, iters: int = 1000, seed: int = 20260
 
 def cluster_bootstrap_mean(docs, values, iters: int = 1000, seed: int = 20260101):
     return cluster_bootstrap_ratio(docs, values, [1.0] * len(values), iters, seed)
+
+
+_Z95 = 1.959964
+
+
+def wilson(k: float, n: int, z: float = _Z95):
+    """Wilson score interval (lo, hi) for k successes in n independent trials. Unlike a percentile
+    bootstrap it has width at k == 0 and k == n: 0 of 247 gives an upper bound of z^2/(n+z^2) = 1.5 %."""
+    if n <= 0:
+        return (float("nan"), float("nan"))
+    p = k / n
+    d = 1.0 + z * z / n
+    centre = (p + z * z / (2.0 * n)) / d
+    half = z * math.sqrt(p * (1.0 - p) / n + z * z / (4.0 * n * n)) / d
+    return (max(0.0, centre - half), min(1.0, centre + half))
+
+
+def effective_docs(docs) -> float:
+    """Kish effective number of clusters, (sum n_d)^2 / sum n_d^2, where n_d is the number of items of
+    document d. Equal to the document count when every document contributes equally and smaller when a few
+    documents (five books in a slice of 500 documents) hold most of the items."""
+    counts = {}
+    for d in docs:
+        counts[d] = counts.get(d, 0) + 1
+    if not counts:
+        return 0.0
+    return sum(counts.values()) ** 2 / sum(c * c for c in counts.values())
+
+
+def mean_ci(docs, values, iters: int = 1000, seed: int = 20260101):
+    """Interval for a mean. Returns (value, lo, hi, n_items, n_docs, wilson_used).
+
+    Document-level percentile bootstrap, except for a 0/1 metric that is at the boundary (all 0 or all 1:
+    a bootstrap interval would collapse to a point) or whose every item is its own document (hand-written
+    rows, real-misspelling pairs: the bootstrap is then an item bootstrap, which is poor at small n). Those
+    get the Wilson interval, treating the items as independent. At the boundary the clustering cannot be
+    estimated, so read such an interval as a lower bound on the true uncertainty."""
+    v, lo, hi, n, nd = cluster_bootstrap_mean(docs, values, iters, seed)
+    if n and all(x == 0.0 or x == 1.0 for x in values):
+        k = float(sum(values))
+        if k == 0.0 or k == n or nd == n:
+            lo, hi = wilson(k, n)
+            return (v, lo, hi, n, nd, True)
+    return (v, lo, hi, n, nd, False)
 
 
 def word_spans(text: str):

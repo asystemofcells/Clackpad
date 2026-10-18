@@ -21,14 +21,14 @@
 {"id":"ce:florida","set":"casing_entities","cat":"place","typed":"have you ever been to florida","expected":"Have you ever been to Florida","focus":"florida","canonical":"Florida"}
 {"id":"ce:scotland","set":"casing_entities","cat":"place","typed":"have you ever been to scotland","expected":"Have you ever been to Scotland","focus":"scotland","canonical":"Scotland"}
 {"id":"ce:robert","set":"casing_entities","cat":"name","typed":"ask robert about the plan","expected":"Ask Robert about the plan","focus":"robert","canonical":"Robert"}
-{"id":"ce:michael","set":"casing_entities","cat":"name","typed":"michael is coming to dinner","expected":"Michael is coming to dinner","focus":"michael","canonical":"Michael"}
+{"id":"ce:michael","set":"casing_entities","cat":"name","typed":"we invited michael to dinner","expected":"We invited Michael to dinner","focus":"michael","canonical":"Michael"}
 {"id":"ce:jennifer","set":"casing_entities","cat":"name","typed":"ask jennifer about the plan","expected":"Ask Jennifer about the plan","focus":"jennifer","canonical":"Jennifer"}
 {"id":"ce:matthew","set":"casing_entities","cat":"name","typed":"i talked to matthew yesterday","expected":"I talked to Matthew yesterday","focus":"matthew","canonical":"Matthew"}
-{"id":"ce:emma","set":"casing_entities","cat":"name","typed":"emma is coming to dinner","expected":"Emma is coming to dinner","focus":"emma","canonical":"Emma"}
-{"id":"ce:liam","set":"casing_entities","cat":"name","typed":"liam is coming to dinner","expected":"Liam is coming to dinner","focus":"liam","canonical":"Liam"}
-{"id":"ce:laura","set":"casing_entities","cat":"name","typed":"laura is coming to dinner","expected":"Laura is coming to dinner","focus":"laura","canonical":"Laura"}
+{"id":"ce:emma","set":"casing_entities","cat":"name","typed":"we invited emma to dinner","expected":"We invited Emma to dinner","focus":"emma","canonical":"Emma"}
+{"id":"ce:liam","set":"casing_entities","cat":"name","typed":"we invited liam to dinner","expected":"We invited Liam to dinner","focus":"liam","canonical":"Liam"}
+{"id":"ce:laura","set":"casing_entities","cat":"name","typed":"we invited laura to dinner","expected":"We invited Laura to dinner","focus":"laura","canonical":"Laura"}
 {"id":"ce:rachel","set":"casing_entities","cat":"name","typed":"ask rachel about the plan","expected":"Ask Rachel about the plan","focus":"rachel","canonical":"Rachel"}
-{"id":"ce:amanda","set":"casing_entities","cat":"name","typed":"amanda is coming to dinner","expected":"Amanda is coming to dinner","focus":"amanda","canonical":"Amanda"}
+{"id":"ce:amanda","set":"casing_entities","cat":"name","typed":"we invited amanda to dinner","expected":"We invited Amanda to dinner","focus":"amanda","canonical":"Amanda"}
 {"id":"ce:ipad","set":"casing_entities","cat":"brand","typed":"i just bought a new ipad yesterday","expected":"I just bought a new iPad yesterday","focus":"ipad","canonical":"iPad"}
 {"id":"ce:youtube","set":"casing_entities","cat":"brand","typed":"did you see it on youtube today","expected":"Did you see it on YouTube today","focus":"youtube","canonical":"YouTube"}
 {"id":"ce:facebook","set":"casing_entities","cat":"brand","typed":"i just bought a new facebook yesterday","expected":"I just bought a new Facebook yesterday","focus":"facebook","canonical":"Facebook"}

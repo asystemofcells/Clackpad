@@ -36,7 +36,7 @@ import random
 import re
 from pathlib import Path
 
-from common import qwerty_neighbours, stable_hash, unit_rank, words_with_spans
+from common import gold_split_of, qwerty_neighbours, stable_hash, unit_rank, words_with_spans
 
 NEIGH = qwerty_neighbours(1.5)
 # distance table for weighting
@@ -195,7 +195,12 @@ def _parse_dollar(path: Path, src: str):
             yield src, line.lower(), gold
 
 
-def make_real_misspelling_set(raw_dir: Path, app_rank, split: str, per_split: int = REAL_PER_SPLIT):
+def make_real_misspelling_set(raw_dir: Path, app_rank, split: str, per_split: int = REAL_PER_SPLIT, exclude=frozenset()):
+    """The public real-misspelling pairs of one half.
+
+    The split is by GOLD word (common.gold_split_of), the same function the hand-curated misspellings use,
+    so no gold word occurs on both sides, in either set. `exclude` is a set of (typed, gold) pairs to drop from
+    the pool (the hand-curated pairs, which are scored by their own task): a pair is never scored twice."""
     pairs = []
     wp = raw_dir / "wikipedia_for_machines.txt"
     if wp.exists():
@@ -211,12 +216,10 @@ def make_real_misspelling_set(raw_dir: Path, app_rank, split: str, per_split: in
     for src, typed, gold in pairs:
         if not (_PLAIN.match(typed) and _PLAIN.match(gold)) or typed == gold:
             continue
-        if (typed, gold) in seen:
+        if (typed, gold) in seen or (typed, gold) in exclude:
             continue
         seen.add((typed, gold))
-        # 50/50 dev/test by hash of the pair
-        sp = "dev" if stable_hash("clackpad-pred-bench-v1", "misspell-split", typed, gold) % 100 < 50 else "test"
-        if sp != split:
+        if gold_split_of(gold) != split:
             continue
         rows.append((unit_rank("misspell", src, typed, gold), {
             "id": f"{src}:{typed}>{gold}", "src": src, "typed": typed, "gold": gold,

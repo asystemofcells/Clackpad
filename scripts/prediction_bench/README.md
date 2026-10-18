@@ -15,11 +15,13 @@ optional LM ceiling `onnxruntime` + `tokenizers`. Raw corpora live only in the c
 | `run_baselines.py` | frequency-only, shipped-engine port, Kneser-Ney trigram, SymSpell, Norvig on the same items |
 | `lm_baseline.py` | optional distilgpt2 (ONNX) next-word ceiling; skips cleanly without `onnxruntime` |
 | `check_port.py` | proves the Python port of the shipped engine equals the Kotlin engine item by item |
+| `compare_to_baseline.py`, `paired.py` | compares a new run with the frozen baseline: a PAIRED per-item test (needs the `per_item.jsonl.gz` the Kotlin run writes), or the conservative interval-overlap test without it |
 | `typos.py`, `curated.py`, `phrases_curated.py` | the noise model and the hand-written sets |
 | `metrics.py`, `common.py`, `corpora.py`, `ngrams.py`, `baselines.py` | shared code |
 | `tests/` | `python3 -m unittest discover -s scripts/prediction_bench/tests` |
 | `testsets/` | committed held-out excerpts (redistributable licences only), curated sets, lists, `NOTICE.md` |
 | `baseline_current.json`, `baseline_current_dev.json` | FROZEN metrics of the shipped engine (test / dev), see the doc |
+| `baseline_current_items.jsonl.gz`, `baseline_current_dev_items.jsonl.gz` | the same runs' per-item outcomes (ids and 0/1 values, no text), the baseline side of the paired test |
 
 The Kotlin side is `clackpad/app/src/test/kotlin/xyz/mdhv/clackpad/PredictionBenchmarkTest.kt`
 (+ `PredictionBenchKeyboard`, `PredictionBenchMetrics`, and their unit tests).

@@ -3,6 +3,7 @@
 import hashlib
 import random
 import sys
+import tempfile
 import unittest
 from collections import Counter
 from pathlib import Path
@@ -142,7 +143,62 @@ class NoiseModel(unittest.TestCase):
         self.assertEqual(typos.osa_distance("same", "same"), 0)
 
 
+class MisspellingSplit(unittest.TestCase):
+    """A word's misspellings must never straddle dev and test (a tuner adding per-word entries on dev would
+    be rewarded on test), and no pair may be scored in both the public and the curated set."""
+
+    def _raw(self, tmp):
+        golds = [f"word{chr(97 + i)}{chr(97 + j)}" for i in range(6) for j in range(10)]
+        lines = [f"{g[:-1]}{c}->{g}" for g in golds for c in "xyz"]
+        (Path(tmp) / "wikipedia_for_machines.txt").write_text("\n".join(lines) + "\n")
+        return golds
+
+    def test_gold_words_are_disjoint_between_dev_and_test(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            golds = self._raw(tmp)
+            dev = typos.make_real_misspelling_set(Path(tmp), {}, "dev", per_split=10_000)
+            test = typos.make_real_misspelling_set(Path(tmp), {}, "test", per_split=10_000)
+        gd, gt = {r["gold"] for r in dev}, {r["gold"] for r in test}
+        self.assertFalse(gd & gt)
+        self.assertEqual(gd | gt, set(golds))
+        self.assertEqual(len(dev) + len(test), 3 * len(golds))
+        self.assertTrue(gd and gt)
+
+    def test_pairs_in_the_exclude_set_are_dropped_from_the_public_pool(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            golds = self._raw(tmp)
+            g = golds[0]
+            half = common.gold_split_of(g)
+            other = "test" if half == "dev" else "dev"
+            gone = (g[:-1] + "x", g)
+            rows = typos.make_real_misspelling_set(Path(tmp), {}, half, per_split=10_000, exclude={gone})
+            self.assertNotIn(gone, {(r["typed"], r["gold"]) for r in rows})
+            self.assertIn((g[:-1] + "y", g), {(r["typed"], r["gold"]) for r in rows})
+            self.assertFalse([r for r in typos.make_real_misspelling_set(Path(tmp), {}, other, per_split=10_000) if r["gold"] == g])
+
+    def test_curated_and_public_sets_split_by_the_same_function(self):
+        for sp in ("dev", "test"):
+            for r in curated.make_curated_sets(sp)["misspell_curated"]:
+                self.assertEqual(common.gold_split_of(r["gold"]), sp, r)
+        # one gold word, one side: every curated misspelling of a word is on the same half
+        side = {}
+        for sp in ("dev", "test"):
+            for r in curated.make_curated_sets(sp)["misspell_curated"]:
+                self.assertEqual(side.setdefault(r["gold"], sp), sp)
+
+    def test_curated_pairs_helper_matches_the_rows(self):
+        rows = {(r["typed"], r["gold"]) for sp in ("dev", "test") for r in curated.make_curated_sets(sp)["misspell_curated"]}
+        self.assertEqual(rows, set(curated.curated_misspelling_pairs()))
+
+
 class Curated(unittest.TestCase):
+    def test_no_casing_frame_starts_with_the_entity(self):
+        """A row whose entity opens the sentence is passed by the board's auto-capitalisation, not by the casing
+        table, and would inflate the casing score."""
+        for cat, frames in curated._FRAMES.items():
+            for f in frames:
+                self.assertFalse(f.startswith("{x}"), (cat, f))
+
     def test_reference_text(self):
         self.assertEqual(curated.reference_text("i dont know", {"dont": "don't"}), "I don't know")
         self.assertEqual(curated.reference_text("see you monday. i'm there", {"monday": "Monday"}), "See you Monday. I'm there")

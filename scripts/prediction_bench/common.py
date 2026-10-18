@@ -58,6 +58,16 @@ def split_of(source: str, doc_id: str) -> str:
     return SPLIT_TEST
 
 
+def gold_split_of(gold: str) -> str:
+    """dev / test half (50/50) of a misspelling pair, decided by the GOLD word alone.
+
+    Real misspelling lists hold several misspellings of the same target (Birkbeck: about six per word), so a
+    split by (typed, gold) pair puts most test pairs on a gold word that also occurs in dev, and a tuner who
+    adds per-word entries on dev is then rewarded on test. Hashing the gold word sends every misspelling of a
+    word, from every list (public and hand-curated), to the same side."""
+    return SPLIT_DEV if stable_hash(SPLIT_SALT, "misspell-gold-split", gold) % 100 < 50 else SPLIT_TEST
+
+
 def unit_rank(salt: str, *parts: str) -> int:
     """Deterministic pseudo-random rank used to sample evaluation units."""
     return stable_hash(SPLIT_SALT, salt, *parts)

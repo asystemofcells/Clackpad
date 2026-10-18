@@ -35,11 +35,11 @@
 {"id":"ce:william","set":"casing_entities","cat":"name","typed":"ask william about the plan","expected":"Ask William about the plan","focus":"william","canonical":"William"}
 {"id":"ce:elizabeth","set":"casing_entities","cat":"name","typed":"i talked to elizabeth yesterday","expected":"I talked to Elizabeth yesterday","focus":"elizabeth","canonical":"Elizabeth"}
 {"id":"ce:jacob","set":"casing_entities","cat":"name","typed":"give this to jacob please","expected":"Give this to Jacob please","focus":"jacob","canonical":"Jacob"}
-{"id":"ce:megan","set":"casing_entities","cat":"name","typed":"megan is coming to dinner","expected":"Megan is coming to dinner","focus":"megan","canonical":"Megan"}
+{"id":"ce:megan","set":"casing_entities","cat":"name","typed":"we invited megan to dinner","expected":"We invited Megan to dinner","focus":"megan","canonical":"Megan"}
 {"id":"ce:kevin","set":"casing_entities","cat":"name","typed":"i talked to kevin yesterday","expected":"I talked to Kevin yesterday","focus":"kevin","canonical":"Kevin"}
 {"id":"ce:steven","set":"casing_entities","cat":"name","typed":"ask steven about the plan","expected":"Ask Steven about the plan","focus":"steven","canonical":"Steven"}
 {"id":"ce:brian","set":"casing_entities","cat":"name","typed":"ask brian about the plan","expected":"Ask Brian about the plan","focus":"brian","canonical":"Brian"}
-{"id":"ce:nicole","set":"casing_entities","cat":"name","typed":"nicole is coming to dinner","expected":"Nicole is coming to dinner","focus":"nicole","canonical":"Nicole"}
+{"id":"ce:nicole","set":"casing_entities","cat":"name","typed":"we invited nicole to dinner","expected":"We invited Nicole to dinner","focus":"nicole","canonical":"Nicole"}
 {"id":"ce:jason","set":"casing_entities","cat":"name","typed":"i talked to jason yesterday","expected":"I talked to Jason yesterday","focus":"jason","canonical":"Jason"}
 {"id":"ce:thomas","set":"casing_entities","cat":"name","typed":"give this to thomas please","expected":"Give this to Thomas please","focus":"thomas","canonical":"Thomas"}
 {"id":"ce:anna","set":"casing_entities","cat":"name","typed":"i talked to anna yesterday","expected":"I talked to Anna yesterday","focus":"anna","canonical":"Anna"}
