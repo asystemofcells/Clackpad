@@ -535,9 +535,12 @@ pinned items), unchanged from before this phase.
    shows as pinned (the pin itself did persist — only the "revealed" display
    state is panel-session-only).
 7. **Delete, clear-all, and swipe-insert still work alongside filters**: with
-   a search query and/or category chip active narrowing the list, tap × on a
-   still-visible card and confirm it's removed (and doesn't reappear if you
-   clear the filter). With a filter still active, tap **Clear all** and
+   a search query and/or category chip active narrowing the list, swipe down
+   on a still-visible card (the native tab: it dims and shows a red bin bar
+   saying "Tap or swipe down again to delete"), then swipe down on it again,
+   or tap the bar — the bin or the words beside it — and confirm it's removed
+   (and doesn't reappear if you clear the filter). Tapping the card instead
+   calls the delete off and pastes nothing. (Tap × on the WebView keyboard.) With a filter still active, tap **Clear all** and
    confirm it removes the ENTIRE history (including cards the current filter
    was hiding), not just the filtered-visible ones — this is the documented
    "unscoped" behavior, not a bug. Swipe up on an unfiltered masked card to

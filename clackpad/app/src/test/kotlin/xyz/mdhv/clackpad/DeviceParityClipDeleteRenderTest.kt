@@ -23,6 +23,14 @@ import xyz.mdhv.clackpad.DeviceParityHarness.snap
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DeviceParityClipDeleteRenderTest {
 
+    private fun swipeDown(tab: ClipTabView, x: Float, y: Float, t0: Long) {
+        tab.dispatchTouchEvent(MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, x, y, 0))
+        for (i in 1..10) {
+            tab.dispatchTouchEvent(MotionEvent.obtain(t0, t0 + 10L * i, MotionEvent.ACTION_MOVE, x, y + 40f * i, 0))
+        }
+        tab.dispatchTouchEvent(MotionEvent.obtain(t0, t0 + 120, MotionEvent.ACTION_UP, x, y + 400f, 0))
+    }
+
     private fun render(density: String) {
         val prefix = System.getProperty("skinparity")?.takeIf { it != "1" } ?: "after"
         val f = DeviceParityHarness.build { prefs ->
@@ -36,19 +44,43 @@ class DeviceParityClipDeleteRenderTest {
         val flow = tab.flowRectForTest()
         val x = tab.centeredCardCenterXForTest() * scale
         val y = flow.centerY() * scale
-        val t0 = 1_000L
-        tab.dispatchTouchEvent(MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, x, y, 0))
-        for (i in 1..10) {
-            tab.dispatchTouchEvent(MotionEvent.obtain(t0, t0 + 10L * i, MotionEvent.ACTION_MOVE, x, y + 40f * i, 0))
-        }
-        tab.dispatchTouchEvent(MotionEvent.obtain(t0, t0 + 120, MotionEvent.ACTION_UP, x, y + 400f, 0))
+        swipeDown(tab, x, y, 1_000L)
         snap(f, "clipdel_${prefix}_${density}_armed.png")
+
+        // A side card: it slides to the centre when armed, so its bar shows whole.
+        tab.dispatchTouchEvent(MotionEvent.obtain(2_000L, 2_000L, MotionEvent.ACTION_DOWN, x, y - 150f, 0))
+        tab.dispatchTouchEvent(MotionEvent.obtain(2_000L, 2_010L, MotionEvent.ACTION_UP, x, y - 150f, 0))
+        swipeDown(tab, x + ClipFlowMath.PITCH * scale + 40f, y, 3_000L)
+        snap(f, "clipdel_${prefix}_${density}_armed_side.png")
+    }
+
+    /** A long clip: its text runs behind the bar, and must still read around it. */
+    private fun renderLong(density: String) {
+        val prefix = System.getProperty("skinparity")?.takeIf { it != "1" } ?: "after"
+        val now = System.currentTimeMillis()
+        val long = "Remember to bring the signed lease, two proofs of address and the spare key to the office on Thursday, " +
+            "then call the landlord about the heating, the broken window latch in the back bedroom and the parking permit."
+        val f = DeviceParityHarness.build { prefs ->
+            prefs.putString(
+                "clip_history",
+                """[{"id":"L1","text":"$long","at":$now,"sensitive":false,"pinned":false},
+                    {"id":"L2","text":"second clip","at":${now - 1},"sensitive":false,"pinned":false},
+                    {"id":"L3","text":"third clip","at":${now - 2},"sensitive":false,"pinned":false}]""",
+            )
+        }
+        openTab(f, "clip")
+        DeviceParityHarness.settle(f) // lays the tab out
+        val tab = f.panel.getChildAt(0) as ClipTabView
+        val scale = tab.width / 1637f
+        swipeDown(tab, tab.centeredCardCenterXForTest() * scale, tab.flowRectForTest().centerY() * scale, 1_000L)
+        snap(f, "clipdel_${prefix}_${density}_armed_long.png")
     }
 
     @Test
     fun `clipboard delete gesture at phone density`() {
         Assume.assumeTrue(System.getProperty("skinparity") != null)
         render("xxhdpi")
+        renderLong("xxhdpi")
     }
 
     @Test
@@ -56,5 +88,6 @@ class DeviceParityClipDeleteRenderTest {
     fun `clipboard delete gesture at a low density`() {
         Assume.assumeTrue(System.getProperty("skinparity") != null)
         render("288dpi")
+        renderLong("288dpi")
     }
 }

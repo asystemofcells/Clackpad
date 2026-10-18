@@ -125,24 +125,37 @@ private object ClipSearchState {
  * the body's RIGHT edge instead, so it never sits beside the nav column.
  *
  * DELETING. A swipe DOWN on a card ARMS it (a swipe up pastes it): the card
- * is dimmed and carries a red bin badge and "Tap or swipe down again to
- * delete" — all inside the card, so nothing can cover or clip them; a side
- * card is first slid to the centre, where all of it shows. Armed, then:
- *  - a second swipe DOWN on that card, or a tap on the badge, deletes it
- *    ([ToolsHost.clipDelete], pinned and masked clips too);
- *  - a tap on the card itself calls it off (and does nothing else — it does
- *    not paste); any other tap (a rail chip, another card, empty space)
- *    calls it off and then does what it normally does;
+ * is dimmed and carries one bar, a red bin badge and "Tap or swipe down
+ * again to delete" — all inside the card, so nothing can cover or clip it.
+ * A side card is first slid to the centre, where all of it shows; that
+ * means a repeat swipe at the SAME spot lands on the card that slid into
+ * it (arming that one), so the second swipe has to be on the armed card at
+ * the centre. Armed, then:
+ *  - a second swipe DOWN on that card, or a tap anywhere on the bar (the
+ *    bin or the words beside it), deletes it ([ToolsHost.clipDelete],
+ *    pinned and masked clips too);
+ *  - a tap on the rest of the card calls it off (and does nothing else — it
+ *    does not paste); any other tap (a rail chip, another card, empty
+ *    space) calls it off and then does what it normally does;
  *  - a swipe up pastes, a swipe down on a different card arms that one
  *    instead, and a horizontal scroll, a search or a filter change calls it
  *    off.
  * A touch-DOWN never disarms — the original per-card touchstart did, so a
  * repeat swipe on the armed card disarmed then re-armed it and nothing was
- * ever deleted. The badge's touch target is a square of at least 48 dp
- * ([DELICON_MIN_DP]) plus a little slop, much bigger than the drawn
- * circle, and a touch that starts on it confirms however it drifts. This
- * tab exposes no per-card accessibility nodes (the whole view is one
- * "Clipboard" node), so there is no accessibility delete action to add.
+ * ever deleted. The bar's touch target is at least 48 dp tall
+ * ([DELICON_MIN_DP]) plus a little slop all round, bigger than what is
+ * drawn. A touch that starts on it confirms even if the finger drifts a
+ * little, but not if it flicks up (that pastes) or scrolls sideways (that
+ * scrolls the flow and calls the delete off). It only counts where the bar
+ * is actually showing: a copy of the armed clip peeking out from under a
+ * neighbouring card (a 2-clip list repeats itself) never takes a touch
+ * meant for that neighbour. This tab exposes no per-card accessibility
+ * nodes (the whole view is one "Clipboard" node), so there is no
+ * accessibility delete action to add.
+ *
+ * Known gap: the WebView keyboard (keyboard.html, Settings > Advanced >
+ * Native keyboard off) still has the old per-card touchstart that disarms,
+ * so a repeat swipe there only re-arms; this class is the native path.
  */
 class ClipTabView(
     context: Context,
@@ -205,20 +218,21 @@ class ClipTabView(
         const val PIN_SIZE = 57.6f // calc(48px*var(--keyh,1)) at CFG.keyH's default 1.2
         const val PIN_MARGIN = 14f
         const val PIN_FONT = 26f
-        /** The armed card's red delete badge, drawn. Its touch target is
-         *  bigger (see [deleteTargetHalfDu]): this circle is only ~28 dp. */
+        /** The armed card's red delete badge, drawn. The touch target is the
+         *  whole bar around it (see [armedRow]): this circle is only ~28 dp. */
         const val DELICON_SIZE = 112f
-        /** The badge's touch target is at least this many dp square... */
+        /** The bar's touch target is at least this many dp tall... */
         const val DELICON_MIN_DP = 48f
         /** ...plus this much on every side for a finger that lands a bit off. */
         const val DELICON_SLOP_DP = 6f
-        // The armed card is dimmed and carries one row: the badge, then a
+        // The armed card is dimmed and carries one bar: the badge, then a
         // caption saying what the next swipe/tap does. All in screen design
         // units (not scaled with the card), so the text is the same legible
         // size whichever card is armed.
         const val ARMED_PAD_H = 56f
+        const val ARMED_PLATE_PAD = 16f
         const val ARMED_GAP = 24f
-        const val ARMED_FONT = 32f
+        const val ARMED_FONT = 36f
         const val ARMED_LINE_MULT = 1.25f
         /** Broken by hand so a lone "delete" never wraps onto its own line. */
         const val ARMED_CAPTION = "Tap or swipe down\nagain to delete"
@@ -256,9 +270,13 @@ class ClipTabView(
         const val SEPARATOR_ALPHA = 0.57f
         const val COL_DIM = 0xFF8E89A8.toInt() // --dim
         const val COL_DELICON_BG = 0xFFFF5C5C.toInt()
-        /** Over an armed card: dark enough that the caption reads on any
-         *  clip text, tinted red so the state reads as "about to delete". */
-        const val COL_ARMED_SCRIM = 0xCC24090B.toInt()
+        /** Over an armed card: tints it red so the state reads as "about to
+         *  delete" but leaves its own text at >= 3:1 against the card, so
+         *  you can still tell which clip it is. */
+        const val COL_ARMED_SCRIM = 0x8C24090B.toInt()
+        /** The bar behind the badge and caption: near-solid, so the caption
+         *  reads on top of whatever the clip's text is doing underneath. */
+        const val COL_ARMED_PLATE = 0xEB1E0A0C.toInt()
 
         const val TAP_SLOP_DP = 8f
         const val VSWIPE_DU = 40f // JS's literal `Math.abs(dy)>40` (design units, not dp)
@@ -569,7 +587,7 @@ class ClipTabView(
     /**
      * THE frames actually on screen right now — the ONE source of truth for
      * both [drawCoverflow] and every hit-test ([resolveTouchedCard],
-     * [isOverPinBadge], [isOverDeleteIcon]), so a touch rect can never
+     * [isOverPinBadge], [isOverDeleteRow]), so a touch rect can never
      * disagree with the pixels under the finger.
      *
      * It is [centerIndex]'s snapped base PLUS whatever the finger has
@@ -699,37 +717,56 @@ class ClipTabView(
         if (armed) drawArmedRow(canvas, flowRect, f, alphaMul)
     }
 
-    /** Where the armed card's delete badge sits (design units): its row is
-     *  left-aligned in the card at the card's vertical centre — wholly
-     *  inside the card, so no neighbour, the rail or the body's edge can
-     *  cover or clip it. Drawing and [isOverDeleteIcon] both read this. */
-    private fun armedBadgeCenter(flowRect: RectF, f: ClipFlowMath.CardFrame): PointF =
-        PointF(flowRect.left + f.centerX - f.width / 2f + ARMED_PAD_H + DELICON_SIZE / 2f, flowRect.centerY())
+    /** The armed card's one bar, in design units, left-aligned in the card at
+     *  its vertical centre — wholly inside the card, so no neighbour, the
+     *  rail or the body's edge can cover or clip it. [drawArmedRow] and
+     *  [isOverDeleteRow] both read this, so what is hit is what is drawn.
+     *  [plate] is the drawn bar (badge, then the caption); [target] is where
+     *  a touch confirms the delete: the plate plus [DELICON_SLOP_DP] all
+     *  round, and at least [DELICON_MIN_DP] tall. */
+    private class ArmedRow(val badge: PointF, val plate: RectF, val target: RectF, val captionLeft: Float, val captionWidth: Float)
 
-    /** Half the side of the badge's square touch target: [DELICON_MIN_DP]
-     *  (or the drawn circle, if that is bigger) plus [DELICON_SLOP_DP]. */
-    private fun deleteTargetHalfDu(): Float =
-        max(DELICON_SIZE, dp(DELICON_MIN_DP) / env.scale) / 2f + dp(DELICON_SLOP_DP) / env.scale
+    private fun armedRow(flowRect: RectF, f: ClipFlowMath.CardFrame): ArmedRow {
+        val cardLeft = flowRect.left + f.centerX - f.width / 2f
+        val cy = flowRect.centerY()
+        val bx = cardLeft + ARMED_PAD_H + DELICON_SIZE / 2f
+        val captionLeft = bx + DELICON_SIZE / 2f + ARMED_GAP
+        val captionWidth = min(armedCaptionTextWidth, (cardLeft + f.width - ARMED_PAD_H - captionLeft).coerceAtLeast(1f))
+        // A short (landscape) card is barely taller than the badge: keep the bar inside it.
+        val halfH = min(DELICON_SIZE / 2f + ARMED_PLATE_PAD, f.height / 2f - 4f)
+        val plate = RectF(bx - DELICON_SIZE / 2f - ARMED_PLATE_PAD, cy - halfH, captionLeft + captionWidth + ARMED_PLATE_PAD, cy + halfH)
+        val slop = dp(DELICON_SLOP_DP) / env.scale
+        val targetHalfH = max(halfH, dp(DELICON_MIN_DP) / env.scale / 2f)
+        val target = RectF(plate.left - slop, cy - targetHalfH - slop, plate.right + slop, cy + targetHalfH + slop)
+        return ArmedRow(PointF(bx, cy), plate, target, captionLeft, captionWidth)
+    }
 
-    /** The armed card's one row: the red badge, then what happens next. */
+    private val armedCaptionPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = ARMED_FONT
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+    }
+
+    /** Width of the caption's longest line (design units, as drawn). */
+    private val armedCaptionTextWidth: Float by lazy {
+        ARMED_CAPTION.split('\n').maxOf { armedCaptionPaint.measureText(it) }
+    }
+
+    /** The armed card's bar: a dark plate, the red badge, then what happens next. */
     private fun drawArmedRow(canvas: Canvas, flowRect: RectF, f: ClipFlowMath.CardFrame, alphaMul: Float) {
-        val c = armedBadgeCenter(flowRect, f)
-        drawDeleteIcon(canvas, c.x, c.y, alphaMul)
-        val left = c.x + DELICON_SIZE / 2f + ARMED_GAP
-        val right = flowRect.left + f.centerX + f.width / 2f - ARMED_PAD_H
-        val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = withAlpha(Color.WHITE, alphaMul)
-            textSize = ARMED_FONT
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        }
+        val row = armedRow(flowRect, f)
+        fillPaint.color = withAlpha(COL_ARMED_PLATE, alphaMul)
+        canvas.drawRoundRect(row.plate, row.plate.height() / 2f, row.plate.height() / 2f, fillPaint)
+        drawDeleteIcon(canvas, row.badge.x, row.badge.y, alphaMul)
+        val tp = armedCaptionPaint
+        tp.color = withAlpha(Color.WHITE, alphaMul)
         val add = cssLeading(tp, ARMED_LINE_MULT)
-        val layout = StaticLayout.Builder.obtain(ARMED_CAPTION, 0, ARMED_CAPTION.length, tp, (right - left).coerceAtLeast(1f).roundToInt())
+        val layout = StaticLayout.Builder.obtain(ARMED_CAPTION, 0, ARMED_CAPTION.length, tp, row.captionWidth.roundToInt() + 1)
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
             .setLineSpacing(add, 1f)
             .setIncludePad(false)
             .build()
         canvas.save()
-        canvas.translate(left, c.y - (layout.height - add) / 2f)
+        canvas.translate(row.captionLeft, row.badge.y - (layout.height - add) / 2f)
         layout.draw(canvas)
         canvas.restore()
     }
@@ -903,7 +940,7 @@ class ClipTabView(
     /** Flat render-list index of the card under the DOWN point — the copy
      *  actually on screen, since all three copies share [touchedCardId]. */
     private var touchedFlatIndex = -1
-    private var downOnDeleteIcon = false
+    private var downOnDeleteRow = false
 
     // ── release settle (the native stand-in for scroll-snap-type:x mandatory) ──
     private var settling = false
@@ -934,7 +971,7 @@ class ClipTabView(
                 val duX = toDuX(downXpx)
                 val duY = toDuY(downYpx)
                 val armed = armedId
-                downOnDeleteIcon = armed != null && isOverDeleteIcon(duX, duY, armed)
+                downOnDeleteRow = armed != null && isOverDeleteRow(duX, duY, armed)
                 resolveTouchedCard(duX, duY)
                 // A touch-down never disarms (the JS's per-card touchstart
                 // did, which made every repeat swipe on the armed card
@@ -976,21 +1013,34 @@ class ClipTabView(
                     val y = event.getY(idx.coerceAtMost(event.pointerCount - 1))
                     val dyDu = toDuY(y) - toDuY(downYpx)
                     when {
-                        // A touch that STARTED on the badge confirms, however
-                        // the finger drifts — except a flick up, which is
-                        // "paste" like anywhere else on the card, and a
-                        // sideways scroll.
-                        downOnDeleteIcon && !horizontalDrag && dyDu > -VSWIPE_DU -> deleteArmed()
+                        // A touch that STARTED on the bar confirms even if the
+                        // finger drifts a little — but not a flick up, which
+                        // is "paste" like anywhere else on the card, nor a
+                        // sideways scroll (that scrolls the flow instead).
+                        downOnDeleteRow && !horizontalDrag && dyDu > -VSWIPE_DU -> deleteArmed()
                         horizontalDrag -> snapAfterDrag()
                         verticalCandidate && abs(dyDu) > VSWIPE_DU -> handleVerticalSwipe(dyDu)
                         !moved -> handleTap(toDuX(downXpx), toDuY(downYpx))
                     }
                 }
+                settleResidual()
                 reset()
             }
-            MotionEvent.ACTION_CANCEL -> reset()
+            MotionEvent.ACTION_CANCEL -> {
+                settleResidual()
+                reset()
+            }
         }
         return true
+    }
+
+    /** A touch-DOWN cancels a settle in flight but keeps its residual offset
+     *  (see ACTION_DOWN). If that touch then ends without a scroll — a tap or
+     *  swipe that landed mid-slide, which arming a side card now makes easy
+     *  — nothing would restart the settle and the flow would stay frozen
+     *  off-centre. */
+    private fun settleResidual() {
+        if (!settling && abs(dragAccumDu) >= 0.5f) startSettle()
     }
 
     private fun reset() {
@@ -1118,20 +1168,23 @@ class ClipTabView(
         val frames = liveFrames(r.flowRect, setLen)
         if (frames.isEmpty()) return
         // Nearest-to-viewer wins ties (mirrors z-index: smaller distance on top).
-        val hit = frames.filter { f ->
-            if (f.opacity <= 0f) return@filter false
-            val cx = r.flowRect.left + f.centerX
-            val top = r.flowRect.centerY() - f.height / 2f
-            duX in (cx - f.width / 2f)..(cx + f.width / 2f) && duY in top..(top + f.height)
-        }.minByOrNull { it.distance } ?: return
+        val hit = frames.filter { cardContains(r, it, duX, duY) }.minByOrNull { it.distance } ?: return
         if (allClips.isNotEmpty()) {
             touchedCardId = filteredClips().getOrNull(hit.index % setLen)?.id
             touchedFlatIndex = hit.index
         }
     }
 
+    /** Whether card [f] is drawn over the point (design units). */
+    private fun cardContains(r: Regions, f: ClipFlowMath.CardFrame, duX: Float, duY: Float): Boolean {
+        if (f.opacity <= 0f) return false
+        val cx = r.flowRect.left + f.centerX
+        val top = r.flowRect.centerY() - f.height / 2f
+        return duX in (cx - f.width / 2f)..(cx + f.width / 2f) && duY in top..(top + f.height)
+    }
+
     private fun handleTap(duX: Float, duY: Float) {
-        // A tap that isn't on the badge (that is [deleteArmed], before we
+        // A tap that isn't on the bar (that is [deleteArmed], before we
         // get here) calls the delete off. If it landed on the armed card
         // itself that is all it does — a tap meant as "never mind" must not
         // paste the very clip it was about to delete.
@@ -1220,19 +1273,21 @@ class ClipTabView(
         return pinScreen.contains(duX, duY)
     }
 
-    /** Hit-test for the armed card's delete badge: the square target
-     *  [deleteTargetHalfDu] around where [drawArmedRow] puts it. */
-    private fun isOverDeleteIcon(duX: Float, duY: Float, armedItemId: String): Boolean {
+    /** Hit-test for the armed card's bar: [ArmedRow.target] of a copy of the
+     *  armed clip that is actually showing at that point — not under the
+     *  rail, and not under a nearer card (a 2-clip list repeats each clip, so
+     *  a copy of the armed one can sit half hidden below its neighbour). */
+    private fun isOverDeleteRow(duX: Float, duY: Float, armedItemId: String): Boolean {
         if (allClips.isEmpty()) return false
         val r = computeRegions()
+        r.railRect?.let { if (duX >= it.left && duX <= it.right) return false }
         val setLen = displayedSetLength()
         val filtered = filteredClips()
-        // Every visible copy of the armed clip draws its badge; any counts.
-        val half = deleteTargetHalfDu()
-        return liveFrames(r.flowRect, setLen).any { f ->
-            if (!isDrawn(r, f) || filtered.getOrNull(f.index % setLen)?.id != armedItemId) return@any false
-            val c = armedBadgeCenter(r.flowRect, f)
-            abs(duX - c.x) <= half && abs(duY - c.y) <= half
+        val frames = liveFrames(r.flowRect, setLen)
+        return frames.any { f ->
+            isDrawn(r, f) && filtered.getOrNull(f.index % setLen)?.id == armedItemId &&
+                armedRow(r.flowRect, f).target.contains(duX, duY) &&
+                frames.none { g -> g.distance < f.distance && cardContains(r, g, duX, duY) }
         }
     }
 
@@ -1324,7 +1379,7 @@ class ClipTabView(
      *  its card. Pinned and masked clips go too: [ToolsHost.clipDelete]
      *  removes by id whatever the clip's state (only the expiry purge spares
      *  pinned ones), and arming first is the confirmation. The card that
-     *  tucked in beside the deleted one slides into the centre. */
+     *  followed the deleted one takes its place at the centre. */
     private fun deleteArmed() {
         val id = armedId ?: return
         val at = filteredClips().indexOfFirst { it.id == id }
@@ -1333,10 +1388,10 @@ class ClipTabView(
         armedId = null
         refresh(resetScroll = false)
         val setLen = displayedSetLength()
+        // No slide: the coverflow is a pure function of the scroll position,
+        // so easing the successor in would first show the old left neighbour
+        // at the centre. It just takes the deleted card's place.
         centerIndex = ClipFlowMath.startIndex(setLen) + if (allClips.isEmpty() || setLen == 0) 0 else max(at, 0) % setLen
-        // Start one slot to the left of it so it eases in from the right.
-        dragAccumDu = if (allClips.isNotEmpty() && ClipFlowMath.shouldLoop(setLen)) -ClipFlowMath.PITCH else 0f
-        startSettle()
     }
 
     /** Test-only seam onto the coverflow's current centred flat index —
@@ -1358,25 +1413,33 @@ class ClipTabView(
     /** Test-only seam: how many clips the coverflow lists (not samples). */
     internal fun clipCountForTest(): Int = if (allClips.isEmpty()) 0 else filteredClips().size
 
-    /** Test-only seam: the armed card's badge touch target and drawn circle,
-     *  in this view's PIXELS (what a test dispatches events in) — for the
-     *  armed card's first visible copy; null when nothing visible is armed. */
-    internal fun deleteTargetRectPxForTest(): RectF? = armedBadgeRectsDu()?.first?.let { toPx(it) }
-    internal fun deleteBadgeRectPxForTest(): RectF? = armedBadgeRectsDu()?.second?.let { toPx(it) }
+    /** Test-only seams: the armed card's bar, in this view's PIXELS (what a
+     *  test dispatches events in), for the armed card's first visible copy;
+     *  null when nothing visible is armed. [deleteTargetRectPxForTest] is
+     *  where a touch confirms, [deleteBadgeRectPxForTest] the drawn red
+     *  circle, [deleteCaptionRectPxForTest] the words beside it. */
+    internal fun deleteTargetRectPxForTest(): RectF? = armedRowDu()?.target?.let { toPx(it) }
+    internal fun deleteBadgeRectPxForTest(): RectF? = armedRowDu()?.let {
+        val b = DELICON_SIZE / 2f
+        toPx(RectF(it.badge.x - b, it.badge.y - b, it.badge.x + b, it.badge.y + b))
+    }
+    internal fun deleteCaptionRectPxForTest(): RectF? = armedRowDu()?.let {
+        val h = ARMED_FONT * ARMED_LINE_MULT // one line; the caption is two
+        toPx(RectF(it.captionLeft, it.badge.y - h, it.captionLeft + it.captionWidth, it.badge.y + h))
+    }
+    internal fun deletePlateRectPxForTest(): RectF? = armedRowDu()?.plate?.let { toPx(it) }
+    internal fun armedCaptionFontDuForTest(): Float = ARMED_FONT
 
     private fun toPx(du: RectF) = RectF(du.left * env.scale, du.top * env.scale, du.right * env.scale, du.bottom * env.scale)
 
-    private fun armedBadgeRectsDu(): Pair<RectF, RectF>? {
+    private fun armedRowDu(): ArmedRow? {
         val id = armedId ?: return null
         if (allClips.isEmpty()) return null
         val r = computeRegions()
         val setLen = displayedSetLength()
         val filtered = filteredClips()
         val f = liveFrames(r.flowRect, setLen).firstOrNull { isDrawn(r, it) && filtered.getOrNull(it.index % setLen)?.id == id } ?: return null
-        val c = armedBadgeCenter(r.flowRect, f)
-        val t = deleteTargetHalfDu()
-        val b = DELICON_SIZE / 2f
-        return RectF(c.x - t, c.y - t, c.x + t, c.y + t) to RectF(c.x - b, c.y - b, c.x + b, c.y + b)
+        return armedRow(r.flowRect, f)
     }
 
     /** Test-only seam: the filter tabs' rects (design units), in
