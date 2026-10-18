@@ -1404,6 +1404,23 @@ class HorizKeebService : InputMethodService() {
         else -> ""
     }
 
+    /** item8-d — whether the word being typed on the LIVE board started with a typed
+     *  capital, so the suggestion list is re-cased to match. This used to read
+     *  `nativeView` only, so a landscape session (where `nativeView` is null, or a
+     *  stale portrait board after a rotation) suggested "london" for "Lond". */
+    private fun activeBoardPrefixLeadCap(): Boolean = when (val v = activeBoardView()) {
+        is NativeKeyboardView -> v.prefixLeadCap()
+        is NativeLandscapeKeyboardView -> v.prefixLeadCap()
+        else -> false
+    }
+
+    /** The in-keyboard query mode the LIVE board is running, or null. */
+    private fun activeBoardSearchKind(): KeyboardSearchKind? = when (val v = activeBoardView()) {
+        is NativeKeyboardView -> if (v.searchActive) v.searchKind() else null
+        is NativeLandscapeKeyboardView -> if (v.searchActive) v.searchKind() else null
+        else -> null
+    }
+
     /** item5-e — pushes the FOCUSED app's current pause state into the
      *  live board's etched ✱ ([NativeKeyboardView.setVernacularPaused] /
      *  [NativeLandscapeKeyboardView.setVernacularPaused]). Called on every
@@ -1474,8 +1491,12 @@ class HorizKeebService : InputMethodService() {
         // every call site, so `nativeView`'s own [hasPrimaryChip] already
         // reflects the just-applied state for both boards (they're always
         // set to the identical value) and is a safe single source of truth
-        // here rather than reading each view's own copy back.
-        val show = on && hasText && !doAiSupported() && nativeView?.hasPrimaryChip() != true
+        // here rather than reading each view's own copy back. Either board
+        // may be the only one that exists (a landscape-first session never
+        // builds [nativeView]), so ask whichever do: reading `nativeView`
+        // alone let the ✓ chip overlap the Complete chip on the landscape board.
+        val primaryShowing = nativeView?.hasPrimaryChip() == true || nativeLandscapeView?.hasPrimaryChip() == true
+        val show = on && hasText && !doAiSupported() && !primaryShowing
         nativeView?.setProofreadAvailable(show)
         nativeLandscapeView?.setProofreadAvailable(show)
     }
@@ -5384,7 +5405,7 @@ class HorizKeebService : InputMethodService() {
             // when a completion is accepted ("london" instead of "London").
             // Captured on the MAIN thread, before handing off to the
             // background executor — never read view state off it.
-            val leadCap = nativeView?.prefixLeadCap() == true
+            val leadCap = activeBoardPrefixLeadCap()
             engine().candidates(prefix, leadCap) { out ->
                 if (gen == nativeSuggestGen) {
                     nativeView?.setSuggestions(out)
@@ -9635,8 +9656,12 @@ class HorizKeebService : InputMethodService() {
      * narrow.
      */
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK && nativeView?.searchActive == true) {
-            exitSearch(nativeView?.searchKind())
+        // The LIVE board, not always portrait's `nativeView`: a query running on the landscape
+        // board used to ignore Back entirely (nativeView is null there, or a stale idle
+        // portrait board after a rotation).
+        val searching = if (keyCode == KeyEvent.KEYCODE_BACK) activeBoardSearchKind() else null
+        if (searching != null) {
+            exitSearch(searching)
             return true
         }
         return super.onKeyDown(keyCode, event)

@@ -130,6 +130,9 @@ data class LandportGeometry(
     val trackpad: LandportTrackpad?,
     /** `.lport-modetog` (‹ mode ›). */
     val modeTogRect: LRect,
+    /** CLACKPAD-ONLY (keyboard.html has no landscape shift key): the shift chip,
+     *  leftmost of the three-chip modifier cluster "shift | ctrl | alt". */
+    val shiftRect: LRect,
     /** `.lport-alt` "ctrl". */
     val ctrlRect: LRect,
     /** `.lport-alt` "alt". */
@@ -166,6 +169,19 @@ object LandportLayout {
     private const val BASE_R3HL = 108f
     private const val BEZELL = 18f
     private const val LIPY = 0f
+
+    // CLACKPAD-ONLY modifier-cluster metrics (see [computeConsole]/[computeLinear]).
+    /** Console: the "shift | ctrl | alt" row's height as a fraction of the console height. */
+    private const val MOD_ROW_FRAC = 0.40f
+    /** Gap between two chips of the modifier row. */
+    private const val CHIP_GAP = 8f
+    /** Console: vertical gap between the modifier row and the mode-toggle/click row, and
+     *  the horizontal gap between the mode toggle and the click box. */
+    private const val ROW_GAP = 10f
+    /** Linear: the chip row's height (40.6 dp on a 2688 px phone), capped at
+     *  [LIN_MOD_MAX_FRAC] of the column so a short board keeps a usable trackpad. */
+    private const val LIN_MOD_H = 145f
+    private const val LIN_MOD_MAX_FRAC = 0.45f
 
     /** item85 — the [LandportInput.keyH]-scaled twin of the block of `private
      *  const val`s this replaced (`R1HL`/`R2HL`/`R3HL`/`FR1Y`/`R1Y`/`FR2Y`/
@@ -312,22 +328,23 @@ object LandportLayout {
 
         val stripRect = LRect(midX, cTop, midW, cH)
 
-        // const togH=Math.round(cH*0.42);
-        val togH = Math.round(cH * 0.42f).toFloat()
-        // const modSlot=Math.round(RCW*0.52), tgGap=12, tgW=RCW-modSlot-tgGap;
-        val modSlot = Math.round(rcw * 0.52f).toFloat()
-        val tgGap = 12f
-        val tgW = rcw - modSlot - tgGap
-        val modeTogRect = LRect(rcx, cTop, tgW, togH)
-        // const modX=RCX+tgW+tgGap, halfW=Math.round((modSlot-8)/2);
-        val modX = rcx + tgW + tgGap
-        val halfW = Math.round((modSlot - 8f) / 2f).toFloat()
-        val ctrlRect = LRect(modX, cTop, halfW, togH)
-        val altRect = LRect(modX + halfW + 8f, cTop, halfW, togH)
-
-        // clickbox: left:RCX, top:cTop+togH+14, w:RCW, h:cH-togH-14.
-        val clickTop = cTop + togH + 14f
-        val clickboxRect = LRect(rcx, clickTop, rcw, cH - togH - 14f)
+        // CLACKPAD DEVIATION from buildLandPort() (which has a 2-chip ctrl/alt cluster
+        // beside the mode toggle and no shift at all): the right column is re-flowed into
+        // two rows so a THIRD chip fits at a real touch size —
+        //   row 1: shift | ctrl | alt   (full column width, MODH tall)
+        //   row 2: ‹ T › | Left Click | Right Click
+        // At the phone's 2688 px a design unit is 0.84 px = 0.28 dp, so the chips are
+        // 135 du (37.8 dp) wide and 145 du (40.6 dp) tall at the neutral keyH.
+        val modH = Math.round(cH * MOD_ROW_FRAC).toFloat()
+        val chipW = Math.floor(((rcw - 2 * CHIP_GAP) / 3f).toDouble()).toFloat()
+        val shiftRect = LRect(rcx, cTop, chipW, modH)
+        val ctrlRect = LRect(rcx + chipW + CHIP_GAP, cTop, chipW, modH)
+        val altRect = LRect(rcx + 2 * (chipW + CHIP_GAP), cTop, rcw - 2 * (chipW + CHIP_GAP), modH)
+        val rowTop = cTop + modH + ROW_GAP
+        val rowH = cH - modH - ROW_GAP
+        val tgW = Math.round(rcw * 0.31f).toFloat()
+        val modeTogRect = LRect(rcx, rowTop, tgW, rowH)
+        val clickboxRect = LRect(rcx + tgW + ROW_GAP, rowTop, rcw - tgW - ROW_GAP, rowH)
         val clickHalfW = clickboxRect.w / 2f
         val clickLeftRect = LRect(clickboxRect.x, clickboxRect.y, clickHalfW, clickboxRect.h)
         val clickRightRect = LRect(clickboxRect.x + clickHalfW, clickboxRect.y, clickboxRect.w - clickHalfW, clickboxRect.h)
@@ -339,7 +356,7 @@ object LandportLayout {
             lipRects = lipRects, bezelRects = bezelRects, fretRects = fretRects,
             dividerRects = dividerRects, centerPanelRect = centerPanelRect,
             stripRect = stripRect, trackpad = trackpad,
-            modeTogRect = modeTogRect, ctrlRect = ctrlRect, altRect = altRect,
+            modeTogRect = modeTogRect, shiftRect = shiftRect, ctrlRect = ctrlRect, altRect = altRect,
             clickboxRect = clickboxRect, clickLeftRect = clickLeftRect, clickRightRect = clickRightRect,
         )
     }
@@ -349,7 +366,10 @@ object LandportLayout {
     // ─────────────────────────────────────────────────────────────────────
     private fun computeLinear(input: LandportInput, rg: RowGeom): LandportGeometry {
         // const PAD=26, GAP=20, KGAP=10, TBW=300, SUGW=470, FRW=338;
-        val pad = 26f; val gap = 20f; val kgap = 10f; val tbw = 300f; val sugw = 470f; val frw = 338f
+        // CLACKPAD DEVIATION: TBW 300->410 (a third modifier chip needs the width) paid for by
+        // SUGW 470->400 and, through KWL's own formula, 4 du per key (188->184). Every column's
+        // right edge past the keys is unchanged (xFR stays 2836).
+        val pad = 26f; val gap = 20f; val kgap = 10f; val tbw = 410f; val sugw = 400f; val frw = 338f
         // const KWL=Math.floor((LW-2*PAD-4*GAP-TBW-SUGW-FRW-8*KGAP)/10);
         val kwl = Math.floor(((LW - 2 * pad - 4 * gap - tbw - sugw - frw - 8 * kgap) / 10.0)).toFloat()
         // const leftW=5*KWL+4*KGAP;
@@ -381,7 +401,8 @@ object LandportLayout {
         // const cursorOff=(CFG.portCursor||'pad')==='off';
         val cursorOff = input.portCursor == "off"
         // const modH=cursorOff?colH:84, tbAreaH=cursorOff?0:(colH-modH-10);
-        val modH = if (cursorOff) colH else 84f
+        // CLACKPAD DEVIATION: modH 84 -> LIN_MOD_H so three chips are ~40 dp tall, not 23 dp.
+        val modH = if (cursorOff) colH else minOf(LIN_MOD_H, Math.round(colH * LIN_MOD_MAX_FRAC).toFloat())
         val tbAreaH = if (cursorOff) 0f else (colH - modH - 10f)
 
         val trackpad = if (cursorOff) null else {
@@ -403,9 +424,12 @@ object LandportLayout {
 
         // const modTop=cursorOff?colY:(colY+tbAreaH+10), lHalf=Math.round((TBW-8)/2);
         val modTop = if (cursorOff) colY else (colY + tbAreaH + 10f)
-        val lHalf = Math.round((tbw - 8f) / 2f).toFloat()
-        val ctrlRect = LRect(xTB, modTop, lHalf, modH)
-        val altRect = LRect(xTB + lHalf + 8f, modTop, lHalf, modH)
+        // CLACKPAD DEVIATION: three chips ("shift | ctrl | alt") instead of two — the last one
+        // takes the rounding remainder so the row spans the whole column.
+        val chipW = Math.floor(((tbw - 2 * CHIP_GAP) / 3f).toDouble()).toFloat()
+        val shiftRect = LRect(xTB, modTop, chipW, modH)
+        val ctrlRect = LRect(xTB + chipW + CHIP_GAP, modTop, chipW, modH)
+        val altRect = LRect(xTB + 2 * (chipW + CHIP_GAP), modTop, tbw - 2 * (chipW + CHIP_GAP), modH)
 
         val stripRect = LRect(xSUG, colY, sugw, colH)
 
@@ -426,7 +450,7 @@ object LandportLayout {
             lipRects = lipRects, bezelRects = bezelRects, fretRects = fretRects,
             dividerRects = emptyList(), centerPanelRect = null,
             stripRect = stripRect, trackpad = trackpad,
-            modeTogRect = modeTogRect, ctrlRect = ctrlRect, altRect = altRect,
+            modeTogRect = modeTogRect, shiftRect = shiftRect, ctrlRect = ctrlRect, altRect = altRect,
             clickboxRect = clickboxRect, clickLeftRect = clickLeftRect, clickRightRect = clickRightRect,
         )
     }

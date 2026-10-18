@@ -52,16 +52,19 @@ import kotlin.math.roundToInt
  * behaviour ([NativeTrackpad] does not currently implement) this view
  * deliberately does not attempt to fake.
  *
- * NO SHIFT KEY: unlike portrait, neither `buildLandPort()` nor
- * `buildLandPortLinear()` places a shift tile anywhere in the landscape DOM —
- * `setShift(shiftOn)` in both functions only ever REPAINTS whatever case the
- * (portrait-driven) `shiftOn` global already holds. This view has no way to
- * receive that portrait state (there is no shared "shiftOn" the host pushes
- * across the rotation boundary — see the class doc's "KNOWN GAPS"), so its
- * own case tracking is driven ENTIRELY by [WordPrefixRules]' sentence
- * auto-capitalisation, exactly like [NativeKeyboardView] would behave with
- * its own shift key permanently absent. `caps_on_keys` still governs the
- * PRINTED case independent of that, same rule as portrait's `displayChar`.
+ * SHIFT (Clackpad-only — `buildLandPort()`/`buildLandPortLinear()` place no shift
+ * tile anywhere, `setShift(shiftOn)` only repaints whatever case portrait's
+ * `shiftOn` global holds): a real chip leads the centre console's modifier
+ * cluster ("shift | ctrl | alt", see [LandportGeometry.shiftRect]) with
+ * portrait's exact semantics — tap = one-shot ON, a second tap within
+ * `dbltap_ms` = caps LOCK, a clean tap on a locked shift releases it, a chord
+ * (letters typed while it is held) keeps a lock, auto-capitalisation never
+ * overrides a lock. [shiftState] is seeded at field start from the autocap pref
+ * and [WordPrefixRules.sentenceStartArmed] exactly like [NativeKeyboardView]'s
+ * own `onFieldStart`, a one-shot is spent by the first character it produces,
+ * and `caps_on_keys` governs the PRINTED case independent of all that, same
+ * rule as portrait's `displayChar`. (Before the chip existed this board had no
+ * way to leave capitals once a field armed them — it never spent the one-shot.)
  *
  * NO SYMBOL LAYER, NO PUNCTUATION MINI-STRIP, NO POPUP PREVIEW, NO CHIN, NO
  * ONE-HANDED MODE, NO FUNCTION ROW: `mkLPKey()` never builds any of these —
@@ -71,15 +74,20 @@ import kotlin.math.roundToInt
  * (`lpAltBtn` — a one-shot arm-then-type-the-next-key's-alt, mirrored here as
  * [altArmed], the same shape as [NativeKeyboardView]'s own inlined
  * `altArmed`/`ctrlArmed`). "ctrl" is the same one-shot arm-then-
- * [NativeKeyboardListener.onCtrlCombo] this view shares with portrait.
+ * [NativeKeyboardListener.onCtrlCombo] this view shares with portrait. The only
+ * ways to type "," and "." are the space bar's sideways pull (drag right = comma,
+ * left = period — [SpacebarPullDetector], keyboard.html's `fire2`), plus the
+ * double-space period: no key on this board carries either character. (The JS
+ * also re-homes an outward drag that lands on V/B to period/comma; portrait's
+ * native board does not either, and on this one it would turn "touch V, slide
+ * onto C to correct" into a period.)
  *
  * KNOWN GAPS versus keyboard.html (see the task's own PR-facing report for
  * the full list): the trackpad/trackball's pop-OUT-on-engage animation
  * (`attachLandPad`'s `base`→`eng` geometry swap) is not implemented —
  * [NativeTrackpad] has no engagement-state callback to hook a re-layout to,
  * so this view lays it out at its RESTING [LandportGeometry.trackpad] rect
- * only; the space-bar pull-to-punctuation gesture (`fire2`'s comma/period
- * drag) is not implemented (a plain tap always types a space); the "‹ mode ›"
+ * only; the "‹ mode ›"
  * switcher only ever shows the text/suggestion panel (emoji/stickers/GIF are
  * out of this task's scope, same as [NativeKeyboardView] never having them
  * either) — its arrows report [NativeKeyboardListener.onToken] with new
@@ -107,11 +115,14 @@ import kotlin.math.roundToInt
  * decoded via [tryFireGlide]'s own deliberateness gate on release) and drawn
  * with the same comet-trail treatment ([drawGlideTrail]); [letterKeyCenters]
  * is landport's own "centres builder" off [LandportGeometry]'s `keys`, the
- * landscape twin of portrait's own `letterKeyCenters()`. The space-bar
- * pull-to-punctuation gesture (`fire2`'s comma/period drag) is still not
- * implemented (a plain tap always types a space) and the "‹ mode ›" switcher
- * still only ever shows the text/suggestion panel — both remain out of this
+ * landscape twin of portrait's own `letterKeyCenters()`. The "‹ mode ›"
+ * switcher still only ever shows the text/suggestion panel — out of this
  * task's scope, same as before.
+ *
+ * Not ported, by design (portrait-only surfaces — see [NativeKeyboardView]): the
+ * space bar's vertical pulls (second language / pause vernacular — keyboard.html's
+ * landport `fire2` has only the sideways ones), the floating app-launch chips, and
+ * the inline-autofill strip.
  */
 class NativeLandscapeKeyboardView @JvmOverloads constructor(
     context: Context,
@@ -153,6 +164,17 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
          *  both boards instead of landport's own [tail] silently starving
          *  them at the old 3-char bound. */
         const val TAIL_MAX = 16
+
+        /** The strip shows up to this many candidates (keyboard.html: `.slice(0,24)`). */
+        const val MAX_CANDIDATES = 24
+
+        /** [shiftState] — the same three-way state portrait's own `shiftState` carries. */
+        const val SHIFT_OFF = 0
+        const val SHIFT_ON = 1
+        const val SHIFT_LOCKED = 2
+        /** The shift press is "quick" (a tap, not a hold) when lift-off follows
+         *  touch-down within this — keyboard.html's shiftBtn `up` (280 ms). */
+        private const val SHIFT_QUICK_MS = 280L
 
         // ── the in-keyboard query mode's own geometry constants — landport
         // twin of [NativeKeyboardView]'s own SEARCH_* constants, sized up a
@@ -348,10 +370,40 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
 
     // ── live state ──────────────────────────────────────────────────────
     private var keys: List<LandportKey> = emptyList()
-    private var shiftOn = true
+    private var shiftState = SHIFT_OFF
     private var suggestions: List<String> = emptyList()
+    /** Which of [suggestions] is the accent/bold "primary" — 1 when
+     *  [setSuggestions] prepended the typed word (see its doc), else 0. */
+    private var primarySuggIndex = 0
     private var prefix = ""
+    /** Whether the word in [prefix] was started with a typed capital — see
+     *  [NativeKeyboardView.prefixLeadCap]'s own doc ([prefix] is always lower-case). */
+    private var prefixLeadCap = false
     private var tail = ""
+
+    // ── shift — copied from [NativeKeyboardView]'s own tapShift/shiftDown/shiftUp so the
+    // two boards can never disagree (see that class for the reasoning behind each field).
+    private var lastShiftTapMs = 0L
+    /** Test seam only — the wall clock the double-tap window and "quick release" are
+     *  timed with; `System.currentTimeMillis()` is real time even under Robolectric. */
+    internal var shiftClockForTest: (() -> Long)? = null
+    private fun shiftNowMs(): Long = shiftClockForTest?.invoke() ?: System.currentTimeMillis()
+    /** The pointer physically on the shift chip (-1 when none) — [shiftHeld]'s source. */
+    private var shiftPointerId = -1
+    /** A finger is down on the shift chip: every letter typed meanwhile stays
+     *  capitalised (a chord) — [spendOneShotShift] spends nothing while it is set. */
+    private var shiftHeld = false
+    private var shiftDownWasOn = false
+    private var shiftUsedDuringHold = false
+    private var shiftDownAtMs = 0L
+    /** Whether shift was already [SHIFT_LOCKED] when the current press began: only
+     *  such a press may RELEASE the lock on lift-off. */
+    private var shiftDownWasLocked = false
+    /** The previous tap released a lock, so a quick follow-up tap is the second half
+     *  of an "unlock" double-tap and must not re-lock. */
+    private var lastTapReleasedLock = false
+    private var shiftPressSwallowed = false
+    private var dblTapMs = 300
     /** item5-e twin — see [NativeKeyboardView.applyPrefs]'s own doc for the
      *  content rules ("EN·<CODE>" when lang2 is LIVE, bare "EN" when only a
      *  REMEMBERED lang2_last exists, null otherwise). Landport has no
@@ -479,6 +531,12 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private val ctrlOn: Boolean get() = ctrlArmed || ctrlPointerId >= 0
     private val altOn: Boolean get() = altArmed || altPointerId >= 0
 
+    // The space bar's sideways pull — drag right = ",", left = "." (keyboard.html's
+    // landport `fire2`); this board has no key carrying either character. Only the
+    // horizontal outcomes are acted on (see [handleSpacePull]).
+    private val spacePull = SpacebarPullDetector()
+    private var spacePointerId = -1
+
     // item9-x2: holding the ‹ ▣ › mode-toggle icon opens the tools panel --
     // the only entry point to it in landscape (keyboard.html:13721's own
     // addLongPress(togIco, ...) on the strip's mode-toggle icon).
@@ -547,6 +605,11 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     }
     /** Test seam — the ctrl/alt chips' pixel rects, and ctrl/alt as keys
      *  read them (armed or held). */
+    internal fun shiftRectPxForTest(): RectF = shiftRectPx()
+    private fun shiftRectPx(): RectF {
+        val g = geometry.shiftRect
+        return RectF(g.x * scale, g.y * scale, g.right * scale, g.bottom * scale)
+    }
     internal fun ctrlRectPxForTest(): RectF {
         val g = geometry.ctrlRect
         return RectF(g.x * scale, g.y * scale, g.right * scale, g.bottom * scale)
@@ -584,15 +647,18 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     /** item8-e: drives the private word-tracking [commit] path directly —
      *  the same seam-by-convention as [scaleForTest]/[modeTogRectPxForTest]
      *  above, rather than simulating real key taps this test doesn't need. */
-    internal fun commitForTest(ch: String, breaksWord: Boolean) { commit(ch, breaksWord) }
+    internal fun commitForTest(ch: String, breaksWord: Boolean, digit: Boolean = false) { commit(ch, breaksWord, digit) }
     /** Test seam only — same seam-by-convention as
      *  [NativeKeyboardView.suggestionsForTest]: lets a test assert the strip
      *  was actually cleared rather than merely relying on [currentPrefix]. */
     internal val suggestionsForTest: List<String> get() = suggestions
-    /** item5 — same seam-by-convention as [NativeKeyboardView.shiftStateForTest]:
-     *  [shiftOn] itself, so a test can assert auto-cap armed/disarmed
-     *  correctly without simulating a real key press. */
-    internal val shiftOnForTest: Boolean get() = shiftOn
+    /** item5 — same seam-by-convention as [NativeKeyboardView.shiftArmedForTest]:
+     *  whether [shiftState] is armed (ON or LOCKED), so a test can assert
+     *  auto-cap armed/disarmed correctly without simulating a real key press. */
+    internal val shiftOnForTest: Boolean get() = shiftState != SHIFT_OFF
+    internal val shiftLockedForTest: Boolean get() = shiftState == SHIFT_LOCKED
+    /** [primarySuggIndex] — which strip entry is the accent/bold one. */
+    internal val primarySuggIndexForTest: Int get() = primarySuggIndex
 
     /** item3-k: same seam-by-convention as [commitForTest] above — drives
      *  [isKeyPressed] (via [pointerKeys]) directly so
@@ -623,6 +689,16 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         keys.firstOrNull { it.kind == LandportKey.Kind.SPACE }?.let { fireKey(it) }
     }
 
+    /** What the LETTER key [label] currently SHOWS on its cap ([displayChar]) — the shift /
+     *  `caps_on_keys` tests read it without rendering. */
+    internal fun legendForTest(label: Char): String? =
+        keys.firstOrNull { it.kind == LandportKey.Kind.LETTER && it.label.equals(label.toString(), ignoreCase = true) }
+            ?.let { displayChar(it) }
+
+    /** Same seam-by-convention as [NativeKeyboardView.backspaceForTest]: the REAL ordinary-backspace
+     *  bookkeeping ([noteBackspace], which shrinks [tail]/[prefix] and re-arms auto-cap). */
+    internal fun backspaceForTest() { listener?.onBackspace(); noteBackspace() }
+
     /** Landscape typing parity regression seam — the pixel-space centre of a
      *  given LETTER key (case-insensitive), the same convention as
      *  [modeTogRectPxForTest]: lets a glide test drive a real touch stroke
@@ -633,6 +709,17 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             ?: return null
         return PointF((k.x + k.w / 2) * scale, (k.y + k.h / 2) * scale)
     }
+
+    /** The pixel-space rect of the first key of [kind] (BKSP/ENTER/SPACE have no
+     *  letter to name them by) — the portrait/landscape typing-parity rig drives
+     *  real touches at it. */
+    internal fun keyRectPxForTest(kind: LandportKey.Kind): RectF? =
+        keys.firstOrNull { it.kind == kind }?.let { RectF(it.x * scale, it.y * scale, (it.x + it.w) * scale, (it.y + it.h) * scale) }
+
+    /** Suggestion [i]'s tap point in pixels (centre of its laid-out box), or
+     *  null when out of range — a real tap here goes through [onStripUp]. */
+    internal fun suggestionCenterPxForTest(i: Int): PointF? =
+        suggRects.getOrNull(i)?.let { PointF(it.centerX() * scale, it.centerY() * scale) }
 
     /** R8-10 (chalk/slate/katli landscape port) regression seam — the pixel-space
      *  RECT twin of [letterKeyCenterPxForTest], for style render tests that need
@@ -788,6 +875,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             .let { if (KeyLayouts.LAYOUTS.containsKey(it)) it else KeyLayouts.DEFAULT_LAYOUT }
         capsOnKeys = p.getBoolean("caps_on_keys", true)
         autocap = p.getBoolean("autocap_on", true)
+        dblTapMs = p.getInt("dbltap_ms", 300).coerceIn(120, 900)
         longPressMs = p.getInt("longpress_ms", 400).coerceIn(150, 1200)
         suggSizeVal = p.getFloat("sugg_size", 1.0f).coerceIn(1.0f, 1.7f)
         // Landscape typing parity — same KbConfig.kt:399 pref, same default,
@@ -881,15 +969,22 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     /** item5 — [realBefore] is the REAL text before the cursor (host-supplied,
      *  "" in a private/unreadable field); see [NativeKeyboardView.onFieldStart]'s
      *  own doc for why blindly assuming a blank field is wrong for a reused
-     *  field with existing text. [tail] seeds from it and [shiftOn] is then
-     *  derived by [autoCapFromTail] exactly as if that text had just been
-     *  typed, instead of always arming on (or leaving stale) at field start. */
+     *  field with existing text. [tail] seeds from it and [shiftState] is then
+     *  seeded exactly like portrait's: ON only when auto-capitalise is on AND the
+     *  text before the caret is at a sentence start (an empty field is one), OFF
+     *  otherwise — and a caps lock never survives into a new field. */
     fun onFieldStart(realBefore: String = "") {
         prefix = ""
+        prefixLeadCap = false
         tail = realBefore.takeLast(TAIL_MAX)
         suggestions = emptyList()
-        shiftOn = false
-        autoCapFromTail()
+        primarySuggIndex = 0
+        shiftState = if (autocap && WordPrefixRules.sentenceStartArmed(tail)) SHIFT_ON else SHIFT_OFF
+        shiftHeld = false
+        shiftPointerId = -1
+        shiftDownWasLocked = false
+        shiftPressSwallowed = false
+        lastTapReleasedLock = false
         stopDelRepeat()
         pointerKeys.clear()
         ctrlArmed = false
@@ -897,6 +992,8 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         ctrlPointerId = -1
         altPointerId = -1
         modHoldUsed = false
+        spacePointerId = -1
+        spacePull.onCancel()
         glidePointerId = -1
         glideVisited.clear(); glidePath.clear(); setGlideTrail(null)
         listener?.onPrefixChanged("")
@@ -909,12 +1006,29 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      * text-mode branch (keyboard.html ~14134: `cands=w?suggestWords(w).slice(0,24):[]`)
      * shows every candidate it gets, up to 24, WRAPPED across as many rows as
      * `.lport-strip`'s `flex-wrap:wrap` needs — see [updateSuggestionLayout].
+     *
+     * Like portrait's [NativeKeyboardView.setSuggestions] (item14) the user's own
+     * as-typed word is prepended — re-cased with [prefixLeadCap], the same flag the
+     * host re-cases every other entry with — so the strip reads
+     * [typed word, best suggestion, ...] with [primarySuggIndex] on the real best
+     * suggestion. Skipped in the REST state (no [prefix]) and when the top
+     * candidate already is the typed word.
      */
     fun setSuggestions(words: List<String>) {
-        suggestions = words.take(24)
+        val capped = words.take(MAX_CANDIDATES)
+        val verbatim = if (prefix.isEmpty()) null
+            else if (prefixLeadCap) prefix.replaceFirstChar { it.uppercaseChar() } else prefix
+        val prepend = verbatim != null && capped.firstOrNull()?.equals(verbatim, ignoreCase = true) != true
+        suggestions = if (prepend) (listOf(verbatim!!) + capped).take(MAX_CANDIDATES) else capped
+        primarySuggIndex = if (prepend && suggestions.size > 1) 1 else 0
         updateSuggestionLayout()
         invalidate()
     }
+
+    /** item8-d twin — whether the word in [prefix] started with a typed capital;
+     *  the host reads this on the main thread before handing the (always-lower-case)
+     *  prefix to the background suggest executor, then re-cases the result. */
+    fun prefixLeadCap(): Boolean = prefixLeadCap
 
     fun currentPrefix(): String = prefix
 
@@ -983,14 +1097,16 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      *  ([setWordState], the ENTER key, [onCursorMovedExternally]) must drop
      *  it in the same synchronous breath. */
     private fun clearStaleCandidates() {
-        if (suggestions.isEmpty()) return
+        if (suggestions.isEmpty() && primarySuggIndex == 0) return
         suggestions = emptyList()
+        primarySuggIndex = 0
         updateSuggestionLayout()
     }
 
     /** typing-1/item A — see [NativeKeyboardView.setWordState]'s own doc. */
     fun setWordState(prefix: String, tail: String) {
         this.prefix = prefix
+        this.prefixLeadCap = false
         this.tail = tail.takeLast(TAIL_MAX)
         clearStaleCandidates()
         // migration/auto-translate — see [NativeKeyboardListener.onTypingBoundary]'s own doc.
@@ -1009,6 +1125,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      *  [tail] from [before] — the real text preceding the NEW caret. */
     fun onCursorMovedExternally(before: String) {
         prefix = ""
+        prefixLeadCap = false
         tail = before.takeLast(TAIL_MAX)
         clearStaleCandidates()
         autoCapFromTail()
@@ -1193,7 +1310,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      */
     private fun searchResultsBand(): RectF {
         val g = geometry
-        val tokens = listOfNotNull(g.modeTogRect, g.ctrlRect, g.altRect, g.clickboxRect)
+        val tokens = listOfNotNull(g.modeTogRect, g.shiftRect, g.ctrlRect, g.altRect, g.clickboxRect)
         if (tokens.isEmpty()) return searchStripBand()
         val left = tokens.minOf { it.x }
         val top = tokens.minOf { it.y }
@@ -1700,7 +1817,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         val widths = FloatArray(n)
         val heights = FloatArray(n)
         for (i in 0 until n) {
-            val primary = i == 0
+            val primary = i == primarySuggIndex
             val p = if (primary) suggPriPaint else suggPaint
             p.textSize = (if (primary) 56f else 48f) * suggSizeVal
             widths[i] = p.measureText(suggestions[i]) + 8f
@@ -1748,14 +1865,20 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     // editing that file); no symLayer branch here — landport has none.
     // ─────────────────────────────────────────────────────────────────────
 
+    /** What a character key TYPES. Follows the shift state only — `caps_on_keys` is a
+     *  rendering preference and must never change what a key enters into the field
+     *  ([NativeKeyboardView.outputChar]'s own rule). */
     private fun outputChar(k: LandportKey): String {
         val base = k.label.lowercase()
-        return if (shiftOn) base.uppercase() else base
+        return if (shiftState != SHIFT_OFF) base.uppercase() else base
     }
 
+    /** What a character key SHOWS: `caps_on_keys` (default on) prints every keycap in
+     *  capitals whatever the shift state; with it off the keycap follows the live
+     *  shift/lock case — [NativeKeyboardView.displayChar] verbatim. */
     private fun displayChar(k: LandportKey): String {
         val base = k.label.lowercase()
-        return if (!capsOnKeys && !shiftOn) base else base.uppercase()
+        return if (!capsOnKeys && shiftState == SHIFT_OFF) base else base.uppercase()
     }
 
     private fun capKindOf(kind: LandportKey.Kind): CapKind = when (kind) {
@@ -2071,7 +2194,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             }
         } else {
             val iconRes = if (k.kind == LandportKey.Kind.ENTER) ENTER_ICONS[enterLabel] else null
-            keycapPainter.draw(canvas, r, kind, k.col ?: 9, k.right, pressed, null, null, iconRes, shiftOn)
+            keycapPainter.draw(canvas, r, kind, k.col ?: 9, k.right, pressed, null, null, iconRes, shiftState != SHIFT_OFF)
         }
         if (k.kind == LandportKey.Kind.LETTER) drawLetterGlyph(canvas, k)
         if (k.kind == LandportKey.Kind.SPACE && stateGlyphsOn) drawSpaceStatusGlyphs(canvas, r)
@@ -2321,6 +2444,82 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
 
     private fun chipRect(canvas: Canvas, r: LRect, active: Boolean, label: String) {
         val rect = RectF(r.x, r.y, r.right, r.bottom)
+        chipBody(canvas, rect, active)
+        chipTextPaint.color = if (active) Color.WHITE else styledWidgetText(SkinTokens.case(theme.colorway).toolIc)
+        chipTextPaint.textSize = 32f
+        // `.lport-alt{font-size:32px;font-weight:700;letter-spacing:.03em}`
+        // (2394-2398) — the one metric this label draw was missing; reset
+        // right after so it never leaks into [chipTextPaint]'s OTHER callers
+        // (the mode-toggle's "T"/chevrons, which carry no letter-spacing of
+        // their own in the CSS).
+        chipTextPaint.letterSpacing = 0.03f
+        drawCentered(canvas, label, rect, chipTextPaint)
+        chipTextPaint.letterSpacing = 0f
+    }
+
+    /**
+     * The shift chip (Clackpad-only — see the class doc's SHIFT paragraph). Three
+     * states that must read at a glance, because the keycaps print in capitals
+     * whatever the shift state (`caps_on_keys`, default on) so this chip is the
+     * user's only cue:
+     *  - OFF: the dark chip with a hollow, dim up-arrow (the "ctrl"/"alt" resting look);
+     *  - ON (one-shot, "lit"): the accent-filled chip with a hollow white arrow — the
+     *    same lit look an armed ctrl/alt has;
+     *  - LOCKED: the accent chip PLUS a white inner ring, a SOLID white arrow and the
+     *    caps-lock bar under it (the universal ⇪ glyph).
+     */
+    private fun drawShiftChip(canvas: Canvas, r: LRect) {
+        val rect = RectF(r.x, r.y, r.right, r.bottom)
+        val state = shiftState
+        chipBody(canvas, rect, state != SHIFT_OFF)
+        val ink = if (state == SHIFT_OFF) styledWidgetText(SkinTokens.case(theme.colorway).toolIc) else Color.WHITE
+        // [strokePaint] is shared and its width leaks between draws (the candy/jelly caps leave
+        // 6-7 du on it): put back whatever it held so the chips drawn after this one are unchanged.
+        val prevStrokeW = strokePaint.strokeWidth
+        val prevJoin = strokePaint.strokeJoin
+        if (state == SHIFT_LOCKED) {
+            strokePaint.color = Color.WHITE
+            strokePaint.strokeWidth = 5f
+            val ring = RectF(rect.left + 9f, rect.top + 9f, rect.right - 9f, rect.bottom - 9f)
+            canvas.drawRoundRect(ring, 11f, 11f, strokePaint)
+        }
+        // The arrow lives in a 100x100 box: head (50,4)-(96,50)-(4,50), stem x 32..68 to y 80,
+        // caps-lock bar y 88..98. Sized from the chip so it stays inside a 124 du-wide linear chip.
+        val side = minOf(rect.width() * 0.5f, rect.height() * 0.5f, 74f)
+        val k = side / 100f
+        val ox = rect.centerX() - side / 2f
+        val oy = rect.centerY() - side / 2f
+        val path = shiftArrowPath
+        path.reset()
+        fun pt(x: Float, y: Float) = ox + x * k to oy + y * k
+        val pts = listOf(50f to 4f, 96f to 50f, 68f to 50f, 68f to 80f, 32f to 80f, 32f to 50f, 4f to 50f)
+        pts.forEachIndexed { i, (x, y) ->
+            val (px, py) = pt(x, y)
+            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+        }
+        path.close()
+        if (state == SHIFT_LOCKED) {
+            fillPaint.shader = null
+            fillPaint.color = ink
+            canvas.drawPath(path, fillPaint)
+            val (bl, bt) = pt(32f, 88f)
+            val (br, bb) = pt(68f, 98f)
+            canvas.drawRect(bl, bt, br, bb, fillPaint)
+        } else {
+            strokePaint.color = ink
+            strokePaint.strokeWidth = 6f * k.coerceAtLeast(0.5f) + 2f
+            strokePaint.strokeJoin = Paint.Join.ROUND
+            canvas.drawPath(path, strokePaint)
+        }
+        strokePaint.strokeWidth = prevStrokeW
+        strokePaint.strokeJoin = prevJoin
+    }
+
+    private val shiftArrowPath = android.graphics.Path()
+
+    /** The rounded chip body [chipRect]/[drawShiftChip] share: the accent when
+     *  [active], else the skin's own dark/candy/jelly widget material. */
+    private fun chipBody(canvas: Canvas, rect: RectF, active: Boolean) {
         fillPaint.shader = null
         if (active) {
             fillPaint.color = theme.glowColor or (0xFF shl 24)
@@ -2343,16 +2542,6 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         }
         strokePaint.color = if (active) (theme.glowColor or (0xFF shl 24)) else styledWidgetBorder(ALT_BORDER)
         canvas.drawRoundRect(rect, 16f, 16f, strokePaint)
-        chipTextPaint.color = if (active) Color.WHITE else styledWidgetText(SkinTokens.case(theme.colorway).toolIc)
-        chipTextPaint.textSize = 32f
-        // `.lport-alt{font-size:32px;font-weight:700;letter-spacing:.03em}`
-        // (2394-2398) — the one metric this label draw was missing; reset
-        // right after so it never leaks into [chipTextPaint]'s OTHER callers
-        // (the mode-toggle's "T"/chevrons, which carry no letter-spacing of
-        // their own in the CSS).
-        chipTextPaint.letterSpacing = 0.03f
-        drawCentered(canvas, label, rect, chipTextPaint)
-        chipTextPaint.letterSpacing = 0f
     }
 
     private fun drawModetogAndClusters(canvas: Canvas, g: LandportGeometry) {
@@ -2390,6 +2579,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         chipTextPaint.textSize = 40f
         drawCentered(canvas, "T", togRect, chipTextPaint)
 
+        drawShiftChip(canvas, g.shiftRect)
         chipRect(canvas, g.ctrlRect, ctrlOn, "ctrl")
         chipRect(canvas, g.altRect, altOn, "alt")
 
@@ -2496,7 +2686,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         for (i in suggRects.indices) {
             val word = suggestions.getOrNull(i) ?: continue
             val box = suggRects[i]
-            val primary = i == 0
+            val primary = i == primarySuggIndex
             // `.lport-sitem{color:var(--dim);opacity:.6}` /
             // `.pri{color:var(--v);opacity:1}` — font-weight 500 vs 700 is
             // [suggPaint] vs [suggPriPaint] themselves (see their own field docs).
@@ -2757,6 +2947,12 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                     if (searchStripBand().contains(xd, yd)) { onSearchStripDown(id, xd, yd); return true }
                     if (searchResultsBand().contains(xd, yd)) { onSearchResultsDown(id, xd, yd); return true }
                 }
+                if (inRect(g.shiftRect, xd, yd)) {
+                    shiftPointerId = id
+                    shiftDown()
+                    listener?.onFeedback("key")
+                    return true
+                }
                 if (inRect(g.ctrlRect, xd, yd)) {
                     val prev = ctrlArmed
                     onCtrlTap(); startModHold(id, ctrl = true, prevArm = prev, downMs = event.eventTime)
@@ -2786,7 +2982,10 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                     // before longPressMs, with no drag-off in between)
                     // still does the old prev/next.
                     modeTogPointerId = id
-                    modeTogPendingDir = if (xd - g.modeTogRect.x < g.modeTogRect.h) "landport_mode_prev" else "landport_mode_next"
+                    // Split at the toggle's own middle: the left half is the ‹ arrow, the right
+                    // half the › one (this used to compare against the toggle's HEIGHT, which
+                    // on the 190x152 console toggle made ‹ 80% of it and › a 38-unit sliver).
+                    modeTogPendingDir = if (xd - g.modeTogRect.x < g.modeTogRect.w / 2f) "landport_mode_prev" else "landport_mode_next"
                     modeTogHoldConsumed = false
                     handler.postDelayed(modeTogHoldRunnable, longPressMs.toLong())
                     return true
@@ -2796,6 +2995,10 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 if (ki < 0) return true
                 pointerKeys.put(id, ki)
                 onKeyDown(keys[ki], id)
+                if (keys[ki].kind == LandportKey.Kind.SPACE) {
+                    spacePointerId = id
+                    spacePull.onDown(xd.toDouble(), yd.toDouble())
+                }
                 invalidate()
             }
             MotionEvent.ACTION_MOVE -> {
@@ -2868,6 +3071,11 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                     // (consumedPointers never got a chance either).
                     val cur = pointerKeys.get(id, -1)
                     if (cur < 0) continue
+                    // A space-bar pull travels well past the bar's own rect by design: it
+                    // must stay pinned to the space slot (see [NativeKeyboardView]'s own
+                    // R5-12 note on the same guard) or its release would fire whichever
+                    // neighbour the finger drifted onto instead of the pull.
+                    if (id == spacePointerId) continue
                     if (ki != cur) {
                         cancelHolds(id)
                         if (ki >= 0) { pointerKeys.put(id, ki); armHolds(keys[ki], id) }
@@ -2909,6 +3117,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 // round-9/item1 — same "this pointer belongs to query mode"
                 // early-out as the ACTION_MOVE branch above.
                 if (id == searchPointerId) { onSearchUp(uxd, uyd); return true }
+                if (id == shiftPointerId) { shiftPointerId = -1; shiftUp(); return true }
                 if (id == ctrlPointerId || id == altPointerId) { endModHold(event.eventTime); return true }
                 if (id == modeTogPointerId) {
                     // item9-x2: UP before longPressMs (and never dragged
@@ -2936,18 +3145,39 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 // short/failed swipe can't leak into the next stroke.
                 val glideFired = id == glidePointerId && tryFireGlide()
                 val ki = pointerKeys.get(id, -1)
+                // The space bar's release is decided by [SpacebarPullDetector] against where
+                // THIS pointer went down; [spacePointerId] stays pinned to the space slot for
+                // the whole gesture (see the ACTION_MOVE guard), so ki is the space key here.
+                val wasSpacePull = id == spacePointerId
+                if (wasSpacePull) spacePointerId = -1
                 if (ki >= 0 && ki < keys.size) {
                     val k = keys[ki]
                     val consumed = glideFired || consumedPointers.get(id, false) ||
                         (k.kind == LandportKey.Kind.BKSP && delRepeated)
                     cancelHolds(id)
                     pointerKeys.delete(id)
-                    if (!consumed) fireKey(k)
+                    if (!consumed) {
+                        if (wasSpacePull && k.kind == LandportKey.Kind.SPACE) {
+                            when (val outcome = spacePull.onUp(uxd.toDouble(), uyd.toDouble())) {
+                                // Same outcomes as portrait's own handleSpacePull; a search has no use
+                                // for a pull-comma in the middle of "grinning face" (portrait ignores
+                                // it there too), and the vertical pulls are not ported (class doc).
+                                is PullOutcome.Pull -> if (!searchActive) handleSpacePull(outcome.action)
+                                PullOutcome.Cancelled -> {}
+                                PullOutcome.Tap -> fireKey(k)
+                            }
+                        } else fireKey(k)
+                    }
                 }
                 invalidate()
             }
             MotionEvent.ACTION_CANCEL -> {
                 cancelAllHolds()
+                // A cancelled press on the shift chip never counts as the user's deliberate
+                // tap — a caps lock is not released by one (portrait's onTokenCancel).
+                if (shiftPointerId >= 0) { shiftPointerId = -1; shiftUp(cancelled = true) }
+                spacePointerId = -1
+                spacePull.onCancel()
                 // A long release: portrait's row never fires the toggling
                 // tap on CANCEL either.
                 endModHold(upMs = Long.MAX_VALUE)
@@ -3011,8 +3241,6 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             invalidate()
             return
         }
-        // Landport has no manual shift key of its own (tryFireGlide's own
-        // doc) so, unlike portrait, there is no one-shot shift to spend here.
         if (pressedGlideAlt >= 0) {
             val idx = pressedGlideAlt
             pressedGlideAlt = -1
@@ -3056,7 +3284,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
 
     /** item5 — see [NativeKeyboardView.acceptSuggestion]'s own doc: rebuild
      *  [tail] to end in the word actually committed, then re-derive
-     *  [shiftOn] from it, instead of a hardcoded " "/false that discarded
+     *  [shiftState] from it, instead of a hardcoded " "/false that discarded
      *  the accepted word and always cleared shift. Pulled out of
      *  [onStripUp] so [acceptSuggestionForTest] can drive the exact same
      *  path a real tap does. */
@@ -3065,6 +3293,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         listener?.onSuggestionPicked(word, prefix)
         tail = (tail.dropLast(prefix.length) + word + " ").takeLast(TAIL_MAX)
         prefix = ""
+        prefixLeadCap = false
         // migration/auto-translate — see [NativeKeyboardListener.onTypingBoundary]'s own doc.
         listener?.onTypingBoundary(tail)
         autoCapFromTail()
@@ -3073,6 +3302,160 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
 
     /** TEST-ONLY: same seam-by-convention as [commitForTest]. */
     internal fun acceptSuggestionForTest(word: String) = acceptSuggestion(word)
+
+    /** keyboard.html's `typePunct` for the two outcomes this board acts on — typed
+     *  through [commit] like portrait's own [NativeKeyboardView.handleSpacePull]. */
+    private fun handleSpacePull(action: SpacePullAction) {
+        when (action) {
+            SpacePullAction.COMMA -> commit(",", breaksWord = true)
+            SpacePullAction.PERIOD -> commit(".", breaksWord = true)
+            SpacePullAction.TOGGLE_SECOND_LANGUAGE, SpacePullAction.PAUSE_VERNACULAR -> {}
+        }
+    }
+
+    // ── shift: the plain-tap toggle and the press/release pair ──────────────────────
+    // Copied from [NativeKeyboardView] (see its own docs for the keyboard.html citations
+    // behind each rule) so the two boards share one state machine.
+
+    /**
+     * The plain-tap shift toggle — for callers that only ever see a resolved tap (an
+     * accessibility click), with no press/release pair. The same state machine as
+     * [shiftDown]/[shiftUp]'s live-finger path, collapsed to one step:
+     *  - OFF -> ON, and ON -> LOCKED when tapped again within [dblTapMs];
+     *  - LOCKED -> OFF on any tap, and the quick follow-up tap of a double-tap does
+     *    nothing rather than re-locking ([lastTapReleasedLock]);
+     *  - ON -> OFF on a slower second tap (cancels the pending one-shot).
+     */
+    private fun tapShift() {
+        val now = shiftNowMs()
+        val quickRepeat = now - lastShiftTapMs < dblTapMs
+        when {
+            shiftState == SHIFT_LOCKED -> {
+                shiftState = SHIFT_OFF
+                lastShiftTapMs = now
+                lastTapReleasedLock = true
+            }
+            quickRepeat && lastTapReleasedLock -> {
+                lastShiftTapMs = 0L
+                lastTapReleasedLock = false
+            }
+            quickRepeat -> {
+                shiftState = SHIFT_LOCKED
+                lastShiftTapMs = 0L
+            }
+            else -> {
+                shiftState = if (shiftState == SHIFT_ON) SHIFT_OFF else SHIFT_ON
+                lastShiftTapMs = now
+                lastTapReleasedLock = false
+            }
+        }
+        shiftChanged()
+    }
+
+    /**
+     * A finger went down on the shift chip. A second tap within [dblTapMs] locks caps
+     * immediately; otherwise shift turns ON right away if it wasn't — so a SECOND
+     * finger's very next letter is capitalised without waiting for this one to lift —
+     * and [shiftHeld] latches on for the duration, which keeps EVERY letter typed
+     * during the hold capitalised ([spendOneShotShift] spends nothing while it is set).
+     *
+     * A press that lands on an already-LOCKED shift changes nothing yet: it is a
+     * tap-to-release or a chord, and only [shiftUp] can tell which. The lock is NOT
+     * toggled by the double tap here — the first tap of such a pair has already
+     * released it, so the second must be swallowed, not re-lock.
+     */
+    private fun shiftDown() {
+        val now = shiftNowMs()
+        val quickRepeat = now - lastShiftTapMs < dblTapMs
+        shiftHeld = true
+        shiftUsedDuringHold = false
+        shiftDownAtMs = now
+        shiftDownWasOn = shiftState != SHIFT_OFF
+        shiftDownWasLocked = shiftState == SHIFT_LOCKED
+        shiftPressSwallowed = false
+        when {
+            shiftDownWasLocked -> {
+                lastShiftTapMs = now
+                lastTapReleasedLock = false
+            }
+            quickRepeat && lastTapReleasedLock -> {
+                shiftPressSwallowed = true
+                lastShiftTapMs = 0L
+                lastTapReleasedLock = false
+            }
+            quickRepeat -> {
+                lastShiftTapMs = 0L
+                shiftState = SHIFT_LOCKED
+                shiftChanged()
+            }
+            else -> {
+                lastShiftTapMs = now
+                lastTapReleasedLock = false
+                if (shiftState == SHIFT_OFF) {
+                    shiftState = SHIFT_ON
+                    shiftChanged()
+                }
+            }
+        }
+        invalidate()
+    }
+
+    /**
+     * The release half of [shiftDown]. A caps lock engaged by a double tap latches on
+     * past ITS OWN release. A press that began on an already-locked shift releases the
+     * lock on lift-off when nothing was typed during it (a clean tap) and keeps it when
+     * something was (a chord — [shiftUsedDuringHold]); a [cancelled] press never counts
+     * as a tap. Otherwise: tapping shift again while it was already on, then releasing
+     * quickly, cancels the pending one-shot; any REAL hold — whether or not it typed a
+     * letter — ends here too.
+     */
+    private fun shiftUp(cancelled: Boolean = false) {
+        shiftHeld = false
+        val wasLocked = shiftDownWasLocked
+        shiftDownWasLocked = false
+        if (shiftPressSwallowed) {
+            shiftPressSwallowed = false
+            invalidate()
+            return
+        }
+        if (shiftState == SHIFT_LOCKED) {
+            if (wasLocked && !cancelled && !shiftUsedDuringHold) {
+                shiftState = SHIFT_OFF
+                lastTapReleasedLock = true
+                shiftChanged()
+            }
+            invalidate()
+            return
+        }
+        val quick = shiftNowMs() - shiftDownAtMs < SHIFT_QUICK_MS
+        if (shiftDownWasOn && quick) {
+            shiftState = SHIFT_OFF
+            shiftChanged()
+            return
+        }
+        if (!quick || shiftUsedDuringHold) {
+            shiftState = SHIFT_OFF
+            shiftChanged()
+            return
+        }
+        invalidate()
+    }
+
+    private fun shiftChanged() {
+        invalidate()
+        notifyA11yKeysChanged()
+    }
+
+    /** Every character this view produces spends a pending one-shot [SHIFT_ON] — but NOT
+     *  while the shift finger is still physically down ([shiftHeld], a chord), and never a
+     *  [SHIFT_LOCKED]: keyboard.html's `if(shiftOn&&!capsLock&&!shiftHeld) setShift(false)`. */
+    private fun spendOneShotShift() {
+        if (shiftHeld) shiftUsedDuringHold = true
+        if (shiftState == SHIFT_ON && !shiftHeld) {
+            shiftState = SHIFT_OFF
+            notifyA11yKeysChanged()
+        }
+    }
 
     private fun onCtrlTap() {
         ctrlArmed = !ctrlArmed; altArmed = false
@@ -3214,10 +3597,13 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         for (i in 1 until path.size) len += hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y)
         val keyW = (keys.firstOrNull()?.w ?: 1f).toDouble()
         if (!(len >= keyW * 0.9 || visited.size >= 3)) return false
-        // glide-commit-cap-and-feedback — landport has no manual shift key
-        // (see the class doc), so [shiftOn] IS its own live cap state; unlike
-        // portrait there is no one-shot shift to spend after a glide commit.
-        listener?.onGlide(visited, path, letterKeyCenters(), keyW, shiftOn)
+        // glide-commit-cap-and-feedback — keyboard.html:14856's cap decision is
+        // `shiftOn||capsLock||...`; ON and LOCKED are this view's equivalents.
+        listener?.onGlide(visited, path, letterKeyCenters(), keyW, shiftState != SHIFT_OFF)
+        // A one-shot shift is spent by a glide commit exactly like any other character
+        // commit — a glide bypasses [commit] entirely, so without this the NEXT typed
+        // letter would come out capitalised.
+        spendOneShotShift()
         return true
     }
 
@@ -3296,6 +3682,11 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private val longPressRunnable = Runnable {
         val id = longPressPointer
         if (id < 0) return@Runnable
+        // item3 twin — glide-in-progress guard (keyboard.html's fire() bails out
+        // unconditionally once `glideActive`; [NativeKeyboardView.longPressRunnable]
+        // has the same line): a slow glide that pauses on a key must not type that
+        // key's alt character mid-stroke, ahead of whatever [tryFireGlide] commits.
+        if (id == glidePointerId && glideVisited.size >= 2) return@Runnable
         val ki = pointerKeys.get(id, -1)
         if (ki < 0 || ki >= keys.size) return@Runnable
         val k = keys[ki]
@@ -3414,7 +3805,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 // BEFORE pressEnter). Without this, landscape never
                 // autocorrects or learns the word Enter just closed.
                 if (prefix.isNotEmpty()) listener?.onWordFinalised(prefix, "\n")
-                prefix = ""; tail = "\n"
+                prefix = ""; prefixLeadCap = false; tail = "\n"
                 // round-8/item4 — this branch reseeds prefix/tail itself
                 // rather than going through [setWordState], so it must also
                 // drop the stale candidates [setWordState] would otherwise
@@ -3476,7 +3867,17 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         // ENTER branches never call this while searching) lands the
         // character in the query buffer instead, same as
         // [NativeKeyboardView.commit]'s own top-of-function intercept.
-        if (searchActive) { searchAppend(ch); return }
+        if (searchActive) {
+            searchAppend(ch)
+            // A one-shot shift is still SPENT by the character it produced, or the whole
+            // rest of the query would come out capitalised (portrait's own note).
+            spendOneShotShift()
+            return
+        }
+        // keyboard.html calls fixLoneI() BEFORE committing the char that closes the word:
+        // the field still has the "i" as its last char, so a single backspace+recommit is
+        // right. (This board used to run it for ENTER only, so "i think" stayed "i think".)
+        if (breaksWord || digit) fixLoneI()
         // stage3/item A (RISK 9 — landscape must not silently miss a stage's
         // correction) — same veto point as NativeKeyboardView.commit's own,
         // reusing its PAIR_TRIGGER_CHARS set so the two boards can never
@@ -3484,6 +3885,9 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         val autoPaired = ch.length == 1 && ch[0] in PAIR_TRIGGER_CHARS &&
             listener?.onAutoPairKey(ch[0], tail) == true
         if (!autoPaired) listener?.onChar(ch)
+        // A one-shot shift is spent by ANY character this produces — including one a
+        // long press produced, which is why this lives here and not in fireKey's tap path.
+        spendOneShotShift()
         tail = (tail + ch).takeLast(TAIL_MAX)
         // autospacecomma-not-ported — mirrors NativeKeyboardView.commit's own
         // twin (see its doc for the keyboard.html citations): a comma
@@ -3499,11 +3903,17 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             // kdoc), so a hook fired only from the portrait board would make
             // any future autocorrect-on-word-boundary feature silently
             // portrait-only with no error anywhere.
-            if (prefix.isNotEmpty()) { listener?.onWordFinalised(prefix, ch); prefix = ""; listener?.onPrefixChanged("") }
+            if (prefix.isNotEmpty()) {
+                listener?.onWordFinalised(prefix, ch)
+                prefix = ""; prefixLeadCap = false
+                listener?.onPrefixChanged("")
+            }
             // migration/auto-translate — see [NativeKeyboardListener.onTypingBoundary]'s own doc.
             listener?.onTypingBoundary(tail)
             autoCapFromTail()
         } else {
+            // item8-d: capture BEFORE WordPrefixRules.append lowercases ch.
+            if (prefix.isEmpty() && ch.isNotEmpty() && ch.first().isUpperCase()) prefixLeadCap = true
             prefix = WordPrefixRules.append(prefix, ch)
             listener?.onPrefixChanged(prefix)
         }
@@ -3518,9 +3928,15 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private fun noteBackspace() {
         if (prefix.isNotEmpty()) {
             prefix = prefix.dropLast(1)
+            if (prefix.isEmpty()) prefixLeadCap = false
             listener?.onPrefixChanged(prefix)
         }
         if (tail.isNotEmpty()) tail = tail.dropLast(1)
+        // keyboard.html's doDeleteBack re-arms auto-cap after every ordinary backspace
+        // ("after deleting back to a sentence start / empty field, the next letter should
+        // capitalise again") — without it the one-shot spent by the first typed letter was
+        // gone for good. Never touches a lock (autoCapFromTail's own guard).
+        autoCapFromTail()
     }
 
     /** keyboard.html's lone-"i" fix (NativeKeyboardView.fixLoneI, copied).
@@ -3534,14 +3950,14 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         prefix = "I"
     }
 
-    /** [WordPrefixRules.sentenceStartArmed]'s tail rule — same as
-     *  [NativeKeyboardView.autoCapFromTail], minus the caps-lock branch (no
-     *  shift key here, so there is no lock state to protect). */
+    /** Sentence auto-capitalisation — [NativeKeyboardView.autoCapFromTail] verbatim, minus
+     *  its symbols-layer guard (this board has none): the SAME [WordPrefixRules.sentenceStartArmed]
+     *  rule (closing quote/bracket after the terminator, any whitespace, several spaces),
+     *  derived only from [tail], and never touching a caps LOCK. */
     private fun autoCapFromTail() {
-        if (!autocap) return
-        val armed = tail.isEmpty() || tail.endsWith("\n") ||
-            tail.endsWith(". ") || tail.endsWith("! ") || tail.endsWith("? ")
-        if (armed != shiftOn) { shiftOn = armed; invalidate(); notifyA11yKeysChanged() }
+        if (!autocap || shiftState == SHIFT_LOCKED) return
+        val want = if (WordPrefixRules.sentenceStartArmed(tail)) SHIFT_ON else SHIFT_OFF
+        if (want != shiftState) { shiftState = want; invalidate(); notifyA11yKeysChanged() }
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -3573,6 +3989,10 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         cancelAllHolds()
         pointerKeys.clear()
+        // A finger can't still be on the chip once the view is gone; a stuck [shiftHeld] would
+        // freeze a one-shot ON forever.
+        shiftHeld = false
+        shiftPointerId = -1
         boardClock.stop()
         super.onDetachedFromWindow()
     }
@@ -3642,13 +4062,54 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         if (keyNodeProvider != null) sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
     }
 
+    /** The shift chip is not a [LandportKey] — TalkBack reaches it through one extra
+     *  virtual node numbered right after the last key (as ephemeral as the key indices),
+     *  because its state (off / on / locked) is visible nowhere else to a screen reader. */
+    private fun shiftNodeId(): Int = keys.size
+
+    /** keyboard.html's `shiftAriaLabel()`: the label carries the state. */
+    private fun shiftA11yLabel(): String = when (shiftState) {
+        SHIFT_LOCKED -> "shift, locked"
+        SHIFT_ON -> "shift, on"
+        else -> "shift, off"
+    }
+
+    private fun createShiftNodeInfo(): AccessibilityNodeInfo {
+        val rectPx = shiftRectPx()
+        val info = AccessibilityNodeInfo.obtain(this, shiftNodeId())
+        info.contentDescription = shiftA11yLabel()
+        info.className = "android.widget.Button"
+        info.isClickable = true
+        info.isEnabled = true
+        info.isVisibleToUser = true
+        info.isCheckable = true
+        info.isChecked = shiftState != SHIFT_OFF
+        val boundsInParent = Rect(
+            rectPx.left.roundToInt(), rectPx.top.roundToInt(),
+            rectPx.right.roundToInt(), rectPx.bottom.roundToInt(),
+        )
+        info.setBoundsInParent(boundsInParent)
+        val loc = IntArray(2)
+        getLocationOnScreen(loc)
+        info.setBoundsInScreen(
+            Rect(
+                loc[0] + boundsInParent.left, loc[1] + boundsInParent.top,
+                loc[0] + boundsInParent.right, loc[1] + boundsInParent.bottom,
+            ),
+        )
+        info.addAction(AccessibilityNodeInfo.ACTION_CLICK)
+        return info
+    }
+
     private inner class KeyGridNodeProvider : AccessibilityNodeProvider() {
         override fun createAccessibilityNodeInfo(virtualViewId: Int): AccessibilityNodeInfo? {
             if (virtualViewId == View.NO_ID) {
                 val info = AccessibilityNodeInfo.obtain(this@NativeLandscapeKeyboardView)
                 for (i in keys.indices) info.addChild(this@NativeLandscapeKeyboardView, i)
+                if (!searchActive) info.addChild(this@NativeLandscapeKeyboardView, shiftNodeId())
                 return info
             }
+            if (virtualViewId == shiftNodeId() && !searchActive) return createShiftNodeInfo()
             val k = keys.getOrNull(virtualViewId) ?: return null
             val rectPx = keyRectPx(k)
             val info = AccessibilityNodeInfo.obtain(this@NativeLandscapeKeyboardView, virtualViewId)
@@ -3676,6 +4137,12 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
 
         override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
             if (action != AccessibilityNodeInfo.ACTION_CLICK) return false
+            if (virtualViewId == shiftNodeId() && !searchActive) {
+                // A click has no press/release pair: the plain-tap path, which locks on a
+                // quick second click and releases a lock on any.
+                tapShift()
+                return true
+            }
             val k = keys.getOrNull(virtualViewId) ?: return false
             fireKey(k)
             return true

@@ -376,7 +376,9 @@ class NativeLandscapeKeyboardViewTest {
         up(view, q.x, q.y, t0 + 20)
 
         assertTrue(listener.glides.isEmpty())
-        assertEquals(listOf("Q"), listener.chars)
+        // Shift now starts OFF (it used to start ON and stay there — the "landscape is
+        // caps-only" bug), and buildView() never runs onFieldStart: so a plain tap is "q".
+        assertEquals(listOf("q"), listener.chars)
     }
 
     /** glide_across!="glide" must disable capture entirely — the landport
@@ -412,12 +414,10 @@ class NativeLandscapeKeyboardViewTest {
 
     // ─────────────────────────────────────────────────────────────────────
     // item2/item15 — landport's own copy of fixLoneI, same atomic-call fix
-    // as portrait's (NativeKeyboardViewTest). NOTE: landport only wires
-    // fixLoneI() into the ENTER branch (fireKey's own ENTER case) — unlike
-    // portrait, its SPACE-driven commit() never calls it at all, a pre-
-    // existing gap outside this fix's scope (see the report handed back with
-    // this change for the full note); this test therefore closes the lone
-    // "i" with ENTER, not space, to exercise the path that actually exists.
+    // as portrait's (NativeKeyboardViewTest). commit() now runs it for every
+    // word-closing character like portrait's does (space, punctuation, digit —
+    // see the "lone i" tests below); the ENTER branch calls it directly, and
+    // this first test closes the lone "i" with ENTER.
     // ─────────────────────────────────────────────────────────────────────
 
     @Test

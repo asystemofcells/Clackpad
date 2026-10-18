@@ -73,11 +73,9 @@ class NativeLandscapeKeyboardViewA11yTest {
         val heightSpec = View.MeasureSpec.makeMeasureSpec(700, View.MeasureSpec.EXACTLY)
         view.measure(widthSpec, heightSpec)
         view.layout(0, 0, view.measuredWidth, view.measuredHeight)
-        // Landport defaults `shiftOn = true` (unlike portrait's SHIFT_OFF
-        // default — see NativeLandscapeKeyboardView's own field doc); a
-        // mid-sentence field start disarms it so every test below starts
-        // from the same "a" (not "A") baseline the label logic actually
-        // depends on, same as portrait's own convention.
+        // A mid-sentence field start leaves shift OFF so every test below
+        // starts from the same "a" (not "A") baseline the label logic
+        // actually depends on, same as portrait's own convention.
         view.onFieldStart("Hello wor")
         return view to listener
     }
