@@ -4852,11 +4852,17 @@ class HorizKeebService : InputMethodService() {
      *  apart from "the field's numeric-ness just changed, rebuild" (see that
      *  gate's own comment). Meaningless in landscape. */
     private var usingNumericKeypad = false
-    /** WAVE E — the native tools panel's own last-opened tab, for the
-     *  `"tools"` function-row token (mirrors `keyboard.html`'s own
-     *  `panelTab` default-to-last-tab behaviour — see [ToolsTabs.tabForToken]'s
-     *  own doc for why `"tools"` is deliberately NOT in that lookup table). */
-    private var lastToolsTab: String = ToolsTabClip.ID
+    /** WAVE E — the tab the native tools panel was last open on WITH its own nav bar, for the
+     *  `"tools"` function-row token ("More options"; mirrors `keyboard.html`'s own `panelTab`
+     *  default-to-last-tab behaviour — see [ToolsTabs.tabForToken]'s own doc for why `"tools"` is
+     *  deliberately NOT in that lookup table). `null` = nothing yet.
+     *
+     *  Only a tab opened with the nav counts: a tab opened from its own Trackpad Row shortcut (row
+     *  mode, no nav) is NOT where More options belongs — the nav deliberately has no entry for it,
+     *  so More options re-opening it left the panel on a tab its own nav didn't list ("Clipboard
+     *  from the row, then More options, opens Clipboard"). It is a wish, not an order: [moreOptionsTab]
+     *  honours it only while the nav still lists that tab. */
+    private var lastMoreOptionsTab: String? = null
     /** WAVE E — "Recording macro… tap to stop" overlay, mirrors `.cpmacrorec-badge`
      *  (assets/keyboard.html ~2786/7385) — see [ensureMacroBadge]. */
     private var macroBadge: TextView? = null
@@ -5520,9 +5526,10 @@ class HorizKeebService : InputMethodService() {
         override fun onSearchSubmit(kind: KeyboardSearchKind, query: String) = doSearchSubmit(kind, query)
         // The board exited on its own (✕, or backspace on an empty query) —
         // give back what [doOpenKeyboardSearch] took away: the tools panel,
-        // on the tab the user was searching from ([lastToolsTab] still holds
-        // it, since entering search only ever closed that panel, never
-        // switched its tab). Mirrors the Back-key exit in [onKeyDown].
+        // on the tab the user was searching from ([toolsTabBeforeSearch], taken
+        // when the panel was closed for the query — row-mode tabs included,
+        // which [lastMoreOptionsTab] deliberately never holds). Mirrors the
+        // Back-key exit in [onKeyDown].
         // SMART_ACTION_APPS never came from a tab or a panel (it opens
         // straight off the strip's phone chip — see [openSmartActionApps]),
         // so there is no panel to give back; just drop its own state.
@@ -5726,11 +5733,21 @@ class HorizKeebService : InputMethodService() {
     /** The one place [handleNativeToolsToken] opens [toolsPanel] from —
      *  enters/leaves Trackpad Row mode ([enterToolsRowMode]/
      *  [exitToolsRowMode]) exactly when the open actually crosses that
-     *  boundary, then opens [tab] with the resulting `suppressNav`. */
+     *  boundary, then opens [tab] with the resulting `suppressNav`.
+     *
+     *  THE RULE THIS ENFORCES FOR EVERY CALLER: the panel never opens on a tab its own nav has
+     *  no entry for, except from that tab's own Trackpad Row shortcut, which has no nav at all
+     *  by design. With the nav up, a [tab] the nav can't show ([NativeToolsPanel.canShowWithNav] —
+     *  today only a tab outside the catalogue — One-handed, which exists only as a row shortcut)
+     *  becomes [NativeToolsPanel.resolveNavTab]'s pick; a catalogue tab the nav merely doesn't
+     *  list (the `hfixed` pick leaves it out, Private Mode drops it) is added to the nav by
+     *  [NativeToolsPanel.open] for as long as the panel stays open. Callers with no particular
+     *  tab in mind ask [moreOptionsTab] first. */
     private fun openToolsTab(tab: String, suppressNav: Boolean) {
         val panel = toolsPanel ?: return
         val rowModeAvailable = usingNative && !isLandscape()
         val effectiveSuppress = suppressNav && rowModeAvailable
+        val target = if (effectiveSuppress || panel.canShowWithNav(tab)) tab else panel.resolveNavTab(tab)
         if (effectiveSuppress) {
             if (toolsRowModeTabId != tab) {
                 toolsRowModeTabId = tab
@@ -5740,7 +5757,24 @@ class HorizKeebService : InputMethodService() {
             toolsRowModeTabId = null
             exitToolsRowMode()
         }
-        panel.open(tab, effectiveSuppress)
+        panel.open(target, effectiveSuppress, pinInNav = true)
+    }
+
+    /** What the `"tools"` token ("More options") opens: the tab last used WITH the nav
+     *  ([lastMoreOptionsTab]) — but only while the nav the user can see still lists it — else the
+     *  nav's first tab ([NativeToolsPanel.resolveNavTab]). Never a tab the nav has no entry for:
+     *  not Clipboard when the Trackpad Row already has a Clipboard button. */
+    private fun moreOptionsTab(panel: NativeToolsPanel): String = panel.resolveNavTab(lastMoreOptionsTab)
+
+    /** Open [tab] for a request that names a tab but comes from neither the nav nor a row icon —
+     *  the Macros badge, the Float long-press on "More options". If the Trackpad Row has its own
+     *  button for [tab] (so the nav deliberately lists no entry for it) this is that button's
+     *  tap: row mode, no nav. Otherwise it opens with the nav, which gains an entry for [tab]
+     *  if it had none ([openToolsTab]). */
+    private fun openToolsTabFromDeepLink(tab: String) {
+        val panel = toolsPanel ?: return
+        val viaRow = usingNative && !isLandscape() && panel.hasRowShortcut(tab)
+        openToolsTab(tab, suppressNav = viaRow)
     }
 
     /** Push the user's nav-bar layout/label-mode/fixed-tabs picks — the same
@@ -5956,7 +5990,8 @@ class HorizKeebService : InputMethodService() {
         }
         ToolsTabs.registerAll()
         val panel = NativeToolsPanel(this, toolsHost)
-        panel.onTabChanged = { id -> lastToolsTab = id }
+        // Only a tab opened with the nav is "the last More-options tab" — see [lastMoreOptionsTab].
+        panel.onTabChanged = { id -> if (!panel.isNavSuppressed) lastMoreOptionsTab = id }
         // Whatever closed the panel (re-tapping its own row icon, the
         // generic "tools" icon re-opening full-nav, a field change), Row
         // Mode never outlives the panel being closed — see
@@ -6181,6 +6216,7 @@ class HorizKeebService : InputMethodService() {
         activeBoardView() ?: return false
         closeDefineSheet()
         toolsRowModeTabIdBeforeSearch = toolsRowModeTabId
+        toolsTabBeforeSearch = toolsPanel?.takeIf { it.isOpen }?.currentTab
         toolsPanel?.close()
         // round-7/item4 — CLIP/STICKERS/GIF/TEXT keep their search in the
         // tab; EMOJI/DICT leave this null (doSearchQuery/doSearchResultTap
@@ -6253,7 +6289,12 @@ class HorizKeebService : InputMethodService() {
         closeKeyboardSearch()
         val wasRowMode = toolsRowModeTabIdBeforeSearch != null
         toolsRowModeTabIdBeforeSearch = null
-        openToolsTab(lastToolsTab, suppressNav = wasRowMode)
+        // Back to the tab the query was started from — a row-mode tab included, in row mode, on
+        // purpose (see [lastMoreOptionsTab]: that one never holds those). Without one (the panel
+        // wasn't open when the query began) it is what More options would open.
+        val tab = toolsTabBeforeSearch ?: toolsPanel?.let { moreOptionsTab(it) } ?: ToolsTabClip.ID
+        toolsTabBeforeSearch = null
+        openToolsTab(tab, suppressNav = wasRowMode)
     }
 
     /** Leave query mode the way [kind] needs, for every exit (✕,
@@ -6266,6 +6307,7 @@ class HorizKeebService : InputMethodService() {
             closeKeyboardSearch()
             smartActionAppsAll = emptyList()
             toolsRowModeTabIdBeforeSearch = null
+            toolsTabBeforeSearch = null
             return
         }
         exitSearchToPanel()
@@ -6458,7 +6500,7 @@ class HorizKeebService : InputMethodService() {
             gravity = Gravity.CENTER
             textSize = 14f
             visibility = View.GONE
-            setOnClickListener { openToolsTab(ToolsTabMacro.ID, suppressNav = false) }
+            setOnClickListener { openToolsTabFromDeepLink(ToolsTabMacro.ID) }
         }
         c.addView(badge, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, Math.round(dp(64f)), Gravity.TOP))
@@ -6471,9 +6513,10 @@ class HorizKeebService : InputMethodService() {
     /**
      * Route a function-row/nav token that names a tools-panel tab (see
      * [ToolsTabs.tabForToken]'s own doc for the exact vocabulary) to
-     * [NativeToolsPanel.open]. `"tools"` reopens whichever tab was last open
-     * (default [ToolsTabClip.ID], mirroring `keyboard.html`'s own `panelTab`
-     * default) — every other recognised token opens that specific tab. A
+     * [NativeToolsPanel.open]. `"tools"` ("More options") reopens whichever tab was last open
+     * WITH the nav (default [ToolsTabClip.ID], mirroring `keyboard.html`'s own `panelTab`
+     * default) — but only if the nav the user can see still lists it, otherwise the nav's
+     * first tab ([moreOptionsTab]) — every other recognised token opens that specific tab. A
      * token this mapping doesn't recognise as a tools-panel tab at all keeps
      * the pre-Wave-E "coming soon" toast, unchanged.
      *
@@ -6508,9 +6551,9 @@ class HorizKeebService : InputMethodService() {
         // round-5/item1 — same rule for a running query: the panel is about
         // to cover the very bands the query and its results live in.
         closeKeyboardSearch()
-        if (token == "tools") { openToolsTab(lastToolsTab, suppressNav = false); return }
+        if (token == "tools") { openToolsTab(moreOptionsTab(panel), suppressNav = false); return }
         if (token == "landport_mode_prev") { nativeComingSoon(); return }
-        if (token == "landport_mode_next") { openToolsTab(ToolsTabEmoji.ID, suppressNav = false); return }
+        if (token == "landport_mode_next") { openToolsTabFromDeepLink(ToolsTabEmoji.ID); return }
         val tab = ToolsTabs.tabForToken(token)
         if (tab == null) { nativeComingSoon(); return }
         // Reported: re-tapping the SAME Trackpad Row icon that's already
@@ -6532,7 +6575,7 @@ class HorizKeebService : InputMethodService() {
     private fun handleNativeToolsTokenLongPress(token: String) {
         if (token != "tools") return
         if (toolsPanel == null) return
-        openToolsTab(ToolsTabFloat.ID, suppressNav = false)
+        openToolsTabFromDeepLink(ToolsTabFloat.ID)
     }
 
     /**
@@ -7684,6 +7727,9 @@ class HorizKeebService : InputMethodService() {
      *  search restores row mode too, instead of silently promoting the user
      *  back into the full-nav panel they never asked to see. */
     private var toolsRowModeTabIdBeforeSearch: String? = null
+    /** The tab [toolsPanel] was showing when [doOpenKeyboardSearch] closed it for an in-tab query
+     *  (null if it wasn't open) — what [exitSearchToPanel] gives back, row-mode tabs included. */
+    private var toolsTabBeforeSearch: String? = null
 
     private fun pushGifSearchResults(json: String) { jsCall("onGifSearchResults", json); toolsPanel?.onGifSearchResults(json) }
     private fun pushGifSearchError(message: String) { jsCall("onGifSearchError", org.json.JSONObject.quote(message)); toolsPanel?.onGifSearchError(message) }

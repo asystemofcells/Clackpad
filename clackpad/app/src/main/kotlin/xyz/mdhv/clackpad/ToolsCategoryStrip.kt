@@ -32,8 +32,17 @@ internal object ToolsCategoryStrip {
         typeface = Typeface.create("sans-serif", Typeface.NORMAL)
     }
 
-    fun layout(texts: List<String>, paint: Paint, scale: Float): List<Label> {
-        paint.textSize = FONT * scale
+    /** Half a capital's height over the font size (Roboto's cap is ~0.71 em): a smaller [font] keeps the
+     *  centre of its ink where [FONT]'s was by lifting its baseline this much per du of size lost. */
+    private const val CAP_HALF = 0.355f
+
+    /** The baseline for labels of [font] du: [BASELINE] at [FONT], the ink's centre held fixed. */
+    fun baseline(font: Float): Float = BASELINE - (FONT - font) * CAP_HALF
+
+    /** [font] is the label size in du: [FONT] (the Symbols reference) unless a tab sets the strip
+     *  on the type scale — Transform's titles are [ToolsType.LABEL], under its segments' [ToolsType.BODY]. */
+    fun layout(texts: List<String>, paint: Paint, scale: Float, font: Float = FONT): List<Label> {
+        paint.textSize = font * scale
         var x = PAD_H * scale
         return texts.map { t ->
             val w = paint.measureText(t)
@@ -54,9 +63,10 @@ internal object ToolsCategoryStrip {
         viewWidth: Int,
         textPaint: Paint,
         barPaint: Paint,
+        font: Float = FONT,
     ) {
-        textPaint.textSize = FONT * scale
-        val baseline = BASELINE * scale
+        textPaint.textSize = font * scale
+        val baseline = baseline(font) * scale
         val margin = GAP * scale
         canvas.save()
         canvas.translate(-scrollX, 0f)

@@ -104,9 +104,12 @@ class TransformTabView(
         private const val SEG_RADIUS = 17f
         private const val DIVIDER_W = 2f
         private const val DIVIDER_INSET = 30f
-        private const val FONT = 54f
-        /** A step under the strip's 58du, so the column doesn't read as more tabs. */
-        private const val LABEL_FONT = 48f
+        /** The segments' text: body text on [ToolsType]'s scale. It used to be 54 du, UNDER the sub-tab
+         *  strip's 58 du — the section label read larger than the text it labels. */
+        private const val FONT = ToolsType.BODY
+        /** The row labels ("Case", "Code") and — via [ToolsCategoryStrip]'s `font` — the sub-tab
+         *  titles (Case / Lines / Encode / Decode): quieter than the segments, 0.83 x [FONT]. */
+        private const val LABEL_FONT = ToolsType.LABEL
         /** Least room either side of an option's text. */
         private const val SEG_PAD_MIN = 26f
         /** Options share one width: the longest row fills the space right of
@@ -134,6 +137,8 @@ class TransformTabView(
     private var scrollYPos = 0f
     private var pressedKey: String? = null
     private var optionTextSize = 0f
+    /** The sub-tab titles' size in du — [LABEL_FONT] unless a narrow body has shrunk the segments' text. */
+    private var stripFont = LABEL_FONT
 
     private val catPaint = ToolsCategoryStrip.newLabelPaint()
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
@@ -169,10 +174,11 @@ class TransformTabView(
         recompute()
     }
 
-    private fun recompute() {
-        if (width <= 0) return
-        cats = ToolsCategoryStrip.layout(TextTransforms.GROUPS.map { it.first }, catPaint, scale)
-        val groupRows = ToolsTabTransform.ROWS[TextTransforms.GROUPS[activeGroup].first].orEmpty()
+    /** How one category's rows fit the body: where its tracks start, how wide a segment is, and the
+     *  size its option text ends up at (px). */
+    private class Fit(val trackLeft: Float, val segW: Float, val optionPx: Float)
+
+    private fun fit(groupRows: List<ToolsTabTransform.Row>): Fit {
         val pad = PAD_H * scale
         textPaint.textSize = FONT * scale
         labelPaint.textSize = LABEL_FONT * scale
@@ -191,7 +197,26 @@ class TransformTabView(
         val segW = maxOf(avail / MAX_OPTIONS, need)
             .coerceAtMost(avail / (groupRows.maxOfOrNull { it.options.size } ?: 1))
         // Narrower still, the text gives way rather than the padding.
-        optionTextSize = if (segW >= need || widest <= 0f) FONT * scale else FONT * scale * (segW - 2 * segPad) / widest
+        val optionPx = if (segW >= need || widest <= 0f) FONT * scale else FONT * scale * (segW - 2 * segPad) / widest
+        return Fit(trackLeft, segW, optionPx)
+    }
+
+    private fun recompute() {
+        if (width <= 0) return
+        val groupRows = ToolsTabTransform.ROWS[TextTransforms.GROUPS[activeGroup].first].orEmpty()
+        val fit = fit(groupRows)
+        val trackLeft = fit.trackLeft
+        val segW = fit.segW
+        optionTextSize = fit.optionPx
+        // The labels (row labels and sub-tab titles) stay 0.83 x the text they label: when a narrow body
+        // makes the segments' text give way, they give way with it, so a title is never larger than its
+        // body. The strip's titles follow the SMALLEST option size of any category, so the strip does not
+        // change size as the categories are switched.
+        val smallestOptionPx = TextTransforms.GROUPS.minOf { g -> fit(ToolsTabTransform.ROWS[g.first].orEmpty()).optionPx }
+        val ratio = ToolsType.LABEL / ToolsType.BODY
+        stripFont = minOf(LABEL_FONT * scale, smallestOptionPx * ratio) / scale
+        cats = ToolsCategoryStrip.layout(TextTransforms.GROUPS.map { it.first }, catPaint, scale, stripFont)
+        labelPaint.textSize = minOf(LABEL_FONT * scale, fit.optionPx * ratio)
 
         val trackH = TRACK_H * scale
         val edgeSlop = EDGE_SLOP * scale
@@ -223,7 +248,7 @@ class TransformTabView(
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(Color.BLACK)
-        ToolsCategoryStrip.draw(canvas, cats, activeGroup, scale, 0f, width, catPaint, barPaint)
+        ToolsCategoryStrip.draw(canvas, cats, activeGroup, scale, 0f, width, catPaint, barPaint, stripFont)
         canvas.save()
         canvas.clipRect(0f, stripH, width.toFloat(), height.toFloat())
         canvas.translate(0f, -scrollYPos)

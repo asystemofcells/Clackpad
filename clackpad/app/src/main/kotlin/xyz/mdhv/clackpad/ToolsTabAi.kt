@@ -168,32 +168,31 @@ class AiTabView(
 
         // ── .cpai-card content (CSS ~1701-1708) ──
         const val CARD_RADIUS = 30f
-        const val CARD_CONTENT_GAP = 46f // flex column gap between icon and label
-        const val ICON_SIZE = 98f
+        // Icon / gap / label placement is AiCardMath.cardParts' — one icon per card, sized from the
+        // card (never past 45 % of its height), the label under it, nothing overlapping. There is
+        // no watermark copy of the icon any more: see the note above AiCardMath.cardParts.
+        const val CARD_CONTENT_GAP = AiCardMath.CONTENT_GAP // flex column gap between icon and label
+        const val ICON_SIZE = AiCardMath.ICON_MAX
         const val LABEL_FONT = 46f
         const val LABEL_LINE_MULT = 1.15f
-        const val WM_LEFT_FRAC = 0.08f
-        const val WM_TOP_FRAC = 0.16f
-        const val WM_WIDTH_FRAC = 0.84f
-        const val WM_ALPHA = 0.055f
         const val COL_CARD_BG = 0xFF1B1B1F.toInt()
         /** item6-x4 — how much a pressed card's [COL_CARD_BG] lightens
          *  toward white, the same "pressed" idiom [ToolsTabStickers]/
          *  [ToolsTabSymbols] use for their own cards. */
         const val CARD_PRESS_LIGHTEN = 0.06f
-        /** A card too short for icon + [CARD_CONTENT_GAP] + label closes
-         *  that gap down to this (keeping [CARD_PAD_MIN_V] above and below)
-         *  before its content would clip against the card's edges. */
-        const val CARD_GAP_MIN = 16f
-        const val CARD_PAD_MIN_V = 10f
+        /** A card with room for a full-size icon, the closed-up gap and the label,
+         *  with [CARD_PAD_MIN_V] above and below ([cardMinH]). Shorter cards still work —
+         *  [AiCardMath.cardParts] shrinks the icon — but the Pro hint gives way first. */
+        const val CARD_GAP_MIN = AiCardMath.CONTENT_GAP_MIN
+        const val CARD_PAD_MIN_V = AiCardMath.CONTENT_PAD_V
 
         // ── Free (non-Pro) users: the tone cards still show, dimmed, with a
         // padlock top-right; tapping one opens Settings at the Pro card
         // instead of firing the tone. A one-line hint sits under the row
         // when there is room for it without squeezing the cards. ──
         const val LOCKED_CONTENT_ALPHA = 0.7f
-        const val CARD_LOCK_SIZE = 44f
-        const val CARD_LOCK_INSET = 24f
+        const val CARD_LOCK_SIZE = AiCardMath.LOCK_SIZE
+        const val CARD_LOCK_INSET = AiCardMath.LOCK_INSET
         const val COL_CARD_LOCK = 0xFF8A8A8A.toInt()
         const val PRO_HINT_H = 36f
         const val PRO_HINT_FONT = 34f
@@ -444,7 +443,7 @@ class AiTabView(
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.SANS_SERIF }
     private val boldPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) }
-    private val iconCache = HashMap<Int, android.graphics.drawable.Drawable?>()
+    private val iconCache = HashMap<Long, android.graphics.drawable.Drawable?>()
 
     init {
         isClickable = true
@@ -548,16 +547,47 @@ class AiTabView(
         )
     }
 
-    private fun cardRow(canvas: Canvas, duW: Float, top: Float, rowH: Float, count: Int, draw: (index: Int, box: RectF) -> Unit) {
+    /** The cards of one row, unscrolled, in the tab's design units. */
+    private fun cardBoxes(duW: Float, top: Float, rowH: Float, count: Int): List<RectF> {
         val availW = duW - 2 * AiCardMath.ROW_PAD_SIDE
-        val rects = AiCardMath.cardRects(count, availW)
-        for ((i, r) in rects.withIndex()) {
-            val box = RectF(
+        return AiCardMath.cardRects(count, availW).map { r ->
+            RectF(
                 AiCardMath.ROW_PAD_SIDE + r.x, top + AiCardMath.ROW_PAD_TOP,
                 AiCardMath.ROW_PAD_SIDE + r.x + r.width, top + rowH - AiCardMath.ROW_PAD_BOTTOM,
             )
-            draw(i, box)
         }
+    }
+
+    private fun cardRow(canvas: Canvas, duW: Float, top: Float, rowH: Float, count: Int, draw: (index: Int, box: RectF) -> Unit) {
+        for ((i, box) in cardBoxes(duW, top, rowH, count).withIndex()) draw(i, box)
+    }
+
+    /** One card as drawn: which row, which card, its box, and where its parts went. */
+    internal class CardProbe(val row: String, val index: Int, val label: String, val box: RectF, val layout: CardLayout)
+
+    /** Every card the current content shows, laid out exactly as [onDraw] lays it out (design
+     *  units, the tone row unscrolled) — what the card-layout guard test checks. */
+    internal fun cardProbesForTest(): List<CardProbe> {
+        val duW = toDuX(width.toFloat())
+        val content = resolveContent(toDuY(height.toFloat()))
+        val c = content as? Content.Cards
+        val translateRowH = when (content) {
+            is Content.Cards -> content.translateRowH
+            is Content.Empty -> content.rowH
+            else -> return emptyList()
+        }
+        val out = ArrayList<CardProbe>()
+        val tLabel = "Translate → " + host.translateTargetLabel()
+        cardBoxes(duW, 0f, translateRowH, 1).forEachIndexed { i, box ->
+            out += CardProbe("translate", i, tLabel, box, layoutCard(box, tLabel, locked = false))
+        }
+        if (c != null) {
+            cardBoxes(duW, c.translateRowH, c.toneRowH - c.hintH, TONES.size).forEachIndexed { i, box ->
+                val label = TONES[i].second
+                out += CardProbe("tone", i, label, box, layoutCard(box, label, c.locked))
+            }
+        }
+        return out
     }
 
     private fun drawTranslateRow(canvas: Canvas, duW: Float, top: Float, rowH: Float) {
@@ -566,7 +596,7 @@ class AiTabView(
         cardRow(canvas, duW, top, rowH, 1) { i, box ->
             drawCard(
                 canvas, box, R.drawable.ic_tools_ai_translate, "Translate → " + host.translateTargetLabel(),
-                watermark = true, pressed = pressedRow == CardRow.TRANSLATE && pressedCardIndex == i,
+                pressed = pressedRow == CardRow.TRANSLATE && pressedCardIndex == i,
             )
             drawChangeAffordance(canvas, box)
         }
@@ -584,7 +614,7 @@ class AiTabView(
         canvas.translate(-tonesScroll, 0f)
         cardRow(canvas, duW, top, rowH - hintH, TONES.size) { i, box ->
             val (_, label, iconRes) = TONES[i]
-            drawCard(canvas, box, iconRes, label, watermark = true, pressed = pressedRow == CardRow.TONE && pressedCardIndex == i, locked = locked)
+            drawCard(canvas, box, iconRes, label, pressed = pressedRow == CardRow.TONE && pressedCardIndex == i, locked = locked)
         }
         canvas.restore()
         if (hintH > 0f) drawProHint(canvas, duW, proHintBounds(duW, top, rowH, hintH))
@@ -615,8 +645,24 @@ class AiTabView(
         drawBaselineCentered(canvas, text, bounds.left + PRO_HINT_LOCK + PRO_HINT_LOCK_GAP, cy, textPaint, Paint.Align.LEFT)
     }
 
+    /** One card's parts as [AiCardMath.cardParts] placed them (in the card's own coordinates, design
+     *  units) and the one-line label layout they were placed for. [drawCard] paints exactly
+     *  these, and [cardLayoutsForTest] hands them to the guard test. */
+    internal class CardLayout(val parts: AiCardMath.CardParts, val label: StaticLayout)
+
+    private fun layoutCard(box: RectF, label: String, locked: Boolean, color: Int = Color.WHITE): CardLayout {
+        val layout = buildLabelLayout(label, box.width() - 2 * AiCardMath.LABEL_PAD_H, color)
+        val parts = AiCardMath.cardParts(box.width(), box.height(), layout.getLineWidth(0), layout.height.toFloat(), locked)
+        return CardLayout(parts, layout)
+    }
+
+    /** ONE icon per card — sized from the card (at most 98 du and 45 % of its height), centred in
+     *  the upper part — with the label under it, and the padlock badge top-right when locked.
+     *  Nothing else is drawn on the card: there used to be a second, card-wide copy of the icon
+     *  behind the label (keyboard.html's 5.5 %-opacity `.wm`); on a phone it came out opaque and
+     *  taller than the card — see the note above [AiCardMath.cardParts]. */
     private fun drawCard(
-        canvas: Canvas, box: RectF, iconRes: Int, label: String, watermark: Boolean,
+        canvas: Canvas, box: RectF, iconRes: Int, label: String,
         pressed: Boolean = false, locked: Boolean = false,
     ) {
         fillPaint.color = if (pressed) blendWhite(COL_CARD_BG, CARD_PRESS_LIGHTEN) else COL_CARD_BG
@@ -624,23 +670,16 @@ class AiTabView(
         canvas.save()
         canvas.clipRect(box)
         val contentAlpha = if (locked) LOCKED_CONTENT_ALPHA else 1f
-        if (watermark) {
-            val wmW = box.width() * WM_WIDTH_FRAC
-            drawIconRes(canvas, iconRes, box.left + box.width() * WM_LEFT_FRAC + wmW / 2f, box.top + box.height() * WM_TOP_FRAC + wmW / 2f, wmW, withAlpha(Color.WHITE, WM_ALPHA * contentAlpha))
+        val card = layoutCard(box, label, locked, withAlpha(Color.WHITE, contentAlpha))
+        card.parts.icon?.let { ic ->
+            drawIconRes(canvas, iconRes, box.left + (ic.left + ic.right) / 2f, box.top + (ic.top + ic.bottom) / 2f, ic.width, withAlpha(Color.WHITE, contentAlpha))
         }
-        val labelLayout = buildLabelLayout(label, box.width(), withAlpha(Color.WHITE, contentAlpha))
-        val gap = (box.height() - ICON_SIZE - labelLayout.height - 2 * CARD_PAD_MIN_V).coerceIn(CARD_GAP_MIN, CARD_CONTENT_GAP)
-        val contentH = ICON_SIZE + gap + labelLayout.height
-        var y = box.centerY() - contentH / 2f
-        drawIconRes(canvas, iconRes, box.centerX(), y + ICON_SIZE / 2f, ICON_SIZE, withAlpha(Color.WHITE, contentAlpha))
-        y += ICON_SIZE + gap
         canvas.save()
-        canvas.translate(box.left, y)
-        labelLayout.draw(canvas)
+        canvas.translate(box.left + AiCardMath.LABEL_PAD_H, box.top + card.parts.label.top)
+        card.label.draw(canvas)
         canvas.restore()
-        if (locked) {
-            val half = CARD_LOCK_SIZE / 2f
-            drawPadlock(canvas, box.right - CARD_LOCK_INSET - half, box.top + CARD_LOCK_INSET + half, CARD_LOCK_SIZE, COL_CARD_LOCK)
+        card.parts.lock?.let { lk ->
+            drawPadlock(canvas, box.left + (lk.left + lk.right) / 2f, box.top + (lk.top + lk.bottom) / 2f, lk.width, COL_CARD_LOCK)
         }
         canvas.restore()
     }
@@ -697,9 +736,15 @@ class AiTabView(
             textSize = LABEL_FONT
         }
         val w = boxW.coerceAtLeast(1f).roundToInt()
+        // ONE line, cut with an ellipsis rather than wrapped: a second line would make the label
+        // taller than the room AiCardMath.cardParts left for it ("Translate → <a long language
+        // name>" is the one label that can be that long).
         return StaticLayout.Builder.obtain(label, 0, label.length, tp, w)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
             .setLineSpacing(0f, LABEL_LINE_MULT)
+            .setMaxLines(1)
+            .setEllipsize(TextUtils.TruncateAt.END)
+            .setEllipsizedWidth(w)
             .build()
     }
 
@@ -1061,12 +1106,23 @@ class AiTabView(
         canvas.restore()
     }
 
+    /** Draws icon [resId] in [color] (alpha included), [sizeDu] square, centred on [cx],[cy].
+     *
+     *  Every (icon, colour+alpha) pair gets its OWN mutated drawable, set up once. A vector drawable's
+     *  alpha lives in a tree that all copies of the resource share, and a hardware-accelerated canvas
+     *  reads it when the frame is RENDERED, not when the draw is recorded — so one drawable drawn
+     *  twice in a frame with two alphas draws both with the last one. That is what made the card's
+     *  faint watermark copy come out as bold as its icon on a phone (see [AiCardMath.cardParts]);
+     *  no software render (every unit test here) can show it. */
     private fun drawIconRes(canvas: Canvas, resId: Int, cx: Float, cy: Float, sizeDu: Float, color: Int) {
-        val dw = iconCache.getOrPut(resId) { ContextCompat.getDrawable(context, resId) } ?: return
+        val key = (resId.toLong() shl 32) or (color.toLong() and 0xFFFFFFFFL)
+        val dw = iconCache.getOrPut(key) {
+            ContextCompat.getDrawable(context, resId)?.mutate()?.also {
+                it.setTint(color or (0xFF shl 24))
+                it.alpha = (color ushr 24) and 0xFF
+            }
+        } ?: return
         val half = sizeDu / 2f
-        dw.setTint(Color.WHITE)
-        dw.alpha = (color ushr 24) and 0xFF
-        if (color and 0x00FFFFFF != 0xFFFFFF) dw.setTint(color or (0xFF shl 24))
         dw.setBounds((cx - half).roundToInt(), (cy - half).roundToInt(), (cx + half).roundToInt(), (cy + half).roundToInt())
         dw.draw(canvas)
     }

@@ -3157,3 +3157,35 @@ section for exactly what a human needs to check before this is more than
   if any ship pre-converted `.task` bundles anywhere ungated.
 - **Per-file re-verification of the 17 existing GGUF entries' family-level
   license attributions** — see §16.6's honesty note.
+
+## 17. Tools Panel — rules the round-20 fixes settled
+
+**17.1 "More options" (the `tools` token) opens a tab the nav lists.** The panel's nav deliberately has
+no entry for a tab the user's Trackpad Row already has a button for (`NativeToolsPanel.allTabs`, portrait
+only; the landscape column lists everything). The service remembers the last tab opened WITH the nav
+(`lastMoreOptionsTab`; a tab opened from its own row button — row mode, no nav — is never remembered) and
+asks `NativeToolsPanel.resolveNavTab(last)`: the remembered tab if the nav still lists it (a sub-view such
+as the sticker editor counts as its parent), else Clipboard if listed, else the first tab of the nav as
+drawn (on `hfixed`, the user's first pick). `HorizKeebService.openToolsTab` is the one place the panel is
+opened from: it never opens a tab the nav cannot show; the Float long-press and the Macros badge are
+"deep links" (`openToolsTabFromDeepLink`) — row mode if the row has that button, otherwise the nav gains an
+entry for the tab (`open(..., pinInNav = true)`) until the panel closes. `ToolsTabEnv.switchTab` keeps the
+mode the panel is in and never lands on an unlisted tab. An in-tab search returns to the tab it started
+from (`toolsTabBeforeSearch`), row mode included.
+
+**17.2 A vector drawable drawn twice per frame with two alphas draws both with the last one on a phone.**
+`VectorDrawable` alpha lives in a native tree all copies of a resource share, and a hardware canvas reads
+it when the frame is rendered, not when the draw is recorded. Software canvases (every Robolectric render)
+apply it at once, so no unit-test render shows the bug. The AI tab's 5.5 %-opacity watermark copy of each
+card icon (keyboard.html `.cpai-card .wm`) therefore came out as bold as the icon, taller than the card
+and over its label. The watermark is gone (`AiCardMath.cardParts`: one icon, at most 45 % of the card's
+height) and every (icon, colour+alpha) pair is its own `mutate()`d drawable. `AiCardLayoutTest` is the
+guard; reproducing the device's picture needs the old code with the watermark's alpha forced to the
+foreground's.
+
+**17.3 Type scale (`ToolsType`).** A label, sub-tab title, row label or heading is never larger than the
+text it labels. BODY 58 / LABEL 48 / CAPTION 45 du (14.3 / 11.9 / 11.1 sp on the 405 dp phone), LABEL =
+0.83 x BODY. Transform is on the scale; the tabs that pre-date it keep their reference sizes and only had
+their label capped at their body (`ToolsType.title`). `TextCensus` records every string a view tree draws
+with its on-screen px size and cap height, and `ToolsTypeScaleTest` asserts the rule on that, not on
+constants. The audit table is in `ToolsTypeScale.kt`.

@@ -21,8 +21,14 @@ import xyz.mdhv.clackpad.DeviceParityHarness.token
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DeviceParityClipRenderTest {
 
+    /** A Trackpad Row with no Clipboard button: only then does the nav list Clipboard, and "More
+     *  options" (the `tools` token) open it — with the default row (which has Clipboard) the nav has
+     *  no Clipboard entry and More options opens the nav's first tab instead. */
+    private val rowWithoutClip = "shift,sym,emoji,tools,pad,punct,ctrl,alt"
+
     private fun render(prefix: String, navLayout: String? = null, labelMode: String? = null) {
         val f = DeviceParityHarness.build { prefs ->
+            prefs.putString("row_items", rowWithoutClip)
             prefs.putString("clip_history", DeviceParityHarness.sampleClipsJson(System.currentTimeMillis()))
             navLayout?.let { prefs.putString("nav_bar_layout", it) }
             labelMode?.let { prefs.putString("nav_label_mode", it) }
@@ -56,7 +62,7 @@ class DeviceParityClipRenderTest {
     @Test
     fun `clipboard tab with an empty history shows the sample cards`() {
         Assume.assumeTrue(System.getProperty("skinparity") != null)
-        val f = DeviceParityHarness.build()
+        val f = DeviceParityHarness.build { it.putString("row_items", rowWithoutClip) }
         token(f, "tools")
         snap(f, "clip_xxhdpi_samples_full_nav.png")
     }

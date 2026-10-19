@@ -113,7 +113,10 @@ class RecoveryTabView @JvmOverloads constructor(
         // ── the control block (design units) ──
         private const val SIDE_PAD = 60f
         private const val EDGE_PAD = 36f
-        private const val HEAD_FONT = 48f
+        /** The heading ("Text recovery is on") is a title: never larger than the controls under it
+         *  ([SEG_FONT], [CTEXT_FONT] — 42 du). It was 48 du, so it read bigger than the text it heads
+         *  ([ToolsType]'s audit); bold keeps it the heading. */
+        private val HEAD_FONT = ToolsType.title(48f, SEG_FONT)
         private const val HEAD_MIN_FONT = 36f
         private const val HEAD_ICON = 62f
         private const val HEAD_ICON_GAP = 24f
