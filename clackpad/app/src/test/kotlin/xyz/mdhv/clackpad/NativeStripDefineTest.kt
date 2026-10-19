@@ -552,13 +552,16 @@ class NativeStripDefineTest {
     fun `the dock-magnify focus stays at the board's true centre, matching the divider`() {
         val (view, _) = buildView()
 
+        // Round 21: the centre is the trackpad orb's, (colX[0] + colX[9] + keyW) / 2 = 818.0 on the full-width board
+        // (the key width floors to a whole unit), not KBW / 2 = 818.5 — half a unit, hence the 0.5 tolerance. The two
+        // are no longer the same number in a one-hand mode (see NativeKeyboardViewStripCentreTest).
         view.setSuggestions(listOf("i", "the", "a"))
         assertEquals("no pinned block ⇒ the focus is the board's own centre",
-            PortraitLayout.KBW / 2f, view.stripMagFocusXForTest, 0.01f)
+            PortraitLayout.KBW / 2f, view.stripMagFocusXForTest, 0.5f)
 
         typeAndSuggest(view, "the", listOf("there", "then"))
         assertEquals("a pinned block must NOT drag the focus off the board's true centre",
-            PortraitLayout.KBW / 2f, view.stripMagFocusXForTest, 0.01f)
+            PortraitLayout.KBW / 2f, view.stripMagFocusXForTest, 0.5f)
         assertEquals("the focus IS the divider at rest",
             view.stripDividerXForTest!!, view.stripMagFocusXForTest, 1f)
     }
@@ -640,12 +643,16 @@ class NativeStripDefineTest {
     }
 
     /** Sizes from the owner's reference (1216px wide, 0.7428px per design
-     *  unit) were Define ~66 x 78 du, Similar ~84 x 78 du. Round 20: "the
-     *  dictionary and thesaurus icons need to be about 10% smaller", so the
-     *  DRAWN glyphs are now 0.9 x that (Define ~59 x 70, Similar ~76 x 70);
-     *  both stay bright white and centred in their (unchanged) boxes. */
+     *  unit) were the outline book ~66 x 78 du and the solid book ~84 x 78 du.
+     *  Round 20: "the dictionary and thesaurus icons need to be about 10%
+     *  smaller", so the DRAWN glyphs are 0.9 x that. Round 21: the SOLID book
+     *  (the old "thesaurus logo", ~76 x 70 now) is the DICTIONARY icon
+     *  ("use the current thesaurus logo for dictionary") and the thesaurus
+     *  icon is the ≅ sign, drawn the same optical height as the book; the
+     *  outline A/Z book is gone. Both stay bright white and centred in their
+     *  (unchanged) boxes. */
     @Test
-    fun `the book icons are bright white, 10 percent smaller than the reference and centred in their boxes`() {
+    fun `the dictionary is the solid book and the thesaurus is the approx sign, both 10 percent smaller and centred`() {
         val k = StripChipMath.ACTION_ICON_SHRINK
         assertEquals("the icons shrink by about 10%", 0.9f, k, 0.001f)
         val (view, _) = buildView()
@@ -653,28 +660,38 @@ class NativeStripDefineTest {
         val (d, s) = view.stripActionsForTest().map { it.second }
         val bmp = drawOnBlack(view)
 
+        // Define (index 0) = the solid M/D book, exactly the size and weight the thesaurus button had.
         val define = brightBox(bmp, d, 200)!!
-        assertEquals(65.9f * k, define.width(), 3f)
+        assertEquals(84f * k, define.width(), 3f)
         assertEquals(78f * k, define.height(), 3f)
         assertEquals(d.centerX(), define.centerX(), 1.5f)
         assertEquals(d.centerY(), define.centerY(), 1.5f)
 
+        // Similar (index 1) = ≅: 58 x 54 of the book's 62.5 x 58 grid, i.e. within a few du of the book's height.
         val similar = brightBox(bmp, s, 200)!!
-        assertEquals(84f * k, similar.width(), 3f)
-        assertEquals(78f * k, similar.height(), 3f)
+        val gridToDu = StripChipMath.ACTION_ICON_H / StripBookIcons.GRID_H
+        assertEquals(StripBookIcons.APPROX_W * gridToDu, similar.width(), 3f)
+        assertEquals(54f * gridToDu, similar.height(), 3f)
         assertEquals(s.centerX(), similar.centerX(), 1.5f)
         assertEquals(s.centerY(), similar.centerY(), 1.5f)
+        assertTrue("the two icons read as one height (${define.height()} vs ${similar.height()})",
+            kotlin.math.abs(define.height() - similar.height()) <= 0.12f * define.height())
 
-        // The size RATIO, measured on the pixels actually drawn against the pre-round-20 reference size.
+        // The size RATIO of the book, measured on the pixels actually drawn against the pre-round-20 reference size.
         assertEquals("Define ratio to its old 78 du height", 0.9f, define.height() / 78f, 0.05f)
-        assertEquals("Similar ratio to its old 78 du height", 0.9f, similar.height() / 78f, 0.05f)
-        assertEquals("Define ratio to its old 65.9 du width", 0.9f, define.width() / 65.9f, 0.05f)
-        assertEquals("Similar ratio to its old 84 du width", 0.9f, similar.width() / 84f, 0.05f)
+        assertEquals("Define ratio to its old 84 du width", 0.9f, define.width() / 84f, 0.05f)
 
-        // Similar's "M" is dark ink printed on its solid white cover.
+        // The book's "M" is dark ink printed on its solid white cover: round 21 moved it from the second box to
+        // the first (box 0 is centred at 67.5 du, box 1 was at 202.5).
         var ink = 0
-        for (y in 26 until 43) for (x in 193 until 216) if (luma(bmp.getPixel(x, y)) < 60) ink++
-        assertTrue("expected dark letter ink on the Similar cover (got $ink px)", ink > 40)
+        for (y in 26 until 43) for (x in 58 until 81) if (luma(bmp.getPixel(x, y)) < 60) ink++
+        assertTrue("expected dark letter ink on the dictionary book's cover (got $ink px)", ink > 40)
+        // ...and the ≅ box has none: it is white rules on the strip, with nothing printed inside a mass.
+        var darkInsideWhite = 0
+        for (y in similar.top.toInt() until similar.bottom.toInt()) for (x in similar.left.toInt() + 2 until similar.right.toInt() - 2) {
+            if (luma(bmp.getPixel(x, y)) < 60 && luma(bmp.getPixel(x - 1, y)) > 200 && luma(bmp.getPixel(x + 1, y)) > 200) darkInsideWhite++
+        }
+        assertEquals(0, darkInsideWhite)
         bmp.recycle()
     }
 
@@ -714,13 +731,36 @@ class NativeStripDefineTest {
     /** The letters are real glyph outlines stretched onto the boxes measured
      *  off the reference, so their placement never depends on the font. */
     @Test
-    fun `the icon letters land on the reference's letter boxes`() {
+    fun `the book's letters land on the reference's letter boxes`() {
         val b = android.graphics.RectF()
-        StripBookIcons.defineLetters.computeBounds(b, true)
-        assertEquals(8f, b.left, 0.1f); assertEquals(9f, b.top, 0.1f)
-        assertEquals(41f, b.right, 0.1f); assertEquals(37f, b.bottom, 0.1f)
-        StripBookIcons.similarLetters.computeBounds(b, true)
+        StripBookIcons.bookLetters.computeBounds(b, true)
         assertEquals(19f, b.left, 0.1f); assertEquals(8.5f, b.top, 0.1f)
         assertEquals(41.5f, b.right, 0.1f); assertEquals(38.5f, b.bottom, 0.1f)
+    }
+
+    /** Round 21 — ≅ is built from paths, never from a font glyph (U+2245 is missing from some system fonts): its
+     *  ink, stroke included, lies inside its own grid box and is within a few grid units of the book's height. */
+    @Test
+    fun `the approx sign is a vector path that fits its grid box`() {
+        // The path's TRUE extent, sampled along its length (computeBounds reports the control polygon's box, which the
+        // tilde's cubics overshoot), then widened by half the stroke for the ink.
+        val b = android.graphics.RectF(Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE)
+        val pm = android.graphics.PathMeasure(StripBookIcons.approx, false)
+        val pos = FloatArray(2)
+        do {
+            for (i in 0..400) {
+                pm.getPosTan(pm.length * i / 400f, pos, null)
+                b.left = minOf(b.left, pos[0]); b.right = maxOf(b.right, pos[0])
+                b.top = minOf(b.top, pos[1]); b.bottom = maxOf(b.bottom, pos[1])
+            }
+        } while (pm.nextContour())
+        val half = StripBookIcons.APPROX_STROKE / 2f
+        assertTrue("left ink ${b.left - half}", b.left - half >= -0.01f)
+        assertTrue("right ink ${b.right + half}", b.right + half <= StripBookIcons.APPROX_W + 0.01f)
+        assertTrue("top ink ${b.top - half}", b.top - half >= -0.01f)
+        assertTrue("bottom ink ${b.bottom + half}", b.bottom + half <= StripBookIcons.GRID_H + 0.01f)
+        val inkH = b.height() + 2 * half
+        assertTrue("≅ is within ~a stroke of the book's 57.5 grid height (got $inkH)", inkH in 50f..57.5f)
+        assertEquals("the ink spans the whole of its width", StripBookIcons.APPROX_W, b.width() + 2 * half, 0.5f)
     }
 }

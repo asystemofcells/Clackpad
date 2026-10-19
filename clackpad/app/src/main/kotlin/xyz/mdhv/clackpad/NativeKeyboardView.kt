@@ -698,7 +698,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         const val STRIP_ACTION_ICON_H = StripChipMath.ACTION_ICON_H
         /** A pressed action's icon alpha (out of 255) — dimmed under the finger. */
         const val STRIP_ACTION_PRESSED_ALPHA = 120
-        /** The ink of the letters printed on the solid Similar book. */
+        /** The ink of the letters printed on the solid (dictionary / Define) book. */
         val STRIP_ACTION_INK = Color.rgb(5, 8, 11)
         /** Gap between the pinned action block and the first candidate — the
          *  scrolling viewport starts here, and candidates are CLIPPED to it
@@ -726,6 +726,9 @@ class NativeKeyboardView @JvmOverloads constructor(
         /** How far the divider is inset from the ribbon's top/bottom edges —
          *  same 10 design units `.cprbn-sep{margin:10px 0}` uses. */
         const val STRIP_DIVIDER_INSET = 10f
+        /** Round 21 — the smallest a too-long typed word is shrunk to (as a fraction of the ordinary suggestion
+         *  size) before the slot left of the divider starts ellipsizing it instead. */
+        const val TYPED_SHRINK_MIN = 0.7f
         /** Round 20 — the proofread chip's label, see [StripChipMath.PROOFREAD_LABEL]. */
         const val PROOFREAD_LABEL = StripChipMath.PROOFREAD_LABEL
 
@@ -1389,6 +1392,13 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  matching the CSS `overflow-x:auto` strip, which simply cannot scroll
      *  when its content already fits. */
     private var stripTotalWidth = 0f
+    /** Round 21 — the scroll offsets a strip drag may reach, set by [updateSuggestionLayout] together with
+     *  [stripScrollX]'s REST value (the one that puts the divider on [stripCenterX]). The rest offset is always
+     *  inside them: the old derivation (`[viewport.left + vw - total, viewport.left]`) did not guarantee that,
+     *  and a short strip (one typed word and few suggestions) was clamped right of the centre — the owner's
+     *  "the divider is right of the trackpad" with "Dg" typed. Equal bounds mean "nothing to drag". */
+    private var stripDragLo = 0f
+    private var stripDragHi = 0f
     private var stripDragStartX = 0f
     private var stripDragStartScrollX = 0f
     /** round-5/item5 — the two PINNED actions' hit/draw boxes, design units:
@@ -1498,7 +1508,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
-    /** The dark "M"/"D" printed on the solid Similar book. */
+    /** The dark "M"/"D" printed on the solid (dictionary / Define) book. */
     private val stripActionInkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = STRIP_ACTION_INK
     }
@@ -2332,7 +2342,7 @@ class NativeKeyboardView @JvmOverloads constructor(
     internal fun stripActionIconBoundsForTest(index: Int): RectF? {
         val box = stripActionRects.getOrNull(index) ?: return null
         val k = STRIP_ACTION_ICON_H * suggSizeVal / StripBookIcons.GRID_H
-        val w = (if (index == 1) StripBookIcons.SIMILAR_W else StripBookIcons.DEFINE_W) * k
+        val w = (if (index == 1) StripBookIcons.APPROX_W else StripBookIcons.BOOK_W) * k
         val h = StripBookIcons.GRID_H * k
         return RectF(box.centerX() - w / 2f, box.centerY() - h / 2f, box.centerX() + w / 2f, box.centerY() + h / 2f)
     }
@@ -2873,6 +2883,15 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  position (see [onLayout]'s `funcTop`). */
     internal fun functionRowTopForTest(): Int = functionRow.top
 
+    /** TEST-ONLY (round 21): the centre of the real, laid-out trackpad/joystick orb, converted back to DESIGN
+     *  units (`(row.left + child centre px - xOffset) / scale`), so a test can put it beside
+     *  [stripDividerXForTest]. Null while the row is hidden or carries no orb. */
+    internal fun trackpadOrbCenterXForTest(): Float? {
+        if (functionRow.visibility != VISIBLE) return null
+        val px = functionRow.padViewCenterPxForTest() ?: return null
+        return (functionRow.left + px - xOffset) / scale
+    }
+
     /** TEST-ONLY: a function-row token's rect in this view's own FINAL PIXEL
      *  space — [functionRow]'s own tile rect ([NativeFunctionRow.tileRectForTest],
      *  already `*scale`) plus this row's own `layout()` offset within the
@@ -3112,11 +3131,39 @@ class NativeKeyboardView @JvmOverloads constructor(
      * candidate viewport's own centre, which the pinned Define/Similar block
      * drags rightward off the board's true centre (exactly the "divider is
      * off-centre" bug). The focus must land where [updateSuggestionLayout]
-     * now anchors the divider — [g.kbw]/2, the board's actual centre,
-     * regardless of how wide the pinned block is — so the lens bulge always
-     * sits under the divider it is meant to flank, never off to its side.
+     * now anchors the divider — [stripCenterX] (round 21: the trackpad orb's
+     * centre, which is the board's middle unless a one-hand bar narrowed the
+     * key area), regardless of how wide the pinned block is — so the lens
+     * bulge always sits under the divider it is meant to flank, never off to
+     * its side.
      */
-    private fun stripMagFocusX(): Float = geometry.kbw / 2f
+    private fun stripMagFocusX(): Float = stripCenterX()
+
+    /**
+     * Round 21 — THE x the strip's divider stands on, design units: the trackpad orb's own centre
+     * ([PortraitGeometry.padCenterX], which [NativeFunctionRow] places the orb with), so the typed word
+     * sits left of the trackpad and the suggestions right of it, symmetric about it. The owner, with "Dg"
+     * typed: "the typed word/suggested word divider should be right along the centre above the trackpad".
+     *
+     * Not `kbw / 2`: that is the orb's x only while the key area spans the whole board. A one-hand side
+     * bar narrows the key area and the orb moves with it (right-hand mult 3: the orb is at 638, the board
+     * centre at 818), and a divider left on `kbw / 2` then stood 180 du off the orb. One definition,
+     * shared, so the two cannot drift. Landscape's strip sits beside the trackpad, not above it, and is
+     * not governed by this.
+     */
+    private fun stripCenterX(): Float = geometry.padCenterX
+
+    /** TEST-ONLY — [stripCenterX], design units. */
+    internal val stripCenterXForTest: Float get() = stripCenterX()
+
+    /** TEST-ONLY — the typed word's slot, in the same on-screen design units as [stripDividerXForTest]
+     *  ([stripScrollX] folded in), or null when no typed word is on the strip (no divider). */
+    internal fun typedWordRectForTest(): RectF? =
+        if (stripDividerX == null) null else suggRects.firstOrNull()?.let { RectF(it.left + stripScrollX, it.top, it.right + stripScrollX, it.bottom) }
+
+    /** TEST-ONLY — candidate [i]'s laid-out rect on screen ([stripScrollX] folded in), or null. */
+    internal fun suggestionRectForTest(i: Int): RectF? =
+        suggRects.getOrNull(i)?.let { RectF(it.left + stripScrollX, it.top, it.right + stripScrollX, it.bottom) }
 
     /** `applyMag`'s falloff radius (~4928: `Math.max(160, clientWidth*0.46)`)
      *  — against the VIEWPORT's width, for the same reason as
@@ -3201,13 +3248,22 @@ class NativeKeyboardView @JvmOverloads constructor(
      * radius's falloff width ([stripMagRadius]) — but the point everything
      * centres ON is the board's middle, full stop.
      *
+     * Round 21 — "the typed word/suggested word divider should be right along
+     * the centre above the trackpad": "the middle" is now literally the
+     * orb's ([stripCenterX]), which is `kbw / 2` only while the key area
+     * spans the board (a one-hand bar moves the orb, and the divider with
+     * it); and the REST offset that puts the divider there is no longer
+     * clamped to the padding's range (a typed word with few or no
+     * completions could not reach the centre — the divider stood at 61% of
+     * the board with the orb at 50%): the drag range is widened to contain it.
+     *
      * When the typed word is wider than the gap between the pinned block and
      * that fixed centre point, it does not push the centre rightward to make
-     * room — it simply runs left, out of the viewport, and the existing
-     * [canvas.clipRect] to [stripViewport] crops it there (the same clip
-     * that already keeps a dragged candidate off "Define"). The divider
-     * itself never moves for this; only how much of the typed word is
-     * visible does.
+     * room, and (round 21) it no longer runs left under the pinned actions
+     * to be cropped there either: its box is capped to the slot between them
+     * and the divider ([typedSlotWidth]) and the draw shrinks, then
+     * ellipsizes, the text to fit ([typedWordFit]). The divider itself never
+     * moves for this.
      *
      * item6 — ports keyboard.html's `padStripEnds()` (:4976-4982): a leading
      * AND trailing spacer, each roughly half the viewport's own width, wrap
@@ -3225,6 +3281,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         stripActionRects.clear()
         stripDividerX = null
         stripTotalWidth = 0f
+        stripDragLo = 0f; stripDragHi = 0f
         // Round 20 — silent in Trackpad-Row mode: no pinned actions, no candidate rects, so
         // nothing can be hit-tested (or drawn from a stale rect) under the function row.
         if (geometry.suggH <= 0 || stripSilent()) { stripScrollX = 0f; return }
@@ -3251,6 +3308,11 @@ class NativeKeyboardView @JvmOverloads constructor(
         ribbonPaint.textSize = SUGG_FONT_PX * suggSizeVal
         val n = suggestions.size
         val widths = FloatArray(n) { i -> ribbonPaint.measureText(suggestions[i]) + 2 * SUGG_PAD_X }
+        // Round 21 — the typed word owns the slot between the pinned actions and the divider, and nothing
+        // more: a word longer than that is cut to the slot (the draw shrinks/ellipsizes the text to fit,
+        // see [drawSuggestionStrip]) instead of running on under the divider or off to the left.
+        val centre = stripCenterX()
+        if (prefix.isNotEmpty()) widths[0] = minOf(widths[0], typedSlotWidth(viewport.left, centre))
         val lefts = FloatArray(n)
         var pen = 0f
         for (i in 0 until n) {
@@ -3291,23 +3353,61 @@ class NativeKeyboardView @JvmOverloads constructor(
         // this function's own doc above); [stripDragRange]/this same clamp
         // still bound how far a drag may reveal past the real content's own
         // edges, which is unrelated to which point the REST position aims for.
-        val shift = geometry.kbw / 2f - anchor
-        stripScrollX = if (stripTotalWidth > vw) shift.coerceIn(viewport.left + vw - stripTotalWidth, viewport.left) else shift
+        // Round 21 — and the centre is the trackpad orb's ([stripCenterX]), which is `kbw / 2` only while the
+        // key area spans the board.
+        val rest = centre - anchor
+        // The REST offset is never clamped any more. It used to be run through
+        // `coerceIn(viewport.left + vw - total, viewport.left)`, whose lower bound is the trailing spacer
+        // running out: with a typed word and few or no suggestions (the owner's "Dg") the content is too
+        // short for the anchor to reach the centre, so the clamp shoved it right (the divider stood at 61% of
+        // the board with the orb at 50%). Instead the drag range is widened to include the rest offset.
+        stripScrollX = rest
+        if (stripTotalWidth > vw) {
+            stripDragLo = minOf(rest, viewport.left + vw - stripTotalWidth)
+            stripDragHi = maxOf(rest, viewport.left)
+        } else {
+            stripDragLo = rest; stripDragHi = rest
+        }
+    }
+
+    /** The widest the typed word's box may be, design units: from the viewport's left edge (where the pinned
+     *  actions end) to the divider, which stands on [centre] with half of [SUGG_SEP_W] either side of it. */
+    private fun typedSlotWidth(viewportLeft: Float, centre: Float): Float =
+        (centre - SUGG_SEP_W / 2f - viewportLeft).coerceAtLeast(0f)
+
+    /** How the typed [word] is set inside a slot [boxW] wide: the size factor (1 = the ordinary suggestion size,
+     *  down to [TYPED_SHRINK_MIN]) and the text that is left after ellipsizing what still does not fit. Leaves
+     *  [ribbonPaint] at the ordinary bold suggestion size. */
+    private fun typedWordFit(word: String, boxW: Float): Pair<Float, String> {
+        ribbonPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        val base = SUGG_FONT_PX * suggSizeVal
+        ribbonPaint.textSize = base
+        val avail = (boxW - 2 * SUGG_PAD_X).coerceAtLeast(1f)
+        val full = ribbonPaint.measureText(word)
+        val fit = if (full <= avail) 1f else (avail / full).coerceIn(TYPED_SHRINK_MIN, 1f)
+        ribbonPaint.textSize = base * fit
+        val shown = ellipsize(word, avail, ribbonPaint)
+        ribbonPaint.textSize = base
+        return fit to shown
+    }
+
+    /** TEST-ONLY — how the typed word is currently set: (size factor, shown text), or null with no typed word. */
+    internal fun typedWordFitForTest(): Pair<Float, String>? {
+        if (stripDividerX == null) return null
+        val box = suggRects.firstOrNull() ?: return null
+        val word = suggestions.firstOrNull() ?: return null
+        return typedWordFit(word, box.width())
     }
 
     /** Content wider than the viewport ⇒ `[viewportLeft + vw - total,
-     *  viewportLeft]`; otherwise a single-point range pinned at the current
-     *  (anchored) [stripScrollX] — nothing to drag when the strip's content
-     *  already fits, exactly like a CSS `overflow-x:auto` container with no
-     *  overflow. NOTE the upper bound is the VIEWPORT's left edge, not 0: the
-     *  layout space's origin is the board's left edge, but the strip starts
-     *  where the pinned actions end. */
-    private fun stripDragRange(): ClosedFloatingPointRange<Float> {
-        val viewport = stripLayoutViewport()
-        val vw = viewport.width().coerceAtLeast(1f)
-        return if (stripTotalWidth > vw) (viewport.left + vw - stripTotalWidth)..viewport.left
-        else stripScrollX..stripScrollX
-    }
+     *  viewportLeft]`, widened where needed to include the REST offset
+     *  ([updateSuggestionLayout] — round 21); otherwise a single-point range
+     *  pinned at the rest [stripScrollX] — nothing to drag when the strip's
+     *  content already fits, exactly like a CSS `overflow-x:auto` container
+     *  with no overflow. NOTE the upper bound is the VIEWPORT's left edge, not
+     *  0: the layout space's origin is the board's left edge, but the strip
+     *  starts where the pinned actions end. */
+    private fun stripDragRange(): ClosedFloatingPointRange<Float> = stripDragLo..stripDragHi
 
     // ─────────────────────────────────────────────────────────────────────
     // Round 20 / A — ONE chip treatment for everything the strip draws as a
@@ -3970,8 +4070,25 @@ class NativeKeyboardView @JvmOverloads constructor(
             // lets the magnify grow only the other way, deeper into the
             // item's own half.
             canvas.save()
-            canvas.scale(sc, sc, magnifyPivotX(i, box), cy)
-            drawCenteredDesign(canvas, ellipsize(word, box.width() - 2 * SUGG_PAD_X, ribbonPaint), box, ribbonPaint)
+            if (i == 0 && stripDividerX != null) {
+                // Round 21 — the typed word lives in its own slot, between the pinned actions and the divider
+                // ([typedSlotWidth]); it never runs on past either end of it. A word that is too long for the
+                // slot is shrunk to fit (down to [TYPED_SHRINK_MIN] of the ordinary size), then ellipsized, so
+                // it stays readable; the dock-magnify may not grow it out of the slot either, which would put
+                // half of it under the pinned actions' clip edge.
+                val (fit, shown) = typedWordFit(word, box.width())
+                val baseSize = ribbonPaint.textSize
+                ribbonPaint.textSize = baseSize * fit
+                val room = (box.right + stripScrollX) - viewport.left
+                val grow = (room / (SUGG_PAD_X + ribbonPaint.measureText(shown))).coerceAtLeast(1f)
+                val scTyped = minOf(sc, grow)
+                canvas.scale(scTyped, scTyped, magnifyPivotX(i, box), cy)
+                drawCenteredDesign(canvas, shown, box, ribbonPaint)
+                ribbonPaint.textSize = baseSize
+            } else {
+                canvas.scale(sc, sc, magnifyPivotX(i, box), cy)
+                drawCenteredDesign(canvas, ellipsize(word, box.width() - 2 * SUGG_PAD_X, ribbonPaint), box, ribbonPaint)
+            }
             canvas.restore()
         }
         ribbonPaint.clearShadowLayer()
@@ -4015,7 +4132,8 @@ class NativeKeyboardView @JvmOverloads constructor(
      * reachable without leaving the keyboard. Never drawn when another mode
      * owns the band or there is nothing to look up (see [stripActionLabels]).
      *
-     * Drawn as the owner's two book icons ([drawStripActionIcon]), with no
+     * Drawn as two icons ([drawStripActionIcon]: the M/D dictionary book for
+     * Define, the ≅ sign for Similar — the labels stay "Define"/"Similar"), with no
      * divider closing the block off — the reference has none. [labels] still
      * drives the loop; [stripActionAt] and the rect test seams are unchanged.
      */
@@ -4039,35 +4157,37 @@ class NativeKeyboardView @JvmOverloads constructor(
     }
 
     /**
-     * The owner's reference icons, centred in [box] at [STRIP_ACTION_ICON_H]
-     * tall: Define ([index] 0) is an outline book with "A" over "Z"; Similar
-     * (1) is a solid, slightly tilted book with its page edges showing and a
-     * dark italic "M" over "D". Paths come from [StripBookIcons] in its own
-     * grid, scaled here, so they stay crisp at any density and `sugg_size`.
+     * The pinned icons, centred in [box] at [STRIP_ACTION_ICON_H] tall.
+     * Round 21 ("use the current thesaurus logo for dictionary, and for
+     * thesaurus, use the math symbol for similar to ≅"): Define ([index] 0, the
+     * dictionary) is the solid, slightly tilted book with its page edges
+     * showing and a dark italic "M" over "D" — what the thesaurus button
+     * carried until now; Similar (1, the thesaurus) is the ≅ sign, a tilde over
+     * an equals sign. Both are paths from [StripBookIcons] in its own grid,
+     * scaled here, so they stay crisp at any density and `sugg_size`; ≅ is
+     * drawn from strokes, never a font glyph (U+2245 is not in every font).
      * [pressed] dims the icon under the finger.
      */
     private fun drawStripActionIcon(canvas: Canvas, box: RectF, index: Int, pressed: Boolean) {
         val k = STRIP_ACTION_ICON_H * suggSizeVal / StripBookIcons.GRID_H
         val similar = index == 1
-        val w = if (similar) StripBookIcons.SIMILAR_W else StripBookIcons.DEFINE_W
+        val w = if (similar) StripBookIcons.APPROX_W else StripBookIcons.BOOK_W
         canvas.save()
         canvas.translate(box.centerX() - w * k / 2f, box.centerY() - StripBookIcons.GRID_H * k / 2f)
         canvas.scale(k, k)
         stripActionPaint.color = Color.WHITE
         stripActionPaint.alpha = if (pressed) STRIP_ACTION_PRESSED_ALPHA else 255
         if (similar) {
-            stripActionPaint.style = Paint.Style.FILL
-            canvas.drawPath(StripBookIcons.similarCover, stripActionPaint)
             stripActionPaint.style = Paint.Style.STROKE
-            stripActionPaint.strokeWidth = StripBookIcons.SIMILAR_STROKE
-            canvas.drawPath(StripBookIcons.similarPages, stripActionPaint)
-            canvas.drawPath(StripBookIcons.similarLetters, stripActionInkPaint)
+            stripActionPaint.strokeWidth = StripBookIcons.APPROX_STROKE
+            canvas.drawPath(StripBookIcons.approx, stripActionPaint)
         } else {
-            stripActionPaint.style = Paint.Style.STROKE
-            stripActionPaint.strokeWidth = StripBookIcons.DEFINE_STROKE
-            canvas.drawPath(StripBookIcons.defineOutline, stripActionPaint)
             stripActionPaint.style = Paint.Style.FILL
-            canvas.drawPath(StripBookIcons.defineLetters, stripActionPaint)
+            canvas.drawPath(StripBookIcons.bookCover, stripActionPaint)
+            stripActionPaint.style = Paint.Style.STROKE
+            stripActionPaint.strokeWidth = StripBookIcons.BOOK_STROKE
+            canvas.drawPath(StripBookIcons.bookPages, stripActionPaint)
+            canvas.drawPath(StripBookIcons.bookLetters, stripActionInkPaint)
         }
         canvas.restore()
     }
@@ -7319,56 +7439,34 @@ class NativeKeyboardView @JvmOverloads constructor(
 }
 
 /**
- * The suggestion strip's pinned Define/Similar book icons, authored in a grid
- * measured straight off the owner's reference (1 unit = 1px of the 1216px-wide
- * screenshot, where the icons are [GRID_H] tall). Built once and shared; the
- * view scales them into design units. Letters are real glyph outlines fitted
- * to the reference's letter boxes, so a different system font changes their
- * shape a little but never their size or place.
+ * The suggestion strip's two pinned icons, authored in a grid measured straight
+ * off the owner's reference (1 unit = 1px of the 1216px-wide screenshot, where
+ * the icons are [GRID_H] tall). Built once and shared; the view scales them
+ * into design units. Letters are real glyph outlines fitted to the reference's
+ * letter boxes, so a different system font changes their shape a little but
+ * never their size or place.
+ *
+ * Round 21: "use the current thesaurus logo for dictionary, and for thesaurus,
+ * use the math symbol for similar to ≅". So the solid M/D book ([bookCover],
+ * [bookPages], [bookLetters]) is now the Define (dictionary) icon, and the
+ * Similar (thesaurus) icon is ≅ ([approx]). The A/Z outline book that was
+ * Define's is gone: nothing draws it any more.
  */
 internal object StripBookIcons {
     const val GRID_H = 58f
-    const val DEFINE_W = 49f
-    const val SIMILAR_W = 62.5f
-    const val DEFINE_STROKE = 3.5f
-    const val SIMILAR_STROKE = 4.5f
-    /** Horizontal shear of the Similar book's italic letters. */
-    private const val SIMILAR_SLANT = 0.3f
-
-    /** The outline book: rounded cover, the spine running on down into a
-     *  page block along the bottom, and that block's right edge. */
-    val defineOutline: Path by lazy {
-        val l = 1.75f; val r = 47.25f; val t = 2.1f; val cb = 43.5f; val b = 55.75f
-        val rbl = 4.5f; val rtl = 5.5f; val rtr = 4f; val rbr = 3f; val rf = 4.5f
-        Path().apply {
-            moveTo(r, b)
-            lineTo(l + rbl, b)
-            arcTo(RectF(l, b - 2 * rbl, l + 2 * rbl, b), 90f, 90f, false)
-            lineTo(l, t + rtl)
-            arcTo(RectF(l, t, l + 2 * rtl, t + 2 * rtl), 180f, 90f, false)
-            lineTo(r - rtr, t)
-            arcTo(RectF(r - 2 * rtr, t, r, t + 2 * rtr), 270f, 90f, false)
-            lineTo(r, cb - rbr)
-            arcTo(RectF(r - 2 * rbr, cb - 2 * rbr, r, cb), 0f, 90f, false)
-            lineTo(l, cb)
-            moveTo(43.25f, cb)
-            lineTo(43.25f, b)
-            // The fillet where the cover's bottom meets the spine.
-            moveTo(l + rf, cb)
-            arcTo(RectF(l, cb, l + 2 * rf, cb + 2 * rf), 270f, -90f, false)
-        }
-    }
-
-    val defineLetters: Path by lazy {
-        glyphs(
-            Typeface.create("sans-serif", Typeface.BOLD), 0f,
-            "A" to RectF(8f, 9f, 23.5f, 26.5f),
-            "Z" to RectF(26.5f, 19f, 41f, 37f),
-        )
-    }
+    /** The solid book's width in the grid (its cover leans right, hence wider than the box it stands in is tall). */
+    const val BOOK_W = 62.5f
+    const val BOOK_STROKE = 4.5f
+    /** The ≅ sign's overall width in the grid, round caps included. */
+    const val APPROX_W = 58f
+    /** The ≅ sign's stroke. Heavier than [BOOK_STROKE]: it is three thin rules where the book is one solid mass,
+     *  and at the book's own weight it would read as the lighter of the two icons. */
+    const val APPROX_STROKE = 5.5f
+    /** Horizontal shear of the book's italic letters. */
+    private const val BOOK_SLANT = 0.3f
 
     /** The solid cover, leaning right and narrower at the top. */
-    val similarCover: Path by lazy {
+    val bookCover: Path by lazy {
         roundedPolyline(
             floatArrayOf(16.8f, 0f, 59f, 0f, 43.6f, 48f, 0f, 48f),
             floatArrayOf(2f, 4.5f, 2f, 1f),
@@ -7377,7 +7475,7 @@ internal object StripBookIcons {
     }
 
     /** The page edges showing below and to the right of the cover. */
-    val similarPages: Path by lazy {
+    val bookPages: Path by lazy {
         roundedPolyline(
             floatArrayOf(2.75f, 47f, 2.75f, 55.25f, 49f, 55.25f, 60.94f, 14.5f),
             floatArrayOf(0f, 4f, 3f, 0f),
@@ -7385,13 +7483,49 @@ internal object StripBookIcons {
         )
     }
 
-    val similarLetters: Path by lazy {
+    val bookLetters: Path by lazy {
         glyphs(
-            Typeface.create("sans-serif-medium", Typeface.NORMAL), SIMILAR_SLANT,
+            Typeface.create("sans-serif-medium", Typeface.NORMAL), BOOK_SLANT,
             "M" to RectF(24f, 8.5f, 41.5f, 21.5f),
             "D" to RectF(19f, 25f, 35f, 38.5f),
         )
     }
+
+    /**
+     * The "approximately equal / similar" sign ≅: a tilde standing over two equal bars, as ONE stroked path
+     * (draw it with [APPROX_STROKE], round caps and joins) so a translucent pressed state composites once. Its
+     * ink runs 2..56 of [GRID_H] — within a stroke of the book's 0..57.5, so the pair read as one height — and
+     * spans the whole of [APPROX_W]. The three rules are spaced evenly (the same clear gap between the tilde's
+     * trough and the upper bar as between the bars), which is what keeps ≅ from collapsing into a smudge at
+     * 60-odd px tall.
+     */
+    val approx: Path by lazy {
+        val s = APPROX_STROKE / 2f
+        val left = s; val right = APPROX_W - s            // bar centrelines: the round caps end flush with the box
+        val tl = left + 1.5f; val tr = right - 1.5f       // the tilde sits a little inside the bars
+        val amp = 7.2f                                    // the tilde's crest / trough, off its middle line
+        val tMid = APPROX_TOP + s + amp                   // its middle line: the crest's top edge lands on APPROX_TOP
+        val trough = tMid + amp + s                       // the tilde's lowest ink
+        val b2 = APPROX_BOTTOM - s                        // lower bar centre: its bottom edge lands on APPROX_BOTTOM
+        val gap = ((b2 - s) - trough - 2f * s) / 2f       // the clear space above and between the bars, equal
+        val b1 = trough + gap + s
+        val half = (tr - tl) / 2f
+        // One period of a sine: up to a crest, back through the middle line, down to a trough, and home. Each
+        // half is one cubic whose controls sit at 0.425 of the half-period (the sine's own end slope) and at
+        // 4/3 of the amplitude (a cubic peaks at three quarters of its control height).
+        val cx = half * 0.425f
+        val ch = amp * 4f / 3f
+        Path().apply {
+            moveTo(tl, tMid)
+            cubicTo(tl + cx, tMid - ch, tl + half - cx, tMid - ch, tl + half, tMid)
+            cubicTo(tl + half + cx, tMid + ch, tr - cx, tMid + ch, tr, tMid)
+            moveTo(left, b1); lineTo(right, b1)
+            moveTo(left, b2); lineTo(right, b2)
+        }
+    }
+    /** The ≅ sign's ink runs from here to [APPROX_BOTTOM] in the grid (see [approx]). */
+    private const val APPROX_TOP = 2f
+    private const val APPROX_BOTTOM = 56f
 
     /** Each glyph's outline, sheared by [slant], then stretched onto its box. */
     private fun glyphs(typeface: Typeface, slant: Float, vararg placed: Pair<String, RectF>): Path {

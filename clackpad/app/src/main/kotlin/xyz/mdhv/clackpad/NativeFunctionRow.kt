@@ -317,6 +317,12 @@ class NativeFunctionRow(
      *  row's own layout offset to land in the BOARD's final pixel space. */
     internal fun tileRectForTest(token: String): RectF? = tileRect(token)
 
+    /** TEST-ONLY seam (round 21) — the horizontal centre of the REAL, laid-out orb child (the trackpad or
+     *  joystick view the pad slot hosts), in this row's own pixel space: measured from the child's actual
+     *  `left`/`right`, not recomputed from [PortraitLayout.padCenterX], so a test comparing it with the strip's
+     *  divider proves the two agree on screen rather than merely sharing a formula. Null when no orb is placed. */
+    internal fun padViewCenterPxForTest(): Float? = padView?.takeIf { hasPadSlot && it.width > 0 }?.let { (it.left + it.right) / 2f }
+
     /** [token]'s laid-out tile rect in this row's own pixel space, or null when
      *  the row has no such tile — what [NativeKeyboardView]'s accessibility
      *  provider hangs the shift node's bounds on. */
@@ -531,7 +537,8 @@ class NativeFunctionRow(
             // on a side, centred horizontally on the whole key area and
             // vertically in the strip (top:50%, transform:translate(-50%,-50%)).
             val sz = Math.round(geomFuncH * 0.94f) * scale
-            val cx = (colX[0] + colX[9] + geomKeyW) / 2f * scale
+            // Round 21 — one definition of the orb's centre, shared with the suggestion strip's divider.
+            val cx = PortraitLayout.padCenterX(colX, geomKeyW) * scale
             val cy = rowH / 2f
             padRect = RectF(cx - sz / 2f, cy - sz / 2f, cx + sz / 2f, cy + sz / 2f)
         } else {
