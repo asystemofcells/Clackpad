@@ -58,6 +58,15 @@ class HandTabView(context: Context, private val host: ToolsHost, private val env
         private const val KEYH = 1.2f // see ToolsTabFloat's own note on this baseline
         private val WIDTH_CHIPS = listOf(0 to "Off", 2 to "2×", 3 to "3×", 4 to "4×")
         private val SIDE_CHIPS = listOf("right" to "Right hand", "left" to "Left hand")
+
+        // Type, in design units — the pill and the chips are the Float tab's own sizes (ToolsTabFloat's
+        // TOGGLE_FONT / CHIP_FONT, which this tab is a twin of): status pill > chips > hint. The chips
+        // used to be 26 du under the 30 du hint that describes them (and the pill 36), so the caption
+        // read bigger than the controls it captions ([ToolsType]'s audit). The hint is now 0.83 x the
+        // chips, the scale's ratio.
+        private const val PILL_FONT = 40f
+        private const val CHIP_FONT = 36f
+        private const val HINT_FONT = 30f
     }
 
     private val scale get() = env.scale
@@ -163,7 +172,7 @@ class HandTabView(context: Context, private val host: ToolsHost, private val env
         // no click handler in keyboard.html; it's a read-only status pill,
         // the chips below are the only controls.
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, u(36f))
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, u(PILL_FONT))
         setTextColor(if (primary) Color.WHITE else Color.parseColor("#E8E6F5"))
         val padH = u(46f).roundToInt()
         val padV = u(24f * KEYH).roundToInt()
@@ -189,7 +198,7 @@ class HandTabView(context: Context, private val host: ToolsHost, private val env
         isClickable = true
         isFocusable = true
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, u(26f))
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, u(CHIP_FONT))
         setTextColor(if (on) Color.parseColor("#E6E6EE") else Color.parseColor("#8A84A8"))
         val padH = u(26f).roundToInt()
         val padV = u(12f).roundToInt()
@@ -211,7 +220,7 @@ class HandTabView(context: Context, private val host: ToolsHost, private val env
         gravity = Gravity.CENTER
         includeFontPadding = false
         setTextColor(Color.parseColor("#A8A8B2"))
-        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, u(30f))
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, u(HINT_FONT))
         setLineSpacing(0f, 1.4f)
     }
 }

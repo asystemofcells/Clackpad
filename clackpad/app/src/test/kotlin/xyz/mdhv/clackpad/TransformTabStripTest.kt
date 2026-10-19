@@ -67,20 +67,30 @@ class TransformTabStripTest {
         assertTrue("bar $barW px vs label ink $inkW px", barW in inkW..inkW + 8)
     }
 
+    /** Lowest row of pure-white ink between [x0] and [x1], above the strip's own bottom edge. */
+    private fun inkBottom(bmp: Bitmap, x0: Float, x1: Float): Int =
+        (89 downTo 8).first { y -> (x0.toInt() until x1.toInt()).any { bmp.getPixel(it, y) == Color.WHITE } }
+
     @Test
-    fun `labels are left-aligned at Symbols' pad and gap, on Symbols' baseline`() {
+    fun `labels are left-aligned at Symbols' pad and gap, and ride the same line`() {
         val xform = laidOut(TransformTabView(RuntimeEnvironment.getApplication(), host, env))
         val sym = laidOut(SymbolsTabView(RuntimeEnvironment.getApplication(), host, env))
         assertEquals(sym.chipBounds(0).left, xform.categoryBounds(0).left, 0.01f)
-        assertEquals(sym.chipBounds(0).height(), xform.categoryBounds(0).height(), 0.01f)
         val symGap = sym.chipBounds(1).left - sym.chipBounds(0).right
         for (i in 1 until TextTransforms.GROUPS.size) {
             assertEquals(symGap, xform.categoryBounds(i).left - xform.categoryBounds(i - 1).right, 0.01f)
         }
-        // "Case" and "Currency" both open with a capital C: same baseline, same ink top.
-        val symTop = inkTop(render(sym), sym.chipBounds(0).left, sym.chipBounds(0).right)
-        val xformTop = inkTop(render(xform), xform.categoryBounds(0).left, xform.categoryBounds(0).right)
-        assertEquals(symTop, xformTop)
+        // Transform's titles are on the type scale (ToolsType.LABEL, under its segments' BODY) while Symbols'
+        // keep their own 58 du reference size: the same strip, so the ink of "Case" and of "Currency" is
+        // centred on the same line (the smaller font lifts its baseline to keep it there) - both open with a C.
+        val c = 20f
+        val symBmp = render(sym)
+        val xformBmp = render(xform)
+        val symMid = (inkTop(symBmp, sym.chipBounds(0).left, sym.chipBounds(0).left + c) +
+            inkBottom(symBmp, sym.chipBounds(0).left, sym.chipBounds(0).left + c)) / 2f
+        val xformMid = (inkTop(xformBmp, xform.categoryBounds(0).left, xform.categoryBounds(0).left + c) +
+            inkBottom(xformBmp, xform.categoryBounds(0).left, xform.categoryBounds(0).left + c)) / 2f
+        assertEquals("ink centres: Symbols $symMid, Transform $xformMid", symMid, xformMid, 2f)
     }
 
     companion object {

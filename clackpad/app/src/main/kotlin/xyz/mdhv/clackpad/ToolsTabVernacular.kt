@@ -64,7 +64,10 @@ class VernacularTabView(
          *  tests on, and never less than 48dp on a narrower screen. */
         private const val TARGET = 196f
         private const val PAD_H = 50f
-        private const val HEADER_FONT = 34f
+        /** The header ("Vernacular ON in this app") labels the link and the Pause button beside it, so it
+         *  is no bigger than their [LINK_FONT]/[BTN_FONT] — it was 34 du over 32 ([ToolsType]'s audit);
+         *  bold keeps it the header. */
+        private const val HEADER_FONT = 32f
         private const val LINK_FONT = 32f
         private const val LINK_PAD_H = 30f
         private const val BTN_FONT = 32f

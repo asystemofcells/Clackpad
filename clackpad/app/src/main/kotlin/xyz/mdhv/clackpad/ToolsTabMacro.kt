@@ -155,7 +155,10 @@ class MacroTabView(
         const val TWO_COL_MIN_W = 1000f
         const val COL_GAP = 60f
         const val HERO_LABEL_GAP = 22f
-        const val HERO_LABEL_FONT = 38f
+        /** The record button's caption: the same 36 du as the macro rows / steps it sits beside
+         *  ([NAME_FONT], [STEP_FONT]) — it was 38, a caption bigger than the body text
+         *  ([ToolsType]'s audit). Bold keeps it the caption. */
+        const val HERO_LABEL_FONT = 36f
         const val HERO_SUB_GAP = 4f
         const val HERO_SUB_FONT = 32f
         const val LINE_MULT = 1.25f
