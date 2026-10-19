@@ -209,7 +209,15 @@ android {
                 // ps across three separate full-suite attempts, each dying at
                 // the same OOM site before stalling). Raising the ceiling
                 // removes the memory pressure that triggers it.
-                it.maxHeapSize = "1536m"
+                //
+                // Round 19 grew the suite to ~2100 tests (more Robolectric
+                // sandboxes: landscape, several densities, per-field service
+                // rigs) and a single worker again died with OutOfMemoryError
+                // ~1400 tests in, so the rest never ran. A bigger ceiling plus
+                // a fresh worker every 150 test classes keeps retained
+                // sandboxes from accumulating for the whole run.
+                it.maxHeapSize = "2560m"
+                it.setForkEvery(150L)
             }
         }
     }

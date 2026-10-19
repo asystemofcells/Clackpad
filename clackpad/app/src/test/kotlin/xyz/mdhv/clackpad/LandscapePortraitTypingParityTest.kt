@@ -137,7 +137,9 @@ class LandscapePortraitTypingParityTest {
 
     @Test
     fun `the strip leads with the typed word and the capital the user typed`() {
-        assertParity("see tha", "See tha", stripStartsWith = listOf("tha", "that", "than")) { it.typeKeys("see tha") }
+        // The typed word leads and "that" is next; the third slot is whatever the n-gram model ranks
+        // (that's under the round-19 conversational model, than under the old WordNet one), so it is not pinned.
+        assertParity("see tha", "See tha", stripStartsWith = listOf("tha", "that")) { it.typeKeys("see tha") }
         assertParity("lond", "Lond", stripStartsWith = listOf("Lond", "London")) { it.typeKeys("lond") }
     }
 
