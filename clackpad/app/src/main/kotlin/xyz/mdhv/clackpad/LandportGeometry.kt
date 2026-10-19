@@ -37,6 +37,16 @@ package xyz.mdhv.clackpad
  * in the linear layout the column between the two key halves (widened 390 -> 490 du to fit three
  * 44 dp buttons, 10 du off each key).
  *
+ * ONE CLEARANCE RULE keyboard.html's board does not have (round 20 / item C — "buttons overlap the
+ * silver trims"): no control sits on a silver bar. The console's controls (suggestion strip, quick
+ * strip, trackpad, the three chips, the mode toggle and the click pads) are laid out in the content
+ * band BETWEEN the console frame's top and bottom frets, [LandportLayout.consoleClear] (5-8 du)
+ * clear of each, with one GAP (8 du) between neighbours; the linear layout's columns
+ * stand 14 du clear of the lip above and the bezel below. [LandportGeometry]'s own rects carry the
+ * result, so the drawing, the touch hit-tests and the accessibility nodes all follow it.
+ * LandportFretClearanceTest pins the clearance for every variant; LandportFretClearanceRenderTest
+ * measures the pixels.
+ *
  * NO ANDROID TYPES, NO I/O — this file compiles and is unit-tested on a
  * plain JVM (see LandportGeometryTest.kt), same as [PortraitGeometry] /
  * [SkinTokens].
@@ -199,43 +209,57 @@ object LandportLayout {
     private const val LIPY = 0f
 
     // CLACKPAD-ONLY modifier-cluster metrics (see [computeConsole]/[computeLinear]).
-    /** Console: the "shift | ctrl | alt" row's height as a fraction of the console height. */
+    /** Console: the "shift | ctrl | alt" row's share of the console's content height (the part
+     *  between the frame frets and their clearance), floored at [TOUCH_MIN_H]. */
     private const val MOD_ROW_FRAC = 0.40f
     /** Console: the trackpad column is as wide as the console is tall (the pad is square and bound
      *  by the height) up to this share of the console width — keyboard.html's 0.27 for both
-     *  columns. So at every key height the pad is exactly the one keyboard.html draws (and the
-     *  user's frames show): 354 du at the neutral 1.0, 413 du from key height ~1.16 on, where it is
-     *  width-bound. A fixed 0.23 fraction would have taken 62 du from the pad at the default Key
-     *  Height 1.2 (413 -> 351 du, 114 -> 98 dp) to pay for the right column. */
+     *  columns. Since the pad had to come inside the console's frame frets it is bound by the content
+     *  height (413 -> 383 du at the default key height 1.2, 354 -> 324 du at the neutral 1.0), which
+     *  frees that width for the middle column. */
     private const val CON_TP_MAX_FRAC = 0.27f
     /** Console: the right column's share of the console width (keyboard.html 0.27). It carries
      *  three chips on top and, below, the mode toggle and two click pads: 0.348 (543 du) gives the
-     *  chips 49 dp x 41 dp and each click pad 44 dp, the touch target the pads would otherwise
-     *  miss (at 0.32 they were 37.7 dp). The middle column keeps 492 du beside the full-size pad —
+     *  chips 49 dp x 44 dp and each click pad 44 dp, the touch target the pads would otherwise
+     *  miss (at 0.32 they were 37.7 dp). The middle column keeps >= 490 du beside the full-size pad —
      *  exactly the strip's three 44 dp buttons ([LandportQuickRow.MIN_TILE_W] x 3 + 2 x PAD_X),
      *  and as it is only the suggestion words that give way, they wrap to fewer per line. */
     private const val CON_RC_FRAC = 0.348f
     /** Console: the mode toggle's share of the second row (its two chevron halves stay >= 30 dp,
      *  the click pads take the rest). */
     private const val CON_TOG_FRAC = 0.40f
-    /** Gap between two chips of the modifier row. */
-    private const val CHIP_GAP = 8f
-    /** Console: vertical gap between the modifier row and the mode-toggle/click row, and
-     *  the horizontal gap between the mode toggle and the click box. */
-    private const val ROW_GAP = 10f
+    /** THE gap between two neighbouring controls of the centre console / the linear columns —
+     *  between two chips, between the chip row and the toggle/click row, between the toggle and the
+     *  click box, between the suggestion strip and the quick-access strip, between the trackpad and
+     *  the chips under it (linear). One value, so the console reads as one grid (it used to be 8 in
+     *  some places and 10 or 12 in others). */
+    private const val GAP = 8f
+    /** The fret bars (and the lip/bezel) are silver and the controls are dark: no control may touch
+     *  one, whatever the key height. The clearance between a fret's inner edge and the nearest
+     *  control is [CLEAR_MAX] where the console is tall enough, and gives way down to [CLEAR_MIN]
+     *  (4.2 px on the 2688 px phone) before a 44 dp touch target would have to shrink — see
+     *  [consoleClear]. */
+    private const val CLEAR_MIN = 5f
+    private const val CLEAR_MAX = 8f
+    /** The linear layout's columns have no console frame; the bars they stand between are the lip
+     *  above them (14 du over [LandportLayout.RowGeom.r1Y], the empty fret slot of the key rows) and
+     *  the bezel under them. Their bottom edge stops this far above the bezel, the same 14 du. */
+    private const val LIN_BOTTOM_CLEAR = FRL
     /** The quick-access strip's height as a fraction of the suggestion column, floored at
      *  [QUICK_MIN_H] (44 dp on the 2688 px phone, a design unit being 0.28 dp there; 48 dp at the
      *  default key height) and capped at [QUICK_MAX_H] so a tall board gives the spare height to the
-     *  candidates, not to oversized icons. At the default key height this leaves the candidates
-     *  three full lines (200 du) in the console; down to a key height of 0.85 two lines still fit at
-     *  the default text size, and below that (0.8) or at a large Suggestion size the board shrinks the
-     *  candidates' text (NativeLandscapeKeyboardView.suggScale, never under 0.85x) rather than the
-     *  44 dp buttons, so two lines hold at every setting the sliders allow. */
+     *  candidates, not to oversized icons. The candidates keep two full lines (and three at the
+     *  default key height) down to a key height of ~0.9 (the "Compact" preset), the board shrinking
+     *  the candidates' text (NativeLandscapeKeyboardView.suggScale, never under 0.85x) at a large
+     *  Suggestion size rather than the 44 dp buttons. Round 20 / item C took 44 du of console height
+     *  for the clearance from the frame frets, so on the two thinnest Key Height stops (0.8, 0.85)
+     *  the buttons still keep their 44 dp and the candidates drop to one line. */
     private const val QUICK_ROW_FRAC = 0.40f
     const val QUICK_MIN_H = 158f
     private const val QUICK_MAX_H = 190f
-    /** Gap between the suggestion strip and the quick-access strip under it. */
-    private const val QUICK_GAP = 8f
+    /** A 44 dp touch target in design units on the 2688 px phone — what every console row is kept at
+     *  (the quick row's own floor). */
+    private const val TOUCH_MIN_H = QUICK_MIN_H
     /** Linear: the suggestion column's width when it carries the quick-access strip — three
      *  [LandportQuickRow.MIN_TILE_W] buttons plus its [LandportQuickRow.PAD_X] either side. */
     private const val LIN_QUICK_SUGW = 490f
@@ -272,6 +296,16 @@ object LandportLayout {
     /** The quick-access strip's height for a suggestion column [colH] design units tall. */
     fun quickRowHeight(colH: Float): Float =
         Math.round(colH * QUICK_ROW_FRAC).toFloat().coerceIn(QUICK_MIN_H, QUICK_MAX_H)
+
+    /**
+     * Round 20 / item C — the clear band, in design units, between the inner edge of the console
+     * frame's top / bottom fret and the nearest control ([cH] is the console panel's full height).
+     * [CLEAR_MAX] (8 du) where there is room; below that it takes what is left after two 44 dp rows
+     * ([TOUCH_MIN_H]) and their [GAP], never under [CLEAR_MIN] (5 du): at the neutral key height 1.0
+     * (cH 362) that is exactly 5 du and two 158 du rows, at the default 1.2 (cH 427) 8 du.
+     */
+    fun consoleClear(cH: Float): Float =
+        Math.round((cH - 2 * FRL - (2 * TOUCH_MIN_H + GAP)) / 2f).toFloat().coerceIn(CLEAR_MIN, CLEAR_MAX)
 
     fun compute(input: LandportInput): LandportGeometry {
         val rg = RowGeom(input.keyH)
@@ -360,16 +394,31 @@ object LandportLayout {
         fretRects.add(LRect(cgx, cTop, FRL, cBot - cTop))
         fretRects.add(LRect(rx0 - FRL, cTop, FRL, cBot - cTop))
 
+        // CLACKPAD DEVIATION (round 20 / item C — "buttons overlap the silver trims"): keyboard.html
+        // lays every control out over the WHOLE panel, so the chips, the pad, the click pads and the
+        // quick strip run under / into the frame frets just appended above (the top and bottom bars
+        // are FRL tall, painted over by the controls, which are drawn after them). Every control of
+        // the console now lives in the CONTENT band between the two bars, clear of each by
+        // [consoleClear] du: conTop..conBot, conH tall. (The pillars are already 12 du clear of the
+        // PADIN-inset columns.)
+        val clear = consoleClear(cH)
+        val conTop = cTop + FRL + clear
+        val conBot = cBot - FRL - clear
+        val conH = conBot - conTop
+
         // const PADIN=26, COLG=26;
         val padIn = 26f
         val colG = 26f
         // const cursorOff=(CFG.portCursor||'pad')==='off';
         val cursorOff = input.portCursor == "off"
+        val isBall = input.portCursor == "orb"
         // const TPW=cursorOff?0:Math.round(CW*0.27), RCW=Math.round(CW*0.27);
-        // CLACKPAD DEVIATION: the trackpad column never wider than the console is tall (the pad is
+        // CLACKPAD DEVIATION: the trackpad column never wider than the content band is tall (the pad is
         // square: anything wider only starves the middle column) and RCW 0.27 -> 0.348 for the third
-        // chip and 44 dp click pads — see [CON_TP_MAX_FRAC] / [CON_RC_FRAC].
-        val tpw = if (cursorOff) 0f else minOf(Math.round(cw * CON_TP_MAX_FRAC).toFloat(), cH)
+        // chip and 44 dp click pads — see [CON_TP_MAX_FRAC] / [CON_RC_FRAC]. The pad is TPW less 8 du
+        // (a ball 28 du: its glow), exactly as before, but of conH rather than cH.
+        val padSlack = if (isBall) 28f else 8f
+        val tpw = if (cursorOff) 0f else minOf(Math.round(cw * CON_TP_MAX_FRAC).toFloat(), conH + padSlack)
         val rcw = Math.round(cw * CON_RC_FRAC).toFloat()
         // const MIDX=cursorOff?(CGX+PADIN):(CGX+PADIN+TPW+COLG);
         val midX = if (cursorOff) (cgx + padIn) else (cgx + padIn + tpw + colG)
@@ -379,47 +428,51 @@ object LandportLayout {
         val rcx = cgx + cw - padIn - rcw
 
         val trackpad = if (cursorOff) null else {
-            val isBall = input.portCursor == "orb"
-            val padW: Float; val padH: Float
-            if (isBall) { val s = minOf(tpw - 28f, cH - 40f); padW = s; padH = s }
-            else { val s = minOf(tpw - 8f, cH - 8f); padW = s; padH = s }
-            val padLeft = cgx + padIn + (tpw - padW) / 2f
-            val padTop = cTop + (cH - padH) / 2f
-            val rest = LRect(padLeft, padTop, padW, padH)
+            val s = tpw - padSlack
+            val padLeft = cgx + padIn + (tpw - s) / 2f
+            val padTop = conTop + (conH - s) / 2f
+            val rest = LRect(padLeft, padTop, s, s)
             val engaged = if (isBall) {
-                val s = cH - 12f
-                LRect(cgx + (cw - s) / 2f, cTop + 6f, s, s)
+                LRect(cgx + (cw - conH) / 2f, conTop, conH, conH)
             } else {
-                LRect(cgx + padIn, cTop + 6f, cw - 2 * padIn, cH - 12f)
+                LRect(cgx + padIn, conTop, cw - 2 * padIn, conH)
             }
             LandportTrackpad(isBall, rest, engaged)
         }
 
-        val stripFullRect = LRect(midX, cTop, midW, cH)
+        val stripFullRect = LRect(midX, conTop, midW, conH)
         // CLACKPAD ADDITION (keyboard.html's landscape has no function row at all): the user's
         // Trackpad Row buttons sit under the suggestion words, bottom-aligned with the click pads
         // and as wide as the strip, so the console reads as the two columns it always was.
-        val quickH = quickRowHeight(cH)
-        val quickRowRect = if (input.quickRow) LRect(midX, cBot - quickH, midW, quickH) else null
-        val stripRect = if (quickRowRect != null) LRect(midX, cTop, midW, cH - quickH - QUICK_GAP) else stripFullRect
+        val quickH = quickRowHeight(conH)
+        val quickRowRect = if (input.quickRow) LRect(midX, conBot - quickH, midW, quickH) else null
+        val stripRect = if (quickRowRect != null) LRect(midX, conTop, midW, conH - quickH - GAP) else stripFullRect
 
         // CLACKPAD DEVIATION from buildLandPort() (which has a 2-chip ctrl/alt cluster
         // beside the mode toggle and no shift at all): the right column is re-flowed into
         // two rows so a THIRD chip fits at a real touch size —
-        //   row 1: shift | ctrl | alt   (full column width, MODH tall)
+        //   row 1: shift | ctrl | alt   (full column width, modH tall)
         //   row 2: ‹ T › | Left Click | Right Click
-        // At the phone's 2688 px a design unit is 0.84 px = 0.28 dp, so the chips are
-        // 161 du (45 dp) wide and 145 du (40.6 dp) tall at the neutral keyH.
-        val modH = Math.round(cH * MOD_ROW_FRAC).toFloat()
-        val chipW = Math.floor(((rcw - 2 * CHIP_GAP) / 3f).toDouble()).toFloat()
-        val shiftRect = LRect(rcx, cTop, chipW, modH)
-        val ctrlRect = LRect(rcx + chipW + CHIP_GAP, cTop, chipW, modH)
-        val altRect = LRect(rcx + 2 * (chipW + CHIP_GAP), cTop, rcw - 2 * (chipW + CHIP_GAP), modH)
-        val rowTop = cTop + modH + ROW_GAP
-        val rowH = cH - modH - ROW_GAP
+        // Both rows are at least a 44 dp target ([TOUCH_MIN_H]) whenever the content band holds two
+        // of them and a [GAP] (it does from the neutral key height 1.0 up); on a thinner board they
+        // share what there is equally. At 2688 px a design unit is 0.28 dp, so at the default key
+        // height the chips are 175 du (49 dp) wide x 158 du (44 dp) tall, the toggle / pads 217 du
+        // tall (61 dp).
+        val avail = conH - GAP
+        val modH = if (avail >= 2 * TOUCH_MIN_H) {
+            Math.round(conH * MOD_ROW_FRAC).toFloat().coerceIn(TOUCH_MIN_H, avail - TOUCH_MIN_H)
+        } else {
+            Math.round(avail / 2f).toFloat()
+        }
+        val chipW = Math.floor(((rcw - 2 * GAP) / 3f).toDouble()).toFloat()
+        val shiftRect = LRect(rcx, conTop, chipW, modH)
+        val ctrlRect = LRect(rcx + chipW + GAP, conTop, chipW, modH)
+        val altRect = LRect(rcx + 2 * (chipW + GAP), conTop, rcw - 2 * (chipW + GAP), modH)
+        val rowTop = conTop + modH + GAP
+        val rowH = conBot - rowTop
         val tgW = Math.round(rcw * CON_TOG_FRAC).toFloat()
         val modeTogRect = LRect(rcx, rowTop, tgW, rowH)
-        val clickboxRect = LRect(rcx + tgW + ROW_GAP, rowTop, rcw - tgW - ROW_GAP, rowH)
+        val clickboxRect = LRect(rcx + tgW + GAP, rowTop, rcw - tgW - GAP, rowH)
         val clickHalfW = clickboxRect.w / 2f
         val clickLeftRect = LRect(clickboxRect.x, clickboxRect.y, clickHalfW, clickboxRect.h)
         val clickRightRect = LRect(clickboxRect.x + clickHalfW, clickboxRect.y, clickboxRect.w - clickHalfW, clickboxRect.h)
@@ -476,15 +529,20 @@ object LandportLayout {
         }
 
         // const colY=R1Y, colH=BEZELY-R1Y;
+        // CLACKPAD DEVIATION (round 20 / item C): the columns stop [LIN_BOTTOM_CLEAR] above the bezel
+        // instead of standing on it — they start 14 du under the lip (the key rows' empty fret slot)
+        // and now end 14 du over the bezel, so the quick strip, the click pads and the chips no
+        // longer run into the board's bottom bar.
         val colY = rg.r1Y
-        val colH = rg.bezelY - rg.r1Y
+        val colH = rg.bezelY - LIN_BOTTOM_CLEAR - rg.r1Y
 
         // const cursorOff=(CFG.portCursor||'pad')==='off';
         val cursorOff = input.portCursor == "off"
         // const modH=cursorOff?colH:84, tbAreaH=cursorOff?0:(colH-modH-10);
-        // CLACKPAD DEVIATION: modH 84 -> LIN_MOD_H so three chips are ~40 dp tall, not 23 dp.
+        // CLACKPAD DEVIATION: modH 84 -> LIN_MOD_H so three chips are ~40 dp tall, not 23 dp; the
+        // 10 du gap above them is the console's [GAP].
         val modH = if (cursorOff) colH else minOf(LIN_MOD_H, Math.round(colH * LIN_MOD_MAX_FRAC).toFloat())
-        val tbAreaH = if (cursorOff) 0f else (colH - modH - 10f)
+        val tbAreaH = if (cursorOff) 0f else (colH - modH - GAP)
 
         val trackpad = if (cursorOff) null else {
             val isBall = input.portCursor == "orb"
@@ -504,26 +562,26 @@ object LandportLayout {
         }
 
         // const modTop=cursorOff?colY:(colY+tbAreaH+10), lHalf=Math.round((TBW-8)/2);
-        val modTop = if (cursorOff) colY else (colY + tbAreaH + 10f)
+        val modTop = if (cursorOff) colY else (colY + tbAreaH + GAP)
         // CLACKPAD DEVIATION: three chips ("shift | ctrl | alt") instead of two — the last one
         // takes the rounding remainder so the row spans the whole column.
-        val chipW = Math.floor(((tbw - 2 * CHIP_GAP) / 3f).toDouble()).toFloat()
+        val chipW = Math.floor(((tbw - 2 * GAP) / 3f).toDouble()).toFloat()
         val shiftRect = LRect(xTB, modTop, chipW, modH)
-        val ctrlRect = LRect(xTB + chipW + CHIP_GAP, modTop, chipW, modH)
-        val altRect = LRect(xTB + 2 * (chipW + CHIP_GAP), modTop, tbw - 2 * (chipW + CHIP_GAP), modH)
+        val ctrlRect = LRect(xTB + chipW + GAP, modTop, chipW, modH)
+        val altRect = LRect(xTB + 2 * (chipW + GAP), modTop, tbw - 2 * (chipW + GAP), modH)
 
         val stripFullRect = LRect(xSUG, colY, sugw, colH)
         // CLACKPAD ADDITION: the Trackpad Row buttons under the suggestion strip — the linear board
         // has no console to put them in, and this column is the only one wide enough to scroll them.
         val quickH = quickRowHeight(colH)
         val quickRowRect = if (input.quickRow) LRect(xSUG, colY + colH - quickH, sugw, quickH) else null
-        val stripRect = if (quickRowRect != null) LRect(xSUG, colY, sugw, colH - quickH - QUICK_GAP) else stripFullRect
+        val stripRect = if (quickRowRect != null) LRect(xSUG, colY, sugw, colH - quickH - GAP) else stripFullRect
 
         // const togH2=Math.round(colH*0.34);
         val togH2 = Math.round(colH * 0.34f).toFloat()
         val modeTogRect = LRect(xFR, colY, frw, togH2)
-        // const clkTop=colY+togH2+12;
-        val clkTop = colY + togH2 + 12f
+        // const clkTop=colY+togH2+12;  (12 -> the console's [GAP])
+        val clkTop = colY + togH2 + GAP
         val clickboxRect = LRect(xFR, clkTop, frw, colY + colH - clkTop)
         val clickHalfW = clickboxRect.w / 2f
         val clickLeftRect = LRect(clickboxRect.x, clickboxRect.y, clickHalfW, clickboxRect.h)

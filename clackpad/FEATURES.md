@@ -110,7 +110,17 @@ height. That column is the way between tabs here (the buttons are under the
 panel), so it lists every tab, scrolls the open one into view, and shows a
 scroll bar; Back, in its foot, is a 44 dp target and returns to typing. To keep
 two lines of suggestions beside the buttons the suggestion text gives way a
-little (never below 0.85×) on a thin board or at a large Suggestion size.
+little (never below 0.85×) on a thin board or at a large Suggestion size; on
+the two thinnest Key Height stops (0.8×, 0.85×) the 44 dp buttons keep their
+height and the suggestions drop to one line instead.
+
+**Clear of the silver trims:** every control of the centre console — the
+suggestion strip, the quick-access buttons, the trackpad, Shift/Ctrl/Alt, the
+mode toggle and the Left/Right Click pads — stands in the band between the
+console frame's top and bottom silver bars, 5–8 design units clear of each,
+with one 8-unit gap between neighbours; in the linear layout the columns stand
+14 units clear of the bar above and the one below. Nothing is drawn over a bar
+at any key height, split, trackpad setting or key style.
 
 ### Function row
 

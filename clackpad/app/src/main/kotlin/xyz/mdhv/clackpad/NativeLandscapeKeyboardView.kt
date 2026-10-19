@@ -693,6 +693,8 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
 
     // ── test-only seams (NativeLandscapeKeyboardViewTest) ───────────────
     internal fun scaleForTest(): Float = scale
+    /** The geometry the board is drawn and hit-tested from, in design units (fret-clearance render test). */
+    internal fun geometryForTest(): LandportGeometry = geometry
     internal fun modeTogRectPxForTest(): RectF {
         val g = geometry.modeTogRect
         return RectF(g.x * scale, g.y * scale, g.right * scale, g.bottom * scale)
@@ -2018,17 +2020,18 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         // With the quick-access strip carved out of the column the strip is shorter than the
         // 4-5 lines a long candidate list wraps to, and a line below its bottom edge would be
         // drawn over the buttons: keep the lines that fit WHOLE (the best-ranked come first) —
-        // always at least the first. Without the strip nothing is dropped, as it always was.
-        var lineCount = allLines
-        var totalH = lineHeights.sum() + rowGap * (allLines - 1).coerceAtLeast(0)
-        if (geometry.quickRowRect != null) {
-            val budget = strip.h - 2 * QUICK_STRIP_PAD
-            lineCount = 1
-            totalH = lineHeights[0]
-            while (lineCount < allLines && totalH + rowGap + lineHeights[lineCount] <= budget) {
-                totalH += rowGap + lineHeights[lineCount]
-                lineCount++
-            }
+        // always at least the first. Round 20 / item C: the same now holds WITHOUT the quick strip,
+        // because the strip stands inside the console's frame frets (it is no longer the whole
+        // panel height) and a line past its bottom edge would be drawn over the bottom fret — a
+        // thin board (key height 0.8) beside a narrow console (split 0.7) wraps eight candidates
+        // to four lines taller than the strip. A strip of the ordinary height still holds four.
+        val quick = geometry.quickRowRect != null
+        val budget = strip.h - 2 * (if (quick) QUICK_STRIP_PAD else padY)
+        var lineCount = 1
+        var totalH = lineHeights[0]
+        while (lineCount < allLines && totalH + rowGap + lineHeights[lineCount] <= budget) {
+            totalH += rowGap + lineHeights[lineCount]
+            lineCount++
         }
         // align-content:safe center — centre when it fits, else start from the top.
         var y = strip.y + if (geometry.quickRowRect != null) maxOf(0f, (strip.h - totalH) / 2f)
