@@ -51,7 +51,8 @@ class DictFunctionWordsTest {
         assertNotNull(e)
         assertEquals("cheerful", e!!.word)
         assertEquals("adj", e.senses.first().pos)
-        assertEquals("being full of or promoting cheer", e.senses.first().gloss)
+        // WordNet's whole definition now (the old shards cut it at the first clause).
+        assertTrue(e.senses.first().gloss, e.senses.first().gloss.startsWith("being full of or promoting cheer"))
     }
 
     @Test
@@ -123,11 +124,19 @@ class DictFunctionWordsTest {
         assertTrue(come.senses.first().gloss.startsWith("to move toward"))
         val own = Dict.ownSenseCount(ctx, "come")
         assertTrue(own in 2 until come.senses.size)
-        assertTrue("WordNet's own verb senses would repeat the core ones", come.senses.drop(own).none { it.pos == "v" })
+        // WordNet's verb senses are merged in after the core ones (the user wants every
+        // common sense), but never a sense the core ones already say.
+        val core = come.senses.take(own)
+        for (added in come.senses.drop(own)) {
+            assertTrue("'${added.gloss}' repeats a core sense: ${core.map { it.gloss }}", core.none { DictMerge.isDuplicate(it, added) })
+        }
+        assertTrue("at most six verb senses: ${come.senses.count { it.pos == "v" }}", come.senses.count { it.pos == "v" } <= DictMerge.MAX_PER_POS)
 
         // Through WordNet's aliases and inflection peels, too.
         assertEquals("go", Dict.lookup(ctx, "went")?.word)
         assertEquals("v", Dict.lookup(ctx, "went")!!.senses.first().pos)
+        // "running" is also a WordNet noun, but next to "run" it is a participle: the data
+        // build aliases such weak participles to their verb (see build_wordnet_defs.py).
         val running = Dict.lookup(ctx, "running")!!
         assertEquals("run", running.word)
         assertEquals("to move fast on foot (“run for the bus”)", running.senses.first().gloss)

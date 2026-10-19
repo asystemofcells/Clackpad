@@ -39,215 +39,9 @@ import java.util.Locale
 import kotlin.math.hypot
 import org.json.JSONArray
 
-/** One WordNet sense: part of speech, gloss, and its synonym/antonym lists
- *  (trailing-empty payload fields already dropped by [Dict.parsePayload]). */
-data class DictSense(val pos: String, val gloss: String, val syn: List<String>, val ant: List<String>)
-
-/** A resolved dictionary entry. [word] is the actual headword the senses belong
- *  to — it can differ from what the user typed (inflection peeled, or an alias
- *  followed), which is why callers keep the original query alongside it. */
-data class DictEntry(val word: String, val senses: List<DictSense>)
-
-/**
- * Native port of keyboard.html's WordNet lookup — see the "Dictionary & thesaurus
- * (WordNet 3.0)" block there (defShard/defCandidates/parseDefPayload/lookupWord).
- * Kept byte-for-byte equivalent in behaviour so this screen and the keyboard's own
- * long-press definition sheet never disagree about what a word means. Reads the
- * same sharded assets (defs/<a-z>.txt) straight from the APK instead of over the
- * JS bridge's intercepted-fetch trick, since there's no WebView here.
- *
- * Not private: ReviewActivity (flashcard backs) and WordOfDay (the widget's
- * word-of-the-day gloss) reuse this same lookup rather than re-reading assets.
- */
-object Dict {
-    private const val MAX_SHARDS = 3
-    // Access-ordered like a tiny LRU: touching a shard moves it to the end of the
-    // map, and the oldest (front) entry is evicted once the cache grows past
-    // MAX_SHARDS — the same policy as DEF_CACHE in keyboard.html, so a session
-    // that bounces between the same couple of letters never re-parses them.
-    private val cache = LinkedHashMap<Char, Map<String, String>>()
-
-    @Synchronized
-    private fun shard(context: Context, letter: Char): Map<String, String> {
-        cache.remove(letter)?.let { m -> cache[letter] = m; return m }
-        val m = runCatching {
-            val out = HashMap<String, String>()
-            context.assets.open("defs/$letter.txt").bufferedReader(Charsets.UTF_8).useLines { lines ->
-                lines.forEach { line ->
-                    val t = line.indexOf('\t')
-                    if (t > 0) out[line.substring(0, t)] = line.substring(t + 1)
-                }
-            }
-            out
-        }.getOrDefault(emptyMap())
-        cache[letter] = m
-        while (cache.size > MAX_SHARDS) cache.remove(cache.keys.first())
-        return m
-    }
-
-    /** Inflected forms the corpus doesn't carry as their own headword ("wrangled"
-     *  isn't a WordNet entry). Peels regular endings back and retries, longest
-     *  suffix first so "-ing" is tried before a false "-g" peel — identical rule
-     *  set and ordering to defCandidates() in keyboard.html. */
-    private fun candidates(w: String): List<String> {
-        val out = mutableListOf(w)
-        fun add(x: String) { if (x.length > 2 && x !in out) out.add(x) }
-        if (Regex("ies$").containsMatchIn(w)) add(w.dropLast(3) + "y")
-        if (Regex("(ches|shes|sses|xes|zes)$").containsMatchIn(w)) add(w.dropLast(2))
-        if (Regex("es$").containsMatchIn(w)) add(w.dropLast(2))
-        if (Regex("s$").containsMatchIn(w) && !Regex("ss$").containsMatchIn(w)) add(w.dropLast(1))
-        if (Regex("ing$").containsMatchIn(w)) {
-            add(w.dropLast(3)); add(w.dropLast(3) + "e")
-            if (Regex("(.)\\1ing$").containsMatchIn(w)) add(w.dropLast(4))
-        }
-        if (Regex("ed$").containsMatchIn(w)) {
-            add(w.dropLast(2)); add(w.dropLast(1))
-            if (Regex("(.)\\1ed$").containsMatchIn(w)) add(w.dropLast(3))
-        }
-        if (Regex("ied$").containsMatchIn(w)) add(w.dropLast(3) + "y")
-        if (Regex("ly$").containsMatchIn(w)) add(w.dropLast(2))
-        if (Regex("(er|est)$").containsMatchIn(w)) {
-            add(w.replace(Regex("(er|est)$"), ""))
-            add(w.replace(Regex("(er|est)$"), "e"))
-        }
-        return out
-    }
-
-    /** payload = sense\x1esense\x1esense (up to 3), sense = pos\x1fgloss\x1fsyn\x1fant,
-     *  trailing empty fields dropped at write time — hence the getOrElse below
-     *  rather than assuming 4 fields are always present. A sense with no gloss
-     *  (shouldn't happen, but mirrors the JS filter) is dropped. */
-    private fun parsePayload(word: String, payload: String): DictEntry {
-        val senses = payload.split('\u001E').mapNotNull { sn ->
-            val f = sn.split('\u001F')
-            val pos = f.getOrElse(0) { "" }
-            val gloss = f.getOrElse(1) { "" }
-            val syn = f.getOrElse(2) { "" }.split(',').filter { it.isNotEmpty() }
-            val ant = f.getOrElse(3) { "" }.split(',').filter { it.isNotEmpty() }
-            if (gloss.isEmpty()) null else DictSense(pos, gloss, syn, ant)
-        }
-        return DictEntry(word, senses)
-    }
-
-    /** WordNet has no closed-class parts of speech at all, so "the", "of",
-     *  "because" or "she" have no entry, and words like "in"/"was"/"lest"
-     *  resolve only to an abbreviation, a bad alias ("was" -> Washington) or
-     *  a data error. This small hand-written file (same row format as the
-     *  letter shards) fills that gap; it is loaded once and kept. */
-    private const val FUNCTION_WORDS = "defs/function_words.txt"
-    /** The bundled shards keep at most three WordNet senses per word, nouns
-     *  first, so many of the commonest verbs and adjectives open on a rare
-     *  sense or lack their main one entirely ("come", "go", "see", "good",
-     *  "run"). This file, in the same row format, supplies the leading senses
-     *  for those words; see [lookup]. */
-    private const val CORE_WORDS = "defs/core_words.txt"
-    @Volatile private var functionWords: Map<String, String>? = null
-    @Volatile private var coreWords: Map<String, String>? = null
-
-    private fun readSupplement(context: Context, path: String): Map<String, String> = runCatching {
-        val out = HashMap<String, String>()
-        context.assets.open(path).bufferedReader(Charsets.UTF_8).useLines { lines ->
-            lines.forEach { line ->
-                val t = line.indexOf('\t')
-                if (t > 0) out[line.substring(0, t)] = line.substring(t + 1)
-            }
-        }
-        out
-    }.getOrDefault(emptyMap())
-
-    private fun functionWords(context: Context): Map<String, String> =
-        functionWords ?: readSupplement(context, FUNCTION_WORDS).also { functionWords = it }
-
-    private fun coreWords(context: Context): Map<String, String> =
-        coreWords ?: readSupplement(context, CORE_WORDS).also { coreWords = it }
-
-    /** True when [raw] resolves through the function-word supplement. */
-    fun isFunctionWord(context: Context, raw: String): Boolean = normalize(raw) in functionWords(context)
-
-    /** How many of [headword]'s leading senses (as [lookup] returns them) are
-     *  Clackpad's own text rather than WordNet's — 0 for a plain WordNet entry. */
-    fun ownSenseCount(context: Context, headword: String): Int {
-        val payload = functionWords(context)[headword] ?: coreWords(context)[headword] ?: return 0
-        return parsePayload(headword, payload).senses.size
-    }
-
-    private fun normalize(raw: String): String =
-        raw.lowercase().replace('’', '\'').filter { it in 'a'..'z' || it == '\'' || it == '-' }
-
-    /** A WordNet sense that reads as an error when it follows hand-written
-     *  ones: a proper name ("who" -> WHO, "here" -> Hera), a chemical element
-     *  or other symbol ("be" -> beryllium, "in" -> indium), or an
-     *  abbreviation ("in" -> inch, "it" -> information technology). */
-    private fun isNameOrAbbreviation(word: String, s: DictSense): Boolean {
-        if (s.gloss.any { it.isUpperCase() }) return true
-        val short = word.length <= 4
-        return s.syn.any { syn ->
-            syn.any { it.isUpperCase() || it.isDigit() } ||
-                (short && ' ' !in syn && syn.length > word.length && syn.startsWith(word)) ||
-                (short && ' ' in syn && syn.split(' ').joinToString("") { it.take(1) } == word)
-        }
-    }
-
-    /** [headword]'s own WordNet row, without following an alias. */
-    private fun wordNetSenses(context: Context, headword: String): List<DictSense> {
-        val letter = headword.firstOrNull() ?: return emptyList()
-        if (headword.length < 2 || letter !in 'a'..'z') return emptyList()
-        val p = shard(context, letter)[headword]?.takeUnless { it.startsWith("=") } ?: return emptyList()
-        return parsePayload(headword, p).senses
-    }
-
-    /** A supplement entry: its own senses, then the WordNet senses for the
-     *  same headword in parts of speech the supplement does not cover (those
-     *  would repeat it), minus names and abbreviations. */
-    private fun supplemented(context: Context, headword: String, payload: String): DictEntry {
-        val own = parsePayload(headword, payload).senses
-        val covered = own.map { DictEntryRenderer.posName(it.pos) }.toSet()
-        val wn = wordNetSenses(context, headword).filter {
-            DictEntryRenderer.posName(it.pos) !in covered && !isNameOrAbbreviation(headword, it)
-        }
-        return DictEntry(headword, own + wn)
-    }
-
-    /** Look a word up. Resolves to a DictEntry or null. Follows ONE alias hop
-     *  (a payload starting with "=" points at the lemma carrying the senses) and
-     *  falls back through candidates() exactly like lookupWord() in keyboard.html.
-     *
-     *  A function word resolves to its supplement senses first, followed by
-     *  WordNet's own senses for that exact headword (see [supplemented]:
-     *  "back" keeps the body part, "in" loses "inch"). WordNet aliases and
-     *  inflection peels are not followed for these words — they are what
-     *  turned "was" into Washington and "does" into a deer.
-     *
-     *  A core word ("come", "went", "running") resolves through WordNet's
-     *  aliases and peels as usual, and its lemma's entry is built the same
-     *  way. Every other word is resolved by WordNet alone. */
-    fun lookup(context: Context, raw: String): DictEntry? {
-        val w = normalize(raw)
-        functionWords(context)[w]?.let { fw -> return supplemented(context, w, fw) }
-        if (w.length < 2) return null
-        val core = coreWords(context)
-        for (c in candidates(w)) {
-            core[c]?.let { return supplemented(context, c, it) }
-            val letter = c.firstOrNull() ?: continue
-            if (letter < 'a' || letter > 'z') continue
-            val p = shard(context, letter)[c] ?: continue
-            if (p.startsWith("=")) {
-                val lem = p.substring(1)
-                core[lem]?.let { return supplemented(context, lem, it) }
-                val lemLetter = lem.firstOrNull() ?: continue
-                val p2 = shard(context, lemLetter)[lem]
-                if (p2 != null && !p2.startsWith("=")) return parsePayload(lem, p2)
-                continue
-            }
-            return parsePayload(c, p)
-        }
-        return null
-    }
-}
-
 /**
  * Native Dictionary & Thesaurus screen — a search field over the WordNet shards
- * above, plus the Wordbook (a persistent history of successful lookups). Built
+ * ([Dict]), plus the Wordbook (a persistent history of successful lookups). Built
  * with plain views (no WebView) so it stands on its own from a second launcher
  * icon, not just from inside the keyboard. Follows the same programmatic-view,
  * dark-palette idioms as SettingsActivity (no XML layouts here either).
@@ -832,13 +626,14 @@ class DictionaryActivity : Activity() {
         box.addView(TextView(this).apply {
             // item2-c: serif, more generous line height -- definitional
             // prose, unlike the label above it.
-            text = sn.gloss; textSize = 16.5f; setTextColor(FG); typeface = SERIF
+            text = DictEntryRenderer.styledGloss(sn.gloss, sn.examples); textSize = 16.5f; setTextColor(FG); typeface = SERIF
             setLineSpacing(0f, 1.30f)
             isClickable = true
             setOnLongClickListener { copyToClipboard(sn.gloss); true }
         })
         if (sn.syn.isNotEmpty()) box.addView(chipRow("also", sn.syn, tappable = true, d))
         if (sn.ant.isNotEmpty()) box.addView(chipRow("opposite", sn.ant, tappable = false, d))
+        if (sn.related.isNotEmpty() && sn.syn.size < 3) box.addView(chipRow("related", sn.related, tappable = true, d))
         return box
     }
 

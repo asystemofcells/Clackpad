@@ -258,7 +258,7 @@ actually typed on a Latin keyboard, not transliteration tables.
 ### Dictionary & thesaurus
 
 Every word's meaning, synonyms and antonyms, on-device, from **Princeton WordNet
-3.0**: ~78,500 headwords plus 30,586 inflected forms aliased to their base word.
+3.0**: about 50,000 headwords plus 31,000 inflected forms aliased to their base word.
 
 Two ways in:
 
@@ -268,8 +268,11 @@ Two ways in:
 - **The Dictionary tab** in the tools panel — a search box, pre-filled with
   whatever you are typing, for words already committed or never typed at all.
 
-Each entry shows up to three senses with part of speech, the definition,
-synonyms and antonyms. **Tapping a synonym swaps it for the word you are
+Each entry shows every common sense (up to six per part of speech, twelve in all) grouped
+by part of speech, the commonest first, each with its definition, an example sentence,
+synonyms and antonyms. **Define** reads like a dictionary; **Similar** reads like a thesaurus:
+synonym chips under each sense, opposites on their own line and, where a sense has few synonyms,
+related words (tap one to look it up). **Tapping a synonym swaps it for the word you are
 typing** — see a better word, take it. Multi-word synonyms ("crystal clear")
 are reference only, since they cannot cleanly replace a single word.
 
@@ -277,10 +280,12 @@ Inflections resolve without needing to be stored: `wrangled` → wrangle,
 `biggest` → big, `tried` → try, `studies` → study. Regular endings are peeled
 back and retried, so forms no bundled list would carry still work.
 
-The data is sharded by first letter (`assets/defs/a.txt` … `z.txt`, 6.4 MB
-total, ~2.3 MB in the download). A lookup fetches only the letter it needs and
-the last three stay cached, so checking one word costs ~250 KB of parse rather
-than the whole corpus.
+The data is sharded by first letter (`assets/defs/a.txt` … `z.txt`, 10.9 MB
+total, ~4.2 MB in the download). A lookup reads only the letter it needs and
+the last three stay cached; the shard is searched in place rather than parsed
+(a cold lookup is a few milliseconds). Rebuilt from the full WordNet 3.0 by
+`scripts/build_wordnet_defs.py` — see `docs/DICTIONARY_DATA.md`. The Settings
+Live Preview shows the same definition sheet over its board.
 
 ---
 

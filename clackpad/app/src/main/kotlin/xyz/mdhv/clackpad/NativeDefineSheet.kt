@@ -166,6 +166,8 @@ class NativeDefineSheet(context: Context) : View(context) {
     private var pressedHeader = -1   // 0 = Define seg, 1 = Similar seg, 2 = ✕
 
     private val bodyPicture = Picture()
+    /** What the recorded [bodyPicture] was drawn from; see [bodyKey]. */
+    private var recordedKey: List<Any?>? = null
 
     private val renderer = DictEntryRenderer()
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -218,6 +220,8 @@ class NativeDefineSheet(context: Context) : View(context) {
         this.kbw = kbw.coerceAtLeast(1)
         this.kbh = kbh.coerceAtLeast(0)
         this.scale = if (scale > 0f) scale else 1f
+        // The sheet's measured height IS the board's height (see [onMeasure]).
+        requestLayout()
         invalidate()
     }
 
@@ -307,6 +311,13 @@ class NativeDefineSheet(context: Context) : View(context) {
      *  board shows under a scrim below it. */
     internal fun sheetBottomForTest(): Float = sheetBottom
     internal fun scrollForTest(): Float = scrollY
+    /** The most the body can scroll in the last frame (0 when it all fits). */
+    internal fun maxScrollForTest(): Float = maxScroll()
+    /** Where the scrolling body ends in the last frame, design units: [sheetBottomForTest]
+     *  less the chevron's strip while the entry scrolls. */
+    internal fun viewportBottomForTest(): Float = viewportBottom()
+    /** The scroll chevron's box in the last frame, design units (empty strip when nothing scrolls). */
+    internal fun chevronBoxForTest(): RectF = scrollHint.chevronBox(kbw.toFloat(), viewportBottom())
     /** The header control explore-by-touch last landed on, or [View.NO_ID]. */
     internal fun hoveredControlForTest(): Int = a11y.hoveredForTest()
 
@@ -378,21 +389,58 @@ class NativeDefineSheet(context: Context) : View(context) {
         return (HEADER_H + contentH).coerceIn(minOf(MIN_SHEET_H, maxB), maxB)
     }
 
+    /** The strip at the sheet's foot that holds the scroll chevron: [ScrollHint.GUTTER] while the
+     *  entry is taller than the sheet (the body then ends above it), 0 when it all fits. */
+    private fun hintGutter(): Float = ScrollHint.gutterFor(contentH, sheetBottom - HEADER_H)
+
+    /** Where the scrolling body ends: the sheet's foot less the hint strip. */
+    private fun viewportBottom(): Float = sheetBottom - hintGutter()
+
     /** The maximum scroll offset — 0 when the content already fits. */
-    private fun maxScroll(): Float = (contentH - (sheetBottom - HEADER_H)).coerceAtLeast(0f)
+    private fun maxScroll(): Float = (contentH - (viewportBottom() - HEADER_H)).coerceAtLeast(0f)
 
     // ─────────────────────────────────────────────────────────────────────
     // Drawing
     // ─────────────────────────────────────────────────────────────────────
 
+    /**
+     * The sheet is exactly as tall as the board it covers, whatever the parent offers.
+     *
+     * It is a MATCH_PARENT child of the IME's input view, which is WRAP_CONTENT: the
+     * board decides that view's height. A plain [View] answers an AT_MOST measure with
+     * the whole available height, so with no override here the moment the sheet became
+     * VISIBLE the keyboard's window grew to nearly the whole screen — board at the top,
+     * the sheet over its top rows, and a huge empty area below (see
+     * `DefineSheetWindowFitTest`). [NativeToolsPanel.onMeasure] pins itself the same
+     * way. An EXACT parent still decides (the board's own relayout measures that way),
+     * and with no geometry yet the sheet claims nothing rather than the window.
+     */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = when (MeasureSpec.getMode(heightMeasureSpec)) {
+            MeasureSpec.EXACTLY -> MeasureSpec.getSize(heightMeasureSpec)
+            else -> {
+                val board = (kbh * scale).roundToInt()
+                if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.AT_MOST) board.coerceAtMost(MeasureSpec.getSize(heightMeasureSpec)) else board
+            }
+        }
+        setMeasuredDimension(w, h)
+    }
+
     override fun onDraw(canvas: Canvas) {
         if (!isOpen) return
         renderer.accent = theme.glowColor or (0xFF shl 24)
 
-        // The body is recorded first because the sheet is sized to it.
-        val rec = bodyPicture.beginRecording(kbw, BODY_RECORD_H)
-        contentH = drawBody(rec, HEADER_H)
-        bodyPicture.endRecording()
+        // The body is recorded first because the sheet is sized to it. Recording lays out
+        // every sense of the entry (up to twelve now), so it is redone only when something
+        // the body shows has changed — not on every scroll frame.
+        val key = bodyKey()
+        if (key != recordedKey) {
+            val rec = bodyPicture.beginRecording(kbw, BODY_RECORD_H)
+            contentH = drawBody(rec, HEADER_H)
+            bodyPicture.endRecording()
+            recordedKey = key
+        }
         sheetBottom = sheetBottomFor(contentH)
 
         canvas.save()
@@ -401,10 +449,12 @@ class NativeDefineSheet(context: Context) : View(context) {
         drawHeader(canvas)
 
         canvas.save()
-        canvas.clipRect(0f, HEADER_H, kbw.toFloat(), sheetBottom)
+        canvas.clipRect(0f, HEADER_H, kbw.toFloat(), viewportBottom())
         canvas.translate(0f, -scrollY)
         canvas.drawPicture(bodyPicture)
         canvas.restore()
+
+        drawScrollHint(canvas)
 
         // Clamp AFTER measuring — a mode switch can shrink the content out
         // from under a scroll offset that was legal a frame ago.
@@ -413,6 +463,12 @@ class NativeDefineSheet(context: Context) : View(context) {
 
         canvas.restore()
     }
+
+    /** Everything [drawBody] depends on except the scroll offset. The entry is compared by
+     *  identity: a lookup always delivers a new result object. */
+    private fun bodyKey(): List<Any?> = listOf(
+        result?.let { System.identityHashCode(it) }, epoch, mode, kbw, theme.glowColor, pressedHit, lookupWord, lang,
+    )
 
     /** The sheet's background down to [sheetBottom]; when that is short of
      *  the board's bottom, the board below shows through a scrim and the
@@ -433,6 +489,13 @@ class NativeDefineSheet(context: Context) : View(context) {
         canvas.drawRect(0f, 0f, w, sheetBottom - SHEET_RADIUS, fillPaint)
         canvas.drawRoundRect(0f, sheetBottom - 2 * SHEET_RADIUS, w, sheetBottom, SHEET_RADIUS, SHEET_RADIUS, fillPaint)
     }
+
+    private val scrollHint = ScrollHint()
+
+    /** While the entry is taller than the sheet: see [ScrollHint] (thumb, short fade, chevron in
+     *  the strip under the body, never over a line of text). */
+    private fun drawScrollHint(canvas: Canvas) =
+        scrollHint.draw(canvas, kbw.toFloat(), HEADER_H, viewportBottom(), contentH, scrollY, maxScroll(), COL_BG)
 
     private fun drawHeader(canvas: Canvas) {
         val hl = headerLayout()
@@ -509,6 +572,7 @@ class NativeDefineSheet(context: Context) : View(context) {
 
     /** Which tappable word contains this BODY point (scroll folded in), or -1. */
     private fun hitAt(xd: Float, yd: Float): Int {
+        if (yd >= viewportBottom()) return -1     // the hint strip is not part of the body
         val ty = yd + scrollY
         val hits = renderer.hits
         for (i in hits.indices) if (hits[i].rect.contains(xd, ty)) return i

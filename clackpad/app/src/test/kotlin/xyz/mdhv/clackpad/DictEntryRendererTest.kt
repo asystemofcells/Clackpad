@@ -123,20 +123,82 @@ class DictEntryRendererTest {
         r.reset()
         val many = DictEntry("big", listOf(DictSense("adj", "above average in size", List(12) { "synonym$it" }, emptyList())))
         val h = r.drawEntry(canvas, many, DictEntryRenderer.Mode.SIMILAR, 40f, 0f, 700f)
-        assertEquals(12, r.hits.size)
-        assertTrue("twelve chips cannot fit one 700du line", r.hits.map { it.rect.top }.distinct().size > 1)
+        // The best few only: twelve chips under one sense is a wall, not a thesaurus.
+        assertEquals(DictEntryRenderer.SIMILAR_SYN_MAX, r.hits.size)
+        assertEquals((0 until DictEntryRenderer.SIMILAR_SYN_MAX).map { "synonym$it" }, r.hits.map { it.word })
+        assertTrue("six chips cannot fit one 700du line", r.hits.map { it.rect.top }.distinct().size > 1)
         assertTrue(r.hits.all { it.rect.left >= 40f - DictEntryRenderer.CHIP_GAP && it.rect.right <= 740f + DictEntryRenderer.CHIP_GAP })
         assertTrue(h > 0f)
     }
 
     @Test
-    fun `Similar with nothing on record falls back to the meaning`() {
+    fun `Similar never claims there is nothing on record for a word that has a definition`() {
         val r = DictEntryRenderer()
+        // Nothing to compare at all: one short line, not the definition again.
         val bare = DictEntry("the", listOf(DictSense("article", "used before a noun", emptyList(), emptyList())))
         r.reset()
         val define = r.drawEntry(canvas, bare, DictEntryRenderer.Mode.DEFINE, 40f, 0f, 1000f)
+        r.reset()
         val similar = r.drawEntry(canvas, bare, DictEntryRenderer.Mode.SIMILAR, 40f, 0f, 1000f)
-        assertTrue("the note plus the definition is taller than the definition alone", similar > define)
+        assertTrue("a short message, no chips: $similar", similar > 0f && r.hits.isEmpty())
+        assertEquals("Nothing to compare.", DictEntryRenderer.NOTHING_TO_COMPARE)
+        assertTrue("no definition is repeated under it", similar <= define + 1f)
+
+        // No synonyms or opposites, but related words: say so, and show them as lookups.
+        val related = DictEntry("key", listOf(DictSense("n", "metal device for a lock", emptyList(), emptyList(), related = listOf("device", "ignition key"))))
+        r.reset()
+        val h = r.drawEntry(canvas, related, DictEntryRenderer.Mode.SIMILAR, 40f, 0f, 1000f)
+        assertTrue(h > similar)
+        assertEquals(listOf("device", "ignition key"), r.hits.map { it.word })
+        assertTrue("related words are looked up, never swapped in", r.hits.all { it.kind == DictEntryRenderer.HitKind.SUGGESTION })
+        assertTrue(DictEntryRenderer.NO_CLOSE_SYNONYMS.startsWith("No close synonyms"))
+        assertTrue("on record" !in DictEntryRenderer.NO_CLOSE_SYNONYMS + DictEntryRenderer.NOTHING_TO_COMPARE)
+    }
+
+    @Test
+    fun `a sense with few synonyms also lists its related words, a rich one does not`() {
+        val r = DictEntryRenderer()
+        val e = DictEntry("big", listOf(
+            DictSense("adj", "large in size", listOf("large"), listOf("small"), related = listOf("great", "vast")),
+            DictSense("adj", "very intense", listOf("a", "b", "c"), emptyList(), related = listOf("intense")),
+        ))
+        r.reset()
+        r.drawEntry(canvas, e, DictEntryRenderer.Mode.SIMILAR, 40f, 0f, 1000f)
+        val syn = r.hits.filter { it.kind == DictEntryRenderer.HitKind.SYNONYM }.map { it.word }
+        val rel = r.hits.filter { it.kind == DictEntryRenderer.HitKind.SUGGESTION }.map { it.word }
+        assertEquals(listOf("large", "a", "b", "c"), syn)
+        assertEquals(listOf("great", "vast"), rel)
+    }
+
+    @Test
+    fun `WordNet examples are set after the gloss in quotes and italic, the second only while short`() {
+        val one = DictEntryRenderer.styledGloss("move fast", listOf("run for the bus"))
+        assertEquals("move fast: “run for the bus”", one.toString())
+        val spans = (one as Spanned).getSpans(0, one.length, StyleSpan::class.java)
+        assertEquals(1, spans.size)
+        assertEquals("“run for the bus”", one.subSequence(one.getSpanStart(spans[0]), one.getSpanEnd(spans[0])).toString())
+        assertEquals("move fast: “a”; “b”", DictEntryRenderer.styledGloss("move fast", listOf("a", "b")).toString())
+        val long = "x".repeat(DictEntryRenderer.EXAMPLES_SHORT)
+        assertEquals(listOf(long), DictEntryRenderer.shownExamples("g", listOf(long, "second")))
+        assertEquals("no examples, no colon", "move fast", DictEntryRenderer.styledGloss("move fast").toString())
+        // Define draws the example inside the sense, so the sense gets taller.
+        val r = DictEntryRenderer()
+        val bare = DictEntry("run", listOf(DictSense("v", "move fast", emptyList(), emptyList())))
+        val withEx = DictEntry("run", listOf(DictSense("v", "move fast", emptyList(), emptyList(), examples = listOf("run for the bus, run for your life, run run run run run run run run run run run run"))))
+        r.reset()
+        val h0 = r.drawEntry(canvas, bare, DictEntryRenderer.Mode.DEFINE, 40f, 0f, 500f)
+        r.reset()
+        val h1 = r.drawEntry(canvas, withEx, DictEntryRenderer.Mode.DEFINE, 40f, 0f, 500f)
+        assertTrue("$h1 > $h0", h1 > h0)
+    }
+
+    @Test
+    fun `Define prints at most a few synonyms under a sense`() {
+        val r = DictEntryRenderer()
+        val many = DictEntry("big", listOf(DictSense("adj", "large", List(9) { "s$it" }, emptyList())))
+        r.reset()
+        r.drawEntry(canvas, many, DictEntryRenderer.Mode.DEFINE, 40f, 0f, 1000f)
+        assertEquals(DictEntryRenderer.DEFINE_SYN_MAX, r.hits.size)
     }
 
     @Test

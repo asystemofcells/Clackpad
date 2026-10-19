@@ -82,6 +82,10 @@ class SettingsActivity : Activity() {
     // see buildPreviewDock. Mutually exclusive with [preview]: exactly one of the
     // two is non-null whenever the dock has a live keyboard mounted at all.
     private var nativePreview: NativeKeyboardView? = null
+    // The definition/thesaurus sheet laid over [nativePreview] inside the dock — the
+    // same [NativeDefineSheet] the keyboard opens from its strip's Define/Similar
+    // actions, so the Live Preview behaves like the real board instead of ignoring them.
+    private var previewDefineSheet: NativeDefineSheet? = null
     // The live-preview dock's own body (test field + rendered keyboard) and its
     // quick-collapse chevron, kept as refs so both the dock's own header AND the
     // Advanced-section toggle can collapse/expand it without rebuilding the dock
@@ -9864,7 +9868,7 @@ class SettingsActivity : Activity() {
 
     /** One shard of the WordNet-derived definitions/thesaurus data, keyed by the
      *  headword's first letter (assets/defs/<a-z>.txt). Sharding keeps a lookup
-     *  from paying for the whole 6.4 MB corpus: the keyboard fetches only the
+     *  from paying for the whole ~11 MB corpus: the keyboard fetches only the
      *  letter it needs and caches a couple of them. Same CORS header, same reason
      *  as above. Any path outside [a-z].txt is refused rather than reflected into
      *  an asset path. */
@@ -10023,7 +10027,27 @@ class SettingsActivity : Activity() {
             nv.onFieldStart()
             // Full dock width; the view measures its own height from that width
             // (see NativeKeyboardView.onMeasure) — no previewSizePx() math needed.
-            body.addView(nv, LinearLayout.LayoutParams(
+            // The board sits in a WRAP_CONTENT frame with the definition sheet over it,
+            // exactly as the IME's input view hosts them; the sheet measures to the
+            // board's height, so opening it never changes the dock's size.
+            val boardFrame = android.widget.FrameLayout(this)
+            boardFrame.addView(nv, android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            val sheet = NativeDefineSheet(this).apply {
+                onFeedback = { type -> PreviewBridge.vibrate(this@SettingsActivity, type) }
+                onSynonymTap = { word -> replacePreviewWord(testField, word) }
+            }
+            previewDefineSheet = sheet
+            boardFrame.addView(sheet, android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            nv.addOnLayoutChangeListener { v, l, t, r, b, _, _, _, _ ->
+                val w = r - l
+                if (w > 0) {
+                    val scale = w.toFloat() / PortraitLayout.KBW
+                    sheet.setGeometry(PortraitLayout.KBW, Math.round((b - t) / scale), scale)
+                }
+            }
+            body.addView(boardFrame, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             return dock
         }
@@ -10134,6 +10158,25 @@ class SettingsActivity : Activity() {
         return dock
     }
 
+    /** A synonym tapped in the preview's definition sheet replaces the word the sheet was
+     *  opened on while it is still the last word before the caret (same rule as the real
+     *  board, [DefineMath.swapPlan]); otherwise it is simply inserted. */
+    private fun replacePreviewWord(field: EditText, replacement: String) {
+        val sheet = previewDefineSheet
+        val caret = field.selectionEnd.coerceIn(0, field.text.length)
+        val before = field.text.substring(maxOf(0, caret - 64), caret)
+        val plan = DefineMath.swapPlan(before, sheet?.currentWord() ?: "", replacement)
+        if (plan != null) {
+            val (deleteBack, text) = plan
+            field.text.replace(caret - deleteBack, caret, text)
+            field.setSelection((caret - deleteBack + text.length).coerceAtMost(field.text.length))
+        } else {
+            field.text.insert(caret, replacement)
+            field.setSelection((caret + replacement.length).coerceAtMost(field.text.length))
+        }
+        sheet?.close()
+    }
+
     /** Types [NativeKeyboardView]'s intents into the docked preview's test
      *  field — the native-preview analogue of [PreviewBridge], which does the
      *  same job for keyboard.html/WebView. Same philosophy as that class's own
@@ -10162,9 +10205,18 @@ class SettingsActivity : Activity() {
             field.text.replace(start, s, "$word ")
             field.setSelection((start + word.length + 1).coerceAtMost(field.text.length))
         }
-        // No dictionary lookup is wired into the live preview (same reasoning as
+        // No suggestion lookup is wired into the live preview (same reasoning as
         // PreviewBridge's clipHistory()/gifList() no-ops) — the strip just stays empty.
         override fun onPrefixChanged(prefix: String) { nativePreview?.setSuggestions(emptyList()) }
+        // The strip's pinned Define / Similar actions open the same sheet the real board does.
+        override fun onDefineRequest(word: String, similar: Boolean) {
+            val sheet = previewDefineSheet ?: return
+            val glow = runCatching { Color.parseColor(prefs.getString("glow_color", "#8E7BFF")) }
+                .getOrDefault(0xFF8E7BFF.toInt())
+            sheet.setTheme(SkinTheme(glowColor = glow))
+            sheet.open(word, if (similar) NativeDefineSheet.Mode.SIMILAR else NativeDefineSheet.Mode.DEFINE,
+                prefs.getString("dict_lang", MultiLangDict.ENGLISH) ?: MultiLangDict.ENGLISH)
+        }
         override fun onFeedback(type: String) = PreviewBridge.vibrate(this@SettingsActivity, type)
         override fun onCursorMove(dx: Int, dy: Int) {
             if (dy != 0) {
@@ -10546,6 +10598,7 @@ class SettingsActivity : Activity() {
         preview?.let { runCatching { it.destroy() } }
         preview = null
         nativePreview = null
+        previewDefineSheet = null
         runCatching { previewPool?.release() }; previewPool = null
         runCatching { billing?.end() }; billing = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

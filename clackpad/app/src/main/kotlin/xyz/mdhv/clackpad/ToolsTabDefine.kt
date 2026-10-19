@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Picture
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
@@ -238,6 +239,8 @@ internal class DefineContentView(
 
     private companion object {
         // ── search box ──
+        /** Recording height for the body; far beyond any real entry. */
+        const val BODY_RECORD_H = 20_000
         const val SEARCH_MARGIN_H = 24f
         const val SEARCH_H = 104f
         const val SEARCH_PAD_H = 34f
@@ -312,6 +315,12 @@ internal class DefineContentView(
     private var epoch = 0
     private var scrollY = 0f
     private var maxScrollY = 0f
+    /** The entry's total height from the last frame (design units, from the out area's top). */
+    private var contentH = 0f
+    private val scrollHint = ScrollHint()
+    /** The entry, recorded once per [bodyKey] (see [onDraw]). */
+    private val bodyPicture = Picture()
+    private var bodyKey: List<Any?>? = null
 
     init {
         isClickable = true
@@ -344,6 +353,13 @@ internal class DefineContentView(
     internal fun hoveredControlForTest(): Int = a11y.hoveredForTest()
     /** Test seam: a tap at a design-unit point, through the real hit-testing. */
     internal fun tapForTest(duX: Float, duY: Float) = handleTap(duX, duY)
+    /** Test seam: the most the entry can scroll in the last frame (0 when it all fits). */
+    internal fun maxScrollForTest(): Float = maxScrollY
+    /** Test seam: the strip reserved under a scrolling entry for the chevron (0 when it all fits). */
+    internal fun hintGutterForTest(): Float = ScrollHint.gutterFor(contentH, computeRegions().outRect.height())
+    internal fun scrollForTest(): Float = scrollY
+    /** Test seam: scroll the entry to [y] design units (clamped to what the last frame allows). */
+    internal fun scrollToForTest(y: Float) { scrollY = y.coerceIn(0f, maxScrollY); invalidate() }
 
     /** Design-unit Y where the drift/result area begins — the parent
      *  [DefineTabView] uses this to size [WordDriftView] to just that
@@ -464,12 +480,30 @@ internal class DefineContentView(
             canvas, r.langTrack, r.langs.map { it.label },
             r.langs.indexOfFirst { it.code == lang }, font = LANG_FONT, trackColor = COL_LANG_TRACK,
         )
+        // The body is recorded first: whether the entry scrolls decides how much room it gets (an
+        // entry taller than the out area scrolls above a strip that holds the chevron, see
+        // ScrollHint), and that has to be known before the first line is drawn, not a frame
+        // later. Recording lays the whole entry out, so it is redone only when something the
+        // body shows has changed, not on every scroll frame.
+        val key = listOf(
+            result?.let { System.identityHashCode(it) }, epoch, lang, lookupWord, handoffRefused,
+            width, height, renderer.accent,
+        )
+        if (key != bodyKey) {
+            val rec = bodyPicture.beginRecording(r.duW.roundToInt().coerceAtLeast(1), BODY_RECORD_H)
+            contentH = drawBody(rec, r.outRect, r.entryTop)
+            bodyPicture.endRecording()
+            bodyKey = key
+        }
+        val gutter = ScrollHint.gutterFor(contentH, r.outRect.height())
+        maxScrollY = max(0f, contentH - (r.outRect.height() - gutter))
+        if (scrollY > maxScrollY) { scrollY = maxScrollY; postInvalidateOnAnimation() }
         canvas.save()
-        canvas.clipRect(r.outRect)
+        canvas.clipRect(r.outRect.left, r.outRect.top, r.outRect.right, r.outRect.bottom - gutter)
         canvas.translate(0f, -scrollY)
-        val contentH = drawBody(canvas, r.outRect, r.entryTop)
-        maxScrollY = max(0f, contentH - r.outRect.height())
+        canvas.drawPicture(bodyPicture)
         canvas.restore()
+        scrollHint.draw(canvas, r.duW, r.outRect.top, r.outRect.bottom - gutter, contentH, scrollY, maxScrollY, null)
         canvas.restore()
     }
 
@@ -697,7 +731,7 @@ internal class DefineContentView(
         // Words in the body first: unscrolled they start below the language
         // boxes (see entryTop), but scrolled up they pass under the boxes'
         // lower reach, and a visible word there wins.
-        if (duY >= r.outRect.top) {
+        if (duY >= r.outRect.top && duY < r.outRect.bottom - ScrollHint.gutterFor(contentH, r.outRect.height())) {
             val localY = duY + scrollY
             for (hit in renderer.hits) {
                 if (!hit.rect.contains(duX, localY)) continue
