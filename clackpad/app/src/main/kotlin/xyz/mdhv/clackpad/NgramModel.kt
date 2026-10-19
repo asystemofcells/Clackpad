@@ -259,6 +259,9 @@ class NgramModel private constructor(
     @Synchronized
     fun rank(ctx: IntArray, prefix: String, maxOut: Int): IntArray {
         if (maxOut <= 0) return IntArray(0)
+        // the dictionary is ASCII: a prefix with anything else completes to nothing (a char must not be
+        // truncated to a byte and mistaken for a letter)
+        for (ch in prefix) if (ch.code > 127) return IntArray(0)
         if (++gen == 0x7FFFFF) {   // the stamps hold gen in the high bits
             java.util.Arrays.fill(poolStamp, 0); java.util.Arrays.fill(slot2, 0)
             java.util.Arrays.fill(slot3, 0); java.util.Arrays.fill(slot4, 0)
@@ -382,7 +385,8 @@ class NgramModel private constructor(
 
     /** Model id of a lower-case word, or -1. For callers outside this class (tests, the engine's casing). */
     fun idOf(word: String): Int {
-        val b = ByteArray(word.length.coerceAtMost(63)) { word[it].code.toByte() }
+        if (word.length > 63 || word.any { it.code > 127 }) return -1
+        val b = ByteArray(word.length) { word[it].code.toByte() }
         val id = lookup(b, b.size)
         return if (id == unk) -1 else id
     }

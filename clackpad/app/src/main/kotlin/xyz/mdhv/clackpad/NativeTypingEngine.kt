@@ -1323,6 +1323,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         val atFieldStart = before.length < CONTEXT_READ
         val ctxText = stripTypedPrefix(before, prefix)
         val prevWord = prevWordFromField(ctxText)
+        val sentenceStart = prefix.isEmpty() && isSentenceStart(ctxText, atFieldStart)
         host.background {
             ensureEngine()
             val out = runCatching { buildCandidates(prefix.lowercase(), p, prevWord, ctxText, atFieldStart) }.getOrDefault(emptyList())
@@ -1343,7 +1344,8 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
                     val word = predicted?.trim()?.lowercase()?.takeIf { w -> w.isNotEmpty() && w.all { it.isLetter() } }
                         ?: return@aiPredict
                     if (cased.any { it.equals(word, ignoreCase = true) }) return@aiPredict
-                    val lead = if (leadCap) word.replaceFirstChar { c -> c.uppercaseChar() } else word
+                    // a sentence start capitalises the whole REST list (see buildCandidates), the AI word too
+                    val lead = if (leadCap || sentenceStart) word.replaceFirstChar { c -> c.uppercaseChar() } else word
                     // Prepend only — never re-shrink a list the strip already
                     // showed. The base `cased` list here is always the
                     // REST-branch one (aiOn only fires when prefix.isEmpty(),
@@ -1388,7 +1390,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
             )
             // the first word of a sentence is capitalised, as the board's own auto-capitalisation would
             // capitalise it if it were typed (so "I", "Thanks", "The" are the exact strings to tap)
-            val sentenceStart = (ctxText.isNotEmpty() || atFieldStart) && WordPrefixRules.sentenceStartArmed(ctxText)
+            val sentenceStart = isSentenceStart(ctxText, atFieldStart)
             return if (sentenceStart) rest.map { it.replaceFirstChar { c -> c.uppercaseChar() } } else rest
         }
         val userWordsList = p?.let { NativeSuggest.userWords(it) } ?: emptyList()
@@ -1421,6 +1423,10 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         )
         return NativeSuggest.suggest(ctx, w, 12, inputs)
     }
+
+    /** The text before the caret ends a sentence (or the field is empty): the next word starts one. */
+    private fun isSentenceStart(ctxText: String, atFieldStart: Boolean): Boolean =
+        (ctxText.isNotEmpty() || atFieldStart) && WordPrefixRules.sentenceStartArmed(ctxText)
 
     /**
      * round 19 — [NgramModel.rank] turned into display strings: a word the training text mostly writes with a

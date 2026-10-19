@@ -924,6 +924,17 @@ class NativeTypingEngineTest {
     }
 
     @Test
+    fun `AI prediction is capitalised like the rest of the list at a sentence start`() {
+        host.aiPredictHook = { _, cb -> cb("zephyr") }
+        var result: List<String>? = null
+        engine.candidates("", leadCap = false) { result = it }   // an empty field: the next word starts a sentence
+        assertEquals("Zephyr", result?.first())
+        host.field.append("hello zibblequonk ")
+        engine.candidates("", leadCap = false) { result = it }
+        assertEquals("zephyr", result?.first())
+    }
+
+    @Test
     fun `AI prediction never fires mid-word — only the empty REST prefix asks`() {
         var asked = false
         host.aiPredictHook = { _, cb -> asked = true; cb("zephyr") }
@@ -956,6 +967,7 @@ class NativeTypingEngineTest {
     @Test
     fun `the base candidate list is always posted before the AI-augmented one, never blocking on it`() {
         val posted = mutableListOf<List<String>>()
+        host.field.append("hello zibblequonk ")   // mid-sentence: an empty field would capitalise the AI word (round 19)
         host.aiPredictHook = { _, cb -> cb("zephyr") }
         engine.candidates("", leadCap = false) { posted.add(it) }
         // Two posts: the plain base list first, THEN the AI-augmented one —

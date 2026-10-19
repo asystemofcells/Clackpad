@@ -206,6 +206,13 @@ class NgramModelTest {
     }
 
     @Test
+    fun `a prefix that is not ASCII completes to nothing instead of matching a truncated byte`() {
+        assertTrue(complete("how ", "\u0161").isEmpty())   // U+0161 would truncate to 'a'
+        assertTrue(complete("", "caf\u00e9").isEmpty())
+        assertEquals(-1, model.idOf("caf\u00e9"))
+    }
+
+    @Test
     fun `maxOut bounds the list and zero gives nothing`() {
         assertEquals(3, next("the ", max = 3).size)
         assertTrue(model.rank(model.contextOf("the ", true), "", 0).isEmpty())
