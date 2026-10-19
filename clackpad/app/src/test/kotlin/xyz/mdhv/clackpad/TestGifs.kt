@@ -1,5 +1,7 @@
 package xyz.mdhv.clackpad
 
+import android.content.Context
+import android.content.ContextWrapper
 import java.io.File
 import java.security.MessageDigest
 
@@ -64,5 +66,18 @@ object TestGifs {
                 else -> throw IllegalArgumentException("unexpected block 0x%02x at %d".format(tag, p - 1))
             }
         }
+    }
+
+    /**
+     * A context whose `filesDir` is an EMPTY folder, for building a [GifTabView] over a list of real seeded names
+     * without ever decoding them: the tab's thumbnail loader looks the files up under `filesDir/gifs`, finds none and
+     * answers `null` synchronously, so no `ImageDecoder` thread is started. (A native GIF decode still running on the
+     * tab's worker thread when the test JVM exits aborts the whole run - "Class not found: java/nio/..." - and
+     * Robolectric's native decoder cannot decode a GIF anyway.) Everything else - prefs, assets, the application
+     * context - is the real thing.
+     */
+    class NoThumbsContext(base: Context) : ContextWrapper(base) {
+        private val empty = File(base.cacheDir, "no-thumbs").apply { mkdirs() }
+        override fun getFilesDir(): File = empty
     }
 }

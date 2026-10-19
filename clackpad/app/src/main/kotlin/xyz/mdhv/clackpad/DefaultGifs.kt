@@ -227,8 +227,21 @@ object DefaultGifs {
         return words.size > 1 && words.all { searchText.contains(it) }
     }
 
+    /** Seeded name -> the manifest's human title ("This is fine"), for [displayTitle]. */
+    fun buildTitleIndex(entries: List<Entry>): Map<String, String> = entries.associate { it.destName to it.title }
+
+    /**
+     * What to PAINT for a GIF search result whose identity string is [name]: the readable manifest
+     * title if [name] is one of the bundled defaults, null for any other file (the user's own
+     * `gif_*.gif` imports and `online_*.gif` inserts keep painting their file name, as ever).
+     * Display only: a tap on a result is resolved by the identity string — the file name — and
+     * never by this text, so a title can repeat or change without touching what gets inserted.
+     */
+    fun displayTitle(titles: Map<String, String>, name: String): String? = titles[name]
+
     @Volatile private var manifestCache: List<Entry>? = null
     @Volatile private var searchIndexCache: Map<String, String>? = null
+    @Volatile private var titleIndexCache: Map<String, String>? = null
 
     /** The bundled manifest, parsed once per process; empty (and not cached) if it cannot be read. */
     fun entries(context: Context): List<Entry> {
@@ -250,6 +263,14 @@ object DefaultGifs {
 
     /** The hook the GIF tab uses: the searchable text for [name], or "" for a file that is not a default. */
     fun searchText(context: Context, name: String): String = searchIndex(context)[name].orEmpty()
+
+    /** [buildTitleIndex] of the bundled manifest, built once per process. */
+    fun titleIndex(context: Context): Map<String, String> {
+        titleIndexCache?.let { return it }
+        val built = buildTitleIndex(entries(context))
+        if (built.isNotEmpty()) titleIndexCache = built
+        return built
+    }
 
     // ── deletion bookkeeping ─────────────────────────────────────────────
 
@@ -281,6 +302,16 @@ object DefaultGifs {
 
     private fun appContext(context: Context): Context = context.applicationContext ?: context
 
+    /**
+     * Test seam: when non-null, [seedIfNeeded] and [seedInBackground] read from this instead of
+     * the APK's assets — lets a test make the background worker stall mid-copy (while it holds
+     * [lock]) so it can prove that a READER (HorizKeebService.doGifList, Settings' grid) really
+     * waits for the seed instead of winning a race. Production never sets it.
+     */
+    @Volatile internal var sourceForTest: Source? = null
+
+    private fun sourceFor(context: Context): Source = sourceForTest ?: AssetsSource(appContext(context))
+
     /** True while some default is still to be seeded — a cheap pref read, safe on the main thread. */
     fun isSeedPending(prefs: SharedPreferences): Boolean = prefs.getInt(PREF_VERSION, 0) < SEED_VERSION
 
@@ -295,7 +326,7 @@ object DefaultGifs {
      * Never throws.
      */
     fun seedIfNeeded(context: Context, prefs: SharedPreferences, dir: File): Boolean =
-        seed(AssetsSource(appContext(context)), prefs, dir)
+        seed(sourceFor(context), prefs, dir)
 
     /**
      * Starts [seedIfNeeded] on a worker thread unless the stored version is
@@ -305,7 +336,7 @@ object DefaultGifs {
      * when nothing was needed) so a test can join it.
      */
     fun seedInBackground(context: Context, prefs: SharedPreferences, dir: File): Thread? =
-        seedInBackground(AssetsSource(appContext(context)), prefs, dir)
+        seedInBackground(sourceFor(context), prefs, dir)
 
     internal fun seedInBackground(
         source: Source,

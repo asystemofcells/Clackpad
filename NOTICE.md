@@ -4,6 +4,13 @@ Clackpad bundles third-party data and assets. Their notices are reproduced here
 in full, and the same notices are shown in the app under **Clackpad Config →
 About → Licenses & Attribution**.
 
+The one exception is the 16 starter GIFs under
+`clackpad/app/src/main/assets/default_gifs/`: they are third-party copyrighted
+clips and memes supplied by the project owner, with no licence notice to
+reproduce, and **no licence to them is granted by this repository**.
+`docs/DEFAULT_GIFS.md` lists them, what each apparently is (unverified), and the
+licensing caveat the owner must resolve before a public release.
+
 The `:llama-native` module (added for local `.gguf` model inference, see
 `docs/ARCHITECTURE_NOTES.md`'s "Local GGUF inference" section) compiles real
 upstream C/C++ source at build time rather than a Kotlin/Java dependency, so

@@ -84,7 +84,7 @@ Two bridge implementations exist, registered under the same JS-visible name
 | 34 | `textAfterCursor(n: Int): String` | Up to `n` (clamped 1–2000) chars after cursor. |
 | 35 | `aiRewrite(text: String, tone: String)` | Routes to RemoteAi (BYO) → LocalModelAi → on-device AiEngine; async via `onAiRewrite`/`onAiError`. |
 | 36 | `aiComplete(context: String)` | Same routing precedence; async via `onAiComplete`. |
-| 37 | `gifList(): String` | Imported GIF filenames, JSON array. |
+| 37 | `gifList(): String` | GIF filenames in the app-private `gifs/` folder, newest first, JSON array: the user's imports plus the 16 bundled default GIFs seeded there on first run (`DefaultGifs`, `docs/DEFAULT_GIFS.md`). |
 | 38 | `insertGif(name: String)` | Inserts via `commitContent`, checked against the field's accepted MIME types, served through a `FileProvider`. |
 | 39 | `insertSignature(dataUrl: String)` | Decodes base64 PNG, writes to `gifs/sig_<nanoTime>.png`, inserts via `commitContent`. |
 | 40 | `recognizeInk(payload: String)` | ML Kit Digital Ink handwriting recognition; async via `onInkResult`. |

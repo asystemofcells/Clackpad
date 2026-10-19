@@ -32,7 +32,10 @@ import org.robolectric.annotation.GraphicsMode
  * [DeviceParityHarness]. The tab goes through the real [HorizKeebService]
  * (its onCreate seeds, the tab's own list call returns the 16 names), is
  * rendered at its first screenful and again after a horizontal drag (the
- * masonry scrolls sideways). Output: `app/build/device-parity/`. Skipped
+ * masonry scrolls sideways). The keyboard-search results row is rendered too,
+ * in the frame where the thumbnails have not decoded yet: with the readable
+ * titles (what ships) next to the board's raw-file-name fallback (what a
+ * user's own file still gets). Output: `app/build/device-parity/`. Skipped
  * unless `-Dskinparity` is set.
  *
  * Thumbnails come from the real `ImageDecoder` on the real seeded files; if
@@ -179,5 +182,55 @@ class DeviceParityDefaultGifsRenderTest {
     fun `render Settings GIFs and Stickers with the 16 defaults at a second density`() {
         Assume.assumeTrue(System.getProperty("skinparity") != null)
         renderSettings("defaultgifs_288dpi")
+    }
+
+    // ── the keyboard-search results row, thumbnails not yet decoded ──────
+
+    private class RowEnv(private val tabHost: ToolsHost) : ToolsTabEnv {
+        override val host: ToolsHost get() = tabHost
+        override val theme: SkinTheme = SkinTheme()
+        override val scale: Float = 1f
+        override fun closePanel() {}
+        override fun switchTab(id: String) {}
+    }
+
+    /** Draws the board right now (no looper idling, so no thumbnail has landed) and writes it to [name]. */
+    private fun snapNow(f: DeviceParityHarness.Fixture, name: String) {
+        DeviceParityHarness.relayout(f)
+        val bmp = Bitmap.createBitmap(f.container.width, f.container.height, Bitmap.Config.ARGB_8888)
+        f.container.draw(Canvas(bmp))
+        File(DeviceParityHarness.outDir, name).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun renderSearchRow(prefix: String) {
+        freshInstall()
+        val f = DeviceParityHarness.build()
+        val listed = JSONArray(DeviceParityHarness.call(f.service, "doGifList") as String) // waits for the seed
+        assertEquals(defaults, List(listed.length()) { listed.getString(it) })
+        val host = DeviceParityHarness.field(f.service, "toolsHost") as ToolsHost
+
+        // The tab's own match push, through the real host, onto the real board in GIF query mode.
+        f.view.openSearch(KeyboardSearchKind.GIF)
+        val tab = GifTabView(TestGifs.NoThumbsContext(f.service), host, RowEnv(host)) // nothing to decode: the frame under test is the pre-thumbnail one
+        tab.onQueryChanged("")
+        assertEquals("the board holds the file names as its identity", defaults, f.view.searchResults())
+        snapNow(f, "${prefix}_search_row_titles.png")
+
+        // For comparison: the same labels with no thumbs at all, i.e. the board's own file-name fallback.
+        f.view.setSearchResults(defaults)
+        snapNow(f, "${prefix}_search_row_filenames_before.png")
+    }
+
+    @Test
+    fun `render the keyboard search row with the defaults' titles before the thumbnails decode`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        renderSearchRow("defaultgifs_xxhdpi")
+    }
+
+    @Test
+    @Config(qualifiers = "w675dp-h1400dp-288dpi")
+    fun `render the keyboard search row with the defaults' titles at a second density`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        renderSearchRow("defaultgifs_288dpi")
     }
 }

@@ -24,10 +24,15 @@ does not own them and nothing in this repository grants a licence to them.
 the owner must decide on**, not something this code or this document settles.
 If in doubt, remove them (below) before a public release.
 
-The "apparent source" column is only what the picture itself shows or what the
-owner's file names and captions suggest. It has not been verified against any
-rights-holder or catalogue, so treat every entry as "apparent", not as
-attribution.
+The "apparent source" column is the implementer's best reading of what the
+pictures themselves show (captions, watermarks, art style), and nothing more.
+The uploaded files carried hash-style names, so there were no owner-supplied
+file names, captions or notes to go on. The column is **unverified** (not
+checked against any rights-holder or catalogue) and is there for the owner to
+correct; treat every entry as "apparent", not as attribution. The one place a
+franchise name does not come from the picture is the `family guy` search keyword
+on clip 06, which came from the implementation brief; nothing in the clip itself
+confirms it.
 
 | # | Asset (`default_gifs/`) | Seeded as | Title (manifest) | Format | Apparent source |
 |---|---|---|---|---|---|
@@ -36,7 +41,7 @@ attribution.
 | 03 | `03-spongebob-toothbrush.gif` | `default_spongebob-toothbrush.gif` | SpongeBob brushing | animated, 65 frames, 320x177 | Apparent *SpongeBob SquarePants* |
 | 04 | `04-dark-room-red-glow.gif` | `default_dark-room-red-glow.gif` | Dark room, red glow | animated, 45 frames, 320x179 | Dark corridor in which a red blade ignites; resembles a *Star Wars* film scene, origin not confirmed |
 | 05 | `05-simpsons-thats-the-joke.gif` | `default_simpsons-thats-the-joke.gif` | That's the joke | still, 640x359 | Apparent *The Simpsons* (stand-up comedian at a microphone, "That's the joke") |
-| 06 | `06-ostrich-ahaha.gif` | `default_ostrich-ahaha.gif` | Ostrich laughing | animated, 9 frames, 216x161 | Apparent animated TV clip of an ostrich captioned "Ahahaa!"; the owner's notes say *Family Guy*, not confirmed |
+| 06 | `06-ostrich-ahaha.gif` | `default_ostrich-ahaha.gif` | Ostrich laughing | animated, 9 frames, 216x161 | Apparent animated TV clip of an ostrich captioned "Ahahaa!"; the implementation brief suggested *Family Guy*, which nothing visible in the clip confirms |
 | 07 | `07-homer-brain-monkey.gif` | `default_homer-brain-monkey.gif` | Homer's brain monkey | animated, 28 frames, 320x179 | Apparent *The Simpsons* (Homer's brain as a cymbal-clapping monkey; carries an imgflip.com watermark) |
 | 08 | `08-this-is-fine-dog.gif` | `default_this-is-fine-dog.gif` | This is fine | animated, 33 frames, 320x177 | Apparent "This is fine" dog-in-a-burning-room webcomic panel (*Gunshow*, K.C. Green) |
 | 09 | `09-beaver-dam.gif` | `default_beaver-dam.gif` | Dam! | animated, 14 frames, 108x108 | Apparent sticker-style animation of a beaver and a boot; origin unknown |
@@ -136,6 +141,16 @@ find the right clip; several words must all be present ("tom cat"). A file that
 is not a default is matched on its name alone, so results for the user's own
 GIFs do not change. See `DefaultGifs.searchText` / `matches`.
 
+**Results row titles.** In the keyboard's GIF search row each result is a
+thumbnail; until it has decoded (or if it never does) the board used to paint
+the raw file name tail-ellipsised into the square cell, which for a default
+reads "….gif". For the defaults the tab now supplies a small title cell
+(`GifTitleDrawable`, the manifest `title` wrapped over a few lines) through the
+board's existing thumbnail channel; the user's own files still get the board's
+file-name fallback. Only what is painted changes: the label list pushed to the
+board is still the file names, and a tap is resolved by that label, so tap
+routing is untouched (`DefaultGifs.displayTitle` is the mapping).
+
 The GIF tab and the Settings grid are drawn without per-cell content
 descriptions today, so there is nothing to relabel with the manifest title; no
 new accessibility plumbing was added.
@@ -171,6 +186,21 @@ roughly 9 MB (GIF is already compressed, so there is nothing for deflate to
 save), and `filesDir` to grow by the same amount on first run. No network
 access is involved anywhere.
 
-Auto Backup is on by default for this app (`allowBackup` is not disabled and
-there is no backup rule file), so the seeded files also count toward the
-backup quota like any other app data.
+## Backup size
+
+Auto Backup is on by default (the manifest sets none of `allowBackup`,
+`dataExtractionRules` or `fullBackupContent`), so `filesDir` counts toward the
+roughly 25 MB per-app cloud backup cap. The seeded GIFs add about 9.0 MB
+(9,034,501 bytes) to `filesDir/gifs/`, on top of about 12.9 MB (12,920,608
+bytes) of default stickers that `DefaultStickers` already seeds into
+`filesDir/stickers/`: about 22 MB of re-creatable files before any of the
+user's own content, which leaves little headroom (Android stops backing up an
+app whose data is over the cap). This is not changed here. Options: (1) exclude
+the seeded files with backup rules (`dataExtractionRules` for Android 12+,
+`fullBackupContent` for older versions), which match by directory or path, so
+the defaults would first need a directory of their own (the GIF list, the insert
+path, the FileProvider paths and Settings would then read two folders); (2) keep
+them in `noBackupFilesDir`, which is never backed up, with the same two-folder
+reads. Either way the seed-version pref must not be restored without the files
+(exclude it too, or have the seeder key on file presence), or a restored
+install would believe the defaults are already seeded.

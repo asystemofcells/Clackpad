@@ -76,7 +76,7 @@ object ToolsTabGif {
  * `"clackpad_prefs"` [SharedPreferences] file instead of the WebView's
  * `localStorage` this native surface doesn't have.
  */
-private object GifFavorites {
+internal object GifFavorites { // internal, not private: DefaultGifsFirstRunTest drives the real store
     private const val PREFS_NAME = "clackpad_prefs"
     private const val KIND = "gif"
     private fun key() = "clackpad_favs_$KIND"
@@ -118,7 +118,7 @@ private object GifFavorites {
  *  round-7/item4 dropped `searchOpen`/`searchKbOpen`: the search box + mini
  *  keyboard they gated are gone (search hands off to the REAL keyboard
  *  now), so there is no more in-panel "is search open" state to remember. */
-private object GifTabState {
+internal object GifTabState { // internal, not private: DefaultGifsFirstRunTest resets the process-wide filter
     var query: String = ""
     var favOnly: Boolean = false
 }
@@ -134,6 +134,85 @@ private data class GifOnlineHit(val id: String, val thumb: String, val full: Str
                 GifOnlineHit(o.optString("id"), o.optString("thumb"), o.optString("full"))
             }
         }.getOrDefault(emptyList())
+    }
+}
+
+/**
+ * What the keyboard-search results row paints in a bundled default GIF's cell while its
+ * thumbnail is still decoding (or never decodes): the readable manifest title, wrapped over a
+ * few lines, instead of the board's own fallback, which is the raw file name tail-ellipsised
+ * into a square cell ("…s-fine-dog.gif").
+ *
+ * It rides the board's existing `thumbs` channel ([ToolsHost.setKeyboardSearchResults]), so
+ * neither board view changes and, crucially, neither does the tap routing: the board resolves a
+ * tap by the LABEL string it was given (still the file name, see [GifTabView.pushGifSearchResults]);
+ * this only changes what is painted. Sized from its own bounds, so it is unit-agnostic (the
+ * portrait and landscape boards both draw their cells in design units). The board has already
+ * clipped to the rounded cell, so the tint is a plain rect. The user's own files never get one:
+ * they keep the board's file-name fallback.
+ */
+internal class GifTitleDrawable(private val title: String) : Drawable() {
+    private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(15, 255, 255, 255) }
+    private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#E4E4EC")
+        typeface = Typeface.SANS_SERIF
+    }
+    private var layout: StaticLayout? = null
+    private var layoutW = -1
+    private var layoutH = -1
+
+    /** The text this cell shows, for tests and accessibility. */
+    val text: String get() = title
+
+    private fun layoutFor(w: Int, h: Int): StaticLayout? {
+        if (w <= 0 || h <= 0) return null
+        if (layout != null && layoutW == w && layoutH == h) return layout
+        val pad = h * PAD_FRAC
+        val avail = (w - 2 * pad).toInt().coerceAtLeast(1)
+        var size = (h * FONT_FRAC).coerceAtLeast(1f)
+        textPaint.textSize = size
+        // A word wider than the cell would be broken mid-word ("Technica/lly"): shrink the type, down to a
+        // floor, until the longest word fits on a line of its own.
+        val longest = title.split(Regex("\\s+")).maxOfOrNull { textPaint.measureText(it) } ?: 0f
+        if (longest > avail) {
+            size = (size * avail / longest).coerceAtLeast(h * MIN_FONT_FRAC).coerceAtLeast(1f)
+            textPaint.textSize = size
+        }
+        val fm = textPaint.fontMetrics
+        val lineH = (fm.descent - fm.ascent).coerceAtLeast(1f)
+        val lines = ((h - 2 * pad) / lineH).toInt().coerceIn(1, MAX_LINES)
+        layout = StaticLayout.Builder.obtain(title, 0, title.length, textPaint, avail)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setMaxLines(lines)
+            .setEllipsize(android.text.TextUtils.TruncateAt.END)
+            .build()
+        layoutW = w
+        layoutH = h
+        return layout
+    }
+
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        if (b.isEmpty) return
+        canvas.drawRect(b, bg)
+        val l = layoutFor(b.width(), b.height()) ?: return
+        val pad = b.height() * PAD_FRAC
+        canvas.save()
+        canvas.translate(b.left + pad, b.top + (b.height() - l.height) / 2f)
+        l.draw(canvas)
+        canvas.restore()
+    }
+
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {}
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+
+    private companion object {
+        const val PAD_FRAC = 0.09f
+        const val FONT_FRAC = 0.2f
+        const val MIN_FONT_FRAC = 0.13f
+        const val MAX_LINES = 4
     }
 }
 
@@ -426,8 +505,10 @@ class GifTabView(
         val gen = ++gifSearchResultGen
         val local = filteredLocal()
         val online = visibleOnlineHits()
-        val labels = local + online.map { "GIF ${it.id}" }
-        val thumbs = (local.map { cellDrawables[it] } + List(online.size) { null }).toMutableList()
+        val labels = local + online.map { "GIF ${it.id}" } // IDENTITY: what a tap resolves. Never a title.
+        // Until a thumbnail lands, a bundled default shows its readable title instead of the board's
+        // raw-file-name fallback; a null entry (the user's own file, an online hit) keeps that fallback.
+        val thumbs = (local.map { cellDrawables[it] ?: titlePlaceholder(it) } + List(online.size) { null }).toMutableList()
         host.setKeyboardSearchResults(labels, thumbs)
         for ((i, name) in local.withIndex()) {
             if (cellDrawables.containsKey(name)) continue // already cached, or already in flight for the grid
@@ -435,7 +516,7 @@ class GifTabView(
             loader.load(name) { drawable ->
                 cellDrawables[name] = drawable
                 if (gen != gifSearchResultGen) return@load
-                thumbs[i] = drawable
+                thumbs[i] = drawable ?: titlePlaceholder(name) // a default that never decodes still reads as its title
                 host.setKeyboardSearchResults(labels, thumbs)
             }
         }
@@ -460,6 +541,18 @@ class GifTabView(
     private val defaultSearchIndex: Map<String, String> by lazy {
         runCatching { DefaultGifs.searchIndex(context) }.getOrDefault(emptyMap())
     }
+
+    /** Manifest titles of the bundled defaults ([DefaultGifs.titleIndex]), built on first use; what the
+     *  results row PAINTS for one of them until its thumbnail lands (see [titlePlaceholder]). */
+    private val defaultTitles: Map<String, String> by lazy {
+        runCatching { DefaultGifs.titleIndex(context) }.getOrDefault(emptyMap())
+    }
+
+    /** The display-label mapping for the results row: a [GifTitleDrawable] for a bundled default, null for
+     *  any other file (the board then paints the file name, exactly as before). Display only — the identity
+     *  string pushed in [pushGifSearchResults]'s `labels` stays the file name, which is what a tap resolves. */
+    internal fun titlePlaceholder(name: String): Drawable? =
+        DefaultGifs.displayTitle(defaultTitles, name)?.let { GifTitleDrawable(it) }
 
     private fun filteredLocal(): List<String> {
         val q = GifTabState.query

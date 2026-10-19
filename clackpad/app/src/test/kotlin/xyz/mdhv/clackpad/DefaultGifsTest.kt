@@ -3,7 +3,6 @@ package xyz.mdhv.clackpad
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -244,6 +243,33 @@ class DefaultGifsTest {
         assertEquals(listOf("default_this-is-fine-dog.gif"), hits("fine "))
     }
 
+    // ── display titles ───────────────────────────────────────────────────
+
+    private val titles by lazy { DefaultGifs.buildTitleIndex(manifest) }
+
+    @Test
+    fun `every default has a readable display title, and it is the manifest's, not the file name`() {
+        assertEquals(manifest.map { it.destName }.toSet(), titles.keys)
+        assertEquals("This is fine", DefaultGifs.displayTitle(titles, "default_this-is-fine-dog.gif"))
+        assertEquals("Please sir, may I have some less", DefaultGifs.displayTitle(titles, "default_please-sir-some-less.gif"))
+        assertEquals("Anakin and Padmé", DefaultGifs.displayTitle(titles, "default_anakin-padme-looks.gif"))
+        for (e in manifest) {
+            val shown = DefaultGifs.displayTitle(titles, e.destName)
+            assertEquals(e.title, shown)
+            assertFalse("${e.destName} paints a title, not a file name", shown!!.endsWith(".gif") || shown.startsWith(DefaultGifs.DEST_PREFIX))
+        }
+    }
+
+    @Test
+    fun `a file that is not a bundled default has no display title, so it keeps painting its name`() {
+        for (n in listOf("gif_1738000000000.gif", "online_99.gif", "cat_typing.gif", "party_wave.gif", "")) {
+            assertEquals(n, null, DefaultGifs.displayTitle(titles, n))
+        }
+        // not even a near miss: the asset's numbered name is not the seeded name
+        assertEquals(null, DefaultGifs.displayTitle(titles, "08-this-is-fine-dog.gif"))
+        assertEquals(null, DefaultGifs.displayTitle(titles, "DEFAULT_THIS-IS-FINE-DOG.GIF"))
+    }
+
     // ── manifest <-> assets bijection ────────────────────────────────────
 
     private val assetGifs: List<File> by lazy {
@@ -357,6 +383,5 @@ class DefaultGifsTest {
     fun `the bundle is at most 12 MB`() {
         val total = assetGifs.sumOf { it.length() }
         assertTrue("bundle is $total bytes", total <= 12L * 1024 * 1024)
-        assertNotNull(total)
     }
 }
