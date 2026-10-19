@@ -69,6 +69,14 @@ android {
     // Regenerate with stickers/tools/build_android_assets.py, never by hand.
     sourceSets["main"].assets.srcDir("../../shared-libraries/stickers/android-assets")
 
+    // The 16 default GIFs (src/main/assets/default_gifs/: the .gif files + manifest.json)
+    // need no source-set line — src/main/assets is already an asset root — and nothing in
+    // this file (no noCompress/androidResources block, no packaging excludes, no lint
+    // options; shrinkResources never touches assets/) changes how they are packaged. AGP's
+    // default no-compress list includes .gif, so they are stored as-is and the APK grows by
+    // about the files' size (~9 MB). DefaultGifs.kt seeds them into filesDir/gifs; see
+    // docs/DEFAULT_GIFS.md (including the licensing note for these third-party clips).
+
     buildFeatures {
         aidl = true          // Shizuku user-service interface
         buildConfig = true   // CLACKPAD_DEBUG_METRICS flag (P0.2)

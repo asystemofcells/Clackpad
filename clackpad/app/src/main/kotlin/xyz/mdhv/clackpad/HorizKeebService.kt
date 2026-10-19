@@ -2143,6 +2143,9 @@ class HorizKeebService : InputMethodService() {
 
     /** Shared body of `AndroidBridge.gifList`/[ToolsHost.gifList]. */
     private fun doGifList(): String {
+        // No-op once seeded (one pref read); if onCreate's background seed is still copying this
+        // waits for it, so the list is never the empty/half one a first open would otherwise show.
+        runCatching { DefaultGifs.seedIfNeeded(this, prefs(), gifsDir()) }
         val files = gifsDir().listFiles { f -> f.isFile && f.name.endsWith(".gif", true) }
             ?.sortedByDescending { it.lastModified() } ?: emptyList()
         val arr = org.json.JSONArray()
@@ -6751,6 +6754,11 @@ class HorizKeebService : InputMethodService() {
         super.onCreate()
         runCatching { DefaultStickers.seedIfNeeded(this, prefs(), stickersDir()) }
             .onFailure { android.util.Log.e("Clackpad", "DefaultStickers.seedIfNeeded failed", it) }
+        // The 16 bundled default GIFs. The ~9 MB copy runs on its own thread (a first-run
+        // cost only; afterwards this is one pref read and no thread), and doGifList() waits
+        // on the same lock, so the GIF tab never opens on a half-seeded or empty list.
+        runCatching { DefaultGifs.seedInBackground(this, prefs(), gifsDir()) }
+            .onFailure { android.util.Log.e("Clackpad", "DefaultGifs.seedInBackground failed", it) }
         // Best-effort: if the user has already granted Shizuku, bind the pointer
         // service now. Harmless no-op when Shizuku is absent.
         // Deliberately still DisplayMetrics (not availableWidthPx/laid-out width):

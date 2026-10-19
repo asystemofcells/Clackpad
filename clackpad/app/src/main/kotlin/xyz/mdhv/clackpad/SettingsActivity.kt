@@ -272,6 +272,12 @@ class SettingsActivity : Activity() {
         // top of a crash-recovery screen, which always wins.
         recoveringFromCrash = recovering
         if (recovering) return
+        // Settings can be opened before the keyboard has ever run, so the default GIFs
+        // (DefaultGifs) are seeded from here too: started now, on its own thread, so they are
+        // normally already on disk by the time GIFs and Stickers is opened; that section
+        // calls seedIfNeeded() itself, which waits on the same lock if the copy is still going.
+        runCatching { DefaultGifs.seedInBackground(this, prefs, gifsDir()) }
+            .onFailure { android.util.Log.e("Clackpad", "DefaultGifs.seedInBackground failed", it) }
         // Checkpoint settings as they stood BEFORE this session touches anything,
         // so "restore a version" can undo everything done since the last time
         // Config was opened. Must run before any UI is built / any pref write.
@@ -4254,7 +4260,12 @@ class SettingsActivity : Activity() {
                     setMargins(0, (4*d).toInt(), (4*d).toInt(), 0)
                 }
                 isClickable = true
-                setOnClickListener { f.delete(); notifyChanged(); showSection(sectionId) }
+                setOnClickListener {
+                    f.delete()
+                    // A bundled default GIF stays deleted (no-op for every other file); see DefaultGifs.
+                    runCatching { DefaultGifs.noteDeleted(this@SettingsActivity, prefs, f.name) }
+                    notifyChanged(); showSection(sectionId)
+                }
             })
             grid.addView(cell)
         }
@@ -4267,6 +4278,9 @@ class SettingsActivity : Activity() {
 
         add(sectionHeader("My GIFs", d))
         add(actionButton("➕  Add a GIF from your device", d) { pickGif() })
+        // Never list before the bundled defaults have landed (blocks only if the copy is still
+        // running, and only the first time): the grid must not open empty or half-filled.
+        runCatching { DefaultGifs.seedIfNeeded(this, prefs, gifsDir()) }
         val gifs = gifsDir().listFiles { f -> f.isFile && f.name.endsWith(".gif", true) }
             ?.sortedByDescending { it.lastModified() } ?: emptyArray<java.io.File>().toList()
         if (gifs.isEmpty()) add(emptyBowl("No GIFs yet. Tap “Add a GIF” to import one.", d))
@@ -5583,7 +5597,7 @@ class SettingsActivity : Activity() {
         }
 
         add(sectionHeader("GIFs", d))
-        add(hintRow("My GIFs only shows what you've already imported.", d,
+        add(hintRow("My GIFs only shows GIFs already on this device: the ones you've imported and the starter set bundled with the app.", d,
             more = "There's no GIF search or network call, so nothing will ever appear here otherwise."))
 
         add(actionButton("Clear log", d) {

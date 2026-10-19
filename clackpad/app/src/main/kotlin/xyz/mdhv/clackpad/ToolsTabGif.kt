@@ -455,10 +455,17 @@ class GifTabView(
 
     // ── data shaping — mirrors buildGrid()'s own filter ──────────────────
 
+    /** Title + keyword text of the bundled default GIFs ([DefaultGifs.searchIndex]), built on the
+     *  first non-empty query only. A file that is not in it is matched on its name alone, as ever. */
+    private val defaultSearchIndex: Map<String, String> by lazy {
+        runCatching { DefaultGifs.searchIndex(context) }.getOrDefault(emptyMap())
+    }
+
     private fun filteredLocal(): List<String> {
         val q = GifTabState.query
+        val ql = q.lowercase()
         return names.filter { n ->
-            (q.isEmpty() || n.lowercase().contains(q.lowercase())) &&
+            (q.isEmpty() || n.lowercase().contains(ql) || DefaultGifs.matches(defaultSearchIndex[n], ql)) &&
                 (!GifTabState.favOnly || GifFavorites.isFav(context, n))
         }
     }
