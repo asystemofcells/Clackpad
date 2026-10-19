@@ -193,6 +193,21 @@ class NativeToolsPanel(
          *  icon asset. */
         private val VERNACULAR_TAB = NavTabSpec("vernacular", "Vernacular", textIcon = "✱")
 
+        /** Every tab this panel has a nav entry for, whatever the layout, the Trackpad Row or the
+         *  capabilities currently hide it from the nav — [specFor]'s lookup table. */
+        private val ALL_SPECS: List<NavTabSpec> =
+            BASE_TABS + AI_TAB + MID_TABS + RECOVER_TAB + FLOAT_TAB + VERNACULAR_TAB
+
+        private fun specFor(id: String): NavTabSpec? = ALL_SPECS.firstOrNull { it.id == id }
+
+        /**
+         * Tab ids that are a sub-view of another tab and never have a nav entry of their own:
+         * `child -> the tab whose entry stands for it`. The Sticker editor is opened from, and
+         * returns to, the Stickers tab; while it is up the panel is "on" Stickers as far as "which
+         * tab does More options come back to" and "is this tab in my nav" are concerned.
+         */
+        internal val SUB_TABS: Map<String, String> = mapOf(ToolsTabStickerEditor.ID to ToolsTabStickers.ID)
+
         /** `CFG.navFixedTabs`'s own fallback list (HorizKeebService.kt-
          *  adjacent JS ~11622-11623) — used for the `hfixed` layout when the
          *  host hasn't pushed an explicit user pick via [setNav].
@@ -253,6 +268,12 @@ class NativeToolsPanel(
      *  ▸ Trackpad Row — see [setRowShortcutTabs]'s own doc). Excluded from
      *  [allTabs] so they don't clutter this panel's own nav too. */
     private var rowShortcutTabs: Set<String> = emptySet()
+    /** A catalogue tab the panel was opened on although its nav does not list it (a deep link —
+     *  the Macros badge, the Float long-press — to a tab the user's `hfixed` pick leaves out, or
+     *  that a Private Mode / capability gate drops). It is appended to the nav for as long as the
+     *  panel stays open, so the panel never sits on a tab its own nav has no entry for; cleared by
+     *  [close]. See [open]. */
+    private var pinnedTabId: String? = null
     /** How far the `hscroll`/`vscroll` tab strip is currently scrolled, in
      *  DESIGN UNITS along that layout's scroll axis (never negative, never
      *  past [ToolsNavLayout.maxScroll] — see [onTouchEvent]'s drag handling
@@ -287,7 +308,10 @@ class NativeToolsPanel(
      *  wants "reopen whichever tab was last open" for its own `"tools"`
      *  token (mirrors `keyboard.html`'s `panelTab` default-to-last-tab
      *  behaviour) can track it without this class exposing [currentTabId]
-     *  itself as a public var. */
+     *  itself as a public var. [isNavSuppressed] is already up to date when
+     *  this fires: a host that remembers "the last More-options tab" should
+     *  skip the tabs opened without a nav (a Trackpad Row shortcut's own
+     *  tab is not where More options belongs). */
     var onTabChanged: ((String) -> Unit)? = null
 
     /** The id of the tab currently shown in the body rect (`"clip"` before
@@ -376,6 +400,11 @@ class NativeToolsPanel(
      *  every host `"tools"`-token open) keeps the full nav, unchanged. */
     fun open(tab: String, suppressNav: Boolean = false) {
         navSuppressed = suppressNav
+        // The panel never sits on a tab its own nav has no entry for: a catalogue tab the nav
+        // doesn't list (see [pinnedTabId]) is added to it for as long as the panel stays open.
+        // [HorizKeebService.openToolsTab] picks a listed tab wherever the caller has no
+        // particular one in mind, so this is the safety net for an explicit request.
+        if (!suppressNav && !listedInNav(tab) && specFor(tab) != null) pinnedTabId = tab
         revealPending = landscape
         switchTabInternal(tab)
         if (visibility != VISIBLE) visibility = VISIBLE
@@ -391,6 +420,7 @@ class NativeToolsPanel(
      *  than inside a shared "panel closed" primitive. */
     fun close() {
         if (visibility == GONE) return
+        pinnedTabId = null
         visibility = GONE
         onClosed?.invoke()
     }
@@ -522,6 +552,13 @@ class NativeToolsPanel(
      *  [DEFAULT_FIXED_TABS] when empty, exactly like the JS), `hscroll`/
      *  `vscroll` show [allTabs] in full, and so does the landscape column. */
     private fun visibleTabs(): List<NavTabSpec> {
+        val listed = listedTabs()
+        val pinned = pinnedTabId?.let { id -> if (listed.any { it.id == id }) null else specFor(id) }
+        return if (pinned == null) listed else listed + pinned
+    }
+
+    /** [visibleTabs] before a [pinnedTabId] is appended: what the nav lists by its own rules. */
+    private fun listedTabs(): List<NavTabSpec> {
         val caps = host.capabilities
         val eligible = allTabs(caps)
         // hfixed's seven are a bottom bar's capacity; the landscape column scrolls, and is the
@@ -531,6 +568,59 @@ class NativeToolsPanel(
         val chosen = fixedTabsPref.ifEmpty { DEFAULT_FIXED_TABS }
         return chosen.mapNotNull { byId[it] }
     }
+
+    private fun listedInNav(id: String): Boolean = listedTabs().any { it.id == id }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // Which tab may the panel open on (the host asks; see HorizKeebService.openToolsTab)
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** Ids of the tabs the nav lists right now, in drawn order (left to right, or top to bottom
+     *  in the column) — what the user can see and tap, after the layout's own pick, the Trackpad
+     *  Row dedup, the capability gates and the landscape column's list-everything rule. */
+    fun navTabIds(): List<String> = visibleTabs().map { it.id }
+
+    /** `true` if tab [id] — or the tab it is a sub-view of ([SUB_TABS]) — has an entry in the nav
+     *  right now. A tab for which this is `false` has nothing highlighted when it is open. */
+    fun isInNav(id: String): Boolean = (SUB_TABS[id] ?: id) in navTabIds()
+
+    /** `true` if opening [id] WITH the nav leaves the panel on a tab the nav lists: it is listed,
+     *  or [open] can add it ([pinnedTabId]) because the catalogue has an entry for it. */
+    fun canShowWithNav(id: String): Boolean = isInNav(id) || specFor(id) != null
+
+    /** `true` if the user's Trackpad Row gives tab [id] its own one-tap shortcut. */
+    fun hasRowShortcut(id: String): Boolean = id in rowShortcutTabs
+
+    /**
+     * The tab the panel opens on when nothing better is known: the FIRST tab of the nav as drawn
+     * (leftmost on a bottom bar, topmost in the column). On `hfixed` that is the user's own first
+     * pick (the tab they put at the head of the bar); on the other layouts it is the catalogue's
+     * first tab the Trackpad Row doesn't already reach — Clipboard, then Emoji, then GIFs, ... —
+     * so with Clipboard and Emoji on the row (the default row has both), GIFs.
+     *
+     * Falls back to the first tab the catalogue makes eligible, ignoring the `hfixed` pick, when
+     * the nav lists nothing at all (a pick made entirely of tabs the capabilities drop).
+     */
+    fun firstNavTab(): String =
+        listedTabs().firstOrNull()?.id
+            ?: allTabs(host.capabilities).firstOrNull()?.id
+            ?: BASE_TABS.first().id
+
+    /**
+     * "More options": the tab [wanted] (the one used last — a sub-view counts as the tab it
+     * belongs to), but ONLY if the nav lists it right now; otherwise [firstNavTab]. [wanted] =
+     * `null` means "nothing remembered", for which the default is Clipboard — `keyboard.html`'s own
+     * `panelTab` default — again only if the nav lists it. This is what keeps More options from
+     * opening on Clipboard when the Trackpad Row already has a Clipboard button and so the nav has
+     * no Clipboard entry.
+     */
+    fun resolveNavTab(wanted: String?): String {
+        val tab = SUB_TABS[wanted ?: ""] ?: wanted ?: ToolsTabClip.ID
+        return if (tab in navTabIds()) tab else firstNavTab()
+    }
+
+    /** `true` while the nav bar is suppressed (the panel was opened from a Trackpad Row shortcut). */
+    val isNavSuppressed: Boolean get() = navSuppressed
 
     // ─────────────────────────────────────────────────────────────────────
     // Current tab lifecycle
@@ -580,7 +670,16 @@ class NativeToolsPanel(
         override val theme: SkinTheme get() = this@NativeToolsPanel.theme
         override val scale: Float get() = this@NativeToolsPanel.scale
         override fun closePanel() = close()
-        override fun switchTab(id: String) = open(id)
+        /** Stays in the mode the panel is in (a tab reached from a Trackpad Row shortcut keeps its
+         *  nav-less body and the row on top — it never grows a nav of its own mid-flight), and never
+         *  strands the panel on a tab its nav doesn't list: with the nav up, a target it has no
+         *  entry for (Clipboard from the generator's close button, when the row already has
+         *  Clipboard) becomes [resolveNavTab]'s pick. The current tab is always allowed — a tab
+         *  rebuilding itself, as One-handed does. */
+        override fun switchTab(id: String) {
+            val ok = navSuppressed || id == currentTabId || isInNav(id)
+            open(if (ok) id else resolveNavTab(id), navSuppressed)
+        }
         override val navLayout: String get() = if (navSuppressed) NAV_NONE else this@NativeToolsPanel.navShape
     }
 

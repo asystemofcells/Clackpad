@@ -28,6 +28,12 @@ import org.robolectric.annotation.Config
  * in the row (Clipboard) read, at a glance, like it was still the active
  * one — see `drawNav`'s own `dimAll` doc for the fix.
  *
+ * Round 20 (the "More options opens Clipboard, which has no nav entry" report) went one step
+ * further: a catalogue tab the nav doesn't list is no longer left selected-by-nothing — [NativeToolsPanel.open]
+ * adds it to the nav for as long as the panel stays open ([NativeToolsPanel]'s `pinnedTabId`), so
+ * the panel never sits on a tab its own nav has no entry for. `dimAll` remains for the only tabs
+ * that can't be added: a sub-view of another tab (the Sticker editor).
+ *
  * These tests pin [NativeToolsPanel.tabColorForTest] directly rather than
  * rasterising a bitmap and sampling pixels — same technique as
  * [NativeToolsPanelBackLabelAlignmentTest]'s label-Y seams.
@@ -118,23 +124,49 @@ class NativeToolsPanelOffListActiveTabTest {
     // ── the bug: hfixed + an off-list active tab ─────────────────────────
 
     @Test
-    fun `hfixed with emoji active (off-list) dims every visible tab instead of leaving Clipboard looking selected`() {
+    fun `hfixed with emoji opened (off-list) adds Emoji to the nav and highlights it, never leaving Clipboard looking selected`() {
         val p = panel("hfixed")
-        p.open("emoji") // the function-row shortcut's own call path
+        p.open("emoji") // a deep link / the landscape 'mode next' arrow
+
+        assertEquals("the tab the panel is on has an entry, and it is the active one",
+            theme.glowColor, p.tabColorForTest("emoji"))
+        assertEquals(NativeToolsPanel.DEFAULT_FIXED_TABS + "emoji", p.navTabIds())
+        for (id in NativeToolsPanel.DEFAULT_FIXED_TABS) {
+            assertEquals("tab '$id' is an ordinary resting sibling, not dimmed and not active",
+                NativeToolsPanel.COLOR_TAB_DEFAULT, p.tabColorForTest(id))
+        }
+    }
+
+    @Test
+    fun `the added entry stays for as long as the panel is open, so the bar does not reflow, and goes with the panel`() {
+        val p = panel("hfixed")
+        p.open("emoji")
+        p.open("gif")
+        assertEquals("a tap on another tab leaves the bar as it was",
+            NativeToolsPanel.DEFAULT_FIXED_TABS + "emoji", p.navTabIds())
+        p.close()
+        assertEquals(NativeToolsPanel.DEFAULT_FIXED_TABS, p.navTabIds())
+    }
+
+    @Test
+    fun `a sub-view with no nav entry of its own is the one case that still dims every visible tab`() {
+        val p = panel("hfixed")
+        p.open("stickeredit")
 
         for (id in NativeToolsPanel.DEFAULT_FIXED_TABS) {
-            assertNotEquals("tab '$id' must never read as active when the real active tab (emoji) isn't visible",
+            assertNotEquals("tab '$id' must never read as active while the sticker editor is up",
                 theme.glowColor, p.tabColorForTest(id))
             assertEquals("tab '$id' must use the DIMMED colour, not the ordinary resting one, " +
                 "so 'nothing is selected' doesn't look identical to 'Clipboard is selected'",
                 NativeToolsPanel.COLOR_DIM, p.tabColorForTest(id))
         }
+        assertEquals(NativeToolsPanel.DEFAULT_FIXED_TABS, p.navTabIds())
     }
 
     @Test
     fun `returning to a visible tab undoes the dimming`() {
         val p = panel("hfixed")
-        p.open("emoji")
+        p.open("stickeredit")
         p.open("clip")
 
         assertEquals(theme.glowColor, p.tabColorForTest("clip"))
