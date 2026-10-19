@@ -103,4 +103,33 @@ class KeycapPainterSpaceOutlineTest {
     fun `holo has no cap art and so no outline`() {
         assertNull(painter("holo").spaceOutline(capRect, pressed = false))
     }
+
+    @Test
+    fun `the slide outline is the cap outline for every capped style`() {
+        for (style in listOf("soft", "stone", "candy", "jelly", "chalk", "slate")) {
+            val p = painter(style)
+            assertTrue("$style has cap art", p.spaceHasCapArt())
+            for (pressed in listOf(false, true)) {
+                val a = rasterize(p.spaceOutline(capRect, pressed)!!)
+                val b = rasterize(p.spaceSlideOutline(capRect, pressed))
+                for (y in 0 until canvasH) for (x in 0 until canvasW) assertEquals("$style pressed=$pressed ($x,$y)", a.getPixel(x, y), b.getPixel(x, y))
+            }
+        }
+    }
+
+    @Test
+    fun `holo slides inside the rounded box the well is`() {
+        val p = painter("holo")
+        assertTrue(!p.spaceHasCapArt())
+        val box = p.spaceSlideOutline(capRect, pressed = false)
+        val b = RectF().also { box.computeBounds(it, true) }
+        assertEquals(capRect.left * scale, b.left, .01f)
+        assertEquals(capRect.top * scale, b.top, .01f)
+        assertEquals(capRect.right * scale, b.right, .01f)
+        assertEquals(capRect.bottom * scale, b.bottom, .01f)
+        val mask = rasterize(box)
+        fun at(xFrac: Float, yFrac: Float) = Color.alpha(mask.getPixel(((capRect.left + capRect.width() * xFrac) * scale).toInt(), ((capRect.top + capRect.height() * yFrac) * scale).toInt()))
+        assertEquals("centre", 255, at(.5f, .5f))
+        assertEquals("13du corner is rounded off", 0, at(.002f, .004f))
+    }
 }

@@ -7,11 +7,14 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PointF
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.Shader
 import android.os.SystemClock
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.hypot
 
 /**
  * SPACE-BAR ANIMATIONS — native port of keyboard.html's `CFG.spaceAnim` cap
@@ -22,6 +25,15 @@ import kotlin.math.cos
  * dot positions) is [SpaceBarFxMath] (unit-tested); this class owns the
  * `Canvas`/`Paint` side and the small bit of touch-session state a live board
  * needs (the current drag offset, the in-flight one-shot's start time).
+ *
+ * THE SLIDE KEEPS THE KEY'S SHAPE: the JS moves the whole cap element over a
+ * well at the cap's rest position, which on this board made the key's overall
+ * silhouette change mid-pull (a cap standing out past the key's own edge, a
+ * well that only partly matched the cap beside it). Here the key's resting
+ * outline is the silhouette for the whole gesture and the snap-back: the cap
+ * slides INSIDE it, clipped to it, over the well that fills what the cap has
+ * uncovered — [drawSliding], with [SpaceSlideGeometry] for where. The fx
+ * overlay ([drawOver]) is not part of the key's body and is left alone.
  *
  * CALL SHAPE mirrors the JS's own event split: [onPress] on `touchstart`
  * (captures the cap's rect and, for `burst`/`scene`, stamps the one-shot's start
@@ -103,8 +115,8 @@ class SpaceBarFx {
 
     /** The cap's current visual offset from rest, DESIGN-unit px: the live
      *  clamped/axis-locked drag while [dragging], the 160ms snap-back curve
-     *  right after release, or `(0,0)` at rest. The caller translates the cap's
-     *  own draw by this before painting it. */
+     *  right after release, or `(0,0)` at rest. Non-zero means the key is drawn
+     *  by [drawSliding] (which shifts the cap by it, inside the key's outline). */
     fun capOffset(nowMs: Long): PointF {
         if (dragging) {
             val (cx, cy) = SpaceBarFxMath.capOffset(dragDx, dragDy, capRect.width().toDouble(), capRect.height().toDouble())
@@ -128,93 +140,103 @@ class SpaceBarFx {
         textAlign = Paint.Align.CENTER
         isFakeBoldText = true
     }
-
-    /** Whether [drawBehind] has a well to show right now: dragging past the
-     *  10px dead zone, or within the 140ms after release
-     *  (`setTimeout(()=>well.classList.remove('show'),140)`, ~6996). */
-    fun wellShowing(nowMs: Long): Boolean {
-        if (armedGlyph == null) return false
-        val showDragging = dragging && SpaceBarFxMath.capOffset(dragDx, dragDy, capRect.width().toDouble(), capRect.height().toDouble()) != (0.0 to 0.0)
-        val showReleaseFade = releasing && (nowMs - releaseStartMs) < 140L
-        return showDragging || showReleaseFade
+    private val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
     }
 
-    private val spanBand = Path()
-    private val spanHit = Path()
-    private val spanBounds = RectF()
+    private val geometry = SpaceSlideGeometry()
+    private val wellRegion = Path()
+    private val outlineBounds = RectF()
 
-    /** [outline]'s extent along the 1px row at [y] (horizontal) or column at
-     *  [x] (vertical), or null where it has none. */
-    private fun outlineSpan(outline: Path, x: Float, y: Float, horizontal: Boolean): RectF? {
-        outline.computeBounds(spanBounds, true)
-        spanBand.reset()
-        if (horizontal) {
-            spanBand.addRect(spanBounds.left - 1f, y - .5f, spanBounds.right + 1f, y + .5f, Path.Direction.CW)
-        } else {
-            spanBand.addRect(x - .5f, spanBounds.top - 1f, x + .5f, spanBounds.bottom + 1f, Path.Direction.CW)
-        }
-        if (!spanHit.op(outline, spanBand, Path.Op.INTERSECT)) return null
-        spanHit.computeBounds(spanBounds, true)
-        return if (spanBounds.isEmpty) null else RectF(spanBounds)
+    /**
+     * Runs [draw] with everything it paints confined to [outline] — the single
+     * "clip to the key's resting outline" step every part of a sliding space
+     * key goes through. An anti-aliased mask rather than `clipPath`, so the
+     * rim is smooth on every pipeline (the GL canvas of Android 9 aliases
+     * clip edges); the offscreen layer is only live while the key is sliding.
+     */
+    fun confine(canvas: Canvas, outline: Path, draw: () -> Unit) {
+        outline.computeBounds(outlineBounds, true)
+        val layer = canvas.saveLayer(outlineBounds, null)
+        // [draw] may move the canvas (the slide's own translate): the mask below
+        // must land on the outline where it stands, so undo whatever it leaves.
+        val inner = canvas.save()
+        draw()
+        canvas.restoreToCount(inner)
+        // DST_OUT through the INVERSE of the outline: erases everything the
+        // outline does not cover (with its own anti-aliased coverage on the
+        // rim). A plain DST_IN would only touch the pixels the path itself
+        // covers and leave the rest of the layer untouched.
+        outline.toggleInverseFillType()
+        canvas.drawPath(outline, maskPaint)
+        outline.toggleInverseFillType()
+        canvas.restoreToCount(layer)
     }
 
-    /** `.cpsp-well` (keyboard.html 2453-2457): the accent well behind the cap,
-     *  shown while [wellShowing] — brightened `1.18x` once [armed]. [capRect]
-     *  is DESIGN units. [offset] is the SAME value the caller is about to
-     *  translate the cap's own draw by ([capOffset], design-unit px).
+    /**
+     * The whole space key while its cap is displaced by [offset] (the value of
+     * [capOffset], DESIGN units): `.cpsp-well` (keyboard.html 2453-2457) + the
+     * slide of the cap over it, with the key's SILHOUETTE held at its resting
+     * [outline] ([KeycapPainter.spaceSlideOutline], view px) the whole time:
      *
-     *  [outline] is the cap's own resting shape in view px
-     *  ([KeycapPainter.spaceOutline]). The CSS well is a plain rounded box the
-     *  size of the cap's bounding rect, which against the trapezoid space
-     *  showed as a rectangular fragment beside a slanted cap edge rather than
-     *  the cap's own footprint; filling the cap's outline instead keeps the
-     *  revealed area the same shape as the cap that left it. Null (holo, no
-     *  cap art) keeps the CSS rounded box. */
-    fun drawBehind(canvas: Canvas, capRect: RectF, scale: Float, nowMs: Long, offset: PointF, outline: Path? = null) {
-        if (!wellShowing(nowMs)) return
-        val glyph = armedGlyph ?: return
+     *  1. [drawCap] at rest — the key as it stands, so its frame (drop shadow,
+     *     stone's ring, jelly's border) stays put exactly as at rest;
+     *  2. the well, filling only what the cap has uncovered
+     *     ([SpaceSlideGeometry.uncovered]) — accent, brightened `1.18x` once
+     *     [armed] — with its action glyph centred in the visible sliver;
+     *  3. [drawCap] again, shifted by [offset] and [confine]d to [outline]: the
+     *     cap (bevel, highlight, shadow and all) slides INSIDE the key and
+     *     never past it — not over the neighbours, not over the caps tab.
+     *
+     *  [capHasArt] false (holo: no cap body, only a glyph) shows the well across
+     *  the whole outline instead, the CSS well's own look. [drawCap] must paint
+     *  the cap exactly as the key rests; it is called with the canvas already
+     *  shifted for the slide (the second time). The well stays under the cap
+     *  until it is home — through the whole 160ms snap-back (the JS drops
+     *  `.show` at 140ms, which left the last stretch with a hole in the key).
+     */
+    fun drawSliding(canvas: Canvas, scale: Float, offset: PointF, outline: Path, capHasArt: Boolean, drawCap: () -> Unit) {
+        drawCap()
 
-        val r = RectF(capRect.left * scale, capRect.top * scale, capRect.right * scale, capRect.bottom * scale)
-        val brightness = if (armed && dragging) 1.18f else 1f
-        wellPaint.shader = null
-        wellPaint.colorFilter = null
-        wellPaint.color = scaleBrightness(accent, brightness)
-        if (outline != null) {
-            canvas.drawPath(outline, wellPaint)
-        } else {
-            val corner = 13f * scale
-            canvas.drawRoundRect(r, corner, corner, wellPaint)
-        }
-        wellTextPaint.textSize = 46f * scale
-        val fm = wellTextPaint.fontMetrics
-        // round-10/item7 — "sliding has to quickly reveal what would get
-        // triggered": the well div in keyboard.html is the SAME size as the
-        // cap with the glyph centred in it by flexbox, but the cap's own live
-        // offset never exceeds `0.45*capW`/`1.05*capH` (SpaceBarFxMath.capOffset's
-        // own clamp) — short of the 50% mark the glyph sits at — so the cap
-        // sat on TOP of the glyph for the ENTIRE drag. The glyph is instead
-        // centred in whichever sliver is ALREADY exposed: the cap is the
-        // well's own shape shifted by [offset], so along the glyph's row (or
-        // column) that sliver runs from the well's leading edge to that edge
-        // plus the offset. [SpacebarPullDetector]'s own release thresholds
-        // (28px/34px) are untouched by this — only where the glyph is drawn.
         val offXpx = offset.x * scale
         val offYpx = offset.y * scale
-        val body = if (outline != null) RectF().also { outline.computeBounds(it, true) } else r
-        var cx = body.centerX()
-        var cy = body.centerY()
-        if (offXpx != 0f) {
-            val span = outline?.let { outlineSpan(it, cx, cy, horizontal = true) } ?: body
-            cx = if (offXpx > 0f) span.left + offXpx / 2f else span.right + offXpx / 2f
-        } else if (offYpx != 0f) {
-            val span = outline?.let { outlineSpan(it, cx, cy, horizontal = false) } ?: body
-            cy = if (offYpx > 0f) span.top + offYpx / 2f else span.bottom + offYpx / 2f
+        wellPaint.shader = null
+        wellPaint.colorFilter = null
+        wellPaint.color = scaleBrightness(accent, if (armed && dragging) 1.18f else 1f)
+        // No cap body to uncover it gradually (holo): the well is the whole box, so over the
+        // last [SpaceBarFxMath.DEAD_ZONE] of the snap-back it fades out with the cap's return
+        // instead of the box vanishing in one frame once the cap is home.
+        val fade = if (capHasArt) 1f else (hypot(offset.x, offset.y) / SpaceBarFxMath.DEAD_ZONE.toFloat()).coerceIn(0f, 1f)
+        wellPaint.alpha = (fade * 255f).toInt()
+        wellTextPaint.alpha = (fade * 255f).toInt()
+        if (capHasArt) {
+            geometry.uncovered(outline, offXpx, offYpx, wellRegion)
+            canvas.drawPath(wellRegion, wellPaint)
+        } else {
+            canvas.drawPath(outline, wellPaint)
         }
-        val baseline = cy - (fm.ascent + fm.descent) / 2f
-        canvas.save()
-        if (outline != null) canvas.clipPath(outline)
-        canvas.drawText(glyph, cx, baseline, wellTextPaint)
-        canvas.restore()
+        val glyph = armedGlyph
+
+        confine(canvas, outline) {
+            if (glyph != null) {
+                // round-10/item7 — "sliding has to quickly reveal what would get
+                // triggered": the well div in keyboard.html is the SAME size as the
+                // cap with the glyph centred in it by flexbox, but the cap's own live
+                // offset never exceeds `0.45*capW`/`1.05*capH` (SpaceBarFxMath.capOffset's
+                // own clamp) — short of the 50% mark the glyph sits at — so the cap
+                // sat on TOP of the glyph for the ENTIRE drag. The glyph is instead
+                // centred in whichever sliver is ALREADY exposed ([SpaceSlideGeometry.
+                // sliverCentre]). [SpacebarPullDetector]'s own release thresholds
+                // (28px/34px) are untouched by this — only where the glyph is drawn.
+                val at = geometry.sliverCentre(outline, offXpx, offYpx)
+                wellTextPaint.textSize = 46f * scale
+                val fm = wellTextPaint.fontMetrics
+                canvas.drawText(glyph, at.x, at.y - (fm.ascent + fm.descent) / 2f, wellTextPaint)
+            }
+            canvas.translate(offXpx, offYpx)
+            drawCap()
+        }
     }
 
     private fun scaleBrightness(color: Int, mul: Float): Int {
@@ -463,7 +485,7 @@ class SpaceBarFx {
      *  effect (`glow`/`pulse`/`fire`), a live one-shot (`burst`/`scene`) within
      *  its window, or the slide/snap-back itself in motion. Always `false` under
      *  reduced motion, including for the drag/snap-back — the slide-reveal is
-     *  functional either way (see [drawBehind]'s own doc), but a view that is
+     *  functional either way (see [drawSliding]'s own doc), but a view that is
      *  ALREADY invalidating on every touch move doesn't need this to say so
      *  again; a caller not already doing that would still see [capOffset]
      *  answer correctly on the next draw it does trigger. */
