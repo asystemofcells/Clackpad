@@ -266,12 +266,18 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         /** Smart-chip row: horizontal padding around a plain item's label
          *  (doubled for the "Yes" pill) and the strip's own inset. */
         const val SMART_CHIP_PAD_X = 16f
-        /** item5-x2 twin of [NativeKeyboardView.PROOFREAD_GLYPH_W] — local
-         *  copy, house rules forbid editing that file to share it. */
-        const val PROOFREAD_GLYPH_W = 40f
-        /** item5-x2 twin of [NativeKeyboardView.SUGG_PAD_X] as used to pad
-         *  [proofreadRect] — same reasoning as [PROOFREAD_GLYPH_W] above. */
-        const val PROOFREAD_PAD_X = 22f
+        /** Round 20 — the landport twin of portrait's labelled "Fix typos" chip
+         *  ([StripChipMath.PROOFREAD_LABEL]); it replaced a bare, unlabelled "✓"
+         *  glyph. The console strip is a small centred block, not a full-width
+         *  band, so the chip is a pill pinned to the strip's bottom edge, and
+         *  while it is up the suggestion lines leave room for it
+         *  ([proofreadReserve]) instead of running underneath it. */
+        const val PROOFREAD_PAD_X = 24f
+        /** The chip's height (x [suggScale]) and its gap to the strip's bottom edge. */
+        const val PROOFREAD_CHIP_H = 52f
+        const val PROOFREAD_BOTTOM_GAP = 6f
+        /** The chip's label size (x [suggScale]) — the strip's own smart-chip size. */
+        const val PROOFREAD_FONT = 40f
         val MODETOG_BORDER = Color.argb(26, 255, 255, 255)
         val ALT_BORDER = Color.argb(31, 255, 255, 255)
         /** `.lport-clickbox{background:...,#0d0d15;border:1px solid rgba(255,255,255,.08)}`. */
@@ -849,6 +855,10 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     internal fun suggestionCenterPxForTest(i: Int): PointF? =
         suggRects.getOrNull(i)?.let { PointF(it.centerX() * scale, it.centerY() * scale) }
 
+    /** Every laid-out suggestion box, in pixels. */
+    internal fun suggestionRectsPxForTest(): List<RectF> =
+        suggRects.map { RectF(it.left * scale, it.top * scale, it.right * scale, it.bottom * scale) }
+
     /** R8-10 (chalk/slate/katli landscape port) regression seam — the pixel-space
      *  RECT twin of [letterKeyCenterPxForTest], for style render tests that need
      *  more than just the centre (chalk's bottom-right glyph anchor, katli's own
@@ -880,17 +890,13 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
     }
-    /** item5-x2 twin of [NativeKeyboardView.proofreadPaint] — same glyph
-     *  weight/size as the ✓ chip's portrait twin; coloured with this board's
-     *  own [SkinTokens.DIM] token (matching [suggPaint]/[drawSmartChip]'s
-     *  non-primary text here) rather than portrait's own hard-coded hex,
-     *  same "local skin token, not a copied literal" convention every other
-     *  landport colour in this file already follows. */
+    /** The "Fix typos" chip's label (round 20: it used to be a bare ✓ glyph) —
+     *  bold, in the strip's light ink so it reads as a button. */
     private val proofreadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
-        textSize = 34f
+        textSize = PROOFREAD_FONT
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        color = SkinTokens.DIM
+        color = 0xFFE4E2EC.toInt()
     }
     // ── item5-e's etched spacebar status glyphs — twins of
     //    [NativeKeyboardView.spaceStatusPillPaint]/`.spaceStatusStarPaint`,
@@ -1248,6 +1254,8 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     fun setProofreadAvailable(show: Boolean) {
         if (showProofreadChip == show) return
         showProofreadChip = show
+        if (!show) pressedProofread = false
+        updateSuggestionLayout()   // round 20 — the suggestion lines leave room for the chip while it shows
         invalidate()
     }
 
@@ -1935,19 +1943,37 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         return -1
     }
 
-    /** item5-x2 twin of [NativeKeyboardView.proofreadRect] — the ✓ chip's
-     *  hit/draw box, a fixed-width zone at the trailing (right) end of
-     *  [LandportGeometry.stripRect] (landport has no `suggH`/`kbw` of its
-     *  own to key off — see that geometry's class doc), deliberately not
-     *  folded into [updateSuggestionLayout]'s centred flex-wrap for the same
-     *  reason as portrait's own doc gives: a 4th, always-present item would
-     *  shift every suggestion's position whenever the chip toggles on/off. */
+    /** The room [updateSuggestionLayout] keeps free at the strip's bottom edge for the "Fix typos"
+     *  chip while it is offered, 0 otherwise. */
+    private fun proofreadReserve(): Float =
+        if (showProofreadChip) PROOFREAD_CHIP_H * suggScale + 2 * PROOFREAD_BOTTOM_GAP else 0f
+
+    /** True while ordinary candidates own the strip — every other mode (query, flash, pending choice, glide
+     *  alternatives, smart chips, the Complete chip) paints the whole strip itself. */
+    private fun stripOrdinary(): Boolean =
+        searchKind == null && flashText == null && pendingChoice == null && glideAlternatives == null &&
+            smartChip == null && primaryChip == null
+
+    /** item5-x2 twin of [NativeKeyboardView.proofreadRect] — round 20: the labelled "Fix typos" chip's
+     *  hit/draw box, a pill centred along the bottom edge of [LandportGeometry.stripRect] (landport has no
+     *  `suggH`/`kbw` of its own to key off — see that geometry's class doc), sized like portrait's chip: its
+     *  label plus [PROOFREAD_PAD_X] each side, clamped to the strip. Only while ordinary candidates own the
+     *  strip ([stripOrdinary]); [updateSuggestionLayout] keeps the suggestion lines clear of it. */
     private fun proofreadRect(): RectF? {
-        if (!showProofreadChip) return null
+        if (!showProofreadChip || !stripOrdinary()) return null
         val strip = geometry.stripRect
-        val w = 2 * PROOFREAD_PAD_X + PROOFREAD_GLYPH_W
-        return RectF(strip.right - w, strip.y, strip.right, strip.bottom)
+        proofreadPaint.textSize = PROOFREAD_FONT * suggScale
+        val w = (proofreadPaint.measureText(StripChipMath.PROOFREAD_LABEL) + 2 * PROOFREAD_PAD_X)
+            .coerceAtMost((strip.w - 2 * PROOFREAD_BOTTOM_GAP).coerceAtLeast(1f))
+        val h = PROOFREAD_CHIP_H * suggScale
+        val x = strip.x + (strip.w - w) / 2f
+        val b = strip.bottom - PROOFREAD_BOTTOM_GAP
+        return RectF(x, b - h, x + w, b)
     }
+
+    /** TEST-ONLY: the chip's box in this view's FINAL PIXEL space, `null` when it is not showing. */
+    internal fun proofreadChipRectPxForTest(): RectF? =
+        proofreadRect()?.let { RectF(it.left * scale, it.top * scale, it.right * scale, it.bottom * scale) }
 
     /** item6-h twin of [NativeKeyboardView.primaryChipRect] — the Complete
      *  chip's hit/draw box, the WHOLE strip (unlike [proofreadRect]'s small
@@ -2021,8 +2047,11 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         // always at least the first. Without the strip nothing is dropped, as it always was.
         var lineCount = allLines
         var totalH = lineHeights.sum() + rowGap * (allLines - 1).coerceAtLeast(0)
-        if (geometry.quickRowRect != null) {
-            val budget = strip.h - 2 * QUICK_STRIP_PAD
+        // Round 20 — with the "Fix typos" chip up the strip is shorter by [proofreadReserve], same way
+        // the quick-access strip shortens it: only the lines that fit whole are laid out.
+        val reserve = proofreadReserve()
+        if (geometry.quickRowRect != null || reserve > 0f) {
+            val budget = strip.h - reserve - 2 * QUICK_STRIP_PAD
             lineCount = 1
             totalH = lineHeights[0]
             while (lineCount < allLines && totalH + rowGap + lineHeights[lineCount] <= budget) {
@@ -2031,7 +2060,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             }
         }
         // align-content:safe center — centre when it fits, else start from the top.
-        var y = strip.y + if (geometry.quickRowRect != null) maxOf(0f, (strip.h - totalH) / 2f)
+        var y = strip.y + if (geometry.quickRowRect != null || reserve > 0f) maxOf(0f, (strip.h - reserve - totalH) / 2f)
             else maxOf(padY, (strip.h - totalH) / 2f)
 
         for (li in 0 until lineCount) {
@@ -3051,7 +3080,12 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      *  z-order as portrait's own call site. */
     private fun drawProofreadChip(canvas: Canvas) {
         val box = proofreadRect() ?: return
-        drawCentered(canvas, "✓", box, proofreadPaint)
+        val accent = theme.glowColor
+        fillPaint.shader = null
+        fillPaint.color = Color.argb(if (pressedProofread) 0x66 else 0x3A, Color.red(accent), Color.green(accent), Color.blue(accent))
+        canvas.drawRoundRect(box, box.height() / 2f, box.height() / 2f, fillPaint)
+        proofreadPaint.textSize = PROOFREAD_FONT * suggScale
+        drawCentered(canvas, StripChipMath.PROOFREAD_LABEL, box, proofreadPaint)
     }
 
     /** See this function's own call site doc on [drawCentered] — same

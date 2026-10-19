@@ -6,6 +6,7 @@ import android.view.MotionEvent
 import android.view.View
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -96,15 +97,11 @@ class LandscapeChipParityTest {
         view.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_MOVE, x, y, 0))
     }
 
-    /** Pixel-space centre of the ✓ chip's trailing box — same
-     *  [NativeLandscapeKeyboardView.stripRectPxForTest]/[NativeLandscapeKeyboardView.scaleForTest]
-     *  convention every other landport touch test in this suite uses,
-     *  hand-computing the trailing zone the same way [proofreadRect] does. */
+    /** Pixel-space centre of the "Fix typos" chip. Round 20: the chip is a labelled pill along the strip's bottom
+     *  edge (it was a bare ✓ in a fixed trailing zone), so ask the view for its real box; call while it is showing. */
     private fun proofreadCenterPx(view: NativeLandscapeKeyboardView): Pair<Float, Float> {
-        val strip = view.stripRectPxForTest()
-        val scale = view.scaleForTest()
-        val w = (2 * NativeLandscapeKeyboardView.PROOFREAD_PAD_X + NativeLandscapeKeyboardView.PROOFREAD_GLYPH_W) * scale
-        return (strip.right - w / 2f) to strip.centerY()
+        val box = requireNotNull(view.proofreadChipRectPxForTest()) { "the chip must be showing" }
+        return box.centerX() to box.centerY()
     }
 
     @Test
@@ -177,8 +174,9 @@ class LandscapeChipParityTest {
     fun `setProofreadAvailable(false) removes the tap target`() {
         val (view, listener) = buildView()
         view.setProofreadAvailable(true)
-        view.setProofreadAvailable(false)
         val (cx, cy) = proofreadCenterPx(view)
+        view.setProofreadAvailable(false)
+        assertNull(view.proofreadChipRectPxForTest())
         val t0 = SystemClock.uptimeMillis()
         down(view, cx, cy, t0)
         up(view, cx, cy, t0 + 20)

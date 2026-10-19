@@ -773,6 +773,21 @@ purpose: devices that will never pass `AiEngine.chipsetEligible()` (i.e.
 most non-flagship hardware — see `AiEngine.kt`'s kdoc) get a real, if
 narrower, on-device proofreading affordance instead of nothing.
 
+**Native board, round 20**: the plain checkmark above was a bare, unlabelled
+glyph shown whenever the field had any text, and the owner could not tell what
+it did. The native boards now draw a labelled **"Fix typos"** chip
+(`StripChipMath.PROOFREAD_LABEL`) and offer it only when tapping it WOULD
+change the text just typed: `VernacularGuard.proofreadWouldChange` asks the
+same `deterministicProofread` the tap runs, over the read of the field the
+typing engine already makes on every keystroke
+(`NativeTypingEngine.candidates` -> `EngineHost.onProofreadProbe`), so the
+gate costs no `InputConnection` round trip of its own (the old gate did one
+`getTextBeforeCursor(1)` per keystroke). Never offered in code fields or
+private mode; the attested-pair predicate is the same
+`VernacularStore.isAttestedReduplication` the tap uses, so a user's own
+"different different" never raises it. Portrait: the candidate viewport stops
+short of the chip while it shows; landscape: a pill under the suggestion lines.
+
 ### 10.3 P6.1/P6.2 config surface
 
 Three new `[CFG]` keys, all pure client-side/UX toggles (not privacy

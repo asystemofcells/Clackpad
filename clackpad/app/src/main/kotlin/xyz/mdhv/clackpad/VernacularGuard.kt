@@ -252,4 +252,37 @@ object VernacularGuard {
         }
         return out
     }
+
+    /**
+     * Round 20 — "would the Fix typos chip actually fix anything in what was just typed?" The question the
+     * strip asks to decide whether to offer the chip AT ALL, instead of showing a bare ✓ whenever the field
+     * had any text. Kotlin-only (the JS has no such gate), and deliberately the SAME [deterministicProofread] the
+     * chip's tap runs, so the chip is offered exactly when tapping it changes something.
+     *
+     * [recent] is the tail of the field the typing engine ALREADY holds (its per-keystroke context read — see
+     * `NativeTypingEngine.candidates`), minus the half-typed word, so asking costs no extra InputConnection
+     * round trip and does not flicker while a word is being typed. When [atFieldStart] is false that window begins
+     * somewhere in the middle of the text, so its first (possibly cut) word is dropped and an "A" is put in front
+     * of what is left: the window's first word must not read as the start of a sentence and be reported as
+     * "needs a capital".
+     *
+     * Superset property (why the chip never lies): anything this reports is a fault the full-field pass the tap
+     * runs finds too, because every rule is local (a repeated pair, a doubled space, a space before punctuation,
+     * a sentence start) and the window is cut at a word boundary.
+     */
+    fun proofreadWouldChange(
+        recent: String,
+        atFieldStart: Boolean,
+        isAttestedPair: (String) -> Boolean,
+        codeMode: Boolean = false,
+    ): Boolean {
+        if (recent.isBlank()) return false
+        var text = recent
+        if (!atFieldStart) {
+            val cut = text.indexOfFirst { it.isWhitespace() }
+            if (cut < 0) return false
+            text = "A" + text.substring(cut)
+        }
+        return deterministicProofread(text, isAttestedPair, codeMode) != text
+    }
 }

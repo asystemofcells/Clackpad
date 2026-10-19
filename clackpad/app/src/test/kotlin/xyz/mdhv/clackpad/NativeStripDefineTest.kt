@@ -640,26 +640,36 @@ class NativeStripDefineTest {
     }
 
     /** Sizes from the owner's reference (1216px wide, 0.7428px per design
-     *  unit): Define ~66 x 78 du, Similar ~84 x 78 du, both bright white and
-     *  centred in their boxes. */
+     *  unit) were Define ~66 x 78 du, Similar ~84 x 78 du. Round 20: "the
+     *  dictionary and thesaurus icons need to be about 10% smaller", so the
+     *  DRAWN glyphs are now 0.9 x that (Define ~59 x 70, Similar ~76 x 70);
+     *  both stay bright white and centred in their (unchanged) boxes. */
     @Test
-    fun `the book icons are bright white, reference-sized and centred in their boxes`() {
+    fun `the book icons are bright white, 10 percent smaller than the reference and centred in their boxes`() {
+        val k = StripChipMath.ACTION_ICON_SHRINK
+        assertEquals("the icons shrink by about 10%", 0.9f, k, 0.001f)
         val (view, _) = buildView()
         typeAndSuggest(view, "happy", listOf("happier"))
         val (d, s) = view.stripActionsForTest().map { it.second }
         val bmp = drawOnBlack(view)
 
         val define = brightBox(bmp, d, 200)!!
-        assertEquals(65.9f, define.width(), 2f)
-        assertEquals(78f, define.height(), 2f)
+        assertEquals(65.9f * k, define.width(), 3f)
+        assertEquals(78f * k, define.height(), 3f)
         assertEquals(d.centerX(), define.centerX(), 1.5f)
         assertEquals(d.centerY(), define.centerY(), 1.5f)
 
         val similar = brightBox(bmp, s, 200)!!
-        assertEquals(84f, similar.width(), 2f)
-        assertEquals(78f, similar.height(), 2f)
+        assertEquals(84f * k, similar.width(), 3f)
+        assertEquals(78f * k, similar.height(), 3f)
         assertEquals(s.centerX(), similar.centerX(), 1.5f)
         assertEquals(s.centerY(), similar.centerY(), 1.5f)
+
+        // The size RATIO, measured on the pixels actually drawn against the pre-round-20 reference size.
+        assertEquals("Define ratio to its old 78 du height", 0.9f, define.height() / 78f, 0.05f)
+        assertEquals("Similar ratio to its old 78 du height", 0.9f, similar.height() / 78f, 0.05f)
+        assertEquals("Define ratio to its old 65.9 du width", 0.9f, define.width() / 65.9f, 0.05f)
+        assertEquals("Similar ratio to its old 84 du width", 0.9f, similar.width() / 84f, 0.05f)
 
         // Similar's "M" is dark ink printed on its solid white cover.
         var ink = 0

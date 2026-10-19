@@ -91,10 +91,16 @@ class SmartChipRowLayoutTest {
         val h = rects.first().height()
         assertTrue(h > 0f)
         rects.forEach { assertEquals("every item spans the strip's full height", h, it.height(), 0.01f) }
+        // Round 20 — every button is a real chip: one padding rule and one floor, so "Yes" is no longer a
+        // wider pill than "Copy" but is never a shrink-wrapped one either (see [StripChipMathTest]).
         val yes = rects[1]
         val copy = rects[2]
-        assertTrue("the Yes pill is padded wider than its short label (${yes.width()} vs Copy ${copy.width()})",
-            yes.width() > copy.width())
+        val dismiss = rects[3]
+        listOf(yes, copy, dismiss).forEach {
+            assertTrue("a chip is never narrower than the chip floor (${it.width()})", it.width() >= StripChipMath.MIN_W - 0.01f)
+        }
+        assertTrue("Yes keeps the padding around its label, at least ${view.chipPadXForTest()} du a side",
+            yes.width() >= view.chipPadXForTest() * 2f)
     }
 
     @Test

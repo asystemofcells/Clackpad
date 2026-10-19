@@ -642,7 +642,7 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
      *  foundation) — Clackpad's function row stays above the lattice/letters,
      *  it just needs a backdrop its now-dark icons ([stripIconColor]) stay
      *  legible on. */
-    fun drawFunctionStripBg(canvas: Canvas, g: PortraitGeometry) {
+    fun drawFunctionStripBg(canvas: Canvas, g: PortraitGeometry, topOverride: Int? = null) {
         if (theme.keyStyle in ONE_BOARD_STYLES) return // candy 825 / jelly 917 / holo 738 / stone 1193: background:none
         val chalk = theme.keyStyle in KbConfig.LIGHT_BOARD_STYLES
         val fill = if (chalk)
@@ -656,6 +656,11 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
             fillOver(canvas, rect, fill)
             insetHardLine(canvas, rect, topLine, Edge.TOP, 1f)
         }
+        // Round 20 — Trackpad-Row mode: the function row has moved to [topOverride] (y=0, the
+        // band the suggestion strip normally owns), so its backdrop goes there, alone: no gap
+        // filler (that belongs under a row sitting at [PortraitGeometry.funcY]) and no copy at
+        // funcY, where the Tools Panel now is.
+        if (topOverride != null) { band(topOverride, g.funcH); return }
         if (g.funcY > g.suggH) band(g.suggH, g.funcY - g.suggH) // the pop-clearance gap filler
         band(g.funcY, g.funcH)
     }
