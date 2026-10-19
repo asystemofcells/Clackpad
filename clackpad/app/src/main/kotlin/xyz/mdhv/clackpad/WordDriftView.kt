@@ -152,6 +152,13 @@ class WordDriftView @JvmOverloads constructor(
      *  brightness AND depth-by-size together are what read as "the head is
      *  closest", same coupling principle as DRIFT's `d`. */
     var matrixHeadSizeMult: Float = 1f
+    /** Ink of the head glyph (the nearest, biggest word of a column). White by default;
+     *  a host that wants a ghost backdrop dims or tints it instead. */
+    var matrixHeadColor: Int = Color.WHITE
+    /** Multiplies every MATRIX glyph's alpha. 1 = as designed (head fully opaque); a host that
+     *  draws the field BEHIND copy it must not compete with lowers it. */
+    var matrixAlphaScale: Float = 1f
+        set(value) { field = value.coerceIn(0f, 1f) }
 
     /** Explicit opt-in only (item1-a step 1) -- both production hosts set
      *  this themselves; the class default stays DRIFT. */
@@ -412,25 +419,46 @@ class WordDriftView @JvmOverloads constructor(
         // item1-e: unlike DRIFT (which merely avoids SEEDING a word into the
         // band), a falling column continuously passes through any fixed Y
         // band, so MATRIX instead skips drawing whichever glyphs would land
-        // inside it -- only for columns whose X actually overlaps the band.
+        // inside it. The test is on the glyph's OWN box (its real width and
+        // its ascent/descent at ITS size), not on its baseline and its
+        // column's pitch: the head is 2.6x the trail's size in the Dictionary
+        // tab, so a baseline that just cleared a half-line margin could still
+        // have its descenders (~0.28 em) in the band, and an 8-letter head is
+        // wider than the 300du column it is centred in.
         val avoid = avoidRect
         textPaint.textAlign = Paint.Align.CENTER
         for (c in columns) {
-            val columnHitsBand = avoid != null &&
-                c.x + matrixColW / 2f > avoid.left && c.x - matrixColW / 2f < avoid.right
             for (i in 0 until matrixTrailLen) {
                 val y = c.headY - i * lineH
                 if (y < -lineH || y > h + lineH) continue
-                if (columnHitsBand && avoid != null && y > avoid.top - lineH * 0.5f && y < avoid.bottom + lineH * 0.5f) continue
-                val a = WordRainMath.trailAlpha(i, matrixTrailLen)
+                val a = WordRainMath.trailAlpha(i, matrixTrailLen) * matrixAlphaScale
                 if (a <= 0f) continue
-                textPaint.textSize = if (i == 0) baseSize * matrixHeadSizeMult else baseSize
-                textPaint.color = if (i == 0) Color.WHITE else matrixAccent
+                val size = if (i == 0) baseSize * matrixHeadSizeMult else baseSize
+                textPaint.textSize = size
+                if (avoid != null && glyphHitsBand(c.words[i], c.x, y, size, lineH, avoid)) continue
+                textPaint.color = if (i == 0) matrixHeadColor else matrixAccent
                 textPaint.alpha = (a * 255f).toInt().coerceIn(0, 255)
                 canvas.drawText(c.words[i], c.x, y, textPaint)
             }
         }
         textPaint.textAlign = Paint.Align.LEFT
+    }
+
+    /** True when the word [word] centred at [cx] on baseline [y] at [size] (textPaint already
+     *  set to it) would put any ink inside [avoid], give or take a quarter line of air. */
+    private fun glyphHitsBand(word: String, cx: Float, y: Float, size: Float, lineH: Float, avoid: RectF): Boolean {
+        val air = lineH * 0.25f
+        if (y + size * 0.28f < avoid.top - air || y - size * 0.86f > avoid.bottom + air) return false
+        val half = textPaint.measureText(word) / 2f
+        return cx + half > avoid.left - air && cx - half < avoid.right + air
+    }
+
+    /** Test seam: puts every MATRIX column's head at [y] (this view's own pixels). */
+    internal fun setHeadYForTest(y: Float) { for (c in columns) c.headY = y }
+
+    /** Test seam: advances a MATRIX field by [dt] seconds without a ValueAnimator. */
+    internal fun stepForTest(dt: Float) {
+        if (mode == Mode.MATRIX && seeded && height > 0) tickMatrix(dt.coerceAtLeast(0f), height.toFloat())
     }
 
     private fun startAnimator() {

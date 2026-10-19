@@ -341,4 +341,230 @@ class ToolsTabDefineTest {
         assertEquals(1, closed)
         assertFalse(content.langOptionsForTest().isEmpty())
     }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // Round 21 / C -- the language tiles
+    // ─────────────────────────────────────────────────────────────────────
+
+    private fun dpOf() = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+    private fun scaleOf() = RuntimeEnvironment.getApplication().resources.displayMetrics.widthPixels.toFloat() / PortraitLayout.KBW
+
+    private fun snapshot(v: View): Bitmap {
+        val bmp = Bitmap.createBitmap(v.width.coerceAtLeast(1), v.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(bmp))
+        return bmp
+    }
+
+    @Test
+    fun `the language row is nine tiles, Jp Kr Cn labels, a glyph each, 48dp tall and 36dp wide`() {
+        val (_, content) = tab(RecordingHost(""))
+        val s = scaleOf(); val dp = dpOf()
+        val tiles = content.langTilesForTest()
+        assertEquals(listOf("En", "De", "Fr", "It", "Es", "Jp", "Kr", "Cn", "Ar"), tiles.map { it.first.label })
+        assertEquals(MultiLangDict.LANGS.map { it.code }, tiles.map { it.first.code })
+        for ((tile, r) in tiles) {
+            assertNotNull("${tile.code} has no glyph", tile.glyph)
+            assertTrue("${tile.code} is ${r.height() * s / dp}dp tall", r.height() * s >= 48f * dp - 0.5f)
+            assertTrue("${tile.code} is ${r.width() * s / dp}dp wide", r.width() * s >= 36f * dp)
+        }
+        println("Dictionary tile at 405dp: " + tiles.map { "%.1f x %.1f dp".format(it.second.width() * s / dp, it.second.height() * s / dp) }.first())
+        val (block, rows) = content.langBlockForTest()
+        assertEquals("nine tiles fit one row at 405dp", 1, rows)
+        // the row fills the width evenly, side padding either side
+        assertEquals(block.left, tiles.first().second.left, 0.5f)
+        assertEquals(block.right, tiles.last().second.right, 0.5f)
+        val widths = tiles.map { it.second.width() }
+        assertEquals(widths.min(), widths.max(), 0.01f)
+    }
+
+    @Test
+    fun `the selected tile is accent filled, the others dark, and the glyphs are on the canvas`() {
+        val (_, content) = tab(RecordingHost("", lang = "ja"))
+        frame(content)
+        val bmp = snapshot(content)
+        val s = scaleOf(); val dp = dpOf()
+        val accent = SkinTheme().glowColor or (0xFF shl 24)
+        for ((tile, r) in content.langTilesForTest()) {
+            val x = (r.left * s + 4 * dp).toInt(); val y = (r.centerY() * s).toInt()
+            val want = if (tile.code == "ja") accent else 0xFF1D1E25.toInt()
+            assertEquals("${tile.code} tile colour", want, bmp.getPixel(x, y))
+            // glyph ink: the lit pixels of the upper half of the tile are not the fill
+            var ink = 0
+            for (yy in (r.top * s).toInt() until (r.centerY() * s).toInt())
+                for (xx in (r.left * s).toInt() until (r.right * s).toInt()) if (bmp.getPixel(xx, yy) != want) ink++
+            assertTrue("${tile.code} draws no glyph ($ink)", ink > 300)
+        }
+    }
+
+    @Test
+    fun `tapping a tile sets the dictionary code, never the label, edges and gaps included`() {
+        val host = RecordingHost("", lang = "de")
+        val (_, content) = tab(host)
+        val tiles = content.langTilesForTest()
+        val boxes = content.langOptionsForTest().map { it.third }
+        fun tapTile(code: String) {
+            val i = tiles.indexOfFirst { it.first.code == code }
+            content.tapForTest(tiles[i].second.centerX(), tiles[i].second.centerY())
+        }
+        tapTile("ja"); assertEquals("ja", content.currentLangForTest())
+        tapTile("ko"); assertEquals("ko", content.currentLangForTest())
+        tapTile("zh"); assertEquals("zh", content.currentLangForTest())
+        // the leftmost and rightmost pixels of the board belong to En and Ar
+        val y = tiles[0].second.centerY()
+        content.tapForTest(0.5f, y); assertEquals("en", content.currentLangForTest())
+        content.tapForTest(PortraitLayout.KBW - 0.5f, y); assertEquals("ar", content.currentLangForTest())
+        // the seam between two tiles belongs to one of them: just left of the middle of the gap is Es, just right is Jp
+        val mid = (tiles[4].second.right + tiles[5].second.left) / 2f
+        content.tapForTest(mid - 0.3f, y); assertEquals("es", content.currentLangForTest())
+        content.tapForTest(mid + 0.3f, y); assertEquals("ja", content.currentLangForTest())
+        // the touch boxes of the row cover it with no dead spot
+        var x = 0.5f
+        while (x < PortraitLayout.KBW) { assertTrue("dead spot at $x", boxes.any { it.contains(x, y) }); x += 1.7f }
+        // what reached the host are dictionary codes only: Jp/Kr/Cn are drawn, never stored
+        val codes = MultiLangDict.LANGS.map { it.code }.toSet()
+        assertTrue("host saw ${host.langsSet}", host.langsSet.all { it in codes })
+        assertTrue(host.langsSet.none { it in listOf("Jp", "Kr", "Cn") })
+        assertEquals(listOf("ja", "ko", "zh", "en", "ar", "es", "ja"), host.langsSet)
+    }
+
+    @Test
+    fun `TalkBack still hears the full language name and the selection on every tile`() {
+        val (_, content) = tab(RecordingHost("", lang = "zh"))
+        val provider = content.accessibilityNodeProvider
+        val names = (1..9).map { provider.createAccessibilityNodeInfo(it)!!.contentDescription.toString() }
+        assertEquals(
+            listOf("English", "German (Deutsch)", "French (Français)", "Italian (Italiano)", "Spanish (Español)",
+                "Japanese (日本語)", "Korean (한국어)", "Chinese (中文)", "Arabic (العربية)"),
+            names,
+        )
+        for (i in 1..9) assertEquals("tile $i selected", i == 8, provider.createAccessibilityNodeInfo(i)!!.isSelected)
+        val bounds = android.graphics.Rect()
+        provider.createAccessibilityNodeInfo(6)!!.getBoundsInParent(bounds)
+        assertTrue("the node covers its tile, ${bounds.height()}px tall", bounds.height() >= (48f * dpOf() - 1f).toInt())
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun `on a 320dp phone the row stays one row and the tiles are still 32dp wide, 48dp tall`() {
+        val (_, content) = tab(RecordingHost(""))
+        val s = scaleOf(); val dp = dpOf()
+        val (_, rows) = content.langBlockForTest()
+        assertEquals(1, rows)
+        for ((tile, r) in content.langTilesForTest()) {
+            assertTrue("${tile.code} ${r.width() * s / dp}dp wide", r.width() * s >= 32f * dp - 0.5f)
+            assertTrue("${tile.code} ${r.height() * s / dp}dp tall", r.height() * s >= 48f * dp - 0.5f)
+        }
+        println("Dictionary tile at 320dp: %.1f dp wide".format(content.langTilesForTest()[0].second.width() * s / dp))
+        // and it still draws
+        frame(content)
+    }
+
+    @Test
+    @Config(qualifiers = "w280dp-h560dp-xhdpi")
+    fun `on a board too narrow for nine legible tiles the row wraps to 5 + 4 and every tile still picks its language`() {
+        val host = RecordingHost("", lang = "en")
+        val (_, content) = tab(host)
+        val s = scaleOf(); val dp = dpOf()
+        val (block, rows) = content.langBlockForTest()
+        assertEquals(2, rows)
+        val tiles = content.langTilesForTest()
+        assertEquals(listOf(5, 4), listOf(tiles.count { it.second.top == tiles[0].second.top }, tiles.count { it.second.top == tiles[8].second.top }))
+        for ((tile, r) in tiles) {
+            assertTrue("${tile.code} ${r.width() * s / dp}dp wide", r.width() * s >= 32f * dp - 0.5f)
+            assertTrue("${tile.code} ${r.height() * s / dp}dp tall", r.height() * s >= 48f * dp - 0.5f)
+        }
+        // the second row is on the board, inside the block, above the entry
+        assertTrue(tiles.all { it.second.bottom <= block.bottom + 0.01f })
+        assertTrue(content.langOptionsForTest().all { it.third.bottom <= content.entryTopForTest() })
+        for (code in listOf("ko", "zh", "ar", "ja")) {
+            val i = MultiLangDict.LANGS.indexOfFirst { it.code == code }
+            content.tapForTest(tiles[i].second.centerX(), tiles[i].second.centerY())
+            assertEquals(code, content.currentLangForTest())
+        }
+        frame(content)
+    }
+
+    // ── the ghost words behind the content ───────────────────────────────
+
+    private fun driftOf(tab: DefineTabView): WordDriftView =
+        (0 until tab.childCount).map { tab.getChildAt(it) }.filterIsInstance<WordDriftView>().single()
+
+    @Test
+    fun `the ghost field is behind the content, starts under the tile row, and is dim`() {
+        val (tab, content) = tab(RecordingHost("", privateMode = false))
+        val drift = driftOf(tab)
+        assertEquals("drawn before the content", 0, tab.indexOfChild(drift))
+        assertTrue(tab.indexOfChild(drift) < tab.indexOfChild(content))
+        assertEquals(View.VISIBLE, drift.visibility)
+        val s = scaleOf()
+        val (block, _) = content.langBlockForTest()
+        assertTrue("the field starts at ${drift.top}px, the tiles end at ${block.bottom * s}px", drift.top >= block.bottom * s - 0.5f)
+        assertTrue("the field is not dim enough: ${drift.matrixAlphaScale}", drift.matrixAlphaScale <= 0.5f)
+        assertTrue("the head must not be white", drift.matrixHeadColor != android.graphics.Color.WHITE)
+        val head = drift.matrixHeadColor
+        val peak = maxOf(android.graphics.Color.red(head), android.graphics.Color.green(head), android.graphics.Color.blue(head)) * drift.matrixAlphaScale
+        assertTrue("the brightest ghost ink is $peak/255", peak <= 110f)
+    }
+
+    /** Draws [drift] alone (transparent behind) and returns the frame. */
+    private fun driftFrame(drift: WordDriftView): Bitmap = snapshot(drift)
+
+    @Test
+    fun `no ghost word ever draws over the invitation copy, and the ghost ink stays dim`() {
+        val (tab, _) = tab(RecordingHost("", privateMode = false))
+        val drift = driftOf(tab)
+        val avoid = requireNotNull(drift.avoidRect) { "the landing must reserve the copy's band" }
+        val band = android.graphics.Rect(
+            avoid.left.toInt().coerceAtLeast(0), avoid.top.toInt().coerceAtLeast(0),
+            avoid.right.toInt().coerceAtMost(drift.width), avoid.bottom.toInt().coerceAtMost(drift.height),
+        )
+        assertTrue("the copy band is on the field", band.width() > 100 && band.height() > 20)
+        var inkInBand = 0
+        var inkWithoutAvoid = 0
+        var peak = 0
+        repeat(260) { step ->
+            drift.stepForTest(0.25f)
+            val bmp = driftFrame(drift)
+            for (y in 0 until bmp.height) for (x in 0 until bmp.width step 2) {
+                val p = bmp.getPixel(x, y)
+                val a = android.graphics.Color.alpha(p)
+                if (a == 0) continue
+                peak = maxOf(peak, maxOf(android.graphics.Color.red(p), android.graphics.Color.green(p), android.graphics.Color.blue(p)) * a / 255)
+                if (band.contains(x, y)) inkInBand++
+            }
+            // negative control: with no band reserved the very same field does paint over that area
+            if (step % 4 == 0) {
+                val keep = drift.avoidRect
+                drift.avoidRect = null
+                val free = driftFrame(drift)
+                drift.avoidRect = keep
+                for (y in band.top until band.bottom) for (x in band.left until band.right step 2) if (android.graphics.Color.alpha(free.getPixel(x, y)) > 0) inkWithoutAvoid++
+            }
+        }
+        assertEquals("ghost ink inside the invitation copy's band", 0, inkInBand)
+        assertTrue("the control never saw a word cross the band, so this proves nothing ($inkWithoutAvoid)", inkWithoutAvoid > 0)
+        assertTrue("the ghost ink peaks at $peak/255: it is not dim (half-bright at most, even where two head words overlap)", peak <= 128)
+    }
+
+    @Test
+    fun `ghost words fade out above the nav bar instead of being cut in half`() {
+        val (tab, _) = tab(RecordingHost("", privateMode = false))
+        val drift = driftOf(tab)
+        drift.setHeadYForTest(drift.height - 1f) // every head word's baseline one pixel above the bottom edge
+        val raw = driftFrame(drift)
+        val full = snapshot(tab)
+        fun peakInk(b: Bitmap, rows: IntRange, offsetY: Int): Int {
+            var m = 0
+            for (y in rows) for (x in 0 until b.width) {
+                val p = b.getPixel(x, y + offsetY)
+                m = maxOf(m, maxOf(android.graphics.Color.red(p), android.graphics.Color.green(p), android.graphics.Color.blue(p)) * android.graphics.Color.alpha(p) / 255)
+            }
+            return m
+        }
+        val bottomRows = (drift.height - 4) until drift.height
+        val rawPeak = peakInk(raw, bottomRows, 0)
+        val shownPeak = peakInk(full, bottomRows, drift.top)
+        assertTrue("the control field has no ink at its bottom edge ($rawPeak): the test proves nothing", rawPeak > 40)
+        assertTrue("ghost ink at the bottom edge is $shownPeak/255 -- it is cut off, not faded (raw $rawPeak)", shownPeak < rawPeak / 4)
+    }
 }
