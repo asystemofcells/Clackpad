@@ -397,14 +397,16 @@ class NativeToolsPanel(
      *  it again (there is deliberately no Back pill to do it with here).
      *  Default `false` so every existing call site (this panel's own
      *  nav-tap handling in [onTouchEvent], the accessibility provider, and
-     *  every host `"tools"`-token open) keeps the full nav, unchanged. */
-    fun open(tab: String, suppressNav: Boolean = false) {
+     *  every host `"tools"`-token open) keeps the full nav, unchanged.
+     *
+     *  [pinInNav] is for the host's explicit request for THIS tab (a deep link: the Macros badge, the
+     *  Float long-press): if the nav has no entry for [tab] — the user's `hfixed` pick leaves it out,
+     *  a Private Mode / capability gate drops it — one is added for as long as the panel stays open
+     *  ([pinnedTabId]), so the panel never sits on a tab its own nav has no entry for. A nav-bar tap
+     *  never needs it (it can only name a listed tab); [HorizKeebService.openToolsTab] sets it. */
+    fun open(tab: String, suppressNav: Boolean = false, pinInNav: Boolean = false) {
         navSuppressed = suppressNav
-        // The panel never sits on a tab its own nav has no entry for: a catalogue tab the nav
-        // doesn't list (see [pinnedTabId]) is added to it for as long as the panel stays open.
-        // [HorizKeebService.openToolsTab] picks a listed tab wherever the caller has no
-        // particular one in mind, so this is the safety net for an explicit request.
-        if (!suppressNav && !listedInNav(tab) && specFor(tab) != null) pinnedTabId = tab
+        if (pinInNav && !suppressNav && !listedInNav(tab) && specFor(tab) != null) pinnedTabId = tab
         revealPending = landscape
         switchTabInternal(tab)
         if (visibility != VISIBLE) visibility = VISIBLE

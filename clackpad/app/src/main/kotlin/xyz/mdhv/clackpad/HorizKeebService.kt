@@ -5696,7 +5696,7 @@ class HorizKeebService : InputMethodService() {
             toolsRowModeTabId = null
             exitToolsRowMode()
         }
-        panel.open(target, effectiveSuppress)
+        panel.open(target, effectiveSuppress, pinInNav = true)
     }
 
     /** What the `"tools"` token ("More options") opens: the tab last used WITH the nav
