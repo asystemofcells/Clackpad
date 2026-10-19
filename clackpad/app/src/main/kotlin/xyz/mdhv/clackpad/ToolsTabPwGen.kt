@@ -86,6 +86,9 @@ class PwGenTabView(
         /** The design height the stack of pieces below needs: the side column's 16 + 4 x 144 + 3 x 14
          *  + 16 (the centre column and its bottom-anchored slider block need less, ~570). */
         private const val FIT_H = 650f
+        /** The smallest type, dp, a SHRUNK layout holds its labels to — see [fontPx]. */
+        private const val MIN_LABEL_DP = 6.5f
+        private const val MIN_KINDTAB_DP = 5f
 
         // ── .cppwgen (CSS ~1869): padding:16px 26px, gap:16px ───────────────
         private const val OUTER_PAD_TOP = 16f
@@ -97,6 +100,8 @@ class PwGenTabView(
         private const val SIDE_BTN_H = 144f          // measured: 4 buttons + 3 gaps fill the column
         private const val STACKBTN_RADIUS = 24f
         private const val STACKBTN_FONT = 27f
+        /** Room kept clear either side of a side button's label. */
+        private const val SIDE_LABEL_PAD = 8f
         private const val STACKBTN_ICON = 36f        // .cppwgen-stackbtn svg{width:36px;height:36px}
         private const val STACKBTN_ICON_GAP = 8f     // .cppwgen-stackbtn{gap:8px}
 
@@ -198,6 +203,33 @@ class PwGenTabView(
      * over the generated text.
      */
     private var scale: Float = env.scale
+
+    private val density = context.resources.displayMetrics.density
+
+    /** True once [recompute] has shrunk the layout below the panel's own scale (see [FIT_H]). */
+    private val shrunk: Boolean get() = scale < env.scale
+
+    /**
+     * [du] design units of type at this tab's [scale] — but, when the layout has been shrunk to
+     * fit a short body, never under [minDp]. The fixed-height pieces shrink with the whole
+     * stack, and the type with them: on the landscape board's 127 dp body the side buttons' 27 du
+     * labels came out at 5.3 dp and the Password / Username chips' 15 du at 2.9 dp, against 5.9
+     * and 3.3 on a portrait phone. The labels sit in boxes with room to spare (a 28 dp button for
+     * a 6.5 dp word), so they are held up to a legible size while the boxes keep their shrunk one.
+     * Unchanged whenever the layout is not shrunk, which is every portrait body.
+     */
+    private fun fontPx(du: Float, minDp: Float): Float =
+        if (shrunk) maxOf(du * scale, minDp * density) else du * scale
+
+    /** [fontPx]'s size for [label], then narrowed (never below the plain [du] size) until the label
+     *  fits [maxW] — "Recapture text" does not fit a 31 dp button at 6.5 dp. */
+    private fun fitFontPx(paint: Paint, label: String, du: Float, minDp: Float, maxW: Float): Float {
+        var px = fontPx(du, minDp)
+        paint.textSize = px
+        val w = paint.measureText(label)
+        if (w > maxW && w > 0f) px = maxOf(du * scale, px * (maxW / w))
+        return px
+    }
 
     /** `font-weight:600` (kind tab, dial base, stack button…) — a true
      *  weight-600 instance (API 28+; `minSdk=28`), not [Typeface.BOLD]'s 700. */
@@ -326,6 +358,23 @@ class PwGenTabView(
     // Layout
     // ─────────────────────────────────────────────────────────────────────
 
+    /** Test seam: the type sizes (px) the side buttons' labels, the strength label and the kind chips
+     *  draw at right now ([fontPx]). */
+    internal fun typeSizesForTest(): Triple<Float, Float, Float> = Triple(
+        fontPx(STACKBTN_FONT, MIN_LABEL_DP), fontPx(STRENGTH_FONT, MIN_LABEL_DP), fontPx(KINDTAB_FONT, MIN_KINDTAB_DP),
+    )
+
+    /** Test seam: the size [label] draws at in a side button, and the width it then measures. */
+    internal fun sideLabelForTest(label: String): Pair<Float, Float> {
+        val maxW = (SIDE_COL_W - 2 * SIDE_LABEL_PAD) * scale
+        val px = fitFontPx(stackBtnText, label, STACKBTN_FONT, MIN_LABEL_DP, maxW)
+        stackBtnText.textSize = px
+        return px to stackBtnText.measureText(label)
+    }
+
+    /** Test seam: the side buttons' width, px. */
+    internal fun sideButtonWidthForTest(): Float = SIDE_COL_W * scale
+
     private fun recompute() {
         if (width <= 0 || height <= 0) return
         scale = minOf(env.scale, height / FIT_H)
@@ -376,18 +425,20 @@ class PwGenTabView(
         var y = colTop
 
         val kindLabels = listOf("password" to "Password", "username" to "Username")
-        kindTabText.textSize = KINDTAB_FONT * scale
+        kindTabText.textSize = fontPx(KINDTAB_FONT, MIN_KINDTAB_DP)
+        // a taller chip only when the held-up type needs it
+        val kindRowH = maxOf(KINDROW_H * scale, kindTabText.textSize * 1.7f)
         val kindWidths = kindLabels.map { (_, label) -> kindTabText.measureText(label) + 2 * KINDTAB_PAD_H * scale }
         val kindTotal = kindWidths.sum() + KINDTAB_GAP * scale * (kindLabels.size - 1)
         var kx = centerCx - kindTotal / 2f
         val newKindTabs = ArrayList<Hit>(2)
         for (i in kindLabels.indices) {
             val w = kindWidths[i]
-            newKindTabs += Hit(kindLabels[i].first, RectF(kx, y, kx + w, y + KINDROW_H * scale))
+            newKindTabs += Hit(kindLabels[i].first, RectF(kx, y, kx + w, y + kindRowH))
             kx += w + KINDTAB_GAP * scale
         }
         kindTabs = newKindTabs
-        y += KINDROW_H * scale + KINDROW_MARGIN_BOTTOM * scale
+        y += kindRowH + KINDROW_MARGIN_BOTTOM * scale
 
         y += TITLE_H * scale + CENTER_GAP * scale
 
@@ -498,10 +549,11 @@ class PwGenTabView(
     }
 
     private fun drawSideColumn(canvas: Canvas, buttons: List<Hit>, primaryId: String? = null) {
-        stackBtnText.textSize = STACKBTN_FONT * scale
-        val fm = stackBtnText.fontMetrics
-        val labelH = -(fm.ascent + fm.descent)
         for (btn in buttons) {
+            val label = buttonLabel(btn.id)
+            stackBtnText.textSize = fitFontPx(stackBtnText, label, STACKBTN_FONT, MIN_LABEL_DP, btn.rect.width() - 2 * SIDE_LABEL_PAD * scale)
+            val fm = stackBtnText.fontMetrics
+            val labelH = -(fm.ascent + fm.descent)
             val isPrimary = btn.id == primaryId
             val isOn = isButtonOn(btn.id)
             stackBtnFill.color = when {
@@ -518,7 +570,6 @@ class PwGenTabView(
             }
             val textColor = if (isPrimary) Color.WHITE else if (isOn) Color.WHITE else COLOR_DIM
             stackBtnText.color = textColor
-            val label = buttonLabel(btn.id)
             val icon = stackBtnIcon(btn.id)
             if (icon != null) {
                 val iconSize = STACKBTN_ICON * scale
@@ -576,7 +627,7 @@ class PwGenTabView(
     }
 
     private fun drawKindRow(canvas: Canvas) {
-        kindTabText.textSize = KINDTAB_FONT * scale
+        kindTabText.textSize = fontPx(KINDTAB_FONT, MIN_KINDTAB_DP)
         val fm = kindTabText.fontMetrics
         val radius = KINDTAB_RADIUS * scale
         for (tab in kindTabs) {
@@ -676,7 +727,7 @@ class PwGenTabView(
     private fun drawStrength(canvas: Canvas) {
         if (sliderTrackRect.width() <= 0f) return
         val s = PwStrength.compute(opts)
-        strengthPaint.textSize = STRENGTH_FONT * scale
+        strengthPaint.textSize = fontPx(STRENGTH_FONT, MIN_LABEL_DP)
         strengthPaint.color = Color.parseColor(s.colorHex)
         val fm = strengthPaint.fontMetrics
         val bottom = sliderTrackRect.top - STRENGTH_MARGIN_BOTTOM * scale

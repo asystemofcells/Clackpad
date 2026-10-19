@@ -125,4 +125,49 @@ class ToolsTabPwGenShortBodyTest {
         tap(v, 1637 - (26f + 80f), 16f + 3 * 158f + 72f)
         assertEquals(1, pasted.size)
     }
+
+    // ── legible type on the shrunk layout ────────────────────────────────
+
+    /** The review: the shrunk Generator printed its side-button labels at 5.3 dp and the Password /
+     *  Username chips at 2.9 dp. Held up now to 6.5 / 5 dp while the boxes keep their shrunk size. */
+    @Test
+    @Config(qualifiers = "w896dp-h405dp-land-xxhdpi")
+    fun `the shrunk layout holds its labels to a legible size`() {
+        val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+        val w = 2688 - Math.round(ToolsNavLayout.VSCROLL_W * 0.84f)
+        val h = Math.round(455 * 0.84f)
+        val (stack, strength, kind) = tabAt(w, h, 0.84f).typeSizesForTest()
+        val fit = minOf(0.84f, h / 650f)
+        assertTrue("shrunk below the panel's scale", fit < 0.84f)
+        // what they were: 27 / 28 / 15 du at the fit scale -> 5.3 / 5.5 / 2.9 dp
+        assertTrue("side labels ${stack / density} dp", stack / density >= 6.5f - 0.01f)
+        assertTrue("strength ${strength / density} dp", strength / density >= 6.5f - 0.01f)
+        assertTrue("kind chips ${kind / density} dp", kind / density >= 5f - 0.01f)
+        assertTrue("held UP from the plain fit size", stack > 27f * fit && kind > 15f * fit)
+    }
+
+    @Test
+    @Config(qualifiers = "w896dp-h405dp-land-xxhdpi")
+    fun `the longest side label is narrowed to fit its button, never below the plain size`() {
+        val w = 2688 - Math.round(ToolsNavLayout.VSCROLL_W * 0.84f)
+        val h = Math.round(455 * 0.84f)
+        val v = tabAt(w, h, 0.84f)
+        val fit = minOf(0.84f, h / 650f)
+        val (px, textW) = v.sideLabelForTest("Recapture text")
+        val maxW = v.sideButtonWidthForTest() - 2 * 8f * fit
+        assertTrue("fits: ${textW}px of $maxW", textW <= maxW + 0.5f || px <= 27f * fit + 0.01f)
+        assertTrue("never under the plain size: $px", px >= 27f * fit - 0.01f)
+        // a short label keeps the full held-up size
+        assertEquals(6.5f * RuntimeEnvironment.getApplication().resources.displayMetrics.density, v.sideLabelForTest("ABC").first, 0.01f)
+    }
+
+    @Test
+    @Config(qualifiers = "w896dp-h405dp-land-xxhdpi")
+    fun `a body as tall as the layout keeps the design's own type sizes`() {
+        val v = tabAt(1637, 900, 1f)
+        val (stack, strength, kind) = v.typeSizesForTest()
+        assertEquals(27f, stack, 0.001f)
+        assertEquals(28f, strength, 0.001f)
+        assertEquals(15f, kind, 0.001f)
+    }
 }

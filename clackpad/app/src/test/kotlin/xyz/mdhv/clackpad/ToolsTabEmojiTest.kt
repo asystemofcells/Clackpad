@@ -242,6 +242,48 @@ class ToolsTabEmojiTest {
         )
     }
 
+    // ── a short board: the landscape panel's body ────────────────────────
+
+    /** The tab as the landscape board's panel lays it out: 2964 x 455 du beside the side column, at
+     *  the phone's 0.84 px per du and density 3. */
+    private fun landscapeView(bodyH: Int = 382): EmojiTabView {
+        RuntimeEnvironment.setQualifiers("w896dp-h405dp-land-xxhdpi")
+        val h = FakeHost(true)
+        val v = EmojiTabView(RuntimeEnvironment.getApplication(), h, FakeEnv(h, scale = 0.84f))
+        v.measure(MeasureSpec.makeMeasureSpec(2490, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(bodyH, MeasureSpec.EXACTLY))
+        v.layout(0, 0, 2490, bodyH)
+        return v
+    }
+
+    /** THE finding: under the 140 du category strip the landscape body showed 1.7 rows, the second
+     *  cut through its glyphs. Two whole rows fit now, at no less than 34 dp each. */
+    @Test
+    fun `a short board shows two whole emoji rows, not one and a cut one`() {
+        val v = landscapeView()
+        val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+        val cellH = v.gridCellHeightForTest()
+        val padTop = (31.5f * 0.84f).roundToInt()
+        val viewport = v.gridViewportHeightForTest()
+        assertTrue("two whole rows: pad $padTop + 2 x $cellH within $viewport", padTop + 2 * cellH <= viewport)
+        assertTrue("and not much shorter than the room: ${viewport - padTop - 2 * cellH}px spare", viewport - padTop - 2 * cellH <= 2 * 16)
+        assertTrue("rows of ${cellH / density} dp", cellH / density >= 34f - 0.5f)
+        // before: the reference pitch (163 du = 137 px) left 1.7 rows
+        assertTrue(cellH < (163f * 0.84f).roundToInt())
+    }
+
+    @Test
+    fun `a tall board keeps the reference's row pitch`() {
+        val v = landscapeView(bodyH = 1400)
+        assertEquals((163f * 0.84f).roundToInt(), v.gridCellHeightForTest())
+    }
+
+    @Test
+    fun `a body too short even for two rows at the least pitch shows rows at that pitch`() {
+        val v = landscapeView(bodyH = 260)
+        val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+        assertEquals((34f * density).roundToInt(), v.gridCellHeightForTest())
+    }
+
     // ── the user's edited reference (1216px wide, 0.743 px/du) ───────────
 
     /** [EmojiTabView] as a phone panel [widthPx] wide on a board [boardPx]

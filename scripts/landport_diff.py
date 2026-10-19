@@ -54,8 +54,8 @@ REGION_NAMES = ["tpad", "strip", "modetog", "ctrl", "clickbox", "center", "lette
 # so for these regions the two sides crop DIFFERENT content by design — they are still scored and
 # printed, but with the verdict "DEVIATES" and never counted as NEAR/FLAG.
 #   console: the right column became two rows (shift|ctrl|alt over mode toggle + click pads) and
-#     widened (RCW 0.27->0.32 of the console, paid for by the trackpad column 0.27->0.23, whose pad
-#     is height-bound and keeps its size), so tpad shifts and the strip starts earlier and is narrower.
+#     widened (RCW 0.27->0.348 of the console, paid for by the middle column; the trackpad pad keeps
+#     keyboard.html's size at every key height), so the strip starts at a different x and is narrower.
 #   linear: the left column widened 300->450 (so tpad/strip/every key column moved) for the third chip.
 # The user's Trackpad Row buttons (LandportQuickRow) are a further addition keyboard.html's landscape has
 # no counterpart for: a strip of icon buttons under the suggestion words, which also makes the strip

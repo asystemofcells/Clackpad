@@ -211,6 +211,35 @@ class NativeLandscapeQuickRowTest {
         assertNull(view.suggestionCenterPxForTest(23))
     }
 
+    /** The review's sweep: with the strip in place, a thin board (key height 0.8) or a large size
+     *  (1.7) used to leave ONE candidate line — two of sixteen words. The words now give way (never
+     *  below [NativeLandscapeKeyboardView.SUGG_FIT_FLOOR]) instead of a line, at every size and key
+     *  height the Settings sliders allow. */
+    @Test
+    fun `at every key height and suggestion size the candidates keep two whole lines above the buttons`() {
+        for (keyH in listOf(0.8f, 0.9f, 1.0f, 1.2f, 1.5f)) for (sugg in listOf(1.0f, 1.3f, 1.7f)) {
+            val msg = "keyH=$keyH sugg=$sugg"
+            val (view, _) = build { it.putFloat("key_h", keyH).putFloat("sugg_size", sugg) }
+            view.setSuggestions((1..16).map { "word$it" })
+            val strip = view.stripRectPxForTest()
+            val row = view.quickRowRectPxForTest()!!
+            val boxes = (0 until 16).mapNotNull { view.suggestionCenterPxForTest(it) }
+            val lines = boxes.map { Math.round(it.y) }.distinct().size
+            assertTrue("$msg: $lines line(s), ${boxes.size} candidates", lines >= 2 && boxes.size >= 2)
+            for (c in boxes) assertTrue("$msg: candidate at y=${c.y} inside the strip", c.y > strip.top && c.y < strip.bottom && c.y < row.top)
+            val s = view.suggScaleForTest
+            assertTrue("$msg: scale $s", s >= NativeLandscapeKeyboardView.SUGG_FIT_FLOOR && s <= sugg + 0.0001f)
+            // the user's size is only ever reduced for want of room: where two lines fit, it is kept whole
+            val fits = (strip.height() / view.scaleForTest() - 2 * NativeLandscapeKeyboardView.QUICK_STRIP_PAD -
+                NativeLandscapeKeyboardView.SUGG_TWO_LINES_FIXED_H) / NativeLandscapeKeyboardView.SUGG_TWO_LINES_PER_SCALE
+            if (fits >= sugg) assertEquals("$msg: no needless shrink", sugg, s, 0.0001f)
+        }
+        // the defaults (key height 1.2, size 1.0) are untouched
+        assertEquals(1.0f, build().first.suggScaleForTest, 0f)
+        // and without buttons the user's size is whatever it was
+        assertEquals(1.7f, build(rowItems = "shift,ctrl", extra = { it.putFloat("sugg_size", 1.7f).putFloat("key_h", 0.8f) }).first.suggScaleForTest, 0f)
+    }
+
     @Test
     fun `without buttons nothing is dropped from a long candidate list`() {
         val (view, _) = build(rowItems = "shift,ctrl,alt,pad")
@@ -231,13 +260,14 @@ class NativeLandscapeQuickRowTest {
     // ── taps ─────────────────────────────────────────────────────────────
 
     @Test
-    fun `a real tap on each button reports its token once with a key click`() {
+    fun `a real tap on each button reports its token once, with no click of its own like portrait's row`() {
         val (view, rec) = build(rowItems = "emoji,tools,clip,gif,ai")
         for (t in listOf("emoji", "tools", "clip")) {
             rec.tokens.clear(); rec.feedback.clear()
             tap(view, t)
             assertEquals(t, listOf(t), rec.tokens)
-            assertEquals(t, listOf("key"), rec.feedback)
+            // portrait's row fires no onFeedback for these tokens (see LandscapeQuickRowFeedbackParityTest)
+            assertTrue("$t: ${rec.feedback}", rec.feedback.isEmpty())
             assertTrue(t, rec.longPresses.isEmpty())
         }
     }
@@ -306,7 +336,7 @@ class NativeLandscapeQuickRowTest {
         tap(view, "tools", holdMs = 600L)
         assertEquals(listOf("tools"), rec.longPresses)
         assertTrue("the hold replaces the tap", rec.tokens.isEmpty())
-        assertTrue(rec.feedback.contains("action"))
+        assertTrue("a hold is as silent as portrait's: ${rec.feedback}", rec.feedback.isEmpty())
         assertNull(view.quickPressedTokenForTest)
     }
 

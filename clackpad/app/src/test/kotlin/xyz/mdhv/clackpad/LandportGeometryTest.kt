@@ -1,6 +1,7 @@
 package xyz.mdhv.clackpad
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -113,59 +114,59 @@ class LandportGeometryTest {
         assertEquals(2394f, col5.x, 0f)
 
         // Trackpad (pad, not orb): padW=padH=min(TPW-8,cH-8). CLACKPAD DEVIATION (pinned on purpose):
-        // TPW=round(1560*0.23)=359 where keyboard.html has round(1560*0.27)=421 — the extra width
-        // went to the right column so three chips clear 40 dp. -> min(351,354)=351 (the JS's 354 is
-        // height-bound, so the pad is 3 du smaller, not 20% smaller);
-        // padLeft=CGX+PADIN+(TPW-padW)/2=820+26+4=850; padTop=cTop+(cH-padH)/2=10+5.5=15.5
+        // the trackpad column is never wider than the console is tall — TPW=min(round(1560*0.27)=421,
+        // cH=362)=362 — so the pad is keyboard.html's own 354 (the JS's TPW is 421 but its pad is
+        // height-bound at 354), not the 351 a fixed 0.23 fraction left it;
+        // padLeft=CGX+PADIN+(TPW-padW)/2=820+26+4=850; padTop=cTop+(cH-padH)/2=10+4=14
         assertNotNull(g.trackpad)
         val tpad = g.trackpad!!
         assertTrue("pad (not ball) by default", !tpad.isBall)
-        assertEquals(351f, tpad.rest.w, 0.01f)
-        assertEquals(351f, tpad.rest.h, 0.01f)
+        assertEquals(354f, tpad.rest.w, 0.01f)
+        assertEquals(354f, tpad.rest.h, 0.01f)
         assertEquals(850f, tpad.rest.x, 0.01f)
-        assertEquals(15.5f, tpad.rest.y, 0.01f)
+        assertEquals(14f, tpad.rest.y, 0.01f)
         // engaged (pad): {l:CGX+PADIN,t:cTop+6,w:CW-2*PADIN,h:cH-12} = {846,16,1508,350}
         assertEquals(846f, tpad.engaged.x, 0f)
         assertEquals(16f, tpad.engaged.y, 0f)
         assertEquals(1508f, tpad.engaged.w, 0f)
         assertEquals(350f, tpad.engaged.h, 0f)
 
-        // MIDX=CGX+PADIN+TPW+COLG=820+26+359+26=1231; MIDW=CW-2*PADIN-TPW-RCW-2*COLG
-        // = 1560-52-359-499-52=598 (keyboard.html: x 1293, w 614)
-        assertEquals(1231f, g.stripRect.x, 0f)
+        // MIDX=CGX+PADIN+TPW+COLG=820+26+362+26=1234; MIDW=CW-2*PADIN-TPW-RCW-2*COLG
+        // = 1560-52-362-543-52=551 (keyboard.html: x 1293, w 614)
+        assertEquals(1234f, g.stripRect.x, 0f)
         assertEquals(10f, g.stripRect.y, 0f)
-        assertEquals(598f, g.stripRect.w, 0f)
+        assertEquals(551f, g.stripRect.w, 0f)
         assertEquals(362f, g.stripRect.h, 0f)
 
-        // RCX=CGX+CW-PADIN-RCW=820+1560-26-499=1855
+        // RCX=CGX+CW-PADIN-RCW=820+1560-26-543=1811
         //
         // CLACKPAD DEVIATION (pinned here on purpose — keyboard.html has a 2-chip ctrl/alt cluster
         // beside the mode toggle (toggle 190x152, chips 106x152, clickbox 421x196) and no shift):
-        // RCW=round(1560*0.32)=499 and the right column is two rows. Row 1 is the modifier cluster
+        // RCW=round(1560*0.348)=543 and the right column is two rows. Row 1 is the modifier cluster
         // "shift | ctrl | alt": modH=round(cH*0.40)=round(362*0.40)=145;
-        // chipW=floor((499-2*8)/3)=161; chips at 1855 / 1855+161+8=2024 / 1855+2*169=2193, the last
-        // taking the remainder 499-338=161.
-        assertEquals(1855f, g.shiftRect.x, 0f)
+        // chipW=floor((543-2*8)/3)=175; chips at 1811 / 1811+175+8=1994 / 1811+2*183=2177, the last
+        // taking the remainder 543-366=177.
+        assertEquals(1811f, g.shiftRect.x, 0f)
         assertEquals(10f, g.shiftRect.y, 0f)
-        assertEquals(161f, g.shiftRect.w, 0f)
+        assertEquals(175f, g.shiftRect.w, 0f)
         assertEquals(145f, g.shiftRect.h, 0f)
-        assertEquals(2024f, g.ctrlRect.x, 0f)
-        assertEquals(161f, g.ctrlRect.w, 0f)
+        assertEquals(1994f, g.ctrlRect.x, 0f)
+        assertEquals(175f, g.ctrlRect.w, 0f)
         assertEquals(145f, g.ctrlRect.h, 0f)
-        assertEquals(2193f, g.altRect.x, 0f)
-        assertEquals(161f, g.altRect.w, 0f)
+        assertEquals(2177f, g.altRect.x, 0f)
+        assertEquals(177f, g.altRect.w, 0f)
         assertEquals(145f, g.altRect.h, 0f)
 
         // Row 2: rowTop=cTop+modH+10=165, rowH=cH-modH-10=207; the mode toggle takes
-        // tgW=round(499*0.44)=220 (its ‹ and › halves 110 du each, 30.8 dp on the phone) and the
-        // clickbox the rest after a 10 gap: x=1855+220+10=2085, w=269 (two 134.5 pads).
-        assertEquals(1855f, g.modeTogRect.x, 0f)
+        // tgW=round(543*0.40)=217 (its ‹ and › halves 108.5 du each, 30.4 dp on the phone) and the
+        // clickbox the rest after a 10 gap: x=1811+217+10=2038, w=316 (two 158 du pads: 44.2 dp).
+        assertEquals(1811f, g.modeTogRect.x, 0f)
         assertEquals(165f, g.modeTogRect.y, 0f)
-        assertEquals(220f, g.modeTogRect.w, 0f)
+        assertEquals(217f, g.modeTogRect.w, 0f)
         assertEquals(207f, g.modeTogRect.h, 0f)
-        assertEquals(2085f, g.clickboxRect.x, 0f)
+        assertEquals(2038f, g.clickboxRect.x, 0f)
         assertEquals(165f, g.clickboxRect.y, 0f)
-        assertEquals(269f, g.clickboxRect.w, 0f)
+        assertEquals(316f, g.clickboxRect.w, 0f)
         assertEquals(207f, g.clickboxRect.h, 0f)
         assertEquals(g.clickboxRect.w, g.clickLeftRect.w + g.clickRightRect.w, 0f)
     }
@@ -193,10 +194,10 @@ class LandportGeometryTest {
 
     /** The user's phone: 2688 px wide at density 3.0 -> a design unit is 2688/3200 px = 0.28 dp.
      *  "Keep >= ~40dp touch targets" — the three modifier chips must clear 40 dp both ways at the
-     *  neutral key height and up, the click pads 37 dp wide, and each ‹ / › half of the mode toggle
+     *  neutral key height and up, the click pads 44 dp wide, and each ‹ / › half of the mode toggle
      *  (its tap zones) 30 dp. */
     @Test
-    fun `console touch targets at 2688x1216 are at least 40dp for the chips and 30dp per chevron`() {
+    fun `console touch targets at 2688x1216 are at least 40dp for the chips, 44dp per click pad and 30dp per chevron`() {
         val dpPerDu = (2688f / 3200f) / 3f
         // 1.0 is the neutral baseline, 1.2 the app's default "Key Height", 1.5 the slider's top
         // (its bottom, 0.8, is a deliberately thin board whose chips are ~33 dp tall).
@@ -212,7 +213,7 @@ class LandportGeometryTest {
             assertTrue("keyH=$keyH chevron half: ${half * dpPerDu}dp", half * dpPerDu >= 30f)
             assertTrue("keyH=$keyH modeTog tall enough", g.modeTogRect.h * dpPerDu >= 40f)
             for ((name, r) in listOf("left click" to g.clickLeftRect, "right click" to g.clickRightRect)) {
-                assertTrue("keyH=$keyH $name wide enough: ${r.w * dpPerDu}dp", r.w * dpPerDu >= 37f)
+                assertTrue("keyH=$keyH $name wide enough: ${r.w * dpPerDu}dp", r.w * dpPerDu >= 44f)
                 assertTrue("keyH=$keyH $name tall enough: ${r.h * dpPerDu}dp", r.h * dpPerDu >= 40f)
             }
         }
@@ -247,9 +248,9 @@ class LandportGeometryTest {
         val g = LandportLayout.compute(LandportInput(landLayout = "console", portCursor = "off", rows = qwertyRows))
         assertNull(g.trackpad)
         // MIDX=CGX+PADIN (no TPW/COLG term); MIDW=CW-2*PADIN-RCW-COLG
-        // CGX=820, PADIN=26 -> MIDX=846; RCW=499 (see the default test) -> MIDW=1560-52-499-26=983
+        // CGX=820, PADIN=26 -> MIDX=846; RCW=543 (see the default test) -> MIDW=1560-52-543-26=939
         assertEquals(846f, g.stripRect.x, 0f)
-        assertEquals(983f, g.stripRect.w, 0f)
+        assertEquals(939f, g.stripRect.w, 0f)
     }
 
     @Test
@@ -524,6 +525,35 @@ class LandportGeometryTest {
         assertTrue(g.stripRect.h > 300f)
     }
 
+    /** The trackpad column's width is min(round(1560*0.27), cH): the pad is keyboard.html's at every
+     *  key height — 354 du at the neutral 1.0 (height-bound), 413 du from ~1.16 up (width-bound) —
+     *  and never the smaller one a fixed 0.23 fraction gave at the default Key Height 1.2 (351 du,
+     *  98 dp, where the user's frames show 114 dp). */
+    @Test
+    fun `the console trackpad is as large as keyboard_html draws it at every key height`() {
+        val dpPerDu = (2688f / 3200f) / 3f
+        for (keyH in listOf(0.8f, 0.9f, 1.0f, 1.1f, 1.2f, 1.3f, 1.5f)) {
+            val g = withQuick("console", keyH)
+            val cH = g.centerPanelRect!!.h
+            val pad = g.trackpad!!.rest
+            assertEquals("keyH=$keyH square", pad.w, pad.h, 0.01f)
+            assertEquals("keyH=$keyH pad", minOf(421f - 8f, cH - 8f), pad.w, 0.01f)
+        }
+        // the default Key Height, in dp on the phone: 413 du = 115.6 dp (was 98 dp)
+        assertTrue(withQuick("console", 1.2f).trackpad!!.rest.w * dpPerDu >= 115f)
+    }
+
+    /** The three default buttons (3 x 158 du + 2 x 8 du of padding = 490 du) sit in the middle column
+     *  whole, with nothing to scroll, at every key height the Settings slider allows. */
+    @Test
+    fun `the default three buttons fit the console's middle column at every key height`() {
+        for (keyH in listOf(0.8f, 0.9f, 1.0f, 1.2f, 1.4f, 1.5f)) {
+            val q = withQuick("console", keyH).quickRowRect!!
+            assertTrue("keyH=$keyH middle column ${q.w} du", q.w >= 3 * LandportQuickRow.MIN_TILE_W + 2 * LandportQuickRow.PAD_X)
+            assertFalse("keyH=$keyH scrolls", LandportQuickRow.Layout(3, q.w, q.h).scrolls)
+        }
+    }
+
     @Test
     fun `console quick row follows the strip when the trackpad is off`() {
         val on = withQuick("console", portCursor = "pad")
@@ -534,8 +564,8 @@ class LandportGeometryTest {
         assertTrue(off.quickRowRect!!.w > on.quickRowRect!!.w)
         assertEquals(off.stripFullRect.x, off.quickRowRect!!.x, 0f)
         assertEquals(off.stripFullRect.right, off.quickRowRect!!.right, 0f)
-        // 983 du wide: all of the tokens a long row has fit nowhere near, but six do at >= 158
-        assertEquals(983f, off.quickRowRect!!.w, 0f)
+        // 939 du wide: all of the tokens a long row has fit nowhere near, but five do at >= 158
+        assertEquals(939f, off.quickRowRect!!.w, 0f)
     }
 
     @Test

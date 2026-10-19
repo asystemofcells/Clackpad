@@ -201,14 +201,23 @@ object LandportLayout {
     // CLACKPAD-ONLY modifier-cluster metrics (see [computeConsole]/[computeLinear]).
     /** Console: the "shift | ctrl | alt" row's height as a fraction of the console height. */
     private const val MOD_ROW_FRAC = 0.40f
-    /** Console: the trackpad / right columns as a fraction of the console width. keyboard.html
-     *  has 0.27 for both; the trackpad is square and bounded by the console HEIGHT at the neutral
-     *  key height (354 du in a 421 du column), so it gives 47 du to the right column, where three
-     *  chips need >= 40 dp each, without shrinking the pad. */
-    private const val CON_TP_FRAC = 0.23f
-    private const val CON_RC_FRAC = 0.32f
-    /** Console: the mode toggle's share of the second row (its two chevron halves stay ~30 dp). */
-    private const val CON_TOG_FRAC = 0.44f
+    /** Console: the trackpad column is as wide as the console is tall (the pad is square and bound
+     *  by the height) up to this share of the console width — keyboard.html's 0.27 for both
+     *  columns. So at every key height the pad is exactly the one keyboard.html draws (and the
+     *  user's frames show): 354 du at the neutral 1.0, 413 du from key height ~1.16 on, where it is
+     *  width-bound. A fixed 0.23 fraction would have taken 62 du from the pad at the default Key
+     *  Height 1.2 (413 -> 351 du, 114 -> 98 dp) to pay for the right column. */
+    private const val CON_TP_MAX_FRAC = 0.27f
+    /** Console: the right column's share of the console width (keyboard.html 0.27). It carries
+     *  three chips on top and, below, the mode toggle and two click pads: 0.348 (543 du) gives the
+     *  chips 49 dp x 41 dp and each click pad 44 dp, the touch target the pads would otherwise
+     *  miss (at 0.32 they were 37.7 dp). The middle column keeps 492 du beside the full-size pad —
+     *  exactly the strip's three 44 dp buttons ([LandportQuickRow.MIN_TILE_W] x 3 + 2 x PAD_X),
+     *  and as it is only the suggestion words that give way, they wrap to fewer per line. */
+    private const val CON_RC_FRAC = 0.348f
+    /** Console: the mode toggle's share of the second row (its two chevron halves stay >= 30 dp,
+     *  the click pads take the rest). */
+    private const val CON_TOG_FRAC = 0.40f
     /** Gap between two chips of the modifier row. */
     private const val CHIP_GAP = 8f
     /** Console: vertical gap between the modifier row and the mode-toggle/click row, and
@@ -218,9 +227,10 @@ object LandportLayout {
      *  [QUICK_MIN_H] (44 dp on the 2688 px phone, a design unit being 0.28 dp there; 48 dp at the
      *  default key height) and capped at [QUICK_MAX_H] so a tall board gives the spare height to the
      *  candidates, not to oversized icons. At the default key height this leaves the candidates
-     *  three full lines (200 du) in the console; down to a key height of 0.85 two lines still fit,
-     *  and at the thinnest the Settings slider allows (0.8) only one does — the same thin board
-     *  whose chips are already ~33 dp (see LandportGeometryTest). */
+     *  three full lines (200 du) in the console; down to a key height of 0.85 two lines still fit at
+     *  the default text size, and below that (0.8) or at a large Suggestion size the board shrinks the
+     *  candidates' text (NativeLandscapeKeyboardView.suggScale, never under 0.85x) rather than the
+     *  44 dp buttons, so two lines hold at every setting the sliders allow. */
     private const val QUICK_ROW_FRAC = 0.40f
     const val QUICK_MIN_H = 158f
     private const val QUICK_MAX_H = 190f
@@ -356,8 +366,10 @@ object LandportLayout {
         // const cursorOff=(CFG.portCursor||'pad')==='off';
         val cursorOff = input.portCursor == "off"
         // const TPW=cursorOff?0:Math.round(CW*0.27), RCW=Math.round(CW*0.27);
-        // CLACKPAD DEVIATION: 0.23 / 0.32 instead of 0.27 / 0.27 — see [CON_TP_FRAC].
-        val tpw = if (cursorOff) 0f else Math.round(cw * CON_TP_FRAC).toFloat()
+        // CLACKPAD DEVIATION: the trackpad column never wider than the console is tall (the pad is
+        // square: anything wider only starves the middle column) and RCW 0.27 -> 0.348 for the third
+        // chip and 44 dp click pads — see [CON_TP_MAX_FRAC] / [CON_RC_FRAC].
+        val tpw = if (cursorOff) 0f else minOf(Math.round(cw * CON_TP_MAX_FRAC).toFloat(), cH)
         val rcw = Math.round(cw * CON_RC_FRAC).toFloat()
         // const MIDX=cursorOff?(CGX+PADIN):(CGX+PADIN+TPW+COLG);
         val midX = if (cursorOff) (cgx + padIn) else (cgx + padIn + tpw + colG)

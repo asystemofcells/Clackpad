@@ -74,11 +74,15 @@ import kotlin.math.roundToInt
  * ([LandportGeometry.quickRowRect]; under the suggestion strip in the linear layout). Which tokens
  * get a button, and why the rest do not, is [LandportQuickRow]'s doc; the icons / printed faces
  * and the slate roundel are [FunctionTileInk], the skin ink [CasePainter.stripIconColor]. A tap
- * reports exactly what portrait's row does ([fireQuickToken]), a hold on "tools" its held
- * behaviour, a drag along a strip with more buttons than fit scrolls it, and every button is a
- * labelled accessibility node. The strip follows the Settings editor live ([quickPrefsListener]) as
- * well as at every [applyPrefs]. The suggestion strip is correspondingly shorter, and shows only
- * the candidate lines that fit it whole (>= 2 down to the 0.85 key height).
+ * reports exactly what portrait's row does ([fireQuickToken]) — the same listener calls, none of
+ * them a click, pinned against portrait's real row by LandscapeQuickRowFeedbackParityTest — a hold
+ * on "tools" its held behaviour, a drag along a strip with more buttons than fit scrolls it (a
+ * chevron at the edge that has more; a button is on show whole or not at all,
+ * [LandportQuickRow.Layout.shown]), and every button is a labelled accessibility node. The strip
+ * follows the Settings editor live ([quickPrefsListener]) as well as at every [applyPrefs]. The
+ * suggestion strip is correspondingly shorter, shows only the candidate lines that fit it whole,
+ * and gives its text size way ([suggScale]) rather than a line: two lines at every Key Height and
+ * Suggestion size the sliders allow.
  *
  * NO SYMBOL LAYER, NO PUNCTUATION MINI-STRIP, NO POPUP PREVIEW, NO CHIN, NO
  * ONE-HANDED MODE, NO FUNCTION ROW OF ITS OWN (the quick-access strip above is the Trackpad Row's
@@ -221,6 +225,13 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
          *  shorter one over the quick-access strip (see [updateSuggestionLayout]); two design units
          *  because a candidate's line box already carries 12 du of its own padding. */
         const val QUICK_STRIP_PAD = 2f
+        /** Two candidate lines at suggestion scale `s`: the primary's box (`56 s + 12`), the row gap
+         *  (6) and a plain box (`48 s + 12`) — `104 s + 30`, see [updateSuggestionLayout]. */
+        const val SUGG_TWO_LINES_PER_SCALE = 104f
+        const val SUGG_TWO_LINES_FIXED_H = 30f
+        /** The smallest [suggScale] the quick strip squeezes the words to (11.4 dp text on the phone
+         *  against 13.4 dp at 1.0). */
+        const val SUGG_FIT_FLOOR = 0.85f
         /** Minimal local copy of [NativeKeyboardView]'s own `STRIP_DRAG_SLOP`
          *  (house rules forbid editing that file to share the constant). */
         const val STRIP_DRAG_SLOP = 16f
@@ -611,13 +622,11 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         if (quickPointerId < 0 || quickDragging || token !in LandportQuickRow.LONG_PRESS_TOKENS) return@Runnable
         quickHoldFired = true
         quickPressed = -1
-        listener?.onFeedback("action")
         listener?.onTokenLongPress(token)
         invalidate()
     }
     /** The icons / printed faces / slate roundels — the same ink [NativeFunctionRow] draws with. */
     private val quickInk = FunctionTileInk(context)
-    private val quickMaskPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     /** The Settings ▸ Trackpad Row editor writes `row_items` (or, after its reset, falls back to the
      *  legacy `strip_order`); the strip follows it live — see [onQuickPrefsChanged]. Held strongly:
      *  SharedPreferences keeps only a weak reference to its listeners. */
@@ -635,7 +644,23 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      *  capitalising OFF; it cannot make a field that never asked for capitals type them. */
     private var capsRequest = DEFAULT_CAPS_REQUEST
     private var longPressMs = 400
+    /** The user's `sugg_size` (Settings ▸ Suggestion size, 1.0-1.7). What the strip is laid out and
+     *  drawn at is [suggScale]. */
     private var suggSizeVal = 1f
+    /**
+     * The suggestion size the board actually uses: the user's [suggSizeVal], except that over the
+     * quick-access strip it gives way — down to [SUGG_FIT_FLOOR] — as far as it must for TWO whole
+     * candidate lines to fit the shorter strip (a primary line, a gap and a plain line:
+     * `104 s + 30` design units). Without it a thin board or a large size left the strip with ONE
+     * line (key height 0.8 at any size, 1.0 with size 1.7: two of sixteen candidates visible) —
+     * under the two lines the console is meant to keep. Taken from the geometry alone, never from
+     * the candidates, so the words do not change size as the user types.
+     */
+    private val suggScale: Float get() {
+        if (geometry.quickRowRect == null) return suggSizeVal
+        val fit = (geometry.stripRect.h - 2 * QUICK_STRIP_PAD - SUGG_TWO_LINES_FIXED_H) / SUGG_TWO_LINES_PER_SCALE
+        return minOf(suggSizeVal, maxOf(SUGG_FIT_FLOOR, fit))
+    }
     /** item16-g7 — `tp_click_mode`: ""|"mouse" (default, plain click via
      *  [onCursorClick]) | "shortcuts" (Left/Right Click buttons send
      *  copy/paste via [onCursorClickShortcut] instead) — see that listener
@@ -753,6 +778,8 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      *  [NativeKeyboardView.suggestionsForTest]: lets a test assert the strip
      *  was actually cleared rather than merely relying on [currentPrefix]. */
     internal val suggestionsForTest: List<String> get() = suggestions
+    /** The suggestion size in force ([suggScale]) — the user's, or what the quick strip squeezed it to. */
+    internal val suggScaleForTest: Float get() = suggScale
     /** item5 — same seam-by-convention as [NativeKeyboardView.shiftArmedForTest]:
      *  whether [shiftState] is armed (ON or LOCKED), so a test can assert
      *  auto-cap armed/disarmed correctly without simulating a real key press. */
@@ -1790,12 +1817,12 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         pendingChoiceRects[1] = null
         val c = pendingChoice ?: return
         val strip = geometry.stripRect
-        suggPriPaint.textSize = 48f * suggSizeVal
+        suggPriPaint.textSize = 48f * suggScale
         val w1 = suggPriPaint.measureText(c.from)
         val w2 = suggPriPaint.measureText(c.to)
         val padX = 24f
         val gap = 30f
-        val h = 64f * suggSizeVal
+        val h = 64f * suggScale
         val totalW = w1 + w2 + gap + 4 * padX
         var x = strip.x + (strip.w - totalW) / 2f
         val y = strip.y + (strip.h - h) / 2f
@@ -1847,9 +1874,9 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             cands.size == 1 -> listOf(cands[0])
             else -> emptyList()
         }
-        suggPriPaint.textSize = 48f * suggSizeVal
+        suggPriPaint.textSize = 48f * suggScale
         val disp = glideAltOrder.map { w -> if (alts.cap) w.replaceFirstChar { c -> c.uppercase() } else w }
-        glideAltRects.addAll(layoutCenteredRow(disp, suggPriPaint, 24f, 20f, 0f, 64f * suggSizeVal))
+        glideAltRects.addAll(layoutCenteredRow(disp, suggPriPaint, 24f, 20f, 0f, 64f * suggScale))
     }
 
     private fun glideAltAt(xd: Float, yd: Float): Int {
@@ -1868,7 +1895,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         val strip = geometry.stripRect
         val gap = 20f
         val rowGap = 12f
-        val h = 56f * suggSizeVal
+        val h = 56f * suggScale
         val maxW = (strip.w - 2 * SMART_CHIP_PAD_X).coerceAtLeast(1f)
         val widths = smartChipItemList.map { item ->
             val p = smartChipPaint(item)
@@ -1895,7 +1922,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     /** The paint [item] is measured and drawn with, sized for this frame. */
     private fun smartChipPaint(item: SmartChipItem): Paint {
         val p = if (item.action == SmartChipAction.ACT_ON) suggPriPaint else suggPaint
-        p.textSize = 40f * suggSizeVal
+        p.textSize = 40f * suggScale
         return p
     }
 
@@ -1965,7 +1992,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         for (i in 0 until n) {
             val primary = i == primarySuggIndex
             val p = if (primary) suggPriPaint else suggPaint
-            p.textSize = (if (primary) 56f else 48f) * suggSizeVal
+            p.textSize = (if (primary) 56f else 48f) * suggScale
             widths[i] = p.measureText(suggestions[i]) + 8f
             heights[i] = p.textSize + 12f
         }
@@ -2794,8 +2821,9 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      * same icon or printed face, the same skin ink [CasePainter.stripIconColor], the same
      * hairlines between neighbours and slate roundels), dimmed to 60% while pressed like
      * `.fi:active` and, on top of that, lit by a soft accent pill so a thumb on a 48 dp target
-     * sees the press. A strip with more buttons than fit fades out (and shows a chevron) at the
-     * edge that has more — no icon is ever cut in half without that hint.
+     * sees the press. A strip with more buttons than fit shows a chevron at the edge that has more
+     * and keeps that edge clear for it: a button is drawn whole or not at all
+     * ([LandportQuickRow.Layout.shown]), never half-cut or faded into a fragment beside the chevron.
      */
     private fun drawQuickRow(canvas: Canvas, g: LandportGeometry) {
         val r = g.quickRowRect ?: return
@@ -2805,42 +2833,27 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         val ink = CasePainter.stripIconColor(theme.keyStyle, theme.colorway)
         val sep = CasePainter.stripSeparatorColor(theme.keyStyle, theme.colorway)
         val accent = theme.glowColor or (0xFF shl 24)
-        val layer = canvas.saveLayer(tray, null)
+        canvas.save()
+        canvas.clipRect(tray)
         canvas.translate(r.x, r.y)
-        // `.fsep` — a hairline between two neighbouring buttons, UNDER them.
+        // `.fsep` — a hairline between two neighbouring buttons, UNDER them; none beside a button
+        // that is not on show.
         fillPaint.shader = null
         fillPaint.color = sep
         val sepH = r.h * LandportQuickRow.SEP_H_FRAC
         for (i in 1 until quickTokens.size) {
+            if (!lay.shown(i - 1, quickScroll) || !lay.shown(i, quickScroll)) continue
             val x = lay.tileRect(i, quickScroll).x
-            if (x < 0f || x > r.w) continue
             canvas.drawRect(x - LandportQuickRow.SEP_W / 2f, (r.h - sepH) / 2f, x + LandportQuickRow.SEP_W / 2f, (r.h + sepH) / 2f, fillPaint)
         }
         for (i in quickTokens.indices) {
+            if (!lay.shown(i, quickScroll)) continue
             val t = lay.tileRect(i, quickScroll)
-            if (t.right < 0f || t.x > r.w) continue
             drawQuickTile(canvas, quickTokens[i], RectF(t.x, t.y, t.right, t.bottom), i == quickPressed, ink, accent)
         }
-        val moreL = lay.moreLeft(quickScroll)
-        val moreR = lay.moreRight(quickScroll)
-        if (moreL || moreR) {
-            val clear = LandportQuickRow.FADE_CLEAR_W / r.w
-            val ramp = LandportQuickRow.FADE_W / r.w
-            val l0 = if (moreL) Color.TRANSPARENT else Color.BLACK
-            val r0 = if (moreR) Color.TRANSPARENT else Color.BLACK
-            quickMaskPaint.shader = LinearGradient(
-                0f, 0f, r.w, 0f,
-                intArrayOf(l0, l0, Color.BLACK, Color.BLACK, r0, r0),
-                floatArrayOf(0f, clear, ramp, 1f - ramp, 1f - clear, 1f), Shader.TileMode.CLAMP,
-            )
-            quickMaskPaint.xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
-            canvas.drawRect(0f, 0f, r.w, r.h, quickMaskPaint)
-            quickMaskPaint.xfermode = null
-            quickMaskPaint.shader = null
-        }
-        canvas.restoreToCount(layer)
-        if (moreL) drawQuickChevron(canvas, tray.left + LandportQuickRow.CHEVRON_INSET, tray.centerY(), -1, accent)
-        if (moreR) drawQuickChevron(canvas, tray.right - LandportQuickRow.CHEVRON_INSET, tray.centerY(), 1, accent)
+        canvas.restore()
+        if (lay.moreLeft(quickScroll)) drawQuickChevron(canvas, tray.left + LandportQuickRow.CHEVRON_INSET, tray.centerY(), -1, accent)
+        if (lay.moreRight(quickScroll)) drawQuickChevron(canvas, tray.right - LandportQuickRow.CHEVRON_INSET, tray.centerY(), 1, accent)
     }
 
     private fun drawQuickTile(canvas: Canvas, token: String, rect: RectF, pressed: Boolean, ink: Int, accent: Int) {
@@ -2956,7 +2969,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             // `.pri{color:var(--v);opacity:1}` — font-weight 500 vs 700 is
             // [suggPaint] vs [suggPriPaint] themselves (see their own field docs).
             val p = if (primary) suggPriPaint else suggPaint
-            p.textSize = (if (primary) 56f else 48f) * suggSizeVal
+            p.textSize = (if (primary) 56f else 48f) * suggScale
             p.color = if (primary) (theme.glowColor or (0xFF shl 24)) else SkinTokens.DIM
             p.alpha = if (primary) 255 else 153
             drawCentered(canvas, word, box, p)
@@ -3014,7 +3027,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         fillPaint.shader = null
         fillPaint.color = theme.glowColor or (0xFF shl 24)
         canvas.drawRoundRect(rect, 16f, 16f, fillPaint)
-        suggPriPaint.textSize = 48f * suggSizeVal
+        suggPriPaint.textSize = 48f * suggScale
         suggPriPaint.color = Color.WHITE
         suggPriPaint.alpha = 255
         drawCentered(canvas, text, rect, suggPriPaint)
@@ -3040,7 +3053,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private fun drawPendingChoice(canvas: Canvas, c: NativeKeyboardView.PendingChoice) {
         val r0 = pendingChoiceRects[0] ?: return
         val r1 = pendingChoiceRects[1] ?: return
-        suggPriPaint.textSize = 48f * suggSizeVal
+        suggPriPaint.textSize = 48f * suggScale
         fillPaint.shader = null
         if (c.picked) {
             fillPaint.color = Color.argb(41, 84, 224, 176)
@@ -3063,7 +3076,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private fun drawGlideAlternatives(canvas: Canvas) {
         val alts = glideAlternatives ?: return
         if (glideAltRects.isEmpty()) return
-        suggPriPaint.textSize = 48f * suggSizeVal
+        suggPriPaint.textSize = 48f * suggScale
         fillPaint.shader = null
         val primaryIdx = if (alts.cands.size >= 2) 1 else 0
         for (i in glideAltRects.indices) {
@@ -3564,12 +3577,13 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      * What a tap on a quick-access button does: exactly what the same token does on portrait's
      * row — [NativeKeyboardView.handleFunctionToken]: "collapse" hides the keyboard (the same
      * `hidekb` gesture), every other token goes to the host's [NativeKeyboardListener.onToken]
-     * (`HorizKeebService.handleNativeToolsToken`, which opens its Tools Panel tab). The key click
-     * and haptic are the ones every other console control fires. (Portrait's row fires none for
-     * these tokens, which reads as a dead button on a screen this small.)
+     * (`HorizKeebService.handleNativeToolsToken`, which opens its Tools Panel tab). No key click or
+     * haptic of its own, because portrait's row has none for these tokens either (its `else`
+     * branch is a bare `onToken`, and a hold a bare `onTokenLongPress`): the two boards answer a
+     * tap the same way, and the panel opening is the feedback. Giving the buttons a click is a
+     * one-line change to BOTH boards, not to one.
      */
     private fun fireQuickToken(token: String) {
-        listener?.onFeedback("key")
         if (token == "collapse") listener?.onGesture("hidekb") else listener?.onToken(token)
     }
 
@@ -4609,7 +4623,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             AccessibilityNodeInfo.ACTION_CLICK -> { fireQuickToken(token); true }
             AccessibilityNodeInfo.ACTION_LONG_CLICK -> {
                 if (token !in LandportQuickRow.LONG_PRESS_TOKENS) false
-                else { listener?.onFeedback("action"); listener?.onTokenLongPress(token); true }
+                else { listener?.onTokenLongPress(token); true }
             }
             AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id -> { revealQuickTile(i); true }
             AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS -> {

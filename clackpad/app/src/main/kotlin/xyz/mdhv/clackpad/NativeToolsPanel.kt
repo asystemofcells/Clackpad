@@ -215,6 +215,9 @@ class NativeToolsPanel(
          *  [NativeFunctionRow.MIN_ROW_H_DP]. */
         private const val MIN_TARGET_DP = 48f
 
+        /** The least a finger's target for Back is on the landscape board, dp (see [setLandscape]). */
+        const val MIN_BACK_HIT_DP = 44f
+
         // ── colours (from keyboard.html's CSS custom properties + literal
         // rgba()s in the .cpclip-nav block, ~1461-1577) ────────────────────
         // internal, not private: NativeToolsPanelOffListActiveTabTest pins
@@ -240,6 +243,10 @@ class NativeToolsPanel(
     private val navShape: String get() = if (landscape) "vscroll" else navLayout
     /** `true` while this panel covers the landscape board — see [setLandscape]. */
     private var landscape = false
+    /** The column has to be scrolled so the open tab shows — set whenever the tab or the board
+     *  changes under it, honoured by the next [drawNav] (the geometry is known there), and spent
+     *  by it, so a drag of the user's own is never undone. */
+    private var revealPending = false
     private var navLabelMode = "both"
     private var fixedTabsPref: List<String> = DEFAULT_FIXED_TABS
     /** Tab ids ALSO reachable via a one-tap Trackpad Row shortcut (Settings
@@ -369,6 +376,7 @@ class NativeToolsPanel(
      *  every host `"tools"`-token open) keeps the full nav, unchanged. */
     fun open(tab: String, suppressNav: Boolean = false) {
         navSuppressed = suppressNav
+        revealPending = landscape
         switchTabInternal(tab)
         if (visibility != VISIBLE) visibility = VISIBLE
         requestLayout()
@@ -411,17 +419,24 @@ class NativeToolsPanel(
      * would leave ~67 dp for the tab itself: the Clipboard cards, the AI cards and the emoji grid
      * were cut off, and the Voice caption overprinted its own mic. So on that board the nav is the
      * side column ("vscroll": Back pinned at its foot, the tabs scrolling above it) whatever
-     * `nav_bar_layout` says, which hands the tab the board's full height; the tabs the column LISTS
-     * are still the user's pick (`hfixed`'s chosen set, or every tab for the two scrolling layouts),
-     * and tabs see `env.navLayout == "vscroll"`, so they lay themselves out for it exactly as they
-     * do for a portrait user who chose that column. The host calls this with `isLandscape()`
-     * whenever it pushes the geometry.
+     * `nav_bar_layout` says, which hands the tab the board's full height, and tabs see
+     * `env.navLayout == "vscroll"`, so they lay themselves out for it exactly as they do for a
+     * portrait user who chose that column.
+     *
+     * The column is the ONLY way between tabs on that board: the quick strip is part of the
+     * console the panel covers, so unlike portrait's row (which stays visible above the panel) it
+     * cannot serve as the switcher. It therefore lists every eligible tab — neither `hfixed`'s
+     * chosen seven nor the tabs the Trackpad Row also reaches are dropped — scrolls the open one
+     * into view, shows a scroll bar, and gives Back a touch target of at least
+     * [MIN_BACK_HIT_DP]. The host calls this with `isLandscape()` whenever it pushes the
+     * geometry.
      */
     fun setLandscape(on: Boolean) {
         if (landscape == on) return
         landscape = on
         navScrollOffset = 0f
         scrollStartOffset = 0f
+        revealPending = on
         requestLayout()
         invalidate()
     }
@@ -453,7 +468,9 @@ class NativeToolsPanel(
      *  panel's OWN nav too, on any layout). Pushed by
      *  [HorizKeebService.pushToolsNav], right beside [setNav] and on the
      *  same per-field-focus cadence — the row is just as live-editable in
-     *  Settings as `nav_bar_layout`/`nav_label_mode` are. */
+     *  Settings as `nav_bar_layout`/`nav_label_mode` are. Portrait only: on
+     *  the landscape board the row's buttons are under this panel, so every
+     *  tab stays in the column ([setLandscape]). */
     fun setRowShortcutTabs(tabIds: Set<String>) {
         if (rowShortcutTabs == tabIds) return
         rowShortcutTabs = tabIds
@@ -482,7 +499,8 @@ class NativeToolsPanel(
      *  is excluded here — not only filtered out of `hfixed`'s chosen 7 after
      *  the fact — so `hscroll`/`vscroll` (which otherwise show every eligible
      *  tab) never offer it either, and no caller of [allTabs] needs its own
-     *  copy of this rule. */
+     *  copy of this rule — except on the landscape board, whose column lists
+     *  them all (see [setLandscape]). */
     private fun allTabs(caps: ToolsCapabilities): List<NavTabSpec> {
         val out = ArrayList<NavTabSpec>(BASE_TABS.size + MID_TABS.size + 4)
         out += BASE_TABS
@@ -494,17 +512,21 @@ class NativeToolsPanel(
         // mode config should not be there at all"); it stays reachable from
         // a Trackpad Row "hand" icon and Settings.
         out += VERNACULAR_TAB
-        return out.filter { it.id !in rowShortcutTabs }
+        // The landscape board's quick strip sits in the console the panel now covers, so a tab
+        // with a button there is NOT one tap away from inside the panel: the column lists it.
+        return if (landscape) out else out.filter { it.id !in rowShortcutTabs }
     }
 
     /** The tabs actually drawn in the nav bar right now, in draw order —
      *  `hfixed` subsets to [fixedTabsPref] (falling back to
      *  [DEFAULT_FIXED_TABS] when empty, exactly like the JS), `hscroll`/
-     *  `vscroll` show [allTabs] in full. */
+     *  `vscroll` show [allTabs] in full, and so does the landscape column. */
     private fun visibleTabs(): List<NavTabSpec> {
         val caps = host.capabilities
         val eligible = allTabs(caps)
-        if (navLayout != "hfixed") return eligible
+        // hfixed's seven are a bottom bar's capacity; the landscape column scrolls, and is the
+        // only way between tabs there, so it lists every eligible one whatever the pick.
+        if (navLayout != "hfixed" || landscape) return eligible
         val byId = eligible.associateBy { it.id }
         val chosen = fixedTabsPref.ifEmpty { DEFAULT_FIXED_TABS }
         return chosen.mapNotNull { byId[it] }
@@ -649,17 +671,52 @@ class NativeToolsPanel(
         return du.coerceIn(0f, ToolsNavLayout.BACK_MARGIN_TOP) * scale
     }
 
+    /** Back's touch target in design units — [MIN_BACK_HIT_DP] on the landscape board, none elsewhere. */
+    private fun minBackHitDu(): Float = if (landscape && scale > 0f) dp(MIN_BACK_HIT_DP) / scale else 0f
+
+    private fun navMaxScroll(tabCount: Int): Float =
+        ToolsNavLayout.maxScroll(kbw, kbh, navShape, tabCount, minBackHitDu())
+
+    private fun backHitPx(): RectF = ToolsNavLayout.backHitRect(kbw, kbh, navShape, minBackHitDu()).px()
+
+    /** The `vscroll` list's bottom edge, px — where tabs are clipped, and Back's target begins. */
+    private fun listBottomPx(): Float = ToolsNavLayout.listBottom(kbw, kbh, navShape, minBackHitDu()) * scale
+
+    /** Honours [revealPending]: scrolls the landscape column so the open tab shows, once. Called
+     *  wherever the offset is read (draw, touch, accessibility), so the column is where a screen
+     *  reader or a finger will find it whether or not a frame has been drawn since the tab opened. */
+    private fun settleReveal() {
+        if (!revealPending || scale <= 0f || kbh <= 0) return
+        revealPending = false
+        if (navShape != "vscroll" || navSuppressed) return
+        val ids = visibleTabs().map { it.id }
+        val at = ids.indexOf(currentTabId)
+        if (at >= 0) navScrollOffset = scrollToReveal(at, ids.size)
+    }
+
+    /** The [navScrollOffset] that brings tab [index] fully into the column, moving it the least. */
+    private fun scrollToReveal(index: Int, tabCount: Int): Float {
+        val max = navMaxScroll(tabCount)
+        val top = index * ToolsNavLayout.VSCROLL_TAB_H
+        val bottom = top + ToolsNavLayout.VSCROLL_TAB_H
+        val availH = listBottomPx() / scale
+        var o = navScrollOffset.coerceIn(0f, max)
+        if (top - o < 0f) o = top else if (bottom - o > availH) o = bottom - availH
+        return o.coerceIn(0f, max)
+    }
+
     private fun drawNav(canvas: Canvas) {
         val tabs = visibleTabs()
         val tabIds = tabs.map { it.id }
         val navPx = ToolsNavLayout.navBounds(kbw, kbh, navShape).px()
         val backPx = ToolsNavLayout.backRect(kbw, kbh, navShape).px()
+        settleReveal()
         // Re-clamp every draw, not only in setNav/setRowShortcutTabs: the
         // visible tab COUNT can also shrink from a capabilities change
         // (Private Mode dropping AI, Pro lapsing on Recovery/Float, …) or
         // the Trackpad Row dedup above, any of which can leave a stale
         // offset pointing past the now-shorter strip's own end.
-        navScrollOffset = navScrollOffset.coerceIn(0f, ToolsNavLayout.maxScroll(kbw, kbh, navShape, tabIds.size))
+        navScrollOffset = navScrollOffset.coerceIn(0f, navMaxScroll(tabIds.size))
         val tabRectsPx = ToolsNavLayout.tabRects(kbw, kbh, navShape, tabIds, navScrollOffset).map { it.px() }
 
         // Nav border: top hairline (bottom-bar layouts) or right hairline (vscroll).
@@ -699,7 +756,7 @@ class NativeToolsPanel(
             // the real `.cpclip-navlist` shows no sliver of a clipped
             // label's text in that gap).
             canvas.save()
-            canvas.clipRect(navPx.left, navPx.top, navPx.right, backPx.top - ToolsNavLayout.VSCROLL_BACK_MARGIN_V * scale)
+            canvas.clipRect(navPx.left, navPx.top, navPx.right, listBottomPx())
         }
         for ((i, r) in tabRectsPx.withIndex()) {
             if (i == 0 && suppressFirstSeam) continue
@@ -721,8 +778,27 @@ class NativeToolsPanel(
             drawTab(canvas, spec, tabRectsPx.getOrNull(i) ?: continue, dimAll)
         }
         if (navShape == "vscroll") canvas.restore()
+        if (landscape) drawScrollBar(canvas, navPx, tabIds.size)
 
         drawBack(canvas, backPx)
+    }
+
+    /** A thumb on the column's right edge while it has more tabs than fit: the column shows two
+     *  tabs at a time on the landscape board, so without it nothing says there are more. */
+    private fun drawScrollBar(canvas: Canvas, navPx: RectF, tabCount: Int) {
+        val max = navMaxScroll(tabCount)
+        if (max <= 0f) return
+        val trackTop = navPx.top
+        val trackH = listBottomPx() - trackTop
+        if (trackH <= 0f) return
+        val contentH = trackH + max * scale
+        val thumbH = (trackH * trackH / contentH).coerceAtLeast(dp(12f)).coerceAtMost(trackH)
+        val travel = trackH - thumbH
+        val y = trackTop + (navScrollOffset.coerceIn(0f, max) / max) * travel
+        val w = maxOf(dp(3f), 8f * scale)
+        val right = navPx.right - 6f * scale
+        fillPaint.color = Color.argb(150, Color.red(theme.glowColor), Color.green(theme.glowColor), Color.blue(theme.glowColor))
+        canvas.drawRoundRect(RectF(right - w, y, right, y + thumbH), w / 2f, w / 2f, fillPaint)
     }
 
     private fun drawSeam(canvas: Canvas, r: RectF) {
@@ -908,7 +984,7 @@ class NativeToolsPanel(
         // Y on) is already excluded above, so this is a no-op today — kept
         // for consistency with every other tabRects call site, not because
         // the result would currently differ.
-        val offset = navScrollOffset.coerceIn(0f, ToolsNavLayout.maxScroll(kbw, kbh, navShape, ids.size))
+        val offset = navScrollOffset.coerceIn(0f, navMaxScroll(ids.size))
         val r = ToolsNavLayout.tabRects(kbw, kbh, navShape, ids, offset).getOrNull(idx)?.px() ?: return null
         return rowLabelCenterY(r.centerY())
     }
@@ -929,8 +1005,10 @@ class NativeToolsPanel(
      *  [drawNav]/[hitTest] already clamp it, so a test can assert a drag
      *  actually moved the strip without rasterising a bitmap and measuring
      *  where a tab's glyph landed. */
-    internal fun navScrollOffsetForTest(): Float =
-        navScrollOffset.coerceIn(0f, ToolsNavLayout.maxScroll(kbw, kbh, navShape, visibleTabs().size))
+    internal fun navScrollOffsetForTest(): Float {
+        settleReveal()
+        return navScrollOffset.coerceIn(0f, navMaxScroll(visibleTabs().size))
+    }
 
     /** Test seam only — whether the nav bar is currently suppressed (see
      *  [open]'s `suppressNav` param). */
@@ -972,11 +1050,11 @@ class NativeToolsPanel(
 
     private fun hitTest(x: Float, y: Float): Hit? {
         if (navSuppressed) return null // nothing drawn here to hit
+        settleReveal()
         val tabs = visibleTabs()
         val tabIds = tabs.map { it.id }
-        val backPx = ToolsNavLayout.backRect(kbw, kbh, navShape).px()
-        if (backPx.contains(x, y)) return Hit.Back
-        val offset = navScrollOffset.coerceIn(0f, ToolsNavLayout.maxScroll(kbw, kbh, navShape, tabIds.size))
+        if (backHitPx().contains(x, y)) return Hit.Back
+        val offset = navScrollOffset.coerceIn(0f, navMaxScroll(tabIds.size))
         val tabRectsPx = ToolsNavLayout.tabRects(kbw, kbh, navShape, tabIds, offset).map { it.px() }
         for ((i, r) in tabRectsPx.withIndex()) {
             if (r.contains(x, y)) return Hit.Tab(tabIds[i])
@@ -1003,7 +1081,7 @@ class NativeToolsPanel(
                 val x = event.getX(idx)
                 val y = event.getY(idx)
                 if (navShape == "hscroll" || navShape == "vscroll") {
-                    val maxScroll = ToolsNavLayout.maxScroll(kbw, kbh, navShape, visibleTabs().size)
+                    val maxScroll = navMaxScroll(visibleTabs().size)
                     if (maxScroll > 0f) {
                         // Finger drags toward the strip's start (left for
                         // hscroll, up for vscroll) reveals more of what's
@@ -1087,10 +1165,7 @@ class NativeToolsPanel(
      *  Back's gap in the `vscroll` column (where [drawNav] clips it). */
     private fun navTrackPx(): RectF {
         val nav = ToolsNavLayout.navBounds(kbw, kbh, navShape).px()
-        if (navShape == "vscroll") {
-            val back = ToolsNavLayout.backRect(kbw, kbh, navShape).px()
-            return RectF(nav.left, nav.top, nav.right, back.top - ToolsNavLayout.VSCROLL_BACK_MARGIN_V * scale)
-        }
+        if (navShape == "vscroll") return RectF(nav.left, nav.top, nav.right, listBottomPx())
         val start = (ToolsNavLayout.BACK_MARGIN_LEFT + ToolsNavLayout.BACK_W + ToolsNavLayout.BACK_MARGIN_RIGHT) * scale
         return RectF(start, nav.top, nav.right, nav.bottom)
     }
@@ -1099,15 +1174,16 @@ class NativeToolsPanel(
 
     private fun navControls(): List<DrawnControlsA11y.Control> {
         if (navSuppressed) return emptyList()
+        settleReveal()
         val tabs = visibleTabs()
         val ids = tabs.map { it.id }
         // Same live, clamped offset drawNav/hitTest use, so a scrolled
         // strip reports each tab where it is actually drawn.
-        val offset = navScrollOffset.coerceIn(0f, ToolsNavLayout.maxScroll(kbw, kbh, navShape, ids.size))
+        val offset = navScrollOffset.coerceIn(0f, navMaxScroll(ids.size))
         val rects = ToolsNavLayout.tabRects(kbw, kbh, navShape, ids, offset)
         val track = navTrackPx()
         val out = ArrayList<DrawnControlsA11y.Control>(tabs.size + 1)
-        out += DrawnControlsA11y.Control("Back", ToolsNavLayout.backRect(kbw, kbh, navShape).px().toRect())
+        out += DrawnControlsA11y.Control("Back", backHitPx().toRect())
         tabs.forEachIndexed { i, spec ->
             val r = rects[i].px()
             val shown = RectF(r)

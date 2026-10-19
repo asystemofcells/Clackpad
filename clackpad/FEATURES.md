@@ -103,9 +103,14 @@ order and skin as the portrait row; a tap does what the same icon does in
 portrait, holding *tools* opens Float. Shift, Ctrl, Alt and the trackpad are
 the console's own controls, so they are not repeated; Symbols/Punctuation (no
 symbol layer here), One-handed (portrait-only) and Blank (a spacer) are left
-out. More buttons than fit scroll sideways (a fade and chevron show which way).
-Buttons open the Tools Panel over the board with its tabs in a side column, so
-the tab keeps the board's full height; Back returns to typing.
+out. More buttons than fit scroll sideways (a chevron shows which way, and a
+button is either shown whole or not at all). Buttons open the Tools Panel over
+the board with its tabs in a side column, so the tab keeps the board's full
+height. That column is the way between tabs here (the buttons are under the
+panel), so it lists every tab, scrolls the open one into view, and shows a
+scroll bar; Back, in its foot, is a 44 dp target and returns to typing. To keep
+two lines of suggestions beside the buttons the suggestion text gives way a
+little (never below 0.85×) on a thin board or at a large Suggestion size.
 
 ### Function row
 

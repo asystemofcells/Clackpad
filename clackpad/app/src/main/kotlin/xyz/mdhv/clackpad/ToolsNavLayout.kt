@@ -129,6 +129,33 @@ object ToolsNavLayout {
     }
 
     /**
+     * What a finger must land in to hit Back. The drawn pill ([backRect]) except in the `vscroll`
+     * column when [minHitH] (design units) is more than the pill is tall: the landscape board's pill
+     * is 31.6 dp on a 2688 px phone, under the 44 dp a touch target wants and the only way out of
+     * the panel there. The target then grows to [minHitH], first down into the pill's own bottom
+     * margin (the panel's edge), then up into the gap above it — never wider than the pill's
+     * column, never into the list, which [listBottom] shortens to match.
+     */
+    fun backHitRect(kbw: Int, kbh: Int, layout: String, minHitH: Float = 0f): NavRect {
+        val pill = backRect(kbw, kbh, layout)
+        if (kindOf(layout) != Kind.VSCROLL) return pill
+        val need = (minHitH - pill.h).coerceAtLeast(0f)
+        if (need <= 0f) return pill
+        val down = minOf(need, VSCROLL_BACK_MARGIN_V)
+        val up = need - down
+        return NavRect(pill.x, pill.y - up, pill.w, pill.h + up + down)
+    }
+
+    /**
+     * Where the `vscroll` column's tab list ends: above Back's own top margin, or above a
+     * [backHitRect] that has grown past it. Design units from the top of the column.
+     */
+    fun listBottom(kbw: Int, kbh: Int, layout: String, minBackHitH: Float = 0f): Float {
+        val pillGap = backRect(kbw, kbh, layout).y - VSCROLL_BACK_MARGIN_V
+        return minOf(pillGap, backHitRect(kbw, kbh, layout, minBackHitH).y)
+    }
+
+    /**
      * Rects for [tabIds], in order, for the given [layout]:
      *  - `hfixed`: share the width remaining after Back+its margins equally.
      *    Never scrolls — [scrollOffset] is ignored.
@@ -171,11 +198,12 @@ object ToolsNavLayout {
      * never scrolls, and a short `hscroll`/`vscroll` list both correctly
      * report no room to scroll). `hscroll`'s track is the bar width left
      * after Back; `vscroll`'s is the column height above the gap before the
-     * pinned Back pill — the SAME boundary [backRect] itself sits above,
-     * reused here rather than re-derived, so this can never drift from where
-     * Back's own box actually starts.
+     * pinned Back pill — the SAME boundary ([listBottom], above [backRect] or,
+     * with [minBackHitH], above the larger target [backHitRect] grows) reused
+     * here rather than re-derived, so this can never drift from where Back's
+     * own box actually starts.
      */
-    fun maxScroll(kbw: Int, kbh: Int, layout: String, tabCount: Int): Float {
+    fun maxScroll(kbw: Int, kbh: Int, layout: String, tabCount: Int, minBackHitH: Float = 0f): Float {
         if (tabCount <= 0) return 0f
         val nb = navBounds(kbw, kbh, layout)
         return when (kindOf(layout)) {
@@ -186,8 +214,7 @@ object ToolsNavLayout {
                 (tabCount * HSCROLL_TAB_W - availW).coerceAtLeast(0f)
             }
             Kind.VSCROLL -> {
-                val listBottom = backRect(kbw, kbh, layout).y - VSCROLL_BACK_MARGIN_V
-                val availH = (listBottom - nb.y).coerceAtLeast(0f)
+                val availH = (listBottom(kbw, kbh, layout, minBackHitH) - nb.y).coerceAtLeast(0f)
                 (tabCount * VSCROLL_TAB_H - availH).coerceAtLeast(0f)
             }
         }

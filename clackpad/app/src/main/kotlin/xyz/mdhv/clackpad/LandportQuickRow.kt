@@ -1,5 +1,7 @@
 package xyz.mdhv.clackpad
 
+import kotlin.math.abs
+
 /**
  * THE LANDSCAPE QUICK-ACCESS STRIP — the user's Trackpad Row (Settings ▸ Trackpad Row, pref
  * `row_items`) on the landscape board. keyboard.html's landscape has no function row at all, so
@@ -71,13 +73,18 @@ object LandportQuickRow {
     /** `.fsep{width:2px;height:42px}` in a 138 du row. */
     const val SEP_W = 2f
     const val SEP_H_FRAC = 0.30f
-    /** The fade that marks a strip with more buttons past an edge: fully transparent for the first
-     *  [FADE_CLEAR_W] design units (where the chevron sits, so no half-cut icon prints under it),
-     *  then ramping to opaque by [FADE_W]. */
-    const val FADE_CLEAR_W = 44f
-    const val FADE_W = 88f
+    /** The end of a strip that has more buttons past it holds a "more this way" chevron, and
+     *  nothing else: within this many design units of that edge no button is drawn or hit. A
+     *  button is never cut in half by it — see [Layout.shown]: it is there whole, or not there at
+     *  all. (The first button's ink starts 38 du in, so it is on show again as soon as the strip
+     *  is back within 6 du of its start.) */
+    const val EDGE_CLEAR_W = 32f
     /** Distance of the chevron's centre from the strip's edge. */
     const val CHEVRON_INSET = 24f
+    /** Half the width a button's ink takes, as a fraction of the strip height: slate's roundel, the
+     *  widest thing a button draws, is 0.62 of the tile's shorter side across (the icon, 0.5, and
+     *  the printed faces sit inside it). */
+    const val INK_HALF_FRAC = 0.31f
     /** A drag has to move this far (design units) before the strip scrolls instead of tapping. */
     const val DRAG_SLOP = 28f
 
@@ -89,6 +96,7 @@ object LandportQuickRow {
      * [maxScroll].
      */
     class Layout(val tokenCount: Int, val rowW: Float, val rowH: Float) {
+        private val EPS = 0.01f
         private val innerW = (rowW - 2 * PAD_X).coerceAtLeast(0f)
         val tileW: Float
         val contentW: Float
@@ -113,36 +121,55 @@ object LandportQuickRow {
 
         val scrolls: Boolean get() = maxScroll > 0f
 
+        /** Half the width a button's ink spans — the part [shown] keeps whole. */
+        private val inkHalf = minOf(tileW, rowH) * INK_HALF_FRAC
+
         fun clamp(scroll: Float): Float = scroll.coerceIn(0f, maxScroll)
 
         /** Button [i]'s rect at [scroll] — may lie partly or wholly outside `0..rowW`. */
         fun tileRect(i: Int, scroll: Float = 0f): LRect = LRect(startX + i * tileW - scroll, 0f, tileW, rowH)
 
-        /** The button under strip-local [x] at [scroll], or -1 (the padding, or past either end). */
+        /**
+         * Whether button [i] is on show at [scroll]: its ink wholly inside the strip and, at an edge
+         * that has more buttons past it, clear of that edge's [EDGE_CLEAR_W] chevron zone. A button
+         * that is not is neither drawn nor hit — the strip never prints half an icon beside the
+         * chevron (a fade there left the next button's edge printed as a stray fragment beside
+         * it), and a tap on the chevron never fires a button the finger cannot see.
+         */
+        fun shown(i: Int, scroll: Float = 0f): Boolean {
+            if (i !in 0 until tokenCount) return false
+            val cx = startX + i * tileW + tileW / 2f - scroll
+            val lo = if (moreLeft(scroll)) EDGE_CLEAR_W else 0f
+            val hi = rowW - if (moreRight(scroll)) EDGE_CLEAR_W else 0f
+            return cx - inkHalf >= lo - EPS && cx + inkHalf <= hi + EPS
+        }
+
+        /** The button on show under strip-local [x] at [scroll], or -1 (the padding, the chevron
+         *  zone — a tap on the chevron never fires the button beside it — or past either end). */
         fun tileAt(x: Float, scroll: Float = 0f): Int {
             if (tokenCount == 0 || x < PAD_X || x > rowW - PAD_X) return -1
+            if (moreLeft(scroll) && x < EDGE_CLEAR_W) return -1
+            if (moreRight(scroll) && x > rowW - EDGE_CLEAR_W) return -1
             val i = Math.floor(((x + scroll - startX) / tileW).toDouble()).toInt()
-            return if (i in 0 until tokenCount) i else -1
+            return if (i in 0 until tokenCount && shown(i, scroll)) i else -1
         }
 
         /**
-         * The scroll that brings button [i] fully into view (the least movement; unchanged when it
-         * already is) — what a screen reader's focus needs. "In view" means clear of the edge FADE
-         * wherever there is more content past that edge, so a revealed button is never one the fade
-         * is half-hiding; against the strip's true ends only the [PAD_X] inset is needed.
+         * The scroll that puts button [i] on show ([shown]), moving the strip the least (unchanged
+         * when it already is) — what a screen reader's focus needs. A button against the strip's
+         * true start or end needs only the [PAD_X] inset; anywhere else its ink has to clear the
+         * chevron zone of the edge it is nearer.
          */
         fun scrollToReveal(i: Int, scroll: Float): Float {
-            if (!scrolls || i !in 0 until tokenCount) return clamp(scroll)
-            val left = i * tileW
-            val right = left + tileW
-            val margin = FADE_W - PAD_X
-            var sc = clamp(scroll)
-            // the button's strip-local edges are PAD_X + left - sc and PAD_X + right - sc (startX == PAD_X when it scrolls)
-            val needLeft = if (sc > 0f) FADE_W else PAD_X
-            if (PAD_X + left - sc < needLeft) sc = clamp(left - margin)
-            val needRight = if (sc < maxScroll) FADE_W else PAD_X
-            if (PAD_X + right - sc > rowW - needRight) sc = clamp(right - innerW + margin)
-            return sc
+            val cur = clamp(scroll)
+            if (!scrolls || i !in 0 until tokenCount || shown(i, cur)) return cur
+            // the ends of the row sit against the strip's own ends, with no chevron beside them
+            if (i == 0) return 0f
+            if (i == tokenCount - 1) return maxScroll
+            val centre = startX + i * tileW + tileW / 2f
+            val alignLeft = clamp(centre - inkHalf - EDGE_CLEAR_W)
+            val alignRight = clamp(centre + inkHalf + EDGE_CLEAR_W - rowW)
+            return listOf(alignLeft, alignRight).filter { shown(i, it) }.minByOrNull { abs(it - cur) } ?: alignLeft
         }
 
         /** True when there are buttons past the strip's left / right edge at [scroll]. */

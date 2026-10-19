@@ -90,6 +90,44 @@ class HorizKeebServiceLandscapeToolsTest {
         }
 
         val kbhDu: Int get() = Math.round(view.height / (view.width / LandportLayout.LW.toFloat()))
+
+        class RailNode(val label: String, val rect: android.graphics.Rect, val visible: Boolean)
+
+        /** The panel's accessibility nodes — Back, then the column's tabs — as drawn right now. */
+        fun railNodes(): List<RailNode> {
+            val provider = panel.accessibilityNodeProvider!!
+            val out = ArrayList<RailNode>()
+            var id = 0
+            while (true) {
+                val info = provider.createAccessibilityNodeInfo(id) ?: break
+                val r = android.graphics.Rect().also { info.getBoundsInParent(it) }
+                out += RailNode(info.contentDescription.toString(), r, info.isVisibleToUser)
+                id++
+            }
+            return out
+        }
+
+        fun idOf(label: String): String = mapOf(
+            "Clipboard" to "clip", "Emoji" to "emoji", "GIFs" to "gif", "Symbols" to "sym", "AI" to "ai",
+            "Transform" to "xform", "Macros" to "macro", "Stickers" to "sticker", "Voice" to "voice", "Sign" to "sign",
+            "Generator" to "pwgen", "Dictionary" to "define", "Recovery" to "recover", "Float" to "float", "Vernacular" to "vernacular",
+        )[label] ?: error("no tab labelled $label")
+
+        /** Taps the column's tab labelled [label] — dragging the column until it shows when it does not. */
+        fun tapRailTab(label: String) {
+            val scale = view.width / LandportLayout.LW.toFloat()
+            var guard = 0
+            while (railNodes().first { it.label == label }.visible.not() && guard++ < 12) {
+                val x = 60f * scale
+                // a finger moving up scrolls to later tabs, one moving down back to earlier ones
+                val above = railNodes().first { it.label == label }.rect.top < 0
+                if (above) touch(x, 60f * scale, moves = listOf(x to 150f * scale, x to 250f * scale))
+                else touch(x, 250f * scale, moves = listOf(x to 150f * scale, x to 60f * scale))
+            }
+            val n = railNodes().first { it.label == label }
+            assertTrue("$label is visible in the column", n.visible)
+            touch(n.rect.exactCenterX(), n.rect.exactCenterY())
+        }
     }
 
     private fun prefs(): SharedPreferences =
@@ -168,24 +206,66 @@ class HorizKeebServiceLandscapeToolsTest {
     }
 
     @Test
-    fun `the user's own nav pick still decides which tabs the column lists`() {
-        // no tab tokens on the row: the hfixed default seven are all in the column, in order
+    fun `the column lists every tab the service offers, whatever the nav pick and the row's own buttons`() {
+        // default row: emoji, tools, clip — all three reach a tab or the panel — and hfixed's seven
         val f = build { it.putString("row_items", "tools").putString("nav_bar_layout", "hfixed") }
         f.tapButton("tools")
         assertEquals("clip", f.panel.currentTab)
-        val labels = railLabels(f)
-        assertEquals(listOf("Back", "Clipboard", "GIFs", "Symbols", "AI", "Stickers", "Voice", "Dictionary"), labels)
+        val all = listOf("Back", "Clipboard", "Emoji", "GIFs", "Symbols", "AI", "Transform", "Macros", "Stickers", "Voice", "Sign", "Generator", "Dictionary")
+        assertEquals(all, railLabels(f).take(all.size))
 
-        // a tab with a quick button is left out of the column, exactly as in portrait
-        val g = build { it.putString("row_items", "clip,gif,tools").putString("nav_bar_layout", "hfixed") }
+        // a row of buttons for most tabs drops none of them from the column: the strip is under the
+        // panel, so in here the column is the only way to the next tab
+        val g = build { it.putString("row_items", "clip,emoji,gif,ai,xform,macro,sticker,voice,sign,pwgen,define,tools").putString("nav_bar_layout", "hfixed") }
         g.tapButton("tools")
-        assertEquals(listOf("Back", "Symbols", "AI", "Stickers", "Voice", "Dictionary"), railLabels(g))
+        assertEquals(all, railLabels(g).take(all.size))
 
-        // hscroll/vscroll list every eligible tab
+        // hscroll / vscroll list every eligible tab too
         val h = build { it.putString("row_items", "tools").putString("nav_bar_layout", "hscroll") }
         h.tapButton("tools")
         assertEquals("vscroll", h.panel.navShapeForTest())
-        assertTrue(railLabels(h).containsAll(listOf("Back", "Clipboard", "Emoji", "Transform", "Macros", "Generator")))
+        assertEquals(all, railLabels(h).take(all.size))
+    }
+
+    @Test
+    fun `with the user's own row, the panel opened from clip reaches the other tabs one tap at a time`() {
+        val f = build { it.putString("row_items", "clip,emoji,gif,ai,xform,macro,sticker,voice,sign,pwgen,define,hand,tools") }
+        f.tapButton("clip")
+        assertEquals("clip", f.panel.currentTab)
+        assertEquals("the open tab is the active one", SkinTheme().glowColor, f.panel.tabColorForTest("clip"))
+        // every other tab the board's buttons reach is a tab in the column, tapped where it is drawn
+        for ((label, id) in listOf("Emoji" to "emoji", "GIFs" to "gif", "AI" to "ai", "Transform" to "xform", "Macros" to "macro", "Stickers" to "sticker", "Voice" to "voice", "Sign" to "sign", "Generator" to "pwgen", "Dictionary" to "define", "Clipboard" to "clip")) {
+            f.tapRailTab(label)
+            assertTrue("$id: panel still open", f.panel.isOpen)
+            assertEquals(id, f.panel.currentTab)
+            assertEquals("$id is now the active tab", SkinTheme().glowColor, f.panel.tabColorForTest(id))
+        }
+        val (bx, by) = f.backCentre()
+        f.touch(bx, by)
+        assertFalse(f.panel.isOpen)
+    }
+
+    @Test
+    fun `Back has a 44dp target on the phone, bigger than its pill, and the list ends where it begins`() {
+        val f = build()
+        f.tapButton("tools")
+        val provider = f.panel.accessibilityNodeProvider!!
+        val back = provider.createAccessibilityNodeInfo(0)!!
+        assertEquals("Back", back.contentDescription.toString())
+        val r = android.graphics.Rect().also { back.getBoundsInParent(it) }
+        val dp = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+        assertTrue("Back target ${r.height() / dp} dp", r.height() / dp >= 43.9f)
+        assertTrue("and wide: ${r.width() / dp} dp", r.width() / dp >= 44f)
+        // a real tap in the part of the target above the drawn pill closes the panel
+        val scale = f.view.width / LandportLayout.LW.toFloat()
+        val pill = ToolsNavLayout.backRect(LandportLayout.LW, f.kbhDu, "vscroll")
+        f.touch((pill.x + pill.w / 2f) * scale, (pill.y - 12f) * scale)
+        assertFalse("a tap just above the pill is still Back", f.panel.isOpen)
+        // while a tap on the bottom tab of the list, just above the target, is that tab and no more
+        f.tapButton("tools")
+        val above = r.top.toFloat() - 6f
+        f.touch(60f * scale, above)
+        assertTrue("a tap above Back's target is not Back", f.panel.isOpen)
     }
 
     private fun railLabels(f: Fixture): List<String> {
@@ -204,22 +284,19 @@ class HorizKeebServiceLandscapeToolsTest {
     fun `the column scrolls by dragging and a tab in it switches the tab`() {
         val f = build { it.putString("row_items", "tools") }
         f.tapButton("tools")
-        // seven 152 du tabs do not fit the ~300 du between the board's top and the Back pill
+        // fifteen 152 du tabs do not fit the ~300 du between the board's top and the Back target
         assertEquals(0f, f.panel.navScrollOffsetForTest(), 0f)
         val scale = f.view.width / LandportLayout.LW.toFloat()
         val x = 60f * scale
         f.touch(x, 200f * scale, moves = listOf(x to 150f * scale, x to 80f * scale, x to 20f * scale))
         assertTrue("dragging the column scrolls it", f.panel.navScrollOffsetForTest() > 0f)
-        // tap a tab that is fully visible after the scroll: the panel switches to it
-        val ids = listOf("clip", "gif", "sym", "ai", "sticker", "voice", "define")
-        val rects = ToolsNavLayout.tabRects(LandportLayout.LW, f.kbhDu, "vscroll", ids, f.panel.navScrollOffsetForTest())
-        val listBottom = f.kbhDu - ToolsNavLayout.VSCROLL_BACK_CONTENT_H - 2 * ToolsNavLayout.VSCROLL_BACK_MARGIN_V
-        val target = rects.indexOfFirst { it.y >= 0f && it.bottom <= listBottom }
-        assertTrue("some tab is fully visible after the scroll", target >= 0)
-        val r = rects[target]
-        f.touch((r.x + r.w / 2f) * scale, (r.y + r.h / 2f) * scale)
-        assertEquals(ids[target], f.panel.currentTab)
-        assertTrue("it is a different tab than the one that was open", ids[target] != "clip")
+        // tap a tab that is wholly visible after the scroll: the panel switches to it
+        val shown = f.railNodes().filter { it.label != "Back" && it.visible }
+        assertTrue("some tab is visible after the scroll: $shown", shown.isNotEmpty())
+        val target = shown.first { it.label != "Clipboard" }
+        f.touch(target.rect.exactCenterX(), target.rect.exactCenterY())
+        assertEquals(f.idOf(target.label), f.panel.currentTab)
+        assertTrue("it is a different tab than the one that was open", f.panel.currentTab != "clip")
     }
 
     @Test

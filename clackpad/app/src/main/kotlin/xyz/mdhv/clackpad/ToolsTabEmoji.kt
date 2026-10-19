@@ -195,6 +195,17 @@ class EmojiTabView(
         rebuildGrid()
     }
 
+    /** Tells the grid how much room it scrolls in (the tab less its category strip) BEFORE the pass
+     *  that measures its rows, so a short board's rows are sized in the same pass — see
+     *  [EmojiGridView.viewportHeightPx]. */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
+            val stripH = (CAT_STRIP_H * scale).roundToInt()
+            grid.viewportHeightPx = (MeasureSpec.getSize(heightMeasureSpec) - stripH).coerceAtLeast(0)
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
     private fun onEmojiTapped(emoji: String) {
         host.commitText(emoji)
         host.vibrate("key")
@@ -299,6 +310,9 @@ class EmojiTabView(
      *  prior layout pass so the grid actually has a child to measure. */
     internal fun gridCellSizeForTest(): Int = grid.getChildAt(0)?.measuredWidth ?: 0
     internal fun gridColumnsForTest(): Int = grid.columns
+    internal fun gridCellHeightForTest(): Int = grid.getChildAt(0)?.measuredHeight ?: 0
+    /** The height the grid scrolls in, px. */
+    internal fun gridViewportHeightForTest(): Int = grid.viewportHeightPx
     /** The selected icon's bar in this view's coordinates (after layout). */
     internal fun selectedBarForTest(): RectF? {
         val chip = catRow.getChildAt(activeCat) as EmojiGlyphButton
@@ -426,12 +440,29 @@ private class EmojiGridView(
          * keeps 9 columns on a 360dp-wide phone (~39dp cells).
          */
         private const val MIN_CELL_DP = 38f
+        /** The shortest a row gets when the board is too short for two whole rows at the reference
+         *  pitch — see [viewportHeightPx]. */
+        private const val MIN_SHORT_ROW_DP = 34f
     }
 
     private val density = context.resources.displayMetrics.density
     var columns = MIN_COLS
         private set
     private var padLeft = 0
+
+    /**
+     * The height the grid scrolls in, px (0 until the tab is laid out). A board too short for two
+     * whole rows at the reference pitch ([ROW_H]) — the landscape board shows 1.7 of them under the
+     * category strip, the second cut in half — gets rows just short enough that two fit whole,
+     * down to [MIN_SHORT_ROW_DP]: a row cut through its glyphs reads as a drawing fault, where
+     * two whole rows read as a grid that scrolls. A taller board is untouched.
+     */
+    var viewportHeightPx = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+        }
 
     fun setEmoji(list: List<String>) {
         removeAllViews()
@@ -460,12 +491,16 @@ private class EmojiGridView(
         columns = minOf(designCols, floorCols).coerceAtLeast(1)
         val cellW = avail / columns
         padLeft = padH + (avail - cellW * columns) / 2
-        val cellH = maxOf((ROW_H * scale).roundToInt(), minCellPx.roundToInt())
+        val naturalH = maxOf((ROW_H * scale).roundToInt(), minCellPx.roundToInt())
+        val padTop = (PAD_TOP * scale).roundToInt()
+        val padBottom = (PAD_BOTTOM * scale).roundToInt()
+        val fitTwo = (viewportHeightPx - padTop - padBottom) / 2
+        val cellH = if (viewportHeightPx > 0 && fitTwo < naturalH) maxOf(fitTwo, (MIN_SHORT_ROW_DP * density).roundToInt()) else naturalH
         val wSpec = MeasureSpec.makeMeasureSpec(cellW, MeasureSpec.EXACTLY)
         val hSpec = MeasureSpec.makeMeasureSpec(cellH, MeasureSpec.EXACTLY)
         for (i in 0 until childCount) getChildAt(i).measure(wSpec, hSpec)
         val rows = (childCount + columns - 1) / columns
-        val h = (PAD_TOP * scale).roundToInt() + rows * cellH + (PAD_BOTTOM * scale).roundToInt()
+        val h = padTop + rows * cellH + padBottom
         setMeasuredDimension(w, h)
     }
 

@@ -1,5 +1,8 @@
 package xyz.mdhv.clackpad
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.view.View
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -8,16 +11,20 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * [NativeToolsPanel.setLandscape] — on the landscape board (~127 dp tall at 2688 x 1215 px) the
  * panel's nav is the side column whatever `nav_bar_layout` says, so the tab keeps the board's full
- * height; every other thing the user picked (which tabs the nav lists) is untouched, and flipping
- * back to portrait restores the picked shape. The end-to-end version (real taps through the
- * service) is [HorizKeebServiceLandscapeToolsTest].
+ * height. That column is the only way between tabs there (the quick strip is under the panel), so it
+ * lists every eligible tab — not `hfixed`'s seven, not minus the tabs the Trackpad Row also reaches —
+ * scrolls the open one into view and says it scrolls; flipping back to portrait restores the picked
+ * shape and the portrait lists. The end-to-end version (real taps through the service) is
+ * [HorizKeebServiceLandscapeToolsTest].
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class NativeToolsPanelLandscapeNavTest {
 
     private fun fakeHost(): ToolsHost = object : ToolsHost {
@@ -73,13 +80,13 @@ class NativeToolsPanelLandscapeNavTest {
     private val kbw = LandportLayout.LW
     private val kbh = 455
 
-    private fun panel(layout: String = "hfixed"): NativeToolsPanel {
+    private fun panel(layout: String = "hfixed", height: Int = kbh): NativeToolsPanel {
         val panel = NativeToolsPanel(RuntimeEnvironment.getApplication(), fakeHost())
-        panel.setGeometry(kbw = kbw, kbh = kbh, scale = 1f)
+        panel.setGeometry(kbw = kbw, kbh = height, scale = 1f)
         panel.setNav(layout, "both", NativeToolsPanel.DEFAULT_FIXED_TABS)
         panel.setTheme(SkinTheme())
-        panel.measure(View.MeasureSpec.makeMeasureSpec(kbw, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(kbh, View.MeasureSpec.EXACTLY))
-        panel.layout(0, 0, kbw, kbh)
+        panel.measure(View.MeasureSpec.makeMeasureSpec(kbw, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+        panel.layout(0, 0, kbw, height)
         return panel
     }
 
@@ -148,17 +155,98 @@ class NativeToolsPanelLandscapeNavTest {
         }
     }
 
-    @Test
-    fun `the user's nav pick still decides which tabs the column lists`() {
-        val hfixed = panel("hfixed")
-        hfixed.setLandscape(true)
-        hfixed.open("clip")
-        assertEquals(listOf("Back", "Clipboard", "GIFs", "Symbols", "AI", "Stickers", "Voice", "Dictionary"), labels(hfixed))
+    private val everyTab = listOf(
+        "Clipboard", "Emoji", "GIFs", "Symbols", "AI", "Transform", "Macros", "Stickers", "Voice", "Sign",
+        "Generator", "Dictionary", "Recovery", "Float", "Vernacular",
+    )
 
-        val scrolling = panel("hscroll")
-        scrolling.setLandscape(true)
-        scrolling.open("clip")
-        assertTrue(labels(scrolling).containsAll(listOf("Back", "Clipboard", "Emoji", "Transform", "Macros", "Generator", "Dictionary")))
+    @Test
+    fun `the landscape column lists every eligible tab, whatever the nav pick or the Trackpad Row`() {
+        for (layout in listOf("hfixed", "hscroll", "vscroll")) {
+            val p = panel(layout)
+            p.setLandscape(true)
+            // the Trackpad Row reaches clip and emoji: in portrait that drops them from the nav, but
+            // the landscape strip is under this panel, so the column must keep them
+            p.setRowShortcutTabs(setOf("clip", "emoji", "gif", "ai"))
+            p.open("clip")
+            assertEquals(layout, listOf("Back") + everyTab, labels(p))
+        }
+    }
+
+    @Test
+    fun `portrait still lists the user's pick minus the tabs the row reaches, also after a trip through landscape`() {
+        val p = panel("hfixed")
+        p.setRowShortcutTabs(setOf("clip", "gif"))
+        p.open("sym")
+        val expected = listOf("Back", "Symbols", "AI", "Stickers", "Voice", "Dictionary")
+        assertEquals(expected, labels(p))
+        p.setLandscape(true)
+        assertEquals(listOf("Back") + everyTab, labels(p))
+        p.setLandscape(false)
+        assertEquals(expected, labels(p))
+    }
+
+    @Test
+    fun `opening a tab scrolls the column to it and it is the one drawn active`() {
+        val p = panel("hfixed")
+        p.setLandscape(true)
+        p.open("clip")
+        assertEquals("the first tab needs no scroll", 0f, p.navScrollOffsetForTest(), 0f)
+        for ((i, id) in listOf("clip", "emoji", "gif", "sym", "ai", "xform", "macro", "sticker", "voice", "sign", "pwgen", "define", "recover", "float", "vernacular").withIndex()) {
+            p.open(id)
+            val offset = p.navScrollOffsetForTest()
+            val top = i * ToolsNavLayout.VSCROLL_TAB_H - offset
+            val bottom = top + ToolsNavLayout.VSCROLL_TAB_H
+            val listBottom = ToolsNavLayout.listBottom(kbw, kbh, "vscroll")
+            assertTrue("$id top $top", top >= -0.01f)
+            assertTrue("$id bottom $bottom of $listBottom", bottom <= listBottom + 0.01f)
+            assertEquals("$id is the active tab", SkinTheme().glowColor, p.tabColorForTest(id))
+            for (other in listOf("clip", "vernacular").filter { it != id }) {
+                assertEquals("$other is resting", NativeToolsPanel.COLOR_TAB_DEFAULT, p.tabColorForTest(other))
+            }
+        }
+        p.open("clip")
+        assertEquals("back to the first tab, back to the top", 0f, p.navScrollOffsetForTest(), 0f)
+    }
+
+    @Test
+    fun `switching to a tab that is already in view leaves the column where the user scrolled it`() {
+        val p = panel("hfixed")
+        p.setLandscape(true)
+        p.open("clip")
+        p.open("pwgen")
+        val at = p.navScrollOffsetForTest()
+        assertTrue(at > 0f)
+        // the column shows two tabs; the one just above pwgen is in view, so opening it moves nothing
+        p.open("sign")
+        assertEquals(at, p.navScrollOffsetForTest(), 0f)
+    }
+
+    private fun draw(p: NativeToolsPanel): Bitmap {
+        val bmp = Bitmap.createBitmap(p.width, p.height, Bitmap.Config.ARGB_8888)
+        p.draw(Canvas(bmp))
+        return bmp
+    }
+
+    @Test
+    fun `a scroll bar on the column's edge says there are more tabs, and is not drawn when they all fit`() {
+        val tall = panel("hfixed", height = 3200)
+        tall.setLandscape(true)
+        tall.open("clip")
+        val short = panel("hfixed")
+        short.setLandscape(true)
+        short.open("clip")
+        // 15 tabs x 152 du overflow the short board's ~314 du list, not the 3200 du one: the thumb sits
+        // 6 du in from the column's right hairline, at the top while the column is unscrolled
+        val x = (ToolsNavLayout.VSCROLL_W - 6f - 4f).toInt()
+        val shortBar = draw(short).getPixel(x, 8)
+        val tallBar = draw(tall).getPixel(x, 8)
+        assertTrue("a thumb is drawn on the short board: ${Integer.toHexString(shortBar)}", shortBar != Color.BLACK)
+        assertEquals("no thumb when every tab fits", Color.BLACK, tallBar)
+        // it travels with the scroll
+        short.open("vernacular")
+        val moved = draw(short)
+        assertEquals("thumb left the top", Color.BLACK, moved.getPixel(x, 8))
     }
 
     @Test

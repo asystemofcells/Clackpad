@@ -241,6 +241,24 @@ class DeviceParityLandscapeRenderTest {
             build({ it.putString("land_layout", "console").putString("key_style", style).putString("row_items", "emoji,tools,clip,gif,ai,xform") }).let { snap(it, name("style_$style")) }
         }
         build({ it.putString("land_layout", "console").putString("key_style", "slate").putString("colorway", "violet") }).let { snap(it, name("style_slate_violet")) }
+
+        // the candidates keep two lines beside the buttons at the settings that used to leave one:
+        // a thin board (key height 0.8), the neutral 1.0 at the largest size, a mid size, the defaults
+        val many = (1..16).map { w -> listOf("were", "well", "week", "went", "we're", "west", "weeks", "website")[w % 8] }
+        for ((tag, kh, sg) in listOf(Triple("thin", 0.8f, 1.0f), Triple("neutral_big", 1.0f, 1.7f), Triple("thin_big", 0.9f, 1.7f), Triple("default_big", 1.2f, 1.7f))) {
+            build({ it.putString("land_layout", "console").putFloat("key_h", kh).putFloat("sugg_size", sg) }).let { f ->
+                f.view.setSuggestions(many)
+                snap(f, name("candidates_$tag"))
+            }
+        }
+
+        // an overflowing row at the default key height, start and middle, up close: no half icon at the chevron
+        build({ it.putString("land_layout", "console").putString("row_items", "emoji,tools,clip,gif,ai,xform,macro") }).let { f ->
+            snap(f, name("overflow7_start"))
+            val r = f.view.quickRowRectPxForTest()!!
+            f.dragQuick(r.right - 40f, r.left + 120f, r.centerY())
+            snap(f, name("overflow7_middle"))
+        }
     }
 
     @Test
@@ -264,9 +282,8 @@ class DeviceParityLandscapeRenderTest {
         return (r.x + r.w / 2f) * scale to (r.y + r.h / 2f) * scale
     }
 
-    @Test
-    fun `render each Tools Panel tab opened from its button at landscape size`() {
-        Assume.assumeTrue(System.getProperty("skinparity") != null)
+    private fun renderPanels(density: String) {
+        val suffix = if (density == "phone") "" else "_$density"
         val row = "emoji,tools,clip,gif,ai,sticker,voice,xform,macro"
         for (tab in listOf("clip", "emoji", "gif", "ai", "sticker", "voice")) {
             val f = build({ it.putString("land_layout", "console").putString("row_items", row) }, withPanel = true)
@@ -276,22 +293,69 @@ class DeviceParityLandscapeRenderTest {
             f.relayout()
             val r = f.view.quickTileRectPxForTest(tab)!!
             f.touch(r.centerX(), r.centerY().coerceIn(row0.top, row0.bottom))
-            snapSettled(f, "landscape_panel_$tab.png")
+            snapSettled(f, "landscape_panel_$tab$suffix.png")
             val (bx, by) = backCentre(f)
             f.touch(bx, by)
-            snapSettled(f, "landscape_panel_${tab}_closed.png")
+            snapSettled(f, "landscape_panel_${tab}_closed$suffix.png")
         }
+
+        // the review's scenario: the user's own row (a button for almost every tab). Opening Clipboard used
+        // to leave a column of "Symbols" and Back; now every other tab is in it, the open one highlighted —
+        // and the next tab is one tap away, tapped here where it is drawn
+        val userRow = "clip,emoji,gif,ai,xform,macro,sticker,voice,sign,pwgen,define,hand,tools"
+        build({ it.putString("land_layout", "console").putString("row_items", userRow) }, withPanel = true).let { f ->
+            val row0 = f.view.quickRowRectPxForTest()!!
+            val r = f.view.quickTileRectPxForTest("clip")!!
+            f.touch(r.centerX(), r.centerY().coerceIn(row0.top, row0.bottom))
+            snapSettled(f, "landscape_panel_userrow_clip$suffix.png")
+            // scroll the column up by a real drag, then tap the second tab shown
+            val scale = f.view.width / LandportLayout.LW.toFloat()
+            val x = 60f * scale
+            f.touch(x, 250f * scale, moves = listOf(x to 150f * scale, x to 60f * scale))
+            snapSettled(f, "landscape_panel_userrow_scrolled$suffix.png")
+        }
+        // a tab far down the column: the column scrolls to it, and shows its scroll bar
+        for (tab in listOf("define", "vernacular")) {
+            val f = build({ it.putString("land_layout", "console") }, withPanel = true)
+            DeviceParityHarness.call(f.service, "openToolsTab", String::class.java to tab, Boolean::class.javaPrimitiveType!! to false)
+            snapSettled(f, "landscape_panel_revealed_$tab$suffix.png")
+        }
+    }
+
+    @Test
+    fun `render each Tools Panel tab opened from its button at landscape size`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        renderPanels("phone")
+    }
+
+    @Test
+    @Config(qualifiers = "w1400dp-h675dp-land-288dpi")
+    fun `render each Tools Panel tab opened from its button at the 288dpi device`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        renderPanels("d288")
     }
 
     /** The rest of the panel's tabs at landscape size, opened the way the board reaches them: the
      *  buttons for the ones on the row, the panel's own side column (`openToolsTab`) for the others. */
-    @Test
-    fun `render the remaining Tools Panel tabs at landscape size`() {
-        Assume.assumeTrue(System.getProperty("skinparity") != null)
+    private fun renderMorePanels(density: String) {
+        val suffix = if (density == "phone") "" else "_$density"
         for (tab in listOf("xform", "macro", "sign", "pwgen", "define", "sym", "recover", "float", "vernacular", "hand")) {
             val f = build({ it.putString("land_layout", "console") }, withPanel = true)
             DeviceParityHarness.call(f.service, "openToolsTab", String::class.java to tab, Boolean::class.javaPrimitiveType!! to false)
-            snapSettled(f, "landscape_panel_more_$tab.png")
+            snapSettled(f, "landscape_panel_more_$tab$suffix.png")
         }
+    }
+
+    @Test
+    fun `render the remaining Tools Panel tabs at landscape size`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        renderMorePanels("phone")
+    }
+
+    @Test
+    @Config(qualifiers = "w1400dp-h675dp-land-288dpi")
+    fun `render the remaining Tools Panel tabs at the 288dpi device`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        renderMorePanels("d288")
     }
 }

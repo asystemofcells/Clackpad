@@ -99,21 +99,26 @@ class LandportQuickRowTest {
 
     // ── layout ───────────────────────────────────────────────────────────
 
-    private val consoleW = 598f   // 1560 - 2*26 - 359 - 499 - 2*26 : the default console's strip
+    /** The default console's strip at the default Key Height 1.2: 1560 - 2*26 - 421 - 543 - 2*26
+     *  (the trackpad column at keyboard.html's 0.27, the right column at 0.348); [rowH] is the
+     *  strip's height there (0.40 of the 427 du column). */
+    private val consoleW = 492f
     private val rowH = 171f
+    /** A 158 du button's ink (the Layout takes the shorter of tile width and strip height). */
+    private val inkHalf = 158f * LandportQuickRow.INK_HALF_FRAC
 
     @Test
     fun `a short row shares the strip equally, capped at 212 du and centred`() {
         val three = LandportQuickRow.Layout(3, consoleW, rowH)
-        // inner = 598 - 16 = 582 -> 194 each, filling the strip
-        assertEquals(194f, three.tileW, 0f)
+        // inner = 492 - 16 = 476 -> 158.67 each, filling the strip (the default row fits whole)
+        assertEquals(476f / 3f, three.tileW, 0.001f)
         assertEquals(8f, three.startX, 0f)
         assertEquals(0f, three.maxScroll, 0f)
         assertFalse(three.scrolls)
 
         val two = LandportQuickRow.Layout(2, consoleW, rowH)
         assertEquals(212f, two.tileW, 0f)
-        assertEquals(8f + (582f - 424f) / 2f, two.startX, 0.001f)
+        assertEquals(8f + (476f - 424f) / 2f, two.startX, 0.001f)
         // centred: equal space either side
         val first = two.tileRect(0)
         val last = two.tileRect(1)
@@ -128,18 +133,18 @@ class LandportQuickRowTest {
     fun `a long row keeps every button at the 44dp minimum and scrolls`() {
         val four = LandportQuickRow.Layout(4, consoleW, rowH)
         assertEquals(158f, four.tileW, 0f)
-        assertEquals(4 * 158f - 582f, four.maxScroll, 0.001f)
+        assertEquals(4 * 158f - 476f, four.maxScroll, 0.001f)
         assertTrue(four.scrolls)
         val thirteen = LandportQuickRow.Layout(13, consoleW, rowH)
         assertEquals(158f, thirteen.tileW, 0f)
-        assertEquals(13 * 158f - 582f, thirteen.maxScroll, 0.001f)
+        assertEquals(13 * 158f - 476f, thirteen.maxScroll, 0.001f)
         assertTrue(LandportQuickRow.MIN_TILE_W * dpPerDu >= 44f)
     }
 
     @Test
     fun `no button is ever narrower than 158 du whatever the strip width or token count`() {
-        // 388 (land_split 0.7) .. 983 (trackpad off) console strips and the linear column's 390
-        for (w in listOf(388f, 390f, 598f, 800f, 983f, 1300f)) for (n in 1..20) {
+        // 313 (land_split 0.7) .. 939 (trackpad off) console strips and the linear column's 390
+        for (w in listOf(313f, 390f, 492f, 551f, 800f, 939f, 1300f)) for (n in 1..20) {
             val lay = LandportQuickRow.Layout(n, w, rowH)
             assertTrue("w=$w n=$n tileW=${lay.tileW}", lay.tileW >= LandportQuickRow.MIN_TILE_W)
             assertTrue("w=$w n=$n tileW=${lay.tileW}", lay.tileW <= LandportQuickRow.MAX_TILE_W)
@@ -166,8 +171,9 @@ class LandportQuickRowTest {
         assertEquals(1, lay.tileAt(8f + 158f + 1f))
         assertEquals(-1, lay.tileAt(4f))                       // the left padding
         assertEquals(-1, lay.tileAt(consoleW - 4f))            // the right padding
-        // scrolled by 316: button 2 now starts at the left padding edge
-        assertEquals(2, lay.tileAt(10f, 316f))
+        // scrolled by 316: button 2 now starts at the left padding edge (the strip's first 32 du
+        // hold the chevron, so its tile answers from there on)
+        assertEquals(2, lay.tileAt(60f, 316f))
         assertEquals(3, lay.tileAt(8f + 158f + 5f, 316f))
         // the last button, scrolled all the way
         assertEquals(12, lay.tileAt(consoleW - 12f, lay.maxScroll))
@@ -197,33 +203,91 @@ class LandportQuickRowTest {
     }
 
     @Test
-    fun `scrollToReveal brings a button fully in, clear of the fade, with the least movement`() {
+    fun `a button is shown whole or not at all, and the chevron zone at an edge with more is clear of buttons`() {
         val lay = LandportQuickRow.Layout(13, consoleW, rowH)
-        val margin = LandportQuickRow.FADE_W - LandportQuickRow.PAD_X   // 80
-        // already whole and clear of both edges: unchanged
+        val zone = LandportQuickRow.EDGE_CLEAR_W
+        // at the start only the right edge has more: three buttons fit, the fourth (past the strip) does not
+        assertTrue(lay.shown(0)); assertTrue(lay.shown(1)); assertTrue(lay.shown(2))
+        assertFalse(lay.shown(3))
+        // the left button's ink is 38 du in, outside the 32 du zone: back on show within 6 du of the start
+        assertTrue(lay.shown(0, 5f))
+        assertFalse(lay.shown(0, 7f))
+        // button 2 is a whole button's ink clear of the right zone at scroll 0, but not once it is
+        // dragged 20 du right of there (its ink then reaches the chevron)
+        assertTrue(lay.shown(2, 0f))
+        for (sc in listOf(20f, 100f, 400f, lay.maxScroll - 100f)) for (i in 0 until 13) {
+            val cx = 8f + i * 158f + 79f - sc
+            val left = cx - inkHalf
+            val right = cx + inkHalf
+            val msg = "i=$i sc=$sc"
+            if (lay.shown(i, sc)) {
+                assertTrue("$msg left $left", left >= (if (lay.moreLeft(sc)) zone else 0f) - 0.02f)
+                assertTrue("$msg right $right", right <= consoleW - (if (lay.moreRight(sc)) zone else 0f) + 0.02f)
+            } else {
+                // not on show: some of its ink is in a zone or outside the strip
+                assertTrue(msg, left < (if (lay.moreLeft(sc)) zone else 0f) || right > consoleW - (if (lay.moreRight(sc)) zone else 0f))
+            }
+        }
+    }
+
+    @Test
+    fun `at no scroll position fewer than two buttons are on show`() {
+        for (w in listOf(492f, 551f)) {
+            val lay = LandportQuickRow.Layout(13, w, rowH)
+            var sc = 0f
+            while (sc <= lay.maxScroll) {
+                val n = (0 until 13).count { lay.shown(it, sc) }
+                assertTrue("w=$w sc=$sc shows $n", n >= 2)
+                sc += 3f
+            }
+        }
+    }
+
+    @Test
+    fun `a tap in the chevron zone or on a button that is not on show hits nothing`() {
+        val lay = LandportQuickRow.Layout(13, consoleW, rowH)
+        // scroll 0: the strip's right 32 du hold the chevron, over what would be button 3's left edge
+        assertEquals(-1, lay.tileAt(consoleW - 10f, 0f))
+        assertEquals(-1, lay.tileAt(consoleW - 20f, 0f))
+        // scrolled: both zones are dead, whatever button lies under them
+        val sc = 400f
+        assertEquals(-1, lay.tileAt(10f, sc))
+        assertEquals(-1, lay.tileAt(consoleW - 12f, sc))
+        // while a button on show answers anywhere in its own tile, its padding past the ink included
+        assertEquals(1, lay.tileAt(8f + 158f + 2f, 0f))
+    }
+
+    @Test
+    fun `scrollToReveal puts a button on show with the least movement`() {
+        val lay = LandportQuickRow.Layout(13, consoleW, rowH)
+        val zone = LandportQuickRow.EDGE_CLEAR_W
+        // already on show: unchanged
         assertEquals(0f, lay.scrollToReveal(1, 0f), 0f)
-        // off to the right: scroll until its right edge is a fade's width clear of the strip's end
-        assertEquals(6 * 158f + 158f - 582f + margin, lay.scrollToReveal(6, 0f), 0.001f)
-        // off to the left: scroll back until its left edge is a fade's width in
-        assertEquals(2 * 158f - margin, lay.scrollToReveal(2, 1000f), 0.001f)
-        // against the true start no fade is needed: back to 0
+        assertEquals(0f, lay.scrollToReveal(2, 0f), 0f)
+        // off to the right: scroll until its ink is a chevron zone clear of the strip's end
+        val centre3 = 8f + 3 * 158f + 79f
+        assertEquals(centre3 + inkHalf + zone - consoleW, lay.scrollToReveal(3, 0f), 0.001f)
+        // off to the left of a far scroll: bring its ink to the chevron zone's edge
+        val centre2 = 8f + 2 * 158f + 79f
+        assertEquals(centre2 - inkHalf - zone, lay.scrollToReveal(2, 1000f), 0.001f)
+        // against the true start no chevron is needed: back to 0
         assertEquals(0f, lay.scrollToReveal(0, 1000f), 0f)
-        // the last one clamps at the end, where only the padding is needed
+        // the last one clamps at the end
         assertEquals(lay.maxScroll, lay.scrollToReveal(12, 0f), 0.001f)
         // a row that fits never moves
         assertEquals(0f, LandportQuickRow.Layout(3, consoleW, rowH).scrollToReveal(2, 0f), 0f)
     }
 
     @Test
-    fun `a revealed button is whole, hit-testable, and clear of any fade over it`() {
+    fun `a revealed button is on show and hit-testable from wherever the strip was`() {
         val lay = LandportQuickRow.Layout(13, consoleW, rowH)
-        for (i in 0 until 13) for (from in listOf(0f, 400f, lay.maxScroll)) {
+        for (i in 0 until 13) for (from in listOf(0f, 400f, 777f, lay.maxScroll)) {
             val sc = lay.scrollToReveal(i, from)
             val r = lay.tileRect(i, sc)
             val msg = "i=$i from=$from sc=$sc"
-            assertTrue("$msg left ${r.x}", r.x >= (if (lay.moreLeft(sc)) LandportQuickRow.FADE_W else LandportQuickRow.PAD_X) - 0.001f)
-            assertTrue("$msg right ${r.right}", r.right <= consoleW - (if (lay.moreRight(sc)) LandportQuickRow.FADE_W else LandportQuickRow.PAD_X) + 0.001f)
+            assertTrue(msg, lay.shown(i, sc))
             assertEquals(msg, i, lay.tileAt(r.x + r.w / 2f, sc))
+            assertTrue(msg, sc in 0f..lay.maxScroll)
         }
     }
 }

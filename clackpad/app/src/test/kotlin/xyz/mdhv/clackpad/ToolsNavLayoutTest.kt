@@ -203,4 +203,66 @@ class ToolsNavLayoutTest {
             assertEquals(0f, ToolsNavLayout.maxScroll(kbw, kbh, layout, 0), 0.001f)
         }
     }
+
+    // ── Back's touch target (the landscape board's 31.6 dp pill) ────────
+
+    /** The landscape board on the 2688 px phone: 455 du tall at 0.28 dp per du. */
+    private val landKbw = LandportLayout.LW
+    private val landKbh = 455
+    private val dpPerDu = (2688f / 3200f) / 3f
+
+    @Test
+    fun `Back's hit rect is the drawn pill unless a larger minimum is asked for, and never for the bottom bars`() {
+        for (layout in listOf("hfixed", "hscroll", "vscroll")) {
+            assertEquals(layout, ToolsNavLayout.backRect(kbw, kbh, layout), ToolsNavLayout.backHitRect(kbw, kbh, layout))
+        }
+        for (layout in listOf("hfixed", "hscroll")) {
+            assertEquals(layout, ToolsNavLayout.backRect(kbw, kbh, layout), ToolsNavLayout.backHitRect(kbw, kbh, layout, 400f))
+        }
+        // a pill already taller than the minimum is left alone
+        assertEquals(
+            ToolsNavLayout.backRect(landKbw, landKbh, "vscroll"),
+            ToolsNavLayout.backHitRect(landKbw, landKbh, "vscroll", 100f),
+        )
+    }
+
+    @Test
+    fun `a 44dp Back on the phone grows into the bottom margin first, then up, and keeps the pill's column`() {
+        val minDu = 44f / dpPerDu   // 157.1
+        val pill = ToolsNavLayout.backRect(landKbw, landKbh, "vscroll")
+        assertEquals(113f, pill.h, 0f)
+        val hit = ToolsNavLayout.backHitRect(landKbw, landKbh, "vscroll", minDu)
+        assertEquals(minDu, hit.h, 0.01f)
+        assertTrue("44 dp: ${hit.h * dpPerDu}", hit.h * dpPerDu >= 43.99f)
+        assertEquals(pill.x, hit.x, 0f)
+        assertEquals(pill.w, hit.w, 0f)
+        // down into the 14 du margin (the panel's edge), the rest up
+        assertEquals(landKbh.toFloat(), hit.bottom, 0.01f)
+        assertEquals(pill.y - (minDu - 113f - 14f), hit.y, 0.01f)
+        assertTrue(hit.y < pill.y && hit.bottom > pill.bottom)
+    }
+
+    @Test
+    fun `the list ends where the Back target begins, so the two never overlap`() {
+        val minDu = 44f / dpPerDu
+        val hit = ToolsNavLayout.backHitRect(landKbw, landKbh, "vscroll", minDu)
+        val bottom = ToolsNavLayout.listBottom(landKbw, landKbh, "vscroll", minDu)
+        assertEquals(hit.y, bottom, 0.01f)
+        // without a minimum it is the old boundary: Back's top less its 14 du margin
+        assertEquals(
+            ToolsNavLayout.backRect(landKbw, landKbh, "vscroll").y - 14f,
+            ToolsNavLayout.listBottom(landKbw, landKbh, "vscroll"), 0f,
+        )
+        // maxScroll follows: 20 tabs overflow by their height less the shorter list
+        assertEquals(20 * 152f - bottom, ToolsNavLayout.maxScroll(landKbw, landKbh, "vscroll", 20, minDu), 0.01f)
+        assertTrue(
+            ToolsNavLayout.maxScroll(landKbw, landKbh, "vscroll", 20, minDu) >
+                ToolsNavLayout.maxScroll(landKbw, landKbh, "vscroll", 20),
+        )
+        // and on a roomier device (288 dpi, 0.4375 dp per du) 44 dp is 100 du, under the pill: nothing grows
+        assertEquals(
+            ToolsNavLayout.listBottom(landKbw, landKbh, "vscroll"),
+            ToolsNavLayout.listBottom(landKbw, landKbh, "vscroll", 44f / 0.4375f), 0f,
+        )
+    }
 }
