@@ -600,6 +600,27 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         return path
     }
 
+    /**
+     * The silhouette the slide-reveal keeps for the WHOLE gesture: the space
+     * key's resting outline ([spaceOutline]) or, for holo (no cap art at all),
+     * the rounded box the CSS `.cpsp-well` is. The sliding cap is clipped to
+     * this and the well fills whatever of it the cap has uncovered, so the
+     * key's overall shape never changes while it moves ([SpaceBarFx.drawSliding]).
+     * View px, like [spaceOutline].
+     */
+    fun spaceSlideOutline(r: RectF, pressed: Boolean): Path {
+        spaceOutline(r, pressed)?.let { return it }
+        val corner = SPACE_BOX_CORNER * scale
+        return Path().apply {
+            addRoundRect(RectF(r.left * scale, r.top * scale, r.right * scale, r.bottom * scale), corner, corner, Path.Direction.CW)
+        }
+    }
+
+    /** Whether the space key paints a cap body whose silhouette [spaceSlideOutline]
+     *  traces. False for holo, whose "cap" is a bare glyph over the deck: its
+     *  slide shows the well across the whole box instead. */
+    fun spaceHasCapArt(): Boolean = effectiveStyle(CapKind.SPACE) != "holo"
+
     fun popupSize(kind: CapKind, w: Float, h: Float): Pair<Float, Float> {
         // showKeyPopup() keys purely off CFG.keyStyle, never the key kind (10022-10036);
         // `kind` is accepted for API symmetry with draw()/drawPopup but unused here.
@@ -2262,6 +2283,9 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
     companion object {
         /** `.cpk.cpspace{border-radius:6px}` (1248), applied to the trapezoid as a corner effect. */
         private const val SPACE_GENERIC_CORNER = 6f
+
+        /** `.cpsp-well{border-radius:13px}` — the rounded box a slid holo space shows its well in. */
+        private const val SPACE_BOX_CORNER = 13f
 
         /** `.cpk span{font-weight:500}` (576) — the shared glyph face across every style. */
         val GLYPH_TYPEFACE: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)

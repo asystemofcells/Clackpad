@@ -12,6 +12,44 @@ import org.junit.Test
  */
 class SpaceBarFxMathTest {
 
+    // ── the last stretch home ────────────────────────────────────────────
+
+    @Test
+    fun `the sliding key is fully faded out at home and fully in from SETTLE_DU away`() {
+        assertEquals(0.0, SpaceBarFxMath.settleWeight(0.0), 1e-12)
+        assertEquals(1.0, SpaceBarFxMath.settleWeight(SpaceBarFxMath.SETTLE_DU), 1e-12)
+        assertEquals(1.0, SpaceBarFxMath.settleWeight(SpaceBarFxMath.DEAD_ZONE), 1e-12)
+        assertEquals(1.0, SpaceBarFxMath.settleWeight(500.0), 1e-12)
+        assertEquals(0.5, SpaceBarFxMath.settleWeight(SpaceBarFxMath.SETTLE_DU / 2), 1e-12)
+    }
+
+    @Test
+    fun `the fade is monotone and starts and ends gently`() {
+        var prev = -1.0
+        for (i in 0..100) {
+            val w = SpaceBarFxMath.settleWeight(SpaceBarFxMath.SETTLE_DU * i / 100.0)
+            assertTrue("monotone at $i", w >= prev)
+            prev = w
+        }
+        // A smoothstep: next to home and next to the full key it barely moves.
+        assertTrue(SpaceBarFxMath.settleWeight(0.01) < 0.001)
+        assertTrue(SpaceBarFxMath.settleWeight(SpaceBarFxMath.SETTLE_DU - 0.01) > 0.999)
+    }
+
+    @Test
+    fun `a live pull is always past the fade and only the end of the snap-back goes through it`() {
+        // The cap's offset is zero under the dead zone and at least that once it moves: a live pull
+        // never meets the fade; the snap-back does, from wherever it was released, on its way to 0.
+        assertTrue(SpaceBarFxMath.SETTLE_DU < SpaceBarFxMath.DEAD_ZONE)
+        var weights = 0
+        for (ms in 0..160 step 4) {
+            val offset = 40.0 * (1 - SpaceBarFxMath.snapBackProgress(ms.toDouble()))
+            if (SpaceBarFxMath.settleWeight(offset) < 1.0) weights++
+        }
+        assertTrue("the snap-back spends its last stretch in the fade ($weights samples)", weights > 3)
+        assertEquals(0.0, SpaceBarFxMath.settleWeight(40.0 * (1 - SpaceBarFxMath.snapBackProgress(160.0))), 1e-12)
+    }
+
     // ── axis lock / clamp ────────────────────────────────────────────────
 
     @Test

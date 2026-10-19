@@ -41,6 +41,19 @@ object SpaceBarFxMath {
         return cx to cy
     }
 
+    /** The last stretch of a snap-back, in design units of cap offset, over which the sliding key
+     *  ([SpaceBarFx.drawSliding]) fades into the key at rest — see [settleWeight]. About 3px on a
+     *  phone: the well is then a hairline wide anyway, and this is where the two caps drawn on one
+     *  another would otherwise end the snap-back with a visible jump. */
+    const val SETTLE_DU = 1.0
+
+    /** How much of the sliding key shows over the key at rest at cap offset [offsetDu]: 0 at home,
+     *  1 from [SETTLE_DU] away, a smoothstep between (so the fade starts and ends gently). */
+    fun settleWeight(offsetDu: Double): Double {
+        val s = (offsetDu / SETTLE_DU).coerceIn(0.0, 1.0)
+        return s * s * (3.0 - 2.0 * s)
+    }
+
     /** Whether a drag has crossed the "release to fire" trigger threshold on its
      *  dominant axis (`well.classList.toggle('armed', horiz?...:...)`, ~6981). */
     fun isArmed(dx: Double, dy: Double): Boolean {

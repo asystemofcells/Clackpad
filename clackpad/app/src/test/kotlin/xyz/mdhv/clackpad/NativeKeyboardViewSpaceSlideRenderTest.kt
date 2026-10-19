@@ -91,7 +91,7 @@ class NativeKeyboardViewSpaceSlideRenderTest {
 
         // A pull this large (0.6*capW raw travel) is well past
         // SpaceBarFxMath.PULL_H (28px), so the well is in its "armed" state —
-        // SpaceBarFx.drawBehind brightens the accent 1.18x there (scaleBrightness);
+        // SpaceBarFx.drawSliding brightens the accent 1.18x there (scaleBrightness);
         // replicate that exact per-channel math rather than hardcode a second
         // magic constant.
         val expectedWellPixel = armedAccent()
@@ -124,30 +124,21 @@ class NativeKeyboardViewSpaceSlideRenderTest {
     }
 
     /**
-     * R10-7 — "the space key sliding is still the prism shape and not the
-     * entire key". The R8-5 test above only ever samples deep INSIDE the
-     * cap's own rest footprint (`sampleX` is 15% in from its LEFT edge), so it
-     * never notices a cap that slides its glyph/fill correctly there but gets
-     * its TRAILING edge clipped back down to that same rest footprint —
-     * exactly what happened here: [keys] paints in array order, so the
-     * neighbour key to the space bar's right (drawn AFTER it in that loop)
-     * painted its own unmoved art straight over the portion of the slid cap
-     * that overlapped it, so the visible "keycap" never grew past its own
-     * rest-rect width no matter how far the pull went (see [NativeKeyboardView.onDraw]'s
-     * own doc, round-10/item7, for the `.cpspace.sliding{z-index:6}`
-     * (keyboard.html ~2458) this ports by paint order instead).
-     *
-     * This asserts the OPPOSITE bounding box from the R8-5 test: a point just
-     * past the cap's REST-rect right edge, inside the offset clamp
-     * ([SpaceBarFxMath.PULL_H]'s own 0.45*capW), that a whole-cap slide must
-     * now cover and the old bug never touched. `nowMs` is pinned to the same
-     * value for both captures (`setNowMsForTest(0L)`, never advanced by the
-     * touch events below) so this can't be confused by an unrelated
-     * time-based effect elsewhere on the board — the only thing that legally
-     * differs between the two renders is the drag itself.
+     * R10-7 asked for the slid cap to ride over its neighbours ("the space key
+     * sliding is still the prism shape and not the entire key"), which grew the
+     * key past its own edge while it slid — the very thing the user now rejects:
+     * "it loses the original shape and becomes some sort of trapezoid on
+     * movement". The key's silhouette is its RESTING outline for the whole
+     * pull, so this asserts the opposite of what it used to: a point just past
+     * the cap's rest-rect right edge, well inside the offset clamp
+     * ([SpaceBarFxMath.PULL_H]'s own 0.45*capW), belongs to the neighbouring key
+     * and is left exactly as it was. (The footprint of every key style, in every
+     * direction, is [SpaceSlideSilhouetteTest].) `nowMs` is pinned (`setNowMsForTest(0L)`,
+     * never advanced by the touch events below) so the only thing that differs
+     * between the two renders is the drag itself.
      */
     @Test
-    fun `pulling the space cap right grows its own painted footprint past the rest-rect edge`() {
+    fun `pulling the space cap right does not paint past the key's own resting outline`() {
         val view = buildView()
         val sp = view.spaceKeyRectForTest()!!
         val restBmp = render(view)
@@ -157,30 +148,21 @@ class NativeKeyboardViewSpaceSlideRenderTest {
         move(view, sp.centerX() + sp.width() * 0.6f, sp.centerY(), t0 + 10)
         val pulledBmp = render(view)
 
-        // Half-way into the clamped overflow past the cap's own rest-rect
-        // right edge — inside the neighbour's rect, past sp.right, but still
-        // well short of the NEXT key after that (keyboard.html's own
-        // burst/scene one-shots aside, nothing else on the board legitimately
-        // paints new pixels here between these two captures).
         val overflowX = (sp.right + sp.width() * 0.45f * 0.5f).toInt().coerceIn(0, pulledBmp.width - 1)
         val midY = sp.centerY().toInt().coerceIn(0, pulledBmp.height - 1)
 
-        val restPixel = restBmp.getPixel(overflowX, midY)
-        val pulledPixel = pulledBmp.getPixel(overflowX, midY)
-        assertTrue(
-            "a point ${sp.width() * 0.225f}px past the space cap's own rest-rect " +
-                "right edge (x=$overflowX,y=$midY) must be repainted once the whole " +
-                "cap has slid that far right — found the SAME pixel " +
-                "0x${Integer.toHexString(restPixel)} before and after the pull, meaning " +
-                "the cap's own painted footprint never grew past its rest-rect width " +
-                "(a neighbour key drawn after it in paint order is clipping it back down)",
-            restPixel != pulledPixel,
+        assertEquals(
+            "a point ${sp.width() * 0.225f}px past the space cap's own rest-rect right edge " +
+                "(x=$overflowX,y=$midY) belongs to the neighbouring key and must not be repainted " +
+                "by the slide — the cap stays inside the key's resting outline",
+            restBmp.getPixel(overflowX, midY),
+            pulledBmp.getPixel(overflowX, midY),
         )
     }
 
     /**
      * R10-7 item 2 — "sliding has to quickly reveal what would get
-     * triggered". [SpaceBarFx.drawBehind] used to draw the well's action
+     * triggered". [SpaceBarFx.drawSliding] used to draw the well's action
      * glyph at the well's own geometric centre (`.cpsp-well`'s
      * `align-items:center;justify-content:center` on a div the SAME size as
      * the cap) — but the live offset never exceeds
@@ -211,7 +193,7 @@ class NativeKeyboardViewSpaceSlideRenderTest {
         // centres ITS em box on, so pinning this to a single exact mid-row
         // would miss real ink a few px off that row and fail for the wrong
         // reason. The MEANINGFUL bound stays the x-strip the drag has
-        // actually exposed — [SpaceBarFx.drawBehind] never draws anything for
+        // actually exposed — [SpaceBarFx.drawSliding] never draws anything for
         // this key outside its own capRect regardless.
         val startX = sp.left.toInt().coerceIn(0, bmp.width - 1)
         val endX = (sp.left + dx).toInt().coerceIn(0, bmp.width - 1)
@@ -282,10 +264,11 @@ class NativeKeyboardViewSpaceSlideRenderTest {
         )
     }
 
-    /** The caps-lock tab hangs right under the space cap; a cap pulled down
-     *  must pass OVER it, not have the tab drawn as a bar across its face. */
+    /** The caps-lock tab hangs right under the space key. The cap is confined to the
+     *  key's resting outline, so a cap pulled down slides out of the key's own bottom
+     *  edge and never reaches the tab: the tab is painted exactly as at rest, whole. */
     @Test
-    fun `a cap pulled down covers the caps tab instead of sliding under it`() {
+    fun `a cap pulled down never reaches the caps tab`() {
         val view = buildView()
         val sp = view.spaceKeyRectForTest()!!
         val restBmp = render(view)
@@ -294,15 +277,15 @@ class NativeKeyboardViewSpaceSlideRenderTest {
         move(view, sp.centerX(), sp.centerY() + sp.height() * 2f, t0 + 10)
         val pulledBmp = render(view)
 
-        // Inside the caps tab (centred under the cap, ~14-26px tall from its
-        // bottom edge) and inside the cap once it sits 1.05*capH lower.
-        val x = sp.centerX().toInt()
-        val y = (sp.bottom + 15f).toInt()
-        val restPixel = restBmp.getPixel(x, y)
-        assertTrue(
-            "the caps tab pixel at (x=$x,y=$y) is unchanged (0x${Integer.toHexString(restPixel)}) " +
-                "after the cap slid down over it — the tab is still painted on top of the cap",
-            restPixel != pulledBmp.getPixel(x, y),
-        )
+        // Inside the caps tab (centred under the key, ~14-26px tall from its bottom edge).
+        for (dy in listOf(8f, 15f, 22f)) {
+            val x = sp.centerX().toInt()
+            val y = (sp.bottom + dy).toInt()
+            assertEquals(
+                "the caps tab pixel at (x=$x,y=$y) must be as at rest — the slid cap stays inside the key",
+                restBmp.getPixel(x, y),
+                pulledBmp.getPixel(x, y),
+            )
+        }
     }
 }

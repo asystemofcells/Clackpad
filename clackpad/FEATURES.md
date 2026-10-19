@@ -347,9 +347,10 @@ select-all, hide keyboard, emoji, tools panel, or one-handed mode.
 
 - Spacebar pull right → `,`, pull left → `.`; pull **down** toggles the second
   suggestion language, pull **up** pauses your vernacular in the current app.
-  Pulling slides the keycap physically aside to reveal an accent-coloured well
-  with the glyph for what the pull will do, brightening once past the trigger
-  point. Optional etched status glyphs (`EN·HI`, `✱`) can be left on the cap.
+  Pulling slides the keycap aside — inside the key's own outline, which never
+  changes shape — to reveal an accent-coloured well with the glyph for what the
+  pull will do, brightening once past the trigger point. Optional etched status
+  glyphs (`EN·HI`, `✱`) can be left on the cap.
   On the native engine, pull **up** (pause vernacular) is real; pull **down**
   (second language) is still a "coming soon" placeholder — see item5-f.
 - Swipe across keys → glide type, or wipe to delete

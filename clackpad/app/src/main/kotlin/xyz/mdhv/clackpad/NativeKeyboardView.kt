@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
@@ -2360,6 +2361,19 @@ class NativeKeyboardView @JvmOverloads constructor(
     fun spaceKeyRectForTest(): RectF? =
         keys.firstOrNull { it.kind == PortraitKeyPlan.Kind.SPACE }?.let { RectF(it.x, it.y, it.x + it.w, it.y + it.h) }
 
+    /** TEST-ONLY: the outline [drawSpaceKey] keeps for the whole slide ([KeycapPainter.spaceSlideOutline]),
+     *  in VIEW PX with [xOffset] applied like [spaceKeyRectPxForTest]. [pressed]: the held key (a stone
+     *  pill shrinks to .96 under the finger), as opposed to the key at rest. */
+    fun spaceOutlineForTest(pressed: Boolean): Path? = spaceKeyRectForTest()?.let {
+        keycapPainter.spaceSlideOutline(it, pressed).apply { offset(xOffset, 0f) }
+    }
+
+    /** TEST-ONLY: grows the slid space key's clip mask by [fraction] ([SpaceBarFx.confineInflationForTest]). */
+    fun inflateSpaceConfineForTest(fraction: Float) { spaceBarFx.confineInflationForTest = fraction }
+
+    /** TEST-ONLY: the slid space key's well inset from its outline, in px ([SpaceBarFx.wellEdgeInsetForTest]). */
+    fun setSpaceWellEdgeInsetForTest(px: Float) { spaceBarFx.wellEdgeInsetForTest = px }
+
     /** TEST-ONLY: the live space key's rect in VIEW PX (scale + xOffset already
      *  applied) — for cropping a full-board render down to just the cap, the
      *  same region [scripts/fx_ref.mjs] screenshots (`.cpspace`) on the
@@ -3429,23 +3443,17 @@ class NativeKeyboardView @JvmOverloads constructor(
         if (searchActive) drawSearchResults(canvas, g)
 
         // round-10/item7 — [keys] paints in array order (left-to-right, same
-        // order the layout planner lays out each row); once the slide
-        // ([spaceBarFx.capOffset]) pushes the cap's drawn body PAST its own
-        // rest rect — by design, up to 0.45*capW/1.05*capH — a naive
-        // unconditional loop lets whichever neighbour sits LATER in [keys]
-        // paint its own (unmoved) art straight over that overlap, clipping
-        // the slid cap back down to its rest-rect footprint no matter how far
-        // it actually moved. keyboard.html guards the exact same exposure
-        // with `.cpspace.sliding{z-index:6}` (~2458) — bumped above every
-        // sibling for exactly as long as the touch is dragging it; this ports
+        // order the layout planner lays out each row). keyboard.html bumps the
+        // sliding space key above every sibling (`.cpspace.sliding{z-index:6}`,
+        // ~2458) for exactly as long as the touch is dragging it; this ports
         // that by PAINT ORDER instead (Canvas has no z-index): defer the
-        // space key to the END of this loop whenever it is visually offset,
-        // so it always lands on top of whatever it now overlaps. Extended
-        // past the JS's own window to cover the 160ms snap-back too
-        // ([capOffset] answers non-zero there as well) — the JS's `end()`
-        // drops `sliding` immediately on release, which would leave this
-        // exact class of clipping for the retreat itself; nothing about the
-        // fix below is JS-specific enough to reproduce that gap on purpose.
+        // space key to the END of this loop whenever it is visually offset.
+        // Extended past the JS's own window to cover the 160ms snap-back too
+        // ([capOffset] answers non-zero there as well).
+        // The slid CAP no longer needs it — [drawSpaceKey] keeps it inside the
+        // key's resting outline, so it never overlaps a neighbour — but the
+        // space fx overlay (glow/pulse/fire) slides with the cap beyond that
+        // outline by design and still has to land on top of the neighbours.
         // Harmless at rest (offset (0,0)): [deferredSpaceIndex] stays -1 and
         // every key paints in its normal, original order — verified
         // byte-identical against a fresh board by
@@ -3468,17 +3476,10 @@ class NativeKeyboardView @JvmOverloads constructor(
         keyLightFx.drawDeckOverlay(canvas, RectF(0f, 0f, g.kbw.toFloat(), g.kbh.toFloat()), scale, nowMs)
         keyLightFx.drawSplashes(canvas, scale, nowMs)
 
-        // The caps tab hangs just under the space cap's rest position; a cap
-        // slid down (or snapping back up) passes over it, so keep the tab out
-        // of the cap's own footprint for as long as it is offset rather than
-        // letting the tab paint a bar straight across the moving cap.
-        val slidSpace = if (deferredSpaceIndex >= 0) {
-            val k = keys[deferredSpaceIndex]
-            keycapPainter.spaceOutline(RectF(k.x, k.y, k.x + k.w, k.y + k.h), isKeyPressed(deferredSpaceIndex))
-                ?.apply { offset(spaceOffsetNow.x * scale, spaceOffsetNow.y * scale) }
-        } else null
+        // The caps tab hangs just under the space key's resting outline. A slid
+        // cap stays confined to that outline ([drawSpaceKey]), so it never
+        // reaches the tab and the tab is always painted whole.
         g.capsTab?.let {
-            if (slidSpace != null) { canvas.save(); canvas.clipOutPath(slidSpace) }
             val r = RectF(it[0].toFloat(), it[1].toFloat(), (it[0] + it[2]).toFloat(), (it[1] + it[3]).toFloat())
             // `cpcapspulse` (CFG.capsMode=="battery", charging, motion not reduced) —
             // a brightness multiplier over the whole tab; see [KeyLightFx.capsPulseBrightness].
@@ -3494,7 +3495,6 @@ class NativeKeyboardView @JvmOverloads constructor(
             } else {
                 keycapPainter.drawCapsTab(canvas, r, shiftState == SHIFT_LOCKED, tabColor, battery)
             }
-            if (slidSpace != null) canvas.restore()
         }
 
         if (oneHandMult > 0 && g.ohW > 0) {
@@ -3592,24 +3592,51 @@ class NativeKeyboardView @JvmOverloads constructor(
         }
 
         if (k.kind == PortraitKeyPlan.Kind.SPACE) {
-            val offset = spaceBarFx.capOffset(nowMs)
-            // The well is a SIBLING at the cap's REST position (never moves); the
-            // cap body + its over-effects (glow/fire/burst/scene) are children of
-            // the cap and slide with it — see [SpaceBarFx]'s own class doc. `r` is
-            // DESIGN units but `canvas` here is raw view px (this view only
-            // translates by `xOffset`, never scales — see the class's COORDINATE
-            // SYSTEM note), so the offset has to be scaled to match.
-            val outline = if (spaceBarFx.wellShowing(nowMs)) keycapPainter.spaceOutline(r, pressed) else null
-            spaceBarFx.drawBehind(canvas, r, scale, nowMs, offset, outline)
-            canvas.save()
-            canvas.translate(offset.x * scale, offset.y * scale)
-            keycapPainter.draw(canvas, r, kind, k.col, k.right, pressed, legend, alt, iconRes, shiftState != SHIFT_OFF, extraFilter, nowMs, ctrlHi)
-            spaceBarFx.drawOver(canvas, r, scale, nowMs)
-            if (stateGlyphsOn) drawSpaceStatusGlyphs(canvas, r)
-            canvas.restore()
+            drawSpaceKey(canvas, r, kind, k.col, k.right, pressed, legend, alt, iconRes, extraFilter, nowMs, ctrlHi)
             return
         }
         keycapPainter.draw(canvas, r, kind, k.col, k.right, pressed, legend, alt, iconRes, shiftState != SHIFT_OFF, extraFilter, nowMs, ctrlHi)
+    }
+
+    /**
+     * The space key. `r` is DESIGN units but `canvas` here is raw view px (this
+     * view only translates by `xOffset`, never scales — see the class's
+     * COORDINATE SYSTEM note), so the slide offset has to be scaled to match.
+     *
+     * At rest it is the plain cap (+ fx overlay + status glyphs). While its cap
+     * is displaced by the slide-reveal ([SpaceBarFx.capOffset]) the key keeps its
+     * RESTING outline: [SpaceBarFx.drawSliding] slides the cap inside that
+     * outline over the accent well rather than moving the whole key, so the
+     * silhouette is the same trapezoid/pill/oval/bow it is at rest for the whole
+     * pull and the snap-back. The caps tab hangs below that outline and so is
+     * never crossed. The fx overlay (glow/pulse/fire/burst/scene) is not part of
+     * the key's body and slides with the cap exactly as before, unclipped.
+     */
+    private fun drawSpaceKey(
+        canvas: Canvas, r: RectF, kind: CapKind, col: Int, right: Boolean, pressed: Boolean,
+        legend: String?, alt: String?, iconRes: Int?, extraFilter: ColorFilter?, nowMs: Long, ctrlHi: Boolean,
+    ) {
+        val offset = spaceBarFx.capOffset(nowMs)
+        if (offset.x == 0f && offset.y == 0f) {
+            // At rest: the plain cap, drawn directly (no per-frame closure).
+            keycapPainter.draw(canvas, r, kind, col, right, pressed, legend, alt, iconRes, shiftState != SHIFT_OFF, extraFilter, nowMs, ctrlHi)
+            spaceBarFx.drawOver(canvas, r, scale, nowMs)
+            if (stateGlyphsOn) drawSpaceStatusGlyphs(canvas, r)
+            return
+        }
+        val outline = keycapPainter.spaceSlideOutline(r, pressed)
+        val drawCap = { keycapPainter.draw(canvas, r, kind, col, right, pressed, legend, alt, iconRes, shiftState != SHIFT_OFF, extraFilter, nowMs, ctrlHi) }
+        spaceBarFx.drawSliding(canvas, scale, offset, outline, keycapPainter.spaceHasCapArt(), drawCap)
+        canvas.save()
+        canvas.translate(offset.x * scale, offset.y * scale)
+        spaceBarFx.drawOver(canvas, r, scale, nowMs)
+        canvas.restore()
+        if (stateGlyphsOn) {
+            spaceBarFx.confine(canvas, outline) {
+                canvas.translate(offset.x * scale, offset.y * scale)
+                drawSpaceStatusGlyphs(canvas, r)
+            }
+        }
     }
 
     /** The press preview bubble above a key (popup_on) — keyboard.html's
