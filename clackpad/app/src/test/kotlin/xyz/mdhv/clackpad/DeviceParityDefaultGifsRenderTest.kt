@@ -84,19 +84,40 @@ class DeviceParityDefaultGifsRenderTest {
         assertEquals("the tab lists exactly the 16 defaults, in manifest order", defaults, names)
 
         DeviceParityHarness.openTab(f, ToolsTabGif.ID)
-        val first = DeviceParityHarness.snap(f, "${prefix}_gif_tab.png")
-
         val tab = findGifTab(f.container)
         assertNotNull("the GIF tab is mounted", tab)
-        val w = tab!!.width.toFloat()
+        awaitThumbs(f, tab!!, "$prefix first screen")
+        val first = DeviceParityHarness.snap(f, "${prefix}_gif_tab.png")
+
+        val w = tab.width.toFloat()
         val y = tab.height / 2f
         drag(tab, w * 0.85f, w * 0.15f, y)
+        awaitThumbs(f, tab, "$prefix scrolled")
         val scrolled = DeviceParityHarness.snap(f, "${prefix}_gif_tab_scrolled.png")
         assertFalse("a horizontal drag moves the masonry", first.readBytes().contentEquals(scrolled.readBytes()))
 
         // Dragging on to the far end clamps: the last column is reachable and nothing blows up.
         repeat(6) { drag(tab, w * 0.9f, w * 0.1f, y) }
+        awaitThumbs(f, tab, "$prefix end")
         DeviceParityHarness.snap(f, "${prefix}_gif_tab_end.png")
+    }
+
+    /**
+     * Thumbnails decode on the tab's own worker thread and land on the main looper, so a snapshot taken
+     * right after a draw shows grey placeholders for cells whose decode has not finished. Draw (which
+     * requests the visible cells), idle, and repeat until every requested cell has a decoded drawable, so the
+     * PNG shows what a phone shows a moment after opening the tab. Names that never decode are printed.
+     */
+    private fun awaitThumbs(f: DeviceParityHarness.Fixture, tab: GifTabView, label: String) {
+        val field = GifTabView::class.java.getDeclaredField("cellDrawables").also { it.isAccessible = true }
+        val deadline = System.currentTimeMillis() + 45_000
+        var undecoded: List<String>
+        do {
+            DeviceParityHarness.snap(f, "warmup.png")
+            undecoded = (field.get(tab) as Map<*, *>).filterValues { it == null }.keys.map { it.toString() }
+        } while (undecoded.isNotEmpty() && System.currentTimeMillis() < deadline)
+        File(DeviceParityHarness.outDir, "warmup.png").delete()
+        println("GIF_THUMBS [$label] requested=${(field.get(tab) as Map<*, *>).size} undecoded=$undecoded")
     }
 
     private fun renderSettings(prefix: String) {

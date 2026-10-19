@@ -112,7 +112,7 @@ everything else calls it.
 * Every place that **reads** the list first calls `seedIfNeeded` itself:
   `HorizKeebService.doGifList()` (what the GIF tab calls) and Settings'
   `buildGifsAndStickers`. If the worker is mid-copy they wait on the same lock
-  (a few tens of milliseconds to about a second, first open only), so a first
+  (for as long as the copy still has to run, first open only), so a first
   open never shows the empty "No GIFs yet" state or half a list, and nothing is
   copied twice. The worker runs at normal thread priority on purpose: a UI
   thread that is waiting on it would otherwise be blocked behind a
