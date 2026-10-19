@@ -51,6 +51,21 @@ class DictMergeTest {
     }
 
     @Test
+    fun `a one-line inflection sense is a duplicate of WordNet saying the same`() {
+        val line = s("adj", "comparative of good").copy(related = listOf("good"))
+        val wn = s("adj", "(comparative of ‘good’) superior to another in excellence or quality")
+        assertTrue(DictMerge.restatesInflection(line, wn))
+        assertTrue(DictMerge.isDuplicate(wn, line))
+        // not the same thing: a different base word, a different kind of form, another part of speech
+        assertFalse(DictMerge.restatesInflection(line, s("adj", "(comparative of ‘bad’) inferior")))
+        assertFalse(DictMerge.restatesInflection(line, s("adj", "(superlative of ‘good’) having the most positive qualities")))
+        assertFalse(DictMerge.isDuplicate(line, s("n", "(comparative of ‘good’) a thing")))
+        val plural = s("n", "plural of hand").copy(related = listOf("hand"))
+        assertTrue(DictMerge.restatesInflection(plural, s("n", "plural of hand; a crew of workers")))
+        assertFalse(DictMerge.restatesInflection(s("n", "a plain gloss"), wn))
+    }
+
+    @Test
     fun `no more than six senses of a part of speech or twelve in all, curated never dropped`() {
         val things = listOf("apple", "brick", "candle", "dragon", "engine", "forest", "garden", "harbor", "island", "jungle")
         val curated = List(5) { s("v", "tame the ${things[it]}") }

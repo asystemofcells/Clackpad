@@ -1,24 +1,26 @@
 xanax	nan antianxiety agent (trade name Xanax) of the benzodiazepine classalprazolambenzodiazepine
-xanthate	na salt or ester of xanthic acidsalt,cellulose xanthate
+xanthate	na salt or ester of xanthic acidsalt
 xanthine	ncrystalline oxidation product of the metabolism of nucleoproteins; precursor of uric acid; found in many organs and in urineorganic compound
-xanthium	ncoarse herbs having small heads of greenish flowers followed by burrs with hooked bristlesgenus Xanthiumasterid dicot genus
-xanthomonas	na genus of bacteria similar to Pseudomonas but producing a yellow pigment that is not soluble in watergenus Xanthomonasbacteria genus
+xanthium	ncoarse herbs having small heads of greenish flowers followed by burrs with hooked bristlesgenus Xanthium
+xanthomonas	na genus of bacteria similar to Pseudomonas but producing a yellow pigment that is not soluble in watergenus Xanthomonas
 xanthophyll	nyellow carotenoid pigments in plants and animal fats and egg yolksxanthophyl,luteincarotenoid
 xavier	nSpanish missionary and Jesuit who establish missionaries in Japan and Ceylon and the East Indies (1506-1552)Saint Francis Xaviermissionary
 xc	adjbeing ten more than eighty90,ninetyordinalcardinal
-xe	na colorless odorless inert gaseous element occurring in the earth's atmosphere in trace amountsxenon,atomic number 54element,noble gas
-xenon	na colorless odorless inert gaseous element occurring in the earth's atmosphere in trace amountsatomic number 54element,noble gas
-xenophobia	na fear of foreigners or strangerssocial phobia,xenophobic
+xe	na colorless odorless inert gaseous element occurring in the earth's atmosphere in trace amountsxenon,atomic number 54element
+xenolith	n(geology) a piece of rock of different origin from the igneous rock in which it is embeddedstone
+xenoliths	=xenolith
+xenon	na colorless odorless inert gaseous element occurring in the earth's atmosphere in trace amountsatomic number 54element
+xenophobia	na fear of foreigners or strangersxenophobic
 xenophobic	adjsuffering from xenophobia; having abnormal fear or hatred of the strange or foreignunafraidafraid,xenophobia
 xenophon	nGreek general and historian; student of Socrates (430-355 BC)general,historian
-xenopus	nan African clawed frog; in some classifications made the type genus of a separate family Xenopodidaegenus Xenopusamphibian genus
+xenopus	nan African clawed frog; in some classifications made the type genus of a separate family Xenopodidaegenus Xenopus
 xenotime	na brown-to-yellow mineral that is a phosphate of yttrium in crystalline formmineral
 xeric	adjbeing deficient in moisturehydric,mesicdeserts provide xeric environmentsxerophytic
-xeroderma	na mild form of ichthyosis characterized by abnormal dryness and roughness of the skinxerodermiaichthyosis,xeroderma pigmentosum
+xeroderma	na mild form of ichthyosis characterized by abnormal dryness and roughness of the skinxerodermiaichthyosis
 xerography	nforming an image by the action of light on a specially coated charged plate; the latent image is developed with powders that adhere only to electrically charged areasedge enhancement is intrinsic in xerographyphotography,xerographic
 xerophytic	adjadapted to a xeric (or dry) environmenthydric,mesiccacti are xerophytic plantsxerophytic adaptationsxeric,xerophyte
 xerostomia	nabnormal dryness of the mouth resulting from decreased secretion of salivadry mouthdryness
-xerox	na copy made by a xerographic printerxerox copycopyvreproduce by xerographyphotocopy,run offreproduce,microcopy
+xerox	na copy made by a xerographic printerxerox copycopyvreproduce by xerographyphotocopy,run offreproduce
 xeroxed	=xerox
 xeroxes	=xerox
 xeroxing	=xerox
@@ -29,7 +31,7 @@ xian	na city of central China; capital of ancient Chinese empire 221-206 BCSia
 xii	adjdenoting a quantity consisting of 12 items or units12,twelve,dozenordinal
 xiii	adjbeing one more than twelve13,thirteenordinalcardinal
 xinjiang	nan autonomous province in far northwestern China on the border with Mongolia and Kazakhstan; the largest province in the People's Republic of China and the homeland of the Uighur peopleSinkiang,Xinjiang Uighur Autonomous Regionstate
-xiphias	ntype genus of the Xiphiidaegenus Xiphiasfish genus
+xiphias	ntype genus of the Xiphiidaegenus Xiphias
 xis	=xi
 xiv	adjbeing one more than thirteen14,fourteenordinalcardinal
 xix	adjbeing one more than eighteen19,nineteenordinalcardinal
@@ -60,6 +62,6 @@ xy	n(genetics) normal complement of sex hormones in a malesex chromosome
 xylem	nthe woody part of plants: the supporting and water-conducting tissue, consisting primarily of tracheids and vesselsvascular tissue
 xylene	na colorless flammable volatile liquid hydrocarbon used as a solventxylolsolvent
 xylenes	=xylene
-xylophone	na percussion instrument with wooden bars tuned to produce a chromatic scale and with resonators; played with small malletsmarimbapercussive instrument,xylophonist
+xylophone	na percussion instrument with wooden bars tuned to produce a chromatic scale and with resonators; played with small malletsmarimba
 xylophones	=xylophone
 xylose	na sugar extracted from wood or straw; used in foods for diabeticswood sugarcarbohydrate

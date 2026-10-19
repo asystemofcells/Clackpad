@@ -142,7 +142,7 @@ class DeviceParityLivePreviewRenderTest {
         val r = rig()
         val nv = r.nv
         for ((word, similar) in listOf("key" to false, "key" to true, "run" to false, "run" to true, "happy" to false, "happy" to true,
-            "island" to true, "someday" to true)) {
+            "island" to true, "someday" to true, "set" to false, "hands" to false)) {
             nv.listener!!.onDefineRequest(word, similar)
             settle(r)
             assertTrue(snap(r, "${prefix}_${word}_${if (similar) "similar" else "define"}.png").length() > 1_000)

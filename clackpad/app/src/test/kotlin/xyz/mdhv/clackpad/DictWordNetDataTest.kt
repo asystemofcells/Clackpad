@@ -48,7 +48,7 @@ class DictWordNetDataTest {
             val e = Dict.lookup(ctx, w)
             assertNotNull("'$w' has no entry", e)
             assertEquals(w, e!!.word)
-            assertTrue("'$w' shows only ${e.senses.size} sense(s)", e.senses.size >= 3)
+            assertTrue("'$w' shows only ${e.senses.size} sense(s)", e.senses.size >= 4)
             assertTrue("'$w' has ${e.senses.size} senses", e.senses.size <= DictMerge.MAX_TOTAL + 2)
             if (posOf(e).size < 2) oneKind += w
             assertTrue("'$w' has a blank gloss", e.senses.all { it.gloss.isNotBlank() })
@@ -133,12 +133,21 @@ class DictWordNetDataTest {
     fun `senses carry WordNet's examples and related words`() {
         val run = Dict.lookup(ctx, "run")!!
         assertTrue("run has example sentences", run.senses.any { it.examples.isNotEmpty() })
-        val extend = run.senses.firstOrNull { it.syn.contains("extend") }
-        // 'run' keeps its six curated verb senses; the noun senses come from WordNet.
-        assertTrue(run.senses.any { it.pos == "n" && it.examples.isNotEmpty() })
+        // 'run' keeps its six curated verb senses (their example is inside the gloss); the noun
+        // senses come from WordNet and carry WordNet's own examples.
+        assertEquals(6, run.senses.count { it.pos == "v" })
+        val nouns = run.senses.filter { it.pos == "n" }
+        assertTrue("run's noun senses: ${nouns.map { it.gloss }}", nouns.size >= 3)
+        assertTrue("WordNet's noun senses carry examples", nouns.any { it.examples.isNotEmpty() })
+        assertTrue("... and synonyms from the same synset", nouns.any { it.syn.isNotEmpty() })
         val key = Dict.lookup(ctx, "key")!!
         assertTrue("the WordNet sense for the lock key still lists related words", key.senses.any { it.related.isNotEmpty() })
-        assertTrue(extend == null || extend.pos == "v")
+        // a plain WordNet entry (no curated text) has the example apart from the gloss
+        val island = Dict.lookup(ctx, "island")!!
+        val wander = Dict.lookup(ctx, "wander")!!
+        assertTrue("wander carries WordNet's examples apart from its gloss", wander.senses.any { it.examples.isNotEmpty() })
+        assertTrue("island's related words are single words: ${island.senses.map { it.related }}",
+            island.senses.flatMap { it.related }.none { ' ' in it })
     }
 
     @Test
@@ -148,6 +157,12 @@ class DictWordNetDataTest {
             "studies" to "study", "happier" to "happy", "mice" to "mouse", "children" to "child", "geese" to "goose",
             "wolves" to "wolf", "taken" to "take", "ran" to "run", "bigger" to "big", "thinking" to "think",
             "boxes" to "box", "carried" to "carry",
+            // WordNet also lists these plurals as words of their own (an idiom, a slang sense, a
+            // surname); they must still land on the base word the reader means
+            "hands" to "hand", "eyes" to "eye", "needs" to "need", "works" to "work", "words" to "word",
+            "shoes" to "shoe", "wings" to "wing", "tears" to "tear", "cards" to "card", "bars" to "bar",
+            "flies" to "fly", "parks" to "park", "marks" to "mark", "burns" to "burn", "banks" to "bank",
+            "times" to "time", "terms" to "term", "parts" to "part", "names" to "name", "numbers" to "number",
         )
         for ((form, lemma) in cases) {
             val e = Dict.lookup(ctx, form)
@@ -158,7 +173,7 @@ class DictWordNetDataTest {
         // A word that is a lemma AND an inflection keeps its own entry and says so.
         val left = Dict.lookup(ctx, "left")!!
         assertEquals("left", left.word)
-        assertTrue(left.senses.any { it.pos == "v" && it.gloss == "past tense or past participle of leave" && it.related == listOf("leave") })
+        assertTrue(left.senses.any { it.pos == "v" && it.gloss.startsWith("past tense") && "of leave" in it.gloss && it.related == listOf("leave") })
         val thought = Dict.lookup(ctx, "thought")!!
         assertEquals("thought", thought.word)
         assertTrue(thought.senses.any { it.gloss == "past tense or past participle of think" })
@@ -176,6 +191,77 @@ class DictWordNetDataTest {
         assertTrue(building.senses.any { it.gloss == "present participle of build" })
         // while a weak participle is only an alias of its verb ("tried" = try, "running" = run)
         assertEquals("try", Dict.lookup(ctx, "tried")!!.word)
+    }
+
+    private fun typingWords(): List<String> =
+        File("src/main/assets/dict_full_en.txt").readLines().map { it.trim() }.filter { it.isNotEmpty() }
+
+    /** The bug the first review found: hundreds of the commonest plural and third-person forms
+     *  ("hands", "eyes", "needs", "works", "words", "banks") are also WordNet lemmas (an idiom, a
+     *  surname), were kept as headwords of their own and defined an unrelated word — "hands" as
+     *  guardianship in divorce cases — with no way to reach "hand". Over the 5,000 commonest
+     *  typing words: a regular plural or -s form of a common word resolves to its base or, when it
+     *  is a word in its own right, says which word it is the plural of. */
+    @Test
+    fun `a regular plural or third-person form of a common word reaches its base`() {
+        val typing = typingWords()
+        val top = typing.take(5000)
+        val common = typing.take(20_000).toSet()
+        // words in their own right (or whose "base" is a coincidence of spelling)
+        val ownWords = setOf(
+            "means", "news", "sometimes", "lives", "statistics", "olympics", "savings", "afterwards",
+            "economics", "blues", "glasses", "odds",
+        )
+        fun bases(w: String): List<String> = buildList {
+            if (Regex("(ches|shes|sses|xes|zes)$").containsMatchIn(w)) add(w.dropLast(2))
+            if (w.endsWith("ies")) add(w.dropLast(3) + "y")
+            if (w.endsWith("s") && !w.endsWith("ss")) add(w.dropLast(1))
+        }
+        var checked = 0
+        val bad = ArrayList<String>()
+        // by first letter, so a shard is read once rather than reloaded for every word
+        for (w in top.sortedBy { it[0] }) {
+            if (w.length < 4 || w.endsWith("ss") || w.endsWith("us") || w.endsWith("is") || Dict.isFunctionWord(ctx, w)) continue
+            val base = bases(w).firstOrNull { b ->
+                b.length >= 3 && b in common && !Dict.isFunctionWord(ctx, b) && Dict.lookup(ctx, b)?.word == b
+            } ?: continue
+            checked++
+            val e = Dict.lookup(ctx, w)
+            if (e == null) { bad += "$w: no entry"; continue }
+            val says = e.word == base || e.senses.any { it.related == listOf(base) && " of $base" in it.gloss }
+            if (!says && w !in ownWords) bad += "$w -> ${e.word}: ${e.senses.first().gloss.take(50)}"
+        }
+        assertTrue("only $checked plural-looking words checked", checked > 600)
+        assertTrue("forms that shadow their base word: $bad", bad.isEmpty())
+    }
+
+    @Test
+    fun `plurals that are words in their own right keep their own entry`() {
+        for (w in listOf("pants", "scissors", "glasses", "thanks", "physics", "ethics", "mars", "means", "news")) {
+            assertEquals("'$w' is a word of its own", w, Dict.lookup(ctx, w)?.word)
+        }
+        // ... and a plural whose base is the more used word leads with "plural of ..." instead
+        val services = Dict.lookup(ctx, "services")!!
+        assertEquals("services", services.word)
+        assertEquals("plural of service", services.senses.first().gloss)
+        assertEquals(listOf("service"), services.senses.first().related)
+    }
+
+    /** Words WordNet knows that the first rebuild lost: drug names dropped with the slang lists,
+     *  and inflections of a rare base word that was not itself shipped. */
+    @Test
+    fun `words WordNet knows still resolve`() {
+        val words = listOf(
+            "opiate", "opiates", "morphine", "morphia", "methadone", "spacey", "keystrokes", "megabytes",
+            "breadcrumbs", "goosebumps", "sideburns", "dreadlocks", "airwaves", "cheerleading", "windsurfing",
+            "sunbathing", "spelunking", "overarching", "pricier", "preschoolers", "spammers", "endorphins",
+            "mitochondria", "prefabricated",
+        )
+        val missing = words.filter { Dict.lookup(ctx, it) == null }
+        assertTrue("no definition for $missing", missing.isEmpty())
+        // the drug slang lists are still left out of an ordinary word
+        val snow = Dict.lookup(ctx, "snow")!!
+        assertTrue("snow: ${snow.senses.map { it.gloss }}", snow.senses.none { "street name" in it.gloss })
     }
 
     @Test

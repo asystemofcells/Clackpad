@@ -21,7 +21,8 @@ import org.robolectric.annotation.GraphicsMode
  *
  * Round 20: "key" (every common sense, noun/verb/adjective), "run", "happy", "money"
  * (related words only) and "someday" (nothing to compare) in both modes, and "keys"
- * (resolved to "key", "from keys").
+ * (resolved to "key", "from keys"); the review's "set" (a long entry whose scroll hint must
+ * not cross a line of text), "hands", "banks" and "glasses".
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w405dp-h900dp-xxhdpi")
@@ -44,8 +45,10 @@ class DeviceParityDictionaryRenderTest {
         val f = DeviceParityHarness.build()
         // key / run / happy: the round-20 brief's probes (every sense, examples, synonyms,
         // opposites); island has related words but no synonyms; someday has nothing to compare.
-        val both = listOf("key", "run", "happy", "the", "good", "island", "someday")
-        for (word in both + listOf("happpy", "in", "zzqxv", "teh", "don’t", "I", "come", "same", "keys")) {
+        val both = listOf("key", "run", "happy", "the", "good", "island", "someday", "set")
+        // hands / banks / glasses: WordNet also lists these as words of their own (round-20 review):
+        // "hands" and "banks" land on hand and bank ("from hands"), "glasses" is its own word.
+        for (word in both + listOf("happpy", "in", "zzqxv", "teh", "don’t", "I", "come", "same", "keys", "hands", "banks", "glasses")) {
             for (similar in listOf(false, true)) {
                 if (word !in both && similar) continue
                 DeviceParityHarness.call(
@@ -62,7 +65,7 @@ class DeviceParityDictionaryRenderTest {
         DeviceParityHarness.openTab(landing, ToolsTabDefine.ID)
         DeviceParityHarness.snap(landing, "${prefix}_tab_landing.png")
 
-        for (word in listOf("happy", "the", "happpy")) {
+        for (word in listOf("happy", "the", "happpy", "key")) {
             val t = DeviceParityHarness.build()
             attachField(t, "I am $word")
             DeviceParityHarness.openTab(t, ToolsTabDefine.ID)

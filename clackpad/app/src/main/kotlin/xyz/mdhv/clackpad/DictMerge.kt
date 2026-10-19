@@ -87,7 +87,22 @@ internal object DictMerge {
     fun isDuplicate(a: DictSense, b: DictSense): Boolean {
         if (DictEntryRenderer.posName(a.pos) != DictEntryRenderer.posName(b.pos)) return false
         return shareSynonym(a, b) || shareAntonym(a, b) || similarGloss(a.gloss, b.gloss) ||
-            glossIsSynonym(a, b) || glossIsSynonym(b, a)
+            glossIsSynonym(a, b) || glossIsSynonym(b, a) || restatesInflection(a, b) || restatesInflection(b, a)
+    }
+
+    /** `comparative of good`, `plural of hand`, `past tense or past participle of leave`: the
+     *  one-line sense the shard builder adds to a word that is also a form of another. */
+    private val INFLECTION_LINE = Regex("^(comparative|superlative|plural|past tense|present participle|third-person singular)\\b.* of (\\S+)$")
+
+    /** [line] is such a one-line inflection sense and [other] already says the same thing in
+     *  WordNet's own words ("(comparative of ‘good’) superior to another ...") — "better"
+     *  should not say it twice. */
+    fun restatesInflection(line: DictSense, other: DictSense): Boolean {
+        val m = INFLECTION_LINE.find(line.gloss) ?: return false
+        val kind = m.groupValues[1]
+        val target = m.groupValues[2]
+        val g = other.gloss.lowercase()
+        return kind in g && (g.contains("of ‘$target’") || g.contains("of $target"))
     }
 
     /** They name an opposite in common — "happy" and "unhappy" are one axis. */

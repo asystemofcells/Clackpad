@@ -19,14 +19,28 @@ phone dictionary needs and nothing more:
   * antonyms = WordNet's lexical antonym pointers, direct and through satellite
     adjectives (a satellite inherits its head's antonym),
   * for a sense with fewer than three synonyms, a short "related" list (similar-to,
-    pertainym, hypernyms, derivationally related forms, hyponyms) so Similar never
-    has to be empty,
+    pertainym, hypernyms, derivationally related forms; single words only, and an
+    "-er"/"-ing" variant of the word itself is not a neighbour) so Similar never has to
+    be empty; a word with nothing at all to compare is built again with the wordier
+    related words (multi-word hypernyms, hyponyms),
   * inflected forms ("keys", "went", "better", "wrangled") stored as `=lemma`
-    aliases, resolved with WordNet's own morphy rules + exception lists. A form
-    WordNet also lists as a word of its own keeps its entry and ends with a line
-    saying which verb it also is ("left": "past tense or past participle of leave");
-    a weak participle or comparative ("running", "tried", "bigger", "taken") is only
-    an alias of its base word,
+    aliases, resolved with WordNet's own morphy rules + exception lists. WordNet also
+    lists many forms as words of their own ("hands" is guardianship in a divorce case,
+    "banks" the botanist, "needs" an adverb), and a headword like that would shadow the
+    word the reader means, so:
+      - a regular plural or third-person form whose base is at least twice as used (SemCor
+        tag counts) is only an alias of the base ("hands" = hand, "eyes" = eye, "banks" =
+        bank), unless it is a word in its own right ("pants", "glasses", "thanks",
+        "physics", "means": OWN_WORD_FORMS and the "-ics" disciplines);
+      - a form whose base is used more than it, but not twice as much, keeps its entry and
+        LEADS with "plural of service" (related = the base) so the base is a tap away;
+      - a weak participle or comparative ("running", "tried", "bigger", "taken") is only an
+        alias of its base word, while "left", "thought", "building" and "longer" keep their
+        entry and end with a line saying which word they are also a form of;
+  * every word of the typing dictionary that WordNet knows resolves: an inflection whose
+    base is rare ("keystrokes" -> keystroke, "sideburns", "megabytes") ships the base too,
+    and only WordNet's drug-slang lists ("street names for heroin") are dropped, not the
+    drugs ("opiate", "morphine"),
   * the WordNet licence copied verbatim next to the data (WORDNET-LICENSE.txt).
 
 WHICH WORDS: every key of assets/dict_full_en.txt (the 118,708-word typing list) that
@@ -91,6 +105,9 @@ MAX_REL = 5
 MAX_EXAMPLES = 2
 MAX_EXAMPLE_LEN = 140
 MAX_LEMMA_LEN = 20
+# an -ing noun whose plural ranks above this in the typing list is a noun in use ("feelings" is
+# 1958th, "thinkings" 100036th)
+PLURAL_RANK = 20000
 
 RS, US, ES = "\x1e", "\x1f", "\x02"
 POS_FILES = {"n": "noun", "v": "verb", "a": "adj", "r": "adv"}
@@ -150,15 +167,32 @@ def clip(text: str, limit: int) -> str:
     return cut + "…"
 
 
+# Where WordNet glues an example straight onto the definition (no `; `): after a colon, a
+# comma, a semicolon without the space, or a closing bracket.
+GLUED_EXAMPLE = re.compile(r'(?:[;:,]\s*|(?<=\))\s+)(?=")')
+ONLY_QUOTES = re.compile(r'(?:"[^"]+"\s*;?\s*)+')
+
+
 def split_gloss(gloss: str):
-    """WordNet glosses read `definition; "example"; "example"`."""
+    """WordNet glosses read `definition; "example"; "example"`. A few are glued
+    (`definition:"example"`, `(label) "example"`) and two have a lost opening quote
+    (`close in; darkness enclosed him"`); a quoted TERM inside the definition
+    (`in the phrase "the call of duty"`) stays where it is."""
     gloss = gloss.strip()
     m = re.search(r';\s+"', gloss)
     if not m:
+        for g in GLUED_EXAMPLE.finditer(gloss):
+            if ONLY_QUOTES.fullmatch(gloss[g.end():]):
+                m = g
+                break
+    if not m:
         if gloss.startswith('"'):
             return "", [tidy(e) for e in re.findall(r'"([^"]+)"', gloss)]
+        if gloss.endswith('"') and gloss.count('"') % 2 == 1 and ";" in gloss:
+            head, _, tail = gloss.rpartition(";")
+            return clip(tidy(head.strip()), MAX_GLOSS_LEN), [e for e in [tidy(tail.rstrip('"'))] if e]
         return clip(tidy(gloss.rstrip(" ;")), MAX_GLOSS_LEN), []
-    defn = clip(tidy(gloss[:m.start()].strip().rstrip(";")), MAX_GLOSS_LEN)
+    defn = clip(tidy(gloss[:m.start()].strip().rstrip(";:,")), MAX_GLOSS_LEN)
     examples = [tidy(e) for e in re.findall(r'"([^"]+)"', gloss[m.start():])]
     return defn, [e for e in examples if e]
 
@@ -269,11 +303,14 @@ def clean_name(w: str) -> str:
     return w.replace("_", " ")
 
 
-# senses that read as noise under an everyday word: drug-slang lists ("street names for ...")
-JUNK_GLOSS = re.compile(r"\b(street names? for|narcotic drug)\b", re.I)
+# senses that read as noise under an everyday word: WordNet's drug-slang lists ("street
+# names for heroin" under "snow", "big H"), which only restate a slang vocabulary, and "a
+# kilogram of a narcotic drug" under "key". The drugs themselves ("opiate", "morphine",
+# "methadone") are ordinary dictionary words and stay.
+JUNK_GLOSS = re.compile(r"\bstreet names? for\b|^a kilogram of a narcotic drug", re.I)
 
 
-def build_sense(lemma, pos, offset, rank, synsets, counts):
+def build_sense(lemma, pos, offset, rank, synsets, counts, relaxed=False):
     ss = synsets[(pos, offset)]
     if JUNK_GLOSS.search(ss.defn):
         return None
@@ -332,15 +369,15 @@ def build_sense(lemma, pos, offset, rank, synsets, counts):
     rel = []
     if len(syn) < 3:
         def ok(n):
-            return not ("," in n or n.lower() == lemma.lower() or (n != n.lower() and not proper)
-                        or n in syn or n in ant)
+            return not ("," in n or (" " in n and not relaxed) or n.lower() == lemma.lower()
+                        or (n != n.lower() and not proper) or n in syn or n in ant)
 
         def best_name(t):
             """The most used lemma of synset t (SemCor count), first on ties."""
             best = max(range(len(t.words)), key=lambda i: (counts.get((t.words[i].lower(), t.pos, t.offset), 0), -i))
             return clean_name(t.words[best])
 
-        def pointed(sym_set, limit, lexical=False):
+        def pointed(sym_set, limit, lexical=False, drop_variants=False):
             got = []
             for sym, tpos, toff, src, tgt in ss.ptrs:
                 if sym not in sym_set or (lexical and src != me + 1):
@@ -349,6 +386,9 @@ def build_sense(lemma, pos, offset, rank, synsets, counts):
                 if t is None:
                     continue
                 n = clean_name(t.words[tgt - 1]) if (lexical and 0 < tgt <= len(t.words)) else best_name(t)
+                stem = lemma.lower()[:-1] if lemma.lower().endswith("e") and len(lemma) > 3 else lemma.lower()
+                if drop_variants and (n.lower().startswith(stem) or stem.startswith(n.lower())):
+                    continue       # "driver", "driving", "islander": the same word with an ending, not a neighbour
                 if ok(n) and n not in got:
                     got.append(n)
             return got[:limit]
@@ -360,14 +400,23 @@ def build_sense(lemma, pos, offset, rank, synsets, counts):
                     t = synsets[(tpos, toff)]
                     sim.append((-counts.get((best_name(t).lower().replace(" ", "_"), "a", t.offset), 0), len(sim), best_name(t)))
             sim.sort()
-            rel += [n for _c, _i, n in sim if ok(n) and " " not in n][:4]
-        # a pertainym ("greatly" -> great) leads: it IS the related word for an adverb
-        for group, limit, lex in (((chr(92),), 1, True), (("@", "@i"), 2, False), (("+",), 2, True), (("~", "~i"), 1, False)):
+            rel += [n for _c, _i, n in sim if ok(n)][:4]
+        # a pertainym ("greatly" -> great) leads: it IS the related word for an adverb. Then
+        # the broader word (hypernym: "key" -> device) and the derivationally related forms
+        # ("run" -> runner). Only single words: "barrier island" and "bacteria order" are
+        # not a word to swap in.
+        for group, limit, lex in (((chr(92),), 1, True), (("@", "@i"), 2, False), (("+",), 2, True)):
             if len(rel) >= 3:
                 break          # enough to be useful; further groups only add noise
-            for n in pointed(group, limit, lex):
+            for n in pointed(group, limit, lex, drop_variants=group == ("+",)):
                 if n not in rel:
                     rel.append(n)
+        # A narrower word (hyponym) is the last resort and only for a noun: for a verb it is a
+        # troponym ("go" -> "sober up"), for a noun it is usually a technical term. A word
+        # with nothing at all to compare is built a second time `relaxed` (see compute):
+        # multi-word hypernyms ("source of illumination") and hyponyms of any part of speech.
+        if not rel and (pos == "n" or relaxed):
+            rel += pointed(("~", "~i"), 1, False)
         rel = rel[:MAX_REL]
 
     exs = [e for e in ss.examples if len(e) <= MAX_EXAMPLE_LEN][:MAX_EXAMPLES]
@@ -460,17 +509,19 @@ def inflection_gloss(form: str, pos: str, lemma: str) -> str:
     return f"comparative of {lemma}"
 
 
-def inflection_senses(word, keep, lemmas_by_pos, exc):
+def inflection_senses(word, keep, lemmas_by_pos, exc, per_pos_cnt=None):
     """"running" is the noun and adjective WordNet lists, and also the participle of
     "run"; "left" is an adjective and also the past of "leave". A dictionary says so, so
     the entry ends with a one-line sense for each such base word: irregular forms from
-    WordNet's exception lists, and participles (-ing/-ed) of verbs the word is not
-    itself a lemma of."""
+    WordNet's exception lists, participles (-ing/-ed) of verbs the word is not itself a
+    lemma of, and a regular comparative or superlative ("longer", "faster") whose
+    adjective is used at least as much as the form is (given `per_pos_cnt`; without it
+    the form must itself be an adjective lemma, as before)."""
     out = []
     for pos in ("v", "n", "a"):
         irregular = word in exc[pos]
         participle = pos == "v" and word not in lemmas_by_pos["v"] and (word.endswith("ing") or word.endswith("ed"))
-        degree = pos == "a" and word in lemmas_by_pos["a"] and word.endswith(("er", "est"))
+        degree = pos == "a" and word.endswith(("er", "est")) and (per_pos_cnt is not None or word in lemmas_by_pos["a"])
         if not (irregular or participle or degree):
             continue
         for lem in morphy(word, pos, lemmas_by_pos, exc):
@@ -478,13 +529,77 @@ def inflection_senses(word, keep, lemmas_by_pos, exc):
                 continue
             if degree and not irregular and not regular_degree(word, lem):
                 continue
+            if degree and not irregular and per_pos_cnt is not None:
+                own = sum(per_pos_cnt.get((word, p), 0) for p in "nvar")
+                if per_pos_cnt.get((lem, "a"), 0) == 0 or per_pos_cnt[(lem, "a")] < own:
+                    continue      # "butcher" is not the comparative of "butch"
             out.append(Sense(pos=pos, gloss=inflection_gloss(word, pos, lem), syn=[], ant=[],
                              examples=[], rel=[lem], proper=False, count=0, rank=99))
             break
     return out
 
 
-def build(wn: Path, out_dir: Path, report: bool):
+def regular_s_form(form: str, lemma: str) -> bool:
+    """form is the regular plural / third-person singular of lemma (key/keys, box/boxes,
+    carry/carries, wolf/wolves, chairman/chairmen)."""
+    if form in (lemma + "s", lemma + "es"):
+        return True
+    if lemma.endswith("y") and form == lemma[:-1] + "ies":
+        return True
+    if lemma.endswith("f") and form == lemma[:-1] + "ves":
+        return True
+    if lemma.endswith("fe") and form == lemma[:-2] + "ves":
+        return True
+    return lemma.endswith("man") and form == lemma[:-3] + "men"
+
+
+def s_form_base(word, pool, lemmas_by_pos, exc, per_pos_cnt):
+    """(lemma, pos) when `word` is the regular plural of a noun or third-person singular of
+    a verb that is in `pool` -- the first of WordNet's detachment rules that lands on a
+    lemma wins within a part of speech ("manes" is the plural of "mane", not of "man"), the
+    part of speech WordNet tags more often wins between them. Irregular forms are not
+    this function's business."""
+    best = None
+    if word.endswith("ss"):
+        return None            # "ass" is not the plural of "as", "discuss" not of "discus"
+    for pos in ("n", "v"):
+        if word in exc[pos]:
+            continue
+        for lem in morphy(word, pos, lemmas_by_pos, exc):
+            if lem != word and len(lem) >= 3 and lem in pool and regular_s_form(word, lem):
+                key = (per_pos_cnt.get((lem, pos), 0), -POS_ORDER[pos])
+                if best is None or key > best[0]:
+                    best = (key, lem, pos)
+                break
+    return (best[1], best[2]) if best else None
+
+
+def s_form_sense(word, lem, pos):
+    """"plural of hand" / "third-person singular of need" -- the line that lets a reader of
+    an entry that is also a plural reach the base word (its `related` is the base)."""
+    gloss = f"third-person singular of {lem}" if pos == "v" else f"plural of {lem}"
+    return Sense(pos=pos, gloss=gloss, syn=[], ant=[], examples=[], rel=[lem], proper=False, count=0, rank=99)
+
+
+# Plurals that are words in their own right: the singular is a different word, or there is
+# none ("pants" is not "pant"), so typing one must not land on the singular's entry even
+# though the singular is the more used word.
+OWN_WORD_FORMS = frozenset((
+    "pants shorts trousers jeans scissors glasses goggles tongs pliers tweezers shears slacks briefs "
+    "clothes thanks headquarters blues savings means"
+).split())
+
+
+def own_word(form: str) -> bool:
+    """A plural that is a word in its own right: the list above, and the "-ics" disciplines
+    (physics, ethics, graphics, statistics, tactics) whose singular means something else."""
+    return form in OWN_WORD_FORMS or form.endswith("ics")
+
+
+def compute(wn: Path):
+    """Everything the shards are made of, as a namespace: `entries` (lemma -> (senses,
+    total SemCor count)), `keep` (the headwords), `aliases` (form -> headword)."""
+    from types import SimpleNamespace
     synsets = load_synsets(wn)
     index = load_index(wn)
     per_sense_cnt, per_pos_cnt = load_counts(wn)
@@ -496,6 +611,7 @@ def build(wn: Path, out_dir: Path, report: bool):
     lemmas_by_pos = {p: {l for l, d in index.items() if p in d} for p in POS_FILES}
     freq_words = [w.strip() for w in FREQ_FILE.read_text(encoding="utf-8").splitlines() if w.strip()]
     freq_set = set(freq_words)
+    freq_rank = {w: i for i, w in enumerate(freq_words)}      # the typing list is in rank order
 
     # synset-level sense counts need the lowercased lemma as stored in index.sense
     counts = per_sense_cnt
@@ -516,6 +632,15 @@ def build(wn: Path, out_dir: Path, report: bool):
             built[pos] = senses
             if any(not s.proper for s in senses):
                 any_common = True
+        if not any(x.syn or x.ant or x.rel for ss_ in built.values() for x in ss_):
+            # nothing to compare at all: allow the rarer, wordier related words
+            for pos, offsets in by_pos.items():
+                redo = []
+                for rank, off in enumerate(offsets):
+                    s = build_sense(lemma, pos, off, rank, synsets, counts, relaxed=True)
+                    if s is not None and s.gloss:
+                        redo.append(s)
+                built[pos] = redo
         if not any_common:
             proper_only.add(lemma)
         for pos, senses in built.items():
@@ -527,19 +652,50 @@ def build(wn: Path, out_dir: Path, report: bool):
         if per_pos:
             entries[lemma] = (pick_senses(per_pos, pos_total), sum(pos_total.values()))
 
+    def shape_ok(lemma):
+        return ("_" not in lemma and len(lemma) <= MAX_LEMMA_LEN and lemma.isascii() and len(lemma) >= 2
+                and re.fullmatch(r"[a-z0-9][a-z0-9'.\-]*", lemma) is not None)
+
     # which lemmas ship
     keep = set()
     for lemma, (senses, total) in entries.items():
-        if "_" in lemma or len(lemma) > MAX_LEMMA_LEN or not lemma.isascii():
-            continue
-        if not re.fullmatch(r"[a-z0-9][a-z0-9'.\-]*", lemma):
+        if not shape_ok(lemma):
             continue
         if lemma in freq_set:
             keep.add(lemma)
         elif total > 0 and lemma not in proper_only:
             keep.add(lemma)
-    # a one-letter word is never a useful dictionary row
-    keep = {l for l in keep if len(l) >= 2}
+
+    def base_in(word, pool):
+        """The lemma of `pool` that `word` inflects to by WordNet's morphy rules: the first
+        rule that lands on a lemma within a part of speech, the part of speech WordNet tags
+        most often between them."""
+        best = None
+        for pos in "nvar":
+            for lem in morphy(word, pos, lemmas_by_pos, exc):
+                if lem != word and lem in pool:
+                    key = (per_pos_cnt.get((lem, pos), 0), -POS_ORDER[pos])
+                    if best is None or key > best[0]:
+                        best = (key, lem)
+                    break
+        return best[1] if best else None
+
+    # A word of the typing dictionary that is not a lemma but inflects to one ("keystrokes",
+    # "breadcrumbs", "megabytes") must resolve, so its lemma ships even when it is rare and
+    # not in the typing dictionary itself.
+    shipping = {l for l in entries if shape_ok(l)}
+    for w in freq_words:
+        if w in keep or not re.fullmatch(r"[a-z][a-z'\-]*", w):
+            continue
+        lem = base_in(w, shipping)
+        if lem:
+            keep.add(lem)
+
+    def noun_in_use(w):
+        """The plural of noun `w` is a common typing word: it is a noun people use, whatever
+        else it is a form of."""
+        plurals = [w + "s", w + "es"] + ([w[:-1] + "ies"] if w.endswith("y") else [])
+        return any(freq_rank.get(p, PLURAL_RANK) < PLURAL_RANK for p in plurals)
 
     # "tried", "accepted", "running", "taken": WordNet lists them as adjectives or nouns in
     # their own right, but a reader who types one almost always means the verb. When the
@@ -554,6 +710,8 @@ def build(wn: Path, out_dir: Path, report: bool):
         irregular = w in exc["v"]
         if not irregular and not (w.endswith("ing") or w.endswith("ed")):
             continue
+        if "n" in index[w] and noun_in_use(w):
+            continue        # "feeling"/"feelings", "rose"/"roses", "clove"/"cloves": a noun in use, not just a verb form
         for lem in morphy(w, "v", lemmas_by_pos, exc):
             if lem == w or lem not in keep:
                 continue
@@ -570,6 +728,24 @@ def build(wn: Path, out_dir: Path, report: bool):
                 if lem != w and lem in keep and regular_degree(w, lem) and total_count(w) * 4 < total_count(lem):
                     redirected.add(w)
                     break
+    # and a regular plural or third-person form ("hands", "eyes", "needs", "works", "words",
+    # "banks"): WordNet lists many of these as lemmas of their own (an idiom, a slang sense,
+    # a surname) and they would shadow the word the reader means. When the base word is at
+    # least twice as used as the form, the form is an alias of the base. Whatever is left
+    # keeps its entry and says it is a plural (see below) -- a form the base is used more
+    # than, first.
+    s_base = {}
+    for w in sorted(keep):
+        if w in redirected:
+            continue
+        base = s_form_base(w, keep, lemmas_by_pos, exc, per_pos_cnt)
+        if base is None:
+            continue
+        s_base[w] = base
+        lem = base[0]
+        cw, cl = total_count(w), total_count(lem)
+        if not own_word(w) and cl > 0 and cl >= 2 * cw:
+            redirected.add(w)
     keep -= redirected
 
     # aliases: dict_full_en words (and every irregular form) that are not lemmas
@@ -577,15 +753,7 @@ def build(wn: Path, out_dir: Path, report: bool):
     aliases = {}
 
     def best_lemma(word):
-        best = None
-        for pos in ("n", "v", "a", "r"):
-            for lem in morphy(word, pos, lemmas_by_pos, exc):
-                if lem in keep and lem != word:
-                    score = per_pos_cnt.get((lem, pos), 0)
-                    key = (score, -POS_ORDER[pos])
-                    if best is None or key > best[0]:
-                        best = (key, lem)
-        return best[1] if best else None
+        return base_in(word, keep)
 
     for w in freq_words:
         if w in keep or "_" in w or not re.fullmatch(r"[a-z][a-z'\-]*", w):
@@ -600,12 +768,45 @@ def build(wn: Path, out_dir: Path, report: bool):
             lem = best_lemma(form)
             if lem:
                 aliases[form] = lem
+    # the plural or inflection of a word that is itself an alias ("sightings" -> sighting ->
+    # sight) is an alias of the final word, so the app never has to guess it by peeling
+    # endings ("roses" would peel to "ros" before "rose")
+    for w in freq_words:
+        if w in keep or w in aliases or not re.fullmatch(r"[a-z][a-z'\-]*", w):
+            continue
+        mid = base_in(w, redirected)
+        if mid is not None and mid in aliases and aliases[mid] in keep:
+            aliases[w] = aliases[mid]
+    # a redirected form must still resolve: if its base was itself redirected or nothing
+    # else claims it, it stays a headword
+    for w in sorted(redirected):
+        if w not in aliases:
+            keep.add(w)
+            redirected.discard(w)
 
     # a one-line "inflection of" sense for words that are also forms of another word
-    for lemma in keep:
-        extra = inflection_senses(lemma, keep, lemmas_by_pos, exc)
-        if extra:
-            entries[lemma] = (entries[lemma][0] + extra, entries[lemma][1])
+    for lemma in sorted(keep):
+        senses, total = entries[lemma]
+        extra = inflection_senses(lemma, keep, lemmas_by_pos, exc, per_pos_cnt)
+        lead = []
+        base = s_form_base(lemma, keep, lemmas_by_pos, exc, per_pos_cnt)
+        if base is not None and not own_word(lemma) and not any(e.rel == [base[0]] for e in extra):
+            line = s_form_sense(lemma, base[0], base[1])
+            if 0 < total_count(lemma) < total_count(base[0]):
+                lead.append(line)           # the base word is the more used: say so first
+            else:
+                extra.append(line)
+        if extra or lead:
+            entries[lemma] = (lead + senses + extra, total)
+
+    return SimpleNamespace(entries=entries, keep=keep, aliases=aliases, freq_words=freq_words,
+                           index=index, per_pos_cnt=per_pos_cnt, exc=exc, lemmas_by_pos=lemmas_by_pos,
+                           redirected=redirected)
+
+
+def build(wn: Path, out_dir: Path, report: bool):
+    r = compute(wn)
+    entries, keep, aliases = r.entries, r.keep, r.aliases
 
     # write shards
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -627,7 +828,7 @@ def build(wn: Path, out_dir: Path, report: bool):
     print(f"headwords={len(keep)} aliases={len(aliases)} shard_bytes={total_bytes}", file=sys.stderr)
 
     if report:
-        for w in ("key", "run", "happy", "big", "left", "light", "well", "saw"):
+        for w in ("key", "run", "happy", "big", "left", "light", "well", "saw", "hands", "glasses"):
             if w in keep:
                 print(f"== {w}")
                 for s in entries[w][0]:

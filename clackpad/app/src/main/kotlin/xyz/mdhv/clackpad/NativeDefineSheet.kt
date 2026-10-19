@@ -2,12 +2,10 @@ package xyz.mdhv.clackpad
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Picture
 import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.Shader
 import android.view.MotionEvent
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
@@ -112,17 +110,6 @@ class NativeDefineSheet(context: Context) : View(context) {
         /** How far a touch must travel before it is a scroll, not a tap —
          *  same value/rationale as [NativeKeyboardView.STRIP_DRAG_SLOP]. */
         const val DRAG_SLOP = 16f
-
-        // ── scroll hint: a fade at the sheet's foot, a chevron, a thin thumb ──
-        /** Height of the fade over the last lines while more content waits below. */
-        const val FADE_H = 120f
-        const val CHEVRON_W = 44f
-        const val CHEVRON_H = 16f
-        const val CHEVRON_STROKE = 5f
-        const val THUMB_W = 7f
-        const val THUMB_INSET = 10f
-        const val THUMB_MIN_H = 70f
-        const val COL_THUMB = 0x66FFFFFF
 
         const val COL_BG = 0xFF0B0B10.toInt()
         const val COL_HEADER_LINE = 0x14FFFFFF
@@ -326,6 +313,11 @@ class NativeDefineSheet(context: Context) : View(context) {
     internal fun scrollForTest(): Float = scrollY
     /** The most the body can scroll in the last frame (0 when it all fits). */
     internal fun maxScrollForTest(): Float = maxScroll()
+    /** Where the scrolling body ends in the last frame, design units: [sheetBottomForTest]
+     *  less the chevron's strip while the entry scrolls. */
+    internal fun viewportBottomForTest(): Float = viewportBottom()
+    /** The scroll chevron's box in the last frame, design units (empty strip when nothing scrolls). */
+    internal fun chevronBoxForTest(): RectF = scrollHint.chevronBox(kbw.toFloat(), viewportBottom())
     /** The header control explore-by-touch last landed on, or [View.NO_ID]. */
     internal fun hoveredControlForTest(): Int = a11y.hoveredForTest()
 
@@ -397,8 +389,15 @@ class NativeDefineSheet(context: Context) : View(context) {
         return (HEADER_H + contentH).coerceIn(minOf(MIN_SHEET_H, maxB), maxB)
     }
 
+    /** The strip at the sheet's foot that holds the scroll chevron: [ScrollHint.GUTTER] while the
+     *  entry is taller than the sheet (the body then ends above it), 0 when it all fits. */
+    private fun hintGutter(): Float = ScrollHint.gutterFor(contentH, sheetBottom - HEADER_H)
+
+    /** Where the scrolling body ends: the sheet's foot less the hint strip. */
+    private fun viewportBottom(): Float = sheetBottom - hintGutter()
+
     /** The maximum scroll offset — 0 when the content already fits. */
-    private fun maxScroll(): Float = (contentH - (sheetBottom - HEADER_H)).coerceAtLeast(0f)
+    private fun maxScroll(): Float = (contentH - (viewportBottom() - HEADER_H)).coerceAtLeast(0f)
 
     // ─────────────────────────────────────────────────────────────────────
     // Drawing
@@ -450,7 +449,7 @@ class NativeDefineSheet(context: Context) : View(context) {
         drawHeader(canvas)
 
         canvas.save()
-        canvas.clipRect(0f, HEADER_H, kbw.toFloat(), sheetBottom)
+        canvas.clipRect(0f, HEADER_H, kbw.toFloat(), viewportBottom())
         canvas.translate(0f, -scrollY)
         canvas.drawPicture(bodyPicture)
         canvas.restore()
@@ -491,44 +490,12 @@ class NativeDefineSheet(context: Context) : View(context) {
         canvas.drawRoundRect(0f, sheetBottom - 2 * SHEET_RADIUS, w, sheetBottom, SHEET_RADIUS, SHEET_RADIUS, fillPaint)
     }
 
-    private var fadeShader: LinearGradient? = null
-    private var fadeShaderKey = -1f
+    private val scrollHint = ScrollHint()
 
-    /** While the entry is taller than the sheet: a fade over its last lines with a
-     *  chevron while more waits below, and a thin thumb on the right showing where
-     *  the visible part sits. Gone once the end is reached or when everything fits. */
-    private fun drawScrollHint(canvas: Canvas) {
-        val max = maxScroll()
-        if (max <= 0.5f) return
-        val w = kbw.toFloat()
-        val top = HEADER_H
-        val bottom = sheetBottom
-        val viewport = bottom - top
-        // thumb
-        val thumbH = (viewport * viewport / contentH).coerceIn(THUMB_MIN_H, viewport - 2 * THUMB_INSET)
-        val travel = (viewport - 2 * THUMB_INSET - thumbH).coerceAtLeast(0f)
-        val thumbTop = top + THUMB_INSET + travel * (scrollY / max).coerceIn(0f, 1f)
-        fillPaint.color = COL_THUMB
-        canvas.drawRoundRect(w - THUMB_INSET - THUMB_W, thumbTop, w - THUMB_INSET, thumbTop + thumbH, THUMB_W / 2f, THUMB_W / 2f, fillPaint)
-        if (scrollY >= max - 1f) return
-        // fade + chevron
-        val fadeTop = bottom - FADE_H
-        if (fadeShader == null || fadeShaderKey != fadeTop) {
-            fadeShader = LinearGradient(0f, fadeTop, 0f, bottom, COL_BG and 0x00FFFFFF, COL_BG, Shader.TileMode.CLAMP)
-            fadeShaderKey = fadeTop
-        }
-        fillPaint.shader = fadeShader
-        canvas.drawRect(0f, fadeTop, w, bottom, fillPaint)
-        fillPaint.shader = null
-        strokePaint.color = COL_CLOSE
-        strokePaint.alpha = 200
-        strokePaint.strokeWidth = CHEVRON_STROKE
-        val cx = w / 2f
-        val cy = bottom - 34f
-        canvas.drawLine(cx - CHEVRON_W / 2f, cy - CHEVRON_H / 2f, cx, cy + CHEVRON_H / 2f, strokePaint)
-        canvas.drawLine(cx, cy + CHEVRON_H / 2f, cx + CHEVRON_W / 2f, cy - CHEVRON_H / 2f, strokePaint)
-        strokePaint.alpha = 255
-    }
+    /** While the entry is taller than the sheet: see [ScrollHint] (thumb, short fade, chevron in
+     *  the strip under the body, never over a line of text). */
+    private fun drawScrollHint(canvas: Canvas) =
+        scrollHint.draw(canvas, kbw.toFloat(), HEADER_H, viewportBottom(), contentH, scrollY, maxScroll(), COL_BG)
 
     private fun drawHeader(canvas: Canvas) {
         val hl = headerLayout()
@@ -605,6 +572,7 @@ class NativeDefineSheet(context: Context) : View(context) {
 
     /** Which tappable word contains this BODY point (scroll folded in), or -1. */
     private fun hitAt(xd: Float, yd: Float): Int {
+        if (yd >= viewportBottom()) return -1     // the hint strip is not part of the body
         val ty = yd + scrollY
         val hits = renderer.hits
         for (i in hits.indices) if (hits[i].rect.contains(xd, ty)) return i

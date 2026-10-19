@@ -44,7 +44,14 @@ class DefineSheetWindowFitTest {
     }
 
     @Test
-    fun `an open definition sheet never makes the keyboard window taller than the board`() {
+    fun `an open definition sheet never makes the keyboard window taller than the board`() = assertSheetHugsTheBoard()
+
+    /** The review measured xxhdpi only; a lower density has a different design-unit scale. */
+    @Test
+    @Config(qualifiers = "w675dp-h1400dp-288dpi")
+    fun `the window still hugs the board at a lower density`() = assertSheetHugsTheBoard()
+
+    private fun assertSheetHugsTheBoard() {
         val f = DeviceParityHarness.build()
         // WRAP_CONTENT like the real input view, not the harness's EXACT relayout.
         f.container.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)

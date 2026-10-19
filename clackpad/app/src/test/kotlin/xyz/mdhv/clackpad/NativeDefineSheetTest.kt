@@ -415,11 +415,12 @@ class NativeDefineSheetTest {
         assertTrue(v.bodyHeightForTest() > 450f)
     }
 
-    /** A sheet whose entry is taller than the board says so: a chevron and a fade at its
-     *  foot, a thin thumb on the right; both go once the end has been scrolled to, and a
-     *  sheet whose entry fits shows neither. */
+    /** A sheet whose entry is taller than the board says so: a chevron in a strip of its own
+     *  at the foot (the body ends above it, so the chevron never crosses a glyph), a short fade
+     *  over the last visible lines and a thin thumb on the right; the chevron goes once the end
+     *  has been scrolled to, and a sheet whose entry fits shows none of it. */
     @Test
-    fun `a scrollable sheet shows a scroll hint until the end, a short one shows none`() {
+    fun `a scrollable sheet shows a scroll hint in a strip of its own until the end, a short one shows none`() {
         val v = NativeDefineSheet(RuntimeEnvironment.getApplication())
         v.setGeometry(KBW, 700, 1f)
         v.measure(View.MeasureSpec.makeMeasureSpec(KBW, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(700, View.MeasureSpec.EXACTLY))
@@ -431,42 +432,100 @@ class NativeDefineSheetTest {
             v.draw(Canvas(bmp))
             return bmp
         }
-        /** Brightest channel in the chevron's box (centre, just above the foot) and in the thumb's column. */
+        fun max3(c: Int) = maxOf(android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c))
         fun brightest(b: Bitmap, x0: Int, y0: Int, x1: Int, y1: Int): Int {
             var best = 0
-            for (x in x0 until x1) for (y in y0 until y1) {
-                val c = b.getPixel(x, y)
-                best = maxOf(best, maxOf(android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c)))
-            }
+            for (x in x0 until x1) for (y in y0 until y1) best = maxOf(best, max3(b.getPixel(x, y)))
             return best
         }
+        /** The strip under the body: every pixel outside the chevron's box is the sheet's plain
+         *  background, and inside the box nothing is brighter than the chevron's own stroke
+         *  (white body text would be). Returns the brightest pixel inside the box. */
+        fun assertStripHoldsOnlyTheChevron(b: Bitmap, label: String): Int {
+            val strip0 = Math.ceil(v.viewportBottomForTest().toDouble()).toInt()
+            val strip1 = v.sheetBottomForTest().toInt()
+            assertTrue("$label: the strip exists (${v.viewportBottomForTest()} .. ${v.sheetBottomForTest()})", strip1 - strip0 >= 40)
+            val box = v.chevronBoxForTest()
+            val bg = b.getPixel(4, strip0 + 4)
+            var inBox = 0
+            for (y in strip0 until strip1) for (x in 0 until KBW) {
+                val c = b.getPixel(x, y)
+                if (x >= box.left && x < box.right && y >= box.top && y < box.bottom) { inBox = maxOf(inBox, max3(c)); continue }
+                assertEquals("$label: body pixel in the chevron strip at ($x,$y)", bg, c)
+            }
+            assertTrue("$label: chevron box is inside the strip $box", box.top >= strip0 && box.bottom <= strip1)
+            return inBox
+        }
+
         val top = shot()
         assertTrue("the entry is taller than the sheet: ${v.maxScrollForTest()}", v.maxScrollForTest() > 100f)
-        val chevronTop = brightest(top, KBW / 2 - 30, 700 - 50, KBW / 2 + 30, 700 - 18)
+        assertEquals("the body ends one strip above the sheet's foot", 700f - ScrollHint.GUTTER, v.viewportBottomForTest(), 0.01f)
+        val chevron = assertStripHoldsOnlyTheChevron(top, "top")
+        assertTrue("a chevron in the strip: $chevron", chevron > 120)
+        assertTrue("... and never as bright as body text: $chevron", chevron < 200)
         val thumbTop = brightest(top, KBW - 18, 170, KBW - 10, 260)
-        assertTrue("a chevron at the foot: $chevronTop", chevronTop > 140)
         assertTrue("a scroll thumb near the top of the right edge: $thumbTop", thumbTop > 70)
+        // the row of text just above the strip IS drawn (this is not an empty body)
+        assertTrue("body text above the strip", brightest(top, 40, v.viewportBottomForTest().toInt() - 200, 900, v.viewportBottomForTest().toInt() - 50) > 200)
+
+        // the strip stays free of text at every scroll offset, not just the first
+        val max = v.maxScrollForTest()
+        fun dragBy(dy: Float, t: Long) {
+            v.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, 800f, 600f, 0))
+            v.dispatchTouchEvent(MotionEvent.obtain(t, t + 20, MotionEvent.ACTION_MOVE, 800f, 600f - dy / 2, 0))
+            v.dispatchTouchEvent(MotionEvent.obtain(t, t + 40, MotionEvent.ACTION_MOVE, 800f, 600f - dy, 0))
+            v.dispatchTouchEvent(MotionEvent.obtain(t, t + 60, MotionEvent.ACTION_UP, 800f, 600f - dy, 0))
+        }
+        var t = 1_000L
+        while (v.scrollForTest() < max - 90f) {
+            dragBy(90f, t); t += 100
+            if (v.scrollForTest() < max - 1f) assertStripHoldsOnlyTheChevron(shot(), "scroll ${v.scrollForTest()}")
+        }
 
         // scroll to the end with a real drag
-        repeat(20) { i ->
-            val t = 1_000L + i * 100
-            v.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, 800f, 600f, 0))
-            v.dispatchTouchEvent(MotionEvent.obtain(t, t + 20, MotionEvent.ACTION_MOVE, 800f, 450f, 0))
-            v.dispatchTouchEvent(MotionEvent.obtain(t, t + 40, MotionEvent.ACTION_MOVE, 800f, 250f, 0))
-            v.dispatchTouchEvent(MotionEvent.obtain(t, t + 60, MotionEvent.ACTION_UP, 800f, 250f, 0))
-        }
+        repeat(20) { dragBy(350f, t); t += 100 }
         val end = shot()
         assertEquals("at the end of the scroll", v.maxScrollForTest(), v.scrollForTest(), 1f)
-        assertTrue("no chevron at the end: ${brightest(end, KBW / 2 - 30, 700 - 50, KBW / 2 + 30, 700 - 18)}",
-            brightest(end, KBW / 2 - 30, 700 - 50, KBW / 2 + 30, 700 - 18) < 140)
-        val thumbEnd = brightest(end, KBW - 18, 700 - 110, KBW - 10, 700 - 30)
+        val strip0 = v.viewportBottomForTest().toInt()
+        val bg = end.getPixel(4, strip0 + 4)
+        for (y in strip0 until 700) for (x in 0 until KBW) {
+            assertEquals("no chevron at the end, the strip is plain at ($x,$y)", bg, end.getPixel(x, y))
+        }
+        val thumbEnd = brightest(end, KBW - 18, 700 - 140, KBW - 10, 700 - 70)
         assertTrue("the thumb sits at the bottom of the right edge: $thumbEnd", thumbEnd > 70)
 
-        // a short entry has no hint at all
+        // a short entry has no hint at all and keeps the whole sheet for its body
         v.open("ennui", NativeDefineSheet.Mode.DEFINE)
         settle(v)
         shot()
         assertEquals(0f, v.maxScrollForTest(), 0.01f)
+        assertEquals(v.sheetBottomForTest(), v.viewportBottomForTest(), 0.01f)
+    }
+
+    /** A word in the hint strip is not tappable and a drag that starts there still scrolls. */
+    @Test
+    fun `the hint strip is not part of the body`() {
+        val v = NativeDefineSheet(RuntimeEnvironment.getApplication())
+        v.setGeometry(KBW, 700, 1f)
+        v.measure(View.MeasureSpec.makeMeasureSpec(KBW, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(700, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, KBW, 700)
+        v.open("key", NativeDefineSheet.Mode.SIMILAR)
+        settle(v)
+        v.draw(Canvas(Bitmap.createBitmap(KBW, 700, Bitmap.Config.ARGB_8888)))
+        val taps = ArrayList<String>()
+        v.onSynonymTap = { taps += it }
+        val stripY = v.viewportBottomForTest() + 20f
+        // a tap anywhere along the strip reaches no chip, however far scrolled
+        for (x in 60..1500 step 60) {
+            v.dispatchTouchEvent(MotionEvent.obtain(1L, 1L, MotionEvent.ACTION_DOWN, x.toFloat(), stripY, 0))
+            v.dispatchTouchEvent(MotionEvent.obtain(1L, 30L, MotionEvent.ACTION_UP, x.toFloat(), stripY, 0))
+        }
+        assertTrue("taps in the hint strip: $taps", taps.isEmpty())
+        // a drag that starts in the strip scrolls the body
+        v.dispatchTouchEvent(MotionEvent.obtain(2L, 2L, MotionEvent.ACTION_DOWN, 700f, stripY, 0))
+        v.dispatchTouchEvent(MotionEvent.obtain(2L, 20L, MotionEvent.ACTION_MOVE, 700f, stripY - 120f, 0))
+        v.dispatchTouchEvent(MotionEvent.obtain(2L, 40L, MotionEvent.ACTION_UP, 700f, stripY - 120f, 0))
+        assertTrue("scrolled: ${v.scrollForTest()}", v.scrollForTest() > 60f)
     }
 
     /** At phone density the Define/Similar/✕ touch boxes reach a little below

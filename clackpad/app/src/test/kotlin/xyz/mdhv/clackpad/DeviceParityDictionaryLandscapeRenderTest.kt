@@ -116,7 +116,7 @@ class DeviceParityDictionaryLandscapeRenderTest {
     fun `render the landscape sheet`() {
         Assume.assumeTrue(System.getProperty("skinparity") != null)
         val f = build()
-        for ((word, similar) in listOf("key" to false, "key" to true, "happy" to true, "run" to false, "island" to true)) {
+        for ((word, similar) in listOf("key" to false, "key" to true, "happy" to true, "run" to false, "island" to true, "set" to false, "keys" to false)) {
             open(f, word, similar)
             snap(f, "landscape_sheet_${word}_${if (similar) "similar" else "define"}.png")
         }

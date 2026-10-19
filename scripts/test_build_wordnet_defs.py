@@ -40,6 +40,35 @@ class GlossTests(unittest.TestCase):
         self.assertEqual(d, "feeling cheerful and glad; full of joy")
         self.assertEqual(ex, ["a happy child"])
 
+    def test_an_example_glued_to_the_definition_is_still_an_example(self):
+        # WordNet sometimes omits the "; " before the quote
+        self.assertEqual(b.split_gloss('strong and sharp;"the pungent taste of radishes"'),
+                         ("strong and sharp", ["the pungent taste of radishes"]))
+        self.assertEqual(b.split_gloss('undergo passive experience of:"We felt the effects of inflation"'),
+                         ("undergo passive experience of", ["We felt the effects of inflation"]))
+        self.assertEqual(b.split_gloss('to begin moving, "As the thunder started the children began to stir"'),
+                         ("to begin moving", ["As the thunder started the children began to stir"]))
+        self.assertEqual(b.split_gloss('being present (at meeting or event etc.) "attendant members"'),
+                         ("being present (at meeting or event etc.)", ["attendant members"]))
+        # a lost opening quote: the text after the last semicolon is the example
+        self.assertEqual(b.split_gloss('close in; darkness enclosed him"'), ("close in", ["darkness enclosed him"]))
+
+    def test_a_quoted_term_inside_the_definition_stays_there(self):
+        g = 'a demand especially in the phrase "the call of duty"'
+        self.assertEqual(b.split_gloss(g), (g, []))
+        g = '(usually expressed as "on behalf of" rather than "in behalf of")'
+        self.assertEqual(b.split_gloss(g), (g, []))
+
+    def test_only_drug_slang_lists_are_junk(self):
+        self.assertTrue(b.JUNK_GLOSS.search("street names for heroin"))
+        self.assertTrue(b.JUNK_GLOSS.search("street name for lysergic acid diethylamide"))
+        self.assertTrue(b.JUNK_GLOSS.search("a kilogram of a narcotic drug"))
+        # opiate, morphine, methadone, "spacey" are ordinary dictionary words
+        for g in ("a narcotic drug that contains opium or an opium derivative",
+                  "an alkaloid narcotic drug extracted from opium",
+                  "stupefied by (or as if by) some narcotic drug"):
+            self.assertFalse(b.JUNK_GLOSS.search(g), g)
+
     def test_tex_quotes_become_typographic(self):
         self.assertEqual(b.tidy("(comparative of `bad') worse"), "(comparative of ‘bad’) worse")
         self.assertEqual(b.tidy("``x''"), "“x”")
@@ -125,6 +154,97 @@ class MorphyTests(unittest.TestCase):
         out = b.inflection_senses("running", keep, lemmas, exc)
         self.assertEqual(out[0].gloss, "present participle of run")
         self.assertEqual(b.inflection_senses("key", keep, lemmas, exc), [])
+
+
+class PluralTests(unittest.TestCase):
+    lemmas = {"n": {"hand", "box", "wolf", "knife", "city", "chairman", "as", "mane", "man", "key"},
+              "v": {"need", "carry", "key", "discus"}, "a": set(), "r": set()}
+    exc = defaultdict(dict)
+    cnt = {("need", "v"): 300, ("hand", "n"): 250, ("key", "n"): 20, ("key", "v"): 1}
+
+    def test_regular_s_forms(self):
+        for form, lem in (("hands", "hand"), ("boxes", "box"), ("wolves", "wolf"), ("knives", "knife"),
+                          ("cities", "city"), ("chairmen", "chairman"), ("needs", "need"), ("carries", "carry")):
+            self.assertTrue(b.regular_s_form(form, lem), (form, lem))
+        for form, lem in (("mice", "mouse"), ("handed", "hand"), ("hand", "hand"), ("hands", "handy")):
+            self.assertFalse(b.regular_s_form(form, lem), (form, lem))
+
+    def test_base_of_a_plural_or_third_person_form(self):
+        pool = {"hand", "need", "key", "mane", "man", "as", "discus"}
+        self.assertEqual(b.s_form_base("hands", pool, self.lemmas, self.exc, self.cnt), ("hand", "n"))
+        self.assertEqual(b.s_form_base("needs", pool, self.lemmas, self.exc, self.cnt), ("need", "v"))
+        # the commoner part of speech wins ("keys": noun 20 tags, verb 1)
+        self.assertEqual(b.s_form_base("keys", pool, self.lemmas, self.exc, self.cnt), ("key", "n"))
+        # "manes" is the plural of "mane", not of "man" (the first detachment rule that lands wins)
+        self.assertEqual(b.s_form_base("manes", pool, self.lemmas, self.exc, self.cnt)[0], "mane")
+        # "ass" is not the plural of "as", "discuss" not of "discus"; a base must be 3+ letters
+        self.assertIsNone(b.s_form_base("ass", pool, self.lemmas, self.exc, self.cnt))
+        self.assertIsNone(b.s_form_base("discuss", pool, self.lemmas, self.exc, self.cnt))
+        self.assertIsNone(b.s_form_base("hand", pool, self.lemmas, self.exc, self.cnt))
+        # a base that does not ship is no base
+        self.assertIsNone(b.s_form_base("hands", {"need"}, self.lemmas, self.exc, self.cnt))
+
+    def test_the_line_that_leads_a_plural_back_to_its_base(self):
+        n = b.s_form_sense("hands", "hand", "n")
+        v = b.s_form_sense("needs", "need", "v")
+        self.assertEqual((n.gloss, n.rel, v.gloss, v.rel), ("plural of hand", ["hand"], "third-person singular of need", ["need"]))
+
+    def test_plurals_that_are_words_in_their_own_right(self):
+        for w in ("pants", "scissors", "glasses", "thanks", "physics", "ethics", "statistics"):
+            self.assertTrue(b.own_word(w), w)
+        for w in ("hands", "eyes", "works", "words", "banks"):
+            self.assertFalse(b.own_word(w), w)
+
+    def test_a_comparative_line_needs_the_adjective_to_be_the_used_word(self):
+        lemmas = {"n": {"butcher"}, "v": set(), "a": {"fast", "butch", "long"}, "r": set()}
+        exc = defaultdict(dict)
+        cnt = {("fast", "a"): 90, ("butch", "a"): 0, ("butcher", "n"): 12, ("long", "a"): 100, ("longer", "r"): 5}
+        keep = {"fast", "butch", "long"}
+        self.assertEqual([s.gloss for s in b.inflection_senses("faster", keep, lemmas, exc, cnt)], ["comparative of fast"])
+        self.assertEqual([s.gloss for s in b.inflection_senses("longer", keep, lemmas, exc, cnt)], ["comparative of long"])
+        self.assertEqual(b.inflection_senses("butcher", keep, lemmas, exc, cnt), [])
+
+
+@unittest.skipUnless(os.environ.get("WORDNET_DIR"), "set WORDNET_DIR to the unpacked WordNet 3.0 dict/ to run the data checks")
+class BuiltDataTests(unittest.TestCase):
+    """Builds the shards from real WordNet into a temp dir and checks what the reviewers broke
+    once: the commonest plural and third-person forms alias to their base, the words WordNet
+    knows all resolve, and opiate/morphine are ordinary words."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.r = b.compute(__import__("pathlib").Path(os.environ["WORDNET_DIR"]))
+
+    def resolves(self, w):
+        r = self.r
+        if w in r.keep:
+            return w
+        return r.aliases.get(w)
+
+    def test_common_plurals_land_on_their_base(self):
+        for form, base in (("hands", "hand"), ("eyes", "eye"), ("needs", "need"), ("works", "work"), ("words", "word"),
+                           ("shoes", "shoe"), ("banks", "bank"), ("parks", "park"), ("keys", "key"), ("times", "time"),
+                           ("flies", "fly"), ("cards", "card"), ("bars", "bar"), ("wings", "wing"), ("tears", "tear"),
+                           ("roses", "rose"), ("sightings", "sight")):
+            self.assertEqual(self.resolves(form), base, form)
+
+    def test_plurals_that_are_their_own_word_keep_an_entry(self):
+        for w in ("pants", "glasses", "scissors", "thanks", "physics", "mars", "means"):
+            self.assertIn(w, self.r.keep, w)
+
+    def test_every_typing_word_wordnet_knows_resolves(self):
+        r = self.r
+        missing = []
+        for w in r.freq_words:
+            if len(w) < 3 or self.resolves(w):
+                continue
+            known = w in r.index or any(b.morphy(w, p, r.lemmas_by_pos, r.exc) for p in "nvar")
+            if known:
+                missing.append(w)
+        # only junk remains: plurals of single letters ("vs"), truncated nonsense ("mer", "kest")
+        self.assertLess(len(missing), 60, missing[:40])
+        for w in ("opiate", "opiates", "morphine", "methadone", "keystrokes", "megabytes", "breadcrumbs", "sideburns"):
+            self.assertIsNotNone(self.resolves(w), w)
 
 
 if __name__ == "__main__":

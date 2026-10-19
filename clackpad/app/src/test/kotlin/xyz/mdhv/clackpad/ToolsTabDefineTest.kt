@@ -139,6 +139,51 @@ class ToolsTabDefineTest {
         bmp.recycle()
     }
 
+    /** The Dictionary tab shows one entry in about two thirds of the board; an entry that does
+     *  not fit scrolls above a strip of its own that holds the same chevron as the sheet (it
+     *  used to give no sign at all that more senses waited below). */
+    @Test
+    fun `an entry taller than the tab scrolls above a strip that holds the scroll hint`() {
+        val (tab, content) = tab(RecordingHost("I am key"))
+        awaitSettled(tab)
+        frame(content); frame(content)
+        assertTrue("key is taller than the tab: ${content.maxScrollForTest()}", content.maxScrollForTest() > 100f)
+        assertEquals(ScrollHint.GUTTER, content.hintGutterForTest(), 0.01f)
+        val s = content.width.toFloat() / PortraitLayout.KBW
+        val bmp = Bitmap.createBitmap(content.width, content.height, Bitmap.Config.ARGB_8888)
+        content.draw(Canvas(bmp))
+        val duH = content.height / s
+        val box = ScrollHint().chevronBox(PortraitLayout.KBW.toFloat(), duH - ScrollHint.GUTTER)
+        var chevronPixels = 0
+        for (y in ((duH - ScrollHint.GUTTER) * s).toInt() + 1 until content.height) for (x in 0 until content.width) {
+            val c = bmp.getPixel(x, y)
+            val inBox = x >= box.left * s && x < box.right * s && y >= box.top * s && y < box.bottom * s
+            if (inBox) { if (android.graphics.Color.alpha(c) > 0) chevronPixels++ }
+            else assertEquals("no body pixel in the hint strip at ($x,$y)", 0, android.graphics.Color.alpha(c))
+        }
+        assertTrue("the chevron is drawn: $chevronPixels", chevronPixels > 30)
+        // a drag scrolls, and at the end the chevron is gone
+        val t0 = 100L
+        repeat(30) { i ->
+            val t = t0 + i * 100
+            content.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, content.width / 2f, content.height * 0.8f, 0))
+            content.dispatchTouchEvent(MotionEvent.obtain(t, t + 20, MotionEvent.ACTION_MOVE, content.width / 2f, content.height * 0.5f, 0))
+            content.dispatchTouchEvent(MotionEvent.obtain(t, t + 40, MotionEvent.ACTION_UP, content.width / 2f, content.height * 0.3f, 0))
+            frame(content)
+        }
+        assertEquals(content.maxScrollForTest(), content.scrollForTest(), 1f)
+        val end = Bitmap.createBitmap(content.width, content.height, Bitmap.Config.ARGB_8888)
+        content.draw(Canvas(end))
+        for (y in ((duH - ScrollHint.GUTTER) * s).toInt() + 1 until content.height) for (x in 0 until content.width) {
+            assertEquals("no chevron once the end is reached ($x,$y)", 0, android.graphics.Color.alpha(end.getPixel(x, y)))
+        }
+        // a short entry needs no strip
+        val (tab2, content2) = tab(RecordingHost("I am zzqxv"))
+        awaitSettled(tab2)
+        frame(content2); frame(content2)
+        assertEquals(0f, content2.hintGutterForTest(), 0.01f)
+    }
+
     @Test
     fun `the language picker shows ISO codes in the same order, with full names for TalkBack`() {
         val (_, content) = tab(RecordingHost(""))
@@ -284,11 +329,13 @@ class ToolsTabDefineTest {
         val (tab, content) = tab(host)
         awaitSettled(tab)
         frame(content)
-        // "glad" may sit below the fold; scroll is not needed for the seam,
-        // which takes content coordinates, but the tap must land in the body.
+        // "glad" may sit below the fold (the entry has every sense now): scroll it into view,
+        // then tap where it is on screen, as a finger would.
         val glad = content.hitsForTest().first { it.word == "glad" }
         assertEquals(DictEntryRenderer.HitKind.SYNONYM, glad.kind)
-        content.tapForTest(glad.rect.centerX(), glad.rect.centerY())
+        content.scrollToForTest(glad.rect.centerY() - (content.entryTopForTest() + 80f))
+        frame(content)
+        content.tapForTest(glad.rect.centerX(), glad.rect.centerY() - content.scrollForTest())
         assertEquals(5, host.deletes)
         assertEquals(listOf("glad"), host.committed)
         assertEquals(1, closed)
