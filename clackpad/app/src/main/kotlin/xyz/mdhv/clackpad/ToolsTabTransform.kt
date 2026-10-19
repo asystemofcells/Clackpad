@@ -315,8 +315,9 @@ class TransformTabView(
                 downX = event.x
                 downY = event.y
                 // Catch a coast where it is: this touch stops the rows, it applies nothing.
-                caughtRoll = fling.isRolling
-                if (caughtRoll) fling.stop()
+                // Only a touch on the rows catches: the category strip above them answers
+                // on its first tap, and a coast down to its last few dp counts as at rest.
+                caughtRoll = fling.catchRoll(downY >= stripHitBottom)
                 downScrollY = scrollYPos
                 isDragging = false
                 pressedKey = if (!caughtRoll && downY >= stripHitBottom) optionAt(downX, downY + scrollYPos)?.key else null

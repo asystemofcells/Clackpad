@@ -368,7 +368,9 @@ class ToolsFlingSurfacesTest {
         now = liftedAt + 5
         fling.step(now)
         val where = view.scrollForTest()
-        tapAt(view, 600f, view.height * 0.5f)
+        // The fixture body is only ~100 px tall: its category strip takes all but the last few
+        // pixels, so aim at the bottom edge, which is the rows (a tap up in the strip answers on its own).
+        tapAt(view, 600f, view.height - 1f)
         assertFalse(fling.isRolling)
         assertEquals(where, view.scrollForTest(), 0.01f)
     }
@@ -507,19 +509,73 @@ class ToolsFlingSurfacesTest {
     }
 
     @Test
-    fun `touching the rolling Recovery coverflow stops it and pastes nothing`() {
+    fun `touching the rolling Recovery coverflow stops it and acts on no card`() {
         val (view, host) = recoveryView()
+        val fling = view.flingForTest
+        driveByHand(fling)
+        // Fixture sanity: the very tap used below DOES act on the card when nothing is rolling
+        // (the first tap on a masked card reveals it; it then pastes on the next).
+        val centre = view.width / 2f
+        assertTrue("a card sits under the tap point", view.cardAtPxForTest(centre, 240f) != null)
+        tapAt(view, centre, 240f)
+        assertEquals("a plain tap reveals the card", 1, view.revealedCountForTest())
+        tapAt(view, centre, 240f)
+        assertEquals("and the next one pastes it", 1, host.pasted.size)
+        host.pasted.clear()
+
+        val (rolling, rollingHost) = recoveryView()
+        val rf = rolling.flingForTest
+        driveByHand(rf)
+        val liftedAt = swipe(rolling, 1000f, 240f, -3000f, 0f)
+        now = liftedAt + 200
+        rf.step(now)
+        assertTrue(rf.isRolling)
+        assertFalse(rf.isSettled)
+        val where = rolling.scrollForTest()
+        // The card that is under the finger NOW is the one a tap would act on.
+        val x = rolling.width / 2f
+        assertTrue("a card sits under the finger mid-roll", rolling.cardAtPxForTest(x, 240f) != null)
+        tapAt(rolling, x, 240f)
+        assertFalse(rf.isRolling)
+        assertEquals(where, rolling.scrollForTest(), 0.01f)
+        assertEquals("the catching touch revealed nothing", 0, rolling.revealedCountForTest())
+        assertTrue("and pasted nothing: ${rollingHost.pasted}", rollingHost.pasted.isEmpty())
+        // Once stopped, the same tap is a tap again.
+        tapAt(rolling, x, 240f)
+        assertEquals("the next tap acts on the card", 1, rolling.revealedCountForTest())
+    }
+
+    @Test
+    fun `a tap on the Recovery corner chip while the cards roll answers on the first tap`() {
+        val (view, _) = recoveryView()
         val fling = view.flingForTest
         driveByHand(fling)
         val liftedAt = swipe(view, 1000f, 240f, -3000f, 0f)
         now = liftedAt + 200
         fling.step(now)
         assertTrue(fling.isRolling)
-        val where = view.scrollForTest()
-        tapAt(view, 607f, 240f)
+        val chip = view.targetHitRectPxForTest(RecoveryTabView.TARGET_CHIP)!!
+        val t0 = evClock
+        send(view, t0, MotionEvent.ACTION_DOWN, chip.centerX(), chip.centerY())
+        assertTrue("a touch on the chip does not catch the cards", fling.isRolling)
+        evClock += 30
+        send(view, t0, MotionEvent.ACTION_UP, chip.centerX(), chip.centerY())
+        evClock += 400
+        assertTrue("the first tap opened the controls", view.showingControlsForTest())
+    }
+
+    @Test
+    fun `a tap on the Recovery card the roll has all but settled on acts on it`() {
+        val (view, _) = recoveryView()
+        val fling = view.flingForTest
+        driveByHand(fling)
+        val liftedAt = swipe(view, 1000f, 240f, -3000f, 0f)
+        var t = 8L
+        while (fling.isRolling && !fling.isSettled && t < 6000) { now = liftedAt + t; fling.step(now); t += 8 }
+        assertTrue("reached the settled tail while still rolling", fling.isRolling && fling.isSettled)
+        tapAt(view, view.width / 2f, 240f)
+        assertEquals("the first tap revealed the card it came to rest on", 1, view.revealedCountForTest())
         assertFalse(fling.isRolling)
-        assertEquals(where, view.scrollForTest(), 0.01f)
-        assertTrue("the catching touch pasted nothing: ${host.pasted}", host.pasted.isEmpty())
     }
 
     // ═══════════════════════════════════════════════════════════════════
@@ -589,6 +645,375 @@ class ToolsFlingSurfacesTest {
     }
 
     // ═══════════════════════════════════════════════════════════════════
+    // A touch is a CATCH only on the moving surface itself, and only while it
+    // is visibly moving (review finding): controls beside it answer on their
+    // first tap, and a coast down to its last few dp is at rest.
+    // ═══════════════════════════════════════════════════════════════════
+
+    /** Step a hand-driven coast to its settled tail (still rolling, but [FlingScroller.isSettled]). */
+    private fun stepToSettledTail(fling: FlingScroller, liftedAt: Long, frame: () -> Unit = {}) {
+        var t = 8L
+        while (fling.isRolling && !fling.isSettled && t < 6000) { now = liftedAt + t; fling.step(now); frame(); t += 8 }
+        assertTrue("the coast reached its settled tail while still rolling (t=$t)", fling.isRolling && fling.isSettled)
+    }
+
+    // ── Macros ──
+
+    @Test
+    fun `a tap on the Macros list row a coast has all but settled on still plays it`() {
+        val (view, host) = macroView()
+        val fling = view.flingForTest
+        driveByHand(fling)
+        val liftedAt = swipe(view, 800f, 600f, 0f, -3000f)
+        assertTrue(fling.isRolling)
+        stepToSettledTail(fling, liftedAt)
+        val rest = fling.currentPlan!!.to
+        val row = view.targets().filter { it.id.startsWith("play:") }.first { it.rect.centerY() - rest in 80f..620f }
+        tapAt(view, row.rect.centerX() + MacroTabView.WRAP_PAD_SIDE, row.rect.centerY() - rest)
+        assertEquals("the first tap played the macro", 1, host.committed.size)
+        assertFalse(fling.isRolling)
+        assertEquals("the list finished on the coast's own resting place", rest, view.scrollForTest(), 0.01f)
+    }
+
+    // ── GIF masonry ──
+
+    private class GifSearchHost(names: List<String>) : FakeToolsHost() {
+        val inserted = ArrayList<String>()
+        var searches = 0
+        private val list = names
+        override fun gifList(): String = list.joinToString(",", "[", "]") { "\"$it\"" }
+        override fun insertGif(name: String) { inserted += name }
+        override fun openKeyboardSearch(
+            kind: KeyboardSearchKind, tabId: String, placeholder: String, initialQuery: String, callback: ToolsHost.KeyboardSearchCallback?,
+        ): Boolean { searches++; return true }
+    }
+
+    private fun gifSearchView(): Pair<GifTabView, GifSearchHost> {
+        val host = GifSearchHost((1..60).map { "g$it.gif" })
+        val view = GifTabView(RuntimeEnvironment.getApplication(), host, FakeToolsEnv(host, 1f))
+        measure(view, 1637, 420)
+        frame(view)
+        return view to host
+    }
+
+    @Test
+    fun `a tap on the GIF search icon while the masonry coasts opens the search on the first tap`() {
+        val (view, host) = gifSearchView()
+        val fling = view.flingForTest
+        driveByHand(fling)
+        frameIfNeeded = { frame(view) }
+        val liftedAt = swipe(view, 1500f, 250f, -3000f, 0f)
+        now = liftedAt + 150
+        fling.step(now)
+        assertTrue(fling.isRolling)
+        assertFalse(fling.isSettled)
+        val icon = view.searchIconCentreDuForTest()
+        val t0 = evClock
+        send(view, t0, MotionEvent.ACTION_DOWN, icon.x, icon.y)
+        assertTrue("a touch on the rail icon does not catch the masonry", fling.isRolling)
+        evClock += 30
+        send(view, t0, MotionEvent.ACTION_UP, icon.x, icon.y)
+        assertEquals("the first tap opened the search", 1, host.searches)
+        assertTrue(host.inserted.isEmpty())
+    }
+
+    @Test
+    fun `a tap on the GIF a coast has all but settled on still inserts it`() {
+        val (view, host) = gifSearchView()
+        val fling = view.flingForTest
+        driveByHand(fling)
+        frameIfNeeded = { frame(view) }
+        val liftedAt = swipe(view, 1500f, 250f, -3000f, 0f)
+        stepToSettledTail(fling, liftedAt) { frame(view) }
+        val cell = view.visibleCellCentreDuForTest()!!
+        tapAt(view, cell.x, cell.y)
+        assertEquals("the first tap inserted the GIF", 1, host.inserted.size)
+    }
+
+    // ── Dictionary ──
+
+    @Test
+    fun `a tap on a Dictionary language box while the entry coasts answers on the first tap`() {
+        val (_, content, _) = defineContent("key")
+        val fling = content.flingForTest
+        driveByHand(fling)
+        frameIfNeeded = { frame(content) }
+        val s = content.width.toFloat() / PortraitLayout.KBW
+        val liftedAt = swipe(content, content.width / 2f, content.height * 0.85f, 0f, -3000f)
+        now = liftedAt + 150
+        fling.step(now); frame(content)
+        assertTrue(fling.isRolling)
+        assertFalse(fling.isSettled)
+        val before = content.currentLangForTest()
+        val box = content.langOptionsForTest().first { it.first != before }
+        val x = box.third.centerX() * s
+        val y = minOf(box.third.centerY(), content.outTopForTest() - 4f) * s
+        val t0 = evClock
+        send(content, t0, MotionEvent.ACTION_DOWN, x, y)
+        assertTrue("a touch on a language box does not catch the entry", fling.isRolling)
+        evClock += 30
+        send(content, t0, MotionEvent.ACTION_UP, x, y)
+        evClock += 400
+        assertEquals("the first tap switched the language", box.first, content.currentLangForTest())
+    }
+
+    // ── Transform ──
+
+    @Test
+    fun `a tap on a Transform category while the rows coast answers on the first tap`() {
+        val view = transformView()
+        val fling = view.flingForTest
+        driveByHand(fling)
+        val liftedAt = swipe(view, 600f, view.height * 0.9f, 0f, -3000f, ms = 40)
+        now = liftedAt + 5
+        fling.step(now)
+        assertTrue(fling.isRolling)
+        assertFalse(fling.isSettled)
+        assertEquals(0, view.activeGroupIndex)
+        val b = view.categoryBounds(1)
+        val t0 = evClock
+        send(view, t0, MotionEvent.ACTION_DOWN, b.centerX(), b.centerY())
+        assertTrue("a touch on the category strip does not catch the rows", fling.isRolling)
+        evClock += 30
+        send(view, t0, MotionEvent.ACTION_UP, b.centerX(), b.centerY())
+        assertEquals("the first tap picked the category", 1, view.activeGroupIndex)
+        assertFalse("a new category starts at the top, so the old coast is over", fling.isRolling)
+    }
+
+    // ── AI ──
+
+    private class AiHost : FakeToolsHost(proUnlocked = true, aiAvailable = true) {
+        val tones = ArrayList<String>()
+        val translations = ArrayList<String>()
+        override fun aiRewrite(text: String, tone: String) { tones += tone }
+        override fun translateText(text: String) { translations += text }
+    }
+
+    private fun aiHostView(): Pair<AiTabView, AiHost> {
+        val host = AiHost()
+        val view = AiTabView(RuntimeEnvironment.getApplication(), host, FakeToolsEnv(host, 1f))
+        measure(view, 1637, 900)
+        return view to host
+    }
+
+    /** A tone card that is on screen at scroll [scrollNow]: its centre in view px (scale 1). */
+    private fun visibleToneCard(view: AiTabView, scrollNow: Float): Pair<Float, Float> {
+        val p = view.cardProbesForTest().filter { it.row == "tone" }
+            .first { it.box.centerX() - scrollNow in 150f..1450f }
+        return (p.box.centerX() - scrollNow) to p.box.centerY()
+    }
+
+    @Test
+    fun `touching a coasting AI tone row stops it and fires no tone`() {
+        val (view, host) = aiHostView()
+        val fling = view.flingForTest
+        driveByHand(fling)
+        val liftedAt = swipe(view, 1500f, 700f, -3000f, 0f, ms = 32)
+        now = liftedAt + 40
+        fling.step(now)
+        assertTrue(fling.isRolling)
+        assertFalse(fling.isSettled)
+        val where = view.tonesScrollForTest()
+        val (x, y) = visibleToneCard(view, where)
+        tapAt(view, x, y)
+        assertFalse(fling.isRolling)
+        assertEquals("the row stays where it was caught", where, view.tonesScrollForTest(), 0.01f)
+        assertTrue("the catching touch fired no tone: ${host.tones}", host.tones.isEmpty())
+        // The same tap with nothing coasting fires it.
+        tapAt(view, x, y)
+        assertEquals("a plain tap on that card fires its tone", 1, host.tones.size)
+    }
+
+    @Test
+    fun `a tap on the AI translate card while the tone row coasts answers on the first tap`() {
+        val (view, host) = aiHostView()
+        val fling = view.flingForTest
+        driveByHand(fling)
+        val liftedAt = swipe(view, 1500f, 700f, -3000f, 0f, ms = 32)
+        now = liftedAt + 40
+        fling.step(now)
+        assertTrue(fling.isRolling)
+        val t = view.cardProbesForTest().first { it.row == "translate" }.box
+        val t0 = evClock
+        send(view, t0, MotionEvent.ACTION_DOWN, t.centerX() - 200f, t.centerY())
+        assertTrue("a touch on the other row does not catch the tone row", fling.isRolling)
+        evClock += 30
+        send(view, t0, MotionEvent.ACTION_UP, t.centerX() - 200f, t.centerY())
+        assertEquals("the first tap asked for a translation", 1, host.translations.size)
+    }
+
+    @Test
+    fun `a tap on the AI tone card a coast has all but settled on still fires it`() {
+        val (view, host) = aiHostView()
+        val fling = view.flingForTest
+        driveByHand(fling)
+        val liftedAt = swipe(view, 1500f, 700f, -3000f, 0f, ms = 32)
+        stepToSettledTail(fling, liftedAt)
+        val rest = fling.currentPlan!!.to
+        val (x, y) = visibleToneCard(view, rest)
+        tapAt(view, x, y)
+        assertEquals("the first tap fired the tone", 1, host.tones.size)
+        assertEquals(rest, view.tonesScrollForTest(), 0.01f)
+    }
+
+    // ── Nav strip ──
+
+    @Test
+    fun `a tap on the tab a strip coast has all but settled on still opens it`() {
+        val p = navPanel("hscroll")
+        val fling = p.navFlingForTest
+        driveByHand(fling)
+        var opened: String? = null
+        p.onTabChanged = { opened = it }
+        val liftedAt = swipe(p, 1400f, 2000 - 107f, -3000f, 0f, ms = 64)
+        stepToSettledTail(fling, liftedAt)
+        val id = p.visibleTabIdsForTest().first { it != "clip" && p.tabCentrePxForTest(it)!!.x in 500f..1450f }
+        val c = p.tabCentrePxForTest(id)!!
+        tapAt(p, c.x, c.y)
+        assertEquals("the first tap opened the tab", id, opened)
+    }
+
+    @Test
+    fun `a tap on Back while the tab strip coasts closes the panel on the first tap`() {
+        val p = navPanel("hscroll")
+        val fling = p.navFlingForTest
+        driveByHand(fling)
+        var closed = 0
+        p.onClosed = { closed++ }
+        val liftedAt = swipe(p, 1400f, 2000 - 107f, -3000f, 0f, ms = 64)
+        now = liftedAt + 100
+        fling.step(now)
+        assertTrue(fling.isRolling)
+        assertFalse(fling.isSettled)
+        val b = p.backCentrePxForTest()
+        val t0 = evClock
+        send(p, t0, MotionEvent.ACTION_DOWN, b.x, b.y)
+        assertTrue("Back is not part of the strip: a touch on it does not catch it", fling.isRolling)
+        evClock += 30
+        send(p, t0, MotionEvent.ACTION_UP, b.x, b.y)
+        assertEquals("the first tap on Back closed the panel", 1, closed)
+    }
+
+    // ── Sticker editor emoji strip ──
+
+    private fun stickerEditor(): StickerEditorTabView {
+        resetStickerEditorStateForTest()
+        val host = FakeToolsHost()
+        val view = StickerEditorTabView(RuntimeEnvironment.getApplication(), host, FakeToolsEnv(host, 0.742f))
+        measure(view, 1215, 1000)
+        view.openEmojiStripForTest()
+        frame(view)
+        return view
+    }
+
+    private fun stripY(view: StickerEditorTabView): Float = view.height - (18f + 96f / 2f) * 0.742f
+
+    @Test
+    fun `the Sticker editor emoji strip coasts after a flick and stops at its end`() {
+        val view = stickerEditor()
+        try {
+            val fling = view.flingForTest
+            driveByHand(fling)
+            frameIfNeeded = { frame(view) }
+            val max = view.emojiMaxScrollForTest()
+            assertTrue("the emoji strip is far wider than the screen: $max", max > 1500f)
+            val r = assertCoasts("Sticker editor emoji strip", fling, { view.emojiScrollForTest() }, 0f, max, 0.742f) {
+                swipe(view, 1100f, stripY(view), -3000f, 0f)
+            }
+            assertTrue(r.end > r.atRelease)
+            // Backwards, hard: ends exactly at the start.
+            val r2 = assertCoasts("Sticker editor emoji strip (back)", fling, { view.emojiScrollForTest() }, 0f, max, 0.742f) {
+                swipe(view, 100f, stripY(view), 9000f, 0f, ms = 40)
+            }
+            assertEquals("a hard flick back ends at the start", 0f, r2.end, 0.5f)
+        } finally {
+            resetStickerEditorStateForTest()
+        }
+    }
+
+    @Test
+    fun `a slow drag on the Sticker editor emoji strip does not coast`() {
+        val view = stickerEditor()
+        try {
+            val fling = view.flingForTest
+            driveByHand(fling)
+            swipe(view, 1100f, stripY(view), -100f, 0f, ms = 640)
+            assertFalse(fling.isRolling)
+            assertTrue("it did scroll with the finger", view.emojiScrollForTest() > 20f)
+        } finally {
+            resetStickerEditorStateForTest()
+        }
+    }
+
+    @Test
+    fun `touching the coasting Sticker editor strip stops it and adds no emoji`() {
+        val view = stickerEditor()
+        try {
+            val fling = view.flingForTest
+            driveByHand(fling)
+            frameIfNeeded = { frame(view) }
+            val liftedAt = swipe(view, 1100f, stripY(view), -3000f, 0f)
+            assertTrue(fling.isRolling)
+            now = liftedAt + 150
+            fling.step(now); frame(view)
+            assertFalse(fling.isSettled)
+            val where = view.emojiScrollForTest()
+            val cell = view.firstVisibleEmojiCentreDuForTest()!!
+            tapAt(view, cell.x * 0.742f, cell.y * 0.742f)
+            assertFalse(fling.isRolling)
+            assertEquals("the strip stays where it was caught", where, view.emojiScrollForTest(), 0.01f)
+            assertEquals("the catching touch added no emoji", 0, view.layerCountForTest())
+            assertTrue("and left the strip open", view.emojiStripOpenForTest())
+            // The same tap with nothing coasting adds that emoji (and closes the strip).
+            tapAt(view, cell.x * 0.742f, cell.y * 0.742f)
+            assertEquals(1, view.layerCountForTest())
+        } finally {
+            resetStickerEditorStateForTest()
+        }
+    }
+
+    @Test
+    fun `a tap on the emoji the Sticker editor strip has all but settled on still adds it`() {
+        val view = stickerEditor()
+        try {
+            val fling = view.flingForTest
+            driveByHand(fling)
+            frameIfNeeded = { frame(view) }
+            val liftedAt = swipe(view, 1100f, stripY(view), -3000f, 0f)
+            stepToSettledTail(fling, liftedAt) { frame(view) }
+            val cell = view.firstVisibleEmojiCentreDuForTest()!!
+            tapAt(view, cell.x * 0.742f, cell.y * 0.742f)
+            assertEquals("the first tap added the emoji", 1, view.layerCountForTest())
+        } finally {
+            resetStickerEditorStateForTest()
+        }
+    }
+
+    @Test
+    fun `a tap on the emoji tool while the strip coasts closes it on the first tap`() {
+        val view = stickerEditor()
+        try {
+            val fling = view.flingForTest
+            driveByHand(fling)
+            frameIfNeeded = { frame(view) }
+            val liftedAt = swipe(view, 1100f, stripY(view), -3000f, 0f)
+            now = liftedAt + 150
+            fling.step(now); frame(view)
+            assertTrue(fling.isRolling)
+            val tool = view.emojiToolCentreDuForTest()
+            val t0 = evClock
+            send(view, t0, MotionEvent.ACTION_DOWN, tool.x * 0.742f, tool.y * 0.742f)
+            assertTrue("a touch on a tool button does not catch the strip", fling.isRolling)
+            evClock += 30
+            send(view, t0, MotionEvent.ACTION_UP, tool.x * 0.742f, tool.y * 0.742f)
+            assertFalse("the first tap closed the strip", view.emojiStripOpenForTest())
+            assertFalse("and ended its coast", fling.isRolling)
+        } finally {
+            resetStickerEditorStateForTest()
+        }
+    }
+
+    // ═══════════════════════════════════════════════════════════════════
     // Reduce motion: every surface falls back to stopping where the finger left
     // ═══════════════════════════════════════════════════════════════════
 
@@ -606,6 +1031,11 @@ class ToolsFlingSurfacesTest {
             driveByHand(p.navFlingForTest)
             swipe(p, 1400f, 2000 - 107f, -3000f, 0f, ms = 64)
             assertFalse("nav strip", p.navFlingForTest.isRolling)
+            val editor = stickerEditor()
+            driveByHand(editor.flingForTest)
+            swipe(editor, 1100f, stripY(editor), -3000f, 0f)
+            assertFalse("Sticker editor emoji strip", editor.flingForTest.isRolling)
+            resetStickerEditorStateForTest()
         } finally {
             RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
                 .edit().remove("reduced_motion").commit()

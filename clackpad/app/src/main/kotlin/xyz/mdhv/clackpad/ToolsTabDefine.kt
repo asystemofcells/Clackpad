@@ -357,6 +357,8 @@ internal class DefineContentView(
      *  (design units). */
     internal fun searchHitForTest(): RectF = RectF(computeRegions().searchHit)
     internal fun entryTopForTest(): Float = computeRegions().entryTop
+    /** Test seam: where the scrolling entry area starts (design units); above it are the search and language boxes. */
+    internal fun outTopForTest(): Float = computeRegions().outRect.top
     /** Test seam: the control explore-by-touch last landed on, or NO_ID. */
     internal fun hoveredControlForTest(): Int = a11y.hoveredForTest()
     /** Test seam: a tap at a design-unit point, through the real hit-testing. */
@@ -668,8 +670,9 @@ internal class DefineContentView(
                 moved = false; dragging = false
                 trackingPointerId = event.getPointerId(0)
                 // Catch a coast where it is: this touch stops the entry, it does not tap a word.
-                caughtRoll = fling.isRolling
-                if (caughtRoll) fling.stop()
+                // Only the entry (below the language boxes and the search box) catches: those
+                // answer on their first tap, and a coast down to its last few dp counts as at rest.
+                caughtRoll = fling.catchRoll(toDuY(downYpx) >= computeRegions().outRect.top)
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.x - downXpx

@@ -412,6 +412,8 @@ class AiTabView(
     private val fling = FlingScroller(this) { 1f / env.scale }
     /** A touch whose DOWN caught a row mid-roll: it only stops the row, never taps a card. */
     private var caughtRoll = false
+    /** Which row the live coast belongs to (only a touch on THAT row catches it). */
+    private var rollingRow: DragRow? = null
     /** Test seams: the coast's clock/frame hooks, and the tone row's scroll (design units). */
     internal val flingForTest: FlingScroller get() = fling
     internal fun tonesScrollForTest(): Float = tonesScroll
@@ -1167,10 +1169,12 @@ class AiTabView(
                 trackingPointerId = event.getPointerId(0)
                 downXpx = event.x; downYpx = event.y; lastXpx = event.x
                 horizontalDrag = false; moved = false
-                // Catch a coast where it is: this touch stops the row, it taps no card.
-                caughtRoll = fling.isRolling
-                if (caughtRoll) fling.stop()
                 dragRow = resolveDragRow(toDuX(downXpx), toDuY(downYpx))
+                // Catch a coast where it is: this touch stops the row, it taps no card. Only a
+                // touch on the row that is coasting catches: the other row, the translate cards
+                // and the sheet answer on their first tap, and a coast down to its last few dp
+                // counts as at rest.
+                caughtRoll = fling.catchRoll(dragRow != null && dragRow == rollingRow)
                 setPressedCard(if (caughtRoll) null else locateCard(toDuX(downXpx), toDuY(downYpx)))
             }
             MotionEvent.ACTION_MOVE -> {
@@ -1203,11 +1207,12 @@ class AiTabView(
                     // Released with speed: the row keeps scrolling, stopping at its ends.
                     val v = fling.scrollVelocityDu(horizontal = true, pointerId = trackingPointerId)
                     val duW = toDuX(width.toFloat())
+                    rollingRow = null
                     when (dragRow) {
-                        DragRow.TONES -> fling.rollFree(tonesScroll, v, 0f, maxTonesScroll(duW)) { tonesScroll = it; invalidate() }
+                        DragRow.TONES -> if (fling.rollFree(tonesScroll, v, 0f, maxTonesScroll(duW)) { tonesScroll = it; invalidate() }) rollingRow = DragRow.TONES
                         DragRow.CAROUSEL -> {
                             val max = AiCardMath.chipMaxScroll(currentModels().size, duW - 2 * CAROUSEL_PAD_H)
-                            fling.rollFree(carouselScroll.coerceIn(0f, max), v, 0f, max) { carouselScroll = it; invalidate() }
+                            if (fling.rollFree(carouselScroll.coerceIn(0f, max), v, 0f, max) { carouselScroll = it; invalidate() }) rollingRow = DragRow.CAROUSEL
                         }
                         null -> Unit
                     }

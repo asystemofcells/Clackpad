@@ -159,10 +159,15 @@ private object ClipSearchState {
  * about one card. A release with speed now rolls the cards on ([startRoll]):
  * they keep the finger's speed, lose it like a flywheel with drag, and come
  * to rest exactly on a card, through as many cards as the speed earns (never
- * more than [FlingMath.MAX_SNAP_SLOTS]; a hard flick ~2 s, a medium one
- * ~1.4 s) — the loop wraps as it goes. A touch that lands on a rolling flow
+ * more than [FlingMath.MAX_SNAP_SLOTS] (eight); a hard flick ~1.3-1.8 s, a medium one
+ * ~1.4 s) — the loop wraps as it goes. A touch that lands on a rolling FLOW
  * only CATCHES it (it stops where it is; the touch is never a tap, an arm or
- * a delete, but a drag that follows scrolls normally). A slow release, Reduce
+ * a delete, but a drag that follows scrolls normally) — unless the roll is
+ * already in its last few dp / below the platform's fling floor
+ * ([FlingScroller.isSettled]: the exponential tail creeps for ~0.4 s, which
+ * reads as stopped), when the touch just finishes it and is an ordinary tap;
+ * and a touch on the category rail or the search button never catches (those
+ * answer on their first tap). A slow release, Reduce
  * motion / Battery Saver, or a view that is not on screen keeps the old quick
  * ease onto the nearest slot ([SETTLE_MS]). Vertical-nav ("vscroll") layouts
  * only move the rail to the right; the flow is still horizontal and rolls
@@ -990,8 +995,14 @@ class ClipTabView(
                 // Catch a roll where it is: the new touch takes the flow over
                 // from the offset the cards have reached (the roll's per-frame
                 // re-basing keeps it within half a slot of the centred card).
-                caughtRoll = fling.isRolling
-                if (caughtRoll) fling.stop()
+                // Only a touch ON THE FLOW catches: a touch on the category
+                // rail or the search button leaves the roll running and just
+                // works (the chip's own filter change ends the roll), and a
+                // roll that has crept down to its last few dp counts as at
+                // rest, so a tap on the card it settled on still pastes.
+                val downDuX = toDuX(downXpx)
+                val downDuY = toDuY(downYpx)
+                caughtRoll = fling.catchRoll(onFlowArea(computeRegions(), downDuX, downDuY))
                 // Grab the flow wherever it currently IS: cancel any settle
                 // in flight but KEEP its residual offset, exactly like
                 // catching a still-snapping browser scroller. Zeroing
@@ -1035,6 +1046,9 @@ class ClipTabView(
                     }
                 }
                 if (horizontalDrag) {
+                    // A drag that began OFF the flow (on the rail) while the cards
+                    // were still rolling takes the flow over from here.
+                    if (fling.isRolling) fling.stop()
                     val dxDu = toDuX(x) - toDuX(lastXpx)
                     dragAccumDu -= dxDu
                     applyDragScroll()
@@ -1250,13 +1264,21 @@ class ClipTabView(
      *  card (not just the centred one) resolves to the right item —
      *  mirrors every `.cpclip-card` having its OWN touch listeners in the
      *  JS, independent of which card is currently magnified. */
+    /** Whether a point (design units) lies on the coverflow itself: inside what the
+     *  cards may paint into, and not in the rail column (gaps included), which
+     *  covers the cards under it. The rail and its search button are not part of
+     *  the flow, so a touch there never catches a rolling flow. */
+    private fun onFlowArea(r: Regions, duX: Float, duY: Float): Boolean {
+        if (!r.flowClip.contains(duX, duY)) return false
+        r.railRect?.let { if (duX >= it.left && duX <= it.right) return false }
+        return true
+    }
+
     private fun resolveTouchedCard(duX: Float, duY: Float) {
         touchedCardId = null
         touchedFlatIndex = -1
         val r = computeRegions()
-        if (!r.flowClip.contains(duX, duY)) return
-        // The rail column (gaps included) covers the cards under it.
-        r.railRect?.let { if (duX >= it.left && duX <= it.right) return }
+        if (!onFlowArea(r, duX, duY)) return
         val setLen = displayedSetLength()
         val frames = liveFrames(r.flowRect, setLen)
         if (frames.isEmpty()) return

@@ -663,8 +663,10 @@ class RecoveryTabView @JvmOverloads constructor(
                 downX = event.x; downY = event.y; lastX = event.x
                 drag = Drag.NONE
                 // Catch a coast where it is: this touch stops the cards, it taps / deletes nothing.
-                caughtRoll = fling.isRolling
-                if (caughtRoll) fling.stop()
+                // The corner chip is not part of the flow: a touch on it leaves the coast alone
+                // and answers on its first tap. A coast down to its last few dp counts as at
+                // rest, so a tap on the card it settled on still lands.
+                caughtRoll = fling.catchRoll(coverflowTargetAt(downX / scale, downY / scale) == null)
                 downTarget = if (caughtRoll) null else coverflowTargetAt(downX / scale, downY / scale)
                 pressedTarget = downTarget
                 downCard = if (downTarget == null && !caughtRoll) hitCard(downX / scale, downY / scale) else null

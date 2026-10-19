@@ -1113,6 +1113,22 @@ class NativeToolsPanel(
         return tabColor(id, dimAll = currentTabId !in tabIds)
     }
 
+    /** Test seam: the centre (px) of the Back button's touch box. */
+    internal fun backCentrePxForTest(): android.graphics.PointF = backHitPx().let { android.graphics.PointF(it.centerX(), it.centerY()) }
+
+    /** Test seam: the centre (px) of tab [id]'s slot at the current scroll, or null when it is not a visible tab. */
+    internal fun tabCentrePxForTest(id: String): android.graphics.PointF? {
+        val ids = visibleTabs().map { it.id }
+        val i = ids.indexOf(id)
+        if (i < 0) return null
+        val offset = navScrollOffset.coerceIn(0f, navMaxScroll(ids.size))
+        val r = ToolsNavLayout.tabRects(kbw, kbh, navShape, ids, offset).map { it.px() }[i]
+        return android.graphics.PointF(r.centerX(), r.centerY())
+    }
+
+    /** Test seam: ids of the tabs in the strip, in order. */
+    internal fun visibleTabIdsForTest(): List<String> = visibleTabs().map { it.id }
+
     /** Test seam only — the live [navScrollOffset], clamped exactly the way
      *  [drawNav]/[hitTest] already clamp it, so a test can assert a drag
      *  actually moved the strip without rasterising a bitmap and measuring
@@ -1182,9 +1198,12 @@ class NativeToolsPanel(
                 downX = event.x
                 downY = event.y
                 // Catch a coast where it is: this touch stops the strip, it picks no tab (Back,
-                // which is not part of the scrolling strip, still answers).
-                navCaught = navFling.isRolling
-                if (navCaught) navFling.stop()
+                // which is not part of the scrolling strip, leaves the coast alone and answers on
+                // its first tap). A coast down to its last few dp counts as at rest: it finishes
+                // on the spot and the touch is an ordinary tap on the tab it settled on. This
+                // comes BEFORE the hit test, which reads the (possibly just-finished) offset.
+                val onBack = !navSuppressed && backHitPx().contains(downX, downY)
+                navCaught = navFling.catchRoll(!onBack)
                 navDragged = false
                 downHit = hitTest(downX, downY)
                 if (navCaught && downHit is Hit.Tab) downHit = null

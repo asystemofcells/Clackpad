@@ -2630,12 +2630,21 @@ physics are pinned by `FlingMathTest`, `ToolsTabClipFlingTest` and
        like a flywheel, wrap round the loop past the last clip, and come to rest
        with one card exactly centred. No jolt as they stop, no bounce, no
        overshoot. A medium flick rolls about 3-4 cards in roughly 1.5 s.
-2. [ ] A very hard flick never goes more than about 12 cards.
+2. [ ] A very hard flick never goes more than about 8 cards (about one lap of a
+       7-8 clip loop), in roughly 1.3-1.7 s; it starts at the finger's own speed
+       (no slow-down at lift-off) and sheds it a little faster than a gentle one.
 3. [ ] Flick the other way: same, backwards.
-4. [ ] While the cards are still rolling, touch them with one finger and lift
-       (no drag): they stop right where they are, then ease onto the nearest
+4. [ ] While the cards are still clearly moving, touch them with one finger and
+       lift (no drag): they stop right where they are, then ease onto the nearest
        card. Nothing is pasted, armed or deleted, even if the finger landed on a
        card or on the red bar of an armed card.
+4b. [ ] Flick, wait until the cards have visibly come to rest (the last
+       half-second of the roll is a barely-moving creep), and tap the centred
+       card: it pastes on the FIRST tap (the creep does not count as "catching").
+4c. [ ] Flick, then at once tap a category chip (123 / @ / Abc) or the search
+       button on the rail: it answers on the first tap (the chip filters, the
+       search opens); the rail never "catches" the cards. Try it with the rail
+       on the right (Nav bar layout: Vertical) too.
 5. [ ] While rolling, touch and DRAG: the cards follow the finger one for one
        from where they were and a new flick rolls again.
 6. [ ] A slow drag that you hold still before lifting eases onto the nearest
@@ -2656,5 +2665,13 @@ physics are pinned by `FlingMathTest`, `ToolsTabClipFlingTest` and
        saved macros), Transform rows (short screen / large font), GIF
        masonry, AI tone cards, the nav tab strip (hscroll and vscroll), and the
        Text Recovery cards (rolls on and rests on a card; 3+ entries).
+10b. [ ] Same rule on those surfaces: a control beside the coasting list answers
+       on its first tap (GIF search/recents icons, Dictionary language boxes and
+       search box, Transform category strip, AI translate card while the tone
+       row coasts, Text Recovery corner chip, nav Back), and a tap after the
+       coast has all but stopped lands on what it settled on.
+10c. [ ] Sticker editor: tap the emoji tool, flick the emoji strip along the
+       bottom: it coasts and stops at its ends; a touch on the coasting strip
+       only stops it (no emoji added), the next tap adds one.
 11. [ ] Already coasted before and should feel unchanged: Symbols (grid and
        category strip), Emoji, Stickers, Vernacular list.

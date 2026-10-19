@@ -77,7 +77,7 @@ class FlingMathTest {
     }
 
     @Test
-    fun `no flick rolls further than twelve slots or longer than three seconds`() {
+    fun `no flick rolls further than eight slots or longer than three seconds`() {
         var worst = 0f
         for (px in 500..30000 step 250) for (offset in listOf(-0.49f, -0.25f, 0f, 0.25f, 0.49f)) for (sign in listOf(-1f, 1f)) {
             val from = offset * pitch
@@ -89,6 +89,16 @@ class FlingMathTest {
             worst = maxOf(worst, p.durationMs)
         }
         println("FEEL longest snapping roll over the whole grid: ${worst.roundToInt()} ms")
+    }
+
+    @Test
+    fun `a hard flick keeps the finger's own speed and is shortened by drag, not by a slower start`() {
+        val v = pxToDu(7000f)
+        val p = FlingMath.planSnapped(0f, v, 0f, pitch)!!
+        assertEquals("starts at the finger's own speed: no drop at lift-off", v, p.speedAt(0f), 0.5f)
+        assertTrue("but goes no further than eight slots: ${p.distance / pitch}", p.distance <= (FlingMath.MAX_SNAP_SLOTS + 0.5f) * pitch)
+        assertTrue("so it sheds speed faster than the natural friction: k=${p.k}", p.k > FlingMath.FRICTION_SNAP)
+        println("FEEL release 7000 px/s: %.0f cards in %.0f ms, k=%.2f/s".format(p.distance / pitch, p.durationMs, p.k))
     }
 
     @Test

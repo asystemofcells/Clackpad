@@ -60,6 +60,10 @@ class ToolsTabClipFlingTest {
     private class ClipHost(count: Int) : FakeToolsHost() {
         val pasted = ArrayList<String>()
         val deleted = ArrayList<String>()
+        var searchesOpened = 0
+        override fun openKeyboardSearch(
+            kind: KeyboardSearchKind, tabId: String, placeholder: String, initialQuery: String, callback: ToolsHost.KeyboardSearchCallback?,
+        ): Boolean { searchesOpened++; return true }
         private val ids = (1..count).map { "c$it" }.toMutableList()
         override fun commitPastedText(text: String) { pasted += text }
         override fun clipDelete(id: String) { deleted += id; ids.remove(id) }
@@ -307,8 +311,8 @@ class ToolsTabClipFlingTest {
         assertTrue("2000 beats 1000", travelled[2000]!! > travelled[1000]!!)
         assertTrue("3000 beats 2000", travelled[3000]!! > travelled[2000]!!)
         assertTrue("6000 beats 3000", travelled[6000]!! > travelled[3000]!!)
-        assertTrue("never more than twelve cards however hard: ${travelled[12000]}", travelled[12000]!! <= 12f)
-        assertTrue("a hard flick is a long roll, but never longer than three seconds", durations[12000]!! in 1500f..3000f)
+        assertTrue("never more than eight cards however hard: ${travelled[12000]}", travelled[12000]!! <= FlingMath.MAX_SNAP_SLOTS.toFloat())
+        assertTrue("a hard flick is a real roll (over a second), but never longer than three seconds", durations[12000]!! in 1000f..3000f)
     }
 
     @Test
@@ -460,6 +464,158 @@ class ToolsTabClipFlingTest {
         ev(t0, MotionEvent.ACTION_UP, 700f + 72f * 13, y)
         assertTrue("the second flick rolls too", fling.isRolling)
         assertTrue("backwards this time", fling.currentPlan!!.dir < 0f)
+    }
+
+    // ═══════════════════════════════════════════════════════════════════
+    // (c2) what counts as a CATCH: only a touch on a roll that is still
+    //      visibly moving, and only a touch on the FLOW
+    // ═══════════════════════════════════════════════════════════════════
+
+    @Test
+    fun `a tap on the card a roll has all but settled on still pastes it`() {
+        // The exponential tail creeps the last ~20 px for ~0.4 s. To the eye the cards have
+        // stopped, so a tap then is a tap, not a "catch" that swallows it.
+        val rows = ArrayList<String>()
+        for (px in listOf(1000f, 3000f, 6000f)) for (beforeEnd in listOf(450L, 300L, 150L, 50L)) {
+            setUp()
+            driveByHand()
+            startTracking()
+            val liftedAt = flick(-px)
+            sample()
+            val plan = fling.currentPlan!!
+            val expectedSlots = unwrapped.roundToInt() + (plan.to / ClipFlowMath.PITCH).roundToInt()
+            rollTo(liftedAt, plan.durationMs.toLong() - beforeEnd)
+            assertTrue("$px px/s, $beforeEnd ms before the end: still rolling", fling.isRolling)
+            assertTrue("$px px/s, $beforeEnd ms before the end: counts as settled (${fling.speedNowDu() * scale} px/s, ${fling.remainingNowDu() * scale} px left)", fling.isSettled)
+            rows += "%.0f px/s: %d ms before the end %.0f px/s, %.1f px left".format(px, beforeEnd, fling.speedNowDu() * scale, fling.remainingNowDu() * scale)
+            val (cx, cy) = cardCentre()
+            tapAt(cx, cy)
+            assertEquals(
+                "$px px/s, tap $beforeEnd ms before the end pastes the card it came to rest on",
+                listOf("clip number " + idAfter(expectedSlots)), host.pasted,
+            )
+            assertFalse(fling.isRolling)
+            assertEquals(0f, view.flowOffsetForTest(), 0f)
+        }
+        println("FEEL settled window: " + rows.joinToString("; "))
+    }
+
+    @Test
+    fun `a roll only counts as settled once it has crept to a crawl - not while it is clearly moving`() {
+        for (px in listOf(1000f, 3000f, 6000f)) {
+            setUp()
+            driveByHand()
+            val liftedAt = flick(-px)
+            val plan = fling.currentPlan!!
+            var firstSettled = -1L
+            var t = 0L
+            while (fling.isRolling && t < plan.durationMs) {
+                rollTo(liftedAt, t)
+                if (fling.isRolling) {
+                    val s = fling.isSettled
+                    if (s && firstSettled < 0) firstSettled = t
+                    assertTrue("once settled it stays settled (t=$t, $px px/s)", firstSettled < 0 || s)
+                }
+                t += 4
+            }
+            val tail = plan.durationMs - firstSettled
+            println("FEEL $px px/s: roll lasts %.0f ms, counts as settled for the last %.0f ms".format(plan.durationMs, tail))
+            assertTrue("a settled window exists: $firstSettled of ${plan.durationMs}", firstSettled > 0)
+            assertTrue("it is the tail only: settled from ${firstSettled} ms of ${plan.durationMs}, tail $tail ms", tail in 100f..900f)
+            assertTrue("a roll that has just been released is never settled", firstSettled > 400)
+        }
+    }
+
+    @Test
+    fun `a touch on a roll that is still moving catches it, so the card under it is not pasted`() {
+        driveByHand()
+        val liftedAt = flick(-3000f)
+        rollTo(liftedAt, 600)
+        assertTrue(fling.isRolling)
+        assertFalse("600 ms in, 3000 px/s: clearly moving", fling.isSettled)
+        val (cx, cy) = cardCentre()
+        tapAt(cx, cy)
+        assertTrue(host.pasted.isEmpty())
+        assertFalse(fling.isRolling)
+    }
+
+    private fun chipCentrePx(index: Int): Pair<Float, Float> {
+        val r = view.chipRectsForTest()[index]
+        return r.centerX() * scale to r.centerY() * scale
+    }
+
+    private fun assertRailChipAnswersFirstTap(navLayout: String) {
+        build(6, navLayout = navLayout)
+        driveByHand()
+        val flow = view.flowRectForTest()
+        val liftedAt = flick(-3000f, x0 = (flow.right - 20f) * scale)
+        rollTo(liftedAt, 250)
+        assertTrue("[$navLayout] rolling", fling.isRolling)
+        assertFalse(fling.isSettled)
+        assertEquals("all", view.categoryFilterForTest())
+        val (x, y) = chipCentrePx(2) // the "123" chip
+        val t0 = evClock
+        ev(t0, MotionEvent.ACTION_DOWN, x, y)
+        assertTrue("[$navLayout] a touch on the rail does not catch the cards", fling.isRolling)
+        evClock += 30
+        ev(t0, MotionEvent.ACTION_UP, x, y)
+        evClock += 400
+        assertEquals("[$navLayout] the first tap on the chip filters", "number", view.categoryFilterForTest())
+        assertFalse("[$navLayout] the filter change ends the roll", fling.isRolling)
+        assertEquals(0f, view.flowOffsetForTest(), 0f)
+        assertTrue(host.pasted.isEmpty())
+    }
+
+    @Test
+    fun `a tap on a category chip while the cards roll answers on the first tap`() = assertRailChipAnswersFirstTap("hfixed")
+
+    @Test
+    fun `a tap on a category chip answers on the first tap with the rail on the right too`() = assertRailChipAnswersFirstTap("vscroll")
+
+    @Test
+    fun `a tap on the search button while the cards roll opens the search on the first tap`() {
+        driveByHand()
+        val liftedAt = flick(-3000f)
+        rollTo(liftedAt, 250)
+        assertTrue(fling.isRolling)
+        val box = view.searchBoxRectForTest()!!
+        val x = box.centerX() * scale
+        val y = box.centerY() * scale
+        val t0 = evClock
+        ev(t0, MotionEvent.ACTION_DOWN, x, y)
+        assertTrue("a touch on the search button does not catch the cards", fling.isRolling)
+        evClock += 30
+        ev(t0, MotionEvent.ACTION_UP, x, y)
+        assertEquals("the first tap opened the search", 1, host.searchesOpened)
+        assertTrue(host.pasted.isEmpty())
+        // The cards were left to finish their roll on their own.
+        rollTo(liftedAt, fling.currentPlan?.durationMs?.toLong()?.plus(4) ?: 4)
+        assertFalse(fling.isRolling)
+        assertEquals(0f, view.flowOffsetForTest(), 0f)
+    }
+
+    @Test
+    fun `a touch on the rail that turns into a sideways drag takes the rolling flow over`() {
+        driveByHand()
+        val liftedAt = flick(-3000f)
+        rollTo(liftedAt, 250)
+        assertTrue(fling.isRolling)
+        val (x, y) = chipCentrePx(1)
+        val t0 = evClock
+        ev(t0, MotionEvent.ACTION_DOWN, x, y)
+        assertTrue("the DOWN on the rail leaves the roll running", fling.isRolling)
+        evClock += 8
+        ev(t0, MotionEvent.ACTION_MOVE, x + 40f, y) // past the 8 dp slop, sideways
+        assertFalse("but a sideways drag takes the cards over from the finger", fling.isRolling)
+        val before = view.flowSlotPositionForTest()
+        evClock += 8
+        ev(t0, MotionEvent.ACTION_MOVE, x + 40f + pitchPx / 2f, y)
+        assertEquals("one for one from here on", -0.5f, view.flowSlotPositionForTest() - before, 0.02f)
+        evClock += 8
+        ev(t0, MotionEvent.ACTION_CANCEL, x + 40f + pitchPx / 2f, y)
+        assertEquals("a cancelled drag still settles onto a card", 0f, view.flowOffsetForTest(), 0f)
+        assertEquals("all", view.categoryFilterForTest())
+        assertTrue(host.pasted.isEmpty())
     }
 
     // ═══════════════════════════════════════════════════════════════════
@@ -787,7 +943,7 @@ class ToolsTabClipFlingTest {
         val maxDu = cfg.scaledMaximumFlingVelocity / scale
         println("FEEL platform fling limits at xxhdpi: min ${cfg.scaledMinimumFlingVelocity} px/s (${minDu.roundToInt()} du/s), max ${cfg.scaledMaximumFlingVelocity} px/s (${maxDu.roundToInt()} du/s); touch slop ${cfg.scaledTouchSlop} px")
         assertTrue("the coverflow's flick threshold is above the platform's own floor", FlingMath.MIN_FLICK_SNAP > minDu)
-        assertTrue("and its twelve-card speed cap is below the platform's ceiling", FlingMath.maxSnapSpeed(ClipFlowMath.PITCH) < maxDu)
+        assertTrue("and its start-speed cap is below the platform's ceiling", FlingMath.maxSnapSpeed(ClipFlowMath.PITCH) < maxDu)
         assertEquals("the helper scales both into design units", minDu, fling.platformMinDu, 0.5f)
         assertEquals(maxDu, fling.platformMaxDu, 0.5f)
     }

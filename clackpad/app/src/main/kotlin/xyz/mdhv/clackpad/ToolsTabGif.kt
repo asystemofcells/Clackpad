@@ -641,6 +641,10 @@ class GifTabView(
     internal fun scrollForTest(): Float = scrollXDu
     internal fun maxScrollForTest(): Float = lastMaxScrollDu
 
+    /** Test seam: the centre (design units, view coordinates) of the rail's search icon. */
+    internal fun searchIconCentreDuForTest(): android.graphics.PointF =
+        computeRegions().railIcons.first { it.kind == RailIconKind.SEARCH }.rect.let { android.graphics.PointF(it.centerX(), it.centerY()) }
+
     /** Test seam: the centre (design units, view coordinates) of the first cell wholly on
      *  screen at the current scroll — somewhere a tap really lands on a GIF. */
     internal fun visibleCellCentreDuForTest(): android.graphics.PointF? {
@@ -953,8 +957,10 @@ class GifTabView(
                 downXpx = event.x; downYpx = event.y; lastXpx = event.x
                 moved = false; horizontalDrag = false; dragAccumDu = 0f
                 // Catch a coast where it is: this touch stops the grid, it picks no GIF.
-                caughtRoll = fling.isRolling
-                if (caughtRoll) fling.stop()
+                // Only a touch on the masonry catches: the search / recents icons beside
+                // it answer on their first tap, and a coast down to its last few dp counts
+                // as at rest (a tap on the GIF it settled on still inserts it).
+                caughtRoll = fling.catchRoll(computeRegions().scrollRect.contains(toDu(downXpx), toDu(downYpx)))
             }
             MotionEvent.ACTION_MOVE -> {
                 if (trackingPointerId < 0) return true

@@ -64,8 +64,9 @@ import kotlin.math.pow
 object FlingMath {
 
     /** Natural friction of a snapping roll (the clipboard coverflow): speed
-     *  decays like `e^(-2.6 t)`, i.e. a flywheel that coasts ~1.5-2.4 s from a
-     *  brisk to a hard flick. */
+     *  decays like `e^(-2.6 t)`, i.e. a flywheel that coasts ~1.3-1.9 s from a
+     *  brisk to a hard flick (a flick hard enough to hit the eight-slot
+     *  ceiling sheds speed a little faster, see [MAX_SNAP_SLOTS]). */
     const val FRICTION_SNAP = 2.6f
 
     /** A snapping roll is "over" once its speed has decayed to this
@@ -88,8 +89,20 @@ object FlingMath {
     const val MIN_FLICK_SNAP = 900f
 
     /** No snapping roll ever carries further than this many slots, however
-     *  hard the flick — so a flick never skips so far it feels random. */
-    const val MAX_SNAP_SLOTS = 12
+     *  hard the flick — so a flick never skips so far it feels random. Eight:
+     *  about one lap of a short (6-8 clip) looping clipboard, so even the
+     *  hardest push does not spin the loop round more than once (it was twelve
+     *  until the review of the recording's own flicks, which peak at
+     *  7,500-8,500 px/s). The roll is shortened to this by DRAG, not by
+     *  lowering its start speed: it still begins at the finger's own speed
+     *  (see [MAX_SNAP_SPEED_SLOTS]), it just sheds it faster. */
+    const val MAX_SNAP_SLOTS = 8
+
+    /** A release is honoured at its own speed up to the speed whose natural
+     *  roll would carry this many slots (~8,000 px/s at xxhdpi); only harder
+     *  than that is the start speed capped. Keeps the hand-off from finger to
+     *  roll continuous for every ordinary flick. */
+    const val MAX_SNAP_SPEED_SLOTS = 12
 
     /** A flick always advances at least this fraction of a slot in its own
      *  direction (never a "flick right" that lands on the slot to the left). */
@@ -98,6 +111,12 @@ object FlingMath {
     /** Never let `eps` (the leftover exponential at the end of the roll) get
      *  large: it only matters for absurdly slow releases. */
     private const val MAX_EPS = 0.5f
+
+    /** A roll with no more than this much left to travel (dp) counts as AT REST
+     *  to a touch: it is a tail the eye already reads as stopped. A touch then
+     *  finishes the roll (the last few dp are skipped) and is an ordinary tap,
+     *  instead of "catching" cards that have visibly stopped. */
+    const val SETTLED_REMAINING_DP = 8f
 
     /**
      * One roll: from [from] to [to] (same coordinate space the caller scrolls
@@ -173,7 +192,7 @@ object FlingMath {
     }
 
     /** The release speed whose natural snapping roll covers [slots] slots. */
-    fun maxSnapSpeed(pitch: Float, slots: Int = MAX_SNAP_SLOTS): Float {
+    fun maxSnapSpeed(pitch: Float, slots: Int = MAX_SNAP_SPEED_SLOTS): Float {
         val dist = slots * pitch
         var v = dist * FRICTION_SNAP
         repeat(4) { v = dist * FRICTION_SNAP / covered(epsFor(v, STOP_SPEED_SNAP)) }
@@ -293,7 +312,7 @@ object MotionPrefs {
  * Usage from a drag-scrolling view:
  * ```
  * onTouchEvent: fling.track(event)            // every event
- *   DOWN:  fling.stop()                       // catch a roll in progress
+ *   DOWN:  caught = fling.catchRoll(onScroller) // a touch on the moving surface stops it
  *   UP:    val v = fling.scrollVelocityDu(horizontal = true, pointerId)
  *          if (!fling.rollFree(scroll, v, 0f, max) { scroll = it; invalidate() }) <old stop>
  *          fling.endTracking()
@@ -427,6 +446,51 @@ class FlingScroller(private val view: View, private val duPerPx: () -> Float) {
     }
 
     private fun canRoll(): Boolean = attached() && !MotionPrefs.reduced(view.context)
+
+    /** Milliseconds since the live roll began, on the roll's own clock. */
+    private fun elapsedMs(): Float = (clock() - startMs).toFloat().coerceAtLeast(0f)
+
+    /** TEST SEAM — the live roll's speed right now (design units / s; 0 if none). */
+    internal fun speedNowDu(): Float = plan?.speedAt(elapsedMs()) ?: 0f
+
+    /** TEST SEAM — how far the live roll still has to go (design units; 0 if none). */
+    internal fun remainingNowDu(): Float {
+        val p = plan ?: return 0f
+        return max(0f, p.distance - abs(p.offsetAt(elapsedMs())))
+    }
+
+    /** True while a roll is live but has already slowed to a crawl or has only a
+     *  few dp left: the exponential tail of a snapping roll spends ~0.4 s
+     *  creeping the last 20 px, which the eye reads as stopped. A touch then is
+     *  an ordinary touch, not a catch. "Slow" is the platform's own fling floor
+     *  ([platformMinDu]: below it Android would not fling at all). */
+    val isSettled: Boolean
+        get() {
+            if (plan == null) return false
+            val remainingDu = FlingMath.SETTLED_REMAINING_DP * density * duPerPx()
+            return speedNowDu() < platformMinDu || remainingNowDu() < remainingDu
+        }
+
+    /**
+     * A finger has just landed. Call from ACTION_DOWN; the answer says whether this
+     * touch CAUGHT a coast that was still visibly moving, in which case the surface
+     * must treat the touch as "stop", never as a tap / pick / press (a drag that
+     * follows still scrolls from where the cards were caught).
+     *
+     *  - [onScroller] false (the touch is on a rail, a header, a button, another
+     *    row: not on the moving surface): the coast is left alone and false is
+     *    returned, so that control answers on its FIRST tap.
+     *  - the coast has [isSettled] (a crawl, or a few dp left): it is finished on the
+     *    spot, jumping to its resting position, and false is returned: the touch is
+     *    an ordinary tap on what is now at rest.
+     *  - otherwise the coast stops exactly where it is and true is returned.
+     */
+    fun catchRoll(onScroller: Boolean = true): Boolean {
+        if (plan == null || !onScroller) return false
+        val settled = isSettled
+        stop(jumpToEnd = settled)
+        return !settled
+    }
 
     private fun begin(p: FlingMath.Plan, frame: (Float) -> Unit, end: (() -> Unit)?): Boolean {
         stop(jumpToEnd = false)

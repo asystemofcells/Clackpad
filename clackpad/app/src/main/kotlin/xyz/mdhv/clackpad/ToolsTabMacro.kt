@@ -731,9 +731,10 @@ class MacroTabView(
                 trackingPointerId = event.getPointerId(0)
                 downXpx = event.x; downYpx = event.y; lastYpx = event.y
                 verticalDrag = false; moved = false
-                // Catch a coast where it is: this touch stops the list, it presses nothing.
-                caughtRoll = fling.isRolling
-                if (caughtRoll) fling.stop()
+                // Catch a coast where it is: this touch stops the list, it presses nothing
+                // (the whole tab scrolls, record button included). A coast down to its last
+                // few dp counts as at rest, so a tap on what it settled on still lands.
+                caughtRoll = fling.catchRoll()
                 val onKey = !caughtRoll && hitsCrater(toDuX(event.x), toDuY(event.y) + scrollY)
                 setCraterPressed(onKey)
                 // hy-crater's HX.click(): the key answers the finger, not the lift.
