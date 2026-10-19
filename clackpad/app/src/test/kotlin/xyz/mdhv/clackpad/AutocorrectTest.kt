@@ -180,7 +180,10 @@ class AutocorrectTest {
         assertEquals("saving", aggressive.correctionFor("waving"))
         assertNull(aggressive.correctionFor("leaving"))
         assertNull(aggressive.correctionFor("come"))
-        assertNull(aggressive.correctionFor("cone"))
+        // Changed in round 19: `cone` (absent from this thin fixture) is now 6.5 nats from the contraction stem `cmon`
+        // (one missing letter + one extra key), inside the aggressive budget of 7, and nothing competes with it, so aggressive
+        // mode offers c'mon. Balanced does not. With the real dictionary `cone` is a word and never gets here.
+        assertEquals("c\u2019mon", aggressive.correctionFor("cone"))
         assertNull(aggressive.correctionFor("talk"))
         assertNull(aggressive.correctionFor("tall"))
     }

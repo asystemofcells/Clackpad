@@ -638,8 +638,10 @@ class Autocorrect(
 
 /**
  * The tunable numbers of [Autocorrect]'s noisy channel. Costs are in nats (natural-log probability units):
- * a cost of 2 is an edit about e^-2 = 14 % as likely as no edit. The defaults are the values chosen on the
- * benchmark's DEV split (docs/PREDICTION_BENCHMARK.md, Round 19); tests build their own.
+ * a cost of 2 is an edit about e^-2 = 14 % as likely as no edit. The defaults were fitted on sets drawn from the
+ * benchmark's TRAIN split (scripts/prediction_bench/make_tuning_sets.py), with the false-positive rate held fixed while
+ * one number moved, and looked at on DEV; the TEST split was not used to choose any of them (docs/PREDICTION_BENCHMARK.md,
+ * Round 19). Tests build their own.
  */
 class AcParams(
     /** Substitution of a key by a neighbouring key (same row), diagonal neighbours cost [cAdjDiag] more. */
@@ -651,7 +653,7 @@ class AcParams(
     /** Two adjacent keys pressed in the wrong order. */
     val cTr: Float = 2.2f,
     /** A key missing from what was typed; one copy of a double letter missing. */
-    val cOm: Float = 3.2f,
+    val cOm: Float = 2.5f,
     val cOmDup: Float = 2.0f,
     /** An extra key; the same key twice; a neighbour of an adjacent key. */
     val cIns: Float = 4.0f,
