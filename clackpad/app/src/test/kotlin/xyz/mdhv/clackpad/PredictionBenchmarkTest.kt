@@ -467,6 +467,41 @@ class PredictionBenchmarkTest {
             }
         }
 
+        // ---- missing apostrophes in running text (round 19; absent from the round-18 baseline) ----
+        // A held-out unit of edited text typed whole with the apostrophe removed from every contraction of a closed
+        // list (scripts/prediction_bench/make_noapos_text.py): dont, im, thats, cant, ill, its ... Each stripped word is
+        // scored on the engine's event at its word boundary: restored to the gold contraction, left as typed, or changed
+        // to something else. The plain words of the same text that merely LOOK like contractions (its, well, were) are
+        // measured by the false-positive table's "apostrophe inserted" column.
+        run {
+            val file = File(cfg.data, "noapos.jsonl")
+            if (file.exists()) {
+                val t = Task("noapos_restore", listOf("restored", "unchanged", "harmful"))
+                for (o in readJsonl(file).take(if (smoke) 6 else Int.MAX_VALUE)) {
+                    val typed = o.s("typed")
+                    kb.reset("")
+                    typeText(kb, typed, lazy = false)
+                    kb.typeChar(' ', typed.length)
+                    val byEnd = HashMap<Int, PredictionBenchKeyboard.Event>()
+                    for (e in kb.events) byEnd[e.idx] = e
+                    val edits = o.getJSONArray("edits")
+                    for (k in 0 until edits.length()) {
+                        val ed = edits.getJSONArray(k)
+                        val ev = byEnd[ed.getInt(1)]
+                        val gold = ed.getString(2)
+                        val changed = ev?.to != null && ev.from != null && changeKind(ev.from, ev.to) != "casing"
+                        val restored = ev?.to != null && PredictionBenchMetrics.norm(normApos(ev.to!!)) == PredictionBenchMetrics.norm(gold)
+                        t.add(
+                            "${o.s("id")}#${ed.getInt(0)}", o.s("doc"), o.s("slice"), o.s("src"),
+                            listOf("family:" + ed.getString(4), if (ed.getInt(5) == 1) "stem:ordinary-word" else "stem:not-a-word"),
+                            if (restored) 1.0 else 0.0, if (!changed && !restored) 1.0 else 0.0, if (changed && !restored) 1.0 else 0.0,
+                        )
+                    }
+                }
+                tasks[t.name] = t
+            }
+        }
+
         // ---- the top phrases / sentences, typed with suggestions ----------------------------------------------
         for ((taskName, fileName) in listOf("phrases_top1000" to "phrases_top.txt", "phrases_curated" to "phrases_curated.txt")) {
             val phraseFile = File(dataRoot, "lists/$fileName")
@@ -766,6 +801,10 @@ class PredictionBenchmarkTest {
             sliceRows + listOf("ed:1" to "ed:1", "ed:2" to "ed:2", "ed:3+" to "ed:3+"))
         table("... and the correct words around those typos: spelling changed / apostrophe inserted", "noisy_correct_words",
             listOf("spelling_change" to "spelling changed", "apostrophe_change" to "apostrophe inserted"), sliceRows)
+        table("Missing apostrophes in running text (contractions typed without the apostrophe; word boundary events)", "noapos_restore",
+            listOf("restored" to "restored to gold", "unchanged" to "left as typed", "harmful" to "changed to something else"),
+            sliceRows + listOf("nt", "im", "ve", "ll", "d", "re", "s").map { "family: $it" to "family:$it" } +
+                listOf("stem is an ordinary word (its, ill, cant ...)" to "stem:ordinary-word", "stem is not a word (dont, im, thats ...)" to "stem:not-a-word"))
         table("FALSE POSITIVES: correct words typed as written (spelling changes), by word type", "autocorrect_false_positive",
             listOf("spelling_change" to "spelling changed", "apostrophe_change" to "apostrophe inserted", "casing_change" to "re-cased"),
             sliceRows + listOf("dict_top5k", "dict_rare", "oov_lower", "oov_name", "oov_acronym", "url_number_handle").map { it to "cat:$it" })

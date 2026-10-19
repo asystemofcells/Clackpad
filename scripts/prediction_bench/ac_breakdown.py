@@ -7,7 +7,8 @@
 Pools the three synthetic typo files (1 %, 3 %, 6 % per character) and groups every item by what the noise model did
 to the word: a single adjacent-key substitution, a swap, an omission, an extra neighbouring key, a doubled letter, a
 dropped copy of a double letter, or several of those ("multi"); plus "the typed form is itself a dictionary word" (a
-real-word error nothing here can fix without context). For each group the old and the new engine's corrected /
+real-word error nothing here can fix without context). The classes above contain those real-word items (22 % of the
+sample); the "non-word:" rows repeat each class without them. For each group the old and the new engine's corrected /
 changed-to-a-wrong-word rates with a document-level bootstrap interval, and the PAIRED difference in corrected rate
 with its own interval (the same items under both engines). Optionally the noisy-running-text task by edit distance.
 """
@@ -61,7 +62,13 @@ def main(argv=None):
             groups[op_class(o["ops"])].append((r, rec[0]))
             if o["typed_in_dict"]:
                 groups["typed form is a real word"].append((r, rec[0]))
-    order = ["all", "sub_adj", "transpose", "omit", "insert_adj", "double", "missed_double", "multi", "typed form is a real word"]
+            else:
+                # the same classes without the real-word items: what a corrector that sees one word can fix at all
+                groups["non-word: all"].append((r, rec[0]))
+                groups["non-word: " + op_class(o["ops"])].append((r, rec[0]))
+    order = ["all", "sub_adj", "transpose", "omit", "insert_adj", "double", "missed_double", "multi", "typed form is a real word",
+             "non-word: all", "non-word: sub_adj", "non-word: transpose", "non-word: omit", "non-word: insert_adj", "non-word: double",
+             "non-word: missed_double", "non-word: multi"]
 
     def column(recs, keyset, col):
         docs, vals = [], []
@@ -105,8 +112,53 @@ def main(argv=None):
         n = row["new_corrected"][3]
         print(f"| {g} | {n} | {f(row['old_corrected'])} | {f(row['new_corrected'])} | {100 * dv:+.1f} pp [{100 * dlo:+.1f}, {100 * dhi:+.1f}] | {f(row['old_wrong'])} | {f(row['new_wrong'])} |")
         out[g] = {"n": n, **{k: list(v[:3]) for k, v in row.items()}, "paired_delta": [dv, dlo, dhi]}
+    out["running_text"] = running_text(new, old)
     if args.json:
         args.json.write_text(json.dumps(out, indent=1))
+
+
+RUNNING = [
+    # (task, title, [(row label, group key)], column of "wrong/harmful")
+    ("noisy_typos", "Running text with typos (3 % per character): the typo word at its word boundary",
+     [("all", "all"), ("conv", "slice:conv"), ("formal", "slice:formal"), ("unseen", "slice:unseen"), ("ed:1", "ed:1"), ("ed:2", "ed:2")], 2),
+    ("noapos_restore", "Missing apostrophes (contractions typed without the apostrophe)",
+     [("all", "all"), ("conv", "slice:conv"), ("formal", "slice:formal"), ("unseen", "slice:unseen")]
+     + [(f"family {x}", f"family:{x}") for x in ("nt", "im", "ve", "ll", "d", "re", "s")]
+     + [("stem is an ordinary word", "stem:ordinary-word"), ("stem is not a word", "stem:not-a-word")], 2),
+]
+
+
+def running_text(new, old):
+    """The two running-text tasks: levels with a document-level interval for each engine and the paired difference."""
+    out = {}
+    for task, title, rows, wrong_col in RUNNING:
+        if task not in new or task not in old:
+            continue
+        print()
+        print(f"{title}")
+        print()
+        print("| group | n | old fixed | new fixed | paired difference | old wrong | new wrong |")
+        print("|---|---|---|---|---|---|---|")
+        for label, group in rows:
+            def level(items, col):
+                recs = [r for r in items[task] if paired.in_group(r, group)]
+                if not recs:
+                    return None
+                return M.mean_ci([r[1] for r in recs], [r[6][col] for r in recs])
+
+            o0, n0, o2, n2 = level(old, 0), level(new, 0), level(old, wrong_col), level(new, wrong_col)
+            if n0 is None or o0 is None:
+                continue
+            pd = paired.paired_delta(old[task], new[task], group, 0)
+
+            def f(t):
+                return f"{100 * t[0]:.1f} [{100 * t[1]:.1f}, {100 * t[2]:.1f}]"
+
+            delta = f"{100 * pd[0]:+.1f} pp [{100 * pd[1]:+.1f}, {100 * pd[2]:+.1f}]" if pd else "n/a"
+            print(f"| {label} | {n0[3]} | {f(o0)} | {f(n0)} | {delta} | {f(o2)} | {f(n2)} |")
+            out[f"{task}/{label}"] = {"n": n0[3], "old": list(o0[:3]), "new": list(n0[:3]), "paired_delta": list(pd[:3]) if pd else None,
+                                      "old_wrong": list(o2[:3]), "new_wrong": list(n2[:3])}
+    return out
 
 
 if __name__ == "__main__":

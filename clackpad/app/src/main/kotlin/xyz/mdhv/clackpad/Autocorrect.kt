@@ -31,7 +31,8 @@ import kotlin.math.ln
  *     small bonus when it follows the previous word in the bigram table ([followersOf]). The
  *     best candidate is applied only when its share of the probability mass, against the next two
  *     candidates AND against "the word is what the user meant" ([AcParams.kOov]), reaches the
- *     strength's threshold. That last term is what keeps names, slang and code from being "fixed".
+ *     strength's threshold (a clear-cut slip, one cheap key-level edit with no rival, needs less:
+ *     [AcParams.thetaUnique]). That last term is what keeps names, slang and code from being "fixed".
  *
  * Not thread-safe (scratch rows are instance state): used from the engine's single suggest thread.
  *
@@ -471,7 +472,13 @@ class Autocorrect(
         var denom = 1.0 + exp(t1 - kOov)
         for (i in 1 until cands.size) denom += exp(t1 - cands[i].total)
         val p = 1.0 / denom
-        val theta = if (aggressive) params.thetaAggressive else params.thetaBalanced
+        var theta = if (aggressive) params.thetaAggressive else params.thetaBalanced
+        // A clear-cut slip: the best candidate is one cheap key-level edit (a neighbouring key, a swapped pair, a doubled or
+        // dropped double letter, nothing on the first letter) and no other candidate is within [AcParams.uniqueGap] nats of it
+        // in edit cost. There is nothing for it to be confused with, so it clears a lower bar.
+        if (params.thetaUnique > 0f && theta > params.thetaUnique && cands[0].edit <= params.uniqueEdit &&
+            (1 until cands.size).none { cands[it].edit <= params.uniqueEdit + params.uniqueGap }
+        ) theta = params.thetaUnique
         return if (p >= theta) cands[0].out else null
     }
 
@@ -669,6 +676,15 @@ class AcParams(
     /** Apply when the best candidate's probability share is at least this. */
     val thetaBalanced: Float = 0.9f,
     val thetaAggressive: Float = 0.65f,
+    /**
+     * Lower bar (0 = off) for a clear-cut slip: the best candidate costs at most [uniqueEdit] nats of edit (one neighbouring-key
+     * substitution, swapped pair, doubled letter or dropped double; the first-letter penalty puts those out of reach) and no
+     * other candidate is within [uniqueGap] nats of that. Fitted on the TRAIN-derived sets (docs/PREDICTION_BENCHMARK.md,
+     * Round 19); everything else needs [thetaBalanced].
+     */
+    val thetaUnique: Float = 0.70f,
+    val uniqueEdit: Float = 2.35f,
+    val uniqueGap: Float = 0.9f,
     /** Cost bonus (nats) for a candidate that follows the previous word in the bigram table. */
     val bigramBonus: Float = 1.5f,
     /** Frequency rank given to a contraction stem as a target. */

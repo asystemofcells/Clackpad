@@ -89,6 +89,24 @@ class AutocorrectTest {
         assertEquals("and", ac.correctionFor("andd"))
     }
 
+    // Round 19: a clear-cut slip (one cheap key-level edit, no rival within 0.9 nats of edit cost) clears the lower bar
+    // AcParams.thetaUnique. Isolated by setting the ordinary bar above 1, so only the lower bar can let a fix through.
+    @Test
+    fun aClearCutSlipClearsALowerBarThanAnAmbiguousOne() {
+        fun build(thetaUnique: Float) = Autocorrect(params = AcParams(thetaBalanced = 1.1f, thetaUnique = thetaUnique)).also {
+            it.baseWords = listOf("tall", "talk", "the")
+            it.acStrength = "balanced"
+            it.applyDict()
+        }
+        val off = build(0f)
+        val on = build(0.5f)
+        assertNull("nothing clears 1.1 without the rule", off.fixFor("talj", mid))
+        assertEquals("one neighbouring-key slip (j for k) and no rival", "talk", on.fixFor("talj", mid))
+        assertNull("tall and talk are both one neighbouring-key slip from 'tali'", on.fixFor("tali", mid))
+        assertNull("a key that is not a neighbour is not a clear-cut slip", on.fixFor("tajk", mid))
+        assertNull("the first letter is never part of a clear-cut slip", on.fixFor("ralk", mid))
+    }
+
     // Changed in round 19: `pxozle -> people` (two non-adjacent substitutions) no longer exists as a case: it costs
     // 10 nats, more than the aggressive budget (7), because two wrong keys that are not even neighbours is a
     // different word, not a slip. The same strength contrast is pinned with a typo that sits between the two

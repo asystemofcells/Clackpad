@@ -1,4 +1,4 @@
-"""Round 19 tools: noisy running text, the casing miner's selection rules, the baseline scorer's word-level metrics."""
+"""Round 19 tools: noisy running text, apostrophe-stripped text, the casing miner's selection rules, the baseline scorer's word-level metrics."""
 
 import sys
 import unittest
@@ -8,6 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import ac_baselines  # noqa: E402
+import make_noapos_text  # noqa: E402
 import make_noisy_text  # noqa: E402
 import mine_casing  # noqa: E402
 
@@ -48,6 +49,37 @@ class NoisyText(unittest.TestCase):
             typed, edits = make_noisy_text.noisy("Alice Brown met Carol Davies", 0.5, "dev", f"c{seed}")
             for start, end, gold, tw, ed in edits:
                 self.assertEqual(tw[0].isupper(), gold[0].isupper())
+
+
+class NoApostropheText(unittest.TestCase):
+    TEXT = "I'm sure it's fine, but they don't know that we'll go; its roof is red and she said we're late. DON'T SHOUT. John's car, o'clock."
+
+    def test_edits_describe_the_typed_text_and_put_the_original_back(self):
+        typed, edits = make_noapos_text.strip_text(self.TEXT)
+        golds = [e[2] for e in edits]
+        self.assertEqual(golds, ["I'm", "it's", "don't", "we'll", "we're"])
+        out = typed
+        for start, end, gold, tw, fam, ordinary in sorted(edits, reverse=True):
+            self.assertEqual(typed[start:end], tw)
+            self.assertEqual(tw, gold.replace("'", ""))
+            out = out[:start] + gold + out[end:]
+        self.assertEqual(out, self.TEXT)
+
+    def test_families_and_ordinary_word_stems(self):
+        _, edits = make_noapos_text.strip_text(self.TEXT)
+        by = {e[2]: (e[4], e[5]) for e in edits}
+        self.assertEqual(by["I'm"], ("im", 0))
+        self.assertEqual(by["don't"], ("nt", 0))
+        self.assertEqual(by["it's"], ("s", 1))      # "its" is an ordinary word
+        self.assertEqual(by["we'll"], ("ll", 1))    # "well" too
+        self.assertEqual(by["we're"], ("re", 1))    # "were" too
+
+    def test_possessives_all_caps_and_other_apostrophes_are_untouched(self):
+        typed, _ = make_noapos_text.strip_text(self.TEXT)
+        self.assertIn("DON'T SHOUT", typed)
+        self.assertIn("John's car", typed)
+        self.assertIn("o'clock", typed)
+        self.assertIn("its roof", typed)
 
 
 class CasingMinerSelection(unittest.TestCase):
