@@ -2,48 +2,32 @@ package xyz.mdhv.clackpad
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
 /**
- * Parity tests for [Autocorrect] against the JavaScript it was ported from.
+ * Tests for [Autocorrect]. Until round 19 this file was a parity suite against the JavaScript the class was ported
+ * from (every expected value produced by running keyboard.html's autocorrect core). Round 19 replaced the candidate
+ * generation, the ranking and the confidence gate (a noisy-channel model: keyboard-weighted edit costs + a frequency
+ * prior + a "the user meant it" term, see the class doc), moved the apostrophe forms to [ContractionPolicy] (they need
+ * context) and dropped `thnx -> thanks` (text-speak is the user's register). The tests that pinned the old behaviour
+ * were changed deliberately; each carries the reason. What did NOT change and is still pinned here: the strength
+ * settings (gentle = maps only, balanced, aggressive), the typo map winning over everything but the shields, the
+ * dictionary-membership guard (come/cone, leaving/waving, talk/tall), the never-correct list, the session list of
+ * reverted fixes, the second-language shield, applyDict's ordering, [Autocorrect.editDistCap], [Autocorrect.isAdjSub],
+ * [Autocorrect.wordRank], [Autocorrect.fatFingerFix] and the CSV helpers.
  *
- * Every expected value in here was produced by RUNNING the real JS — the
- * `autocorrect core (TYPO..correctionFor)` block that
- * `scripts/extract_logic.mjs` carves out of keyboard.html into
- * `tests/generated/logic.generated.cjs` — with the same inputs, and recorded
- * verbatim. Nothing below is a guess about what the JS "should" do.
+ * Removed with their code: `bestCorrection` (edit distance then frequency, a one-edit budget) and `multiAdjFix`
+ * (same-length multi-slip pattern): the weighted search subsumes both, and a three-slip word such as `qttqched` now
+ * costs more than any budget on purpose (it is not a fat-finger slip, it is a different word).
  *
- * The first nine tests mirror `tests/autocorrect.test.js` case for case, in
- * its order, with its names. Those JS cases run against the 9,536-word
- * BASE_WORDS list; here they run against the small injected [fixture] below,
- * which was chosen so the JS produces the *same* answer for every one of them
- * (verified by re-running the JS with the fixture swapped in for the
- * dictionary). Injecting a fixture rather than baking a copy of the word list
- * into the port is the point: [Autocorrect.baseWords] is the seam a later wave
- * hands the real dict_full_en.txt to.
- *
- * The tests after those go further than the JS file does, because the reported
- * bugs in this area were all over-eager corrections of REAL words
- * (leaving->waving, come->cone, talk->tall).
- * [dictionaryMembershipIsTheGuardAgainstOverEagerCorrection] is the tripwire
- * for that class: the same six words, checked once with them in
- * the dictionary (nothing is corrected) and once with them removed (the
- * tempting neighbour immediately wins) — so a regression that weakens the
- * membership check cannot pass silently.
+ * The dictionary here is a 26-word fixture in frequency order, so ranks are tiny and every number below is exact.
  */
 class AutocorrectTest {
 
-    /**
-     * A small dictionary in frequency order (most common first) — order IS the
-     * rank, so it is chosen, not alphabetical. Contains, deliberately: the
-     * words the mirrored JS cases need ("the"/"and"/"people"), the reported
-     * over-eager-correction pairs (come/cone, leaving/waving, talk/tall) and
-     * targets for the fat-finger and multi-slip paths (word, weather,
-     * attached, situation).
-     */
     private val fixture = listOf(
         "the", "and", "that", "you", "not", "with", "have", "this", "from", "people",
         "come", "word", "help", "weather", "attached", "situation", "leaving", "talk",
@@ -57,7 +41,6 @@ class AutocorrectTest {
 
     private lateinit var ac: Autocorrect
 
-    /** Mirrors the JS file's beforeEach: balanced, no packs/userWords/noCorrect. */
     @Before
     fun setUp() {
         ac = Autocorrect()
@@ -79,8 +62,10 @@ class AutocorrectTest {
         return a
     }
 
+    private val mid = WordCtx(WordCtx.LOWER, sentenceStart = false, prev = "so")
+
     // ──────────────────────────────────────────────────────────────────────
-    // tests/autocorrect.test.js, case for case, in order.
+    // The strength settings (unchanged in meaning).
     // ──────────────────────────────────────────────────────────────────────
 
     @Test
@@ -104,25 +89,25 @@ class AutocorrectTest {
         assertEquals("and", ac.correctionFor("andd"))
     }
 
+    // Changed in round 19: `pxozle -> people` (two non-adjacent substitutions) no longer exists as a case: it costs
+    // 10 nats, more than the aggressive budget (7), because two wrong keys that are not even neighbours is a
+    // different word, not a slip. The same strength contrast is pinned with a typo that sits between the two
+    // budgets: `wethar` (a swapped-vowel substitution plus a missing letter, 6.7 nats).
     @Test
-    fun balancedTwoEditFixDoesNotApply() {
+    fun balancedWideEditDoesNotApplyAggressiveDoes() {
         ac.acStrength = "balanced"
-        // "pxozle" is a 2-substitution corruption of "people".
-        assertNull(ac.correctionFor("pxozle"))
-    }
-
-    @Test
-    fun aggressiveTwoEditFixAppliesForACommonTarget() {
+        assertNull(ac.correctionFor("wethar"))
         ac.acStrength = "aggressive"
-        assertEquals("people", ac.correctionFor("pxozle"))
+        assertEquals("weather", ac.correctionFor("wethar"))
+        assertNull(ac.correctionFor("pxozle"))
     }
 
     @Test
     fun acStrengthDifferentiatesBalancedVsAggressiveOnTheSameInput() {
         ac.acStrength = "balanced"
-        val balanced = ac.correctionFor("pxozle")
+        val balanced = ac.correctionFor("wethar")
         ac.acStrength = "aggressive"
-        val aggressive = ac.correctionFor("pxozle")
+        val aggressive = ac.correctionFor("wethar")
         assertFalse(balanced == aggressive)
     }
 
@@ -135,11 +120,11 @@ class AutocorrectTest {
     }
 
     @Test
-    fun shortWordsAreNeverEditDistanceCorrected() {
+    fun twoLetterWordsAreNeverEditCorrected() {
         ac.acStrength = "aggressive"
-        // "hot"/"not" etc. are deliberately left alone — too ambiguous at 3
-        // letters. "nda" is a 3-letter non-word one edit from a common word,
-        // so this proves the length guard rather than the dictionary.
+        for (w in listOf("", "a", "th", "tg", "nd")) assertNull("'$w'", ac.correctionFor(w))
+        // three letters ARE considered since round 19 (9 % of the benchmark's non-word typos are three-letter words), but
+        // a three-letter non-word nowhere near a dictionary word stays as typed
         assertNull(ac.correctionFor("nda"))
     }
 
@@ -153,30 +138,29 @@ class AutocorrectTest {
     // The reported-bug class: over-eager correction of real words.
     // ──────────────────────────────────────────────────────────────────────
 
+    // Changed in round 19: `leaving` (waving with two more edits) used to become `saving` at the aggressive setting; the
+    // weighted search prices that at more than the aggressive budget. A wrong FIRST letter is an expensive edit (it is
+    // the letter people get right) but one neighbouring-key slip on it is still inside the balanced budget.
     @Test
     fun dictionaryMembershipIsTheGuardAgainstOverEagerCorrection() {
-        // In the dictionary → untouched at every strength, even though each has
-        // a one-edit neighbour sitting right there in the same dictionary.
         for (strength in listOf("gentle", "balanced", "aggressive")) {
             val a = withDict(fixture, strength)
             for (w in listOf("come", "cone", "leaving", "waving", "talk", "tall")) {
                 assertNull("$strength must not correct the real word '$w'", a.correctionFor(w))
             }
         }
-        // Removed from the dictionary → the neighbour wins immediately. This is
-        // what the membership check above is holding back, and it is why a
-        // regression there is a corruption bug and not a cosmetic one.
+        // Removed from the dictionary → the neighbour wins, but only as far as the strength allows.
         val balanced = withDict(thinFixture, "balanced")
         assertEquals("saving", balanced.correctionFor("waving"))
-        assertNull(balanced.correctionFor("leaving"))   // 2 edits — balanced won't
-        assertNull(balanced.correctionFor("come"))      // 4 letters, no 1-edit target left
+        assertNull(balanced.correctionFor("leaving"))
+        assertNull(balanced.correctionFor("come"))
         assertNull(balanced.correctionFor("cone"))
         assertNull(balanced.correctionFor("talk"))
         assertNull(balanced.correctionFor("tall"))
 
         val aggressive = withDict(thinFixture, "aggressive")
         assertEquals("saving", aggressive.correctionFor("waving"))
-        assertEquals("saving", aggressive.correctionFor("leaving"))
+        assertNull(aggressive.correctionFor("leaving"))
         assertNull(aggressive.correctionFor("come"))
         assertNull(aggressive.correctionFor("cone"))
         assertNull(aggressive.correctionFor("talk"))
@@ -188,13 +172,13 @@ class AutocorrectTest {
     // ──────────────────────────────────────────────────────────────────────
 
     @Test
-    fun gentleCorrectsOnlyExactTypoKeys() {
+    fun gentleCorrectsOnlyExactTypoKeysAndTheApostropheRules() {
         val a = withDict(fixture, "gentle")
         assertEquals("the", a.correctionFor("teh"))
         assertEquals("don’t", a.correctionFor("dont"))
         assertEquals("you’re", a.correctionFor("youre"))
         for (w in listOf(
-            "andd", "pxozle", "nda", "the", "wprd", "qttqched", "situqtiok",
+            "andd", "pxozle", "nda", "the", "wprd", "situqtiok",
             "leaving", "come", "talk", "tall", "cone", "waving",
             "peoplr", "helpp", "weathee", "doednt", "havemt", "wasbt", "coudlnt",
         )) {
@@ -209,11 +193,17 @@ class AutocorrectTest {
         assertEquals("and", a.correctionFor("andd"))
         assertEquals("word", a.correctionFor("wprd"))          // adjacent-key slip
         assertEquals("people", a.correctionFor("peoplr"))      // adjacent-key slip
-        assertEquals("help", a.correctionFor("helpp"))         // 1 edit, rank < 280
+        assertEquals("help", a.correctionFor("helpp"))         // doubled key
         assertEquals("weather", a.correctionFor("weathee"))
-        assertEquals("attached", a.correctionFor("qttqched"))  // multi-slip
-        assertEquals("situation", a.correctionFor("situqtiok")) // multi-slip
-        assertNull(a.correctionFor("pxozle"))                  // 2 edits — aggressive only
+        assertEquals("weather", a.correctionFor("westher"))
+        assertEquals("weather", a.correctionFor("wexther"))
+        assertEquals("people", a.correctionFor("pople"))       // a dropped letter
+        assertEquals("would", a.correctionFor("wuold"))        // swapped keys
+        assertEquals("things", a.correctionFor("thingz"))
+        assertEquals("situation", a.correctionFor("situqtiok")) // two slips, both on neighbouring keys
+        assertNull(a.correctionFor("qttqched"))                // three slips: a different word
+        assertNull(a.correctionFor("wethar"))                  // wide: aggressive only
+        assertNull(a.correctionFor("pxozle"))
         assertNull(a.correctionFor("nda"))
         assertNull(a.correctionFor("the"))
     }
@@ -227,9 +217,9 @@ class AutocorrectTest {
         assertEquals("people", a.correctionFor("peoplr"))
         assertEquals("help", a.correctionFor("helpp"))
         assertEquals("weather", a.correctionFor("weathee"))
-        assertEquals("attached", a.correctionFor("qttqched"))
         assertEquals("situation", a.correctionFor("situqtiok"))
-        assertEquals("people", a.correctionFor("pxozle"))      // the one that differs
+        assertEquals("weather", a.correctionFor("wethar"))     // the one that differs from balanced
+        assertNull(a.correctionFor("pxozle"))
         assertNull(a.correctionFor("nda"))
         assertNull(a.correctionFor("the"))
     }
@@ -238,69 +228,197 @@ class AutocorrectTest {
     fun emptyAcStrengthFallsBackToBalanced() {
         val a = withDict(fixture, "")
         assertEquals("and", a.correctionFor("andd"))
-    }
-
-    @Test
-    fun shortAndEmptyInputs() {
-        val a = withDict(fixture, "aggressive")
-        for (w in listOf("", "a", "th", "tha", "nda")) assertNull(a.correctionFor(w))
+        assertNull(a.correctionFor("wethar"))
     }
 
     // ──────────────────────────────────────────────────────────────────────
-    // Contraction stems: bestCorrection also scans TYPO's KEYS, so a one-edit
-    // adjacent slip of a misspelt contraction resolves to the apostrophe form.
+    // Misspelt contractions: the apostrophe forms are candidates too.
     // ──────────────────────────────────────────────────────────────────────
 
     @Test
-    fun contractionStemsResolveToTheApostropheForm() {
+    fun misspeltContractionStemsResolveToTheApostropheForm() {
         val balanced = withDict(fixture, "balanced")
         assertEquals("doesn’t", balanced.correctionFor("doednt"))
         assertEquals("haven’t", balanced.correctionFor("havemt"))
         assertEquals("wasn’t", balanced.correctionFor("wasbt"))
-        assertNull(balanced.correctionFor("coudlnt"))   // transposition, not an adjacent slip
-
-        val aggressive = withDict(fixture, "aggressive")
-        assertEquals("doesn’t", aggressive.correctionFor("doednt"))
-        assertEquals("wasn’t", aggressive.correctionFor("wasbt"))
-        assertNull(aggressive.correctionFor("coudlnt"))
-        // Not a typo: at aggressive the 2-edit budget lets the ordinary word
-        // "have" (rank 6) outscore the 1e9-ranked stem, so "havemt" resolves
-        // differently from balanced. Faithful to the JS, which does the same.
-        assertEquals("have", aggressive.correctionFor("havemt"))
+        // a swapped pair used to be out of reach ("transposition, not an adjacent slip"); the weighted search takes it
+        assertEquals("couldn’t", balanced.correctionFor("coudlnt"))
     }
 
     // ──────────────────────────────────────────────────────────────────────
-    // multiAdjFix — the physical-slip path, which runs even at 'balanced'.
+    // The noisy channel itself.
     // ──────────────────────────────────────────────────────────────────────
 
     @Test
-    fun multiAdjFixTakesWordsWhereEverySlipIsANeighbouringKey() {
-        val a = withDict(fixture, "balanced")
-        assertEquals("attached", a.multiAdjFix("qttqched"))
-        assertEquals("situation", a.multiAdjFix("situqtiok"))
-        assertEquals("situation", a.multiAdjFix("situqtiol"))
+    fun candidatesAreRankedByEditCostPlusFrequencyPrior() {
+        val c = ac.candidatesFor("andd", 7.0, 3)
+        assertEquals("and", c[0].word)
+        // a neighbour-key substitution is cheaper than any other substitution
+        val adj = ac.candidatesFor("wprd", 7.0, 1)[0]
+        assertEquals("word", adj.word)
+        assertEquals(2.0, adj.edit, 1e-6)
+        // a swapped pair is cheaper than a one-letter-away non-neighbour
+        assertEquals(2.2, ac.candidatesFor("wuold", 7.0, 1)[0].edit, 1e-6)
+        // the frequency prior breaks a tie between equally cheap edits: "the" (rank 0) beats "tall"
+        assertEquals("the", ac.candidatesFor("thw", 7.0, 2)[0].word)
     }
 
     @Test
-    fun multiAdjFixTakesOneNonAdjacentSlipOnLongCommonWords() {
-        val a = withDict(fixture, "balanced")
-        // 'b' is not adjacent to 'a', but the word is >= 7 chars, the other
-        // slip IS adjacent and the target's rank is < 3000 → the loose branch.
-        assertEquals("situation", a.multiAdjFix("situbtiok"))
-        assertEquals("situation", a.multiAdjFix("situbtiob"))
-        assertEquals("attached", a.multiAdjFix("attbcjed"))
+    fun anEditOnTheFirstLetterIsDearerThanTheSameEditLaterInTheWord() {
+        val first = ac.candidatesFor("wprd", 7.0, 1)[0].edit       // p for o, second letter
+        val firstLetter = ac.candidatesFor("eord", 7.0, 1).firstOrNull { it.word == "word" }
+        assertEquals(2.0, first, 1e-6)
+        assertNotNull(firstLetter)
+        assertTrue("first-letter slip must cost more", firstLetter!!.edit > first + 2.0)
     }
 
     @Test
-    fun multiAdjFixRejectsShortWordsAndSingleSlips() {
-        val a = withDict(fixture, "balanced")
-        assertNull(a.multiAdjFix("wprd"))       // < 5 chars
-        assertNull(a.multiAdjFix("wprds"))      // 5 chars, but no 2-slip target
-        assertNull(a.multiAdjFix("westher"))    // only one slip → diffs < 2
-        assertNull(a.multiAdjFix("wexther"))
-        // …which correctionFor then picks up through bestCorrection instead.
-        assertEquals("weather", a.correctionFor("westher"))
-        assertEquals("weather", a.correctionFor("wexther"))
+    fun theBigramHookBreaksATieInFavourOfTheCandidateThatFollowsThePreviousWord() {
+        val a = withDict(listOf("the", "tall", "tell", "ball", "bell"), "balanced")
+        // "tsll" is one neighbouring-key slip from both "tall" and "tell" (s is next to a and to e)
+        val plain = a.candidatesFor("tsll", 7.0, 2)
+        assertEquals(2, plain.size)
+        a.followersOf = { prev -> if (prev == "so") listOf("tell") else emptyList() }
+        val withContext = a.candidatesFor("tsll", 7.0, 2, prev = "so")
+        assertEquals("tell", withContext[0].word)
+    }
+
+    @Test
+    fun theSearchFindsWordsAppendedAfterTheBaseDictionary() {
+        ac.userWords = "zorbify"
+        ac.applyDict()
+        assertEquals("zorbify", ac.correctionFor("zorbigy"))
+    }
+
+    @Test
+    fun theSortedIndexIsRebuiltWhenTheBaseListChanges() {
+        assertEquals("people", ac.correctionFor("peoplr"))
+        ac.baseWords = listOf("table", "chair")
+        ac.applyDict()
+        assertEquals("table", ac.correctionFor("tablr"))
+        assertNull(ac.correctionFor("peoplr"))
+    }
+
+    // ──────────────────────────────────────────────────────────────────────
+    // Who may be corrected: shape, position, tokens, shields (round 19).
+    // ──────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun aCapitalisedWordInTheMiddleOfASentenceIsAName() {
+        val name = WordCtx(WordCtx.CAPITALISED, sentenceStart = false, prev = "met")
+        assertNull(ac.fixFor("peoplr", name))
+        assertEquals("people", ac.fixFor("peoplr", mid))
+    }
+
+    @Test
+    fun aCapitalisedWordAtTheStartOfASentenceIsStillCorrected() {
+        val start = WordCtx(WordCtx.CAPITALISED, sentenceStart = true)
+        assertEquals("people", ac.fixFor("peoplr", start))
+    }
+
+    @Test
+    fun anAllCapsWordIsAnAcronymAndMixedCaseIsABrand() {
+        assertNull(ac.fixFor("peoplr", WordCtx(WordCtx.ALL_CAPS)))
+        assertNull(ac.fixFor("peoplr", WordCtx(WordCtx.MIXED)))
+        // …but the explicit typo map still fixes a shouted known typo
+        assertEquals("the", ac.fixFor("teh", WordCtx(WordCtx.ALL_CAPS)))
+    }
+
+    @Test
+    fun aWordGluedToAUrlHandleOrNumberIsLeftAlone() {
+        assertNull(ac.fixFor("peoplr", WordCtx(joined = true)))
+        assertNull(ac.fixFor("teh", WordCtx(joined = true)))
+    }
+
+    @Test
+    fun elongationIsEmphasisNotATypo() {
+        ac.userWords = ""
+        assertNull(ac.correctionFor("peopleee"))
+        assertNull(ac.correctionFor("helppp"))
+        assertEquals("help", ac.correctionFor("helpp"))
+    }
+
+    @Test
+    fun protectedChatWordsAreNeverEditCorrected() {
+        assertEquals("and", ac.correctionFor("andd"))
+        ac.protectedWords = setOf("andd")
+        assertNull(ac.correctionFor("andd"))
+    }
+
+    @Test
+    fun extraTyposAreExactMatchesAtEveryStrengthAndLoseToTheShields() {
+        ac.extraTypos = mapOf("anythign" to "anything")
+        ac.acStrength = "gentle"
+        assertEquals("anything", ac.correctionFor("anythign"))
+        ac.noCorrect = "anythign"
+        ac.applyDict()
+        assertNull(ac.correctionFor("anythign"))
+    }
+
+    @Test
+    fun contractionRulesRunBeforeTheTypoMapAndHonourContext() {
+        ac.baseWords = fixture + "ill"          // the real dictionary has the adjective
+        ac.applyDict()
+        // "ill" is a real word: only after a word that makes the contraction the likely reading
+        assertEquals("I’ll", ac.fixFor("ill", WordCtx(sentenceStart = true)))
+        assertEquals("I’ll", ac.fixFor("ill", WordCtx(prev = "and")))
+        assertNull(ac.fixFor("ill", WordCtx(prev = "feel")))
+        assertNull(ac.fixFor("ill", WordCtx()))
+        // never for an ALL-CAPS token
+        assertNull(ac.fixFor("ill", WordCtx(WordCtx.ALL_CAPS, sentenceStart = true)))
+    }
+
+    @Test
+    fun theNeverCorrectListBlocksApostropheFixesToo() {
+        ac.noCorrect = "dont"
+        ac.applyDict()
+        assertNull(ac.correctionFor("dont"))
+        ac.sessionNoCorrect.add("cant")
+        assertNull(ac.correctionFor("cant"))
+        assertEquals("won’t", ac.correctionFor("wont"))
+    }
+
+    // ──────────────────────────────────────────────────────────────────────
+    // WordCtx.parse: what the engine reads at a word boundary.
+    // ──────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun parseReadsShapeSentenceStartPreviousWordAndGluedTokens() {
+        val a = WordCtx.parse("hello there ill ", "ill", " ")!!
+        assertEquals(WordCtx.LOWER, a.shape)
+        assertEquals("there", a.prev)
+        assertFalse(a.sentenceStart)
+        assertFalse(a.joined)
+
+        val b = WordCtx.parse("See you. Ill ", "ill", " ")!!
+        assertEquals(WordCtx.CAPITALISED, b.shape)
+        assertTrue(b.sentenceStart)
+        assertEquals("", b.prev)
+
+        assertEquals(WordCtx.ALL_CAPS, WordCtx.parse("it is NASA ", "nasa", " ")!!.shape)
+        assertEquals(WordCtx.MIXED, WordCtx.parse("an iPhone ", "iphone", " ")!!.shape)
+        assertTrue(WordCtx.parse("ill ", "ill", " ")!!.sentenceStart)
+        assertTrue(WordCtx.parse("line one\nill ", "ill", " ")!!.sentenceStart)
+        assertTrue(WordCtx.parse("\"Stop.\" ill ", "ill", " ")!!.sentenceStart)
+    }
+
+    @Test
+    fun parseMarksTokensThatAreNotWords() {
+        assertTrue(WordCtx.parse("mail me at john@example ", "example", " ")!!.joined)
+        assertTrue(WordCtx.parse("see www.example.", "example", ".")!!.joined)
+        assertTrue(WordCtx.parse("#peoplr ", "peoplr", " ")!!.joined)
+        assertTrue(WordCtx.parse("model x2peoplr ", "peoplr", " ")!!.joined)
+        assertTrue(WordCtx.parse("peoplr2", "peoplr", "2")!!.joined)
+        assertTrue(WordCtx.parse("well-peoplr ", "peoplr", " ")!!.joined)
+        assertTrue(WordCtx.parse("a/peoplr ", "peoplr", " ")!!.joined)
+        assertFalse(WordCtx.parse("hello peoplr,", "peoplr", ",")!!.joined)
+    }
+
+    @Test
+    fun parseReturnsNullWhenTheFieldDoesNotEndWithTheWord() {
+        assertNull(WordCtx.parse("something else ", "ill", " "))
+        assertNull(WordCtx.parse("ill", "ill", " "))
+        assertNull(WordCtx.parse("", "ill", " "))
     }
 
     // ──────────────────────────────────────────────────────────────────────
@@ -338,14 +456,16 @@ class AutocorrectTest {
 
     @Test
     fun isAdjSubUsesTheInjectedAdjacencyTable() {
-        // A layout where nothing neighbours anything: every fat-finger path dies.
+        // A layout where nothing neighbours anything: every fat-finger path dies, and a neighbouring-key slip is
+        // priced as any other substitution (5 nats, not 2).
         val flat = Autocorrect(keyAdj = emptyMap())
         flat.baseWords = fixture
         flat.acStrength = "balanced"
         flat.applyDict()
         assertFalse(flat.isAdjSub("wprd", "word"))
         assertNull(flat.fatFingerFix("wprd"))
-        assertNull(flat.multiAdjFix("qttqched"))
+        assertEquals(5.0, flat.candidatesFor("wprd", 7.0, 1)[0].edit, 1e-6)
+        assertEquals(2.0, ac.candidatesFor("wprd", 7.0, 1)[0].edit, 1e-6)
     }
 
     @Test
@@ -361,19 +481,6 @@ class AutocorrectTest {
         assertEquals("word", ac.fatFingerFix("wprd"))
         assertEquals("people", ac.fatFingerFix("peoplr"))
         assertNull(ac.fatFingerFix("helpp"))    // a doubled letter is not a substitution
-    }
-
-    @Test
-    fun bestCorrectionScoresEditsThenFrequency() {
-        assertEquals(Autocorrect.Correction("and", 1, false, 1), ac.bestCorrection("andd", 1))
-        assertNull(ac.bestCorrection("pxozle", 1))
-        assertEquals(Autocorrect.Correction("people", 2, false, 9), ac.bestCorrection("pxozle", 2))
-        // A contraction stem hit carries the 1e9 sentinel rank, and the value
-        // returned is the TYPO *replacement*, not the stem.
-        assertEquals(
-            Autocorrect.Correction("doesn’t", 1, true, Autocorrect.MISSING_RANK),
-            ac.bestCorrection("doednt", 1),
-        )
     }
 
     // ──────────────────────────────────────────────────────────────────────
@@ -451,9 +558,10 @@ class AutocorrectTest {
     fun secondLanguageWordsAreRealWordsAndAreNeverTouched() {
         ac.acStrength = "aggressive"
         assertEquals("the", ac.correctionFor("teh"))
-        ac.secondLanguageWords = setOf("teh", "pxozle")
+        ac.secondLanguageWords = setOf("teh", "pxozle", "peoplr")
         assertNull(ac.correctionFor("teh"))       // beats even the TYPO map
-        assertNull(ac.correctionFor("pxozle"))
+        assertNull(ac.correctionFor("peoplr"))
+        assertTrue(ac.isProtected("teh"))
     }
 
     @Test
@@ -463,26 +571,29 @@ class AutocorrectTest {
         assertEquals(emptyList<String>(), Autocorrect.splitCsv("  , ,"))
         // JS String.prototype.trim also strips NBSP and the BOM, which
         // Character.isWhitespace() does not.
-        assertEquals("x", Autocorrect.jsTrim("  ﻿ x   "))
+        assertEquals("x", Autocorrect.jsTrim("  ﻿ x   "))
         assertEquals(listOf("a", "b"), Autocorrect.splitCsv(" a ,﻿b　"))
         assertEquals(listOf("x"), Autocorrect.splitCsv(" x "))
     }
 
     // ──────────────────────────────────────────────────────────────────────
-    // The tables themselves, compared against a dump of the JS objects.
+    // The tables themselves.
     // ──────────────────────────────────────────────────────────────────────
 
+    // Changed in round 19: this used to compare the whole map, in order, against a dump of the JS object (81 entries).
+    // The 54 apostrophe entries moved to ContractionPolicy (context-aware) and `thnx -> thanks` was dropped: it
+    // expands text-speak, and there is no setting that asks for that.
     @Test
-    fun typoMapMatchesTheJavaScriptObjectEntryForEntryAndInOrder() {
-        assertEquals(81, Autocorrect.TYPO.size)
-        assertEquals(JS_TYPO, Autocorrect.TYPO.entries.joinToString("|") { "${it.key}=${it.value}" })
-        // Key order is what bestCorrection() scans the contraction stems in,
-        // so it is behaviour, not cosmetics.
-        assertEquals(Autocorrect.TYPO.keys.toList(), Autocorrect.TYPO_KEYS)
-        assertEquals("teh", Autocorrect.TYPO_KEYS.first())
-        assertEquals("yuo", Autocorrect.TYPO_KEYS.last())
-        // The apostrophe is U+2019, not ASCII.
-        assertEquals("don’t", Autocorrect.TYPO["dont"])
+    fun typoMapHoldsOnlyRealTyposNoApostropheFormsAndNoTextSpeak() {
+        assertEquals(31, Autocorrect.TYPO.size)
+        assertEquals("the", Autocorrect.TYPO["teh"])
+        assertEquals("a lot", Autocorrect.TYPO["alot"])
+        assertEquals("you", Autocorrect.TYPO["yuo"])
+        assertTrue(Autocorrect.TYPO.values.none { '’' in it })
+        assertFalse(Autocorrect.TYPO.containsKey("thnx"))
+        assertFalse(Autocorrect.TYPO.containsKey("dont"))
+        assertTrue(ContractionPolicy.ALWAYS.containsKey("dont"))
+        assertEquals("don’t", ContractionPolicy.ALWAYS["dont"])
     }
 
     @Test
@@ -494,29 +605,6 @@ class AutocorrectTest {
     }
 
     private companion object {
-        /** `Object.keys(TYPO).map(k => k+'='+TYPO[k]).join('|')`, from the real JS. */
-        const val JS_TYPO =
-            "teh=the|adn=and|hte=the|taht=that|wnat=want|wiht=with|recieve=receive|" +
-            "seperate=separate|definately=definitely|occured=occurred|untill=until|" +
-            "becuase=because|freind=friend|thier=their|alot=a lot|tommorow=tomorrow|" +
-            "wich=which|youre=you’re|dont=don’t|cant=can’t|" +
-            "wont=won’t|im=I’m|ive=I’ve|ill=I’ll|" +
-            "doesnt=doesn’t|didnt=didn’t|isnt=isn’t|wasnt=wasn’t|" +
-            "couldnt=couldn’t|shouldnt=shouldn’t|wouldnt=wouldn’t|" +
-            "thats=that’s|whats=what’s|lets=let’s|gonna=gonna|" +
-            "realy=really|becasue=because|beleive=believe|wierd=weird|agian=again|" +
-            "thnx=thanks|youll=you’ll|youve=you’ve|youd=you’d|" +
-            "theyre=they’re|theyll=they’ll|theyve=they’ve|" +
-            "theyd=they’d|weve=we’ve|hes=he’s|shes=she’s|" +
-            "havent=haven’t|hasnt=hasn’t|hadnt=hadn’t|" +
-            "arent=aren’t|werent=weren’t|mustnt=mustn’t|" +
-            "theres=there’s|heres=here’s|wheres=where’s|" +
-            "couldve=could’ve|shouldve=should’ve|wouldve=would’ve|" +
-            "mightve=might’ve|mustve=must’ve|aint=ain’t|" +
-            "oclock=o’clock|yall=y’all|cmon=c’mon|whove=who’ve|" +
-            "whos=who’s|hows=how’s|ans=and|nad=and|tge=the|thw=the|" +
-            "jsut=just|waht=what|cna=can|nto=not|yuo=you"
-
         /** The same dump of the JS KEY_ADJ the logic tests run against. */
         const val JS_KEY_ADJ =
             "q=was|w=qeasd|e=wrsdf|r=etdfg|t=ryfgh|y=tughj|u=yihjk|i=uojkl|o=ipkl|" +

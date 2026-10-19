@@ -1,45 +1,57 @@
 package xyz.mdhv.clackpad
 
 import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.ln
 
 /**
- * Autocorrect — the native Kotlin port of keyboard.html's autocorrect core.
+ * Autocorrect — the native corrector. Started as the Kotlin port of keyboard.html's
+ * autocorrect core (TYPO / editDistCap / bestCorrection / applyDict / wordRank /
+ * fatFingerFix / multiAdjFix / correctionFor); round 19 replaced its candidate
+ * generation, ranking and confidence gate (the dictionary-membership rule, the
+ * explicit typo map, the strength settings, applyDict and the never-correct /
+ * vernacular / second-language shields are unchanged in meaning).
  *
- * Source of truth: the `autocorrect core (TYPO..correctionFor)` block in
- * `app/src/main/assets/keyboard.html` (the region `scripts/extract_logic.mjs`
- * carves out as Region D), i.e. TYPO / TYPO_KEYS / editDistCap / bestCorrection
- * / applyDict / wordRank / wordSet / isAdjSub / fatFingerFix / multiAdjFix /
- * correctionFor. Behaviour is a byte-for-byte port of the CURRENT committed JS,
- * verified case-for-case against it in AutocorrectTest (see that file's header
- * for how the vectors were produced).
+ * What a fix is now, in order (each step returns as soon as it decides):
+ *  1. shields: the never-correct list, this session's reverted fixes, learned
+ *     vernacular and second-language words are never touched ([isProtected]);
+ *     neither is a word that is part of a URL / e-mail / handle / number / hyphenated
+ *     token ([WordCtx.joined]) or typed in mixed case (`iPhone`, `McDonald`).
+ *  2. apostrophes: [ContractionPolicy] (context-aware: `dont` always, `ill` only after
+ *     "and", "think", at a sentence start ...).
+ *  3. the explicit typo maps ([TYPO] plus the curated `typo_map_en.txt` asset passed in
+ *     as [extraTypos]): exact matches, any strength except nothing-at-all.
+ *  4. gentle stops here. Otherwise a word that is already in the dictionary, shorter
+ *     than 4 letters, an ALL-CAPS token or a capitalised word in mid-sentence (a name) is
+ *     left alone.
+ *  5. noisy channel: every dictionary word within a budget of weighted edit cost is a
+ *     candidate. The cost of an edit is how likely a thumb makes it (a neighbouring key
+ *     is cheap, a swapped pair is cheap, a repeated or dropped double letter is cheap, the
+ *     first letter is expensive to get wrong); the prior of a candidate is its frequency
+ *     (Zipf over the dictionary rank, 1/(rank + r0)), plus a bonus when it follows the
+ *     previous word in the bigram table. The best candidate is applied only when its
+ *     share of the probability mass, against the second and third candidates AND against
+ *     "the word is what the user meant" ([AcParams.kOov]), is at least the strength's
+ *     threshold. That last term is what keeps names, slang and code from being "fixed".
  *
  * Discipline, deliberately matching KeyboardHealth.kt: no Android types, no
  * I/O, no clock, no globals. Every input — the dictionary, the frequency
  * order, the add-on packs, the learned-vernacular list, the key-adjacency
- * table — is passed in, so this runs unchanged on a plain JVM under JUnit and
- * a later wave can wire the real 118k-word asset in without touching a line of
- * the logic below.
+ * table — is passed in, so this runs unchanged on a plain JVM under JUnit.
  *
- * Two behaviours of the JS are deliberately NOT reproduced; both are
- * JavaScript accidents rather than intended keyboard behaviour, and both are
- * documented at their call sites:
- *  - `TYPO[w]` in JS walks Object.prototype, so `correctionFor("constructor")`
- *    returns the `Object` constructor *function* (which the bridge then commits
- *    as the literal text "function Object() { [native code] }"). Kotlin's Map
- *    has no prototype chain, so "constructor" is simply not a typo key here.
- *  - The JS `applyDict()` kicks off `loadFullDict()` when the full dictionary
- *    has not landed yet. Loading is I/O and belongs to the caller; this class
- *    only ever consults the [baseWords] it was handed.
+ * The one JavaScript accident that is still not reproduced: `TYPO[w]` in JS walks
+ * Object.prototype, so `correctionFor("constructor")` returned the `Object`
+ * constructor function. Kotlin's Map has no prototype chain.
  */
 class Autocorrect(
     /**
      * Keyboard adjacency: for each key, the keys physically next to it.
-     * keyboard.html derives this from live key geometry (deriveKeyAdjacency()),
-     * so a later wave passes the layout's real table; [DEFAULT_KEY_ADJ] is
-     * exactly what that function produces for the default QWERTY geometry and
-     * is what both the JS tests and these tests run against.
+     * [DEFAULT_KEY_ADJ] is what keyboard.html's deriveKeyAdjacency() produces
+     * for the default QWERTY geometry; a later wave passes the layout's real table.
      */
     private val keyAdj: Map<Char, String> = DEFAULT_KEY_ADJ,
+    /** The tunable numbers of the noisy channel (see [AcParams]). */
+    private val params: AcParams = AcParams(),
 ) {
 
     // ──────────────────────────────────────────────────────────────────────
@@ -67,7 +79,7 @@ class Autocorrect(
     /**
      * The dictionary, in frequency order (most common first) — the JS
      * `FULL_DICT || BASE_WORDS`. Order is load-bearing: it *is* the frequency
-     * rank every confidence gate in here is expressed in.
+     * rank the candidate prior is expressed in.
      */
     var baseWords: List<String> = emptyList()
 
@@ -82,6 +94,23 @@ class Autocorrect(
 
     /** WORDS2_SET: words valid in the active second language (CFG.lang2). */
     var secondLanguageWords: Set<String> = emptySet()
+
+    /** Curated typo -> fix pairs from assets/typo_map_en.txt (the engine loads them), consulted after [TYPO]. */
+    var extraTypos: Map<String, String> = emptyMap()
+
+    /**
+     * Words the user's chat register uses on purpose (text-speak, slang: lol, brb, omw, tmrw ...) and
+     * that the dictionary may not contain. They are never edit-corrected. Not suggestions, not targets.
+     */
+    var protectedWords: Set<String> = emptySet()
+
+    /**
+     * Context hook: the words that follow [prev] in the bigram table (strongest first), or empty. A
+     * candidate in that list gets [AcParams.bigramBonus]. The engine wires this to
+     * [NativeSuggest.bigramFollowers]; a stronger language model can replace it later without touching
+     * the channel.
+     */
+    var followersOf: ((String) -> List<String>)? = null
 
     /**
      * sessionNoCorrect: fixes the user explicitly reverted this session. Not
@@ -98,12 +127,7 @@ class Autocorrect(
     private var activeRank: MutableMap<String, Int>? = null
     private var noCorrectSet: Set<String> = emptySet()
 
-    /**
-     * WORD_BY_LEN. keyboard.html's buildWordIndexes() also builds first-letter
-     * and first+last-letter buckets, but those exist for suggestWords() and
-     * decodeGlide(); nothing in the autocorrect core reads them, so they are
-     * left to whichever wave ports those functions.
-     */
+    /** WORD_BY_LEN (length -> words in frequency order). */
     private var wordByLen: Map<Int, List<String>> = emptyMap()
 
     /** The active dictionary in frequency order (ACTIVE_WORDS). */
@@ -114,6 +138,12 @@ class Autocorrect(
 
     /** NO_CORRECT, as rebuilt by the last [applyDict]. */
     fun noCorrectWords(): Set<String> = noCorrectSet
+
+    /** True when [lowerWord] must not be changed by ANY correction path (typo fix, apostrophe, casing):
+     *  the never-correct list (manual + learned vernacular), a fix the user reverted this session, or a
+     *  word of the active second language. */
+    fun isProtected(lowerWord: String): Boolean =
+        noCorrectSet.contains(lowerWord) || sessionNoCorrect.contains(lowerWord) || secondLanguageWords.contains(lowerWord)
 
     /**
      * Rebuild the active dictionary from [baseWords] plus the user's own
@@ -142,6 +172,7 @@ class Autocorrect(
 
         val nc = HashSet(splitCsv(noCorrect).map { it.lowercase() })
         buildWordIndexes()
+        buildSortedIndex()
         // The typo map must never touch learned vernacular either (dictionary
         // membership alone doesn't stop TYPO[w], which is checked first in
         // correctionFor).
@@ -189,7 +220,7 @@ class Autocorrect(
     /**
      * Nearest real word reachable by a single adjacent-key slip
      * (frequency-ordered). Indexed by length: an adjacent-key sub cannot
-     * change word length.
+     * change word length. Feeds the suggestion strip's "closest" chip.
      */
     fun fatFingerFix(w: String): String? {
         val bucket = wordByLen[w.length] ?: return null
@@ -197,131 +228,300 @@ class Autocorrect(
         return null
     }
 
-    /**
-     * Best dictionary correction for [w] within [maxd] edits, ranked by
-     * (edits, frequency). An adjacent-key substitution counts as half an edit
-     * so plausible fat-finger slips beat coincidental same-distance words.
-     */
-    fun bestCorrection(w: String, maxd: Int): Correction? {
-        var best: Correction? = null
-        var bestScore = Double.POSITIVE_INFINITY
-        val lo = w.length - maxd
-        val hi = w.length + maxd
-        for (len in lo..hi) {
-            val bucket = wordByLen[len] ?: continue
-            for (x in bucket) {
-                if (x.length < 2 || x == w) continue
-                val ed = editDistCap(w, x, maxd)
-                if (ed > maxd) continue
-                val adj = isAdjSub(w, x)
-                val i = wordRank(x)
-                // fewer edits, then more frequent (lower index)
-                val score = (ed - if (adj) 0.5 else 0.0) * 1e6 + i
-                if (score < bestScore) {
-                    bestScore = score
-                    best = Correction(x, ed, adj, i)
+    // ──────────────────────────────────────────────────────────────────────
+    // The noisy channel.
+    // ──────────────────────────────────────────────────────────────────────
+
+    /** 26 letters + "anything else" (index 26). */
+    private fun ix(c: Char): Int = if (c in 'a'..'z') c - 'a' else 26
+
+    private val adjacent = Array(27) { BooleanArray(27) }
+    private val subCost = Array(27) { FloatArray(27) }
+
+    init {
+        val rowOf = HashMap<Char, Int>()
+        for ((r, row) in QWERTY_ROWS.withIndex()) for (c in row) rowOf[c] = r
+        for (a in 'a'..'z') {
+            for (b in (keyAdj[a] ?: "")) {
+                if (b !in 'a'..'z') continue
+                adjacent[ix(a)][ix(b)] = true
+            }
+        }
+        val vowels = "aeiouy"
+        for (a in 0..26) for (b in 0..26) {
+            val ca = 'a' + a
+            val cb = 'a' + b
+            subCost[a][b] = when {
+                a == b -> 0f
+                a < 26 && b < 26 && adjacent[a][b] -> {
+                    val diag = rowOf[ca] != null && rowOf[cb] != null && rowOf[ca] != rowOf[cb]
+                    params.cAdj + (if (diag) params.cAdjDiag else 0f)
                 }
+                a < 26 && b < 26 && ca in vowels && cb in vowels -> params.cVowel
+                else -> params.cSub
             }
         }
-        // Contraction stems (doesnt, didnt, …): a 1-edit adjacent slip resolves
-        // to the apostrophe form. The MISSING_RANK sentinel keeps these out of
-        // the "common word" fast-accept, so they only win on a genuine
-        // adjacent-key typo (via the adj gate).
-        for (k in TYPO_KEYS) {
-            if (k.length < 3 || k == w || abs(k.length - w.length) > maxd) continue
-            val ed = editDistCap(w, k, maxd)
-            if (ed > maxd) continue
-            val adj = isAdjSub(w, k)
-            val score = (ed - if (adj) 0.5 else 0.0) * 1e6 + MISSING_RANK
-            if (score < bestScore) {
-                bestScore = score
-                best = Correction(TYPO.getValue(k), ed, adj, MISSING_RANK)
-            }
-        }
-        return best
+    }
+
+    // ---- the search: a walk over the dictionary as an implicit trie ------------------------------------------
+    //
+    // Scanning 119k words with a dynamic-programming edit distance costs milliseconds. Instead the base words are
+    // kept as a lexicographically sorted index (a few hundred KB of ints, built once per dictionary) and walked as
+    // a trie: all words that share a prefix are one contiguous range, the DP row for a prefix is computed once for
+    // the whole range, and a range is dropped as soon as the best cell of its row is over budget.
+
+    /** Base words sorted by spelling; entries are indices into [baseWords]. */
+    private var sortedBase: IntArray = IntArray(0)
+    private var sortedFor: List<String>? = null
+
+    private fun buildSortedIndex() {
+        val base = baseWords
+        if (sortedFor === base) return
+        val order = base.indices.sortedBy { base[it] }
+        sortedBase = IntArray(order.size) { order[it] }
+        sortedFor = base
+    }
+
+    private val cTr = params.cTr.toDouble()
+    private val pen0 = params.pen0.toDouble()
+    private val cOmD = params.cOm.toDouble()
+    private val cOmDupD = params.cOmDup.toDouble()
+    private val rowsBuf = Array(MAX_WORD + params.maxLenDiff + 4) { DoubleArray(MAX_WORD + 2) }
+    private val linBuf = Array(3) { DoubleArray(MAX_WORD + 2) }
+
+    /** Cost of the typed letter at [k] being an EXTRA key press. */
+    private fun insCost(a: String, k: Int): Double {
+        val ch = a[k]
+        val prev = if (k > 0) a[k - 1] else '\u0000'
+        val next = if (k + 1 < a.length) a[k + 1] else '\u0000'
+        if (ch == prev || ch == next) return params.cInsDup.toDouble()
+        val i = ix(ch)
+        if (i < 26 && ((prev != '\u0000' && adjacent[i][ix(prev)]) || (next != '\u0000' && adjacent[i][ix(next)]))) return params.cInsAdj.toDouble()
+        return params.cIns.toDouble()
     }
 
     /**
-     * Multi-slip fat-finger: same length, 2-3 substitutions where the slips are
-     * adjacent-key presses (qttqched -> attached). One non-adjacent slip is
-     * tolerated on longer words against a common target (situqtiok ->
-     * situation). Confidence comes from the physical-slip pattern, so this runs
-     * even at 'balanced'.
+     * One step of the weighted Damerau-Levenshtein (optimal string alignment) table between what was typed [a]
+     * and a candidate being spelled one letter at a time: [r1] is the row for the candidate prefix of length j-1,
+     * [r2] the row for j-2 (null while j < 2), [out] receives the row for j, [c] is the candidate's j-th letter
+     * and [cPrev] its (j-1)-th. Returns the smallest cell of the new row. Any edit on the first letter pays pen0.
      */
-    fun multiAdjFix(w: String): String? {
-        if (w.length < 5) return null
-        val maxSlips = if (w.length >= 8) 3 else 2
-        var loose: String? = null
-        for (x in activeWords) {
-            if (x.length != w.length) continue
-            var diffs = 0
-            var adj = 0
-            var ok = true
-            for (i in w.indices) {
-                if (w[i] != x[i]) {
-                    if (++diffs > maxSlips) { ok = false; break }
-                    if ((keyAdj[w[i]] ?: "").indexOf(x[i]) >= 0) adj++
-                }
+    private fun step(a: String, la: Int, insC: DoubleArray, r2: DoubleArray?, r1: DoubleArray, out: DoubleArray, c: Char, cPrev: Char, j: Int): Double {
+        val om = (if (j > 1 && cPrev == c) cOmDupD else cOmD) + (if (j == 1) pen0 else 0.0)
+        out[0] = r1[0] + om
+        var rowMin = out[0]
+        val ic = ix(c)
+        for (i in 1..la) {
+            val ai = a[i - 1]
+            var v = if (ai == c) r1[i - 1] else r1[i - 1] + subCost[ix(ai)][ic] + (if (i == 1 && j == 1) pen0 else 0.0)
+            val omv = r1[i] + om
+            if (omv < v) v = omv
+            val insv = out[i - 1] + insC[i - 1] + (if (i == 1) pen0 else 0.0)
+            if (insv < v) v = insv
+            if (r2 != null && i > 1 && ai == cPrev && a[i - 2] == c) {
+                val t = r2[i - 2] + cTr + (if (i == 2 && j == 2) pen0 else 0.0)
+                if (t < v) v = t
             }
-            if (!ok || diffs < 2) continue
-            if (adj == diffs) return x                       // every slip is a neighbour — take it
-            if (loose == null && w.length >= 7 && adj >= diffs - 1 && wordRank(x) < 3000) loose = x
+            out[i] = v
+            if (v < rowMin) rowMin = v
         }
-        return loose
+        return rowMin
+    }
+
+    /** One scored candidate. */
+    class Scored(val word: String, val out: String, val edit: Double, val total: Double)
+
+    /** State of one query: the typed word, its per-letter insertion costs and the running best list. */
+    private inner class Query(val a: String, val budget: Double, val keep: Int, val follow: List<String>?) {
+        val la = a.length
+        val insC = DoubleArray(la) { insCost(a, it) }
+        val best = ArrayList<Scored>(keep + 1)
+        val path = CharArray(MAX_WORD + params.maxLenDiff + 4)
+        val maxDepth = la + params.maxLenDiff
+        var nodes = 0
+
+        fun row0(r: DoubleArray) {
+            r[0] = 0.0
+            for (i in 1..la) r[i] = r[i - 1] + insC[i - 1] + (if (i == 1) pen0 else 0.0)
+        }
+
+        fun offer(word: String, out: String, d: Double, rank: Int) {
+            var t = d + params.gamma * ln((rank + params.r0).toDouble())
+            if (follow != null && follow.contains(word)) t -= params.bigramBonus
+            if (best.size == keep && t >= best[keep - 1].total) return
+            val s = Scored(word, out, d, t)
+            var k = best.size
+            best.add(s)
+            while (k > 0 && best[k - 1].total > t) { best[k] = best[k - 1]; k-- }
+            best[k] = s
+            if (best.size > keep) best.removeAt(best.size - 1)
+        }
+
+        /** Edit cost of the whole of [x] (a word outside the sorted index), or INF over budget. */
+        fun linear(x: String): Double {
+            val lb = x.length
+            if (lb > maxDepth || lb > MAX_WORD) return INF
+            val bufs = linBuf
+            var i2 = -1
+            var i1 = 0
+            row0(bufs[0])
+            for (j in 1..lb) {
+                val outIdx = (0..2).first { it != i1 && it != i2 }
+                val m = step(a, la, insC, if (i2 >= 0) bufs[i2] else null, bufs[i1], bufs[outIdx], x[j - 1], if (j > 1) x[j - 2] else '\u0000', j)
+                if (m > budget) return INF
+                i2 = i1; i1 = outIdx
+            }
+            return bufs[i1][la]
+        }
+
+        fun dfs(lo: Int, hi: Int, depth: Int) {
+            val words = baseWords
+            val sorted = sortedBase
+            var i = lo
+            val w0 = words[sorted[lo]]
+            if (w0.length == depth) {
+                if (depth >= 2) {
+                    val d = rowsBuf[depth][la]
+                    if (d <= budget) {
+                        val idx = sorted[lo]
+                        if (wordRank(w0) == idx) offer(w0, w0, d, idx)
+                    }
+                }
+                i = lo + 1
+            }
+            if (depth >= maxDepth) return
+            while (i < hi) {
+                val ch = words[sorted[i]][depth]
+                // end of this letter's group: every word in [i, hi) has the same first `depth` letters and is longer,
+                // so the letter at `depth` is non-decreasing and a binary search finds the first one above `ch`
+                var a0 = i + 1
+                var b0 = hi
+                while (a0 < b0) {
+                    val mid = (a0 + b0) ushr 1
+                    if (words[sorted[mid]][depth] > ch) b0 = mid else a0 = mid + 1
+                }
+                val j = a0
+                path[depth] = ch
+                nodes++
+                val m = step(a, la, insC, if (depth >= 1) rowsBuf[depth - 1] else null, rowsBuf[depth], rowsBuf[depth + 1], ch, if (depth >= 1) path[depth - 1] else '\u0000', depth + 1)
+                if (m <= budget) dfs(i, j, depth + 1)
+                i = j
+            }
+        }
+    }
+
+    /** Trie nodes visited by the last [candidatesFor] call (a cost probe for tests and tuning). */
+    var lastNodes: Int = 0
+        private set
+
+    /** Could [x] be what was typed as [w] as far as the FIRST letter goes (cheap pre-filter for the linear scans)? */
+    private fun firstLetterPlausible(w: String, x: String): Boolean {
+        val w0 = w[0]
+        val x0 = x[0]
+        if (w0 == x0) return true
+        if (adjacent[ix(w0)][ix(x0)]) return true
+        if (w.length > 1 && x0 == w[1]) return true                    // typed one extra letter first
+        if (x.length > 1 && w0 == x[1]) return true                    // typed without the first letter
+        return false
     }
 
     /**
-     * Decide the auto-correction for the word just typed, honouring
-     * [acStrength]. Returns the replacement string or null. The explicit TYPO
-     * map always wins; beyond that, real edit-distance matching kicks in with
-     * confidence guards so common valid words are never mangled.
+     * Every candidate within [budget] of [w], best first (at most [keep]), scored as edit cost + prior.
+     * Dictionary words and the contraction stems ([ContractionPolicy.STEMS]) compete in one list; a stem
+     * is output as its apostrophe form.
+     */
+    fun candidatesFor(w: String, budget: Double, keep: Int = 4, prev: String = ""): List<Scored> {
+        val n = w.length
+        if (n < 2 || n > MAX_WORD) return emptyList()
+        if (sortedFor !== baseWords) buildSortedIndex()
+        val follow = if (prev.isNotEmpty()) followersOf?.invoke(prev) else null
+        val q = Query(w, budget, keep, follow)
+        if (sortedBase.isNotEmpty()) {
+            q.row0(rowsBuf[0])
+            q.dfs(0, sortedBase.size, 0)
+        }
+        // words appended after the base dictionary (personal words, learned vernacular, packs) and the stems: a short linear scan
+        for (k in baseWords.size until activeWords.size) {
+            val x = activeWords[k]
+            if (x.length < 2 || !firstLetterPlausible(w, x)) continue
+            val d = q.linear(x)
+            if (d <= budget && wordRank(x) == k) q.offer(x, x, d, k)
+        }
+        for (stem in ContractionPolicy.STEMS) {
+            if (stem.length < 3 || abs(stem.length - n) > params.maxLenDiff || !firstLetterPlausible(w, stem)) continue
+            val d = q.linear(stem)
+            if (d <= budget && d > 0.0) q.offer(stem, ContractionPolicy.ALWAYS.getValue(stem), d, params.stemRank)
+        }
+        lastNodes = q.nodes
+        return q.best
+    }
+
+    /** The channel's decision for an unknown, edit-correctable word, or null. */
+    private fun channel(w: String, ctx: WordCtx, aggressive: Boolean): String? {
+        val n = w.length
+        val budget = if (aggressive) params.budgetAggressive else params.budget
+        val cands = candidatesFor(w, budget.toDouble(), 3, ctx.prev)
+        if (cands.isEmpty()) return null
+        val t1 = cands[0].total
+        // P(best) = 1 / (1 + e^(T1-K) + sum over the others e^-(Ti-T1)) ... the user meant it as typed has cost K.
+        var kOov = params.kOov.toDouble()
+        if (n <= 4) kOov += params.kShort
+        if (n == 3) kOov += params.kLen3
+        var denom = 1.0 + exp(t1 - kOov)
+        for (i in 1 until cands.size) denom += exp(t1 - cands[i].total)
+        val p = 1.0 / denom
+        val theta = if (aggressive) params.thetaAggressive else params.thetaBalanced
+        return if (p >= theta) cands[0].out else null
+    }
+
+    /**
+     * Decide the auto-correction for the word just typed, honouring [acStrength]. [w] is lower-case letters;
+     * [ctx] says how it was typed and what surrounds it (default: nothing known, treated as lower-case in
+     * mid-sentence). Returns the replacement (lower-case, apostrophe forms with U+2019) or null. See the
+     * class header for the order of the steps.
      *
-     *   gentle      — known-typo map only (safest)
-     *   balanced    — + a single confident edit (close, common, or a fat-finger slip)
-     *   aggressive  — + two-edit fixes toward reasonably common words
+     *   gentle      — the known-typo maps and the apostrophe rules only (safest)
+     *   balanced    — + noisy-channel fixes at the balanced threshold
+     *   aggressive  — + a wider edit budget and a lower threshold
      */
-    fun correctionFor(w: String): String? {
-        // Personal exception list: words autocorrect must never touch (names,
-        // slang, project jargon the user actually types on purpose).
-        if (noCorrectSet.contains(w)) return null
-        // Same idea, but scoped to this session and set automatically: the user
-        // already told us — via the always-on typed-vs-fixed choice — that this
-        // exact fix was wrong, so don't offer it again this session.
-        if (sessionNoCorrect.contains(w)) return null
-        // Code-mixed typing (Hinglish/Spanglish/etc): a word that's valid in
-        // the active second language is a real word here, full stop.
-        if (secondLanguageWords.contains(w)) return null
-        // NOTE: the JS is `if(TYPO[w]) return TYPO[w]`, which also resolves
-        // Object.prototype keys — see this class's header. A plain map lookup
-        // is the intended behaviour.
+    fun fixFor(w: String, ctx: WordCtx = WordCtx.NONE, allowEdit: Boolean = true): String? {
+        if (isProtected(w)) return null
+        if (ctx.joined || ctx.shape == WordCtx.MIXED) return null
+        if (ctx.shape != WordCtx.ALL_CAPS) ContractionPolicy.fixFor(w, ctx.prev, ctx.sentenceStart)?.let { return it }
+        // NOTE: the JS is `if(TYPO[w]) return TYPO[w]`, which also resolves Object.prototype keys; a plain map
+        // lookup is the intended behaviour.
         TYPO[w]?.let { return it }
+        extraTypos[w]?.let { return it }
         val strength = if (acStrength.isEmpty()) "balanced" else acStrength
-        if (strength == "gentle") return null
-        // Never "correct" a word that's already in the dictionary, and leave
-        // very short words alone (3-letter words like "not"/"hot" are too
-        // ambiguous to auto-swap). This membership check is the guard that
-        // stops the reported come->cone / leaving->waving class of corruption.
-        if (w.length < 4 || wordSet().contains(w)) return null
-        val maxd = if (strength == "aggressive" && w.length >= 6) 2 else 1
-        val c = bestCorrection(w, maxd) ?: return multiAdjFix(w)
-        if (strength == "balanced") {
-            // one edit, and either a plausible fat-finger slip or a clearly common word
-            if (c.ed == 1 && (c.adj || c.rank < 280)) return c.word
-            return multiAdjFix(w)
-        }
-        // aggressive
-        if (c.ed == 1) return c.word
-        if (c.ed == 2 && c.rank < 360) return c.word    // two edits only for fairly common targets
-        return multiAdjFix(w)
+        if (strength == "gentle" || !allowEdit) return null
+        // Never "correct" a word that's already in the dictionary, and leave very short words alone
+        // (3-letter words like "not"/"hot" are too ambiguous to auto-swap). This membership check is the
+        // guard that stops the reported come->cone / leaving->waving class of corruption.
+        if (w.length < params.minLen || wordSet().contains(w) || protectedWords.contains(w) || hasElongation(w)) return null
+        // Names and acronyms: a capitalised word in the middle of a sentence, or ALL CAPS, is not a typo.
+        if (ctx.shape == WordCtx.ALL_CAPS || (ctx.shape == WordCtx.CAPITALISED && !ctx.sentenceStart)) return null
+        return channel(w, ctx, strength == "aggressive")
     }
 
-    /** A candidate correction: the word, its edit distance, whether the single
-     *  differing key was an adjacent one, and the target's frequency rank. */
-    data class Correction(val word: String, val ed: Int, val adj: Boolean, val rank: Int)
+    /** Three or more of the same letter in a row ("soooo", "yesss", "haaappy"): emphasis, not a slip. */
+    private fun hasElongation(w: String): Boolean {
+        for (i in 2 until w.length) if (w[i] == w[i - 1] && w[i] == w[i - 2]) return true
+        return false
+    }
+
+    /** [fixFor] with nothing known about the surroundings (the original entry point). */
+    fun correctionFor(w: String): String? = fixFor(w, WordCtx.NONE)
 
     companion object {
         /** wordRank()'s "not in the dictionary" sentinel — the JS 1e9. */
         const val MISSING_RANK: Int = 1_000_000_000
+
+        /** Longest word the channel will score (scratch rows are sized for it). */
+        const val MAX_WORD: Int = 40
+
+        private const val INF = 1e9
+
+        private val QWERTY_ROWS = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
 
         /**
          * Levenshtein distance between [a] and [b], capped at [maxd] (returns
@@ -363,10 +563,10 @@ class Autocorrect(
          * settings fields, where a pasted NBSP is entirely possible.
          */
         private fun isJsSpace(c: Char): Boolean = when (c) {
-            '\t', '\n', '\u000B', '\u000C', '\r',            // TAB LF VT FF CR
-            ' ', ' ', ' ', ' ', ' ',     // SP NBSP OGHAM LS PS
-            ' ', ' ', '　', '﻿' -> true   // NNBSP MMSP IDSP BOM
-            else -> c in ' '..' '                  // EN QUAD .. HAIR SPACE
+            '\t', '\n', '\u000B', '\u000C', '\r',                              // TAB LF VT FF CR
+            ' ', '\u00A0', '\u1680', '\u2028', '\u2029',                        // SP NBSP OGHAM LS PS
+            '\u202F', '\u205F', '\u3000', '\uFEFF' -> true                       // NNBSP MMSP IDSP BOM
+            else -> c in '\u2000'..'\u200A'                                     // EN QUAD .. HAIR SPACE
         }
 
         /** JS `s.trim()`. */
@@ -385,16 +585,10 @@ class Autocorrect(
             s.split(',').map { jsTrim(it) }.filter { it.isNotEmpty() }
 
         /**
-         * The known-typo map. Insertion order is load-bearing twice over:
-         * bestCorrection() scans these keys as contraction stems and keeps the
-         * FIRST strictly-better score, so a reorder can change which apostrophe
-         * form a misspelt contraction resolves to. LinkedHashMap reproduces
-         * JS's Object.keys() order exactly.
-         *
-         * `’` is U+2019 RIGHT SINGLE QUOTATION MARK — the curly apostrophe
-         * keyboard.html emits, not ASCII `'`. AutocorrectTest compares the
-         * whole map against a dump of the JS object rather than trusting the
-         * eye (or this file's encoding) on that distinction.
+         * The built-in known-typo map (exact matches only). Round 19 moved the apostrophe forms to
+         * [ContractionPolicy] (they need context) and dropped `thnx -> thanks`: text-speak is the user's
+         * register, not a typo (see [AcParams] / docs). The longer curated list lives in
+         * assets/typo_map_en.txt and arrives as [extraTypos].
          */
         @JvmField
         val TYPO: Map<String, String> = linkedMapOf(
@@ -404,48 +598,15 @@ class Autocorrect(
             "definately" to "definitely", "occured" to "occurred",
             "untill" to "until", "becuase" to "because", "freind" to "friend",
             "thier" to "their", "alot" to "a lot",
-            "tommorow" to "tomorrow", "wich" to "which", "youre" to "you’re",
-            "dont" to "don’t", "cant" to "can’t",
-            "wont" to "won’t", "im" to "I’m", "ive" to "I’ve",
-            "ill" to "I’ll", "doesnt" to "doesn’t", "didnt" to "didn’t",
-            "isnt" to "isn’t", "wasnt" to "wasn’t", "couldnt" to "couldn’t",
-            "shouldnt" to "shouldn’t", "wouldnt" to "wouldn’t",
-            "thats" to "that’s", "whats" to "what’s", "lets" to "let’s",
+            "tommorow" to "tomorrow", "wich" to "which",
             "gonna" to "gonna", "realy" to "really",
             "becasue" to "because", "beleive" to "believe", "wierd" to "weird",
-            "agian" to "again", "thnx" to "thanks",
-            // Contractions — the apostrophe versions people expect (only forms
-            // that are NOT themselves valid standalone words, so nothing common
-            // gets mangled).
-            "youll" to "you’ll", "youve" to "you’ve", "youd" to "you’d",
-            "theyre" to "they’re", "theyll" to "they’ll",
-            "theyve" to "they’ve", "theyd" to "they’d",
-            "weve" to "we’ve", "hes" to "he’s", "shes" to "she’s",
-            "havent" to "haven’t", "hasnt" to "hasn’t", "hadnt" to "hadn’t",
-            "arent" to "aren’t", "werent" to "weren’t",
-            "mustnt" to "mustn’t", "theres" to "there’s",
-            "heres" to "here’s", "wheres" to "where’s",
-            "couldve" to "could’ve", "shouldve" to "should’ve",
-            "wouldve" to "would’ve", "mightve" to "might’ve",
-            "mustve" to "must’ve",
-            "aint" to "ain’t", "oclock" to "o’clock", "yall" to "y’all",
-            "cmon" to "c’mon", "whove" to "who’ve", "whos" to "who’s",
-            "hows" to "how’s",
+            "agian" to "again",
             // Transposition slips, from the hardening pass on main.
-            "ans" to "and", "nad" to "and", "tge" to "the", "thw" to "the",
+            "nad" to "and", "tge" to "the", "thw" to "the",
             "jsut" to "just", "waht" to "what", "cna" to "can",
             "nto" to "not", "yuo" to "you",
         )
-
-        /**
-         * Stems of the contraction map (JS `Object.keys(TYPO)`). A MISSPELLED
-         * contraction ("doednt") is never an exact TYPO key, and the dictionary
-         * holds no apostrophe forms, so it could never be fixed;
-         * bestCorrection() scans these so a 1-edit adjacent slip of one
-         * resolves to its apostrophe form.
-         */
-        @JvmField
-        val TYPO_KEYS: List<String> = TYPO.keys.toList()
 
         /**
          * What keyboard.html's deriveKeyAdjacency() produces for
@@ -464,5 +625,129 @@ class Autocorrect(
             'z' to "asx", 'x' to "asdzc", 'c' to "sdfxv", 'v' to "dfgc",
             'b' to "hjkn", 'n' to "jklbm", 'm' to "kln",
         )
+    }
+}
+
+/**
+ * The tunable numbers of [Autocorrect]'s noisy channel. Costs are in nats (natural-log probability units):
+ * a cost of 2 is an edit about e^-2 = 14 % as likely as no edit. The defaults are the values chosen on the
+ * benchmark's DEV split (docs/PREDICTION_BENCHMARK.md, Round 19); tests build their own.
+ */
+class AcParams(
+    /** Substitution of a key by a neighbouring key (same row), diagonal neighbours cost [cAdjDiag] more. */
+    val cAdj: Float = 2.0f,
+    val cAdjDiag: Float = 0.3f,
+    /** Substitution by a vowel for another vowel (phonetic), and any other substitution. */
+    val cVowel: Float = 3.5f,
+    val cSub: Float = 5.0f,
+    /** Two adjacent keys pressed in the wrong order. */
+    val cTr: Float = 2.2f,
+    /** A key missing from what was typed; one copy of a double letter missing. */
+    val cOm: Float = 3.2f,
+    val cOmDup: Float = 2.0f,
+    /** An extra key; the same key twice; a neighbour of an adjacent key. */
+    val cIns: Float = 4.0f,
+    val cInsDup: Float = 2.2f,
+    val cInsAdj: Float = 3.0f,
+    /** Extra cost of any edit on the first letter. */
+    val pen0: Float = 2.5f,
+    /** Prior: cost = gamma * ln(rank + r0). */
+    val gamma: Float = 1.0f,
+    val r0: Float = 20f,
+    /** Edit budget (nats) per strength; candidates costing more are dropped before ranking. */
+    val budget: Float = 5.5f,
+    val budgetAggressive: Float = 7.0f,
+    /** Words of length difference the scan visits. */
+    val maxLenDiff: Int = 2,
+    /** Cost of "the user meant the word as typed": base, and extra for words of up to 4 letters. */
+    val kOov: Float = 15.5f,
+    val kShort: Float = 1.0f,
+    /** Shortest typed word the channel will edit, and the extra cost of keeping a 3-letter word as typed. */
+    val minLen: Int = 3,
+    val kLen3: Float = 2.0f,
+    /** Apply when the best candidate's probability share is at least this. */
+    val thetaBalanced: Float = 0.9f,
+    val thetaAggressive: Float = 0.7f,
+    /** Cost bonus (nats) for a candidate that follows the previous word in the bigram table. */
+    val bigramBonus: Float = 1.5f,
+    /** Frequency rank given to a contraction stem as a target. */
+    val stemRank: Int = 150,
+)
+
+/**
+ * What the caller knows about the word being closed beyond its lower-case letters: how it was typed, whether it
+ * opens a sentence, the word before it, and whether it is part of a longer token. Build it from the text before
+ * the caret with [parse] (the engine does, on the main thread, at the word boundary).
+ */
+class WordCtx(
+    val shape: Int = LOWER,
+    val sentenceStart: Boolean = false,
+    /** Lower-case previous word of the same sentence ("" if none or unknown). */
+    val prev: String = "",
+    /** The word is glued to a URL / e-mail / handle / number / hyphenated compound. */
+    val joined: Boolean = false,
+) {
+    companion object {
+        const val LOWER = 0
+        const val CAPITALISED = 1
+        const val ALL_CAPS = 2
+        const val MIXED = 3
+
+        @JvmField
+        val NONE = WordCtx()
+
+        /** Characters that, directly before a word, make it part of a longer token (`@name`, `#tag`, `a/b`, `a_b`, `a-b`, `.com`, `3x`). */
+        private const val JOIN_BEFORE = "@#/\\_-.:+=&%\$~^*|<>`"
+        /** Breakers that continue a token rather than end a word (a digit, `foo@`, `foo/`, `foo_`, `foo-`, ...). */
+        private const val JOIN_AFTER = "@#/\\_-+=&%\$~^*|<>`"
+
+        private fun shapeOf(orig: String): Int {
+            val letters = orig.filter { it.isLetter() }
+            if (letters.isEmpty()) return LOWER
+            if (letters == letters.lowercase()) return LOWER
+            if (letters.length > 1 && letters == letters.uppercase()) return ALL_CAPS
+            val rest = letters.substring(1)
+            return if (letters[0].isUpperCase() && rest == rest.lowercase()) CAPITALISED else MIXED
+        }
+
+        /**
+         * [before] is the text before the caret, ending with [word] (in the case it was typed) and then
+         * [breaker]. Returns null when it does not (the field changed underneath us), in which case the caller
+         * should not edit-correct.
+         */
+        fun parse(before: String, word: String, breaker: String): WordCtx? {
+            val end = before.length - breaker.length
+            val start = end - word.length
+            if (start < 0 || end < 0) return null
+            if (!before.regionMatches(end, breaker, 0, breaker.length)) return null
+            if (!before.regionMatches(start, word, 0, word.length, ignoreCase = true)) return null
+            val orig = before.substring(start, end)
+            val pre = before.substring(0, start)
+            val b = breaker.firstOrNull()
+            val joined = (pre.isNotEmpty() && (pre.last() in JOIN_BEFORE || pre.last().isDigit())) ||
+                (b != null && (b in JOIN_AFTER || b.isDigit()))
+            var t = pre.length
+            while (t > 0 && (pre[t - 1] == ' ' || pre[t - 1] == '\t' || pre[t - 1] == ' ')) t--
+            val sentenceStart = when {
+                t == 0 -> true
+                pre[t - 1] == '\n' -> true
+                pre[t - 1] in ".!?" -> true
+                pre[t - 1] in "\"')]}" && t >= 2 && pre[t - 2] in ".!?" -> true
+                else -> false
+            }
+            var prev = ""
+            if (!sentenceStart) {
+                var j = t
+                var sawDigit = false
+                while (j > 0 && !(pre[j - 1].isLetter() || pre[j - 1] == '\'' || pre[j - 1] == '’')) {
+                    if (pre[j - 1].isDigit()) sawDigit = true
+                    j--
+                }
+                var i = j
+                while (i > 0 && (pre[i - 1].isLetter() || pre[i - 1] == '\'' || pre[i - 1] == '’')) i--
+                if (j > i && !sawDigit) prev = pre.substring(i, j).lowercase().replace('’', '\'')
+            }
+            return WordCtx(shapeOf(orig), sentenceStart, prev, joined)
+        }
     }
 }

@@ -45,6 +45,11 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         /** keyboard.html autocorrectWord's own gate (~7159):
          *  `w.length<2||!/^[a-z]+$/.test(w)`. */
         private val SIMPLE_LOWER = Regex("^[a-z]+$")
+        /** round 19 — `i'm`, `i'll`, `i've`, `i'd` typed with the pronoun in lower case (either apostrophe). */
+        private val LOWER_I_CONTRACTION = Regex("^i['’](m|ll|ve|d)$")
+        /** round 19 — how much of the field is read at a word boundary to see how the word was typed
+         *  (case), whether it opens a sentence and what precedes it. One word plus a few words of context. */
+        private const val CTX_WINDOW = 64
         /** item H/I — every real breaker this codebase ever commits (space,
          *  one punctuation mark, or "\n" for Enter) is exactly one character;
          *  the revert paths below deliberately hard-code "+1" rather than a
@@ -584,6 +589,11 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         synchronized(dictLock) {
             if (!baseWordsLoaded) {
                 autocorrect.baseWords = NativeSuggest.words(ctx)
+                // round 19 — the curated typo map and the chat-register words are tiny static assets read once
+                // beside the dictionary; the bigram table is the corrector's (weak) context signal.
+                autocorrect.extraTypos = loadTypoMap()
+                autocorrect.protectedWords = loadWordList("chat_words_en.txt")
+                autocorrect.followersOf = { prev -> NativeSuggest.bigramFollowers(ctx, prev) }
                 // typing-2/item A — vernLoad(): once per process lifetime,
                 // same split as the JS's own vernLoad (once)/vernRebind
                 // (every field). [onFieldStart] already set lang/app/
@@ -615,6 +625,28 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
             }
         }
     }
+
+    /** round 19 — assets/typo_map_en.txt: `typo<TAB>fix` per line, `#` comments. Missing/corrupt = empty. */
+    private fun loadTypoMap(): Map<String, String> = runCatching {
+        val text = ctx.assets.open("typo_map_en.txt").use { it.readBytes().toString(Charsets.UTF_8) }
+        val m = LinkedHashMap<String, String>()
+        for (raw in text.lineSequence()) {
+            val line = raw.trim()
+            if (line.isEmpty() || line.startsWith("#")) continue
+            val tab = line.indexOf('\t')
+            if (tab <= 0) continue
+            val typo = line.substring(0, tab).trim()
+            val fix = line.substring(tab + 1).trim()
+            if (typo.isNotEmpty() && fix.isNotEmpty() && typo != fix) m[typo] = fix
+        }
+        m
+    }.getOrDefault(emptyMap())
+
+    /** round 19 — a one-word-per-line asset (`#` comments), lower-cased. Missing/corrupt = empty. */
+    private fun loadWordList(name: String): Set<String> = runCatching {
+        val text = ctx.assets.open(name).use { it.readBytes().toString(Charsets.UTF_8) }
+        text.lineSequence().map { it.trim().lowercase() }.filter { it.isNotEmpty() && !it.startsWith("#") }.toHashSet()
+    }.getOrDefault(emptySet())
 
     /**
      * typing-4/item A/B — loads `dicts/lang_$code.json` (a bundled JSON
@@ -756,8 +788,16 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         // — the chip-revert path adds the ORIGINAL typed text to these exact
         // sets, see [revertChoice]).
         val eligibleForCasing = word.length >= 2 && SIMPLE_LOWER.matches(word)
+        // round 19 — `i'm` typed in lower case: the pronoun is always a capital. Same switch as the lone "i".
+        val lowerIContraction = autocap && LOWER_I_CONTRACTION.matches(word)
         val myEpoch = epoch
         val expectSuffix = word + breaker
+        // round 19 — how the word was typed (case), whether it opens a sentence, the word before it and whether it
+        // is glued to a URL / handle / number. ONE read of the text before the caret, at word-boundary rate, only for
+        // a word a correction can act on; the prediction path already reads the same window on every keystroke.
+        // A read that does not end with the word just typed (an app that lags behind commitText) degrades to the
+        // exact-match maps: [applyCorrection] would drop an edit-distance fix over such text anyway.
+        val wordCtx: WordCtx? = if (eligibleForCorrection) WordCtx.parse(host.textBeforeCursor(CTX_WINDOW), word, breaker) else null
         host.background {
             ensureEngine()
             var fix: String? = null
@@ -784,16 +824,21 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
             // only (see [CasingRules]' own doc on why), so this is safe to
             // compute regardless of whether a fix actually applied above.
             if (casingOk) casingPrevSignal = casingRules.isCasingEntry(word)
+            // round 19 — "i'm" / "i'll" / "i've" / "i'd" typed in lower case. A verbatim capitalisation, so it travels
+            // the CASING path (shape-gated, never-correct honoured) rather than the typo path.
+            if (fix == null && lowerIContraction && !autocorrect.isProtected(word)) {
+                ContractionPolicy.capitaliseI(word)?.let { fix = it; kind = FixKind.CASING }
+            }
             if (fix == null && eligibleForCorrection) {
-                // round-10/item6 — [ContractionRules] is checked first: an
-                // exact-match, high-confidence apostrophe fix (cant->can't
-                // etc.) should never be shadowed by [Autocorrect]'s own
-                // edit-distance scoring finding some other "closer" word
-                // first. Most of this table already lived in
-                // [Autocorrect.TYPO] (same fix, same result either way);
-                // "id"->"I'd" and "howve"->"how've" did not, so this is the
-                // one place those two actually start firing.
-                fix = ContractionRules.fixFor(word) ?: runCatching { autocorrect.correctionFor(word) }.getOrNull()
+                // round 19 — ONE entry point: [Autocorrect.fixFor] applies the shields (never-correct list,
+                // reverted fixes, vernacular, second language, URL/handle/number tokens, names and acronyms), then
+                // the context-aware apostrophe rules ([ContractionPolicy]: `dont` always, `ill` only after "and",
+                // "think" or at a sentence start ...), then the typo maps, then the noisy channel. It replaces the
+                // context-free [ContractionRules] table, which ignored the never-correct list altogether.
+                fix = runCatching {
+                    if (wordCtx != null) autocorrect.fixFor(word, wordCtx)
+                    else autocorrect.fixFor(word, WordCtx.NONE, allowEdit = false)
+                }.getOrNull()
                 if (fix == word) fix = null
             }
             if (fix.isNullOrEmpty()) {
@@ -865,6 +910,9 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
                 else -> fix
             }
         }
+        // round 19 — a "fix" that leaves the text exactly as typed (a capitalisation of something already
+        // capitalised) is not a correction: no edit, no typed-vs-fixed chip, nothing for the user to revert.
+        if (out == orig) return
         // glide-wipes-recovery-ledger — expectSuffix (typo+breaker) is a
         // loss, out+breaker is the corrected keyboard-authored text; see
         // EditOp.Replace's own doc.

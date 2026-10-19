@@ -163,11 +163,19 @@ class NativeTypingEngineTest {
         assertEquals("how’ve ", host.field.toString())
     }
 
+    // Changed in round 19: `id` used to be left alone everywhere ("a user id, an OTP id"). It is now the contraction
+    // only where the context says so (a sentence start, or after "that", "think", "hi" ...: 98.5 % of the sentence-start
+    // cases in edited text); after "user", "my", "the" it is still the noun.
     @Test
-    fun `id is deliberately left uncorrected -- too common a real word in this app's own contexts`() {
+    fun `id at a sentence start is I'd but after user it stays a noun`() {
         host.field.append("id ")
         engine.onWordFinalised("id", " ")
-        assertTrue(host.appliedOps.isEmpty())
+        assertEquals("I’d ", host.field.toString())
+
+        host.field.setLength(0)
+        host.field.append("send me your user id ")
+        engine.onWordFinalised("id", " ")
+        assertEquals("send me your user id ", host.field.toString())
     }
 
     @Test

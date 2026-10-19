@@ -1,0 +1,48 @@
+# Chat register that the bundled dictionary does not contain: text-speak, initialisms and slang people type ON PURPOSE.
+# Never auto-corrected to a formal word, and never expanded ("tmrw" stays "tmrw"). They are not suggestion targets either.
+# One lower-case word per line; '#' starts a comment. Hand-written, no external list. Words the dictionary already
+# contains (lol, brb, idk, omg, wanna, gonna ...) need no entry: dictionary words are never edit-corrected.
+afaik
+bffs
+byee
+deadass
+gr8
+gtg
+hbd
+heyy
+heyyy
+helloo
+highkey
+hiii
+hmu
+hbu
+hru
+iykyk
+ilu
+istg
+l8r
+lmk
+obvs
+okayy
+omw
+oml
+ootd
+otw
+plzz
+rizz
+smfh
+tmr
+tmrw
+tysm
+thankx
+thnx
+thanx
+ttyl
+wassup
+wbu
+whatsup
+wya
+yesss
+nooo
+sooo
+soooo
