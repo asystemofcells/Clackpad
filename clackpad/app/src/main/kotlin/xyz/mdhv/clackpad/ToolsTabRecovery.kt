@@ -218,6 +218,15 @@ class RecoveryTabView @JvmOverloads constructor(
     private val revealedIds: MutableSet<String> = initialRevealed.toMutableSet()
     private var scrollX: Float = 0f // design units, flow-local
 
+    /** Release velocity + the coast that follows it (round 21 / item B): a flick rolls the
+     *  coverflow on through several cards and rests on one, exactly like the Clipboard's. */
+    private val fling = FlingScroller(this) { if (scale > 0f) 1f / scale else 1f }
+    /** A touch whose DOWN caught the flow mid-roll: it only stops the cards, never taps one. */
+    private var caughtRoll = false
+    /** Test seams: the coast's clock/frame hooks, and the flow's scroll (design units). */
+    internal val flingForTest: FlingScroller get() = fling
+    internal fun scrollForTest(): Float = scrollX
+
     /** The control block opened over a non-empty list via the corner chip. */
     private var controlsOpen = false
     private var infoOpen = false
@@ -233,6 +242,7 @@ class RecoveryTabView @JvmOverloads constructor(
         revealedIds.retainAll(validIds)
         if (items.isEmpty()) controlsOpen = false
         val maxScroll = maxScrollDu()
+        fling.stop()
         scrollX = if (resetScroll) 0f else scrollX.coerceIn(0f, maxScroll)
         updateDescription()
         invalidate()
@@ -273,6 +283,7 @@ class RecoveryTabView @JvmOverloads constructor(
         }
         controlsOpen = false
         if (!showingControls()) infoOpen = false
+        fling.stop()
         scrollX = 0f
         updateDescription()
     }
@@ -645,14 +656,18 @@ class RecoveryTabView @JvmOverloads constructor(
         if (scale <= 0f) return true
         if (showingControls()) return handleControlsTouch(event)
 
+        fling.track(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 trackingPointerId = event.getPointerId(0)
                 downX = event.x; downY = event.y; lastX = event.x
                 drag = Drag.NONE
-                downTarget = coverflowTargetAt(downX / scale, downY / scale)
+                // Catch a coast where it is: this touch stops the cards, it taps / deletes nothing.
+                caughtRoll = fling.isRolling
+                if (caughtRoll) fling.stop()
+                downTarget = if (caughtRoll) null else coverflowTargetAt(downX / scale, downY / scale)
                 pressedTarget = downTarget
-                downCard = if (downTarget == null) hitCard(downX / scale, downY / scale) else null
+                downCard = if (downTarget == null && !caughtRoll) hitCard(downX / scale, downY / scale) else null
                 downHitDelete = downCard?.let { idx ->
                     currentFrames().getOrNull(idx)?.let { hitsDeleteButton(downX / scale, downY / scale, it) }
                 } ?: false
@@ -681,7 +696,9 @@ class RecoveryTabView @JvmOverloads constructor(
                 val x = event.getX(idx); val y = event.getY(idx)
                 val dyPx = y - downY
                 when (drag) {
-                    Drag.HORIZ -> snapToNearest()
+                    // Released with speed: roll on and rest on a card; a slow release (or Reduce
+                    // motion) keeps the old snap to the nearest one.
+                    Drag.HORIZ -> if (!startRoll(trackingPointerId)) snapToNearest()
                     Drag.VERT -> {
                         val card = downCard
                         if (card != null && abs(dyPx) > SWIPE_COMMIT_DU * scale) {
@@ -735,6 +752,17 @@ class RecoveryTabView @JvmOverloads constructor(
         return true
     }
 
+    private fun startRoll(pointerId: Int): Boolean {
+        val max = maxScrollDu()
+        val v = fling.scrollVelocityDu(horizontal = true, pointerId = pointerId)
+        // Slot n rests at the scroll that centres card n; the list has real ends (no loop).
+        val origin = ClipFlowMath.scrollLeftForCenteredIndex(0, duW())
+        return fling.rollSnapped(
+            from = scrollX, v = v, origin = origin, pitch = ClipFlowMath.PITCH, lo = -1f, hi = max + 1f,
+            onEnd = { snapToNearest() },
+        ) { scrollX = it.coerceIn(0f, max); invalidate() }
+    }
+
     private fun snapToNearest() {
         val nearest = currentFrames().minByOrNull { it.distance } ?: return
         scrollX = ClipFlowMath.scrollLeftForCenteredIndex(nearest.index, duW()).coerceIn(0f, maxScrollDu())
@@ -744,6 +772,8 @@ class RecoveryTabView @JvmOverloads constructor(
     private fun resetTouch() {
         trackingPointerId = -1
         drag = Drag.NONE
+        caughtRoll = false
+        fling.endTracking()
         downCard = null
         downHitDelete = false
         downTarget = null

@@ -159,6 +159,16 @@ class TransformTabView(
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
     private val scale: Float get() = env.scale
+
+    /** Release velocity + coast for the rows' vertical scroll (round 21 / item B). The scroll
+     *  itself is in px here, the coast in design units, so every call converts by [scale]. */
+    private val fling = FlingScroller(this) { 1f / scale }
+    /** A touch whose DOWN caught the rows mid-roll: it only stops the scroll, never picks an option. */
+    private var caughtRoll = false
+    /** Test seams: the coast's clock/frame hooks, and the scroll it drives (px). */
+    internal val flingForTest: FlingScroller get() = fling
+    internal fun scrollForTest(): Float = scrollYPos
+    internal fun maxScrollForTest(): Float = maxScroll()
     private val stripH: Float get() = ToolsCategoryStrip.HEIGHT * scale
     /** Taps above this (view y) belong to the category strip. */
     private val stripHitBottom: Float get() = stripH + STRIP_SLOP * scale
@@ -298,14 +308,18 @@ class TransformTabView(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        fling.track(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 trackingPointerId = event.getPointerId(0)
                 downX = event.x
                 downY = event.y
+                // Catch a coast where it is: this touch stops the rows, it applies nothing.
+                caughtRoll = fling.isRolling
+                if (caughtRoll) fling.stop()
                 downScrollY = scrollYPos
                 isDragging = false
-                pressedKey = if (downY >= stripHitBottom) optionAt(downX, downY + scrollYPos)?.key else null
+                pressedKey = if (!caughtRoll && downY >= stripHitBottom) optionAt(downX, downY + scrollYPos)?.key else null
                 if (pressedKey != null) invalidate()
             }
             MotionEvent.ACTION_MOVE -> {
@@ -326,11 +340,17 @@ class TransformTabView(
             }
             MotionEvent.ACTION_UP -> {
                 if (!isDragging) {
-                    if (downY < stripHitBottom) {
+                    if (caughtRoll) {
+                        // The catching touch only stopped the rows.
+                    } else if (downY < stripHitBottom) {
                         selectGroup(ToolsCategoryStrip.indexAt(cats, downX))
                     } else {
                         pressedKey?.let { key -> applyTransform(key) }
                     }
+                } else if (downY >= stripH && maxScroll() > 0f) {
+                    // Released with speed: the rows keep scrolling, stopping at their ends.
+                    val v = fling.scrollVelocityDu(horizontal = false, pointerId = trackingPointerId)
+                    fling.rollFree(scrollYPos / scale, v, 0f, maxScroll() / scale) { scrollYPos = it * scale; clampScroll(); invalidate() }
                 }
                 finishTouch()
             }
@@ -343,6 +363,8 @@ class TransformTabView(
         pressedKey = null
         trackingPointerId = -1
         isDragging = false
+        caughtRoll = false
+        fling.endTracking()
         invalidate()
     }
 
@@ -350,6 +372,7 @@ class TransformTabView(
     internal fun selectGroup(i: Int) {
         if (i !in TextTransforms.GROUPS.indices || i == activeGroup) return
         activeGroup = i
+        fling.stop()
         scrollYPos = 0f
         recompute()
         // The option nodes now name other transforms.

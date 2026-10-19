@@ -153,6 +153,21 @@ private object ClipSearchState {
  * nodes (the whole view is one "Clipboard" node), so there is no
  * accessibility delete action to add.
  *
+ * ROLLING (round 21 / item B — "if I push the cards they should roll for a
+ * bit before stopping, it's too sticky right now"). The flow used to follow
+ * the finger and then ease onto the NEAREST slot on release, so a flick moved
+ * about one card. A release with speed now rolls the cards on ([startRoll]):
+ * they keep the finger's speed, lose it like a flywheel with drag, and come
+ * to rest exactly on a card, through as many cards as the speed earns (never
+ * more than [FlingMath.MAX_SNAP_SLOTS]; a hard flick ~2 s, a medium one
+ * ~1.4 s) — the loop wraps as it goes. A touch that lands on a rolling flow
+ * only CATCHES it (it stops where it is; the touch is never a tap, an arm or
+ * a delete, but a drag that follows scrolls normally). A slow release, Reduce
+ * motion / Battery Saver, or a view that is not on screen keeps the old quick
+ * ease onto the nearest slot ([SETTLE_MS]). Vertical-nav ("vscroll") layouts
+ * only move the rail to the right; the flow is still horizontal and rolls
+ * the same. All of the maths is in [FlingMath]/[FlingScroller].
+ *
  * Known gap: the WebView keyboard (keyboard.html, Settings > Advanced >
  * Native keyboard off) still has the old per-card touchstart that disarms,
  * so a repeat swipe there only re-arms; this class is the native path.
@@ -282,7 +297,8 @@ class ClipTabView(
         const val VSWIPE_DU = 40f // JS's literal `Math.abs(dy)>40` (design units, not dp)
 
         /** How long the residual finger offset takes to settle onto the
-         *  snapped slot after ACTION_UP — the native stand-in for
+         *  snapped slot after a SLOW release (a fast one rolls, see
+         *  [startRoll]) — the native stand-in for
          *  `.cpclip-flow{scroll-snap-type:x mandatory}`'s own snap
          *  animation (keyboard.html ~1580). */
         const val SETTLE_MS = 160f

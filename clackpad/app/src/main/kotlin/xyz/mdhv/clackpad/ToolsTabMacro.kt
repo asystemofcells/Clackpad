@@ -95,10 +95,10 @@ object ToolsTabMacro {
  *
  * SCROLL: `.cpxform-wrap{overflow-y:auto}` — a saved-macros list long
  * enough can exceed the tab's body height. This view supports a plain
- * vertical drag-scroll (clamped to `[0, contentHeight-bodyHeight]`) rather
- * than reproducing CSS momentum/overscroll, matching the "good enough, not
- * pixel-identical physics" bar the rest of this wave's tabs use for
- * anything CSS leaves to the browser's own engine.
+ * vertical drag-scroll (clamped to `[0, contentHeight-bodyHeight]`). Round 21
+ * / item B added the platform-feel coast after a flick ([FlingScroller]: no
+ * overscroll, it stops at the list's ends); a touch that lands on a coasting
+ * list only stops it.
  */
 
 /**
@@ -268,6 +268,15 @@ class MacroTabView(
 
     private var scrollY = 0f
 
+    /** Release velocity + coast for the list's vertical scroll (round 21 / item B). */
+    private val fling = FlingScroller(this) { 1f / env.scale }
+    /** A touch whose DOWN caught the list mid-roll: it only stops the scroll. */
+    private var caughtRoll = false
+    /** Test seams: the coast's clock/frame hooks, and the scroll it drives (design units). */
+    internal val flingForTest: FlingScroller get() = fling
+    internal fun scrollForTest(): Float = scrollY
+    internal fun maxScrollForTest(): Float = max(0f, computeLayout().contentH - toDuY(height.toFloat()))
+
     private val d = resources.displayMetrics.density
     private fun dp(v: Float): Float = v * d
     private fun toDuX(px: Float): Float = px / env.scale
@@ -321,6 +330,7 @@ class MacroTabView(
 
     private fun refresh() {
         macros = store.list()
+        fling.stop()
         disarmDelete()
         // Mirrors renderMacroTab() re-deriving its UI state from the live
         // recorder each time it (re)builds, rather than caching it — a
@@ -715,12 +725,16 @@ class MacroTabView(
     private var moved = false
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        fling.track(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 trackingPointerId = event.getPointerId(0)
                 downXpx = event.x; downYpx = event.y; lastYpx = event.y
                 verticalDrag = false; moved = false
-                val onKey = hitsCrater(toDuX(event.x), toDuY(event.y) + scrollY)
+                // Catch a coast where it is: this touch stops the list, it presses nothing.
+                caughtRoll = fling.isRolling
+                if (caughtRoll) fling.stop()
+                val onKey = !caughtRoll && hitsCrater(toDuX(event.x), toDuY(event.y) + scrollY)
                 setCraterPressed(onKey)
                 // hy-crater's HX.click(): the key answers the finger, not the lift.
                 if (onKey) host.vibrate("key")
@@ -744,12 +758,20 @@ class MacroTabView(
             MotionEvent.ACTION_UP -> {
                 setCraterPressed(false)
                 if (!moved) {
-                    performClick()
-                    handleTap(toDuX(downXpx), toDuY(downYpx) + scrollY)
+                    if (!caughtRoll) {
+                        performClick()
+                        handleTap(toDuX(downXpx), toDuY(downYpx) + scrollY)
+                    }
+                } else if (verticalDrag) {
+                    // Released with speed: the list keeps scrolling, stopping at its ends.
+                    val v = fling.scrollVelocityDu(horizontal = false, pointerId = trackingPointerId)
+                    val maxScroll = max(0f, computeLayout().contentH - toDuY(height.toFloat()))
+                    fling.rollFree(scrollY.coerceIn(0f, maxScroll), v, 0f, maxScroll) { scrollY = it; invalidate() }
                 }
+                fling.endTracking()
                 reset()
             }
-            MotionEvent.ACTION_CANCEL -> reset()
+            MotionEvent.ACTION_CANCEL -> { fling.endTracking(); reset() }
         }
         return true
     }
@@ -757,7 +779,7 @@ class MacroTabView(
     override fun performClick(): Boolean = super.performClick()
 
     private fun reset() {
-        trackingPointerId = -1; verticalDrag = false; moved = false
+        trackingPointerId = -1; verticalDrag = false; moved = false; caughtRoll = false
         setCraterPressed(false)
     }
 
