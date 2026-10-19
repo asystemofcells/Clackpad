@@ -223,14 +223,36 @@ class NativeKeyboardViewTest {
     // not always assume a blank/sentence-start field.
     // ─────────────────────────────────────────────────────────────────────
 
+    // These three used to pin the pref-only seeding (the autocap pref + sentenceStartArmed(tail), nothing
+    // about the FIELD). The seed now also reads the field's own capitalisation request ([FieldCaps]), so
+    // each names the request it runs under - a field that asked for sentence capitals. The no-argument
+    // call keeps the sentence default (a board never told its field's request: the Settings preview),
+    // which the fourth pins.
+    private val sentences = android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+    private val words = android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
+    private val characters = android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+
     /** A genuinely blank field (or one whose content can't be read — a
-     *  password box, or the default no-arg call) must keep today's
+     *  password box) that asked for sentence capitals must keep today's
      *  arm-on-blank default. */
     @Test
     fun `field start with no real content arms shift on, same as before`() {
         val (view, _) = buildView()
-        view.onFieldStart()
+        view.onFieldStart("", sentences)
 
+        assertTrue(view.shiftArmedForTest)
+    }
+
+    /** A board never told its field's request (the no-arg call: the Settings preview, older callers)
+     *  assumes sentence capitals, exactly the behaviour before the field's request was read. */
+    @Test
+    fun `field start with no request given assumes sentence capitals`() {
+        val (view, _) = buildView()
+        view.onFieldStart()
+        assertTrue(view.shiftArmedForTest)
+        view.onFieldStart("Hello wor")
+        assertFalse(view.shiftArmedForTest)
+        view.onFieldStart("Hello there. ")
         assertTrue(view.shiftArmedForTest)
     }
 
@@ -239,7 +261,7 @@ class NativeKeyboardViewTest {
     @Test
     fun `field start with real content ending a sentence arms shift on`() {
         val (view, _) = buildView()
-        view.onFieldStart("Hello there. ")
+        view.onFieldStart("Hello there. ", sentences)
 
         assertTrue(view.shiftArmedForTest)
     }
@@ -250,8 +272,83 @@ class NativeKeyboardViewTest {
     @Test
     fun `field start with real content mid-sentence leaves shift off`() {
         val (view, _) = buildView()
-        view.onFieldStart("Hello wor")
+        view.onFieldStart("Hello wor", sentences)
 
+        assertFalse(view.shiftArmedForTest)
+    }
+
+    // The FIELD's own request decides (the "Weff" bug): a search box / URL / e-mail / password field, or
+    // any field whose app set no CAP_* flag, types lower-case from its first letter.
+
+    @Test
+    fun `a field that asked for no capitals starts with shift off, blank or not`() {
+        val (view, listener) = buildView()
+        for (before in listOf("", "Hello there. ", "Hello wor", "x\n")) {
+            view.onFieldStart(before, 0)
+            assertFalse("\"$before\"", view.shiftArmedForTest)
+        }
+        view.onFieldStart("", 0)
+        "weff".forEach { view.commitForTest(it.toString(), breaksWord = false) }
+        assertEquals("weff", listener.chars.joinToString(""))
+    }
+
+    @Test
+    fun `a field that asked for no capitals is not re-armed by a full stop, a newline or a backspace`() {
+        val (view, _) = buildView()
+        view.onFieldStart("", 0)
+        "hi. ".forEach { view.commitForTest(it.toString(), breaksWord = it == ' ' || it == '.') }
+        assertFalse(view.shiftArmedForTest)
+        view.commitForTest("\n", breaksWord = true)
+        assertFalse(view.shiftArmedForTest)
+        view.backspaceForTest(); view.backspaceForTest()
+        assertFalse(view.shiftArmedForTest)
+    }
+
+    @Test
+    fun `cap words arms at every word start and cap characters before every letter`() {
+        val (view, _) = buildView()
+        view.onFieldStart("", words)
+        assertTrue(view.shiftArmedForTest)
+        view.commitForTest("a", breaksWord = false)
+        assertFalse(view.shiftArmedForTest)
+        view.commitForTest(" ", breaksWord = true)
+        assertTrue("a word start", view.shiftArmedForTest)
+
+        view.onFieldStart("big", words)
+        assertFalse("mid-word", view.shiftArmedForTest)
+        view.onFieldStart("big ", words)
+        assertTrue(view.shiftArmedForTest)
+
+        view.onFieldStart("ab", characters)
+        assertTrue("cap characters arms even mid-word", view.shiftArmedForTest)
+        view.commitForTest("c", breaksWord = false)
+        assertTrue("and is re-armed by the letter it just spent", view.shiftArmedForTest)
+    }
+
+    @Test
+    fun `a request of none skips the lone-i fix, a request for capitals keeps it`() {
+        val (none, noneListener) = buildView()
+        none.onFieldStart("", 0)
+        none.commitForTest("i", breaksWord = false)
+        none.commitForTest(" ", breaksWord = true)
+        assertEquals(0, noneListener.fixLoneICalls)
+
+        val (asked, askedListener) = buildView()
+        asked.onFieldStart("", sentences)
+        asked.commitForTest("i", breaksWord = false)
+        asked.commitForTest(" ", breaksWord = true)
+        assertEquals(1, askedListener.fixLoneICalls)
+    }
+
+    @Test
+    fun `a caps lock does not survive into a new field`() {
+        val (view, _) = buildView()
+        view.onFieldStart("", 0)
+        val m = NativeKeyboardView::class.java.getDeclaredMethod("handleFunctionToken", String::class.java)
+        m.isAccessible = true
+        m.invoke(view, "shift"); m.invoke(view, "shift")   // two quick taps: caps lock
+        assertTrue(view.shiftArmedForTest)
+        view.onFieldStart("see you", 0)
         assertFalse(view.shiftArmedForTest)
     }
 
