@@ -1436,8 +1436,16 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
     private fun modelWords(model: NgramModel, context: IntArray, prefix: String, max: Int): List<String> =
         model.rank(context, prefix, max).map { code ->
             val word = model.text(code)
-            casingRules.casingFixFor(word, false)
-                ?: if (code >= 0 && model.caseKind(code) == 1) word.replaceFirstChar { it.uppercaseChar() } else word
+            val canonical = casingRules.casingFixFor(word, false)
+            when {
+                // a canonical form that changes the letters themselves (wifi -> Wi-Fi) is only offered while
+                // what is typed still leads to it: "wi" shows Wi-Fi, "wif" keeps wifi, which the strip's
+                // prefix filter would otherwise drop
+                canonical != null && canonical.lowercase().startsWith(prefix) -> canonical
+                canonical != null -> word
+                code >= 0 && model.caseKind(code) == 1 -> word.replaceFirstChar { it.uppercaseChar() }
+                else -> word
+            }
         }
 
     /** [before] without the half-typed word [prefix] at its end (the board tracks it lower-cased and the field

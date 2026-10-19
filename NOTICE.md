@@ -68,6 +68,25 @@ against the Webster's Second and GCIDE word lists distributed with the
 
 ---
 
+## Next-word statistics (`ngram_en.bin`)
+
+`clackpad/app/src/main/assets/ngram_en.bin` holds counts-derived statistics only (word and word-pair/triple/quad
+probabilities, no text) built by `scripts/build_ngrams.py` from the TRAIN split of these permissively licensed
+corpora and nothing else (the build refuses any other source; the licence ledger is in
+`docs/PREDICTION_BENCHMARK.md`, section 3):
+
+- Almeida, T.A. and Hidalgo, J.M.G. (2011). SMS Spam Collection. UCI Machine Learning Repository.
+  doi:10.24432/C5CC84. CC BY 4.0.
+- OpenAssistant Conversations Dataset (OASST1), LAION/OpenAssistant contributors, Apache-2.0
+  (prompter messages only).
+- Bai et al. (2022), Anthropic HH-RLHF, MIT licence (the crowd-workers' "Human:" turns of `helpful-base` only).
+- Tatoeba contributors, https://tatoeba.org, CC BY 2.0 FR.
+- C4 (Raffel et al., 2020), hosted by AI2 as `allenai/c4`, ODC-By 1.0, derived from Common Crawl; the underlying
+  pages carry their own copyright, and only aggregate n-gram statistics were taken from them.
+- Project Gutenberg ebooks (public domain in the USA), boilerplate stripped.
+
+---
+
 ## AntV G6
 
 The word-relationship graph is rendered with [AntV G6](https://g6.antv.antgroup.com/)

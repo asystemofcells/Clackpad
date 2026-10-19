@@ -883,6 +883,19 @@ class NativeTypingEngineTest {
         assertEquals("you", curly.first())
     }
 
+    @Test
+    fun `a casing-table spelling that changes letters is offered only while the typed prefix still leads to it`() {
+        // casing_en.txt: wifi -> Wi-Fi. "wi" may show Wi-Fi; "wif" must still offer the word (the strip filters on
+        // the typed prefix, which "wi-fi" no longer starts with). Found by check_ngram_port.py: 11 of 42,165 lists.
+        host.field.append("free wi")
+        assertTrue("Wi-Fi" in candidatesFor("wi") || "wifi" in candidatesFor("wi"))
+        host.field.setLength(0)
+        host.field.append("free wif")
+        val out = candidatesFor("wif")
+        assertTrue("wifi in $out", out.contains("wifi"))
+        assertTrue(out.none { it.equals("wi-fi", ignoreCase = true) })
+    }
+
     // ── 5a — AI next-word augmentation (EngineHost.aiPredict) ───────────────
     // CFG.aiPredict is defined in keyboard.html (:4457) but never actually
     // consumed anywhere in the JS — see [NativeTypingEngine.candidates]'s
