@@ -1453,8 +1453,9 @@ Scope of this round: autocorrect, apostrophes and contractions, capitalisation, 
 prefix models are another round's work (`NativeSuggest.kt`, `bigrams_en.txt` were not touched), so every next-word, prefix and KSR row of
 section 8 is unchanged to the last digit except where noted below.
 
-**Engine under test**: commit `f11c162` (the later commit `36e62e6`, no corrections in code fields, cannot change a harness run: the
-harness never sets the flag). **Baseline**: the frozen engine `809a0e3`. To make the new running-text tasks comparable, the baseline engine was
+**Engine under test**: the review fix-up commit on top of `c6cde0a` (R19.13). R19.1 to R19.12 were first written for `f11c162` (the later commit `36e62e6`,
+no corrections in code fields, cannot change a harness run: the harness never sets the flag); the TEST figures the fix-up moved are restated in place and marked
+(fix-up), all others are identical to the last digit (checked by running `c6cde0a` again). **Baseline**: the frozen engine `809a0e3`. To make the new running-text tasks comparable, the baseline engine was
 run again with the current harness on TEST and DEV; its word-level numbers match `baseline_current.json` in every group of every task (0
 differences), so the rows below that exist in section 8 are the frozen numbers. All figures are the TEST split, percent with 95 % intervals
 (document-level bootstrap) unless a table says otherwise; "paired" differences are item-by-item (section 2). † = fewer than 30 effective
@@ -1462,22 +1463,25 @@ documents.
 
 ### R19.1 Summary
 
-| | before (`809a0e3`) | after (`f11c162`) | paired difference |
+| | before (`809a0e3`) | after (fix-up) | paired difference |
 |---|---|---|---|
 | typos, 3 % per character: corrected to gold | 30.8 [28.6, 32.8] | 50.7 [48.7, 52.9] | +19.9 pp [+17.7, +22.3] |
 | ... changed to a WRONG word | 17.2 [15.5, 18.7] | 1.6 [1.1, 2.2] | -15.6 pp [-17.1, -13.8] |
 | real misspellings, edit distance 1: corrected / wrong word | 7.9 [6.3, 9.7] / 27.0 [24.3, 29.9] | 46.2 [43.1, 49.4] / 2.2 [1.4, 3.3] | +38.4 pp [+35.1, +42.0] / -24.8 pp [-27.7, -22.0] |
 | 90 curated common misspellings: corrected / wrong word | 16.7 [10.4, 25.7] / 17.8 [11.2, 26.9] | 65.6 [55.3, 74.6] / 0.0 [0.0, 4.1] | +48.9 pp [+38.9, +60.0] |
-| **FALSE POSITIVE**: a correct word changed to another spelling | 0.38 [0.30, 0.47] | **0.09 [0.05, 0.14]** | -0.29 pp [-0.38, -0.21] |
-| contractions typed without the apostrophe: restored to gold | 83.4 [81.1, 85.7] | 92.2 [90.6, 93.7] | +8.8 pp [+6.8, +11.2] |
+| **FALSE POSITIVE**: a correct word changed to another spelling | 0.38 [0.30, 0.47] | **0.09 [0.05, 0.15]** | -0.29 pp [-0.37, -0.21] |
+| contractions typed without the apostrophe: restored to gold (fix-up: 92.2 before it, R19.13) | 83.4 [81.1, 85.7] | 85.2 [83.1, 87.4] | +1.8 pp [+0.5, +3.2] |
 | lower-case pronoun I (`i`, `i'm`, `i'll` ...) capitalised | 91.8 [88.9, 94.6] | 99.8 [99.5, 100.0] | +8.0 pp [+5.5, +10.9] |
-| proper nouns capitalised when typed in lower case | 9.7 [7.3, 12.8] | 22.3 [17.8, 27.9] | +12.6 pp [+10.1, +16.8] |
-| texts typed exactly as written that come out unchanged | 89.5 [88.0, 91.3] | 91.1 [89.8, 92.5] | +1.6 pp [+0.6, +2.5] |
+| proper nouns capitalised when typed in lower case (fix-up) | 9.7 [7.3, 12.8] | 23.8 [19.7, 29.2] | +14.7 pp [+11.8, +18.3] |
+| texts typed exactly as written that come out unchanged (fix-up) | 89.5 [88.0, 91.3] | 92.2 [90.9, 93.6] | +2.7 pp [+1.8, +3.5] |
 
 Acceptance: the false-positive rate is lower (0.09 against 0.38) and the fix rate is higher in every slice and at every error rate; latency,
 assets and heap are inside the budgets (R19.9). Three rows got worse and are reported where they belong: adjacent-key substitutions are
 fixed less often than by the old engine (R19.4), false capitals rose by 0.1 point (R19.7), and six "i'd ..." phrases lose one keystroke of
-KSR because the engine now correctly writes `I'd` (R19.7). Real-word typos (22 % of the typo sets) are still not fixed; that needs context
+KSR because the engine now correctly writes `I'd` (R19.7). The review fix-up (R19.13) bought precision with recall on one more row: missing
+apostrophes were restored 92.2 % of the time before it and 85.2 % after (the old engine: 83.4 %), because `its` is no longer rewritten at a
+sentence start or after "if", "when", "think" ... (a possessive `its` is always typed without an apostrophe, so a writer who left it out of "it's" is
+outnumbered by one who is simply right); the false "apostrophe inserted" and re-cased rates fell with it. Real-word typos (22 % of the typo sets) are still not fixed; that needs context
 the n-gram round provides (R19.10).
 
 ### R19.2 What changed
@@ -1494,23 +1498,26 @@ the n-gram round provides (R19.10).
   key-level edit, at most 2.35 nats, and no other candidate is within 0.9 nats of edit cost) needs only 0.70. Gentle strength still means the typo maps and the
   apostrophe rules only; the dictionary-membership guard (`come`/`cone`, `leaving`/`waving`) is unchanged.
 * **Guard rails.** Never touched: a word on the never-correct list, a fix the user reverted this session (and, via the existing learner, repeatedly), a vernacular or
-  second-language word, a word glued to a URL, e-mail, `@handle`, `#tag`, number, path or hyphen (`WordCtx.joined`), a word in mixed case (`iPhone`), a capitalised word
+  second-language word, a word glued to a URL, e-mail, `@handle`, `#tag`, number, path or hyphen (`WordCtx.joined`; since the fix-up the casing table, Microslop and `i'm` obey it too, and `*` no longer counts as glue), a word in mixed case (`iPhone`), a capitalised word
   in the middle of a sentence (a name), an ALL-CAPS word (only unambiguous contractions), a letter-elongated word (`soooo`), a chat-register word (`chat_words_en.txt`).
-  Shape is preserved (`Teh` to `The`, `TEH` to `THE`). Password and incognito fields were already shut out by the private-mode and never-learn return in
+  Shape is preserved (`Teh` to `The`, `RECIEVE` to `RECEIVE`); an exact-map key of fewer than four letters is not applied to a shouted or mid-sentence capitalised word (`CNA`, `NAD`, `Nad`; fix-up).
+  Password and incognito fields were already shut out by the private-mode and never-learn return in
   `onWordFinalised`; **code apps were not, and are now** (`NativeTypingEngine.onFieldStart(..., code)`, passed by the service from `isCodeApp`; no typo fix, apostrophe,
-  re-casing or `i'm` capitalisation there).
+  re-casing or `i'm` capitalisation there), and since the fix-up neither are **e-mail, web-address and search-filter fields** (`rawText`, from the field's input type).
 * **Apostrophes and contractions (`ContractionPolicy.kt`).** The old context-free tables rewrote `ill` in "i feel ill" and ignored the never-correct list. Now: `dont`, `im`, `thats`,
   `cant`, `youre` ... (stems that are not words, or are 98 % contractions) are rewritten wherever they stand; `ill` is `I'll` unless the word before it announces the adjective
-  (a form of "be", a linking verb, "very", an -ly adverb, a determiner: 97.9 % precision, 99.1 % reach on the TRAIN counts); `lets`, `its`, `hell`, `id`, `shed`, `wed` only after a
-  previous word (or the sentence start) for which the contraction is the reading in at least 88 % of edited text; `were` and `well` never. The word lists come from counts on the TRAIN split
+  (a form of "be", also contracted ("I'm ill"), a linking verb, "very", "not", an -ly adverb, a determiner; "so" only when a form of "be" stands before the "so": 97.9 % precision, 99.1 % reach on the TRAIN counts before the fix-up's additions);
+  `lets`, `id`, `shed`, `wed` only after a previous word (or the sentence start) for which the contraction is the reading in at least 88 % of edited text (`shed` and `wed` not at a sentence start);
+  `its` only after fourteen words that cannot also open a noun phrase (`maybe`, `say`, `no`, `course`, `fact` ...), not at a sentence start; `were`, `well` and `hell` never. The word lists come from counts on the TRAIN split
   (`mine_contractions.py`). `i'm`, `i'll`, `i've`, `i'd` typed in lower case get the capital. Output uses the same typographic apostrophe as the rest of the engine.
 * **Typo map, text-speak.** `typo_map_en.txt` has 66 hand-written entries (about 1.5 KB). It is filtered mechanically (`build_typo_map.py`): no dictionary word, nothing already built in, and **nothing that occurs in the public
   misspelling lists the benchmark scores or in the curated set** (the 419-line first draft lost 71 % of its lines to that rule, which is why the draft is not committed:
   its overlap with the CC BY-SA list is exactly what the rule removes). A consequence: the map cannot be measured by this benchmark by construction. Text-speak is never expanded (`thnx` left the built-in table; there is no setting to expand it in this build, and none was added). The 44
   chat-register words people type on purpose that the dictionary lacks (`chat_words_en.txt`: `thnx`, `tmrw`, `omw`, `gtg`, `l8r`, `gr8`, `ttyl` ...) and the ones the dictionary contains (`lol`, `idk`, `brb`, `omg`, `wanna`)
-  are not edit-corrected either. A vowel-dropped abbreviation that is on neither list (`knw`, `frm`, `girlfrnd`, `mrng`) cannot be told from a slip and is corrected when the correction is unambiguous; that is most of
+  are not edit-corrected either, and since the fix-up they are not re-cased either (`lol`, `omg`, `brb`, `thx`, `np`, `tbh`, `imo`, `wtf`, `ttyl` left the casing table). 121 loan words, foreign
+  greetings, dishes, names and tool names (`loan_words_en.txt`: `paneer`, `appetit`, `jaxon`, `jupyter` ...) are shielded the same way (fix-up, R19.13). A vowel-dropped abbreviation that is on neither list (`knw`, `frm`, `girlfrnd`, `mrng`) cannot be told from a slip and is corrected when the correction is unambiguous; that is most of
   the 0.09 % false-positive rate, and why the list is a list (R19.5, R19.10).
-* **Capitalisation.** `casing_en.txt` grew from 351 to 1,148 entries (7.6 KB to 24.8 KB) with 797 entries mined from running text of the TRAIN split (`mine_casing.py`): a word is
+* **Capitalisation.** `casing_en.txt` grew from 351 to 1,088 entries (7.6 KB to 24.1 KB; 1,148 and 24.8 KB before the fix-up removed 50 ordinary words and corpus artefacts from the mined block and 10 chat initialisms from the hand-written one) with 747 entries mined from running text of the TRAIN split (`mine_casing.py`): a word is
   in when it is capitalised in the middle of a sentence at least 90 % of the time (95 % and 20 occurrences if the dictionary ranks it in its top 60,000), in at least three distinct non-Tatoeba
   documents, with one canonical spelling that carries 70 % of the capitalised uses. Words that are mostly ordinary words (`will`, `mark`, `rose`, `may`, `march`) fail that test and stay on
   the context-dependent list; `microsoft` is excluded (it belongs to the Microslop setting). The table holds words and their capitalisation, nothing else. Licences of the corpora the counts
@@ -1527,6 +1534,8 @@ the n-gram round provides (R19.10).
   One decision followed a TEST reading and must be discounted accordingly: the `ill` rule was inverted after the paired comparison on the new missing-apostrophe task showed the `ll` family 15 points
   below the old engine. Its content comes from the TRAIN counts and DEV agrees (`ll` family 79.1 to 83.6 % on DEV, old to new engine), but that TEST row is not independent evidence.
   The clear-cut-slip rule answered the DEV gap; the omission cost (3.2 to 2.5) was chosen on the TRAIN-derived sets and checked on DEV. Nothing else was chosen after looking at TEST.
+* **The review fix-up (R19.13)** used the TRAIN counts again (`mine_contractions.py`) for the contraction lists and nothing from DEV or TEST to choose a number or a word. The reviewer's examples came from replays of typed text, a few from TEST
+  units. DEV was read after each change; TEST was run once for the fix-up engine and, for the paired columns, once more for `c6cde0a` and for the frozen baseline (deterministic re-runs). Nothing was changed after the TEST reading.
 * **Disjoint lists.** The typo map and the chat-word list were written without the reporting lists and filtered against them; the casing and contraction lists are counts from TRAIN. The hand-curated
   sets (curated misspellings, contraction look-alikes, casing entities and traps) were not used to choose anything, so they are reported as held-out checklists, with the caveat of section 12 about their size.
 
@@ -1561,6 +1570,8 @@ largest class (38 % of the non-word typos). The old engine took the most frequen
 mass, the fix is withheld. The clear-cut-slip rule (R19.2) brought this class from 67 % to 75 % on the TRAIN-derived sets and took the TEST gap from -12.1 pp [-14.0, -10.1] (engine `8fbfb79`, before the rule) to
 -6.9 pp [-8.7, -5.2] (real-word typos included); closing it fully costs false positives: on the TRAIN-derived sets the 3 % file gives 52.6 % fixed at a false-positive rate of 0.12 % (this release)
 and 58.4 % at 0.20 % (R19.5), and this release stays at the first.
+
+After the fix-up the real-word row's wrong-word rate is 46 of 1,299 (3.5 %) instead of 48 (3.7 %), because the casing table lost 60 entries; every other row of this table is unchanged to the last digit.
 
 ### R19.5 Where the gate sits: calibration and the false-positive trade
 
@@ -1615,29 +1626,33 @@ a false-positive rate one seventh of SymSpell's and a wrong-word rate one sevent
 **Missing apostrophes** (`make_noapos_text.py`: held-out edited text, every contraction of a closed list typed without its apostrophe, 1,054 contractions in 869 test units; the false-positive side
 is the "apostrophe inserted" column of R19.8):
 
-| group | n | restored: old | restored: new | paired difference | changed to something else |
+| group | n | restored: old | restored: new (fix-up) | paired difference | changed to something else |
 |---|---|---|---|---|---|
-| all | 1054 | 83.4 [81.1, 85.8] | 92.2 [90.6, 93.9] | +8.8 pp [+6.8, +11.2] | 0.0 / 0.0 |
-| conv / formal † / unseen | 477 / 199 / 378 | 87.4 / 80.9 / 79.6 | 93.5 / 88.4 / 92.6 | +6.1 / +7.5 / +13.0 pp | 0.0 |
+| all | 1054 | 83.4 [81.1, 85.7] | 85.2 [83.1, 87.4] | +1.8 pp [+0.5, +3.2] | 0.0 / 0.0 |
+| conv | 477 | 87.4 [84.4, 90.6] | 89.3 [86.4, 92.2] | +1.9 pp [+0.2, +3.6] | 0.0 |
+| formal † | 199 | 80.9 [75.3, 87.8] | 79.9 [74.3, 85.6] | -1.0 pp [-7.4, +1.8] | 0.0 |
+| unseen | 378 | 79.6 [75.6, 83.2] | 82.8 [79.1, 86.2] | +3.2 pp [+1.3, +5.3] | 0.0 |
 | `n't` forms (don't, can't ...) | 369 | 99.7 [99.3, 100.0] | 99.7 [99.3, 100.0] | +0.0 pp | 0.0 |
 | `I'm` | 167 | 100.0 [97.8, 100.0] | 99.4 [98.1, 100.0] | -0.6 pp [-1.9, +0.0] | 0.0 |
 | `'ve` | 64 | 100.0 [94.3, 100.0] | 100.0 [94.3, 100.0] | +0.0 pp | 0.0 |
-| `'ll` (I'll, he'll, we'll ...) | 78 | 79.5 [70.0, 88.3] | 79.5 [69.8, 89.7] | +0.0 pp [-9.1, +8.1] | 0.0 |
-| `'d` (I'd, we'd, she'd ...) | 38 | 13.2 [2.6, 26.3] | 71.1 [55.3, 85.7] | +57.9 pp [+42.1, +75.0] | 0.0 |
-| `'re` (we're, you're ...) | 50 | 76.0 [63.5, 87.8] | 76.0 [63.5, 87.8] | +0.0 pp | 0.0 |
-| `'s` (it's, that's, let's ...) | 288 | 60.8 [55.6, 66.7] | 85.8 [81.9, 89.9] | +25.0 pp [+19.9, +30.5] | 0.0 |
-| the stem is an ordinary word (its, ill, cant, id, wont, lets, were, well) | 287 | 41.8 [36.1, 48.2] | 73.5 [69.0, 78.9] | +31.7 pp [+24.9, +38.3] | 0.0 |
-| the stem is not a word (dont, im, thats ...) | 767 | 99.0 [98.3, 99.6] | 99.2 [98.6, 99.7] | +0.3 pp [-0.3, +0.8] | 0.0 |
+| `'ll` (I'll, he'll, we'll ...) | 78 | 79.5 [69.0, 88.5] | 76.9 [67.1, 86.1] | -2.6 pp [-11.6, +6.7] | 0.0 |
+| `'d` (I'd, we'd, she'd ...) | 38 | 13.2 [2.6, 26.8] | 65.8 [50.0, 80.6] | +52.6 pp [+35.9, +70.3] | 0.0 |
+| `'re` (we're, you're ...) | 50 | 76.0 [63.3, 87.8] | 76.0 [63.3, 87.8] | +0.0 pp | 0.0 |
+| `'s` (it's, that's, let's ...) | 288 | 60.8 [55.3, 66.9] | 61.5 [55.9, 67.1] | +0.7 pp [-2.0, +2.7] | 0.0 |
+| the stem is an ordinary word (its, ill, cant, id, wont, lets, were, well) | 287 | 41.8 [35.7, 48.4] | 47.7 [42.2, 53.6] | +5.9 pp [+1.2, +10.3] | 0.0 |
+| the stem is not a word (dont, im, thats ...) | 767 | 99.0 [98.2, 99.6] | 99.2 [98.6, 99.7] | +0.3 pp [-0.3, +0.8] | 0.0 |
 
-Nothing is changed to something other than the gold contraction (Wilson upper bound 0.4 %). What is left is by design: `were`/`we're` and `well`/`we'll` are never rewritten (12 and 9 test cases), `its`
-is restored only after about 30 trigger words and at a sentence start (overall it is the contraction in just 65 % of edited text), `id` and `lets` likewise. Of 17 contraction look-alike rows in the curated set 16 now stay as written (76.5 to 94.1 %); the one
-failure is the sentence-initial possessive "Its roof is red", which becomes "It's roof is red": at a sentence start `its` is the contraction in 19 of 20 cases in edited text and the next word is not typed yet.
+Nothing is changed to something other than the gold contraction (Wilson upper bound 0.4 %). Before the fix-up the same table read 92.2 [90.6, 93.7] overall, `'s` 85.8 % and ordinary-word stems 73.5 %; the difference is the `its` rule (R19.13): this file types every
+contraction without its apostrophe, which is exactly the writer for whom a sentence-initial `Its` is a slip, while the false-"apostrophe inserted" rates (R19.8) are measured on text typed as written. What is left is by design:
+`were`/`we're`, `well`/`we'll` and `hell`/`he'll` are never rewritten, `its` is restored only after fourteen words (`maybe`, `say`, `no`, `course`, `fact` ...), `id` and `lets` after their trigger lists. Of 17 contraction look-alike rows in
+the curated set all 17 now stay as written (76.5 to 100 % [81.6, 100.0]; 16 of 17 before the fix-up, the failure being the sentence-initial possessive "Its roof is red", which became "It's roof is red").
 
-**Capitalisation.** Lower-case pronoun I 91.8 to 99.8 %: the old engine capitalised the lone `i` but not `i'm`, `i'll` mid-sentence. Proper nouns 9.7 to 22.3 % [17.8, 27.9]; the recall ceiling is the long tail (given names and places
-nobody has seen three times), not a threshold: recall plateaued near a quarter however the mining thresholds were set. Sentence starts are unchanged (95.1 %); acronyms 7.8 to 9.3 % (n = 140, interval [4.0, 17.7]).
-The cost is **false capitals, 0.3 to 0.4 %** [0.3, 0.6] (paired +0.1 pp [+0.04, +0.14], significant, DEV the same): in the test text the table's entries stand in lower case in the middle of a sentence 71 times (55 under the old table),
-against 563 times capitalised (246 before). The extra false capitals are mostly SMS authors writing `lol`, `tv`, `boston`, `ipad` in lower case on purpose: 16 more false capitals for 317 more right ones. Curated casing entities 75.4 to 95.1 %
-(58 of 61; the three misses are `liam`, `atm`, `vpn`), traps (`will`, `mark`, `apple`, `may`) 14 of 14, text-speak 20 of 21 as before (`thx` becomes `THX`, from the old table).
+**Capitalisation.** Lower-case pronoun I 91.8 to 99.8 %: the old engine capitalised the lone `i` but not `i'm`, `i'll` mid-sentence. Proper nouns 9.7 to 23.8 % [19.7, 29.2] (fix-up; 22.3 before it: words followed by a comma are capitalised now); the recall ceiling is the long tail (given names and places
+nobody has seen three times), not a threshold: recall plateaued near a quarter however the mining thresholds were set. Sentence starts are unchanged (95.1 %); acronyms 7.8 to 10.0 % (n = 140, interval [4.4, 19.2]).
+The cost is **false capitals, 0.3 to 0.4 %** [0.3, 0.6] (paired +0.1 pp [+0.01, +0.12], significant, DEV the same). The first version of this paragraph counted the table's entries standing in lower case in the middle of a sentence (71 times, 55 under the old table)
+against 563 times capitalised (246 before); those counts were for the table before the fix-up pruned it and were not recomputed. The extra false capitals are mostly SMS authors writing `tv`, `boston`, `ipad` in lower case on purpose
+(the chat initialisms `lol`, `omg`, `thx` left the table in the fix-up, so they are no longer among them). Curated casing entities 75.4 to 95.1 %
+(58 of 61; the three misses are `liam`, `atm`, `vpn`), traps (`will`, `mark`, `apple`, `may`) 14 of 14, text-speak 21 of 21 (20 of 21 before the fix-up: `thx` became `THX`).
 
 **Guard rails** (unit-tested in `AutocorrectTest`, `ContractionPolicyTest`, `NativeTypingEngineTest`; most are not measurable by this benchmark, which types ordinary text in ordinary fields):
 
@@ -1645,13 +1660,14 @@ against 563 times capitalised (246 before). The extra false capitals are mostly 
 |---|---|---|
 | password, incognito, never-learn fields | `onWordFinalised` returns before any correction | unchanged, tested |
 | code apps (terminal, IDE) | `codeField` gate, new | new, tested |
+| e-mail, web-address and search-filter fields | `rawTextField` gate (`HorizKeebService.isRawTextInputType` -> `onFieldStart(..., rawText)`) | new in the fix-up, tested |
 | never-correct list, also for apostrophe fixes | `Autocorrect.isProtected` | extended (the old contraction table ignored it), tested |
 | a fix the user reverted | session list + learner; undo on backspace | unchanged, tested for apostrophe fixes |
-| URLs, e-mail, `@`, `#`, numbers, paths, hyphenated parts | `WordCtx.joined` | new, tested; no spelling change in 261 URL / number / handle chunks (old: 3.1 %) |
-| names and acronyms | shape veto in `Autocorrect` | names 4.4 % to 0.0 % [0.0, 0.7], acronyms 25.0 % to 0.0 % [0.0, 8.8] changed |
+| URLs, e-mail, `@`, `#`, numbers, paths, hyphenated parts | `WordCtx.joined`, for the typo path AND (fix-up) the casing table, Microslop and `i'm` | new, tested through the real view and engine (`BoardCorrectionPathTest`); no spelling change in 261 URL / number / handle chunks (old: 3.1 %), re-cased 0.77 % [0.00, 2.06] (old 1.53 %). Not covered: the first label before a dot, see R19.13 |
+| names and acronyms | shape veto in `Autocorrect`, since the fix-up also for the exact maps' keys of fewer than four letters (`CNA`, `NAD`, `Nad`) | names 4.4 % to 0.0 % [0.0, 0.7], acronyms 25.0 % to 0.0 % [0.0, 8.8] changed |
 | shape (Capitalised, ALL-CAPS) kept | `applyCorrection` | unchanged, tested |
-| text-speak | never expanded; the 44 words of `chat_words_en.txt` (and the dictionary's own `lol`, `idk` ...) are not corrected; unlisted vowel-dropped forms can be | tested; one of 21 curated rows is the old `thx` to `THX` casing |
-| non-English text | second-language words are shielded when a second language is set; otherwise unknown words must clear the typed-as-meant term | not measured (the corpora are English), checked on a handful of Dutch, French and Spanish lines only |
+| text-speak | never expanded, never re-cased (fix-up: the chat initialisms left the casing table); the 44 words of `chat_words_en.txt` (and the dictionary's own `lol`, `idk` ...) are not corrected; unlisted vowel-dropped forms can be | tested (the engine test fails if `thx` becomes `THX`); 21 of 21 curated rows |
+| non-English text | second-language words are shielded when a second language is set; 121 loan words and foreign names are shielded (`loan_words_en.txt`, fix-up); otherwise unknown words must clear the typed-as-meant term | not measured by the corpora (they are English); probed by hand in R19.13: 4 of 96 held-out unknown loan words and names changed at balanced strength |
 
 ### R19.8 Full tables (TEST, old engine against new)
 
@@ -1659,12 +1675,12 @@ Synthetic typos, "so " + one word. Per slice, edit distance and whether the type
 
 | | group | n | corrected: old | corrected: new | wrong word: old | wrong word: new |
 |---|---|---|---|---|---|---|
-| 1 % | all | 2000 | 35.9 [33.8, 37.9] | 56.0 [53.7, 58.2] | 17.5 [15.8, 19.1] | 1.4 [0.9, 1.9] |
+| 1 % | all | 2000 | 35.9 [33.8, 37.9] | 56.0 [53.7, 58.2] | 17.5 [15.8, 19.1] | 1.2 [0.8, 1.7] |
 | | conv | 702 | 34.8 [31.0, 38.3] | 55.1 [51.3, 58.7] | 17.8 [15.1, 20.6] | 1.4 [0.6, 2.4] |
-| | formal † | 812 | 35.6 [32.7, 38.6] | 56.3 [52.5, 60.4] | 18.3 [16.2, 20.8] | 1.0 [0.4, 1.6] |
-| | unseen | 486 | 37.9 [33.7, 42.1] | 56.8 [52.7, 61.2] | 15.6 [12.6, 18.8] | 1.9 [0.8, 3.4] |
+| | formal † | 812 | 35.6 [32.7, 38.6] | 56.3 [52.5, 60.4] | 18.3 [16.2, 20.8] | 0.9 [0.3, 1.4] |
+| | unseen | 486 | 37.9 [33.7, 42.1] | 56.8 [52.7, 61.2] | 15.6 [12.6, 18.8] | 1.6 [0.6, 3.0] |
 | | typed form not a word | 1567 | 45.1 [43.0, 47.4] | 70.9 [68.5, 73.2] | 22.0 [20.0, 23.9] | 0.8 [0.4, 1.3] |
-| | typed form is a real word | 433 | 2.3 [1.1, 3.9] | 2.1 [0.8, 3.7] | 1.4 [0.4, 2.6] | 3.2 [1.7, 5.0] |
+| | typed form is a real word | 433 | 2.3 [1.1, 3.9] | 2.1 [0.8, 3.7] | 1.4 [0.4, 2.6] | 2.8 [1.4, 4.3] |
 | 3 % | all | 2000 | 30.8 [28.6, 32.8] | 50.7 [48.7, 52.9] | 17.2 [15.5, 18.7] | 1.6 [1.1, 2.2] |
 | | conv | 692 | 28.5 [25.4, 31.8] | 49.3 [45.7, 53.0] | 17.5 [14.5, 20.4] | 1.6 [0.7, 2.5] |
 | | formal † | 859 | 32.4 [28.6, 35.8] | 52.0 [49.2, 55.7] | 17.5 [15.0, 19.9] | 1.6 [0.9, 2.5] |
@@ -1678,8 +1694,8 @@ Synthetic typos, "so " + one word. Per slice, edit distance and whether the type
 | | typed form not a word | 1566 | 40.4 [37.7, 43.3] | 64.7 [62.3, 67.0] | 19.5 [17.7, 21.5] | 1.3 [0.8, 1.9] |
 | | typed form is a real word | 434 | 1.8 [0.7, 3.3] | 1.6 [0.5, 2.9] | 2.1 [0.8, 3.5] | 4.4 [2.6, 6.6] |
 
-The real-word row's wrong-word rate went UP (1.2 to 3.5 % at 3 %; 48 of 1,299 real-word typos over the three files). The channel does not touch a dictionary word; these are the capitalisation table and the
-contraction rules acting on a word that happens to be a typo of another: about 40 are names or acronyms typed in lower case (`ben` for `been` becomes `Ben`, `tim` for `time` becomes `Tim`, `ar` for `are` becomes `AR`, `ave`, `ai`, `eta`, `kong`)
+The real-word row's wrong-word rate went UP (1.2 to 3.5 % at 3 %; 46 of 1,299 real-word typos over the three files, 48 before the fix-up pruned the casing table). The channel does not touch a dictionary word; these are the capitalisation table and the
+contraction rules acting on a word that happens to be a typo of another (counts below from before the fix-up): about 40 are names or acronyms typed in lower case (`ben` for `been` becomes `Ben`, `tim` for `time` becomes `Tim`, `ar` for `are` becomes `AR`, `ave`, `ai`, `eta`, `kong`)
 and 9 are contractions (`ill` for `will`, `id` for `did`, `youd` for `your`, `wasnt`, `hows`). It is the other face of the proper-noun gain (R19.7), and the reason a real-word typo is "changed to a wrong word" more often than before.
 
 Real public misspellings and curated misspellings:
@@ -1699,43 +1715,43 @@ rail that stops `come` becoming `cone`. The other 18 are phonetic or multi-lette
 
 Running text with typos in it (`make_noisy_text.py`: held-out edited text, every word of three letters or more corrupted at 3 % per character, typed whole; 2,928 typos in 1,600 units):
 
-| group | n | corrected: old | corrected: new | paired difference | wrong word: old | wrong word: new |
+| group | n | corrected: old | corrected: new (fix-up) | paired difference | wrong word: old | wrong word: new |
 |---|---|---|---|---|---|---|
-| all | 2928 | 30.5 [28.7, 32.5] | 47.7 [45.6, 49.8] | +17.2 pp [+15.5, +19.0] | 15.6 [14.4, 17.0] | 1.1 [0.7, 1.5] |
-| conv | 1371 | 30.4 [28.0, 32.8] | 48.8 [45.9, 51.6] | +18.4 pp [+15.8, +21.0] | 15.8 [14.1, 17.6] | 1.1 [0.6, 1.7] |
-| formal † | 869 | 28.4 [25.5, 33.1] | 44.4 [41.4, 49.1] | +16.0 pp [+12.6, +18.8] | 15.2 [13.3, 18.1] | 0.7 [0.2, 1.2] |
-| unseen | 688 | 33.3 [29.8, 36.9] | 49.7 [46.3, 53.2] | +16.4 pp [+12.7, +20.1] | 15.7 [13.1, 18.4] | 1.5 [0.6, 2.4] |
-| edit distance 1 | 2763 | 31.9 [30.0, 34.0] | 48.9 [46.9, 51.0] | +17.0 pp [+15.2, +18.8] | 15.1 [13.9, 16.4] | 0.7 [0.4, 1.0] |
-| edit distance 2 | 161 | 6.8 [3.3, 10.3] | 28.0 [21.1, 35.4] | +21.1 pp [+13.5, +29.1] | 23.6 [17.0, 29.9] | 6.8 [3.2, 10.3] |
+| all | 2928 | 30.5 [28.6, 32.5] | 49.7 [47.9, 51.8] | +19.2 pp [+17.3, +21.1] | 15.6 [14.3, 17.0] | 1.1 [0.7, 1.4] |
+| conv | 1371 | 30.4 [28.1, 32.9] | 50.0 [47.4, 52.5] | +19.5 pp [+16.9, +22.2] | 15.8 [13.9, 17.7] | 1.1 [0.6, 1.7] |
+| formal † | 869 | 28.4 [25.4, 33.1] | 48.1 [45.5, 51.8] | +19.7 pp [+15.6, +22.3] | 15.2 [13.1, 18.1] | 0.8 [0.3, 1.4] |
+| unseen | 688 | 33.3 [30.1, 36.7] | 51.3 [47.6, 54.7] | +18.0 pp [+14.2, +21.8] | 15.7 [13.2, 18.2] | 1.5 [0.6, 2.4] |
+| edit distance 1 | 2763 | 31.9 [29.7, 34.0] | 51.0 [49.2, 52.9] | +19.1 pp [+16.9, +21.0] | 15.1 [14.0, 16.4] | 0.7 [0.4, 1.0] |
+| edit distance 2 | 161 | 6.8 [3.4, 10.5] | 29.2 [22.0, 37.6] | +22.4 pp [+14.8, +30.1] | 23.6 [17.4, 30.1] | 7.5 [3.8, 11.7] |
 
-The context (previous word, a second typo next to the first, a sentence start) costs about 3 points of fix rate against the isolated words (50.7 to 47.7) and nothing in the wrong-word rate. The correct words around those typos:
-spelling changed 0.37 [0.27, 0.47] to 0.07 [0.03, 0.12] %.
+The context (previous word, a second typo next to the first, a sentence start) costs about 1 point of fix rate against the isolated words (50.7 to 49.7; 3 points, 47.7, before the fix-up: a typo in a word followed by a comma was never fixed) and nothing in the wrong-word rate. The correct words around those typos:
+spelling changed 0.37 [0.27, 0.47] to 0.07 [0.03, 0.13] %.
 
 False positives, correct words typed as written (28,930 word events):
 
-| group | n | spelling changed: old | spelling changed: new | apostrophe inserted: old | apostrophe inserted: new |
+| group | n | spelling changed: old | spelling changed: new (fix-up) | apostrophe inserted: old | apostrophe inserted: new (fix-up) |
 |---|---|---|---|---|---|
-| all | 28930 | 0.38 [0.30, 0.47] | 0.09 [0.05, 0.14] | 0.20 [0.13, 0.29] | 0.26 [0.19, 0.35] |
-| conv | 13057 | 0.54 [0.39, 0.72] | 0.15 [0.07, 0.24] | 0.28 [0.17, 0.39] | 0.38 [0.26, 0.51] |
-| formal † | 9280 | 0.32 [0.21, 0.45] | 0.04 [0.01, 0.10] | 0.01 [0.00, 0.04] | 0.03 [0.00, 0.09] |
-| unseen | 6593 | 0.12 [0.05, 0.22] | 0.03 [0.00, 0.08] | 0.32 [0.15, 0.51] | 0.33 [0.18, 0.53] |
-| dictionary words, top 5,000 | 23973 | 0.00 [0.00, 0.02] | 0.00 [0.00, 0.02] | 0.20 [0.14, 0.28] | 0.28 [0.20, 0.38] |
+| all | 28930 | 0.38 [0.30, 0.47] | 0.09 [0.05, 0.15] | 0.20 [0.13, 0.29] | 0.19 [0.13, 0.27] |
+| conv | 13057 | 0.54 [0.39, 0.72] | 0.15 [0.07, 0.26] | 0.28 [0.17, 0.39] | 0.26 [0.17, 0.38] |
+| formal † | 9280 | 0.32 [0.21, 0.45] | 0.04 [0.01, 0.10] | 0.01 [0.00, 0.04] | 0.01 [0.00, 0.04] |
+| unseen | 6593 | 0.12 [0.05, 0.22] | 0.03 [0.00, 0.08] | 0.32 [0.15, 0.51] | 0.32 [0.15, 0.51] |
+| dictionary words, top 5,000 | 23973 | 0.00 [0.00, 0.02] | 0.00 [0.00, 0.02] | 0.20 [0.14, 0.28] | 0.20 [0.14, 0.28] |
 | dictionary words, rarer | 2619 | 0.00 [0.00, 0.15] | 0.00 [0.00, 0.15] | 0.38 [0.14, 0.68] | 0.31 [0.11, 0.55] |
-| unknown lower-case (slang, rare words, typos in the source) | 1487 | 4.51 [3.48, 5.67] | 1.68 [0.96, 2.60] | 0.00 [0.00, 0.26] | 0.00 [0.00, 0.26] |
+| unknown lower-case (slang, rare words, typos in the source) | 1487 | 4.51 [3.48, 5.67] | 1.75 [0.99, 2.71] | 0.00 [0.00, 0.26] | 0.00 [0.00, 0.26] |
 | names (capitalised, unknown) | 550 | 4.36 [2.25, 6.43] | 0.00 [0.00, 0.69] | 0.00 [0.00, 0.69] | 0.00 [0.00, 0.69] |
 | ALL-CAPS acronyms | 40 | 25.00 [11.11, 44.12] | 0.00 [0.00, 8.76] | 0.00 [0.00, 8.76] | 0.00 [0.00, 8.76] |
 | URL / number / handle chunks | 261 | 3.07 [0.37, 7.12] | 0.00 [0.00, 1.45] | 0.00 [0.00, 1.45] | 0.00 [0.00, 1.45] |
 
-The "apostrophe inserted" column (a correct plain word that gets an apostrophe) rose from 0.20 to 0.26 % [0.19, 0.35], not significantly. On edited text (formal) it is 0.03 % against 0.01 %; in the conversational slice it is
-SMS and chat text where the author wrote `dont` or `thats` without the apostrophe, i.e. mostly restorations the writer would want (the listing of the extra insertions on DEV is `Its`, `Thats`, `Dont`, `dont`, `cant`). Hyphenated words and code tokens
+The "apostrophe inserted" column (a correct plain word that gets an apostrophe) is 0.20 for the old engine and 0.19 % [0.13, 0.27] now (paired -0.01 pp [-0.03, +0.01]); it was 0.26 % [0.19, 0.35] before the fix-up, whose paired change is -0.07 pp [-0.10, -0.04]. On edited text (formal) it is 0.01 % for both; in the conversational slice it is
+SMS and chat text where the author wrote `dont` or `thats` without the apostrophe, i.e. mostly restorations the writer would want (the listing of the extra insertions on DEV, before the fix-up, was `Its`, `Thats`, `Dont`, `dont`, `cant`; `Its` is gone). Hyphenated words and code tokens
 are covered by the URL / number / handle row (0 of 261) and by the joined-token tests, not by a separate slice; non-English words are not measured (R19.7).
 
-Whole texts typed exactly as written, left unchanged: 89.5 [88.0, 91.3] to 91.1 [89.8, 92.5] % (conv 88.3 to 89.9, formal 88.8 to 92.3 †, unseen 92.5 to 92.3).
+Whole texts typed exactly as written, left unchanged: 89.5 [88.0, 91.3] to 92.2 [90.9, 93.6] % (conv 88.3 to 91.3, formal 88.8 to 92.7 †, unseen 92.5 to 93.5); 91.1 before the fix-up.
 
-Curated sets (test halves; small, read them as checklists): contractions restored 35 of 35 (100 %) as before; look-alikes left alone 13 of 17 to 16 of 17 (76.5 to 94.1 % [73.0, 99.0]); lone `i` / `I'm` 14 of 16 to 16 of 16;
-casing entities 46 of 61 to 58 of 61; casing traps 14 of 14 as before; text-speak 20 of 21 as before.
+Curated sets (test halves; small, read them as checklists): contractions restored 35 of 35 (100 %) as before; look-alikes left alone 13 of 17 to 17 of 17 (76.5 to 100 % [81.6, 100.0]; 16 of 17 before the fix-up); lone `i` / `I'm` 14 of 16 to 16 of 16;
+casing entities 46 of 61 to 58 of 61; casing traps 14 of 14 as before; text-speak 20 of 21 to 21 of 21 (the `thx` to `THX` casing is gone).
 
-DEV, for the record (same engine, same code; the baseline is the re-run baseline engine). The DEV split is the one that was looked at while building, so these are not independent of the choices, but they show the TEST numbers are not a lucky draw:
+DEV, for the record (same engine, same code, now the fix-up; the baseline is the re-run baseline engine). The DEV split is the one that was looked at while building, so these are not independent of the choices, but they show the TEST numbers are not a lucky draw:
 
 | row | old | new |
 |---|---|---|
@@ -1744,19 +1760,19 @@ DEV, for the record (same engine, same code; the baseline is the re-run baseline
 | typos 6 % corrected / wrong | 33.6 [31.6, 35.5] / 16.4 [14.9, 17.9] | 51.8 [49.7, 54.0] / 1.8 [1.1, 2.4] |
 | real misspellings corrected / wrong | 3.4 [2.7, 4.1] / 21.8 [20.3, 23.5] | 19.5 [18.0, 21.1] / 3.6 [3.0, 4.4] |
 | FP, spelling changed | 0.30 [0.22, 0.40] | 0.09 [0.05, 0.14] |
-| missing apostrophes restored | 83.8 [81.3, 86.3] | 93.2 [91.6, 94.8] |
-| running text typos corrected / wrong | 31.7 [30.1, 33.5] / 16.0 [14.7, 17.3] | 49.7 [46.8, 52.7] / 0.9 [0.6, 1.4] |
-| pronoun I / proper nouns / false capitals | 95.1 / 7.1 / 0.4 | 99.8 / 21.5 / 0.5 |
+| missing apostrophes restored | 83.8 [81.3, 86.3] | 86.9 [84.4, 89.4] (93.2 before the fix-up) |
+| running text typos corrected / wrong | 31.7 [30.1, 33.5] / 16.0 [14.7, 17.3] | 51.7 [49.3, 54.3] / 1.0 [0.6, 1.4] |
+| pronoun I / proper nouns / false capitals | 95.1 / 7.1 / 0.4 | 99.8 / 23.9 / 0.5 |
 
 ### R19.9 Budgets
 
 | | before | after | budget | |
 |---|---|---|---|---|
-| letter key p95 (JVM) | 1.04 ms (frozen run), 1.09 ms (re-run) | 1.16 ms | <= 1.5x | 1.12x / 1.07x |
-| word-boundary key p95 (JVM) | 0.060 ms, 0.061 ms | 0.068 ms | <= 1.5x | 1.14x / 1.12x |
-| word-boundary key p99 (JVM) | 3.06 ms, 3.97 ms | 0.127 ms | | the old tail was the dictionary scan on unknown words |
-| assets | 1,172,055 bytes | 1,191,483 bytes (+19,428: `casing_en.txt` +17,196, `typo_map_en.txt` 1,539, `chat_words_en.txt` 693) | +1 MB | +19 KB |
-| retained heap of the loaded tables (JVM) | 23.3 MB | 23.9 MB | +6 MB | +0.6 MB |
+| letter key p95 (JVM) | 1.04 ms (frozen run), 1.09 ms and 1.13 ms (re-runs) | 1.16 ms; fix-up 1.07 ms | <= 1.5x | 1.12x / 1.07x; fix-up 1.03x / 0.95x |
+| word-boundary key p95 (JVM) | 0.060 ms, 0.061 ms, 0.066 ms | 0.068 ms; fix-up 0.071 ms | <= 1.5x | 1.14x / 1.12x; fix-up 1.18x / 1.08x |
+| word-boundary key p99 (JVM) | 3.06 ms, 3.97 ms, 4.09 ms | 0.127 ms; fix-up 0.140 ms | | the old tail was the dictionary scan on unknown words |
+| assets | 1,172,055 bytes | 1,191,483 bytes (+19,428: `casing_en.txt` +17,196, `typo_map_en.txt` 1,539, `chat_words_en.txt` 693); fix-up 1,192,423 (+20,368: `casing_en.txt` +16,476, plus `loan_words_en.txt` 1,660) | +1 MB | +20 KB |
+| retained heap of the loaded tables (JVM) | 23.3 MB | 23.9 MB; fix-up 23.9 MB | +6 MB | +0.6 MB |
 
 Latency is desktop-JVM wall time on a machine shared with other jobs (section 12): the same code measured 0.0656 to 0.0682 ms and 1.05 to 1.16 ms across three runs, and the cold-load figures varied from 149 to 243 ms warm, so read the ratios as
 "no worse than about 15 %", not as a speed-up. The noisy-channel scan visits a trie of about 2,200 nodes per unknown word with a pruned row per node (the corrector alone: p50 0.5 ms, p95 0.9 ms, p99 1 to 2 ms per unknown-word query on this machine; most words never reach it).
@@ -1781,7 +1797,7 @@ Still wrong or unmeasured:
 * **Adjacent-key substitutions** remain 8 points below the old engine on non-word typos (R19.4); **omissions** are fixed 47 % of the time because `tme` could be `time`, `the` or `me`.
 * **Dictionary-tail misspellings** (`calender`, `comming`, `grammer`) are protected by the dictionary-membership guard and not corrected. A cleaned dictionary would fix them; that is a data task.
 * **Proper nouns** reach 22 %: the long tail of names is not in a 25 KB table. A bigger table is a licence question and a size question; the mined list is words that are capitalised nearly every time they occur in permissive-licence text.
-* **`its`, `id`, `lets`, `hell`** are restored after trigger words only (`its` 67 %), `were` and `well` never; the possessive "Its roof" at a sentence start becomes "It's".
+* **`its`, `id`, `lets`** are restored after trigger words only (`its`: fourteen words, 61 % of the `'s` family restored), `were`, `well` and `hell` never. Before the fix-up the possessive "Its roof" at a sentence start became "It's"; the price of not doing that is the 7-point drop of R19.13.
 * **British spellings** such as `hypnotise` can be "corrected" to the US form when the dictionary lacks them; seen once in the TRAIN-derived false positives.
 * **The typo map cannot be measured here**: it is disjoint from every list the benchmark scores, on purpose. Its 66 entries are checked by unit tests only.
 * **Non-English text and code** are not part of the corpora; they are protected by shields and unit tests, not by a measurement.
@@ -1799,6 +1815,8 @@ Still wrong or unmeasured:
 * `ContractionPolicyTest` (new): the three stem kinds, the `ill` inversion, ALL-CAPS, `i'm` capitalisation, asset sanity. `ContractionRulesTest` is untouched (the old object still compiles).
 * `PredictionBenchmarkTest`: two new tasks (`noisy_typos`, `noapos_restore`) and tables, the asset sizes of the new files. Python: `tests/test_round19.py` (generators, miner selection rules, baseline scorer); 81 tests in all.
 
+* The review fix-up changed or added tests too; which old pins moved and why is listed in R19.13.
+
 ### R19.12 Reproduce
 
 ```sh
@@ -1813,8 +1831,74 @@ python3 scripts/prediction_bench/ac_baselines.py --cache $BENCH_CACHE --split te
 BENCH_CACHE=$BENCH_CACHE scripts/prediction_bench/lab/run_lab.sh grid -Dmatch=0.12 "-Dgrid=thetaBalanced=0.8,0.9"
 ```
 
+For the paired columns of R19.13, run `PredictionBenchmarkTest` on both engines with `-Dbench.out=<dir>` (it writes `metrics.json` and `per_item.jsonl.gz`) and pass `compare_to_baseline.py <new metrics.json> --baseline <old metrics.json> --new-items <new per_item.jsonl.gz> --baseline-items <old per_item.jsonl.gz>`.
+The frozen engine's rows for the two round-19 tasks come from a copy of a `809a0e3` checkout with the harness files (`PredictionBench*.kt`, the smoke resources, the `bench.*` forwarding in `app/build.gradle.kts`) copied over it.
+
 The noisy-text and no-apostrophe files are not committed (derived from the corpora, like the other typo files); `PredictionBenchmarkTest` skips those two tasks when the file is absent, so the committed excerpts and the CI smoke still run. The baseline numbers of the two new tasks
 come from running the frozen engine `809a0e3` with this harness (the file `baseline_current*.json` predates the tasks and was not regenerated).
+
+### R19.13 Review fix-up (adversarial review of `c6cde0a`)
+
+A reviewer replayed typed text through the production view and engine and found three major and six minor problems. The majors and the cheap minors are fixed in the commits after `c6cde0a`; this section says what changed, what it cost and what was
+left. "Before" is `c6cde0a` run again on the same files (deterministic: its TEST rows equal R19.1 to R19.8 as first written to the last digit), "after" is the fix-up; TEST unless stated. How it was read: R19.3.
+
+#### What was wrong, and what was done
+
+| finding | change | pinned by |
+|---|---|---|
+| **major**: the casing table, Microslop and lower-case `i'm` ignored `WordCtx.joined`, so `#sarah`, `@mike_k`, `mike@work.com`, `/home/john/docs`, `u/mike`, `john2024`, `t.co/abc` were re-cased; e-mail and URL fields were not gated at all | `onWordFinalised` parses the context for all three paths and skips a glued token; `onFieldStart(..., rawText)` (set by `HorizKeebService.isRawTextInputType` for e-mail, web e-mail, URI and filter input types) leaves a field exactly as typed, like a code app; `*` (markdown bold) no longer glues (`*i'm sorry*` flipped a DEV item) | `NativeTypingEngineTest` (glued tokens, raw field, `i'm` glued), `BoardCorrectionPathTest` (13 token shapes through the real view), `HorizKeebServiceAdaptiveInputModeTest`, `AutocorrectTest.parseMarksTokens...` |
+| **major**: a word followed by a comma was never corrected, re-cased or given its apostrophe: the board adds a space after the comma before it reports the word, so the field ended ", " and `applyCorrection` dropped the fix | the engine takes ", " as the breaker when the field ends that way (`WordCtx.parse` and `applyCorrection` see the pair); chip revert and backspace revert know the pair (`tailAfter`) | `BoardCorrectionPathTest` (`hi sarah,how are you` -> `Hi Sarah, how are you`, `no i dont,but ok`, revert from the chip and from backspace), `NativeTypingEngineTest` (field states with the auto-space), `AutocorrectTest.parseSeesThrough...` |
+| **major**: `ill` after `I'm`, `you're`, `isn't`, `not` ... became `I'll` ("I'm ill" -> "I'm I'll") | the previous word may be a contracted or apostrophe-less "be" (`i'm`, `im`, `you're`, `youre`, `she's`, `isnt` ...), `not`, `really`, `still`, `pretty`, `bit`, `taken`, `stay` ...; "so" is the adjective only when a form of "be" or a linking verb stands before it (new `WordCtx.prev2`: "she was so ill", "I'm so ill"); "text me so ill know" stays `I'll` (TRAIN: "so I'll" 38, "so ill" 1) | `ContractionPolicyTest` (two new tests), `NativeTypingEngineTest`, `AutocorrectTest.parseReadsTheTwoWordsBefore...` |
+| minor: ordinary words capitalised from the mined table (`victor`, `dame`, `grande`, `mesa`, `cole`, `sigma`, `soundproofing` ...), junk entries (`scr`, `hfs`, `matic`, `slm`, `huf`, `bhk` ...) | hand review of the 747 mined entries: 50 removed (ordinary nouns and verbs, SEO and corpus artefacts); names that are also surnames or places (`lee`, `ross`, `cooper`, `eden`) stay | `NativeTypingEngineTest`, `ContractionPolicyTest.the shipped assets...` |
+| minor: trigger-word misfires (`hell yeah`, `Wed 5pm`, `Shed some light`, `if its owner`, `when its wings`, `I think its leg`) | `hell` is never rewritten; `shed`, `wed` not at a sentence start; `its` only after `maybe`, `say`, `no`, `sometimes`, `today`, `course`, `fact`, `yeah`, `case`, `guess`, `afraid`, `oh`, `actually`, `hey` (>= 93 % in the TRAIN counts and not a word that can open a noun phrase), not at a sentence start. Why: below | `ContractionPolicyTest`, `NativeTypingEngineTest` |
+| minor: exact typo-map hits bypassed the name / ALL-CAPS shield (`so CNA said` -> `CAN`, `Nad said hi` -> `And`) and Settings over-claimed | a map key of fewer than four letters is not applied to an ALL-CAPS or mid-sentence capitalised word (longer ones, `RECIEVE`, still are); the Settings text now says "Names, acronyms, web addresses, e-mail addresses and valid words are left alone." | `AutocorrectTest`, `NativeTypingEngineTest` |
+| minor: text-speak force-capitalised (`thx` -> `THX`, `lol` -> `LOL`, `brb`, `ttyl`, `np`, `tbh`, `imo`, `wtf`, `omg`) | those ten chat initialisms left `casing_en.txt` (`asap`, `fyi`, `btw`, `eta`, `rsvp` stay: they are written in capitals outside chat too); the engine test no longer accepts a case change | `NativeTypingEngineTest.text-speak...` (fails if `thx` becomes `THX`), curated text-speak 21 of 21 |
+| minor: loan words and foreign names turned into English (`paneer` -> `pander`, `bon appetit` -> `appetite`, `jaxon` -> `jason`, `jupyter` -> `jupiter`) | `loan_words_en.txt`, 121 words, shielded like the chat words; filtered against the dictionary and against every public misspelling list and curated misspelling the benchmark scores. Only a list: see below | `NativeTypingEngineTest`, asset test |
+| minor: tests could not fail on the paths that mattered (no auto-space after a comma, `joined` only tested in `fixFor`, the text-speak test accepted `THX`) | `BoardCorrectionPathTest` drives the production `NativeKeyboardView` and `NativeTypingEngine` key by key; the engine tests hold the board's real field state. Mutation check: with the comma tail, the glued-token flag, the raw-field gate and the short-key veto each disabled, 12 of the new tests fail | |
+
+#### What it cost and gained (TEST, paired, fix-up against `c6cde0a`)
+
+| row | before | after | paired difference |
+|---|---|---|---|
+| missing apostrophes restored, all | 92.2 [90.6, 93.7] | 85.2 [83.1, 87.4] | **-7.0 pp [-8.6, -5.5]** |
+| ... the `'s` family (it's, that's, let's) | 85.8 | 61.5 | **-24.3 pp [-29.9, -19.8]** |
+| ... `'ll` / `'d` | 79.5 / 71.1 | 76.9 / 65.8 | -2.6 pp [-6.1, +0.0] / -5.3 pp [-13.2, +0.0] |
+| correct words that get an apostrophe | 0.26 [0.19, 0.35] | 0.19 [0.13, 0.27] | -0.07 pp [-0.10, -0.04] |
+| correct words re-cased | 0.20 | 0.16 | -0.05 pp [-0.08, -0.02] |
+| correct words changed to another spelling | 0.09 [0.05, 0.14] | 0.09 [0.05, 0.15] | +0.00 pp [+0.00, +0.01] |
+| running-text typos corrected (3 %, 2,928 typos) | 47.7 [45.6, 49.8] | 49.7 [47.9, 51.8] | +2.0 pp [+1.3, +2.7] |
+| ... changed to a wrong word | 1.06 | 1.09 | +0.03 pp [+0.00, +0.11] |
+| proper nouns capitalised | 22.3 | 23.8 | +1.5 pp [+0.5, +2.6] |
+| false capitals | 0.44 | 0.41 | -0.03 pp [-0.05, -0.01] |
+| texts typed exactly that come out unchanged | 91.1 | 92.2 | +1.1 pp [+0.7, +1.6] |
+| curated look-alikes left alone / text-speak kept | 16 of 17 / 20 of 21 | 17 of 17 / 21 of 21 | |
+| isolated typos, real misspellings, pronoun I, sentence starts, all KSR rows | | | identical (+0.00 pp), except the 1 % real-word row, 3.2 to 2.8 % wrong |
+
+DEV agrees: restored 93.2 to 86.9 % (paired -6.5 pp [-8.5, -4.6]), running-text typos +2.0 pp [+1.4, +2.6], proper nouns +2.4 pp [+0.7, +4.0], exact texts +0.7 pp [+0.2, +1.1], apostrophe false positives -0.04 pp [-0.07, -0.02].
+Against the frozen baseline the engine is still ahead on every row of R19.1 (restored +1.8 pp [+0.5, +3.2], no longer +8.8), and the budgets of R19.9 hold.
+
+**Why `its` lost recall, and why that is the right trade.** The trigger lists came from counts in edited text, where the apostrophe was written. A keyboard sees the token after the writer left it out, and a possessive `its` is always typed without one, so
+P(contraction | typed `its`, previous word) is lower than the edited-text share: a writer who drops the apostrophe from half of their `it's` turns a 95 % share into about 90 %, from a fifth of them into 80 %. The reviewer found the same in TEST text:
+4 of 15 sentence-initial `Its` rewrites were possessives ("Its spelling caused ...", "Its answer ..."). The cost of a wrong rewrite is a visible mistake plus a reverted fix that then blocks the word for good; the cost of a missed one is an apostrophe the writer
+left out. The brief asked for conservatism with `its`. The 7-point drop is a file in which every contraction is typed without its apostrophe: of the 74 restorations it loses, 70 are `its`. `hell` (he said hell yeah, I think hell is hot) has no trigger left for the same reason.
+
+**Loan words and foreign names (probe, not a benchmark).** Of 123 words of my own list that the dictionary lacks, the balanced channel changed 18 before the shield (`paneer`, `arepa`, `jaxon`, `appetit`, `jupyter`, `schon` ...) and 1 after (`mude`, left out on purpose: a plausible typo of `mute`).
+The shield is a list, so it protects those words and no others: on a second list of 96 unlisted loan words and names (Dutch, Polish, Irish, Persian, Japanese, Turkish ...) the balanced channel changes 4 (4.2 %: `kacper`, `lieke`, `parisa`, `thijs`) and the aggressive strength 13. The benchmark has no
+such slice (its corpora are English); adding one needs a licence-clean multilingual name list and is not done.
+
+**Tests changed on purpose.** `all-caps typed word stays all-caps` (`TEH` -> `THE` became `RECIEVE` -> `RECEIVE`) and `AutocorrectTest.anAllCapsWordIsAnAcronym...` (the pin `fixFor("teh", ALL_CAPS) == "the"` became `recieve` -> `receive`): a three-letter shouted key is an acronym more often than a slip.
+`lets and its follow the same context rule` (`i think its` -> `it's` became unchanged; `maybe its` is the new positive), `lets its hell id shed wed follow their own trigger lists` (rewritten for the new lists), `text-speak is neither expanded nor corrected` (exact equality, ten more words),
+`the shipped assets parse...` (loan words, removed entries). `WordCtx` gained `prev2`; `parseMarksTokensThatAreNotWords` no longer has `*`. The sentence-initial possessive stays "Its roof".
+
+#### Not done, and where the review is only partly right
+
+* **Adjacent-key substitutions** are still 8 points below the old engine on non-word typos (R19.4). A per-letter geometry term to separate `hello`/`help`, `sorry`/`story` is a tuning job on the TRAIN-derived sets, not a cheap fix; nothing was changed.
+* **The first label before a dot.** `sarah.jones@company.com` (typed in a prose field) becomes `Sarah.jones@company.com`, and `microsoft.com` still becomes `Microslop.com`: at the moment the dot closes the word the engine cannot tell "I saw sarah." from "sarah.jones@". E-mail and URL fields are
+  covered by the input-type gate and everything after the first token by `joined`. An undo on the next keystroke or a deferred fix were considered and rejected as too invasive for the view's commit path.
+* **"she was so ill"** is fixed through `prev2`, but `so ill` after any other word is `I'll` on purpose (38 to 1 in the TRAIN counts); the reviewer's cases with a "be" before the "so" are covered, "text me so ill" is not an adjective.
+* **`lee` and `ross`** (the reviewer's "false capitals") are names more often than not (`the Ross Ice Shelf` is correct); they stay. `cooper`, `eden`, `sierra` likewise. The table remains a 747-entry mined list reviewed by hand once; some ordinary words will still slip through.
+* **The WebView keyboard** (`native_keyboard=false`, still selectable) keeps the old JavaScript autocorrect; none of this applies to it. The reworded Settings sentence describes the native engine; the WebView path was not audited against it.
+* **Replays that type a space after a comma** (`hi sarah, how are you`) produce two spaces: the board has already added one. That is the replay, not the keyboard, and is unchanged from the baseline.
 
 ## Appendix A: full output of the frozen test run
 
