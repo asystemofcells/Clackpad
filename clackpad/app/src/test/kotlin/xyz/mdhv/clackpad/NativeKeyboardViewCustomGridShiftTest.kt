@@ -111,6 +111,15 @@ class NativeKeyboardViewCustomGridShiftTest {
             send(MotionEvent.ACTION_UP, x0 + dx, y0 + dy, pressStart)
         }
 
+        /** A finger that goes down at ([x0],[y0]) and lifts [dx] to the right in real ACTION_MOVEs. */
+        fun dragFrom(x0: Float, y0: Float, dx: Float, steps: Int = 3) {
+            pressStart = now
+            send(MotionEvent.ACTION_DOWN, x0, y0, pressStart)
+            for (i in 1..steps) { advance(15L); send(MotionEvent.ACTION_MOVE, x0 + dx * i / steps, y0, pressStart) }
+            advance(15L)
+            send(MotionEvent.ACTION_UP, x0 + dx, y0, pressStart)
+        }
+
         fun tapRect(r: RectF, x: Float = r.centerX()) {
             val t = now
             send(MotionEvent.ACTION_DOWN, x, r.centerY(), t)
@@ -337,6 +346,22 @@ class NativeKeyboardViewCustomGridShiftTest {
     }
 
     @Test
+    fun `sliding a few dp onto the neighbouring key and lifting is not a tap on shift - the pin keeps the press on its own key`() {
+        val r = rig("slide_neighbour")
+        r.lockLive()
+        r.settle()
+        val s = r.shiftRect
+        val z = r.view.letterKeyRectForTest('Z')!!
+        // the shift cell and Z are side by side; start 3 units inside shift's right edge, end 3 inside Z:
+        // well under the 16dp tap slop, so only "the finger ended on ANOTHER key" can make this not a tap
+        assertEquals("Z is shift's right-hand neighbour", s.right, z.left, 1f)
+        r.dragFrom(s.right - 3f, s.centerY(), dx = 6f)
+        assertTrue("ending on a neighbour must not release the lock", r.locked)
+        assertFalse(r.held)
+        assertEquals("and it types nothing", "", r.typed)
+    }
+
+    @Test
     fun `a rebuild of the keys during a press releases the held shift`() {
         val r = rig("rebuild")
         r.shiftDown()
@@ -407,5 +432,82 @@ class NativeKeyboardViewCustomGridShiftTest {
         r.tapRect(space, x = space.left + space.width() * 0.15f)
         r.tapRect(space, x = space.left + space.width() * 0.85f)
         assertEquals("  ", r.typed)
+    }
+
+    // ── 8. the visual half: the grid shift SHOWS the caps state (review fix-up) ────────────
+
+    /** Pixels of the grid shift key's rect, as the board really draws them. */
+    private fun Rig.shiftKeyBitmap(): Pair<android.graphics.Bitmap, RectF> {
+        val bmp = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+        view.draw(android.graphics.Canvas(bmp))
+        return bmp to view.keyRectPxOfKindForTest(Kind.SHIFT)!!
+    }
+
+    /** How many pixels inside [rc] are (nearly) exactly the theme accent. */
+    private fun accentPixels(bmp: android.graphics.Bitmap, rc: RectF, accent: Int): Int {
+        var n = 0
+        val a = accent or (0xFF shl 24)
+        fun close(x: Int, y: Int) = kotlin.math.abs(x - y) <= 12
+        for (y in rc.top.toInt() until rc.bottom.toInt()) for (x in rc.left.toInt() until rc.right.toInt()) {
+            val p = bmp.getPixel(x, y)
+            if (close(android.graphics.Color.red(p), android.graphics.Color.red(a)) &&
+                close(android.graphics.Color.green(p), android.graphics.Color.green(a)) &&
+                close(android.graphics.Color.blue(p), android.graphics.Color.blue(a))) n++
+        }
+        return n
+    }
+
+    @Test
+    fun `the grid shift key draws the caps state - nothing off, an accent arrow one-shot, a solid accent chip locked`() {
+        val r = rig("visual")
+        val accent = r.view.glowColorForTest
+        val (offBmp, rc) = r.shiftKeyBitmap()
+        val area = rc.width() * rc.height()
+        val off = accentPixels(offBmp, rc, accent)
+        r.tapShift(); r.advance(100L)
+        assertTrue(r.oneShot)
+        val one = accentPixels(r.shiftKeyBitmap().first, rc, accent)
+        r.settle(); r.tapShift()                      // a slower second tap cancels the one-shot
+        r.settle(); r.lockLive(); r.settle()
+        assertTrue(r.locked)
+        val locked = accentPixels(r.shiftKeyBitmap().first, rc, accent)
+        assertTrue("off: the bare cap carries no accent ($off px)", off < area * 0.004)
+        assertTrue("one-shot: the arrow is drawn in the accent ($one px of $area)", one > area * 0.012 && one < area * 0.12)
+        assertTrue("locked: a solid accent chip ($locked px of $area)", locked > area * 0.20)
+        assertTrue("locked is a chip, one-shot only an arrow", locked > one * 3)
+    }
+
+    /** Mean RGB of a vertical strip just inside the left edge of [rc] (the cap's own art, clear of any glyph). */
+    private fun capTone(bmp: android.graphics.Bitmap, rc: RectF): IntArray {
+        var r = 0L; var g = 0L; var b = 0L; var n = 0
+        val x0 = (rc.left + rc.width() * 0.10f).toInt(); val x1 = (rc.left + rc.width() * 0.22f).toInt()
+        val y0 = (rc.top + rc.height() * 0.25f).toInt(); val y1 = (rc.bottom - rc.height() * 0.25f).toInt()
+        for (y in y0 until y1) for (x in x0 until x1) {
+            val p = bmp.getPixel(x, y); r += android.graphics.Color.red(p); g += android.graphics.Color.green(p); b += android.graphics.Color.blue(p); n++
+        }
+        return intArrayOf((r / n).toInt(), (g / n).toInt(), (b / n).toInt())
+    }
+
+    @Test
+    fun `in the candy and jelly styles the grid shift wears the very same cap as backspace and enter`() {
+        for (style in listOf("candy", "jelly")) {
+            val context = RuntimeEnvironment.getApplication()
+            val prefs = context.getSharedPreferences("clackpad_prefs_gridshift_style_$style", Context.MODE_PRIVATE)
+            prefs.edit().clear().putString("layout_geometry", "custom").putString("key_style", style)
+                .putString("custom_grid", org.json.JSONArray(rows as List<Any>).toString()).commit()
+            val view = NativeKeyboardView(context)
+            view.applyPrefs(prefs)
+            view.measure(View.MeasureSpec.makeMeasureSpec(1637, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+            val bmp = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+            view.draw(android.graphics.Canvas(bmp))
+            val shift = capTone(bmp, view.keyRectPxOfKindForTest(Kind.SHIFT)!!)
+            val bksp = capTone(bmp, view.keyRectPxOfKindForTest(Kind.BKSP)!!)
+            val enter = capTone(bmp, view.keyRectPxOfKindForTest(Kind.ENTER)!!)
+            for (i in 0..2) {
+                assertEquals("$style channel $i: shift ${shift.toList()} vs bksp ${bksp.toList()}", bksp[i].toFloat(), shift[i].toFloat(), 4f)
+                assertEquals("$style channel $i: shift ${shift.toList()} vs enter ${enter.toList()}", enter[i].toFloat(), shift[i].toFloat(), 4f)
+            }
+        }
     }
 }

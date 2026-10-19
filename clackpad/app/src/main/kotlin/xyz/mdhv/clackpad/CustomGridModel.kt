@@ -65,11 +65,44 @@ class CustomGridModel private constructor(
         return n
     }
 
+    /**
+     * For each fixed key (`bksp`/`enter`/`space`) this grid does NOT place, the letters its
+     * default board spot would sit on top of (empty list: the spot is free). A legacy grid shows
+     * those letters as placed while the real board draws the fixed key over them, so the editor
+     * says so ("the default Space covers B and N"). Uses the board's own plan on the stock
+     * geometry — the same rects [PortraitKeyPlan.plan] appends — and counts a letter as covered
+     * when at least a quarter of its key lies under the fixed key.
+     */
+    fun coveredByDefaultSpots(): Map<String, List<String>> {
+        val missing = KbConfig.CUSTOM_GRID_FIXED_TOKENS.filter { count(it) == 0 }
+        if (missing.isEmpty()) return emptyMap()
+        val g = PortraitLayout.compute(PortraitGeometryInput(layoutGeometry = "custom"))
+        val slots = PortraitKeyPlan.plan(g, emptyArray(), false, serialize())
+        val letters = slots.filter { it.kind == PortraitKeyPlan.Kind.LETTER }
+        val kindOf = mapOf("bksp" to PortraitKeyPlan.Kind.BKSP, "enter" to PortraitKeyPlan.Kind.ENTER, "space" to PortraitKeyPlan.Kind.SPACE)
+        return missing.associateWith { token ->
+            val fixed = slots.firstOrNull { it.kind == kindOf[token] } ?: return@associateWith emptyList()
+            letters.filter { l ->
+                val w = minOf(l.x + l.w, fixed.x + fixed.w) - maxOf(l.x, fixed.x)
+                val h = minOf(l.y + l.h, fixed.y + fixed.h) - maxOf(l.y, fixed.y)
+                w > 0f && h > 0f && w * h >= 0.25f * l.w * l.h
+            }.sortedWith(compareBy({ it.row }, { it.x })).map { it.label }
+        }
+    }
+
     /** Letters A-Z not in the grid yet, in alphabetical order. */
     fun unplacedLetters(): List<Char> = ('A'..'Z').filter { firstOf(it.toString()) == null }
 
-    /** Every non-blank cell of [row]. */
-    fun keysInRow(row: Int): List<String> = grid.getOrNull(row)?.filter { it.isNotEmpty() } ?: emptyList()
+    /** Every key of [row], left to right: a spacebar (a run of adjacent space cells) is listed ONCE. */
+    fun keysInRow(row: Int): List<String> {
+        val out = ArrayList<String>()
+        var prev = ""
+        for (cell in grid.getOrNull(row) ?: emptyList()) {
+            if (cell.isNotEmpty() && !(cell == "space" && prev == "space")) out += cell
+            prev = cell
+        }
+        return out
+    }
 
     /** Every non-blank cell of column [col]. */
     fun keysInColumn(col: Int): List<String> = grid.mapNotNull { it.getOrNull(col) }.filter { it.isNotEmpty() }
@@ -84,6 +117,14 @@ class CustomGridModel private constructor(
      * is not in the grid yet (an unplaced letter, a special key with no cell) or [fresh] is true
      * (an extra copy of a special key), the occupant is displaced out of the grid and returned
      * (`""` for none). A displaced letter simply becomes "unplaced".
+     *
+     * A SPACEBAR is one key however many cells it spans, so it is never torn apart here: moving a
+     * placed `space` moves its whole run ([moveKey]), and a key landing on a spacebar that is in
+     * the grid also moves the whole bar ([moveKey]'s rule for a bar target). Only a NEW spacebar
+     * (an unplaced Space, or a [fresh] copy) is created here, and it comes out two cells wide when
+     * a blank neighbour allows it — the board's own spacebar is two columns wide, so a one-cell bar
+     * would be a regression ([growNewSpace]). Placing a letter that is NOT in the grid yet, or a
+     * fresh copy, directly onto a bar cell replaces just that one cell.
      */
     fun put(key: String, r: Int, c: Int, fresh: Boolean = false): String {
         if (!inBounds(r, c)) return ""
@@ -91,22 +132,40 @@ class CustomGridModel private constructor(
         val from = if (fresh) null else firstOf(key)
         if (from != null) {
             if (from == r to c) return ""
+            // A bar moves as a whole; a key swapped with a bar moves the bar to the key's cell.
+            if (key == "space" || occupant == "space") { moveKey(from.first, from.second, r, c); return "" }
             grid[from.first][from.second] = occupant
             grid[r][c] = key
             return ""
         }
         grid[r][c] = key
+        if (key == "space") growNewSpace(r, c)
         return occupant
+    }
+
+    /** A freshly placed one-cell spacebar at ([r],[c]) takes the blank cell on its right, else on its left. */
+    private fun growNewSpace(r: Int, c: Int) {
+        val run = spaceRun(r, c) ?: return
+        if (run.last != run.first) return          // joined an existing bar: leave its width alone
+        if (c + 1 < cols && grid[r][c + 1].isEmpty()) grid[r][c + 1] = "space"
+        else if (c - 1 >= 0 && grid[r][c - 1].isEmpty()) grid[r][c - 1] = "space"
     }
 
     /**
      * Moves the key at ([r],[c]) to ([tr],[tc]), swapping with whatever is there. A `space` cell
      * moves its WHOLE run as one spacebar (clamped so it still fits the row): the cells it lands on
-     * swap into the cells it vacates, in order. Returns whether anything changed.
+     * swap into the cells it vacates, in order. A key moved ONTO a spacebar does the same thing the
+     * other way round — the whole bar moves to the key's cell and the displaced keys take the bar's
+     * old cells — so no move ever leaves half a spacebar behind. A bar dropped so that it would
+     * cover (part of) a DIFFERENT bar changes nothing (returns false: two bars cannot trade places
+     * by cells, and tearing or merging them silently is worse than refusing). Returns whether
+     * anything changed.
      */
     fun moveKey(r: Int, c: Int, tr: Int, tc: Int): Boolean {
         if (!inBounds(r, c) || !inBounds(tr, tc) || (r == tr && c == tc)) return false
         if (grid[r][c] != "space") {
+            val onto = spaceRun(tr, tc)
+            if (onto != null) return moveKey(tr, onto.first, r, c)
             val a = grid[r][c]; grid[r][c] = grid[tr][tc]; grid[tr][tc] = a
             return true
         }
@@ -117,6 +176,8 @@ class CustomGridModel private constructor(
         val dst = (start until start + n).map { tr to it }
         if (src == dst) return false
         val srcSet = src.toSet(); val dstSet = dst.toSet()
+        // Never land on (part of) ANOTHER bar: that would tear or merge two spacebars.
+        if (dst.any { it !in srcSet && grid[it.first][it.second] == "space" }) return false
         val displaced = dst.filter { it !in srcSet }.map { grid[it.first][it.second] }
         val vacated = src.filter { it !in dstSet }
         for ((rr, cc) in src) grid[rr][cc] = ""

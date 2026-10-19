@@ -231,6 +231,108 @@ class CustomGridModelTest {
         assertEquals(1..1, m.spaceRun(0, 1)); assertEquals(3..3, m.spaceRun(0, 3))
     }
 
+    // ── a spacebar is never torn apart (review fix-up) ─────────────────────────────────────
+
+    @Test
+    fun `put of a placed space moves the WHOLE bar - the palette chip flow`() {
+        val m = CustomGridModel.starter()
+        m.addCol()
+        // "select the blank cell, then the Space chip": row 1, col 11 is blank
+        assertEquals("", m.put("space", 0, 10))
+        assertEquals("one bar, not two torn halves", 1, m.spaceBars())
+        assertEquals(2, m.count("space"))
+        // a 2-wide bar dropped on the last column is clamped to still fit: cols 9-10
+        assertEquals(9..10, m.spaceRun(0, 10))
+        assertEquals(listOf("Q", "W", "E", "R", "T", "Y", "U", "I", "O", "space", "space"), m.snapshot()[0])
+        // P (which the bar landed on) took the first cell the bar left; nothing was lost
+        assertEquals(listOf("Z", "X", "C", "V", "P", "", "B", "N", "M", "enter", ""), m.snapshot()[2])
+        assertTrue(m.unplacedLetters().isEmpty())
+    }
+
+    @Test
+    fun `a letter moved onto a spacebar moves the whole bar to the letter's cell`() {
+        val m = CustomGridModel.starter()
+        // select Q (row 1, col 1) then tap the bar: bar to Q's place, Q and W into the vacated cells
+        assertTrue(m.moveKey(0, 0, 2, 4))
+        assertEquals(listOf("space", "space", "E", "R", "T", "Y", "U", "I", "O", "P"), m.snapshot()[0])
+        assertEquals(listOf("Z", "X", "C", "V", "Q", "W", "B", "N", "M", "enter"), m.snapshot()[2])
+        assertEquals(1, m.spaceBars())
+        // and the put() form of the same gesture (select the bar, tap the Q chip)
+        val n = CustomGridModel.starter()
+        n.put("Q", 2, 5)
+        assertEquals(1, n.spaceBars())
+        assertEquals(2, n.count("space"))
+        assertTrue(n.unplacedLetters().isEmpty())
+    }
+
+    @Test
+    fun `a letter next to the bar hops over it instead of tearing it`() {
+        val m = model("A|B|C|D|Q|space|space|E")
+        assertTrue(m.moveKey(0, 4, 0, 5))                 // Q onto the bar's first cell
+        assertEquals(1, m.spaceBars())
+        assertEquals(2, m.count("space"))
+        assertEquals(listOf("A", "B", "C", "D", "space", "space", "Q", "E"), m.snapshot()[0])
+    }
+
+    @Test
+    fun `a spacebar will not land on part of another spacebar`() {
+        val m = model("A|space|space|B", "C|space|space|D")
+        assertFalse(m.moveKey(0, 1, 1, 1))                // bar onto the other bar: refused
+        assertFalse(m.moveKey(0, 1, 1, 2))
+        assertFalse(m.moveKey(0, 1, 1, 0))                // overlaps its first cell
+        assertEquals(2, m.spaceBars())
+        assertEquals(listOf("A", "space", "space", "B"), m.snapshot()[0])
+        // the chip flow moves the first bar, so it is refused the same way and nothing tears
+        m.put("space", 1, 1)
+        assertEquals(2, m.spaceBars()); assertEquals(4, m.count("space"))
+    }
+
+    @Test
+    fun `a new Space comes out two cells wide when a blank neighbour allows it`() {
+        val legacy = model("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
+        legacy.addCol()
+        assertEquals("", legacy.put("space", 2, 7))        // blank cells to its right
+        assertEquals(7..8, legacy.spaceRun(2, 7))
+        assertEquals(1, legacy.spaceBars())
+        // no blank on the right: it takes the left one
+        val l = model("A|B|C||D")
+        l.put("space", 0, 4, fresh = true)                  // displaces D; col 3 is blank, col 5 does not exist
+        assertEquals(3..4, l.spaceRun(0, 4))
+        // no blank neighbour at all: stays one cell
+        val one = model("A|B|C|D")
+        one.put("space", 0, 1)
+        assertEquals(1..1, one.spaceRun(0, 1))
+        // joining an existing bar keeps its own width
+        val j = model("space|space|A|")
+        j.put("space", 0, 2, fresh = true)
+        assertEquals(0..2, j.spaceRun(0, 0))
+    }
+
+    @Test
+    fun `a spacebar is listed once in the row it would take out`() {
+        val m = CustomGridModel.starter()
+        assertEquals(listOf("Z", "X", "C", "V", "space", "B", "N", "M", "enter"), m.keysInRow(2))
+        assertEquals(listOf("P", "bksp", "enter"), m.keysInColumn(9))
+        assertEquals(listOf("space"), m.keysInColumn(4).filter { it == "space" })
+    }
+
+    // ── the legacy board draws its fixed keys over letters (review fix-up) ─────────────────
+
+    @Test
+    fun `a legacy grid's default Space covers B and N - the starter and token grids cover nothing`() {
+        val legacy = model("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
+        val covers = legacy.coveredByDefaultSpots()
+        assertEquals(setOf("bksp", "enter", "space"), covers.keys)
+        assertEquals(listOf("B", "N"), covers["space"])
+        assertEquals(emptyList<String>(), covers["bksp"])
+        assertEquals(emptyList<String>(), covers["enter"])
+        assertTrue(CustomGridModel.starter().coveredByDefaultSpots().isEmpty())
+        // placing Space leaves nothing to warn about
+        legacy.addCol()
+        legacy.put("space", 2, 8)
+        assertEquals(setOf("bksp", "enter"), legacy.coveredByDefaultSpots().keys)
+    }
+
     // ── shape ──────────────────────────────────────────────────────────────────────────────
 
     @Test

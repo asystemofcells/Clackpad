@@ -109,6 +109,12 @@ class DeviceParityCustomGridRenderTest {
             byDesc(page, "Row 1, column 2").performClick()          // Q <-> W
             byDesc(page, "Row 3, column 5").performClick()          // select the space bar
         }
+        // 3b. the spacebar moved by "a cell, then the Space chip": one bar, still two cells wide
+        renderSettings("${prefix}_settings_grid_3b_space_moved.png", null) { page ->
+            byDesc(page, "Add a column").performClick()
+            byDesc(page, "Row 1, column 11").performClick()         // select the blank cell ...
+            byDesc(page, "Space, ").performClick()                  // ... then the Space chip
+        }
         // 4. Shift placed in the grid, a letter cleared -> the unplaced tray, an armed key
         renderSettings("${prefix}_settings_grid_4_shift_unplaced.png", null) { page ->
             byDesc(page, "Add a column").performClick()
@@ -116,6 +122,30 @@ class DeviceParityCustomGridRenderTest {
             byDesc(page, "Row 1, column 3").performClick(); text(page, "Clear").performClick()   // clear E
             byDesc(page, "Unplaced letter E").performClick()                                  // armed: targets light up
         }
+    }
+
+    /** The small-phone / big-font cases the review found clipped: the spacebar's five-button bar. */
+    private fun renderSmallPhoneStates(prefix: String) {
+        renderSettings("${prefix}_settings_grid_5_space_selected.png", null) { page ->
+            byDesc(page, "Row 3, column 5").performClick()          // select the space bar
+        }
+        renderSettings("${prefix}_settings_grid_6_legacy_armed.png", legacy) { page ->
+            byDesc(page, "Backspace, ").performClick()              // an unplaced key armed: Cancel
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xxhdpi")
+    fun `render the custom grid editor on a 360dp phone`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        renderSmallPhoneStates("phone360")
+    }
+
+    @Test
+    fun `render the custom grid editor at 405dp with the Large font`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        RuntimeEnvironment.setFontScale(1.15f)
+        renderSmallPhoneStates("phone405_large")
     }
 
     @Test

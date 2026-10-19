@@ -3134,8 +3134,10 @@ Android-free `CustomGridModel`, key faces in `CustomGridKeyCapView`):
   `ic_key_bksp`/`ic_key_enter`/`ic_fn_shift` vectors, a spacebar as wide as its
   cells). Tap a key to select it, tap another cell to swap (a spacebar moves as
   one key); tap an empty cell then a key (or a key then a cell) to place it.
-  Selected key: Clear / Copy (a second Shift) / Done, and Narrower / Wider for
-  the spacebar.
+  Selected key: Clear / Copy (a second Shift) / Done, and — on a line of their
+  own above those — Narrower / Wider for the spacebar. Every action-bar button
+  is a single line (autosized down to 10sp, never wrapped mid-word) and a line
+  holds at most three, so the bar fits a 360dp phone and the Large font.
 - A "Special keys" palette lists Space, Enter, Backspace and Shift with their
   state (placed, ×n, or **unplaced**; "default spot" for the three the board
   appends itself), and a tray lists any letter that is not in the grid.
@@ -3180,7 +3182,36 @@ Android-free `CustomGridModel`, key faces in `CustomGridKeyCapView`):
   grid (token cells -> blanks); legacy rows pass through byte for byte. Not
   verified in a real WebView here.
 - *Touch targets.* Every control except the grid cells is >= 44dp in both
-  directions; a grid cell is 48dp tall but only ~34dp wide at 10 columns on a
-  405dp phone (the width is bounded by the 10-column board, cells are
-  full-width tap targets with a 4dp visual gap) and ~58dp at 675dp.
+  directions; a grid cell is 48dp tall but only ~36dp wide at 10 columns on a
+  405dp phone ((405 - 36 margins - 8 box padding) / 10), ~32dp at 360dp and
+  ~63dp at 675dp (the width is bounded by the 10-column board; cells are
+  full-width tap targets with a 2dp visual inset).
+
+**Review fix-up (same round).**
+- *A spacebar is one key however wide.* Moving it never tears it: the palette
+  "cell, then Space chip" flow and "select a letter, tap the bar" both go through
+  `CustomGridModel.moveKey`, which moves the WHOLE run (a key moved onto a bar
+  moves the bar to the key's cell and the displaced keys take the bar's old
+  cells); a bar that would land on part of ANOTHER bar is refused and the tap
+  just moves the selection. Placing an unplaced Space (every legacy grid) makes
+  it **two cells wide** when a blank neighbour exists (the board's own spacebar
+  is two columns wide). Placing a not-yet-placed letter straight onto a bar cell
+  still replaces just that cell (a bar cut in the middle becomes two bars, which
+  the Space chip then reports as "placed · 2 bars").
+- *Legacy grids say what the board will do.* The fixed BKSP/ENTER/SPACE the
+  board appends to a grid that does not place them can sit on top of letters
+  (the legacy 3x10 default: the Space lands on B and N).
+  `CustomGridModel.coveredByDefaultSpots` runs the board's own `plan` on the
+  stock geometry and the editor's note turns amber: "the default Space covers
+  B, N". It does not draw ghost cells; the keys stay "unplaced".
+- *Copy.* "1 letter unplaced" (singular) in `KbConfig`, `field-map.js` and
+  `keyboard.html` (kept byte-for-byte in sync); the remove-row dialog lists a
+  spacebar once; the Shift chip only claims "on the Trackpad Row" when the row
+  still has a shift tile (otherwise it says there is no Shift on the board).
+- *Known limits, not fixed.* Punctuation keys are drawn but cannot be moved
+  (they are a fixed row). The Custom board draws no alt-glyph corner hints, so
+  the starter looks plainer than the staggered board after the first save. The
+  starter for a user who was on Ortho before selecting Custom is the staggered
+  arrangement (the stored `layout_geometry` is already "custom" by the time the
+  editor opens). A 10-column grid cell is < 44dp wide on every phone.
 

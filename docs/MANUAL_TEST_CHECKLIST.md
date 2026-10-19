@@ -2589,4 +2589,11 @@ Robolectric covers the logic and layout (`CustomGridModelTest`,
        arrangement (backspace/space/enter at the WebView's own fixed spots).
 7. [ ] Landscape with a custom grid: unchanged (letters in the grid's reading
        order on landscape's own fixed keys; no shift key from the grid).
-
+8. [ ] Move the spacebar by selecting an empty cell and tapping the Space chip,
+       and by selecting a letter and tapping the bar: the bar stays ONE key
+       (the chip never says "2 bars"). With a letters-only grid, place Space
+       from the chip: it comes out two cells wide, and the amber note naming
+       the letters the default Space covers goes away.
+9. [ ] On a small phone (360dp) or with the Large font, select the spacebar:
+       Narrower / Wider and Copy / Clear / Done are all fully readable, one
+       line each.

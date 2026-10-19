@@ -1610,8 +1610,16 @@ class SettingsActivity : Activity() {
             statusText.text = if (ok) "✓ valid — $msg" else "⚠ $msg"
             statusText.setTextColor(if (ok) Color.parseColor("#54E0B0") else Color.parseColor("#FF6B6B"))
             val lost = KbConfig.CUSTOM_GRID_FIXED_TOKENS.filter { model.count(it) == 0 }.mapNotNull { specialOf(it)?.name }
-            statusNote.text = if (lost.isEmpty()) "Space, Enter and Backspace are all in the grid."
-                else "${lost.joinToString(", ")} ${if (lost.size == 1) "isn't" else "aren't"} in the grid — the board puts ${if (lost.size == 1) "it" else "them"} at the default spot${if (lost.size == 1) "" else "s"}."
+            // A fixed key the grid doesn't place is drawn at its default spot, which can sit ON letters.
+            val covers = model.coveredByDefaultSpots().filter { it.value.isNotEmpty() }
+                .map { (token, letters) -> "the default ${specialOf(token)?.name ?: token} covers ${letters.joinToString(", ")}" }
+            statusNote.text = when {
+                lost.isEmpty() -> "Space, Enter and Backspace are all in the grid."
+                covers.isNotEmpty() -> "${lost.joinToString(", ")} ${if (lost.size == 1) "isn't" else "aren't"} in the grid, so the board puts ${if (lost.size == 1) "it" else "them"} at the default spot — " +
+                    covers.joinToString("; ") + ". Place ${if (lost.size == 1) "it" else "them"} below to choose where."
+                else -> "${lost.joinToString(", ")} ${if (lost.size == 1) "isn't" else "aren't"} in the grid — the board puts ${if (lost.size == 1) "it" else "them"} at the default spot${if (lost.size == 1) "" else "s"}."
+            }
+            statusNote.setTextColor(if (covers.isNotEmpty()) AMBER else SUB)
             dimsLabel.text = "${model.rowCount} row${if (model.rowCount == 1) "" else "s"} × ${model.cols} column${if (model.cols == 1) "" else "s"}" +
                 if (usingDefault) " · your current layout (edit to customise)" else ""
         }
@@ -1728,9 +1736,8 @@ class SettingsActivity : Activity() {
                 model.cell(sc.first, sc.second).isEmpty() -> selCell = r to c
                 else -> {
                     // Select-then-tap: the two swap (a spacebar moves as one key).
-                    model.moveKey(sc.first, sc.second, r, c)
-                    selCell = null
-                    commit(); return
+                    if (model.moveKey(sc.first, sc.second, r, c)) { selCell = null; commit(); return }
+                    selCell = r to c      // refused (a spacebar onto another spacebar): just move the selection
                 }
             }
             refreshUi()
@@ -1796,9 +1803,14 @@ class SettingsActivity : Activity() {
         }
 
         // ── the selection / armed-key action bar ─────────────────────────────────────────────────
+        // A bar button is ONE line, never wrapped mid-word: the text shrinks (down to 10sp) before it
+        // would break, and a line holds at most three buttons so each gets >= ~90dp even on a 360dp phone.
         fun barButton(label: String, color: Int, onTap: () -> Unit): View = TextView(this).apply {
             text = label; gravity = Gravity.CENTER; textSize = 13.5f
             setTypeface(null, Typeface.BOLD); setTextColor(color)
+            maxLines = 1; ellipsize = null
+            setPadding((6*d).toInt(), 0, (6*d).toInt(), 0)
+            setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
             minimumHeight = (44*d).toInt()
             background = GradientDrawable().apply {
                 cornerRadius = 10*d; setColor(Color.parseColor("#17141F"))
@@ -1806,7 +1818,16 @@ class SettingsActivity : Activity() {
             }
             isClickable = true
             setOnClickListener { onTap() }
-            layoutParams = LinearLayout.LayoutParams(0, (44*d).toInt(), 1f).apply { marginStart = (6*d).toInt() }
+            layoutParams = LinearLayout.LayoutParams(0, (44*d).toInt(), 1f)
+        }
+        /** One line of the action bar: [buttons] share the width equally. */
+        fun barLine(vararg buttons: View): View = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, (8*d).toInt(), 0, 0)
+            buttons.forEachIndexed { i, b ->
+                (b.layoutParams as LinearLayout.LayoutParams).marginStart = if (i == 0) 0 else (6*d).toInt()
+                addView(b)
+            }
         }
         fun rebuildBar() {
             barBox.removeAllViews()
@@ -1819,6 +1840,9 @@ class SettingsActivity : Activity() {
                 setColor(if (active) Color.parseColor("#1A1630") else Color.TRANSPARENT)
                 setStroke((1*d).toInt().coerceAtLeast(1), if (active) Color.parseColor("#4D8E7BFF") else Color.TRANSPARENT)
             }
+            // Inactive: just a hint line flush with the text around it; active: a padded card.
+            val padH = if (active) (12*d).toInt() else 0
+            barBox.setPadding(padH, if (active) (10*d).toInt() else 0, padH, if (active) (10*d).toInt() else (2*d).toInt())
             barBox.addView(TextView(this).apply {
                 textSize = 13f
                 setTextColor(if (active) FG else SUB)
@@ -1834,41 +1858,39 @@ class SettingsActivity : Activity() {
                 }
             })
             if (!active) return
-            val buttons = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, (8*d).toInt(), 0, 0)
-            }
-            fun add(v: View) { buttons.addView(v) }
             if (armed != null) {
-                add(barButton("Cancel", SUB) { armedKey = null; refreshUi() })
+                barBox.addView(barLine(barButton("Cancel", SUB) { armedKey = null; refreshUi() }))
             } else if (sc != null) {
                 val (sr, scol) = sc
                 if (cellKey == "space") {
-                    add(barButton("Narrower", FG) {
-                        if (model.narrowSpace(sr, scol)) commit() else toast("A spacebar is at least one cell wide")
-                    })
-                    add(barButton("Wider", FG) {
-                        if (model.widenSpace(sr, scol)) {
-                            selCell = sr to (model.spaceRun(sr, scol)?.first ?: scol)
-                            commit()
-                        } else toast("No free cell in this row — add a column or clear a key first")
-                    })
+                    // The width controls get a line of their own; the other actions follow below.
+                    barBox.addView(barLine(
+                        barButton("Narrower", FG) {
+                            if (model.narrowSpace(sr, scol)) commit() else toast("A spacebar is at least one cell wide")
+                        },
+                        barButton("Wider", FG) {
+                            if (model.widenSpace(sr, scol)) {
+                                selCell = sr to (model.spaceRun(sr, scol)?.first ?: scol)
+                                commit()
+                            } else toast("No free cell in this row — add a column or clear a key first")
+                        },
+                    ))
                 }
+                val actions = ArrayList<View>(3)
                 if (!cellKey.isNullOrEmpty() && cellKey in KbConfig.CUSTOM_GRID_TOKENS) {
-                    add(barButton("Copy", FG) { armedKey = cellKey; armedFresh = true; selCell = null; refreshUi() })
+                    actions += barButton("Copy", FG) { armedKey = cellKey; armedFresh = true; selCell = null; refreshUi() }
                 }
                 if (cellKey.isNullOrEmpty()) {
-                    add(barButton("Pick key…", FG) { openPicker(sr, scol) })
+                    actions += barButton("Pick key…", FG) { openPicker(sr, scol) }
                 } else {
-                    add(barButton("Clear", Color.parseColor("#FF6B6B")) {
+                    actions += barButton("Clear", Color.parseColor("#FF6B6B")) {
                         model.spaceRun(sr, scol)?.let { run -> for (cc in run) model.clear(sr, cc) } ?: model.clear(sr, scol)
                         selCell = null; commit()
-                    })
+                    }
                 }
-                add(barButton("Done", ACCENT) { selCell = null; refreshUi() })
+                actions += barButton("Done", ACCENT) { selCell = null; refreshUi() }
+                barBox.addView(barLine(*actions.toTypedArray()))
             }
-            (buttons.getChildAt(0).layoutParams as LinearLayout.LayoutParams).marginStart = 0
-            barBox.addView(buttons)
         }
 
         // ── the "Special keys" palette ───────────────────────────────────────────────────────────
@@ -1896,8 +1918,10 @@ class SettingsActivity : Activity() {
             val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             col.addView(TextView(this).apply {
                 text = name; textSize = 14f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
+                maxLines = 1; ellipsize = null      // "Backspace" shrinks (down to 10sp) rather than break mid-word
+                setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
             })
-            col.addView(TextView(this).apply { text = status; textSize = 11.5f; setTextColor(statusColor) })
+            col.addView(TextView(this).apply { text = status; textSize = 11.5f; setTextColor(statusColor); maxLines = 3 })
             chip.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             return chip
         }
@@ -1915,6 +1939,7 @@ class SettingsActivity : Activity() {
                 setPadding(0, 0, 0, (8*d).toInt())
             })
             val litToken = armedKey ?: selCell?.let { model.cell(it.first, it.second) }
+            val shiftOnRow = KbConfig.rowItems(prefs).split(",").any { it.trim() == "shift" }
             CUSTOM_GRID_SPECIALS.chunked(2).forEach { pair ->
                 val line = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -1931,7 +1956,8 @@ class SettingsActivity : Activity() {
                         }
                         cells > 0 -> (if (cells == 1) "placed" else "placed · ×$cells") to FG
                         fixed -> "unplaced — default spot" to AMBER
-                        else -> "not in grid — on the Trackpad Row" to SUB
+                        shiftOnRow -> "not in grid · on the Trackpad Row" to SUB
+                        else -> "not in grid · no Shift on your board" to AMBER
                     }
                     line.addView(paletteChip(sp.token, sp.name, status, color, sp, litToken == sp.token),
                         LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = (8*d).toInt() })
@@ -2018,7 +2044,8 @@ class SettingsActivity : Activity() {
             })
             // Shift is a grid key AND a Trackpad Row tile; both drive the same caps lock.
             paletteBox.addView(TextView(this).apply {
-                text = "Shift also lives on the Trackpad Row — a Shift key here and that tile are the same caps lock.  Trackpad Row ›"
+                text = if (shiftOnRow) "Shift also lives on the Trackpad Row — a Shift key here and that tile are the same caps lock.  Trackpad Row ›"
+                    else "Your Trackpad Row has no Shift tile, so the board has no Shift key unless you place one here.  Trackpad Row ›"
                 textSize = 12f; setTextColor(HINT)
                 minimumHeight = (44*d).toInt(); gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, (6*d).toInt(), 0, (6*d).toInt())

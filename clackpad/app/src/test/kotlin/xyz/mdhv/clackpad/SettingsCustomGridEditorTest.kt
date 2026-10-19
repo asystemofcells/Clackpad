@@ -174,7 +174,7 @@ class SettingsCustomGridEditorTest {
         assertTrue(r.cellDesc(0, 0).endsWith("selected"))
         r.tap(r.text("Clear")!!)
         assertEquals("Row 1, column 1: empty", r.cellDesc(0, 0))
-        assertNotNull(r.textContaining("1 letters unplaced: Q"))
+        assertNotNull(r.textContaining("1 letter unplaced: Q"))
         assertNotNull(r.textContaining("UNPLACED LETTERS · 1"))
         assertNotNull("the letter is in the tray", r.byDesc("Unplaced letter Q"))
         assertEquals("QWERTYUIOP".replaceFirst("Q", " ").trimEnd(), r.saved()[0])
@@ -282,6 +282,145 @@ class SettingsCustomGridEditorTest {
         assertNotNull(r.textContaining("Space selected (1 cell wide)"))
     }
 
+    // ── a spacebar is never torn apart (review fix-up) ─────────────────────────────────────
+
+    @Test
+    fun `moving the spacebar with a cell then the Space chip moves the whole bar`() {
+        val r = open()
+        r.tap(r.byDesc("Add a column")!!)
+        r.tap(r.cell(0, 10))                                  // select the blank cell ...
+        r.tap(r.chip("Space"))                                // ... then the placed Space chip
+        assertEquals("Q|W|E|R|T|Y|U|I|O|space|space", r.saved()[0])
+        assertEquals("Z|X|C|V|P||B|N|M|enter|", r.saved()[2])
+        assertTrue("still ONE bar: ${r.chip("Space").contentDescription}", r.chip("Space").contentDescription.toString().contains("2 cells wide"))
+        assertTrue(!r.chip("Space").contentDescription.toString().contains("bars"))
+        assertNotNull(r.textContaining("✓ valid — 26/26"))
+    }
+
+    @Test
+    fun `selecting a letter then tapping the spacebar moves the whole bar and leaves one bar`() {
+        val r = open()
+        r.tap(r.cell(0, 0)); r.tap(r.cell(2, 4))               // Q, then the bar
+        assertEquals("space|space|E|R|T|Y|U|I|O|P", r.saved()[0])
+        assertEquals("Z|X|C|V|Q|W|B|N|M|enter", r.saved()[2])
+        assertEquals("Row 1, column 1: Space, 2 cells wide", r.cellDesc(0, 0))
+        assertTrue(!r.chip("Space").contentDescription.toString().contains("bars"))
+    }
+
+    @Test
+    fun `a new Space is placed two cells wide`() {
+        val r = open(savedGrid = legacy)
+        r.tap(r.byDesc("Add a column")!!)
+        r.tap(r.chip("Space")); r.tap(r.cell(2, 8))
+        assertEquals("Row 3, column 9: Space, 2 cells wide", r.cellDesc(2, 8))
+        assertEquals("Z|X|C|V|B|N|M||space|space|", r.saved()[2])
+        assertTrue(r.chip("Space").contentDescription.toString().contains("2 cells wide"))
+    }
+
+    @Test
+    fun `removing a row lists a spacebar once`() {
+        val r = open()
+        r.tap(r.byDesc("Remove a row")!!)
+        val dlg = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog() as AlertDialog
+        val msg = dlg.findViewById<TextView>(android.R.id.message).text.toString()
+        assertEquals("This row holds Z, X, C, V, Space, B, N, M, Enter — removing it takes those keys out of the grid.", msg)
+    }
+
+    // ── what the legacy board really does (review fix-up) ──────────────────────────────────
+
+    @Test
+    fun `a legacy grid says its default Space covers B and N`() {
+        val r = open(savedGrid = legacy)
+        assertNotNull(r.textContaining("the default Space covers B, N"))
+        // once Space is placed the warning is gone
+        r.tap(r.byDesc("Add a column")!!)
+        r.tap(r.chip("Space")); r.tap(r.cell(2, 8))
+        assertNull(r.textContaining("covers B"))
+    }
+
+    @Test
+    fun `the starter has no covered-letters warning`() {
+        assertNull(open().textContaining("covers"))
+    }
+
+    @Test
+    fun `the Shift chip tells the truth when the Trackpad Row has no shift tile`() {
+        val on = open()
+        assertTrue(on.chip("Shift").contentDescription.toString().contains("on the Trackpad Row"))
+        assertNotNull(on.textContaining("Shift also lives on the Trackpad Row"))
+        val off = open { it.putString("row_items", "sym,emoji,tools,pad,clip,punct,ctrl,alt") }
+        val d = off.chip("Shift").contentDescription.toString()
+        assertTrue(d, d.contains("not in grid") && !d.contains("on the Trackpad Row"))
+        assertNotNull(off.textContaining("Your Trackpad Row has no Shift tile"))
+    }
+
+    @Test
+    fun `the idle hint is flush with the text around it`() {
+        val r = open()
+        val hint = r.textContaining("Tap a key to select it")!!
+        val status = r.textContaining("✓ valid")!!
+        fun left(v: View): Int { var x = 0; var cur: View = v; while (cur !== r.editor) { x += cur.left; cur = cur.parent as View }; return x }
+        assertEquals(left(status), left(hint))
+    }
+
+    // ── the action bar fits (review fix-up) ────────────────────────────────────────────────
+
+    private val barLabels = listOf("Narrower", "Wider", "Copy", "Clear", "Done", "Cancel", "Pick key…")
+
+    /** Every action-bar button is ONE line (never "Narrowe/r") and every chip name too. */
+    private fun assertOneLineBar(r: Rig, what: String) {
+        r.relayout()
+        val bar = all(r.editor).filterIsInstance<TextView>().filter { it.visibility == View.VISIBLE && it.text.toString() in barLabels }.toList()
+        assertTrue("$what: no bar buttons", bar.isNotEmpty())
+        for (b in bar) assertEquals("$what: '${b.text}' wraps in a ${b.width / r.d}dp button", 1, b.lineCount)
+        val chipNames = all(r.editor).filterIsInstance<TextView>().filter { it.visibility == View.VISIBLE && it.text.toString() in listOf("Space", "Enter", "Backspace", "Shift") }.toList()
+        for (n in chipNames) assertEquals("$what: chip name '${n.text}' wraps", 1, n.lineCount)
+        // buttons on one bar line sit on one baseline and are all 44dp tall
+        for (b in bar) assertEquals("$what: '${b.text}' is ${b.height / r.d}dp tall", (44 * r.d).toInt(), b.height)
+    }
+
+    /** [minCellDp]: 10 columns share the board's width, so a grid cell is (screen - margins) / 10. */
+    private fun checkAllBarStates(what: String, minCellDp: Float) {
+        run {   // the spacebar selected: four buttons on two lines, the bar the user saw clipped
+            val r = open(); r.tap(r.cell(2, 4)); assertOneLineBar(r, "$what / space selected"); assertLayoutFits(r, minCellDp)
+        }
+        run {   // a letter selected
+            val r = open(); r.tap(r.cell(0, 0)); assertOneLineBar(r, "$what / letter selected"); assertLayoutFits(r, minCellDp)
+        }
+        run {   // an empty cell selected
+            val r = open(); r.tap(r.byDesc("Add a column")!!); r.tap(r.cell(0, 10)); assertOneLineBar(r, "$what / empty selected"); assertLayoutFits(r, minCellDp * 10f / 11f)   // 11 columns now
+        }
+        run {   // a key armed from the palette (an unplaced one: the legacy grid has no Backspace cell)
+            val r = open(savedGrid = legacy); r.tap(r.chip("Backspace")); assertOneLineBar(r, "$what / key armed"); assertLayoutFits(r, minCellDp)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xxhdpi")
+    fun `a 360dp phone - the bar buttons stay on one line in every state`() {
+        checkAllBarStates("360dp", 31f)
+    }
+
+    @Test
+    fun `a 405dp phone with the Large font - the bar buttons stay on one line in every state`() {
+        RuntimeEnvironment.setFontScale(1.15f)
+        checkAllBarStates("405dp x1.15", 34f)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h900dp-xxhdpi")
+    fun `a 411dp phone with a 1_3x font - the bar buttons stay on one line in every state`() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        checkAllBarStates("411dp x1.3", 34f)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun `a 320dp phone with a 1_3x font - bar buttons and chip names never break mid-word`() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        checkAllBarStates("320dp x1.3", 27f)
+    }
+
     // ── other controls ─────────────────────────────────────────────────────────────────────
 
     @Test
@@ -333,7 +472,7 @@ class SettingsCustomGridEditorTest {
 
     // ── layout: touch targets and overflow ─────────────────────────────────────────────────
 
-    private fun assertLayoutFits(r: Rig) {
+    private fun assertLayoutFits(r: Rig, minCellDp: Float = 34f) {
         r.relayout()
         val w = r.editor.width
         val d = r.d
@@ -348,7 +487,7 @@ class SettingsCustomGridEditorTest {
         val gridCells = all(r.editor).filterIsInstance<CustomGridKeyCapView>().filter { it.contentDescription?.startsWith("Row ") == true }.toList()
         assertTrue(gridCells.isNotEmpty())
         // 10 columns share the board's width: ~36dp on a 405dp phone (each is a full 48dp-tall tap target)
-        for (c in gridCells) assertTrue("grid cell is ${c.width / d}dp wide", c.width >= 34 * d)
+        for (c in gridCells) assertTrue("grid cell is ${c.width / d}dp wide", c.width >= minCellDp * d)
         for (v in all(r.editor).filter { it.isClickable && it.visibility == View.VISIBLE }) {
             assertTrue("'${v.contentDescription ?: (v as? TextView)?.text}' is ${v.height / d}dp tall", v.height >= 44 * d - 1)
             if (v !in gridCells) assertTrue("'${v.contentDescription ?: (v as? TextView)?.text}' is ${v.width / d}dp wide", v.width >= 44 * d - 1)

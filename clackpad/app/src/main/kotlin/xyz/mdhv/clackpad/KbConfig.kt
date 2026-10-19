@@ -333,7 +333,7 @@ object KbConfig {
             }
         }
         val missing = ('A'..'Z').filterNot { seen.contains(it) }
-        if (missing.isNotEmpty()) return false to "${missing.size} letters unplaced: ${missing.joinToString(",")}"
+        if (missing.isNotEmpty()) return false to "${missing.size} letter${if (missing.size == 1) "" else "s"} unplaced: ${missing.joinToString(",")}"
         return true to "26/26 letters placed"
     }
 
