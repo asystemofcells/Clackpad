@@ -2617,3 +2617,44 @@ Robolectric covers the logic and layout (`CustomGridModelTest`,
 9. [ ] On a small phone (360dp) or with the Large font, select the spacebar:
        Narrower / Wider and Copy / Clear / Done are all fully readable, one
        line each.
+
+## R21-B. Tools Panel fling / inertia (round 21, item B)
+
+Robolectric cannot show motion, so the feel is only checkable on a phone. The
+physics are pinned by `FlingMathTest`, `ToolsTabClipFlingTest` and
+`ToolsFlingSurfacesTest`; the filmstrips are `DeviceParityClipFlingFilmstripTest`
+(`-Dskinparity=1`, `build/device-parity/clip_fling_*.png`).
+
+1. [ ] Clipboard with 5+ clips: push the cards HARD with one finger and lift
+       while still moving. They keep rolling for about two seconds, slowing
+       like a flywheel, wrap round the loop past the last clip, and come to rest
+       with one card exactly centred. No jolt as they stop, no bounce, no
+       overshoot. A medium flick rolls about 3-4 cards in roughly 1.5 s.
+2. [ ] A very hard flick never goes more than about 12 cards.
+3. [ ] Flick the other way: same, backwards.
+4. [ ] While the cards are still rolling, touch them with one finger and lift
+       (no drag): they stop right where they are, then ease onto the nearest
+       card. Nothing is pasted, armed or deleted, even if the finger landed on a
+       card or on the red bar of an armed card.
+5. [ ] While rolling, touch and DRAG: the cards follow the finger one for one
+       from where they were and a new flick rolls again.
+6. [ ] A slow drag that you hold still before lifting eases onto the nearest
+       card as before (no roll). A tap on a card still pastes; a short wobble
+       under the touch slop is still a tap; swipe down still arms, swipe down
+       again deletes; swipe up pastes; the pin badge and the category rail work.
+7. [ ] Settings > Keys > Accessibility > Reduce motion ON (and, separately, the
+       phone's Battery Saver ON with "Auto-reduce motion in Battery Saver"
+       left on): a flick no longer rolls; the cards ease onto the nearest card
+       as before. Turn both off and the roll is back.
+8. [ ] Settings > Nav bar layout: Vertical (rail on the right): the same roll.
+       Landscape board: the same roll.
+9. [ ] Flick the Clipboard, then switch tab or close the panel mid-roll: no
+       crash, no stray movement when you reopen it.
+10. [ ] Other surfaces now coast after a flick and stop dead at their ends (no
+       glow, no bounce), and a touch on a coasting surface only stops it (no
+       tap lands): Dictionary entry (a long word like "key"), Macros list (6+
+       saved macros), Transform rows (short screen / large font), GIF
+       masonry, AI tone cards, the nav tab strip (hscroll and vscroll), and the
+       Text Recovery cards (rolls on and rests on a card; 3+ entries).
+11. [ ] Already coasted before and should feel unchanged: Symbols (grid and
+       category strip), Emoji, Stickers, Vernacular list.

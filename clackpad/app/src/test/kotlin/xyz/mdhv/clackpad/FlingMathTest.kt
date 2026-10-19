@@ -134,26 +134,67 @@ class FlingMathTest {
     }
 
     @Test
-    fun `a free roll stops where friction stops it and clamps at the ends`() {
+    fun `the platform fling formulas reproduce OverScroller's known numbers`() {
+        // 480 dpi (density 3.0): the figures the framework's own SplineOverScroller gives.
+        assertEquals(583f, FlingMath.platformFlingDistancePx(3000f, 3f), 6f)
+        assertEquals(555f, FlingMath.platformFlingDurationMs(3000f, 3f), 6f)
+        assertEquals(87f, FlingMath.platformFlingDistancePx(1000f, 3f), 2f)
+        assertEquals(247f, FlingMath.platformFlingDurationMs(1000f, 3f), 4f)
+        assertEquals(3201f, FlingMath.platformFlingDistancePx(8000f, 3f), 30f)
+        assertEquals(1143f, FlingMath.platformFlingDurationMs(8000f, 3f), 12f)
+        // A faster release always goes further and takes longer.
+        var prevD = 0f
+        var prevT = 0f
+        for (v in 200..20000 step 200) {
+            val d = FlingMath.platformFlingDistancePx(v.toFloat(), 3f)
+            val t = FlingMath.platformFlingDurationMs(v.toFloat(), 3f)
+            assertTrue(d > prevD && t > prevT)
+            prevD = d
+            prevT = t
+        }
+    }
+
+    @Test
+    fun `a free roll covers the platform's distance in the platform's time and clamps at the ends`() {
         val v = pxToDu(3000f)
-        val p = FlingMath.planFree(0f, v, 0f, 100000f, 200f)!!
-        val natural = FlingMath.naturalDistance(v, FlingMath.FRICTION_FREE, FlingMath.STOP_SPEED_FREE)
-        assertEquals(natural, p.distance, 1f)
-        assertEquals(v, p.speedAt(0f), 0.5f)
-        // 3000 px/s at 480 dpi: the platform OverScroller travels 583 px.
-        assertEquals("matches the platform fling's distance at 3000 px/s", 583f, p.distance * scale, 40f)
-        // Clamped at a wall 300 du away: arrives there at zero speed, fast.
-        val w = FlingMath.planFree(0f, v, 0f, 300f, 200f)!!
+        val natural = FlingMath.platformFlingDistancePx(3000f, 3f) / scale
+        val p = FlingMath.planFree(0f, v, 0f, 100000f, 200f, natural)!!
+        assertEquals(natural, p.distance, 0.01f)
+        assertEquals("starts at the finger's own speed", v, p.speedAt(0f), 0.5f)
+        assertEquals("ends at zero speed", 0f, p.speedAt(p.durationMs), 0f)
+        assertEquals("583 px at 3000 px/s, 480 dpi", 583f, p.distance * scale, 6f)
+        assertEquals("in ~555 ms", FlingMath.platformFlingDurationMs(3000f, 3f), p.durationMs, 12f)
+        // Speed decays monotonically and the position never goes back.
+        var prevS = Float.MAX_VALUE
+        var prevX = -1f
+        var t = 0f
+        while (t <= p.durationMs + 8f) {
+            assertTrue(p.speedAt(t) <= prevS + 1e-3f)
+            assertTrue(p.offsetAt(t) >= prevX - 1e-3f)
+            prevS = p.speedAt(t)
+            prevX = p.offsetAt(t)
+            t += 4f
+        }
+        // Clamped at a wall 300 du away: arrives there at zero speed, quickly.
+        val w = FlingMath.planFree(0f, v, 0f, 300f, 200f, natural)!!
         assertEquals(300f, w.to, 0f)
         assertEquals(0f, w.speedAt(w.durationMs), 0f)
-        assertTrue("a short run to the wall is quick: ${w.durationMs}", w.durationMs < 400f)
+        assertEquals("still leaves at the finger's speed", v, w.speedAt(0f), 0.5f)
+        assertTrue("a short run to the wall is quick: ${w.durationMs}", w.durationMs < 300f)
         // Against the wall already: nothing.
-        assertNull(FlingMath.planFree(300f, v, 0f, 300f, 200f))
+        assertNull(FlingMath.planFree(300f, v, 0f, 300f, 200f, natural))
         // Below the platform's minimum: not a fling.
-        assertNull(FlingMath.planFree(0f, 100f, 0f, 1000f, 200f))
+        assertNull(FlingMath.planFree(0f, 100f, 0f, 1000f, 200f, natural))
         // Backwards works too.
-        val b = FlingMath.planFree(1000f, -v, 0f, 5000f, 200f)!!
+        val b = FlingMath.planFree(1000f, -v, 0f, 5000f, 200f, natural)!!
         assertTrue(b.to < 1000f && b.to >= 0f)
+        println(
+            "FEEL free roll (platform curve) at xxhdpi: " + listOf(1000f, 2000f, 3000f, 5000f, 8000f).joinToString("; ") { px ->
+                val nat = FlingMath.platformFlingDistancePx(px, 3f) / scale
+                val pl = FlingMath.planFree(0f, pxToDu(px), 0f, 1e9f, 200f, nat)!!
+                "%.0f px/s -> %.0f px in %.0f ms".format(px, pl.distance * scale, pl.durationMs)
+            },
+        )
     }
 
     @Test

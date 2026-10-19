@@ -15,6 +15,7 @@ import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 
 /**
  * ROUND 21 / ITEM B — ONE SHARED KINETIC-SCROLL HELPER for the whole Tools
@@ -23,9 +24,8 @@ import kotlin.math.min
  *
  * Before this, a custom-drawn tab scrolled only while the finger was down and
  * stopped dead (or, for the clipboard, eased onto the NEAREST slot) on
- * release. Symbols, the password dial and the platform ScrollViews (Emoji,
- * Stickers, Vernacular) already coasted; everything else did not, so the panel
- * felt inconsistent. This file is the one place that now decides how a release
+ * release. Symbols and the platform ScrollViews (Emoji, Stickers, Vernacular)
+ * already coasted; everything else did not, so the panel felt inconsistent. This file is the one place that now decides how a release
  * velocity becomes a coast:
  *
  *  - [FlingMath] — pure JVM maths (no Android types), unit-tested to the digit.
@@ -35,23 +35,28 @@ import kotlin.math.min
  *  - [MotionPrefs] — the "Reduce motion" check (Settings toggle, the OS's
  *    "remove animations", Battery Saver's auto-reduce).
  *
- * THE CURVE. A coast is a friction (exponential) roll: speed decays like
- * `e^(-k t)`, the way a flywheel with viscous drag, or Android's own fling,
- * loses speed. Two things are tweaked so it never looks wrong:
+ * TWO CURVES, one rule: a coast starts at EXACTLY the finger's release speed
+ * (a platform-clamped velocity, so no visible jump at lift-off), slows
+ * monotonically, and ends at EXACTLY a chosen resting position at exactly zero
+ * speed, in finite time.
  *
- *  1. It starts at EXACTLY the finger's release speed (a clamped, platform-
- *     scaled velocity), so there is no visible jump at lift-off.
- *  2. It ends at EXACTLY a chosen resting position, at exactly zero speed, in
- *     finite time. For a snapping surface (the clipboard coverflow) that
- *     position is a slot boundary picked up front — the way a ViewPager /
- *     SnapHelper retargets — and the roll's rate is adjusted so it glides into
- *     that slot rather than stopping short and jerking (or overshooting and
- *     bouncing) onto it. For a free-scrolling list it is the natural stopping
- *     point, clamped at the content's ends. The velocity profile is
- *     `v(t) = v0 * (e^(-k t) - eps) / (1 - eps)`: a plain exponential with a
- *     tiny constant subtracted so it reaches zero at `T` instead of only
- *     asymptotically; `eps = e^(-k T)` is fixed by the speed at which the
- *     roll is considered over ([FlingMath.STOP_SPEED_SNAP]).
+ *  - SNAPPING surfaces (the Clipboard / Text Recovery coverflows) roll like a
+ *    flywheel with viscous drag: speed decays like `e^(-k t)`. The resting
+ *    position is a slot boundary picked up front — the way a ViewPager /
+ *    SnapHelper retargets — and the rate is solved so the roll glides into that
+ *    slot instead of stopping short and jerking, or overshooting and bouncing,
+ *    onto it. The velocity profile is `v(t) = v0 * (e^(-k t) - eps) / (1 -
+ *    eps)`: a plain exponential with a tiny constant subtracted so it reaches
+ *    zero at `T` rather than only asymptotically; `eps = e^(-k T)` is fixed by
+ *    the speed at which the roll is considered over ([FlingMath.STOP_SPEED_SNAP]).
+ *  - FREE-scrolling surfaces (lists, grids, strips) coast like the PLATFORM's
+ *    own fling, so the whole panel feels like the ScrollViews and Symbols grid
+ *    that already coasted: the distance and duration are `OverScroller`'s own
+ *    formulas for the release speed and the screen's density (3000 px/s at 480
+ *    dpi: 583 px in 555 ms), played back along `x(t) = D * (1 - (1 - t/T)^n)`
+ *    with `n = 1/0.35` — which is what that spline works out to. Where the
+ *    content ends first the same curve is simply shortened (still ending at
+ *    zero speed: no overscroll, no bounce).
  *
  * Positions are a closed-form function of elapsed time, so a dropped frame
  * never makes a roll longer or shorter; frames only SAMPLE it.
@@ -63,17 +68,19 @@ object FlingMath {
      *  brisk to a hard flick. */
     const val FRICTION_SNAP = 2.6f
 
-    /** Natural friction of a free-scrolling list: calibrated so a 3000 px/s
-     *  flick at 480 dpi travels ~570 px, where the platform's own
-     *  `OverScroller` (default friction 0.015) travels 583 px. */
-    const val FRICTION_FREE = 5.0f
-
     /** A snapping roll is "over" once its speed has decayed to this
      *  (design units / s): ~45 px/s on a phone, under one pixel per frame. */
     const val STOP_SPEED_SNAP = 60f
 
-    /** Same, for a free-scrolling list. */
-    const val STOP_SPEED_FREE = 40f
+    /** `OverScroller`'s inflexion constant; `n = 1 / INFLEXION` is the exponent
+     *  of the power curve a free roll follows (see the file doc). */
+    private const val PLATFORM_INFLEXION = 0.35f
+
+    /** `OverScroller`'s deceleration rate: `ln(0.78) / ln(0.9)`. */
+    private const val PLATFORM_DECELERATION_RATE = 2.3582018f
+
+    /** Gravity in the platform's `mPhysicalCoeff` (m/s^2 x 39.37 in/m x 0.84). */
+    private const val PLATFORM_PHYSICAL_BASE = 9.80665f * 39.37f * 0.84f
 
     /** A release slower than this (design units / s; ~670 px/s at xxhdpi) is a
      *  slow drag-and-release, not a flick: the snapping surface eases onto the
@@ -94,35 +101,62 @@ object FlingMath {
 
     /**
      * One roll: from [from] to [to] (same coordinate space the caller scrolls
-     * in), starting at [speed0] (design units / s, > 0) and decaying at rate
-     * [k] (1/s) until [durationMs]. Immutable; every query is closed-form.
+     * in), starting at [speed0] (design units / s, > 0) and finishing, at zero
+     * speed, after [durationMs]. Immutable; every query is closed-form.
      */
-    class Plan internal constructor(
-        val from: Float,
-        val to: Float,
-        val speed0: Float,
-        val k: Float,
-        private val eps: Float,
-    ) {
+    abstract class Plan internal constructor(val from: Float, val to: Float, val speed0: Float) {
         val dir: Float = if (to >= from) 1f else -1f
         val distance: Float get() = abs(to - from)
-        val durationMs: Float = ln(1f / eps) / k * 1000f
+        abstract val durationMs: Float
 
-        /** Signed offset from [from] at [tMs] after the release. */
-        fun offsetAt(tMs: Float): Float {
-            if (tMs >= durationMs) return to - from
-            val t = max(0f, tMs) / 1000f
-            val mag = speed0 / (1f - eps) * ((1f - exp(-k * t)) / k - eps * t)
-            return dir * mag
-        }
+        /** The deceleration at the start, relative to the speed (1/s): the
+         *  curve's `k`, comparable between curve shapes. */
+        abstract val k: Float
 
-        fun positionAt(tMs: Float): Float = if (tMs >= durationMs) to else from + offsetAt(tMs)
+        /** Offset magnitude (>= 0) covered [tMs] after the release. */
+        protected abstract fun magnitudeAt(tMs: Float): Float
 
         /** Speed (always >= 0, design units / s) at [tMs]. */
-        fun speedAt(tMs: Float): Float {
+        abstract fun speedAt(tMs: Float): Float
+
+        /** Signed offset from [from] at [tMs] after the release. */
+        fun offsetAt(tMs: Float): Float = if (tMs >= durationMs) to - from else dir * magnitudeAt(max(0f, tMs))
+
+        fun positionAt(tMs: Float): Float = if (tMs >= durationMs) to else from + offsetAt(tMs)
+    }
+
+    /** The snapping curve: shifted exponential (see the file doc). */
+    private class ExpPlan(from: Float, to: Float, speed0: Float, override val k: Float, private val eps: Float) : Plan(from, to, speed0) {
+        override val durationMs: Float = ln(1f / eps) / k * 1000f
+
+        override fun magnitudeAt(tMs: Float): Float {
+            val t = tMs / 1000f
+            return speed0 / (1f - eps) * ((1f - exp(-k * t)) / k - eps * t)
+        }
+
+        override fun speedAt(tMs: Float): Float {
             if (tMs >= durationMs) return 0f
             val t = max(0f, tMs) / 1000f
             return speed0 * (exp(-k * t) - eps) / (1f - eps)
+        }
+    }
+
+    /** The free-scroll curve: `x(t) = D (1 - (1 - t/T)^n)`, `T = n D / v0`, so
+     *  it starts at exactly [speed0] and ends at exactly zero. */
+    private class PowerPlan(from: Float, to: Float, speed0: Float, private val n: Float) : Plan(from, to, speed0) {
+        private val seconds = n * abs(to - from) / speed0
+        override val durationMs: Float = seconds * 1000f
+        override val k: Float = (n - 1f) / seconds
+
+        override fun magnitudeAt(tMs: Float): Float {
+            val rest = 1f - tMs / durationMs
+            return distance * (1f - rest.pow(n))
+        }
+
+        override fun speedAt(tMs: Float): Float {
+            if (tMs >= durationMs) return 0f
+            val rest = 1f - max(0f, tMs) / durationMs
+            return speed0 * rest.pow(n - 1f)
         }
     }
 
@@ -154,7 +188,27 @@ object FlingMath {
         if (dist < 0.5f || speed <= 0f) return null
         val eps = epsFor(speed, stopSpeed)
         val k = speed * covered(eps) / dist
-        return Plan(from, to, speed, k, eps)
+        return ExpPlan(from, to, speed, k, eps)
+    }
+
+    /**
+     * How far the PLATFORM's own fling (`OverScroller` with the default scroll
+     * [friction]) would carry a release at [speedPx] px/s on a screen of
+     * [density] (px per dp): 583 px for 3000 px/s at 480 dpi.
+     */
+    fun platformFlingDistancePx(speedPx: Float, density: Float, friction: Float = 0.015f): Float {
+        if (speedPx <= 0f) return 0f
+        val coeff = friction * PLATFORM_PHYSICAL_BASE * density * 160f
+        val l = ln(PLATFORM_INFLEXION * speedPx / coeff)
+        return coeff * exp(PLATFORM_DECELERATION_RATE / (PLATFORM_DECELERATION_RATE - 1f) * l)
+    }
+
+    /** How long that platform fling takes, in ms (555 ms for 3000 px/s at 480 dpi). */
+    fun platformFlingDurationMs(speedPx: Float, density: Float, friction: Float = 0.015f): Float {
+        if (speedPx <= 0f) return 0f
+        val coeff = friction * PLATFORM_PHYSICAL_BASE * density * 160f
+        val l = ln(PLATFORM_INFLEXION * speedPx / coeff)
+        return 1000f * exp(l / (PLATFORM_DECELERATION_RATE - 1f))
     }
 
     /**
@@ -197,19 +251,19 @@ object FlingMath {
     }
 
     /**
-     * A free-scrolling roll: stops wherever friction stops it, clamped to
-     * [lo]..[hi] (the content's ends; no overscroll). Returns null for a
-     * release slower than [minFlick] or one already against the wall it
-     * points at.
+     * A free-scrolling roll: stops where the platform's fling would stop
+     * ([natural], the distance it would carry this release, in the same units
+     * as the coordinate), clamped to [lo]..[hi] (the content's ends; no
+     * overscroll). Returns null for a release slower than [minFlick] or one
+     * already against the wall it points at.
      */
-    fun planFree(from: Float, v: Float, lo: Float, hi: Float, minFlick: Float): Plan? {
+    fun planFree(from: Float, v: Float, lo: Float, hi: Float, minFlick: Float, natural: Float): Plan? {
         val speed = abs(v)
         if (speed < minFlick || hi < lo) return null
         val dir = if (v > 0f) 1f else -1f
-        val natural = naturalDistance(speed, FRICTION_FREE, STOP_SPEED_FREE)
         val to = (from + dir * natural).coerceIn(lo, hi)
         if (dir * (to - from) < 1f) return null
-        return plan(from, to, speed, STOP_SPEED_FREE)
+        return PowerPlan(from, to, speed, 1f / PLATFORM_INFLEXION)
     }
 }
 
@@ -253,6 +307,7 @@ object MotionPrefs {
 class FlingScroller(private val view: View, private val duPerPx: () -> Float) {
 
     private val config = ViewConfiguration.get(view.context)
+    private val density = view.resources.displayMetrics.density
     private var tracker: VelocityTracker? = null
 
     private var plan: FlingMath.Plan? = null
@@ -356,14 +411,18 @@ class FlingScroller(private val view: View, private val duPerPx: () -> Float) {
         return begin(p, onFrame, onEnd)
     }
 
-    /** Roll on from [from] at scroll velocity [v] and stop where friction
-     *  stops it, clamped to [lo]..[hi]. Same refusal rules as [rollSnapped]. */
+    /** Roll on from [from] at scroll velocity [v] and stop where the platform's
+     *  own fling would (see the file doc), clamped to [lo]..[hi]. Same refusal
+     *  rules as [rollSnapped]. */
     fun rollFree(
         from: Float, v: Float, lo: Float, hi: Float,
         onEnd: (() -> Unit)? = null, onFrame: (Float) -> Unit,
     ): Boolean {
         if (!canRoll()) return false
-        val p = FlingMath.planFree(from, v.coerceIn(-platformMaxDu, platformMaxDu), lo, hi, platformMinDu) ?: return false
+        val speed = v.coerceIn(-platformMaxDu, platformMaxDu)
+        val pxPerDu = 1f / duPerPx()
+        val naturalDu = FlingMath.platformFlingDistancePx(abs(speed) * pxPerDu, density, ViewConfiguration.getScrollFriction()) * duPerPx()
+        val p = FlingMath.planFree(from, speed, lo, hi, platformMinDu, naturalDu) ?: return false
         return begin(p, onFrame, onEnd)
     }
 

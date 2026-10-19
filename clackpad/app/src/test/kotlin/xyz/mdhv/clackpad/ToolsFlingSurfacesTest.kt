@@ -21,8 +21,9 @@ import kotlin.math.roundToInt
 
 /**
  * ROUND 21 / ITEM B, the rest of the panel: every custom-drawn surface that scrolls by drag used
- * to stop dead on release. The shared [FlingScroller] now gives them the platform's own feel (a
- * 3000 px/s flick at 480 dpi travels ~570 px; the platform OverScroller travels 583), and these
+ * to stop dead on release. The shared [FlingScroller] now gives them the platform's own fling
+ * (distance and duration are OverScroller's: 3000 px/s at 480 dpi travels 583 px in 555 ms, which
+ * the parity test checks against a real OverScroller), and these
  * tests pin, per surface: a fast release keeps scrolling after ACTION_UP and slows monotonically;
  * it stops at the content's end and never past it; a slow release does not coast; a touch that
  * lands on a coasting surface only stops it (no tap, no pick, no insert); and a tap is still a tap.
@@ -144,6 +145,26 @@ class ToolsFlingSurfacesTest {
                 .format(label, atLift, moved, moved * unitPx, durationMs, samples.last(), lo, hi),
         )
         return Result(atRelease, samples.last(), durationMs, samples)
+    }
+
+    // ═══════════════════════════════════════════════════════════════════
+    // The free roll IS the platform's fling: parity with the real OverScroller
+    // ═══════════════════════════════════════════════════════════════════
+
+    @Test
+    fun `a free roll travels the distance the platform's own OverScroller does`() {
+        val app = RuntimeEnvironment.getApplication()
+        val density = app.resources.displayMetrics.density
+        val rows = ArrayList<String>()
+        for (px in listOf(500, 1000, 2000, 3000, 5000, 8000, 12000)) {
+            val s = android.widget.OverScroller(app)
+            s.fling(0, 0, px, 0, Int.MIN_VALUE / 2, Int.MAX_VALUE / 2, 0, 0)
+            val real = s.finalX.toFloat()
+            val mine = FlingMath.platformFlingDistancePx(px.toFloat(), density, android.view.ViewConfiguration.getScrollFriction())
+            assertEquals("distance at $px px/s", real, mine, maxOf(3f, real * 0.01f))
+            rows += "%d px/s: OverScroller %.0f px, FlingMath %.0f px".format(px, real, mine)
+        }
+        println("SURFACE parity at density $density: " + rows.joinToString("; "))
     }
 
     // ═══════════════════════════════════════════════════════════════════

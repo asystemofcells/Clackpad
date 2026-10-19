@@ -1078,7 +1078,7 @@ class ClipTabView(
     /**
      * Roll the coverflow on from where a fast horizontal drag was released:
      * the cards keep the finger's speed, lose it like a flywheel with drag
-     * ([FlingMath]: exponential friction, a hard flick rolls ~2.4 s), and the
+     * ([FlingMath]: exponential friction, a hard flick rolls ~2 s), and the
      * roll's destination is picked up front — the slot the friction would
      * reach on its own, never fewer than one slot in the flick's direction
      * and never more than [FlingMath.MAX_SNAP_SLOTS] — and its rate solved so
@@ -1565,6 +1565,9 @@ class ClipTabView(
     /** Test-only seam onto the coast's [FlingScroller] — its clock and frame
      *  hooks are swappable, so a test can step a roll at exact times. */
     internal val flingForTest: FlingScroller get() = fling
+
+    /** Test-only: pixels per design unit this tab is drawn at. */
+    internal fun scaleForTest(): Float = env.scale
 
     /** Test-only: where the flow is in SLOT units right now — the centred
      *  slot's index plus the sub-slot finger/roll offset. Continuous through
