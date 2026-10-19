@@ -24,8 +24,10 @@ import java.io.File
  * Per style: `_rest`, `_held` (finger down, not yet moved), `_right_short` (a pull that is not yet
  * armed), `_right` (armed: the well is brightened), `_right_max`, `_left`, `_down`, `_up`, and the
  * snap-back caught part-way after a release from the right clamp (`_snap_mid`) and from the down
- * clamp (`_snap_down_mid`). The key keeps its resting outline in every one of them
- * ([SpaceSlideSilhouetteTest] checks that pixel by pixel; these are for looking at).
+ * clamp (`_snap_down_mid`), and again 110ms in, a hair from home (`_snap_tail`, `_snap_down_tail`:
+ * the well a pixel or two wide and fading into the key at rest). The key keeps its resting
+ * outline in every one of them ([SpaceSlideSilhouetteTest] checks that pixel by pixel; these
+ * are for looking at).
  * The landscape board's twin is `space_land_*` — its space keys do not slide.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -77,8 +79,11 @@ class DeviceParitySpaceSlideRenderTest {
             v.dispatchTouchEvent(MotionEvent.obtain(g0, g0, MotionEvent.ACTION_DOWN, sp.centerX(), sp.centerY(), 0))
             move(g0, 10, dx, dy)
             v.dispatchTouchEvent(MotionEvent.obtain(g0, g0 + 20, MotionEvent.ACTION_CANCEL, sp.centerX() + dx * du, sp.centerY() + dy * du, 0))
-            v.setNowMsForTest(SystemClock.uptimeMillis() + 45L)
+            val releasedAt = SystemClock.uptimeMillis()
+            v.setNowMsForTest(releasedAt + 45L)
             capture(f.container, "${prefix}_$name.png")
+            v.setNowMsForTest(releasedAt + 110L)
+            capture(f.container, "${prefix}_${name.replace("_mid", "_tail")}.png")
             v.setNowMsForTest(0L)
         }
     }

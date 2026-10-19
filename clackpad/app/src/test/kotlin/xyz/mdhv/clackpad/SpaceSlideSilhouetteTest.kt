@@ -3,7 +3,9 @@ package xyz.mdhv.clackpad
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Path
 import android.graphics.Rect
+import android.graphics.RectF
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
@@ -30,7 +32,16 @@ import org.robolectric.annotation.GraphicsMode
  *  - the footprint must match to within one pixel of anti-aliasing at the outline — no cap,
  *    bevel, highlight or shadow poking out, no hole where the cap has left;
  *  - nothing farther than two pixels from the key may change at all (its drop shadow / ring
- *    stay exactly as at rest, and no neighbour is painted over).
+ *    stay exactly as at rest, and no neighbour is painted over);
+ *  - nothing farther than 1.5px from the key's resting OUTLINE may differ, by more than 2 levels
+ *    of any channel, from the reference. (Measured from the footprint above, which includes the key's own
+ *    shadow and ring, a cap overflowing by a few px inside that halo went unseen at some densities;
+ *    `a sloppy clip is caught` shows this does catch it.)
+ *
+ * And, since they are what the user sees of the key at the edges of its motion rather than in the
+ * middle of it: the snap-back ends on the home frame with nothing that pops ([tail]), the bowed
+ * jelly outline leaves no well hairline along its curved top and bottom ([slivers]), and holo's bare
+ * glyph is one glyph, not two, as the well fades out under it ([holo single glyph]).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w405dp-h900dp-xxhdpi")
@@ -91,22 +102,20 @@ class SpaceSlideSilhouetteTest {
         view.dispatchTouchEvent(MotionEvent.obtain(t0, t, action, x, y, 0))
     }
 
-    private fun violet(bmp: Bitmap, fp: SpaceSilhouette.Footprint): Int {
-        var n = 0
-        for (y in 0 until fp.h) for (x in 0 until fp.w) {
-            if (!fp.at(x, y)) continue
-            val p = bmp.getPixel(fp.roi.left + x, fp.roi.top + y)
-            val g = (p shr 8) and 0xFF
-            val b = p and 0xFF
-            if (b - g > 60) n++
-        }
-        return n
-    }
+    private fun violet(bmp: Bitmap, fp: SpaceSilhouette.Footprint): Int = SpaceSilhouette.violet(bmp, fp)
 
-    private class Rig(val view: NativeKeyboardView, val roi: Rect, val du: Float, val cx: Float, val cy: Float) {
+    private class Rig(
+        val view: NativeKeyboardView, val roi: Rect, val du: Float, val cx: Float, val cy: Float,
+        val keyPx: RectF, val capWdu: Float, val capHdu: Float,
+    ) {
         lateinit var rest: Bitmap
         lateinit var bg: Bitmap
         lateinit var restFp: SpaceSilhouette.Footprint
+
+        /** The key's resting outline in view px: while it is held (a stone pill is smaller under the finger),
+         *  and at rest. */
+        lateinit var outlineHeld: Path
+        lateinit var outlineRest: Path
 
         /** Holo paints no cap, so at rest its footprint is only the bare glyph; the silhouette its
          *  slide keeps is the box the well is (`.cpsp-well`: the key's rect, 13du corners). */
@@ -122,7 +131,10 @@ class SpaceSlideSilhouetteTest {
             (sp.left - pad).toInt().coerceAtLeast(0), (sp.top - pad / 2).toInt().coerceAtLeast(0),
             (sp.right + pad).toInt().coerceAtMost(view.measuredWidth), (sp.bottom + pad).toInt().coerceAtMost(view.measuredHeight),
         )
-        return Rig(view, roi, du, sp.centerX(), sp.centerY()).also {
+        val dsp = view.spaceKeyRectForTest()!!
+        return Rig(view, roi, du, sp.centerX(), sp.centerY(), sp, dsp.width(), dsp.height()).also {
+            it.outlineHeld = view.spaceOutlineForTest(true)!!
+            it.outlineRest = view.spaceOutlineForTest(false)!!
             it.rest = draw(view)
             it.bg = drawWithoutSpace(view)
             it.restFp = SpaceSilhouette.footprint(it.rest, it.bg, roi)
@@ -133,8 +145,8 @@ class SpaceSlideSilhouetteTest {
     /** [shapeToo] false checks only that nothing leaves the outline (holo's well fades out over the
      *  last stretch of its snap-back, so its footprint legitimately shrinks inside the box then). */
     private fun assertSameSilhouette(
-        label: String, r: Rig, refImg: Bitmap, refFp: SpaceSilhouette.Footprint, got: Bitmap, shapeToo: Boolean = true,
-    ) = SpaceSilhouette.assertSame(label, r.roi, r.bg, refImg, refFp, got, shapeToo)
+        label: String, r: Rig, refImg: Bitmap, refFp: SpaceSilhouette.Footprint, got: Bitmap, outline: Path, shapeToo: Boolean = true,
+    ) = SpaceSilhouette.assertSame(label, r.roi, r.bg, refImg, refFp, got, shapeToo, outline)
 
     /** One style through a live pull in every direction and through the snap-back. */
     private fun run(tag: String, style: String, colorway: String?) {
@@ -153,7 +165,7 @@ class SpaceSlideSilhouetteTest {
             touch(view, t0, t, MotionEvent.ACTION_MOVE, r.cx + p.dx * du, r.cy + p.dy * du)
             val frame = draw(view)
             // Holo's box only shows once the cap has left the dead zone.
-            assertSameSilhouette("$tag ${p.name}", r, held, heldFp, frame, shapeToo = r.box == null || p.name != "dead zone")
+            assertSameSilhouette("$tag ${p.name}", r, held, heldFp, frame, r.outlineHeld, shapeToo = r.box == null || p.name != "dead zone")
             if (p.name != "dead zone") {
                 assertTrue(
                     "$tag ${p.name}: the well must show inside the key's outline",
@@ -172,7 +184,7 @@ class SpaceSlideSilhouetteTest {
             val releasedAt = SystemClock.uptimeMillis()
             for (dt in listOf(8L, 30L, 60L, 100L, 140L, 156L)) {
                 view.setNowMsForTest(releasedAt + dt)
-                assertSameSilhouette("$tag snap-back $name +${dt}ms", r, r.rest, r.box ?: r.restFp, draw(view), shapeToo = r.box == null)
+                assertSameSilhouette("$tag snap-back $name +${dt}ms", r, r.rest, r.box ?: r.restFp, draw(view), r.outlineRest, shapeToo = r.box == null)
             }
             view.setNowMsForTest(releasedAt + 200L)
             val home = draw(view)
@@ -220,5 +232,236 @@ class SpaceSlideSilhouetteTest {
     @Config(qualifiers = "w675dp-h1400dp-288dpi")
     fun `second density candy jelly chalk slate holo`() {
         for (style in listOf("candy", "jelly", "chalk", "slate", "holo")) run("288dpi $style", style, null)
+    }
+
+    // ── the snap-back's last frames ─────────────────────────────────────────────────────────────
+
+    private val releases = listOf(Triple("right", 400f, 0f), Triple("left", -400f, 0f), Triple("down", 0f, 400f), Triple("up", 0f, -400f))
+
+    /** Pulls the held space key out to ([dx], [dy]) design units and lets go; the view's clock is the
+     *  test's from here. Returns the time of the release. */
+    private fun release(r: Rig, dx: Float, dy: Float): Long {
+        val g0 = 5_000L
+        touch(r.view, g0, g0, MotionEvent.ACTION_DOWN, r.cx, r.cy)
+        touch(r.view, g0, g0 + 10, MotionEvent.ACTION_MOVE, r.cx + dx * r.du, r.cy + dy * r.du)
+        touch(r.view, g0, g0 + 20, MotionEvent.ACTION_CANCEL, r.cx + dx * r.du, r.cy + dy * r.du)
+        return SystemClock.uptimeMillis()
+    }
+
+    /** One style through the last 65ms of the snap-back of a release from the clamp in every direction, a frame
+     *  every 2ms (a real display shows one every 16): the well's accent line along the cap's leading edge dies
+     *  away with the offset instead of hanging on at full strength until the offset is 0, and the key lands on
+     *  the key at rest with no jump — the last frame that still slides is within anti-aliasing noise of the home
+     *  one (<= 8 levels over <= 20 px; it used to be 106 levels over 240 px), and the home frame is the rest frame
+     *  to the byte. */
+    private fun tail(tag: String, style: String, colorway: String?) {
+        val r = rig(style, colorway) ?: return
+        val view = r.view
+        val baseViolet = violet(r.rest, r.restFp)
+        for ((name, dx, dy) in releases) {
+            val at = release(r, dx, dy)
+            val dts = ((96L..162L step 2L).toList() + listOf(159L, 161L)).distinct().sorted()
+            var prev: Bitmap? = null
+            var prevViolet = Int.MAX_VALUE / 2
+            for (dt in dts) {
+                view.setNowMsForTest(at + dt)
+                val frame = draw(view)
+                val label = "$tag $name +${dt}ms"
+                val v = violet(frame, r.restFp) - baseViolet
+                // The accent only ever shrinks on the way home — it is not a line that stays put and then goes.
+                assertTrue("$label: accent grew from $prevViolet to $v px", v <= prevViolet + 16)
+                prevViolet = v
+                if (dt >= 140L) assertTrue("$label: $v px of accent still showing a hair from home", v <= 4)
+                if (dt >= 148L) {
+                    val d = SpaceSilhouette.diff(r.rest, frame, r.roi)
+                    assertTrue("$label: ${d.over} px (max ${d.max} levels) still differ from the key at rest", d.over <= 20)
+                }
+                if (dt >= 146L) {
+                    val d = SpaceSilhouette.diff(prev!!, frame, r.roi)
+                    assertTrue("$label: one frame changed ${d.over} px by up to ${d.max} levels", d.over <= 20)
+                    if (dt >= 156L) assertTrue("$label: the last frames moved by ${d.max} levels", d.max <= 8)
+                }
+                prev = frame
+            }
+            val home = draw(view)
+            assertEquals("$tag $name: home is exactly the key at rest", 0, SpaceSilhouette.differingPixels(r.rest, home, r.roi))
+            view.setNowMsForTest(0L)
+        }
+    }
+
+    @Test
+    fun `tail - the default trapezoid lands on the home frame`() { tail("tail soft", "soft", null) }
+
+    @Test
+    fun `tail - candy and stone land on the home frame`() {
+        tail("tail candy", "candy", null)
+        tail("tail stone", "stone", null)
+    }
+
+    @Test
+    fun `tail - the light colourway lands on the home frame`() { tail("tail silver soft", "soft", "silver") }
+
+    @Test
+    fun `tail - jelly, chalk and slate land on the home frame`() {
+        tail("tail jelly", "jelly", null)
+        tail("tail chalk", "chalk", null)
+        tail("tail slate", "slate", null)
+    }
+
+    // ── the well's hairline along a bowed outline ───────────────────────────────────────────────
+
+    private fun tint(p: Int) = (p and 0xFF) - ((p shr 8) and 0xFF)
+
+    /** The pixels of [frame] where the well's accent has come through (blue over green, more than the same
+     *  pixel of [ref] by 12 levels) beyond the seam of a cap that is [dxPx] out along the row — past the
+     *  cap's rounded trailing end (`0.2 * width + 4px` from the key's trailing edge, the outline's own
+     *  corners take 0.16 of it at most): none belongs there. */
+    private fun accentBeyondSeam(r: Rig, ref: Bitmap, refFp: SpaceSilhouette.Footprint, frame: Bitmap, dxPx: Float): Int {
+        var l = refFp.w; var rt = 0
+        for (y in 0 until refFp.h) for (x in 0 until refFp.w) if (refFp.at(x, y)) { if (x < l) l = x; if (x > rt) rt = x }
+        val w = (rt - l + 1).toFloat()
+        var n = 0
+        for (y in 0 until refFp.h) for (x in 0 until refFp.w) {
+            if (!refFp.at(x, y)) continue
+            val inSeam = if (dxPx > 0f) x <= l + dxPx + 0.2f * w + 4f else x >= rt + dxPx - 0.2f * w - 4f
+            if (inSeam) continue
+            val px = r.roi.left + x
+            val py = r.roi.top + y
+            if (tint(frame.getPixel(px, py)) - tint(ref.getPixel(px, py)) > 12) n++
+        }
+        return n
+    }
+
+    /** Every horizontal pull of the live drag and a few frames of the snap-back from either end: how many
+     *  accent pixels sit beyond the seam. */
+    private fun slivers(tag: String, style: String, colorway: String?, wellEdgeInset: Float? = null): Int {
+        val r = rig(style, colorway) ?: return 0
+        wellEdgeInset?.let { r.view.setSpaceWellEdgeInsetForTest(it) }
+        var total = 0
+        fun count(label: String, ref: Bitmap, refFp: SpaceSilhouette.Footprint, frame: Bitmap, dxPx: Float) {
+            val n = accentBeyondSeam(r, ref, refFp, frame, dxPx)
+            if (wellEdgeInset == null) assertEquals("$label: accent pixels beyond the cap's trailing end", 0, n)
+            total += n
+        }
+        val t0 = 1_000L
+        touch(r.view, t0, t0, MotionEvent.ACTION_DOWN, r.cx, r.cy)
+        val held = draw(r.view)
+        val heldFp = SpaceSilhouette.footprint(held, r.bg, r.roi)
+        var t = t0
+        for ((name, dx) in listOf("right short" to 20f, "right armed" to 54f, "right max" to 400f, "left armed" to -80f, "left max" to -400f)) {
+            t += 10
+            touch(r.view, t0, t, MotionEvent.ACTION_MOVE, r.cx + dx * r.du, r.cy)
+            val travel = kotlin.math.min(kotlin.math.abs(dx), 0.45f * r.capWdu) * r.du
+            count("$tag $name", held, heldFp, draw(r.view), kotlin.math.sign(dx) * travel)
+        }
+        touch(r.view, t0, t + 10, MotionEvent.ACTION_CANCEL, r.cx, r.cy)
+        for (sign in listOf(1f, -1f)) {
+            val at = release(r, sign * 400f, 0f)
+            val from = 0.45f * r.capWdu
+            for (dt in listOf(16L, 32L, 45L, 60L)) {
+                r.view.setNowMsForTest(at + dt)
+                val travel = (from * (1 - SpaceBarFxMath.snapBackProgress(dt.toDouble())) * r.du).toFloat()
+                count("$tag snap-back ${if (sign > 0) "right" else "left"} +${dt}ms", r.rest, r.restFp, draw(r.view), sign * travel)
+            }
+            r.view.setNowMsForTest(0L)
+        }
+        return total
+    }
+
+    @Test
+    fun `slivers - the jelly bow shows no well hairline along its curved top and bottom`() {
+        slivers("sliver jelly", "jelly", null)
+        slivers("sliver silver jelly", "jelly", "silver")
+        // The same scan sees the hairline when the well is let touch the outline's rim: there is something to find.
+        val without = slivers("sliver jelly, no inset", "jelly", null, wellEdgeInset = 0f)
+        assertTrue("with the well's inset off the scan finds the hairline ($without px)", without >= 100)
+    }
+
+    @Test
+    fun `slivers - candy, chalk and slate neither`() {
+        slivers("sliver candy", "candy", null)
+        slivers("sliver chalk", "chalk", null)
+        slivers("sliver slate", "slate", null)
+    }
+
+    @Test
+    @Config(qualifiers = "w675dp-h1400dp-288dpi")
+    fun `slivers - second density`() {
+        slivers("sliver 288dpi jelly", "jelly", null)
+        slivers("sliver 288dpi candy", "candy", null)
+    }
+
+    // ── holo's single glyph ─────────────────────────────────────────────────────────────────────
+
+    /** The bright grey pixels (the glyph's core: grey, not the accent) of the key's rectangle: how many, and the brightest. */
+    private fun glyph(bmp: Bitmap, key: RectF): Pair<Int, Int> {
+        var area = 0
+        var peak = 0
+        for (y in key.top.toInt() until key.bottom.toInt()) for (x in key.left.toInt() until key.right.toInt()) {
+            val p = bmp.getPixel(x, y)
+            val red = (p shr 16) and 0xFF; val green = (p shr 8) and 0xFF; val blue = p and 0xFF
+            if (blue - red > 25) continue
+            val luma = (299 * red + 587 * green + 114 * blue) / 1000
+            if (luma >= 150) area++
+            if (luma > peak) peak = luma
+        }
+        return area to peak
+    }
+
+    private fun holoSingleGlyph(tag: String, colorway: String?) {
+        val r = rig("holo", colorway) ?: return
+        val (restArea, restPeak) = glyph(r.rest, r.keyPx)
+        assertTrue("$tag: the bracket is found at rest ($restArea px)", restArea > 300)
+        for ((name, dx, dy) in releases) {
+            val at = release(r, dx, dy)
+            // From +120ms the box is a few levels from gone and the glyph shows as it rests; before that the box
+            // tints what is under it.
+            for (dt in listOf(120L, 130L, 140L, 150L, 159L, 161L)) {
+                r.view.setNowMsForTest(at + dt)
+                val (area, peak) = glyph(draw(r.view), r.keyPx)
+                // One bracket: not a second one at the rest position (about a quarter more core by +120ms, twice
+                // as much while the two are apart), and not blended twice (226 against 181 at home) — the glyph
+                // is the same brightness from the moment the box is gone. (Its anti-aliased core moves with
+                // the sub-pixel position: a few tenths of a percent a frame near the end, more at +120.)
+                val slack = if (dt >= 140L) 10 else 30
+                assertTrue("$tag $name +${dt}ms: $area px of glyph core, $restArea at rest", area in (restArea * (100 - slack) / 100)..(restArea * (100 + slack / 2 + 5) / 100))
+                assertTrue("$tag $name +${dt}ms: glyph brightness $peak, $restPeak at rest", peak <= restPeak + 4)
+            }
+            r.view.setNowMsForTest(at + 200L)
+            assertEquals("$tag $name: home is the key at rest", 0, SpaceSilhouette.differingPixels(r.rest, draw(r.view), r.roi))
+            r.view.setNowMsForTest(0L)
+        }
+    }
+
+    @Test
+    fun `holo single glyph - dark colourway`() { holoSingleGlyph("holo", null) }
+
+    @Test
+    fun `holo single glyph - light colourway`() { holoSingleGlyph("holo silver", "silver") }
+
+    // ── mutation: the stricter check does catch a sloppy clip ───────────────────────────────────
+
+    @Test
+    fun `a sloppy clip is caught - the stone pill's mask 3 percent too wide at phone density`() {
+        val r = rig("stone", null)!!
+        // The ring around the pill hides a cap that overflows the outline by a few px from a check that
+        // measures from the key's footprint; measured from the outline itself it cannot.
+        r.view.inflateSpaceConfineForTest(0.03f)
+        val t0 = 1_000L
+        touch(r.view, t0, t0, MotionEvent.ACTION_DOWN, r.cx, r.cy)
+        val held = draw(r.view)
+        val heldFp = SpaceSilhouette.footprint(held, r.bg, r.roi)
+        var byOutline = 0
+        var byFootprint = 0
+        var t = t0
+        for (dx in listOf(54f, 400f, -80f, -400f)) {
+            t += 10
+            touch(r.view, t0, t, MotionEvent.ACTION_MOVE, r.cx + dx * r.du, r.cy)
+            val frame = draw(r.view)
+            if (SpaceSilhouette.outsideOutline(held, frame, r.outlineHeld, r.roi).isNotEmpty()) byOutline++
+            if (SpaceSilhouette.spill(held, frame, heldFp).isNotEmpty()) byFootprint++
+        }
+        assertTrue("the outline check catches the overflow in $byOutline of 4 pulls", byOutline >= 3)
+        assertTrue("the footprint check alone catches it in fewer ($byFootprint)", byFootprint < byOutline)
     }
 }

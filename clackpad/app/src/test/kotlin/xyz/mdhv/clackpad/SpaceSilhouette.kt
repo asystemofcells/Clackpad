@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import kotlin.math.abs
@@ -101,17 +102,91 @@ internal object SpaceSilhouette {
         return bad
     }
 
+    /** The mask of pixels within [radius] px of [outline] (the key's resting outline, view px,
+     *  like [roi]'s own coordinates) — the outline filled and stroked [radius] px out on every
+     *  side, anti-aliased, so a pixel counts as near it however faintly the dilated path touches
+     *  it. ROI-local, row by row. */
+    fun nearOutline(outline: Path, roi: Rect, radius: Float): BooleanArray {
+        val bmp = Bitmap.createBitmap(roi.width(), roi.height(), Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.translate(-roi.left.toFloat(), -roi.top.toFloat())
+        c.drawPath(outline, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.FILL_AND_STROKE
+            strokeWidth = 2f * radius
+            strokeJoin = Paint.Join.ROUND
+            strokeCap = Paint.Cap.ROUND
+        })
+        val px = IntArray(roi.width() * roi.height())
+        bmp.getPixels(px, 0, roi.width(), 0, 0, roi.width(), roi.height())
+        return BooleanArray(px.size) { (px[it] ushr 24) != 0 }
+    }
+
+    /** The pixels of [got] farther than [radius] px from the key's resting [outline] that differ by more
+     *  than [tol] levels (in any channel) from [refImg]: nothing of the key's own shadow or ring, let alone
+     *  a cap, may move out there. Unlike [spill], which measures from the key's pixel footprint (shadow
+     *  and ring included, so a cap overflowing by a few px inside that halo went unseen), this measures
+     *  from the outline itself: [radius] is one pixel of anti-aliasing and a bit. [tol] is the rounding of
+     *  a layer composited over a soft shadow (a level or two), nothing a cap could hide in. ROI-local (x, y). */
+    fun outsideOutline(
+        refImg: Bitmap, gotImg: Bitmap, outline: Path, roi: Rect, radius: Float = 1.5f, tol: Int = 2,
+    ): List<Pair<Int, Int>> {
+        val near = nearOutline(outline, roi, radius)
+        val a = pixels(refImg, roi)
+        val b = pixels(gotImg, roi)
+        val bad = ArrayList<Pair<Int, Int>>()
+        for (i in a.indices) {
+            if (near[i] || a[i] == b[i] || !differs(a[i], b[i], tol)) continue
+            bad.add(i % roi.width() to i / roi.width())
+        }
+        return bad
+    }
+
+    /** How different two frames are inside [roi]: the pixels whose largest channel difference is more
+     *  than [tol] levels, and the largest difference anywhere. */
+    class Diff(val over: Int, val max: Int)
+
+    fun diff(a: Bitmap, b: Bitmap, roi: Rect, tol: Int = 8): Diff {
+        val pa = pixels(a, roi)
+        val pb = pixels(b, roi)
+        var over = 0
+        var max = 0
+        for (i in pa.indices) {
+            var d = 0
+            for (shift in intArrayOf(0, 8, 16)) d = maxOf(d, abs(((pa[i] shr shift) and 0xFF) - ((pb[i] shr shift) and 0xFF)))
+            if (d > tol) over++
+            if (d > max) max = d
+        }
+        return Diff(over, max)
+    }
+
+    /** Pixels of [bmp] inside [fp] that are the well's accent: clearly more blue than green. */
+    fun violet(bmp: Bitmap, fp: Footprint): Int {
+        var n = 0
+        for (y in 0 until fp.h) for (x in 0 until fp.w) {
+            if (!fp.at(x, y)) continue
+            val p = bmp.getPixel(fp.roi.left + x, fp.roi.top + y)
+            if ((p and 0xFF) - ((p shr 8) and 0xFF) > 60) n++
+        }
+        return n
+    }
+
     /** The silhouette check both boards' tests make of one [got] frame against the reference
      *  [refImg] / [refFp] (see the class doc); on failure the frame is saved under
      *  `build/device-parity/silhouette-failures` for a look. [shapeToo] false skips the
-     *  footprint-equality half and checks only that nothing changed outside the outline. */
+     *  footprint-equality half and checks only that nothing changed outside the outline.
+     *  [outline] (the key's resting outline in view px, when the test has it) adds the stricter
+     *  half: not one pixel farther than 1.5px from that outline may differ from [refImg] by more than a
+     *  level or two ([outsideOutline]). */
     fun assertSame(
         label: String, roi: Rect, bg: Bitmap, refImg: Bitmap, refFp: Footprint, got: Bitmap, shapeToo: Boolean = true,
+        outline: Path? = null,
     ) {
         val gotFp = footprint(got, bg, roi)
         val shape = if (shapeToo) silhouetteViolations(refFp, gotFp) else emptyList()
         val spill = spill(refImg, got, refFp)
-        if (shape.isNotEmpty() || spill.isNotEmpty()) {
+        val beyond = if (outline != null) outsideOutline(refImg, got, outline, roi) else emptyList()
+        if (shape.isNotEmpty() || spill.isNotEmpty() || beyond.isNotEmpty()) {
             val dir = java.io.File("build/device-parity/silhouette-failures").apply { mkdirs() }
             java.io.File(dir, label.replace(Regex("[^A-Za-z0-9]+"), "_") + ".png").outputStream().use { got.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
@@ -124,6 +199,11 @@ internal object SpaceSilhouette {
             "$label: ${spill.size} px outside the key's resting outline changed " +
                 "(first ${spill.take(6).map { (x, y) -> "${roi.left + x},${roi.top + y}" }})",
             spill.isEmpty(),
+        )
+        org.junit.Assert.assertTrue(
+            "$label: ${beyond.size} px more than 1.5px outside the key's resting outline changed by more than 2 levels " +
+                "(first ${beyond.take(6).map { (x, y) -> "${roi.left + x},${roi.top + y}" }})",
+            beyond.isEmpty(),
         )
     }
 

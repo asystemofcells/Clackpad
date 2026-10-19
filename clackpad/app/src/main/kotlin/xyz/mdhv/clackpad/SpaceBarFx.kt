@@ -4,6 +4,7 @@ import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PointF
@@ -140,6 +141,7 @@ class SpaceBarFx {
         textAlign = Paint.Align.CENTER
         isFakeBoldText = true
     }
+    private val settlePaint = Paint()
     private val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
         xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
@@ -148,6 +150,18 @@ class SpaceBarFx {
     private val geometry = SpaceSlideGeometry()
     private val wellRegion = Path()
     private val outlineBounds = RectF()
+    private val sliverAt = PointF()
+    private val maskPath = Path()
+    private val maskMatrix = Matrix()
+
+    /** TEST-ONLY mutation hook: grows [confine]'s mask by this fraction about the outline's
+     *  centre, as if the clip were sloppy. The silhouette tests turn it on to prove they would
+     *  notice a cap that overflows the key's outline by a few px ([SpaceSlideSilhouetteTest]). */
+    internal var confineInflationForTest = 0f
+
+    /** TEST-ONLY: the well's inset from the key's outline ([SpaceSlideGeometry.EDGE_INSET_PX] unless a
+     *  test turns it off to show what the inset prevents — an accent hairline along a bowed outline). */
+    internal var wellEdgeInsetForTest = SpaceSlideGeometry.EDGE_INSET_PX
 
     /**
      * Runs [draw] with everything it paints confined to [outline] — the single
@@ -158,6 +172,15 @@ class SpaceBarFx {
      */
     fun confine(canvas: Canvas, outline: Path, draw: () -> Unit) {
         outline.computeBounds(outlineBounds, true)
+        var mask = outline
+        val inflate = confineInflationForTest
+        if (inflate != 0f) {
+            maskMatrix.setScale(1f + inflate, 1f + inflate, outlineBounds.centerX(), outlineBounds.centerY())
+            maskPath.set(outline)
+            maskPath.transform(maskMatrix)
+            mask = maskPath
+            mask.computeBounds(outlineBounds, true)
+        }
         val layer = canvas.saveLayer(outlineBounds, null)
         // [draw] may move the canvas (the slide's own translate): the mask below
         // must land on the outline where it stands, so undo whatever it leaves.
@@ -168,9 +191,9 @@ class SpaceBarFx {
         // outline does not cover (with its own anti-aliased coverage on the
         // rim). A plain DST_IN would only touch the pixels the path itself
         // covers and leave the rest of the layer untouched.
-        outline.toggleInverseFillType()
-        canvas.drawPath(outline, maskPaint)
-        outline.toggleInverseFillType()
+        mask.toggleInverseFillType()
+        canvas.drawPath(mask, maskPaint)
+        mask.toggleInverseFillType()
         canvas.restoreToCount(layer)
     }
 
@@ -181,7 +204,10 @@ class SpaceBarFx {
      * [outline] ([KeycapPainter.spaceSlideOutline], view px) the whole time:
      *
      *  1. [drawCap] at rest — the key as it stands, so its frame (drop shadow,
-     *     stone's ring, jelly's border) stays put exactly as at rest;
+     *     stone's ring, jelly's border) stays put exactly as at rest. Only when
+     *     [capHasArt]: with no cap body there is no frame to keep, and a bare glyph
+     *     drawn twice (here and shifted) would show doubled, and brighter, as the
+     *     well fades out under it at the end of every snap-back;
      *  2. the well, filling only what the cap has uncovered
      *     ([SpaceSlideGeometry.uncovered]) — accent, brightened `1.18x` once
      *     [armed] — with its action glyph centred in the visible sliver;
@@ -195,12 +221,31 @@ class SpaceBarFx {
      *  shifted for the slide (the second time). The well stays under the cap
      *  until it is home — through the whole 160ms snap-back (the JS drops
      *  `.show` at 140ms, which left the last stretch with a hole in the key).
+     *
+     *  THE LAST STRETCH HOME: steps 2-3 are painted over the key as it rests, so within
+     *  [SpaceBarFxMath.SETTLE_DU] of home they fade in from it
+     *  ([SpaceBarFxMath.settleWeight]) instead of being laid at full strength on top.
+     *  Two caps on one another double-blend their anti-aliased rim and translucent
+     *  highlight row, so a sliding key that is only a pixel from home is still brighter
+     *  along its top edge than the key at rest; the snap-back would then end in one frame
+     *  where that row dims and the last sliver of well disappears together. Faded in, the
+     *  last sliding frame IS the home frame (only the well's own hairline and the shifted
+     *  cap's rim go, smoothly, with the offset).
      */
     fun drawSliding(canvas: Canvas, scale: Float, offset: PointF, outline: Path, capHasArt: Boolean, drawCap: () -> Unit) {
-        drawCap()
-
         val offXpx = offset.x * scale
         val offYpx = offset.y * scale
+        val settle = if (capHasArt) SpaceBarFxMath.settleWeight(hypot(offset.x, offset.y).toDouble()).toFloat() else 1f
+        if (capHasArt) drawCap()
+        val settleAlpha = (settle * 255f + .5f).toInt()
+        if (settleAlpha <= 0) return // not a level of it left to show: the key at rest, drawn above, is the frame
+        var settleLayer = -1
+        if (settleAlpha < 255) {
+            outline.computeBounds(outlineBounds, true)
+            outlineBounds.inset(-2f, -2f)
+            settlePaint.alpha = settleAlpha
+            settleLayer = canvas.saveLayer(outlineBounds, settlePaint)
+        }
         wellPaint.shader = null
         wellPaint.colorFilter = null
         wellPaint.color = scaleBrightness(accent, if (armed && dragging) 1.18f else 1f)
@@ -211,7 +256,7 @@ class SpaceBarFx {
         wellPaint.alpha = (fade * 255f).toInt()
         wellTextPaint.alpha = (fade * 255f).toInt()
         if (capHasArt) {
-            geometry.uncovered(outline, offXpx, offYpx, wellRegion)
+            geometry.uncovered(outline, offXpx, offYpx, wellRegion, edgeInset = wellEdgeInsetForTest)
             canvas.drawPath(wellRegion, wellPaint)
         } else {
             canvas.drawPath(outline, wellPaint)
@@ -229,7 +274,7 @@ class SpaceBarFx {
                 // centred in whichever sliver is ALREADY exposed ([SpaceSlideGeometry.
                 // sliverCentre]). [SpacebarPullDetector]'s own release thresholds
                 // (28px/34px) are untouched by this — only where the glyph is drawn.
-                val at = geometry.sliverCentre(outline, offXpx, offYpx)
+                val at = geometry.sliverCentre(outline, offXpx, offYpx, sliverAt)
                 wellTextPaint.textSize = 46f * scale
                 val fm = wellTextPaint.fontMetrics
                 canvas.drawText(glyph, at.x, at.y - (fm.ascent + fm.descent) / 2f, wellTextPaint)
@@ -237,6 +282,7 @@ class SpaceBarFx {
             canvas.translate(offXpx, offYpx)
             drawCap()
         }
+        if (settleLayer >= 0) canvas.restoreToCount(settleLayer)
     }
 
     private fun scaleBrightness(color: Int, mul: Float): Int {

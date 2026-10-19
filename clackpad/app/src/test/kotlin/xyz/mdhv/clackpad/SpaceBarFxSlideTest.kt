@@ -182,6 +182,76 @@ class SpaceBarFxSlideTest {
         assertTrue("armed well is brighter", Color.blue(armed) >= Color.blue(plain) && Color.red(armed) > Color.red(plain))
     }
 
+    private fun drawCalls(offset: PointF, capHasArt: Boolean): Int {
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = canvasOf(bmp)
+        val f = fx()
+        f.onDrag(offset.x.toDouble(), offset.y.toDouble(), ",", armed = false)
+        var calls = 0
+        f.drawSliding(canvas, 1f, offset, outline(), capHasArt) { calls++; drawKey(canvas) }
+        return calls
+    }
+
+    @Test
+    fun `a key with cap art draws the cap at rest and again shifted, one without draws it once`() {
+        // Holo's cap is a bare glyph: drawn twice it showed doubled while the well faded out under it,
+        // and 20% brighter until the snap-back ended.
+        assertEquals(2, drawCalls(PointF(60f, 0f), capHasArt = true))
+        assertEquals(2, drawCalls(PointF(0f, -30f), capHasArt = true))
+        assertEquals(1, drawCalls(PointF(60f, 0f), capHasArt = false))
+        assertEquals(1, drawCalls(PointF(0.5f, 0f), capHasArt = false))
+        assertEquals(1, drawCalls(PointF(0f, 30f), capHasArt = false))
+    }
+
+    @Test
+    fun `a key a hair from home is only the key at rest`() {
+        // No well and no second cap yet: just the cap at rest, drawn once.
+        assertEquals(1, drawCalls(PointF(0.0001f, 0f), capHasArt = true))
+        assertEquals(1, drawCalls(PointF(0f, -0.0001f), capHasArt = true))
+    }
+
+    /** A cap with a translucent bright row along its top edge, half outside the outline: two caps drawn on
+     *  one another double that row. */
+    private fun drawRimmedKey(canvas: Canvas) {
+        drawKey(canvas)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 2f; p.color = Color.argb(120, 255, 255, 255)
+        canvas.drawLine(60f, 40f, 340f, 40f, p)
+    }
+
+    private fun frame(offset: PointF): Bitmap {
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = canvasOf(bmp)
+        val f = fx()
+        f.onDrag(offset.x.toDouble(), offset.y.toDouble(), ",", armed = false)
+        f.drawSliding(canvas, 1f, offset, outline(), capHasArt = true) { drawRimmedKey(canvas) }
+        return bmp
+    }
+
+    private fun maxDiff(a: Bitmap, b: Bitmap): Int {
+        var m = 0
+        for (y in 0 until h) for (x in 0 until w) {
+            val p = a.getPixel(x, y); val q = b.getPixel(x, y)
+            m = maxOf(m, kotlin.math.abs(Color.red(p) - Color.red(q)), kotlin.math.abs(Color.green(p) - Color.green(q)), kotlin.math.abs(Color.blue(p) - Color.blue(q)))
+        }
+        return m
+    }
+
+    @Test
+    fun `the sliding key fades into the key at rest instead of landing on it at full strength`() {
+        val rest = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { drawRimmedKey(canvasOf(it)) }
+        // 3px out, the full sliding key; the doubled rim row is there to see.
+        assertTrue("fully slid: rim doubled", maxDiff(rest, frame(PointF(3f, 0f))) > 40)
+        // Each step nearer home is nearer the key at rest, monotonically, down to nothing.
+        var prev = Int.MAX_VALUE
+        for (px in listOf(1f, 0.7f, 0.4f, 0.2f, 0.1f, 0.03f, 0.005f)) {
+            val d = maxDiff(rest, frame(PointF(px, 0f)))
+            assertTrue("offset $px: $d is no nearer home than $prev", d <= prev)
+            prev = d
+        }
+        assertTrue("a hair from home the last sliding frame is the home frame ($prev)", prev <= 2)
+    }
+
     @Test
     fun `without cap art the well fills the whole outline and fades out as the cap comes home`() {
         fun wellAt(off: Float): Int {

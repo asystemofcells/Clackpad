@@ -44,8 +44,30 @@ class SpaceSlideGeometryTest {
     private fun covered(bmp: Bitmap, x: Int, y: Int) =
         x in 0 until bmp.width && y in 0 until bmp.height && Color.alpha(bmp.getPixel(x, y)) >= 128
 
-    private fun uncovered(outline: Path, dx: Float, dy: Float, tuck: Float = SpaceSlideGeometry.TUCK_PX): Path =
-        Path().also { geo.uncovered(outline, dx, dy, it, tuck) }
+    /** [inset] 0 unless a test is about the inset: the numbers below are the outline's own. */
+    private fun uncovered(outline: Path, dx: Float, dy: Float, tuck: Float = SpaceSlideGeometry.TUCK_PX, inset: Float = 0f): Path =
+        Path().also { geo.uncovered(outline, dx, dy, it, tuck, inset) }
+
+    /** The bowed outline of the jelly space (a 702x452 box mapped onto 300x100 px at (20,20)): rounded
+     *  ends, a top edge that dips in the middle and a bottom edge that bulges, like [KeycapPainter]'s own. */
+    private fun bow(): Path {
+        val sx = 300f / 702f
+        val sy = 100f / 452f
+        fun x(v: Float) = 20f + v * sx
+        fun y(v: Float) = 20f + v * sy
+        return Path().apply {
+            moveTo(x(115f), y(0f))
+            quadTo(x(351f), y(13f), x(587f), y(0f))
+            quadTo(x(702f), y(0f), x(702f), y(115f))
+            lineTo(x(702f), y(315f))
+            quadTo(x(702f), y(430f), x(587f), y(430f))
+            quadTo(x(351f), y(443f), x(115f), y(430f))
+            quadTo(x(0f), y(430f), x(0f), y(315f))
+            lineTo(x(0f), y(115f))
+            quadTo(x(0f), y(0f), x(115f), y(0f))
+            close()
+        }
+    }
 
     private fun bounds(p: Path) = RectF().also { p.computeBounds(it, true) }
 
@@ -58,15 +80,92 @@ class SpaceSlideGeometryTest {
     }
 
     @Test
-    fun `a tiny offset uncovers a sliver the width of the offset plus the tuck`() {
+    fun `a tiny offset uncovers a sliver the width of the offset plus a tuck no bigger than it`() {
         val b = bounds(uncovered(rect(), 0.3f, 0f))
         assertEquals(20f, b.left, .01f)
-        assertEquals(20f + 0.3f + SpaceSlideGeometry.TUCK_PX, b.right, .01f)
+        assertEquals(20f + 0.3f + 0.3f, b.right, .01f)
         assertEquals(20f, b.top, .01f)
         assertEquals(120f, b.bottom, .01f)
         val left = bounds(uncovered(rect(), -0.3f, 0f))
         assertEquals(320f, left.right, .01f)
-        assertEquals(320f - 0.3f - SpaceSlideGeometry.TUCK_PX, left.left, .01f)
+        assertEquals(320f - 0.3f - 0.3f, left.left, .01f)
+    }
+
+    @Test
+    fun `the tuck shrinks with the offset so the last frame before home has no well left to show`() {
+        // A fixed 1.5px tuck stayed under the cap's semi-transparent rim at full strength until the
+        // offset hit 0, then vanished in one frame. It now runs out with the offset.
+        val tuck = SpaceSlideGeometry.TUCK_PX
+        for (len in listOf(0.02f, 0.2f, 0.75f, 1.5f, 3f, 40f)) {
+            val width = bounds(uncovered(rect(), len, 0f)).width()
+            assertEquals("offset $len", len + minOf(tuck, len), width, .01f)
+        }
+        assertTrue(bounds(uncovered(rect(), 0.02f, 0f)).width() < 0.05f)
+        // Vertical, the same.
+        assertEquals(0.04f, bounds(uncovered(rect(), 0f, -0.02f)).height(), .01f)
+    }
+
+    @Test
+    fun `the well keeps in from the outline on every side`() {
+        // The key's own rim, anti-aliased, is the last pixel row of the silhouette: nothing of the well
+        // may reach it, so a cap clipped there never leaves the well showing through its rim.
+        val b = bounds(uncovered(rect(), 60f, 0f, inset = SpaceSlideGeometry.EDGE_INSET_PX))
+        assertEquals(20f + SpaceSlideGeometry.EDGE_INSET_PX, b.left, .01f)
+        assertEquals(20f + SpaceSlideGeometry.EDGE_INSET_PX, b.top, .01f)
+        assertEquals(120f - SpaceSlideGeometry.EDGE_INSET_PX, b.bottom, .01f)
+        assertEquals(20f + 60f + SpaceSlideGeometry.TUCK_PX, b.right, .01f)
+        // ... and it is what the default does.
+        val def = bounds(Path().also { geo.uncovered(rect(), 60f, 0f, it) })
+        assertEquals(b.left, def.left, .01f); assertEquals(b.top, def.top, .01f); assertEquals(b.bottom, def.bottom, .01f)
+        // A pull too small to clear the inset shows nothing yet.
+        assertTrue(Path().also { geo.uncovered(rect(), 0.3f, 0f, it) }.isEmpty)
+    }
+
+    @Test
+    fun `an offset past the outline uncovers all of it less the inset`() {
+        val outline = raster(trapezoid())
+        val well = raster(Path().also { geo.uncovered(trapezoid(), 500f, 0f, it) })
+        var inOutline = 0
+        var inWell = 0
+        for (y in 0 until 160) for (x in 0 until 380) {
+            if (covered(outline, x, y)) inOutline++
+            if (covered(well, x, y)) {
+                inWell++
+                assertTrue("well pixel ($x,$y) outside the outline", covered(outline, x, y) || neighbourCovered(outline, x, y))
+            }
+            if (solidDeep(outline, x, y, 3)) assertTrue("deep outline pixel ($x,$y) missing from the well", covered(well, x, y))
+        }
+        // A ring about a pixel wide is gone: the perimeter (~720px) times about 1px.
+        assertTrue("well $inWell vs outline $inOutline", inWell in (inOutline - 1200)..(inOutline - 300))
+    }
+
+    private fun solidDeep(bmp: Bitmap, x: Int, y: Int, r: Int): Boolean {
+        for (dy in -r..r) for (dx in -r..r) if (!covered(bmp, x + dx, y + dy)) return false
+        return true
+    }
+
+    @Test
+    fun `a bowed outline leaves no well hairline along its top and bottom edge away from the seam`() {
+        // The cap's shifted top/bottom edge no longer lies on the key's own, so "outline minus cap" has a
+        // sub-pixel lens along them, far from the seam; at the key's anti-aliased rim the (anti-aliased
+        // clipped) cap is only partly opaque and the lens shows as an accent hairline. Count the
+        // well pixels there, beyond the cap's trailing corner.
+        val outline = raster(bow())
+        val seamReach = (20f + 0.164f * 300f + 100f + 4f).toInt()
+        fun hairline(inset: Float): Int {
+            val well = raster(Path().also { geo.uncovered(bow(), 100f, 0f, it, edgeInset = inset) })
+            var n = 0
+            for (y in 0 until 160) for (x in seamReach until 330) {
+                if (!covered(well, x, y)) continue
+                // On the rim row: the outline is there but not solid (a covered neighbourhood of 1px).
+                if (!solidDeep(outline, x, y, 1)) n++
+            }
+            return n
+        }
+        val without = hairline(0f)
+        val with = hairline(SpaceSlideGeometry.EDGE_INSET_PX)
+        assertTrue("without the inset the lens is there to see ($without px)", without >= 20)
+        assertEquals("with it, not one well pixel on the rim away from the seam", 0, with)
     }
 
     @Test

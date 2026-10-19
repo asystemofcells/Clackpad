@@ -2361,6 +2361,19 @@ class NativeKeyboardView @JvmOverloads constructor(
     fun spaceKeyRectForTest(): RectF? =
         keys.firstOrNull { it.kind == PortraitKeyPlan.Kind.SPACE }?.let { RectF(it.x, it.y, it.x + it.w, it.y + it.h) }
 
+    /** TEST-ONLY: the outline [drawSpaceKey] keeps for the whole slide ([KeycapPainter.spaceSlideOutline]),
+     *  in VIEW PX with [xOffset] applied like [spaceKeyRectPxForTest]. [pressed]: the held key (a stone
+     *  pill shrinks to .96 under the finger), as opposed to the key at rest. */
+    fun spaceOutlineForTest(pressed: Boolean): Path? = spaceKeyRectForTest()?.let {
+        keycapPainter.spaceSlideOutline(it, pressed).apply { offset(xOffset, 0f) }
+    }
+
+    /** TEST-ONLY: grows the slid space key's clip mask by [fraction] ([SpaceBarFx.confineInflationForTest]). */
+    fun inflateSpaceConfineForTest(fraction: Float) { spaceBarFx.confineInflationForTest = fraction }
+
+    /** TEST-ONLY: the slid space key's well inset from its outline, in px ([SpaceBarFx.wellEdgeInsetForTest]). */
+    fun setSpaceWellEdgeInsetForTest(px: Float) { spaceBarFx.wellEdgeInsetForTest = px }
+
     /** TEST-ONLY: the live space key's rect in VIEW PX (scale + xOffset already
      *  applied) — for cropping a full-board render down to just the cap, the
      *  same region [scripts/fx_ref.mjs] screenshots (`.cpspace`) on the
@@ -3604,14 +3617,15 @@ class NativeKeyboardView @JvmOverloads constructor(
         legend: String?, alt: String?, iconRes: Int?, extraFilter: ColorFilter?, nowMs: Long, ctrlHi: Boolean,
     ) {
         val offset = spaceBarFx.capOffset(nowMs)
-        val drawCap = { keycapPainter.draw(canvas, r, kind, col, right, pressed, legend, alt, iconRes, shiftState != SHIFT_OFF, extraFilter, nowMs, ctrlHi) }
         if (offset.x == 0f && offset.y == 0f) {
-            drawCap()
+            // At rest: the plain cap, drawn directly (no per-frame closure).
+            keycapPainter.draw(canvas, r, kind, col, right, pressed, legend, alt, iconRes, shiftState != SHIFT_OFF, extraFilter, nowMs, ctrlHi)
             spaceBarFx.drawOver(canvas, r, scale, nowMs)
             if (stateGlyphsOn) drawSpaceStatusGlyphs(canvas, r)
             return
         }
         val outline = keycapPainter.spaceSlideOutline(r, pressed)
+        val drawCap = { keycapPainter.draw(canvas, r, kind, col, right, pressed, legend, alt, iconRes, shiftState != SHIFT_OFF, extraFilter, nowMs, ctrlHi) }
         spaceBarFx.drawSliding(canvas, scale, offset, outline, keycapPainter.spaceHasCapArt(), drawCap)
         canvas.save()
         canvas.translate(offset.x * scale, offset.y * scale)
