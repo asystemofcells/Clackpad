@@ -315,6 +315,11 @@ class ClipTabView(
     private val d = resources.displayMetrics.density
     private fun dp(v: Float): Float = v * d
 
+    /** Release velocity + the coast that follows it (round 21 / item B): a
+     *  flick now rolls the coverflow on through several cards before it comes
+     *  to rest on a slot — see [startRoll]. */
+    private val fling = FlingScroller(this) { 1f / env.scale }
+
     private fun toDuX(px: Float): Float = px / env.scale
     private fun toDuY(px: Float): Float = px / env.scale
 
@@ -346,7 +351,8 @@ class ClipTabView(
         if (resetScroll) centerIndex = ClipFlowMath.startIndex(setLen)
         else centerIndex = centerIndex.coerceIn(0, max(0, ClipFlowMath.renderCount(setLen) - 1))
         // The list changed shape under the flow, so any half-finished finger
-        // offset (or settle in flight) no longer refers to anything.
+        // offset (or settle / roll in flight) no longer refers to anything.
+        fling.stop()
         settling = false
         dragAccumDu = 0f
         invalidate()
@@ -947,7 +953,15 @@ class ClipTabView(
     private var settleFromDu = 0f
     private var settleStartMs = 0L
 
+    /** True for a touch whose DOWN caught a coverflow that was still rolling
+     *  (see [startRoll]): that touch only stops the cards. It is never a tap
+     *  (paste) or a swipe (arm / delete) — the user was not aiming at a card,
+     *  they were grabbing the flywheel — but a drag that follows it scrolls
+     *  (and may fling) exactly like any other. */
+    private var caughtRoll = false
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        fling.track(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 trackingPointerId = event.getPointerId(0)
@@ -957,6 +971,11 @@ class ClipTabView(
                 horizontalDrag = false
                 verticalCandidate = false
                 moved = false
+                // Catch a roll where it is: the new touch takes the flow over
+                // from the offset the cards have reached (the roll's per-frame
+                // re-basing keeps it within half a slot of the centred card).
+                caughtRoll = fling.isRolling
+                if (caughtRoll) fling.stop()
                 // Grab the flow wherever it currently IS: cancel any settle
                 // in flight but KEEP its residual offset, exactly like
                 // catching a still-snapping browser scroller. Zeroing
@@ -1017,21 +1036,79 @@ class ClipTabView(
                         // finger drifts a little — but not a flick up, which
                         // is "paste" like anywhere else on the card, nor a
                         // sideways scroll (that scrolls the flow instead).
-                        downOnDeleteRow && !horizontalDrag && dyDu > -VSWIPE_DU -> deleteArmed()
-                        horizontalDrag -> snapAfterDrag()
+                        downOnDeleteRow && !caughtRoll && !horizontalDrag && dyDu > -VSWIPE_DU -> deleteArmed()
+                        // Released with speed: roll on and come to rest on a
+                        // slot. A slow release (or Reduce motion) keeps the
+                        // old ease onto the nearest slot.
+                        horizontalDrag -> if (!startRoll(trackingPointerId)) snapAfterDrag()
+                        caughtRoll -> Unit
                         verticalCandidate && abs(dyDu) > VSWIPE_DU -> handleVerticalSwipe(dyDu)
                         !moved -> handleTap(toDuX(downXpx), toDuY(downYpx))
                     }
                 }
-                settleResidual()
+                if (!fling.isRolling) settleResidual()
+                fling.endTracking()
                 reset()
             }
             MotionEvent.ACTION_CANCEL -> {
-                settleResidual()
+                if (!fling.isRolling) settleResidual()
+                fling.endTracking()
                 reset()
             }
         }
         return true
+    }
+
+    /**
+     * Roll the coverflow on from where a fast horizontal drag was released:
+     * the cards keep the finger's speed, lose it like a flywheel with drag
+     * ([FlingMath]: exponential friction, a hard flick rolls ~2.4 s), and the
+     * roll's destination is picked up front — the slot the friction would
+     * reach on its own, never fewer than one slot in the flick's direction
+     * and never more than [FlingMath.MAX_SNAP_SLOTS] — and its rate solved so
+     * it glides into that slot at zero speed. No visible snap at the end and
+     * no overshoot. Looping lists never run out of cards: [applyDragScroll]
+     * re-bases and wraps every frame, exactly as it does for a finger. The
+     * flow's own geometry (the centred card's enlargement, the overlap) is a
+     * pure function of [dragAccumDu], so it follows the roll untouched.
+     * @return false when nothing started (slow release, no slot ahead,
+     *   detached, Reduce motion) — the caller then snaps as before.
+     */
+    private fun startRoll(pointerId: Int): Boolean {
+        val setLen = displayedSetLength()
+        val total = ClipFlowMath.renderCount(setLen)
+        if (total <= 0) return false
+        // Fold the finger's offset onto the nearest slot first (so the offset
+        // is within half a slot) and wrap, same as the snap path does.
+        applyDragScroll()
+        val v = fling.scrollVelocityDu(horizontal = true, pointerId = pointerId)
+        val loop = ClipFlowMath.shouldLoop(setLen)
+        // A non-looping flow (a single card) has real ends: slot indices
+        // 0..total-1, in offsets from the centred slot.
+        val lo = if (loop) Float.NEGATIVE_INFINITY else -centerIndex * ClipFlowMath.PITCH
+        val hi = if (loop) Float.POSITIVE_INFINITY else (total - 1 - centerIndex) * ClipFlowMath.PITCH
+        var last = dragAccumDu
+        return fling.rollSnapped(
+            from = dragAccumDu, v = v, origin = 0f, pitch = ClipFlowMath.PITCH, lo = lo, hi = hi,
+            onEnd = { endRoll() },
+        ) { pos ->
+            // Positions are relative to the slot that was centred at release;
+            // applyDragScroll re-bases (centerIndex, dragAccumDu) as slots
+            // pass, so feed it the INCREMENT, never the absolute.
+            dragAccumDu += pos - last
+            last = pos
+            applyDragScroll()
+        }
+    }
+
+    /** The roll has reached its slot: the cards are exactly centred. */
+    private fun endRoll() {
+        if (abs(dragAccumDu) >= 0.5f) {
+            startSettle() // defensive: never leave the flow stranded off-centre
+        } else {
+            dragAccumDu = 0f
+            invalidate()
+        }
     }
 
     /** A touch-DOWN cancels a settle in flight but keeps its residual offset
@@ -1328,6 +1405,7 @@ class ClipTabView(
     private fun onClipsFilterChanged() {
         armedId = null
         centerIndex = ClipFlowMath.startIndex(displayedSetLength())
+        fling.stop()
         settling = false
         dragAccumDu = 0f
         invalidate()
@@ -1467,6 +1545,15 @@ class ClipTabView(
      *  in design units. Non-zero mid-drag proves the flow follows the finger
      *  1:1 rather than waiting for half a pitch and teleporting. */
     internal fun flowOffsetForTest(): Float = dragAccumDu
+
+    /** Test-only seam onto the coast's [FlingScroller] — its clock and frame
+     *  hooks are swappable, so a test can step a roll at exact times. */
+    internal val flingForTest: FlingScroller get() = fling
+
+    /** Test-only: where the flow is in SLOT units right now — the centred
+     *  slot's index plus the sub-slot finger/roll offset. Continuous through
+     *  re-basing and loop wraps only up to a whole copy of the set. */
+    internal fun flowSlotPositionForTest(): Float = centerIndex + dragAccumDu / ClipFlowMath.PITCH
 
     /** Test-only seam onto the DRAWN geometry: the flow-local x (design
      *  units) of whichever card [liveFrames] currently puts nearest the
