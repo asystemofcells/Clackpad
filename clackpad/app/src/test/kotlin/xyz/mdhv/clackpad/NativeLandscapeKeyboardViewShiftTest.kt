@@ -106,6 +106,19 @@ class NativeLandscapeKeyboardViewShiftTest {
         fun shiftUp() { send(MotionEvent.ACTION_UP, shiftRect.centerX(), shiftRect.centerY(), pressStart) }
         fun shiftCancel() { send(MotionEvent.ACTION_CANCEL, shiftRect.centerX(), shiftRect.centerY(), pressStart) }
 
+        /** A finger that goes down on the shift chip, travels to ([dx], [dy]) from its centre in [steps]
+         *  real ACTION_MOVEs and lifts there. [moves] = false jumps straight to the lift point (an UP
+         *  somewhere else with no MOVE in between). */
+        fun dragFromShift(dx: Float, dy: Float, steps: Int = 4, moves: Boolean = true) {
+            pressStart = now
+            val x0 = shiftRect.centerX()
+            val y0 = shiftRect.centerY()
+            send(MotionEvent.ACTION_DOWN, x0, y0, pressStart)
+            if (moves) for (i in 1..steps) { advance(15L); send(MotionEvent.ACTION_MOVE, x0 + dx * i / steps, y0 + dy * i / steps, pressStart) }
+            advance(15L)
+            send(MotionEvent.ACTION_UP, x0 + dx, y0 + dy, pressStart)
+        }
+
         /** A finger tap on the shift chip held for [holdMs]. */
         fun tapShift(holdMs: Long = 50L) { shiftDown(); advance(holdMs); shiftUp() }
 
@@ -630,5 +643,128 @@ class NativeLandscapeKeyboardViewShiftTest {
             r.tapShift(); r.settle(); r.tapShift()
             assertEquals(layout, emptyList<String>(), r.listener.chars)
         }
+    }
+
+    // ── 6. only a CLEAN tap releases a lock: a press that slides off the chip is treated like a cancel ──
+    //
+    // The chip released the lock on lift-off wherever the finger lifted (portrait's NativeFunctionRow
+    // had the same hole, reporting onTokenUp for every ACTION_UP before its slop / swipe checks).
+
+    @Test
+    fun `live - a press that starts on a locked chip and slides away does not release the lock`() {
+        for (layout in listOf("console", "linear")) {
+            val r = rig("slide_$layout", layout = layout)
+            r.lockLive()
+            r.settle()
+            r.dragFromShift(dx = 400f, dy = 0f)
+            assertTrue("$layout: a slide along the console is not a tap", r.locked)
+            r.settle()
+            r.dragFromShift(dx = 6f, dy = 220f)
+            assertTrue("$layout: a slide down onto the keys is not a tap", r.locked)
+            r.advance(100L)
+            r.typeAll("ab")
+            assertEquals(layout, "AB", r.typed)
+        }
+    }
+
+    @Test
+    fun `live - a press lifted somewhere other than on the locked chip does not release it`() {
+        val r = rig("lift_elsewhere")
+        r.lockLive()
+        r.settle()
+        r.dragFromShift(dx = 300f, dy = 0f, moves = false)
+        assertTrue(r.locked)
+    }
+
+    @Test
+    fun `live - a wobble inside the tap slop is still a clean tap and releases the lock`() {
+        val r = rig("wobble")
+        r.lockLive()
+        r.settle()
+        r.dragFromShift(dx = 3f, dy = 2f, steps = 2)
+        assertTrue("a few pixels of finger jitter is a tap", r.off)
+    }
+
+    @Test
+    fun `live - the tap after a slid-off press releases the lock as usual`() {
+        val r = rig("slide_then_tap")
+        r.lockLive()
+        r.settle()
+        r.dragFromShift(dx = 400f, dy = 0f)
+        assertTrue(r.locked)
+        r.settle()
+        r.tapShift()
+        assertTrue(r.off)
+    }
+
+    // ── 7. accessibility: TalkBack reaches LOCKED through explicit, labelled actions ──
+
+    private fun actionOf(node: AccessibilityNodeInfo, id: Int) = node.actionList.firstOrNull { it.id == id }
+
+    @Test
+    fun `the shift chip's node offers Lock caps while it is not locked and Unlock caps while it is`() {
+        val r = rig("a11y_actions_labels")
+        var node = r.shiftNode().second
+        assertEquals("Lock caps", actionOf(node, R.id.action_lock_caps)?.label?.toString())
+        assertEquals(null, actionOf(node, R.id.action_unlock_caps))
+        assertTrue("the click action is kept", node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK })
+
+        r.tapShift()
+        node = r.shiftNode().second
+        assertEquals("Lock caps", actionOf(node, R.id.action_lock_caps)?.label?.toString())
+
+        r.advance(80L); r.tapShift()
+        assertTrue(r.locked)
+        node = r.shiftNode().second
+        assertEquals("Unlock caps", actionOf(node, R.id.action_unlock_caps)?.label?.toString())
+        assertEquals(null, actionOf(node, R.id.action_lock_caps))
+    }
+
+    @Test
+    fun `Lock caps and Unlock caps put the chip straight into and out of the lock, and announce it`() {
+        val r = rig("a11y_actions_perform")
+        val provider = r.view.accessibilityNodeProvider!!
+        val (id, _) = r.shiftNode()
+
+        assertTrue(provider.performAction(id, R.id.action_lock_caps, null))
+        assertTrue("one action locks - no double-tap timing", r.locked)
+        assertEquals("shift, locked", r.shiftNode().second.contentDescription)
+        assertEquals("Caps lock on", r.view.lastA11yAnnouncementForTest)
+        r.advance(100L)
+        r.typeAll("ab")
+        assertEquals("AB", r.typed)
+
+        assertTrue(provider.performAction(id, R.id.action_unlock_caps, null))
+        assertTrue(r.off)
+        assertEquals("shift, off", r.shiftNode().second.contentDescription)
+        assertEquals("Caps lock off", r.view.lastA11yAnnouncementForTest)
+        r.advance(100L)
+        r.type('c')
+        assertEquals("ABc", r.typed)
+    }
+
+    @Test
+    fun `the click action keeps its plain-tap behaviour after the custom actions`() {
+        val r = rig("a11y_actions_click")
+        val provider = r.view.accessibilityNodeProvider!!
+        val (id, _) = r.shiftNode()
+        provider.performAction(id, R.id.action_lock_caps, null)
+        assertTrue(r.locked)
+        assertTrue(provider.performAction(id, AccessibilityNodeInfo.ACTION_CLICK, null))
+        assertTrue("a click on a locked shift releases it - a fresh tap, not a double-tap", r.off)
+        provider.performAction(id, R.id.action_lock_caps, null)
+        provider.performAction(id, R.id.action_unlock_caps, null)
+        provider.performAction(id, AccessibilityNodeInfo.ACTION_CLICK, null)
+        assertTrue("Unlock caps then a click is a fresh one-shot, not a swallowed follow-up", r.oneShot)
+    }
+
+    @Test
+    fun `the custom actions are inert while a query hides the chip`() {
+        val r = rig("a11y_actions_search")
+        val provider = r.view.accessibilityNodeProvider!!
+        val (id, _) = r.shiftNode()
+        r.view.openSearch(KeyboardSearchKind.EMOJI)
+        assertFalse(provider.performAction(id, R.id.action_lock_caps, null))
+        assertTrue(r.off)
     }
 }

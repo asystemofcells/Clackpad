@@ -982,6 +982,12 @@ exploration timing/synthesis can behave differently under emulation).
    lock on, then tap shift again to drop back to "shift, off".
    - [ ] Shift's announced state matches its actual off/on/locked state at
          every step, not just the state it had when first explored
+   - [ ] The shift key's TalkBack actions menu (swipe up-then-right, or the
+         local context menu) offers **Lock caps** when shift is off/on and
+         **Unlock caps** when it is locked; choosing one speaks "Caps lock on"
+         / "Caps lock off" and the key reads "shift, locked" / "shift, off"
+         without any double-tap timing. The same on the landscape board's
+         shift chip.
 5. **Backspace**: explore to the backspace key, confirm it announces
    "backspace", activate it, confirm it deletes the last character typed.
 6. **Suggestion strip**: type a partial word so the suggestion strip

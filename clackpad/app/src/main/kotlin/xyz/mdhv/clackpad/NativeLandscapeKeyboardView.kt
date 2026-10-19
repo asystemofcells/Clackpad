@@ -59,11 +59,10 @@ import kotlin.math.roundToInt
  * portrait's exact semantics — tap = one-shot ON, a second tap within
  * `dbltap_ms` = caps LOCK, a clean tap on a locked shift releases it, a chord
  * (letters typed while it is held) keeps a lock, auto-capitalisation never
- * overrides a lock. [shiftState] is seeded at field start from the autocap pref, the
+ * overrides a lock. [shiftState] is seeded at field start from the autocap pref and the
  * FIELD's own capitalisation request ([capsRequest] — a search box or URL / e-mail /
- * password field asks for none and types lower-case) and
- * [WordPrefixRules.sentenceStartArmed] (portrait's own rule; portrait does not read
- * the field's flags yet). A one-shot is spent by the first character it produces,
+ * password field asks for none and types lower-case) through [FieldCaps], the ONE rule
+ * portrait's [NativeKeyboardView.onFieldStart] reads too. A one-shot is spent by the first character it produces,
  * and `caps_on_keys` governs the PRINTED case independent of all that, same
  * rule as portrait's `displayChar`. (Before the chip existed this board had no
  * way to leave capitals once a field armed them — it never spent the one-shot.)
@@ -156,12 +155,6 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private val handler = Handler(Looper.getMainLooper())
 
     companion object {
-        /** The `TYPE_TEXT_FLAG_CAP_*` bits of an `inputType`: a field's capitalisation request. */
-        const val CAPS_REQUEST_MASK = android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or
-            android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-        /** What a board that was never told its field's request ([onFieldStart] without one) assumes. */
-        const val DEFAULT_CAPS_REQUEST = android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-
         /** Minimal local copy of [NativeKeyboardView]'s own `ENTER_ICONS` —
          *  house rules forbid editing that file to make the map shared, and
          *  it is six map entries, so a duplicate is the pragmatic call. */
@@ -200,6 +193,10 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         /** The shift press is "quick" (a tap, not a hold) when lift-off follows
          *  touch-down within this — keyboard.html's shiftBtn `up` (280 ms). */
         private const val SHIFT_QUICK_MS = 280L
+        /** A finger that started on the shift chip may stray this far (design units, ~5 dp at a
+         *  phone's 896 dp-wide landscape canvas) beyond its rect and still be tapping it; further and
+         *  it is dragging, which must not release a caps lock. */
+        private const val SHIFT_TAP_SLOP_DU = 16f
 
         // ── the in-keyboard query mode's own geometry constants — landport
         // twin of [NativeKeyboardView]'s own SEARCH_* constants, sized up a
@@ -426,6 +423,9 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private fun shiftNowMs(): Long = shiftClockForTest?.invoke() ?: System.currentTimeMillis()
     /** The pointer physically on the shift chip (-1 when none) — [shiftHeld]'s source. */
     private var shiftPointerId = -1
+    /** The finger on the shift chip slid off it (or lifted off it): a drag, not a tap, so it must not
+     *  release a caps lock — [shiftUp] is told it was cancelled. Set by ACTION_MOVE / the lift point. */
+    private var shiftSlid = false
     /** A finger is down on the shift chip: every letter typed meanwhile stays
      *  capitalised (a chord) — [spendOneShotShift] spends nothing while it is set. */
     private var shiftHeld = false
@@ -642,7 +642,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      *  `inputType` (0 = none — a search box, URL / e-mail / password field, a field with no cap flag),
      *  pushed by the host at every field start ([onFieldStart]). The [autocap] pref only ever turns
      *  capitalising OFF; it cannot make a field that never asked for capitals type them. */
-    private var capsRequest = DEFAULT_CAPS_REQUEST
+    private var capsRequest = FieldCaps.DEFAULT
     private var longPressMs = 400
     /** The user's `sugg_size` (Settings ▸ Suggestion size, 1.0-1.7). What the strip is laid out and
      *  drawn at is [suggScale]. */
@@ -1140,16 +1140,17 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      *  first letter), AND the text before the caret is where that request applies
      *  (a sentence start — an empty field is one — for `CAP_SENTENCES`), OFF
      *  otherwise — and a caps lock never survives into a new field. */
-    fun onFieldStart(realBefore: String = "", capsRequestBits: Int = DEFAULT_CAPS_REQUEST) {
+    fun onFieldStart(realBefore: String = "", capsRequestBits: Int = FieldCaps.DEFAULT) {
         prefix = ""
         prefixLeadCap = false
         tail = realBefore.takeLast(TAIL_MAX)
-        capsRequest = capsRequestBits and CAPS_REQUEST_MASK
+        capsRequest = capsRequestBits and FieldCaps.MASK
         suggestions = emptyList()
         primarySuggIndex = 0
         shiftState = if (capsWanted(tail)) SHIFT_ON else SHIFT_OFF
         shiftHeld = false
         shiftPointerId = -1
+        shiftSlid = false
         shiftDownWasLocked = false
         shiftPressSwallowed = false
         lastTapReleasedLock = false
@@ -2634,7 +2635,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private fun chipRect(canvas: Canvas, r: LRect, active: Boolean, label: String) {
         val rect = RectF(r.x, r.y, r.right, r.bottom)
         chipBody(canvas, rect, active)
-        chipTextPaint.color = if (active) Color.WHITE else styledWidgetText(SkinTokens.case(theme.colorway).toolIc)
+        chipTextPaint.color = if (active) AccentInk.onAccent(accentFill()) else styledWidgetText(SkinTokens.case(theme.colorway).toolIc)
         chipTextPaint.textSize = 32f
         // `.lport-alt{font-size:32px;font-weight:700;letter-spacing:.03em}`
         // (2394-2398) — the one metric this label draw was missing; reset
@@ -2656,18 +2657,25 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      *    same lit look an armed ctrl/alt has;
      *  - LOCKED: the accent chip PLUS a white inner ring, a SOLID white arrow and the
      *    caps-lock bar under it (the universal ⇪ glyph).
+     * "White" is [AccentInk.onAccent]: near-black instead on an accent white cannot be read on
+     * (amber / green / pink / blue), so the glyph is always >= 3:1 against the chip. The chip does not
+     * dim while a finger is down on it (portrait's lock chip does not either — see
+     * [NativeFunctionRow.drawTile]).
      */
     private fun drawShiftChip(canvas: Canvas, r: LRect) {
         val rect = RectF(r.x, r.y, r.right, r.bottom)
         val state = shiftState
         chipBody(canvas, rect, state != SHIFT_OFF)
-        val ink = if (state == SHIFT_OFF) styledWidgetText(SkinTokens.case(theme.colorway).toolIc) else Color.WHITE
+        // On the accent chip the glyph is white where white reads on the accent and near-black where
+        // it does not (the blue / green / pink / amber presets are 2.0-2.7:1 under white): [AccentInk].
+        val onAccent = AccentInk.onAccent(accentFill())
+        val ink = if (state == SHIFT_OFF) styledWidgetText(SkinTokens.case(theme.colorway).toolIc) else onAccent
         // [strokePaint] is shared and its width leaks between draws (the candy/jelly caps leave
         // 6-7 du on it): put back whatever it held so the chips drawn after this one are unchanged.
         val prevStrokeW = strokePaint.strokeWidth
         val prevJoin = strokePaint.strokeJoin
         if (state == SHIFT_LOCKED) {
-            strokePaint.color = Color.WHITE
+            strokePaint.color = onAccent
             strokePaint.strokeWidth = 5f
             val ring = RectF(rect.left + 9f, rect.top + 9f, rect.right - 9f, rect.bottom - 9f)
             canvas.drawRoundRect(ring, 11f, 11f, strokePaint)
@@ -2706,12 +2714,15 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
 
     private val shiftArrowPath = android.graphics.Path()
 
+    /** The opaque accent (`glow_color`) a lit chip is filled with. */
+    private fun accentFill(): Int = theme.glowColor or (0xFF shl 24)
+
     /** The rounded chip body [chipRect]/[drawShiftChip] share: the accent when
      *  [active], else the skin's own dark/candy/jelly widget material. */
     private fun chipBody(canvas: Canvas, rect: RectF, active: Boolean) {
         fillPaint.shader = null
         if (active) {
-            fillPaint.color = theme.glowColor or (0xFF shl 24)
+            fillPaint.color = accentFill()
             canvas.drawRoundRect(rect, 16f, 16f, fillPaint)
         } else {
             val deck = candyJellyDeckFill()
@@ -2729,7 +2740,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 }
             }
         }
-        strokePaint.color = if (active) (theme.glowColor or (0xFF shl 24)) else styledWidgetBorder(ALT_BORDER)
+        strokePaint.color = if (active) accentFill() else styledWidgetBorder(ALT_BORDER)
         canvas.drawRoundRect(rect, 16f, 16f, strokePaint)
     }
 
@@ -3208,6 +3219,14 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
 
     private fun inRect(r: LRect, xd: Float, yd: Float) = xd >= r.x && xd <= r.right && yd >= r.y && yd <= r.bottom
 
+    /** Whether a finger at ([xd], [yd]) is still on the shift chip — its rect plus a small tap slop
+     *  ([SHIFT_TAP_SLOP_DU], ~5 dp), so jitter at its edge is still a tap while a drag off it is not. */
+    private fun onShiftChip(xd: Float, yd: Float): Boolean {
+        val r = geometry.shiftRect
+        return xd >= r.x - SHIFT_TAP_SLOP_DU && xd <= r.right + SHIFT_TAP_SLOP_DU &&
+            yd >= r.y - SHIFT_TAP_SLOP_DU && yd <= r.bottom + SHIFT_TAP_SLOP_DU
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
@@ -3227,6 +3246,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 }
                 if (inRect(g.shiftRect, xd, yd)) {
                     shiftPointerId = id
+                    shiftSlid = false
                     shiftDown()
                     listener?.onFeedback("key")
                     return true
@@ -3284,6 +3304,13 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_MOVE -> {
                 var changed = false
+                // A finger that started on the shift chip and slides off it is dragging, not tapping:
+                // remembered here (the release below also checks where it lifted) so it cannot release
+                // a caps lock.
+                if (shiftPointerId >= 0 && !shiftSlid) {
+                    val spi = event.findPointerIndex(shiftPointerId)
+                    if (spi >= 0 && !onShiftChip(toDesignX(event.getX(spi)), toDesignY(event.getY(spi)))) shiftSlid = true
+                }
                 // round-9/item1 — a query-mode touch owns its pointer
                 // outright (press-cancel + results-row drag), same early-out
                 // as [NativeKeyboardView]'s own ACTION_MOVE handling.
@@ -3402,7 +3429,15 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 // round-9/item1 — same "this pointer belongs to query mode"
                 // early-out as the ACTION_MOVE branch above.
                 if (id == searchPointerId) { onSearchUp(uxd, uyd); return true }
-                if (id == shiftPointerId) { shiftPointerId = -1; shiftUp(); return true }
+                if (id == shiftPointerId) {
+                    // Only a clean tap may release a lock: a press that slid off the chip, or lifted
+                    // somewhere other than on it, is treated like a cancel (portrait's onTokenCancel).
+                    val clean = !shiftSlid && onShiftChip(uxd, uyd)
+                    shiftPointerId = -1
+                    shiftSlid = false
+                    shiftUp(cancelled = !clean)
+                    return true
+                }
                 if (id == ctrlPointerId || id == altPointerId) { endModHold(event.eventTime); return true }
                 if (id == quickPointerId) { onQuickUp(uxd, uyd); return true }
                 if (id == modeTogPointerId) {
@@ -3471,7 +3506,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 cancelAllHolds()
                 // A cancelled press on the shift chip never counts as the user's deliberate
                 // tap — a caps lock is not released by one (portrait's onTokenCancel).
-                if (shiftPointerId >= 0) { shiftPointerId = -1; shiftUp(cancelled = true) }
+                if (shiftPointerId >= 0) { shiftPointerId = -1; shiftSlid = false; shiftUp(cancelled = true) }
                 spacePointerId = -1
                 spacePull.onCancel()
                 altGesturePointerId = -1
@@ -4365,7 +4400,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             listener?.onPrefixChanged(prefix)
             // CAP_CHARACTERS wants the NEXT letter capital too, mid-word: re-arm what the character
             // just typed spent. (Sentence / word capitals can only newly apply after a breaking one.)
-            if (capsRequest and android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS != 0) autoCapFromTail()
+            if (FieldCaps.rearmsMidWord(capsRequest)) autoCapFromTail()
         }
         // landscape typing parity — mirrors NativeKeyboardView.commit's own
         // maybeEvalCalc call site (keyboard.html:8965/8975/9038): unconditional
@@ -4396,24 +4431,15 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private fun fixLoneI() {
         // A field that asked for no capitals (search box, e-mail, URL, password) keeps its "i" — an
         // address "i@x.com" must not become "I@x.com".
-        if (!autocap || capsRequest == 0 || prefix != "i") return
+        if (!FieldCaps.fixesLoneI(autocap, capsRequest) || prefix != "i") return
         listener?.onFixLoneI()
         if (tail.isNotEmpty()) tail = tail.dropLast(1) + "I"
         prefix = "I"
     }
 
     /** Whether the field's own capitalisation request ([capsRequest]) wants the NEXT letter capital
-     *  after [t], with auto-capitalise on: `CAP_CHARACTERS` always, `CAP_WORDS` at a word start,
-     *  `CAP_SENTENCES` at a sentence start — the SAME [WordPrefixRules.sentenceStartArmed] rule as
-     *  portrait (closing quote/bracket after the terminator, any whitespace, several spaces) — and
-     *  never for a field that asked for none. */
-    private fun capsWanted(t: CharSequence): Boolean = when {
-        !autocap -> false
-        capsRequest and android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS != 0 -> true
-        capsRequest and android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS != 0 -> t.isEmpty() || t.last().isWhitespace()
-        capsRequest and android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES != 0 -> WordPrefixRules.sentenceStartArmed(t)
-        else -> false
-    }
+     *  after [t], with auto-capitalise on — [FieldCaps.wants], the same rule portrait uses. */
+    private fun capsWanted(t: CharSequence): Boolean = FieldCaps.wants(autocap, capsRequest, t)
 
     /** Sentence auto-capitalisation — [NativeKeyboardView.autoCapFromTail] minus its symbols-layer
      *  guard (this board has none) and plus the field's own request ([capsWanted]); derived only
@@ -4678,7 +4704,45 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             ),
         )
         info.addAction(AccessibilityNodeInfo.ACTION_CLICK)
+        // ACTION_CLICK is the plain tap: it locks caps only when two clicks land within the double-tap
+        // window, which a TalkBack user cannot time — so the lock gets explicit, labelled actions (only
+        // the one that applies is offered), the same as portrait's shift node.
+        info.addAction(
+            if (shiftState == SHIFT_LOCKED) AccessibilityNodeInfo.AccessibilityAction(R.id.action_unlock_caps, "Unlock caps")
+            else AccessibilityNodeInfo.AccessibilityAction(R.id.action_lock_caps, "Lock caps"),
+        )
         return info
+    }
+
+    /** The last thing [announceCapsLock] was asked to speak — the seam a test reads instead of a live
+     *  TalkBack session. */
+    internal var lastA11yAnnouncementForTest: String? = null
+        private set
+
+    /** Speaks [text] under TalkBack: the shift chip is a virtual node with no live region of its own,
+     *  so a lock engaged or released by a custom action would otherwise say nothing. */
+    @Suppress("DEPRECATION") // still delivered on API 36; a virtual node has no live region to lean on instead
+    private fun announceCapsLock(text: String) {
+        lastA11yAnnouncementForTest = text
+        val am = context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        if (am?.isEnabled == true) announceForAccessibility(text)
+    }
+
+    /**
+     * The accessibility "Lock caps" / "Unlock caps" actions ([NativeKeyboardView.setCapsLock]'s twin):
+     * straight to [SHIFT_LOCKED] or [SHIFT_OFF] without the timing a double-tap needs, clearing the tap
+     * chain so a following ACTION_CLICK is a fresh tap, and announcing the new state. Idempotent.
+     */
+    private fun setCapsLock(locked: Boolean) {
+        val want = if (locked) SHIFT_LOCKED else SHIFT_OFF
+        lastShiftTapMs = 0L
+        lastTapReleasedLock = false
+        if (shiftState != want) {
+            shiftState = want
+            invalidate()
+            notifyA11yKeysChanged()
+        }
+        announceCapsLock(if (locked) "Caps lock on" else "Caps lock off")
     }
 
     private inner class KeyGridNodeProvider : AccessibilityNodeProvider() {
@@ -4719,6 +4783,12 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
 
         override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
             quickIndexOfNode(virtualViewId).takeIf { it >= 0 }?.let { return performQuickNodeAction(it, action) }
+            if (virtualViewId == shiftNodeId() && !searchActive &&
+                (action == R.id.action_lock_caps || action == R.id.action_unlock_caps)
+            ) {
+                setCapsLock(action == R.id.action_lock_caps)
+                return true
+            }
             if (action != AccessibilityNodeInfo.ACTION_CLICK) return false
             if (virtualViewId == shiftNodeId() && !searchActive) {
                 // A click has no press/release pair: the plain-tap path, which locks on a

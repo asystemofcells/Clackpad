@@ -35,14 +35,14 @@ class NativeLandscapeShiftChipRenderTest {
 
     private val accent = Color.parseColor("#8E7BFF")
 
-    private class Rig(layout: String) {
+    private class Rig(layout: String, accentHex: String = "#8E7BFF") {
         val view: NativeLandscapeKeyboardView
         var now = 1_000_000L
         init {
             val context = RuntimeEnvironment.getApplication()
             val prefs = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
             prefs.edit().clear().putString("land_layout", layout).putString("colorway", "black")
-                .putString("glow_color", "#8E7BFF").apply()
+                .putString("glow_color", accentHex).apply()
             view = NativeLandscapeKeyboardView(context)
             view.applyPrefs(prefs)
             view.measure(
@@ -83,8 +83,8 @@ class NativeLandscapeShiftChipRenderTest {
         return false
     }
 
-    private fun states(layout: String): Triple<Bitmap, Bitmap, Bitmap> {
-        val r = Rig(layout)
+    private fun states(layout: String, accentHex: String = "#8E7BFF"): Triple<Bitmap, Bitmap, Bitmap> {
+        val r = Rig(layout, accentHex)
         val off = r.draw()
         r.tap()
         val on = r.draw()
@@ -144,6 +144,79 @@ class NativeLandscapeShiftChipRenderTest {
             assertTrue("$layout LOCKED arrow is solid white", isWhite(stem(locked)))
             assertTrue("$layout ON arrow is hollow (accent inside)", dist(stem(on), accent) < 80)
             assertTrue("$layout OFF arrow is hollow (dark inside)", isDark(stem(off)))
+        }
+    }
+
+    // ── the glyph on the lit chip must read on every accent preset ────────────
+
+    private val presets = listOf(
+        "violet" to "#8E7BFF", "blue" to "#5AA0FF", "green" to "#36C58F", "pink" to "#FF7AB6", "amber" to "#FFA43D",
+    )
+
+    /** The glyph's colour: the most common fully opaque colour in the chip's middle that is not [accent]. */
+    private fun inkIn(bmp: Bitmap, rect: RectF, accent: Int): Int {
+        val counts = HashMap<Int, Int>()
+        val inset = 14f   // clear of the rounded corners and the border
+        for (y in (rect.top + inset).toInt() until (rect.bottom - inset).toInt()) for (x in (rect.left + inset).toInt() until (rect.right - inset).toInt()) {
+            val p = bmp.getPixel(x, y)
+            if (Color.alpha(p) != 255 || dist(p, accent) <= 150) continue
+            counts[p] = (counts[p] ?: 0) + 1
+        }
+        return counts.maxByOrNull { it.value }?.key ?: throw AssertionError("no glyph pixels found in $rect")
+    }
+
+    private fun hex(c: Int) = String.format("#%06X", c and 0xFFFFFF)
+
+    @Test
+    fun `the arrow on the lit chip is at least 3 to 1 against it on every accent preset, ON and LOCKED`() {
+        for (layout in listOf("console", "linear")) for ((name, hexColor) in presets) {
+            val accent = Color.parseColor(hexColor)
+            val rect = Rig(layout, hexColor).view.shiftRectPxForTest()
+            val (_, on, locked) = states(layout, hexColor)
+            for ((state, bmp) in listOf("ON" to on, "LOCKED" to locked)) {
+                val ink = inkIn(bmp, rect, accent)
+                val ratio = AccentInk.contrast(ink, accent)
+                assertTrue("$layout $name $state: glyph ${hex(ink)} on chip ${hex(accent)} is only $ratio:1", ratio >= 3.0)
+                val expected = if (name == "violet") Color.WHITE else AccentInk.NEAR_BLACK
+                assertTrue("$layout $name $state: glyph ${hex(ink)} should be ${hex(expected)}", dist(ink, expected) < 24)
+            }
+        }
+    }
+
+    @Test
+    fun `a finger down on a LOCKED chip does not change how it is drawn`() {
+        for (layout in listOf("console", "linear")) for ((name, hexColor) in presets) {
+            val r = Rig(layout, hexColor)
+            r.tap(); r.now += 80; r.tap()
+            assertTrue("sanity: locked", r.view.shiftLockedForTest)
+            r.now += 600
+            val rest = r.draw()
+            val box = r.view.shiftRectPxForTest()
+            r.view.dispatchTouchEvent(MotionEvent.obtain(r.now, r.now, MotionEvent.ACTION_DOWN, box.centerX(), box.centerY(), 0))
+            val pressed = r.draw()
+            var changed = 0
+            for (y in box.top.toInt() until box.bottom.toInt()) for (x in box.left.toInt() until box.right.toInt()) {
+                if (rest.getPixel(x, y) != pressed.getPixel(x, y)) changed++
+            }
+            assertTrue("$layout $name: chip and arrow dim together or not at all ($changed px changed)", changed == 0)
+            r.view.dispatchTouchEvent(MotionEvent.obtain(r.now, r.now, MotionEvent.ACTION_CANCEL, box.centerX(), box.centerY(), 0))
+        }
+    }
+
+    @Test
+    fun `a lit ctrl or alt chip's label reads on every accent preset too`() {
+        for ((name, hexColor) in presets) {
+            val accent = Color.parseColor(hexColor)
+            val r = Rig("console", hexColor)
+            val box = r.view.ctrlRectPxForTest()
+            val t = r.now
+            // arm ctrl with a real tap and lift: a one-shot, lit chip
+            r.view.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, box.centerX(), box.centerY(), 0))
+            r.view.dispatchTouchEvent(MotionEvent.obtain(t, t + 40, MotionEvent.ACTION_UP, box.centerX(), box.centerY(), 0))
+            val bmp = r.draw()
+            val ink = inkIn(bmp, box, accent)
+            val ratio = AccentInk.contrast(ink, accent)
+            assertTrue("$name: ctrl label ${hex(ink)} on chip ${hex(accent)} is only $ratio:1", ratio >= 3.0)
         }
     }
 }

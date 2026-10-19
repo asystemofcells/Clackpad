@@ -44,17 +44,22 @@ fun interface NativeFunctionRowListener {
      *  bodied for the same SAM/back-compat reason as [onTokenLongPress]. */
     fun onTokenDown(token: String) {}
 
-    /** The matching release for [onTokenDown] — fired on ACTION_UP or
-     *  ACTION_CANCEL for whichever tile [onTokenDown] most recently fired for,
-     *  REGARDLESS of whether the release also resolves into a tap ([onToken]),
-     *  a long-press, or a swipe: shift needs to know the finger left the key
-     *  even when nothing else about the gesture "counts". */
+    /** The matching release for [onTokenDown] — fired on a CLEAN ACTION_UP (the
+     *  finger lifted on the tile it went down on, within the tap slop) for
+     *  whichever tile [onTokenDown] most recently fired for, whether or not
+     *  that release also resolves into a tap ([onToken]) or a long-press:
+     *  shift needs to know the finger left the key even when nothing else
+     *  about the gesture "counts". A release that slid off the tile, dragged
+     *  past the slop, or became a row swipe / quick pull is reported through
+     *  [onTokenCancel] instead. */
     fun onTokenUp(token: String) {}
 
-    /** The press ended in ACTION_CANCEL (a parent took the gesture over)
-     *  instead of a real release: it must not count as the user's deliberate
-     *  tap — a caps lock is not released by a cancelled press. Defaults to
-     *  [onTokenUp], the behaviour every implementor had before this existed. */
+    /** The press ended WITHOUT being a deliberate tap on its tile: ACTION_CANCEL
+     *  (a parent took the gesture over), or an ACTION_UP that slid off the tile,
+     *  dragged past the slop, or turned into a row swipe or quick pull. It must
+     *  not count as the user's tap — a caps lock is not released by it.
+     *  Defaults to [onTokenUp], the behaviour every implementor had before this
+     *  existed. */
     fun onTokenCancel(token: String) = onTokenUp(token)
 
     // ── item4 — Quick-pull (keyboard.html's attachQuickPull, ~11189-11297):
@@ -631,10 +636,6 @@ class NativeFunctionRow(
         if (keyStyle == "slate") ink.drawSlateRoundBg(canvas, r, scale)
         val isFkey = tile.token == "ctrl" || tile.token == "alt"
         val vs = visualState(tile.token, pressed && isFkey)
-        // `.cpfstrip .fi:active{filter:brightness(.6)}` (337) has no `.fkey`
-        // counterpart at all — ctrl/alt never dim on press in keyboard.html,
-        // only the icon (`.fi`) tokens do (shift/sym/emoji/hand/…).
-        val dropDim = if (pressed && !isFkey) 0.6f else 1f // `.fi:active{filter:brightness(.6)}`
 
         // Alt's sticky lock is a FILLED violet chip with white text/icon
         // (`.fkey.lock{color:#fff;background:var(--v)}`, 352) — draw the chip
@@ -644,6 +645,18 @@ class NativeFunctionRow(
         // whenever icon_glow is off (both flat accent) — keycaps print uppercase
         // regardless of shift, so this icon is the one cue the user has.
         val lockChip = (tile.token == "alt" && state.altLocked) || (tile.token == "shift" && state.capsLock)
+        // The glyph on that chip: white where it reads on the accent, near-black where it does not
+        // (the blue / green / pink / amber presets are 2.0-2.7:1 under white) — [AccentInk].
+        val chipInk = AccentInk.onAccent(accent)
+        // `.cpfstrip .fi:active{filter:brightness(.6)}` (337) has no `.fkey`
+        // counterpart at all — ctrl/alt never dim on press in keyboard.html,
+        // only the icon (`.fi`) tokens do (shift/sym/emoji/hand/…).
+        //
+        // A finger down on a LOCKED shift is the user about to UNLOCK it. The press dim would take
+        // the arrow to 60% white while the chip behind it stayed full accent — muddy exactly then
+        // (dimming the glyph without the chip is the bug) — so a lock chip is exempt: chip and glyph
+        // keep their resting colours together, and the chip vanishing on lift-off is the feedback.
+        val dropDim = if (pressed && !isFkey && !lockChip) 0.6f else 1f // `.fi:active{filter:brightness(.6)}`
         if (lockChip) {
             chipPaint.color = accent
             if (tile.token == "shift") {
@@ -668,7 +681,7 @@ class NativeFunctionRow(
             // hand, not shift-specifically — see [drawIconHalo]'s own doc for why
             // vs==2 (caps-locked) intentionally gets no halo here.
             if (vs == 1 && iconGlow) drawIconHalo(canvas, icon, r.centerX(), r.centerY(), ICON_SIZE * scale, accent)
-            ink.drawIcon(canvas, icon, r.centerX(), r.centerY(), ICON_SIZE * scale, if (lockChip) FunctionTileInk.dim(Color.WHITE, if (tile.token == "shift") dropDim else 1f) else color)
+            ink.drawIcon(canvas, icon, r.centerX(), r.centerY(), ICON_SIZE * scale, if (lockChip) chipInk else color)
             return
         }
         when (tile.token) {
@@ -680,7 +693,7 @@ class NativeFunctionRow(
             }
             "ctrl", "alt" -> {
                 // `.fkey{font-size:38px;font-weight:600}` (349).
-                fkeyPaint.color = if (tile.token == "alt" && state.altLocked) Color.WHITE else color
+                fkeyPaint.color = if (tile.token == "alt" && state.altLocked) chipInk else color
                 fkeyPaint.textSize = 38f * scale
                 fkeyPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                 drawCentered(canvas, GLYPH[tile.token] ?: tile.token, r, fkeyPaint)
@@ -876,7 +889,21 @@ class NativeFunctionRow(
                 // to know its finger left the key even on a pull-engaged or
                 // long-pressed release, which the tap-only [onToken] below
                 // would otherwise never report for.
-                downTile.takeIf { it in tiles.indices }?.let { listener?.onTokenUp(tiles[it].token) }
+                //
+                // But "the finger left" is not "the user tapped": a press that slid off its
+                // tile, dragged past the slop, or turned into a row swipe or a pull is NOT a
+                // deliberate tap, and must not release a caps lock — so it is reported as a
+                // CANCEL (which defaults to [onTokenUp] for every listener that does not care).
+                val upIdx = if (trackingPointerId >= 0) event.findPointerIndex(trackingPointerId) else -1
+                var cleanRelease = false
+                if (!pullEngaged && upIdx >= 0) {
+                    val ux = event.getX(upIdx)
+                    val uy = event.getY(upIdx)
+                    cleanRelease = abs(ux - downX) < dp(16f) && abs(uy - downY) < dp(16f) && tileAt(ux, uy) == downTile
+                }
+                downTile.takeIf { it in tiles.indices }?.let {
+                    if (cleanRelease) listener?.onTokenUp(tiles[it].token) else listener?.onTokenCancel(tiles[it].token)
+                }
                 if (pullEngaged) {
                     val token = pullToken
                     val committable = pullIdx >= 0 &&

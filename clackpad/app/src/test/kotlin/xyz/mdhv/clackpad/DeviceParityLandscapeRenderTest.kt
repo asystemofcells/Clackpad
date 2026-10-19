@@ -183,6 +183,40 @@ class DeviceParityLandscapeRenderTest {
         renderAll("d288")
     }
 
+    /** The shift chip lit (ON), LOCKED and with a finger down on the LOCKED chip, under every accent
+     *  preset (`landscape_accent_<preset>_shift_<state>.png`): the glyph is white where white reads on
+     *  the accent and near-black where it does not ([AccentInk]). */
+    private fun renderAccents(density: String) {
+        for ((name, hex) in listOf(
+            "violet" to "#8E7BFF", "blue" to "#5AA0FF", "green" to "#36C58F", "pink" to "#FF7AB6", "amber" to "#FFA43D",
+        )) {
+            val f = build({ it.putString("land_layout", "console").putString("glow_color", hex) })
+            f.tapShift()
+            snap(f, "landscape_accent_${name}_${density}_shift_on.png")
+            f.now += 80L
+            f.tapShift()
+            snap(f, "landscape_accent_${name}_${density}_shift_locked.png")
+            f.now += 600L
+            val r = f.view.shiftRectPxForTest()
+            f.view.dispatchTouchEvent(MotionEvent.obtain(f.now, f.now, MotionEvent.ACTION_DOWN, r.centerX(), r.centerY(), 0))
+            snap(f, "landscape_accent_${name}_${density}_shift_locked_pressed.png")
+            f.view.dispatchTouchEvent(MotionEvent.obtain(f.now, f.now, MotionEvent.ACTION_CANCEL, r.centerX(), r.centerY(), 0))
+        }
+    }
+
+    @Test
+    fun `render the landscape shift chip under every accent preset at phone density`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        renderAccents("phone")
+    }
+
+    @Test
+    @Config(qualifiers = "w1400dp-h675dp-land-288dpi")
+    fun `render the landscape shift chip under every accent preset at the 288dpi device`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        renderAccents("d288")
+    }
+
     private val longRow = "shift,sym,emoji,tools,clip,hand,punct,ctrl,alt,collapse,gif,ai,xform,macro,sticker,voice,sign,pwgen,define,pad,blank"
 
     /** Everything the strip is judged on, at one density: file names are `landscape_quick_<name>_<density>.png`. */

@@ -6,7 +6,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.RectF
+import android.view.MotionEvent
 import android.view.View
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,15 +34,16 @@ class ShiftLockedVisualTest {
     /** [NativeKeyboardView.shiftClockForTest]'s clock: taps are only as quick as this says. */
     private var clockNow = 1_000_000L
 
-    private fun build(iconGlow: Boolean): Pair<NativeKeyboardView, NativeFunctionRow> {
+    private fun build(iconGlow: Boolean, accentHex: String? = null, rowItems: String = "shift"): Pair<NativeKeyboardView, NativeFunctionRow> {
         val context = RuntimeEnvironment.getApplication()
         val prefs: SharedPreferences = context.getSharedPreferences(
             "clackpad_prefs_shift_locked_visual_${iconGlow}_${System.nanoTime()}", Context.MODE_PRIVATE
         )
         prefs.edit().clear()
-            .putString("row_items", "shift")
+            .putString("row_items", rowItems)
             .putString("port_cursor", "off")
             .putBoolean("icon_glow", iconGlow)
+            .also { if (accentHex != null) it.putString("glow_color", accentHex) }
             .apply()
         val view = NativeKeyboardView(context)
         view.shiftClockForTest = { clockNow }
@@ -129,5 +132,123 @@ class ShiftLockedVisualTest {
         clockNow += 500L
         tapToken(view)
         assertTrue("after release the chip must be gone", fractionNear(render(row), box, accent, 6) < 0.01)
+    }
+
+    // ── the arrow on the LOCKED chip must read on every accent preset ─────────
+
+    /** The five accent presets of web-config's / Settings' `glow_color`; the first is the default. */
+    private val presets = listOf(
+        "violet" to "#8E7BFF", "blue" to "#5AA0FF", "green" to "#36C58F", "pink" to "#FF7AB6", "amber" to "#FFA43D",
+    )
+
+    /** The glyph's colour: the most common fully opaque colour in [rect] that is not the chip's [accent]. */
+    private fun inkIn(bmp: Bitmap, rect: RectF, accent: Int): Int {
+        val counts = HashMap<Int, Int>()
+        for (y in rect.top.toInt() until rect.bottom.toInt()) for (x in rect.left.toInt() until rect.right.toInt()) {
+            val p = bmp.getPixel(x, y)
+            if (Color.alpha(p) != 255) continue
+            val d = Math.abs(Color.red(p) - Color.red(accent)) + Math.abs(Color.green(p) - Color.green(accent)) +
+                Math.abs(Color.blue(p) - Color.blue(accent))
+            if (d > 150) counts[p] = (counts[p] ?: 0) + 1
+        }
+        return counts.maxByOrNull { it.value }?.key ?: throw AssertionError("no glyph pixels found in $rect")
+    }
+
+    private fun lock(view: NativeKeyboardView) {
+        tapToken(view); clockNow += 80L; tapToken(view)
+        clockNow += 600L
+    }
+
+    private fun hex(c: Int) = String.format("#%06X", c and 0xFFFFFF)
+
+    @Test
+    fun `the LOCKED arrow is at least 3 to 1 against the chip on every accent preset`() {
+        for (iconGlow in listOf(true, false)) for ((name, hexColor) in presets) {
+            val (view, row) = build(iconGlow, hexColor)
+            val accent = accentOf(row)
+            assertEquals("$name: the glow_color pref reaches the row", Color.parseColor(hexColor), accent)
+            lock(view)
+            val bmp = render(row)
+            val ink = inkIn(bmp, tile(row), accent)
+            val ratio = AccentInk.contrast(ink, accent)
+            assertTrue("$name (iconGlow=$iconGlow): arrow ${hex(ink)} on chip ${hex(accent)} is only $ratio:1", ratio >= 3.0)
+        }
+    }
+
+    @Test
+    fun `violet keeps its white arrow and the lighter presets switch to near-black`() {
+        for ((name, hexColor) in presets) {
+            val (view, row) = build(iconGlow = false, accentHex = hexColor)
+            lock(view)
+            val ink = inkIn(render(row), tile(row), accentOf(row))
+            val expected = if (name == "violet") Color.WHITE else AccentInk.NEAR_BLACK
+            assertEquals("$name: arrow ${hex(ink)}", hex(expected), hex(ink))
+        }
+    }
+
+    @Test
+    fun `a latched alt label reads on every accent preset too`() {
+        for ((name, hexColor) in presets) {
+            val (_, row) = build(iconGlow = false, accentHex = hexColor, rowItems = "alt")
+            val accent = accentOf(row)
+            row.setState(FunctionRowState(altOn = true, altLocked = true))
+            val ink = inkIn(render(row), row.tileRect("alt")!!, accent)
+            val ratio = AccentInk.contrast(ink, accent)
+            assertTrue("$name: alt label ${hex(ink)} on chip ${hex(accent)} is only $ratio:1", ratio >= 3.0)
+        }
+    }
+
+    // ── a finger down on a LOCKED shift: chip and arrow stay together ─────────
+
+    private fun fingerDown(row: NativeFunctionRow, box: RectF): MotionEvent {
+        val t = clockNow
+        val e = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, box.centerX(), box.centerY(), 0)
+        row.dispatchTouchEvent(e)
+        return e
+    }
+
+    @Test
+    fun `a finger down on a LOCKED shift does not dim the arrow while the chip stays full accent`() {
+        for (iconGlow in listOf(true, false)) for ((name, hexColor) in presets) {
+            val (view, row) = build(iconGlow, hexColor)
+            val accent = accentOf(row)
+            lock(view)
+            val box = tile(row)
+            val rest = render(row)
+            val restInk = inkIn(rest, box, accent)
+
+            fingerDown(row, box)
+            val pressed = render(row)
+            val pressedInk = inkIn(pressed, box, accent)
+            val chipPixel = pressed.getPixel((box.left + 2f * (box.width() / 10f)).toInt(), box.centerY().toInt())
+
+            assertEquals("$name (iconGlow=$iconGlow): the arrow keeps its colour while pressed", hex(restInk), hex(pressedInk))
+            assertTrue(
+                "$name (iconGlow=$iconGlow): arrow ${hex(pressedInk)} on chip ${hex(accent)} stays >= 3:1 while pressed",
+                AccentInk.contrast(pressedInk, accent) >= 3.0,
+            )
+            // chip and arrow dim together or not at all: nothing in the tile changed
+            var changed = 0
+            for (y in box.top.toInt() until box.bottom.toInt()) for (x in box.left.toInt() until box.right.toInt()) {
+                if (rest.getPixel(x, y) != pressed.getPixel(x, y)) changed++
+            }
+            assertEquals("$name (iconGlow=$iconGlow): a pressed LOCKED tile is drawn exactly as at rest (chip ${hex(chipPixel)})", 0, changed)
+            row.dispatchTouchEvent(MotionEvent.obtain(clockNow, clockNow, MotionEvent.ACTION_CANCEL, box.centerX(), box.centerY(), 0))
+        }
+    }
+
+    @Test
+    fun `a finger down on a one-shot shift still dims its arrow like every other icon`() {
+        val (view, row) = build(iconGlow = false)
+        tapToken(view)   // one-shot ON, no chip
+        val box = tile(row)
+        val rest = render(row)
+        fingerDown(row, box)
+        val pressed = render(row)
+        var changed = 0
+        for (y in box.top.toInt() until box.bottom.toInt()) for (x in box.left.toInt() until box.right.toInt()) {
+            if (rest.getPixel(x, y) != pressed.getPixel(x, y)) changed++
+        }
+        assertTrue("the press dim is unchanged for a non-locked shift ($changed px)", changed > 20)
     }
 }

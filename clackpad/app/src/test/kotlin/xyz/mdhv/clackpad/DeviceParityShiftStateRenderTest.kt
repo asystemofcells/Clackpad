@@ -53,6 +53,38 @@ class DeviceParityShiftStateRenderTest {
         renderStates("phone_noglow") { it.putBoolean("icon_glow", false) }
     }
 
+    private val presets = listOf(
+        "violet" to "#8E7BFF", "blue" to "#5AA0FF", "green" to "#36C58F", "pink" to "#FF7AB6", "amber" to "#FFA43D",
+    )
+
+    /** Every accent preset: OFF / ON / LOCKED, then a finger down on the LOCKED shift (the arrow and
+     *  chip must stay together, not dim apart) -> `phone_accent_<preset>_shift_*.png`. */
+    @Test
+    fun `render shift states under every accent preset, locked and pressed`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        for ((name, hex) in presets) {
+            for (iconGlow in listOf(true, false)) {
+                val tag = "phone_accent_${name}${if (iconGlow) "" else "_noglow"}"
+                val seed: (SharedPreferences.Editor) -> Unit = { it.putString("glow_color", hex).putBoolean("icon_glow", iconGlow) }
+                renderStates(tag, seed)
+                val pressed = DeviceParityHarness.build(seed)
+                tapShiftToken(pressed.view)
+                tapShiftToken(pressed.view)
+                val s = pressed.view.functionRowTileRectPxForTest("shift")!!
+                val t = android.os.SystemClock.uptimeMillis()
+                pressed.view.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, s.centerX(), s.centerY(), 0))
+                // drawn straight away (no settle): the long-press timer must not fire first
+                DeviceParityHarness.relayout(pressed)
+                val bmp = android.graphics.Bitmap.createBitmap(pressed.container.width, pressed.container.height, android.graphics.Bitmap.Config.ARGB_8888)
+                pressed.container.draw(android.graphics.Canvas(bmp))
+                java.io.File(DeviceParityHarness.outDir, "${tag}_shift_locked_pressed.png").outputStream().use {
+                    bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                }
+                pressed.view.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_CANCEL, s.centerX(), s.centerY(), 0))
+            }
+        }
+    }
+
     @Test
     fun `render shift states with the plain caps tab`() {
         Assume.assumeTrue(System.getProperty("skinparity") != null)

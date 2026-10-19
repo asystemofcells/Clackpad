@@ -1130,6 +1130,11 @@ class NativeKeyboardView @JvmOverloads constructor(
     private var usingCustomGrid = false
     private var capsOnKeys = true
     private var autocap = true
+    /** Which automatic capitalisation the FOCUSED field asked for: the `TYPE_TEXT_FLAG_CAP_*` bits of its
+     *  `inputType` ([FieldCaps.requestFor]; 0 = none — a search box, URL / e-mail / password field, any
+     *  field with no cap flag), pushed by the host at every field start ([onFieldStart]). The [autocap]
+     *  pref only ever turns capitals OFF; it cannot make a field that never asked for them type them. */
+    private var capsRequest = FieldCaps.DEFAULT
     private var popupOn = true
     private var longPressMs = 400
     private var dblTapMs = 300
@@ -1927,6 +1932,16 @@ class NativeKeyboardView @JvmOverloads constructor(
      * is a fresh field-start call; an actually-blank field (or one this read
      * can't see into) falls back to today's SHIFT_ON-when-blank default,
      * since [WordPrefixRules.sentenceStartArmed] answers true for "".
+     *
+     * [capsRequestBits] is the FIELD's own capitalisation request (the host's
+     * read of its `inputType` — [FieldCaps.requestFor]): shift is seeded ON
+     * only when auto-capitalise is on, the field asked for capitals, AND the
+     * text before the caret is where that request applies (`CAP_SENTENCES` at
+     * a sentence start — an empty field is one — `CAP_WORDS` at a word start,
+     * `CAP_CHARACTERS` always). A search box, a URL / e-mail / password field
+     * or any field with no cap flag types lower-case from its first letter
+     * (the old pref-only seeding typed "Weff" there); a caps lock never
+     * survives into a new field.
      */
     /**
      * Pushed by [HorizKeebService.onStartInputView] on every field focus —
@@ -1949,16 +1964,20 @@ class NativeKeyboardView @JvmOverloads constructor(
         if (geomInput.adaptiveRow) relayout()
     }
 
-    fun onFieldStart(realBefore: String = "") {
+    fun onFieldStart(realBefore: String = "", capsRequestBits: Int = FieldCaps.DEFAULT) {
         prefix = ""
         prefixLeadCap = false
         lastWord = ""
         tail = realBefore.takeLast(TAIL_MAX)
+        // The FIELD decides whether capitals apply here ([FieldCaps], the rule the landscape board
+        // reads too): a search box / URL / e-mail / password field, or any field whose app set no
+        // CAP_* flag, types lower-case from its first letter. The autocap pref only switches off.
+        capsRequest = capsRequestBits and FieldCaps.MASK
         suggestions = emptyList()
         primarySuggIndex = 0
         selectedWord = ""
         symLayer = false
-        shiftState = if (autocap && WordPrefixRules.sentenceStartArmed(tail)) SHIFT_ON else SHIFT_OFF
+        shiftState = if (FieldCaps.wants(autocap, capsRequest, tail)) SHIFT_ON else SHIFT_OFF
         shiftHeld = false
         shiftDownWasLocked = false
         shiftPressSwallowed = false
@@ -6199,6 +6218,9 @@ class NativeKeyboardView @JvmOverloads constructor(
             prefix = WordPrefixRules.append(prefix, ch)
             lastWord = prefix
             listener?.onPrefixChanged(prefix)
+            // CAP_CHARACTERS wants the NEXT letter capital too, mid-word: re-arm what the character
+            // just typed spent. (Word / sentence capitals can only newly apply after a breaking one.)
+            if (FieldCaps.rearmsMidWord(capsRequest)) autoCapFromTail()
         }
         // stage3/item F — maybeEvalCalc (keyboard.html:8965/8975/9038) runs
         // right after checkAutoCap(), unconditionally on "=" from ANY commit
@@ -6257,7 +6279,9 @@ class NativeKeyboardView @JvmOverloads constructor(
      * either, for the same reason.
      */
     private fun fixLoneI() {
-        if (!autocap || prefix != "i") return
+        // A field that asked for no capitals (search box, e-mail, URL, password) keeps its "i" — an
+        // address "i@x.com" must not become "I@x.com".
+        if (!FieldCaps.fixesLoneI(autocap, capsRequest) || prefix != "i") return
         // item2 — ONE call, so the host can apply the delete+insert as a
         // single atomic edit (see [NativeKeyboardListener.onFixLoneI]'s own
         // doc for why the old onBackspace()+onChar("I") pair was unsafe).
@@ -6303,8 +6327,7 @@ class NativeKeyboardView @JvmOverloads constructor(
      */
     private fun autoCapFromTail() {
         if (!autocap || symLayer || shiftState == SHIFT_LOCKED) return
-        val armed = WordPrefixRules.sentenceStartArmed(tail)
-        val want = if (armed) SHIFT_ON else SHIFT_OFF
+        val want = if (FieldCaps.wants(autocap, capsRequest, tail)) SHIFT_ON else SHIFT_OFF
         if (want != shiftState) { shiftState = want; syncFunctionRowState(); invalidate(); notifyA11yKeysChanged() }
     }
 
@@ -6963,7 +6986,47 @@ class NativeKeyboardView @JvmOverloads constructor(
             ),
         )
         info.addAction(AccessibilityNodeInfo.ACTION_CLICK)
+        // ACTION_CLICK is the plain tap: it locks caps only when two clicks land within [dblTapMs],
+        // which a TalkBack user cannot time — so the lock gets explicit, labelled actions (only the
+        // one that applies is offered).
+        info.addAction(
+            if (shiftState == SHIFT_LOCKED) AccessibilityNodeInfo.AccessibilityAction(R.id.action_unlock_caps, "Unlock caps")
+            else AccessibilityNodeInfo.AccessibilityAction(R.id.action_lock_caps, "Lock caps"),
+        )
         return info
+    }
+
+    /** The last thing [announceCapsLock] was asked to speak — the seam a test reads instead of a live
+     *  TalkBack session. */
+    internal var lastA11yAnnouncementForTest: String? = null
+        private set
+
+    /** Speaks [text] under TalkBack: the shift key is a virtual node with no live region of its own,
+     *  so a lock engaged or released by a custom action would otherwise say nothing. */
+    @Suppress("DEPRECATION") // still delivered on API 36; a virtual node has no live region to lean on instead
+    private fun announceCapsLock(text: String) {
+        lastA11yAnnouncementForTest = text
+        val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager
+        if (am?.isEnabled == true) announceForAccessibility(text)
+    }
+
+    /**
+     * The accessibility "Lock caps" / "Unlock caps" actions: put shift straight into [SHIFT_LOCKED]
+     * or [SHIFT_OFF] without the timing a double-tap needs. Clears the tap chain
+     * ([lastShiftTapMs]/[lastTapReleasedLock]) so a following ACTION_CLICK is a fresh tap, never the
+     * second half of a double-tap, and announces the new state. Idempotent.
+     */
+    private fun setCapsLock(locked: Boolean) {
+        val want = if (locked) SHIFT_LOCKED else SHIFT_OFF
+        lastShiftTapMs = 0L
+        lastTapReleasedLock = false
+        if (shiftState != want) {
+            shiftState = want
+            syncFunctionRowState()
+            invalidate()
+            notifyA11yKeysChanged()
+        }
+        announceCapsLock(if (locked) "Caps lock on" else "Caps lock off")
     }
 
     private inner class KeyGridNodeProvider : AccessibilityNodeProvider() {
@@ -7001,6 +7064,12 @@ class NativeKeyboardView @JvmOverloads constructor(
         }
 
         override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
+            if (virtualViewId == shiftNodeId() && shiftTileRectPx() != null &&
+                (action == R.id.action_lock_caps || action == R.id.action_unlock_caps)
+            ) {
+                setCapsLock(action == R.id.action_lock_caps)
+                return true
+            }
             if (action != AccessibilityNodeInfo.ACTION_CLICK) return false
             if (virtualViewId == shiftNodeId() && shiftTileRectPx() != null) {
                 // A click has no press/release pair: the plain-tap path, which

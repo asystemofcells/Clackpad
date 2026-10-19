@@ -679,28 +679,15 @@ class HorizKeebService : InputMethodService() {
             }
         }
 
-        /** landscape-shift — pure decision extracted for unit testing: which automatic
-         *  capitalisation the focused field asks for, as the `TYPE_TEXT_FLAG_CAP_*` bits of its
-         *  [inputType] (0 = none). A search box, or any field whose app set no cap flag, asks for
-         *  none and must type lower-case from its first letter; a non-text class (number, phone,
-         *  date, `TYPE_NULL`) and the text variations whose content is not prose — password,
-         *  URI, e-mail address, filter, phonetic — ask for none whatever flags the app also set.
-         *  The landscape board seeds its shift from this plus the `autocap_on` pref
-         *  ([NativeLandscapeKeyboardView.onFieldStart]). */
-        internal fun computeFieldCapsRequest(inputType: Int): Int {
-            if ((inputType and android.text.InputType.TYPE_MASK_CLASS) != android.text.InputType.TYPE_CLASS_TEXT) return 0
-            return when (inputType and android.text.InputType.TYPE_MASK_VARIATION) {
-                android.text.InputType.TYPE_TEXT_VARIATION_URI,
-                android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
-                android.text.InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
-                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD,
-                android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
-                android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
-                android.text.InputType.TYPE_TEXT_VARIATION_FILTER,
-                android.text.InputType.TYPE_TEXT_VARIATION_PHONETIC -> 0
-                else -> inputType and NativeLandscapeKeyboardView.CAPS_REQUEST_MASK
-            }
-        }
+        /** Which automatic capitalisation the focused field asks for, as the `TYPE_TEXT_FLAG_CAP_*`
+         *  bits of its [inputType] (0 = none) — [FieldCaps.requestFor], the ONE rule both boards
+         *  and the engine's glide commit use ([NativeKeyboardView.onFieldStart],
+         *  [NativeLandscapeKeyboardView.onFieldStart]). A search box, or any field whose app set no
+         *  cap flag, asks for none and must type lower-case from its first letter; a non-text class
+         *  (number, phone, date, `TYPE_NULL`) and the text variations whose content is not prose —
+         *  password, URI, e-mail address, filter, phonetic — ask for none whatever flags the app
+         *  also set. Kept here as the pure decision [onStartInputView] is tested through. */
+        internal fun computeFieldCapsRequest(inputType: Int): Int = FieldCaps.requestFor(inputType)
 
         /** round-10/item13-14 — pure decision extracted out of
          *  [activateNativeKeyboard] and [onStartInputView]'s native reuse
@@ -5094,10 +5081,11 @@ class HorizKeebService : InputMethodService() {
         if (!ledgerFed) clearAuthored()
     }
 
-    /** What the focused field asks the LANDSCAPE board to auto-capitalise ([computeFieldCapsRequest]);
-     *  the board's own default (sentences) when there is no field info to read. */
+    /** What the focused field asks the boards (BOTH of them) and the engine's glide commit to
+     *  auto-capitalise ([computeFieldCapsRequest]); the default (sentences) when there is no field
+     *  info to read. */
     private fun fieldCapsRequest(info: EditorInfo?): Int =
-        if (info == null) NativeLandscapeKeyboardView.DEFAULT_CAPS_REQUEST else computeFieldCapsRequest(info.inputType)
+        if (info == null) FieldCaps.DEFAULT else computeFieldCapsRequest(info.inputType)
 
     /** item2/item15 — real text before the cursor for field-focus autocap
      *  resync (see [NativeKeyboardView.onFieldStart]'s own doc), mirroring
@@ -6567,7 +6555,7 @@ class HorizKeebService : InputMethodService() {
                 it.applyPrefs(prefs(), resolveGlowOverride())
                 it.setInputMode(currentAdaptiveMode)
                 it.enterLabel = fieldActionName(currentInputEditorInfo)
-                it.onFieldStart(realFieldBefore())
+                it.onFieldStart(realFieldBefore(), fieldCapsRequest(currentInputEditorInfo))
                 c.addView(it, FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             }
@@ -9143,7 +9131,7 @@ class HorizKeebService : InputMethodService() {
         // runs inline, only lazily at the next word boundary (RISK 5).
         runCatching {
             engine().applyPrefs(prefs())
-            engine().onFieldStart(pkg, currentNeverLearnField, currentPrivateMode)
+            engine().onFieldStart(pkg, currentNeverLearnField, currentPrivateMode, fieldCapsRequest(info))
         }
         // typing-6/item — a dismissal is scoped to the field/app it happened
         // in, same as [smartChipDismissed]'s own JS reset points never
@@ -9294,7 +9282,7 @@ class HorizKeebService : InputMethodService() {
                 runCatching {
                     val glowOverride = resolveGlowOverride()
                     when (nv) {
-                        is NativeKeyboardView -> { nv.applyPrefs(prefs(), glowOverride); nv.setInputMode(currentAdaptiveMode); nv.enterLabel = fieldActionName(info); nv.onFieldStart(realFieldBefore()) }
+                        is NativeKeyboardView -> { nv.applyPrefs(prefs(), glowOverride); nv.setInputMode(currentAdaptiveMode); nv.enterLabel = fieldActionName(info); nv.onFieldStart(realFieldBefore(), fieldCapsRequest(info)) }
                         is NativeLandscapeKeyboardView -> { nv.applyPrefs(prefs(), glowOverride); nv.enterLabel = fieldActionName(info); nv.onFieldStart(realFieldBefore(), fieldCapsRequest(info)) }
                         // round-10/item13-14 — no onFieldStart(): the numeric
                         // keypad carries no prefix/suggestion/shift state to

@@ -12,4 +12,12 @@
          like ACTION_CLICK=16) is what AccessibilityNodeInfo.AccessibilityAction
          needs for a stable, collision-free custom action id. -->
     <item name="action_edit_trackpad_row" type="id" />
+
+    <!-- The shift key's custom AccessibilityNodeInfo actions "Lock caps" / "Unlock caps" (portrait's
+         shift node and the landscape shift chip's). TalkBack reaches a caps lock only through these:
+         ACTION_CLICK is the plain tap, which locks only when two clicks land within the double-tap
+         window — not something a screen-reader user can time. Fixed resource ids for the same reason
+         as action_edit_trackpad_row above. -->
+    <item name="action_lock_caps" type="id" />
+    <item name="action_unlock_caps" type="id" />
 </resources>

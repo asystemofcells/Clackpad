@@ -108,6 +108,18 @@ class NativeKeyboardViewShiftLockTest {
         fun shiftDown() { pressStart = now; send(MotionEvent.ACTION_DOWN, shiftRect.centerX(), shiftRect.centerY(), pressStart) }
         fun shiftUp() { send(MotionEvent.ACTION_UP, shiftRect.centerX(), shiftRect.centerY(), pressStart) }
 
+        /** A finger that goes down on the shift tile, travels to ([dx], [dy]) from its centre in [steps]
+         *  real ACTION_MOVEs and lifts there: a drag (or, if mostly horizontal and long, a row swipe). */
+        fun dragFromShift(dx: Float, dy: Float, steps: Int = 4) {
+            pressStart = now
+            val x0 = shiftRect.centerX()
+            val y0 = shiftRect.centerY()
+            send(MotionEvent.ACTION_DOWN, x0, y0, pressStart)
+            for (i in 1..steps) { advance(15L); send(MotionEvent.ACTION_MOVE, x0 + dx * i / steps, y0 + dy * i / steps, pressStart) }
+            advance(15L)
+            send(MotionEvent.ACTION_UP, x0 + dx, y0 + dy, pressStart)
+        }
+
         /** A finger tap on the shift tile held for [holdMs]. */
         fun tapShift(holdMs: Long = 50L) { shiftDown(); advance(holdMs); shiftUp() }
 
@@ -516,5 +528,169 @@ class NativeKeyboardViewShiftLockTest {
         r.advance(100L)
         r.type('z')
         assertEquals("z", r.typed)
+    }
+
+    // ── 8. only a CLEAN tap releases a lock: a slide-off or a swipe is treated like a cancel ──
+    //
+    // [NativeFunctionRow] reported onTokenUp for every ACTION_UP before its slop / swipe checks, so a
+    // press that started on a LOCKED shift and then dragged away still released the lock on lift-off.
+
+    @Test
+    fun `live - a press that starts on a locked shift and slides along the row does not release the lock`() {
+        val r = rig("slide_row")
+        r.lockLive()
+        r.settle()
+        r.dragFromShift(dx = 300f, dy = 0f)
+        assertTrue("a slide-off is not a tap", r.locked)
+        r.advance(100L)
+        r.typeAll("ab")
+        assertEquals("AB", r.typed)
+    }
+
+    @Test
+    fun `live - a press that starts on a locked shift and drags down onto the keys does not release the lock`() {
+        val r = rig("slide_down")
+        r.lockLive()
+        r.settle()
+        r.dragFromShift(dx = 4f, dy = 160f)
+        assertTrue(r.locked)
+    }
+
+    @Test
+    fun `live - a swipe that starts on the locked shift tile does not release the lock`() {
+        val r = rig("swipe")
+        r.lockLive()
+        r.settle()
+        // well past the row's 40 dp swipe threshold and mostly horizontal: the one-hand row swipe
+        r.dragFromShift(dx = 240f, dy = 6f)
+        assertTrue(r.locked)
+        r.settle()
+        r.dragFromShift(dx = -240f, dy = -6f)
+        assertTrue(r.locked)
+    }
+
+    @Test
+    fun `live - a wobble inside the tap slop is still a clean tap and releases the lock`() {
+        val r = rig("wobble")
+        r.lockLive()
+        r.settle()
+        r.dragFromShift(dx = 5f, dy = 4f, steps = 2)
+        assertTrue("a few pixels of finger jitter is a tap", r.off)
+    }
+
+    @Test
+    fun `live - a press that slides off a locked shift and is lifted on another tile does not release it`() {
+        val r = rig("lift_elsewhere")
+        r.lockLive()
+        r.settle()
+        // an ACTION_DOWN on shift, then straight to ACTION_UP somewhere else, with no MOVE in between
+        val s = r.view.functionRowTileRectPxForTest("shift")!!
+        val t = r.now
+        r.view.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, s.centerX(), s.centerY(), 0))
+        r.advance(40L)
+        r.view.dispatchTouchEvent(MotionEvent.obtain(t, r.now, MotionEvent.ACTION_UP, s.centerX() + 90f, s.centerY(), 0))
+        assertTrue(r.locked)
+    }
+
+    @Test
+    fun `live - a slid-off press leaves a one-shot and a plain tap exactly as they were`() {
+        val r = rig("slide_unlocked")
+        // a tap still arms the one-shot, a second slow tap still cancels it
+        r.tapShift()
+        assertTrue(r.oneShot)
+        r.settle()
+        r.tapShift()
+        assertTrue(r.off)
+        // and the tap that follows a slid-off press on a locked shift is an ordinary release
+        r.settle()
+        r.lockLive()
+        r.settle()
+        r.dragFromShift(dx = 300f, dy = 0f)
+        r.settle()
+        r.tapShift()
+        assertTrue("the next clean tap still releases", r.off)
+    }
+
+    // ── 9. accessibility: TalkBack reaches LOCKED through explicit, labelled actions ──
+    //
+    // ACTION_CLICK is the plain-token path, which locks only when two clicks land within dblTapMs —
+    // not something a screen-reader user can time.
+
+    private fun actionOf(node: android.view.accessibility.AccessibilityNodeInfo, id: Int) =
+        node.actionList.firstOrNull { it.id == id }
+
+    @Test
+    fun `the shift node offers Lock caps while it is not locked and Unlock caps while it is`() {
+        val r = rig("a11y_actions_labels")
+        var node = shiftNode(r).second
+        assertEquals("Lock caps", actionOf(node, R.id.action_lock_caps)?.label?.toString())
+        assertEquals(null, actionOf(node, R.id.action_unlock_caps))
+        assertTrue("the click action is kept", node.actionList.any { it.id == android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK })
+
+        r.tapShift()   // one-shot ON: still "Lock caps"
+        node = shiftNode(r).second
+        assertEquals("Lock caps", actionOf(node, R.id.action_lock_caps)?.label?.toString())
+
+        r.advance(80L); r.tapShift()
+        assertTrue(r.locked)
+        node = shiftNode(r).second
+        assertEquals("Unlock caps", actionOf(node, R.id.action_unlock_caps)?.label?.toString())
+        assertEquals(null, actionOf(node, R.id.action_lock_caps))
+    }
+
+    @Test
+    fun `Lock caps and Unlock caps put shift straight into and out of the lock, and announce it`() {
+        val r = rig("a11y_actions_perform")
+        val provider = r.view.accessibilityNodeProvider!!
+        val (id, _) = shiftNode(r)
+
+        assertTrue(provider.performAction(id, R.id.action_lock_caps, null))
+        assertTrue("one action locks - no double-tap timing", r.locked)
+        assertEquals("shift, locked", shiftNode(r).second.contentDescription)
+        assertEquals("Caps lock on", r.view.lastA11yAnnouncementForTest)
+        r.advance(100L)
+        r.typeAll("ab")
+        assertEquals("AB", r.typed)
+
+        assertTrue(provider.performAction(id, R.id.action_unlock_caps, null))
+        assertTrue(r.off)
+        assertEquals("shift, off", shiftNode(r).second.contentDescription)
+        assertEquals("Caps lock off", r.view.lastA11yAnnouncementForTest)
+        r.advance(100L)
+        r.type('c')
+        assertEquals("ABc", r.typed)
+    }
+
+    @Test
+    fun `Lock caps works from a one-shot and from off, and is idempotent`() {
+        val r = rig("a11y_actions_idempotent")
+        val provider = r.view.accessibilityNodeProvider!!
+        val (id, _) = shiftNode(r)
+        r.tapShift()
+        assertTrue(r.oneShot)
+        provider.performAction(id, R.id.action_lock_caps, null)
+        assertTrue(r.locked)
+        provider.performAction(id, R.id.action_lock_caps, null)
+        assertTrue("a second Lock caps stays locked", r.locked)
+        provider.performAction(id, R.id.action_unlock_caps, null)
+        provider.performAction(id, R.id.action_unlock_caps, null)
+        assertTrue("a second Unlock caps stays off", r.off)
+    }
+
+    @Test
+    fun `the click action keeps its plain-tap behaviour after the custom actions`() {
+        val r = rig("a11y_actions_click")
+        val provider = r.view.accessibilityNodeProvider!!
+        val (id, _) = shiftNode(r)
+        provider.performAction(id, R.id.action_lock_caps, null)
+        assertTrue(r.locked)
+        // the very next click is a fresh tap that releases - never the second half of a double-tap
+        assertTrue(provider.performAction(id, android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null))
+        assertTrue("a click on a locked shift releases it", r.off)
+        // and Unlock caps followed at once by a click is a fresh one-shot, not a swallowed follow-up
+        provider.performAction(id, R.id.action_lock_caps, null)
+        provider.performAction(id, R.id.action_unlock_caps, null)
+        provider.performAction(id, android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null)
+        assertTrue(r.oneShot)
     }
 }

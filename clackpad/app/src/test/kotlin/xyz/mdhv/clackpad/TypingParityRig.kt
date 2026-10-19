@@ -41,7 +41,7 @@ import org.robolectric.shadows.ShadowLooper
 class TypingRig private constructor(
     val landscape: Boolean,
     seed: (SharedPreferences.Editor) -> Unit,
-    private val field: Field? = null,
+    private var field: Field? = null,
 ) {
 
     /** A focused field as the host app declares it: `EditorInfo.inputType` / `imeOptions`. */
@@ -61,6 +61,10 @@ class TypingRig private constructor(
     val strip: List<String> get() = portraitView?.suggestionsForTest ?: landView!!.suggestionsForTest
 
     val text: String get() = edit.text.toString()
+
+    /** Whether the board's next letter would come out capital (shift ON or LOCKED): portrait's
+     *  [NativeKeyboardView.shiftArmedForTest], landscape's [NativeLandscapeKeyboardView.shiftOnForTest]. */
+    val shiftArmed: Boolean get() = portraitView?.shiftArmedForTest ?: landView!!.shiftOnForTest
 
     /** Every ctrl+letter the board asked the host for, and every non-typing token it raised. */
     val ctrlCombos = mutableListOf<String>()
@@ -150,6 +154,31 @@ class TypingRig private constructor(
         return f.get(view)
     }
 
+    /**
+     * Focuses a DIFFERENT field ([f]: its `inputType` / `imeOptions`) in this same service, holding [before]
+     * as its text — the host's own `onStartInputView`. One rig can then run many field types in a row, which
+     * matters: every rig builds a whole service and engine (dictionary included), and a test that needed a
+     * fresh one per case ran the test JVM out of heap. A [Field] rig only.
+     */
+    fun startField(f: Field, before: String = "") {
+        check(field != null) { "startField needs a rig built with a Field" }
+        field = f
+        fieldInfo.inputType = f.inputType
+        fieldInfo.imeOptions = f.imeOptions
+        fieldInfo.packageName = f.packageName
+        edit.inputType = f.inputType
+        fieldStart(before)
+    }
+
+    /** Releases what a finished test's rig holds on to: the suggest executor's worker thread. */
+    fun close() {
+        runCatching {
+            val f = HorizKeebService::class.java.getDeclaredField("nativeSuggestExec")
+            f.isAccessible = true
+            (f.get(service) as? java.util.concurrent.ExecutorService)?.shutdownNow()
+        }
+    }
+
     /** What the host does on every field focus: re-seed the board from the
      *  real text before the caret. With a [Field] this IS the host's own
      *  `onStartInputView` (which also reads the field's cap flags and privacy). */
@@ -200,6 +229,16 @@ class TypingRig private constructor(
             return PointF(r.centerX(), r.centerY())
         }
         val r = landView!!.keyRectPxForTest(LandportKey.Kind.ENTER)!!
+        return PointF(r.centerX(), r.centerY())
+    }
+
+    /** The shift key: portrait's function-row tile, landscape's console chip. */
+    fun shiftPx(): PointF {
+        portraitView?.let { v ->
+            val r = v.functionRowTileRectPxForTest("shift")!!
+            return PointF(r.centerX(), r.centerY())
+        }
+        val r = landView!!.shiftRectPxForTest()
         return PointF(r.centerX(), r.centerY())
     }
 

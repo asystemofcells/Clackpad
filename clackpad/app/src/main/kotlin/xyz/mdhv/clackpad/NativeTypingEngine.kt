@@ -198,6 +198,10 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
     var userWords: String = ""; private set
     var noCorrect: String = ""; private set
     var autocap: Boolean = true; private set
+    /** What the focused field asks to auto-capitalise ([FieldCaps.requestFor], pushed at every field
+     *  start); only the glide commit reads it, to leave a search / URL / e-mail box's first word
+     *  lower-case like the keys do. */
+    var fieldCapsRequest: Int = FieldCaps.DEFAULT; private set
     var dblSpaceOn: Boolean = true; private set
     var autoPairOn: Boolean = true; private set
     var speechEcho: String = "off"; private set
@@ -403,8 +407,10 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         }
     }
 
-    /** A new field (or a restart of the same one) got focus. */
-    fun onFieldStart(pkg: String, neverLearn: Boolean, priv: Boolean) {
+    /** A new field (or a restart of the same one) got focus. [capsRequest] is what the field asks to
+     *  auto-capitalise ([FieldCaps.requestFor]). */
+    fun onFieldStart(pkg: String, neverLearn: Boolean, priv: Boolean, capsRequest: Int = FieldCaps.DEFAULT) {
+        fieldCapsRequest = capsRequest and FieldCaps.MASK
         currentPkg = pkg
         neverLearnField = neverLearn
         privateMode = priv
@@ -1490,9 +1496,11 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
 
     /** Main thread. keyboard.html:14856/14638-14647's own cap+commit rule,
      *  re-derived from one fresh read (this engine has no `typedBuffer` of
-     *  its own) — reuses [WordPrefixRules.sentenceStartArmed] rather than a
-     *  second hand-rolled regex, since it is exactly the same rule (empty,
-     *  or ends in "\n", or ends in terminal punctuation + whitespace).
+     *  its own) — the field's own capitalisation request ([FieldCaps.wants]:
+     *  the SAME rule the keys use, so a search / URL / e-mail box's first
+     *  glided word stays lower-case, a sentence field capitalises at an
+     *  empty field or after terminal punctuation + whitespace, and the
+     *  `autocap_on` pref can switch it off but never force it on).
      *  [capsOn] ORs in keyboard.html's `shiftOn||capsLock` half of the SAME
      *  `cap` expression (glide-commit-cap-and-feedback) — this engine only
      *  ever derives cap from the FIELD text otherwise, so tapping SHIFT then
@@ -1506,7 +1514,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
     private fun commitGlide(myEpoch: Int, word: String, capsOn: Boolean, allCands: List<String> = listOf(word)) {
         if (myEpoch != epoch) return
         val before = host.textBeforeCursor(POST_EDIT_TAIL_READ)
-        val cap = capsOn || WordPrefixRules.sentenceStartArmed(before)
+        val cap = capsOn || FieldCaps.wants(autocap, fieldCapsRequest, before)
         val out = if (cap) word.replaceFirstChar { it.uppercase() } else word
         // glide-wipes-recovery-ledger — a glide-typed word is
         // keyboard-authored; see EditOp.Commit's own doc.
