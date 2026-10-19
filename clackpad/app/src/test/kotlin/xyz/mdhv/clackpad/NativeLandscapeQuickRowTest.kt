@@ -214,7 +214,10 @@ class NativeLandscapeQuickRowTest {
     /** The review's sweep: with the strip in place, a thin board (key height 0.8) or a large size
      *  (1.7) used to leave ONE candidate line — two of sixteen words. The words now give way (never
      *  below [NativeLandscapeKeyboardView.SUGG_FIT_FLOOR]) instead of a line, at every size and key
-     *  height the Settings sliders allow. */
+     *  height the Settings sliders allow from 0.9 (the "Compact" preset) up. Round 20 / item C: the
+     *  console's controls moved inside its frame frets (the content band is 44 du shorter), so on the
+     *  two thinnest slider stops (0.8, 0.85) the 44 dp buttons keep their height and the candidates drop
+     *  to ONE line at the floor size instead — never fewer, never drawn over the buttons or the frets. */
     @Test
     fun `at every key height and suggestion size the candidates keep two whole lines above the buttons`() {
         for (keyH in listOf(0.8f, 0.9f, 1.0f, 1.2f, 1.5f)) for (sugg in listOf(1.0f, 1.3f, 1.7f)) {
@@ -225,7 +228,8 @@ class NativeLandscapeQuickRowTest {
             val row = view.quickRowRectPxForTest()!!
             val boxes = (0 until 16).mapNotNull { view.suggestionCenterPxForTest(it) }
             val lines = boxes.map { Math.round(it.y) }.distinct().size
-            assertTrue("$msg: $lines line(s), ${boxes.size} candidates", lines >= 2 && boxes.size >= 2)
+            val minLines = if (keyH >= 0.9f) 2 else 1
+            assertTrue("$msg: $lines line(s), ${boxes.size} candidates", lines >= minLines && boxes.size >= minLines)
             for (c in boxes) assertTrue("$msg: candidate at y=${c.y} inside the strip", c.y > strip.top && c.y < strip.bottom && c.y < row.top)
             val s = view.suggScaleForTest
             assertTrue("$msg: scale $s", s >= NativeLandscapeKeyboardView.SUGG_FIT_FLOOR && s <= sugg + 0.0001f)
@@ -241,10 +245,19 @@ class NativeLandscapeQuickRowTest {
     }
 
     @Test
-    fun `without buttons nothing is dropped from a long candidate list`() {
+    fun `without buttons every candidate the host sends is laid out, and none is drawn below the strip`() {
         val (view, _) = build(rowItems = "shift,ctrl,alt,pad")
+        // the most the host ever sends (NativeSuggest.suggest max = 12): all of them, as ever
+        view.setSuggestions((1..12).map { "w$it" })
+        assertEquals(12, (0 until 12).count { view.suggestionCenterPxForTest(it) != null })
+        // a far longer list (24) is cut at the last whole line that fits the strip — which now stands
+        // inside the console's frame frets, so a line past its bottom would be drawn over the bottom fret
         view.setSuggestions((1..24).map { "w$it" })
-        assertEquals(24, (0 until 24).count { view.suggestionCenterPxForTest(it) != null })
+        val strip = view.stripRectPxForTest()
+        val boxes = (0 until 24).mapNotNull { view.suggestionCenterPxForTest(it) }
+        assertTrue("most of 24 are laid out: ${boxes.size}", boxes.size >= 16)
+        for (c in boxes) assertTrue("candidate at y=${c.y} inside the strip ${strip.top}..${strip.bottom}", c.y > strip.top && c.y < strip.bottom)
+        assertNotNull(view.suggestionCenterPxForTest(0))
     }
 
     @Test

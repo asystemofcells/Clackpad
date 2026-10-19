@@ -693,6 +693,8 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
 
     // ── test-only seams (NativeLandscapeKeyboardViewTest) ───────────────
     internal fun scaleForTest(): Float = scale
+    /** The geometry the board is drawn and hit-tested from, in design units (fret-clearance render test). */
+    internal fun geometryForTest(): LandportGeometry = geometry
     internal fun modeTogRectPxForTest(): RectF {
         val g = geometry.modeTogRect
         return RectF(g.x * scale, g.y * scale, g.right * scale, g.bottom * scale)
@@ -2049,23 +2051,25 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         // With the quick-access strip carved out of the column the strip is shorter than the
         // 4-5 lines a long candidate list wraps to, and a line below its bottom edge would be
         // drawn over the buttons: keep the lines that fit WHOLE (the best-ranked come first) —
-        // always at least the first. Without the strip nothing is dropped, as it always was.
-        var lineCount = allLines
-        var totalH = lineHeights.sum() + rowGap * (allLines - 1).coerceAtLeast(0)
-        // Round 20 — with the "Fix typos" chip up, the lines must end above it ([StripChipMath.ROW_GAP] clear), the
-        // same way the quick-access strip shortens the strip: only the lines that fit whole are laid out. Nothing
-        // moves unless it has to: lines that already clear the chip stay exactly where the chip-less layout puts
-        // them, and only a block that would run under it is lifted (see [y] below).
+        // always at least the first. Round 20 / item C: this holds WITHOUT the quick strip too, because
+        // the strip stands inside the console's frame frets (it is no longer the whole panel height)
+        // and a line past its bottom edge would be drawn over the bottom fret — a thin board (key
+        // height 0.8) beside a narrow console (split 0.7) wraps eight candidates to four lines taller
+        // than the strip. A strip of the ordinary height still holds four.
+        // Round 20 / strip polish — with the "Fix typos" chip up, the lines must end above it
+        // ([StripChipMath.ROW_GAP] clear), the same way the quick-access strip shortens the strip:
+        // only the lines that fit whole are laid out. Nothing moves unless it has to: lines that
+        // already clear the chip stay exactly where the chip-less layout puts them, and only a
+        // block that would run under it is lifted (see [y] below).
         val chip = proofreadChipBox()
         val limitBottom = if (chip != null) chip.top - StripChipMath.ROW_GAP else strip.bottom
-        if (geometry.quickRowRect != null || chip != null) {
-            val budget = limitBottom - strip.y - 2 * QUICK_STRIP_PAD
-            lineCount = 1
-            totalH = lineHeights[0]
-            while (lineCount < allLines && totalH + rowGap + lineHeights[lineCount] <= budget) {
-                totalH += rowGap + lineHeights[lineCount]
-                lineCount++
-            }
+        val quick = geometry.quickRowRect != null
+        val budget = limitBottom - strip.y - 2 * (if (quick || chip != null) QUICK_STRIP_PAD else padY)
+        var lineCount = 1
+        var totalH = lineHeights[0]
+        while (lineCount < allLines && totalH + rowGap + lineHeights[lineCount] <= budget) {
+            totalH += rowGap + lineHeights[lineCount]
+            lineCount++
         }
         // align-content:safe center — centre when it fits, else start from the top.
         var y = strip.y + if (geometry.quickRowRect != null || chip != null) maxOf(0f, (strip.h - totalH) / 2f)

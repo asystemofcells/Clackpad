@@ -54,8 +54,14 @@ REGION_NAMES = ["tpad", "strip", "modetog", "ctrl", "clickbox", "center", "lette
 # so for these regions the two sides crop DIFFERENT content by design — they are still scored and
 # printed, but with the verdict "DEVIATES" and never counted as NEAR/FLAG.
 #   console: the right column became two rows (shift|ctrl|alt over mode toggle + click pads) and
-#     widened (RCW 0.27->0.348 of the console, paid for by the middle column; the trackpad pad keeps
-#     keyboard.html's size at every key height), so the strip starts at a different x and is narrower.
+#     widened (RCW 0.27->0.348 of the console, paid for by the middle column), so the strip starts at a
+#     different x and is narrower.
+#   round 20 / item C ("buttons overlap the silver trims"): every console control now stands in the content
+#     band BETWEEN the console frame's top and bottom frets, 5-8 du clear of each (keyboard.html's controls
+#     span the whole panel and run under the frets), so the pad is 324 du at the neutral key height (354 in
+#     the DOM) and every control is shorter and starts lower — see LandportLayout.consoleClear. In the
+#     linear layout the three columns stop 14 du above the bezel (they stood on it), which also moves the
+#     mode toggle and the click box: "modetog" and "clickbox" join the deviating regions there.
 #   linear: the left column widened 300->450 (so tpad/strip/every key column moved) for the third chip.
 # The user's Trackpad Row buttons (LandportQuickRow) are a further addition keyboard.html's landscape has
 # no counterpart for: a strip of icon buttons under the suggestion words, which also makes the strip
@@ -64,7 +70,7 @@ REGION_NAMES = ["tpad", "strip", "modetog", "ctrl", "clickbox", "center", "lette
 # buttons are shown, every key 10 du narrower — "strip", "letter" and "space" are already listed there.
 DEVIATES_BY_DESIGN = {
     "console": {"tpad", "strip", "ctrl", "modetog", "clickbox", "center"},
-    "linear": {"tpad", "strip", "ctrl", "letter", "space"},
+    "linear": {"tpad", "strip", "ctrl", "modetog", "clickbox", "letter", "space"},
 }
 PAD = 4  # design-unit padding around each cropped region (landport's own unit == 1px at scale 0.5 x 3200)
 
