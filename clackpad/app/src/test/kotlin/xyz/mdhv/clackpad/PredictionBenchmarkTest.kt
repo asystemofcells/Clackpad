@@ -616,7 +616,7 @@ class PredictionBenchmarkTest {
         cost.put("retained_heap_mb", r6((after - before) / 1048576.0))
         cost.put(
             "retained_heap_note",
-            "used heap (totalMemory-freeMemory after 4 forced GCs) with the engine constructed but nothing loaded, minus the same after the first autocorrect lookup + prefix scan: the word list, its HashSet and rank map, length buckets, byte index and bigram map. JVM object sizes, not ART's",
+            "used heap (totalMemory-freeMemory after 4 forced GCs) with the engine constructed but nothing loaded, minus the same after the first autocorrect lookup + prefix scan: the word list, its HashSet and rank map, length buckets, byte index and the n-gram model (bigram map before round 19). JVM object sizes, not ART's",
         )
         kb.reset("")
     }
@@ -625,8 +625,10 @@ class PredictionBenchmarkTest {
         val dir = listOf(File("src/main/assets"), File("app/src/main/assets"), File("clackpad/app/src/main/assets")).firstOrNull { it.isDirectory }
         val a = JSONObject()
         if (dir != null) {
-            for (n in listOf("dict_full_en.txt", "bigrams_en.txt", "casing_en.txt")) a.put(n, File(dir, n).length())
-            a.put("total_bytes", listOf("dict_full_en.txt", "bigrams_en.txt", "casing_en.txt").sumOf { File(dir, it).length() })
+            // bigrams_en.txt (round 7) was replaced by ngram_en.bin in round 19; a missing file counts as 0
+            val names = listOf("dict_full_en.txt", "bigrams_en.txt", "ngram_en.bin", "casing_en.txt")
+            for (n in names) if (File(dir, n).exists()) a.put(n, File(dir, n).length())
+            a.put("total_bytes", names.sumOf { File(dir, it).let { f -> if (f.exists()) f.length() else 0L } })
         }
         cost.put("asset_bytes", a)
     }

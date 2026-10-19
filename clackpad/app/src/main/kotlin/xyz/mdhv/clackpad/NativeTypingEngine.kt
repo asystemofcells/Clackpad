@@ -63,6 +63,11 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
          *  work with after this engine's own trim. Boundary/Enter/backspace
          *  rate, not keystroke rate — one extra IPC read is cheap here. */
         private const val POST_EDIT_TAIL_READ = 24
+        /** round 19 — how much of the field [candidates] reads before the caret to build the n-gram context
+         *  (the previous 1-3 words and any sentence break between them): ~20 words of ordinary text. When the
+         *  read comes back shorter than this the field start is inside it, which the model treats as a
+         *  sentence start. Same single IPC call as before, only a longer string. */
+        private const val CONTEXT_READ = 100
         /** keyboard.html's own double-space regex (:9392): the field must end
          *  in one non-space/non-terminal char then exactly the whitespace this
          *  second space press is about to duplicate. */
@@ -1309,10 +1314,18 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         // [EngineHost.textBeforeCursor]'s own "main thread only" contract —
         // exactly like the [host.main] wrapped [EngineHost.aiPredict] call
         // below already has to), BEFORE handing off to [host.background].
-        val prevWord = prevWordFromField(host.textBeforeCursor(POST_EDIT_TAIL_READ))
+        //
+        // round 19 — the half-typed word is stripped before the previous word is read. Until now the "previous
+        // word" of a one-letter prefix was the prefix itself (the last run of letters before the caret), so
+        // the bigram and the learned word pairs were consulted under "th" and never helped a completion
+        // (docs/PREDICTION_BENCHMARK.md finding F2).
+        val before = host.textBeforeCursor(CONTEXT_READ)
+        val atFieldStart = before.length < CONTEXT_READ
+        val ctxText = stripTypedPrefix(before, prefix)
+        val prevWord = prevWordFromField(ctxText)
         host.background {
             ensureEngine()
-            val out = runCatching { buildCandidates(prefix.lowercase(), p, prevWord) }.getOrDefault(emptyList())
+            val out = runCatching { buildCandidates(prefix.lowercase(), p, prevWord, ctxText, atFieldStart) }.getOrDefault(emptyList())
             val cased = recase(out, leadCap)
             // The base list is ALWAYS posted first and immediately — an AI
             // lookup (on-device inference, or a network round trip through
@@ -1351,31 +1364,42 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
     private fun recase(out: List<String>, leadCap: Boolean): List<String> =
         if (leadCap) out.map { it.replaceFirstChar { c -> c.uppercaseChar() } } else out
 
-    private fun buildCandidates(w: String, p: SharedPreferences?, prevWord: String): List<String> {
+    private fun buildCandidates(w: String, p: SharedPreferences?, prevWord: String, ctxText: String, atFieldStart: Boolean): List<String> {
+        val model = NativeSuggest.ngramModel(ctx)
+        val context = model?.contextOf(ctxText, atFieldStart)
         if (w.isEmpty()) {
             // refreshSugg's REST branch (:5081-5086) EXTENDED (round7/item1
             // — see NativeSuggest.Inputs.bigramLeads' own doc for why): the
-            // user's own learned phrasing leads, then the shipped bigram
-            // model's guess, then their top-2 promoted words, own private/
-            // sensitive gate already applied by the caller before this is
-            // even dispatched (item F's own note).
+            // user's own learned phrasing leads, then the shipped n-gram
+            // model's guess (round 19: up to three previous words, a
+            // sentence start after . ! ? or a line break), their top-2
+            // promoted words kept on screen, own private/sensitive gate
+            // already applied by the caller before this is even dispatched
+            // (item F's own note).
             val own = if (vern.appOff()) emptyList() else vern.promoted().take(2)
             val pairLeads = vern.pairContinuationsRest(prevWord)
-            val bigramLeads = NativeSuggest.bigramFollowers(ctx, prevWord)
-            return NativeSuggest.suggest(
+            // only when the model has evidence about this context: for a previous word it never saw, the list
+            // stays what it was before round 19 (promoted words first, then the REST starters), because a
+            // unigram guess must not outrank what the user's own typing has taught the board
+            val modelLeads = if (model != null && context != null && model.knows(context)) modelWords(model, context, "", 8) else emptyList()
+            val rest = NativeSuggest.suggest(
                 ctx, "", 8,
-                NativeSuggest.Inputs(pairLeads = pairLeads, bigramLeads = bigramLeads, promoted = own, rest = true),
+                NativeSuggest.Inputs(pairLeads = pairLeads, bigramLeads = modelLeads, promoted = own, rest = true),
             )
+            // the first word of a sentence is capitalised, as the board's own auto-capitalisation would
+            // capitalise it if it were typed (so "I", "Thanks", "The" are the exact strings to tap)
+            val sentenceStart = (ctxText.isNotEmpty() || atFieldStart) && WordPrefixRules.sentenceStartArmed(ctxText)
+            return if (sentenceStart) rest.map { it.replaceFirstChar { c -> c.uppercaseChar() } } else rest
         }
         val userWordsList = p?.let { NativeSuggest.userWords(it) } ?: emptyList()
         // Layer 2 (:5327-5338) — continuations of the REAL previous word
         // (see [candidates]' own doc for why this is [prevWord], not
         // [vern.lastWord]), top 2, ahead of everything.
         val pairLeads = vern.pairContinuations(prevWord, w, 2)
-        // round7/item1 — bigram-model followers of [prevWord] that also
-        // match [w]; ranked above the plain frequency scan, below pairLeads/
-        // promoted/userWords (see NativeSuggest.suggest's own doc).
-        val bigramLeads = NativeSuggest.bigramFollowers(ctx, prevWord)
+        // round 19 — the model's completions of [w] given the previous words, best first (it ranks the
+        // typed prefix's matches by P(word | context), falling back to the unigram order); ranked above the
+        // plain frequency scan, below pairLeads/promoted/userWords (see NativeSuggest.suggest's own doc).
+        val modelLeads = if (model != null && context != null) modelWords(model, context, w, 12) else emptyList()
         // vernPromoted() prefix matches (:5311-5317), top 3, next.
         val promotedMatches = if (vern.appOff()) emptyList() else
             vern.promoted().asSequence().filter { it != w && it.startsWith(w) }.take(3).toList()
@@ -1392,9 +1416,37 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
             lang2 = lang2Words,   // typing-4/item B — the second consumer [syncLang2] feeds
             closest = closest,
             rest = false,
-            bigramLeads = bigramLeads,
+            bigramLeads = modelLeads,
+            modelComplete = model != null && modelLeads.size < 12,
         )
         return NativeSuggest.suggest(ctx, w, 12, inputs)
+    }
+
+    /**
+     * round 19 — [NgramModel.rank] turned into display strings: a word the training text mostly writes with a
+     * capital (I, I'm, Monday, Tom) and the acronyms and brands of casing_en.txt ("usa" -> "USA") get their
+     * canonical spelling, everything else stays as the dictionary has it.
+     */
+    private fun modelWords(model: NgramModel, context: IntArray, prefix: String, max: Int): List<String> =
+        model.rank(context, prefix, max).map { code ->
+            val word = model.text(code)
+            casingRules.casingFixFor(word, false)
+                ?: if (code >= 0 && model.caseKind(code) == 1) word.replaceFirstChar { it.uppercaseChar() } else word
+        }
+
+    /** [before] without the half-typed word [prefix] at its end (the board tracks it lower-cased and the field
+     *  may hold a curly apostrophe or capitals), or, if the field does not end in it, without its last run of
+     *  letters and apostrophes. */
+    private fun stripTypedPrefix(before: String, prefix: String): String {
+        if (prefix.isEmpty()) return before
+        val n = prefix.length
+        if (before.length >= n) {
+            val tail = before.substring(before.length - n).replace('\u2019', '\'').replace('\u2018', '\'')
+            if (tail.equals(prefix, ignoreCase = true)) return before.substring(0, before.length - n)
+        }
+        var end = before.length
+        while (end > 0 && (before[end - 1].isLetter() || before[end - 1] == '\'' || before[end - 1] == '\u2019')) end--
+        return before.substring(0, end)
     }
 
     /**
@@ -1408,11 +1460,15 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
      */
     private fun prevWordFromField(before: String): String {
         fun isAsciiLetter(c: Char) = c in 'a'..'z' || c in 'A'..'Z'
+        fun isApos(c: Char) = c == '\'' || c == '\u2019' || c == '\u2018'
         var end = before.length
         while (end > 0 && !isAsciiLetter(before[end - 1])) end--
         var start = end
-        while (start > 0 && isAsciiLetter(before[start - 1])) start--
-        return if (end > start) before.substring(start, end).lowercase() else ""
+        // round 19 — an apostrophe between letters belongs to the word (don't, it's, I'm): the learned word
+        // pairs are keyed on those spellings, and splitting at the apostrophe read "don't" as "t"
+        while (start > 0 && (isAsciiLetter(before[start - 1]) ||
+                (isApos(before[start - 1]) && start > 1 && isAsciiLetter(before[start - 2])))) start--
+        return if (end > start) before.substring(start, end).lowercase().replace('\u2019', '\'').replace('\u2018', '\'') else ""
     }
 
     // ─────────────────────────────────────────────────────────────────────

@@ -161,9 +161,11 @@ def load_app_dictionary():
 
 
 def load_app_bigrams():
-    """assets/bigrams_en.txt as head -> followers (strongest first)."""
+    """The ROUND-7 bigram table of the engine the benchmark froze (commit 809a0e3586), head -> followers
+    (strongest first). Since round 19 the app no longer ships it (assets/ngram_en.bin replaced it); the file
+    lives in legacy/ so that the Python port of the frozen engine (baselines.AppModel) still reproduces it."""
     out = {}
-    with open(APP_ASSETS / "bigrams_en.txt", "r", encoding="utf-8") as f:
+    with open(BENCH_DIR / "legacy" / "bigrams_en.txt", "r", encoding="utf-8") as f:
         for line in f:
             line = line.rstrip("\n")
             if "\t" not in line:

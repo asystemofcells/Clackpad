@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""build_bigrams.py — round7/item1: NativeSuggest's empty-prefix ("REST")
+"""SUPERSEDED in round 19 by scripts/build_ngrams.py (a conversational n-gram model built from the benchmark's
+permissively licensed TRAIN split). The table this script writes is no longer shipped: it is kept only as
+scripts/prediction_bench/legacy/bigrams_en.txt, the data of the engine the benchmark froze at commit 809a0e3586,
+and OUT_FILE below points there so that re-running this script cannot put it back into the app.
+
+build_bigrams.py — round7/item1: NativeSuggest's empty-prefix ("REST")
 branch never had ANY next-word signal beyond a hardcoded 8-word starter list
 and the user's own learned pairs (which take dozens of repeats to promote) —
 see NativeSuggest.kt's REST doc and the bug report this closes. This script
@@ -51,7 +56,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 ASSETS = REPO_ROOT / "clackpad" / "app" / "src" / "main" / "assets"
 DEFS_DIR = ASSETS / "defs"
 FREQ_FILE = ASSETS / "dict_full_en.txt"
-OUT_FILE = ASSETS / "bigrams_en.txt"
+OUT_FILE = REPO_ROOT / "scripts" / "prediction_bench" / "legacy" / "bigrams_en.txt"
 
 HEAD_COUNT = 4000
 MAX_FOLLOWERS = 6

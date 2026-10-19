@@ -729,11 +729,45 @@ class NativeTypingEngineTest {
     }
 
     @Test
-    fun `an empty prefix returns the REST-state starter list`() {
+    fun `an empty field offers capitalised sentence starters`() {
+        // round 19: the empty-prefix list at the start of a field is the model's sentence-start distribution
+        // (I, The, What ...), capitalised as the board's auto-capitalisation would type it. Before, it was the
+        // lower-case REST starter list ("the and you ..."), which pinned F9 of docs/PREDICTION_BENCHMARK.md:
+        // 0 of 1,087 sentence-start targets had the right capitalisation.
         var result: List<String>? = null
         engine.candidates("", leadCap = false) { result = it }
-        assertTrue(result!!.isNotEmpty())
-        assertTrue(result!!.contains("the"))
+        assertEquals(8, result!!.size)
+        assertTrue(result!!.all { it[0].isUpperCase() })
+        assertTrue(result!!.contains("I"))
+        assertTrue(result!!.contains("The"))
+    }
+
+    @Test
+    fun `a previous word the model never saw falls back to the REST starter list`() {
+        host.field.append("zibblequonk ")
+        var result: List<String>? = null
+        engine.candidates("", leadCap = false) { result = it }
+        assertEquals(NativeSuggest.REST, result)
+    }
+
+    @Test
+    fun `after a sentence end the list is capitalised, after a comma or a word it is not`() {
+        host.field.append("It works. ")
+        var result: List<String>? = null
+        engine.candidates("", leadCap = false) { result = it }
+        assertTrue(result!!.all { it[0].isUpperCase() })
+        host.field.setLength(0)
+        host.field.append("It works, ")
+        engine.candidates("", leadCap = false) { result = it }
+        assertTrue(result!!.none { it[0].isUpperCase() && it != "I" && !it.startsWith("I'") })
+    }
+
+    @Test
+    fun `the word just typed is not suggested again`() {
+        host.field.append("this is the ")
+        var result: List<String>? = null
+        engine.candidates("", leadCap = false) { result = it }
+        assertFalse(result!!.any { it.equals("the", ignoreCase = true) })
     }
 
     @Test
@@ -758,6 +792,97 @@ class NativeTypingEngineTest {
         assertEquals("you", result?.first())
     }
 
+    // ── round 19 — the n-gram model inside the candidate pipeline ────────────
+
+    private fun candidatesFor(prefix: String, leadCap: Boolean = false): List<String> {
+        var result: List<String>? = null
+        engine.candidates(prefix, leadCap) { result = it }
+        return result!!
+    }
+
+    @Test
+    fun `a half-typed word is completed in the context of the word before it`() {
+        // F2 of docs/PREDICTION_BENCHMARK.md: the context used to be the half-typed word itself, so a
+        // prefix never saw the previous word. "how a" must now lead with what follows "how".
+        host.field.append("how a")
+        val out = candidatesFor("a")
+        assertEquals(12, out.size)
+        assertTrue("are in ${out.take(3)}", "are" in out.take(3))
+        host.field.setLength(0)
+        host.field.append("good m")
+        assertEquals("morning", candidatesFor("m").first())
+    }
+
+    @Test
+    fun `the context reaches back two and three words and across a comma`() {
+        host.field.append("thank you s")
+        assertEquals("so", candidatesFor("s").first())
+        host.field.setLength(0)
+        host.field.append("let me ")
+        assertEquals("know", candidatesFor("").first())
+    }
+
+    @Test
+    fun `a sentence end cuts the context off`() {
+        host.field.append("I really like it. ")
+        val afterStop = candidatesFor("")
+        host.field.setLength(0)
+        assertEquals("a sentence start is a sentence start however it got there", candidatesFor(""), afterStop)
+    }
+
+    @Test
+    fun `sentence starters and I are cased as typed, completions of a capital stay capital`() {
+        host.field.append("")
+        val starters = candidatesFor("")
+        assertTrue("I" in starters)
+        host.field.append("W")
+        val out = candidatesFor("w", leadCap = true)
+        assertTrue(out.all { it[0].isUpperCase() })
+        // mid-sentence, "I" and its contractions are cased, ordinary words are not
+        host.field.setLength(0)
+        host.field.append("and then i")
+        val i = candidatesFor("i")
+        assertTrue("I'm in $i", i.contains("I'm") || i.contains("I'll"))
+        assertTrue(i.none { it == "i'm" })
+    }
+
+    @Test
+    fun `a learned word pair outranks the model both at rest and while the word is half typed`() {
+        // the personal layer keeps its contract: once learned it leads, the generic model follows
+        candidatesFor("")   // first use loads the personal store; learn after that, as a session would
+        repeat(NativeVernacular.PAIR_PROMOTE) {
+            engine.vern.observe("thank"); engine.vern.observe("zibblequonk"); engine.vern.observe("thank")
+        }
+        host.field.append("thank ")
+        assertEquals("zibblequonk", candidatesFor("").first())
+        assertTrue("the model still follows: you in ${candidatesFor("")}", "you" in candidatesFor(""))
+        host.field.setLength(0)
+        host.field.append("thank z")
+        assertEquals("zibblequonk", candidatesFor("z").first())
+    }
+
+    @Test
+    fun `the user's own promoted words keep their place in the REST list when the model fills the strip`() {
+        host.field.append("zibblequonk ")
+        repeat(NativeVernacular.VERN_PROMOTE) { engine.onWordFinalised("zibblequonk", " ") }
+        host.field.setLength(0)
+        host.field.append("thank ")
+        val out = candidatesFor("")
+        assertEquals(8, out.size)
+        assertTrue("promoted word visible in $out", "zibblequonk" in out)
+        assertEquals("you", out.first())
+    }
+
+    @Test
+    fun `a word typed with a curly apostrophe is read as one word`() {
+        host.field.append("don\u2019t ")
+        val curly = candidatesFor("")
+        host.field.setLength(0)
+        host.field.append("don't ")
+        assertEquals(curly, candidatesFor(""))
+        assertEquals("you", curly.first())
+    }
+
     // ── 5a — AI next-word augmentation (EngineHost.aiPredict) ───────────────
     // CFG.aiPredict is defined in keyboard.html (:4457) but never actually
     // consumed anywhere in the JS — see [NativeTypingEngine.candidates]'s
@@ -766,6 +891,7 @@ class NativeTypingEngineTest {
 
     @Test
     fun `an AI prediction is prepended ahead of the base REST list`() {
+        host.field.append("zibblequonk ")   // an unknown previous word: the base list is the REST starters
         host.aiPredictHook = { _, cb -> cb("zephyr") }
         var result: List<String>? = null
         engine.candidates("", leadCap = false) { result = it }
@@ -849,6 +975,7 @@ class NativeTypingEngineTest {
         // between the two posts even though the strip already showed it.
         val base = NativeSuggest.REST
         assertEquals(8, base.size)
+        host.field.append("zibblequonk ")   // an unknown previous word: the base list is the REST starters
         host.aiPredictHook = { _, cb -> cb("zephyr") }
         val posted = mutableListOf<List<String>>()
         engine.candidates("", leadCap = false) { posted.add(it) }

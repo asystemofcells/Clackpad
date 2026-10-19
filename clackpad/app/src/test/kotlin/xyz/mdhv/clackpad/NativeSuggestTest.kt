@@ -175,21 +175,14 @@ class NativeSuggestTest {
     }
 
     @Test
-    fun `the shipped bigram asset parses and every head has at most 6 followers`() {
-        val text = ctx.assets.open("bigrams_en.txt").use { it.readBytes().toString(Charsets.UTF_8) }
-        val lines = text.trim().split('\n')
-        assertTrue("expected a non-trivial model, got ${lines.size} lines", lines.size > 1000)
-        val heads = LinkedHashSet<String>()
-        for (line in lines) {
-            val parts = line.split('\t')
-            assertEquals("malformed line: $line", 2, parts.size)
-            val (head, tail) = parts
-            assertTrue("empty head word", head.isNotEmpty())
-            assertTrue("head '$head' must be lowercase letters only", head.all { it in 'a'..'z' })
-            assertTrue("duplicate head '$head'", heads.add(head))
-            val followers = tail.split(' ')
-            assertTrue("'$head' has ${followers.size} followers, expected <= 6", followers.size <= 6)
-            for (f in followers) assertTrue("follower '$f' of '$head' must be lowercase letters only", f.all { it in 'a'..'z' })
-        }
+    fun `the shipped n-gram asset loads against the bundled dictionary`() {
+        // Replaces round7's "bigram asset parses, every head has <= 6 followers" (that table is gone: the
+        // asset is now assets/ngram_en.bin, whose word map is dict_full_en.txt's line numbers).
+        val m = NativeSuggest.ngramModel(ctx)
+        assertTrue("ngram_en.bin must load (a stale model would silently disable the whole predictor)", m != null)
+        assertTrue(m!!.wordCount in 20_000..65_000)
+        assertTrue(m.idOf("the") in 0..3)   // ids are unigram ranks
+        assertTrue(m.idOf("thanks") >= 0)
+        assertEquals(-1, m.idOf("zibblequonk"))
     }
 }

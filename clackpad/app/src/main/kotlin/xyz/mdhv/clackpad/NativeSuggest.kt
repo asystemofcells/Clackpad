@@ -30,10 +30,10 @@ object NativeSuggest {
     private const val ASSET = "dict_full_en.txt"
     private const val NL = '\n'.code.toByte()
     private const val CR = '\r'.code.toByte()
-    /** round7/item1 — scripts/build_bigrams.py's own output: `head\tf1 f2 ...`,
-     *  up to 6 space-separated followers per head, strongest first. See
-     *  [ensureBigramsLoaded]/[bigramFollowers]. */
-    private const val BIGRAM_ASSET = "bigrams_en.txt"
+    /** round 19 — scripts/build_ngrams.py's output: the conversational n-gram model (unigram scores, bigram /
+     *  trigram / 4-gram continuations, capitalisation forms). Replaces round7's WordNet-gloss bigram table
+     *  (`bigrams_en.txt`, 3,651 heads x <= 6 followers, no counts). See [NgramModel], [ngramModel]. */
+    private const val NGRAM_ASSET = "ngram_en.bin"
 
     @Volatile private var data: ByteArray? = null
     @Volatile private var starts: IntArray? = null
@@ -48,15 +48,11 @@ object NativeSuggest {
     /** Set once a load has been attempted, so a missing/corrupt asset degrades to
      *  "no suggestions" instead of re-reading a megabyte on every keystroke. */
     @Volatile private var attempted = false
-    /** round7/item1 — head -> up to-6 followers, strongest first; the WHOLE
-     *  file loaded into one small Map (~120KB parsed, negligible next to
-     *  [wordsList]) rather than the byte-index scheme above, since the model
-     *  is deliberately capped at ~4000 heads for exactly this reason (see
-     *  scripts/build_bigrams.py's own header). Same lazy-once pattern as
-     *  [data]/[wordsList]: null until [ensureBigramsLoaded] runs, dropped by
-     *  [release]. */
-    @Volatile private var bigrams: Map<String, List<String>>? = null
-    @Volatile private var bigramsAttempted = false
+    /** round 19 — the n-gram model: null until [ngramModel] runs (lazily, once, off the main thread), null again
+     *  after [release]. A missing asset, a different dictionary than the model was built against, or a corrupt
+     *  file all leave it null, which means "no model": the strip falls back to the frequency-ordered dictionary. */
+    @Volatile private var ngram: NgramModel? = null
+    @Volatile private var ngramAttempted = false
     private val lock = Any()
 
     /** True once the corpus is in memory (i.e. [suggest] can return dictionary hits). */
@@ -97,22 +93,25 @@ object NativeSuggest {
          *  present (:5087-5090). Caller computes it (needs [Autocorrect]). */
         val closest: String? = null,
         /** True selects the REST-state branch (empty prefix): [pairLeads],
-         *  then [bigramLeads], then [promoted] (top 2), then [REST], deduped,
-         *  no dictionary scan at all. */
+         *  then [bigramLeads] (leaving room for [promoted]), then [promoted]
+         *  (top 2), the rest of [bigramLeads], then [REST], deduped, no
+         *  dictionary scan at all. */
         val rest: Boolean = false,
-        /** round7/item1 — [bigramFollowers] of the previous word, already
-         *  selected by the caller: GOES BEYOND keyboard.html on purpose (its
-         *  own REST branch, refreshSugg :5081-5086, wires in NEITHER
-         *  VERN_PAIRS nor any bigram signal — [promoted] then [REST] is all
-         *  it ever shows). The whole point of a next-word predictor is
-         *  useless if it only ever fires after dozens of learned repeats, so
-         *  for an empty [prefix] this sits right after [pairLeads] (the
-         *  user's OWN learned phrasing still wins when it exists); for a
-         *  non-empty [prefix], prefix-matching entries here rank above the
-         *  plain frequency scan, same idea as [pairLeads] but one notch
-         *  weaker since this is a fixed corpus prior, not something the
-         *  user actually typed. */
+        /** The n-gram model's ranked candidates (round 19; round7 called this the bigram followers of the
+         *  previous word), already selected, cased and prefix-filtered by the caller ([NativeTypingEngine]
+         *  asks [NgramModel.rank] with the real previous words): GOES BEYOND keyboard.html on purpose (its
+         *  own REST branch, refreshSugg :5081-5086, wires in NEITHER VERN_PAIRS nor any corpus signal —
+         *  [promoted] then [REST] is all it ever shows). A next-word predictor that only fires after dozens
+         *  of learned repeats is useless on a fresh install, so for an empty [prefix] this sits right after
+         *  [pairLeads] (the user's OWN learned phrasing still wins when it exists); for a non-empty
+         *  [prefix], these already-prefix-matching entries rank above the plain frequency scan, same idea
+         *  as [pairLeads] but one notch weaker since this is a fixed corpus prior, not something the user
+         *  actually typed. The name is kept from round7 so the layering contract reads the same. */
         val bigramLeads: List<String> = emptyList(),
+        /** True when [bigramLeads] already holds EVERY dictionary word that completes the prefix (the model
+         *  asks for 12 and got fewer): the frequency-ordered scan below is then pointless and is skipped, which
+         *  saves a pass over the 118k-word dictionary for a rare prefix. */
+        val modelComplete: Boolean = false,
     )
 
     /**
@@ -168,7 +167,7 @@ object NativeSuggest {
         synchronized(lock) {
             data = null; starts = null; ends = null; count = 0; attempted = false
             wordsList = null
-            bigrams = null; bigramsAttempted = false
+            ngram = null; ngramAttempted = false
         }
     }
 
@@ -202,54 +201,56 @@ object NativeSuggest {
     private fun trimmedEnd(b: ByteArray, s: Int, e: Int): Int =
         if (e > s && b[e - 1] == CR) e - 1 else e
 
-    /**
-     * round7/item1 — lazily parses [BIGRAM_ASSET] (scripts/build_bigrams.py's
-     * output, ~120KB for ~3650 heads) into one `Map<head, followers>`, same
-     * lazy-once-then-cache shape as [ensureLoaded] above; a missing/corrupt
-     * asset just means [bigramFollowers] always returns empty, same
-     * degrade-gracefully contract as the main dictionary. Blocking (a single
-     * small-file read); background thread only, like everything else here.
-     */
-    private fun ensureBigramsLoaded(ctx: Context): Boolean {
-        if (bigrams != null) return true
-        synchronized(lock) {
-            bigrams?.let { return true }
-            if (bigramsAttempted) return false
-            bigramsAttempted = true
-            return runCatching {
-                val map = LinkedHashMap<String, List<String>>()
-                ctx.applicationContext.assets.open(BIGRAM_ASSET).bufferedReader(Charsets.UTF_8).use { r ->
-                    r.forEachLine { line ->
-                        val tab = line.indexOf('\t')
-                        if (tab <= 0) return@forEachLine
-                        val head = line.substring(0, tab)
-                        val followers = line.substring(tab + 1).split(' ').filter { it.isNotEmpty() }
-                        if (followers.isNotEmpty()) map[head] = followers
-                    }
-                }
-                bigrams = map
-                true
-            }.getOrElse { bigrams = null; false }
+    /** The dictionary as [NgramModel] sees it: the same bytes [suggest] scans, no second copy. */
+    private class DictLexicon(
+        private val d: ByteArray, private val st: IntArray, private val en: IntArray,
+        override val size: Int, override val crc32: Long,
+    ) : NgramLexicon {
+        override fun word(i: Int): String = String(d, st[i], en[i] - st[i], Charsets.UTF_8)
+        override fun length(i: Int): Int = en[i] - st[i]
+        override fun byteAt(i: Int, k: Int): Int {
+            val c = d[st[i] + k].toInt()
+            return if (c in 65..90) c + 32 else c
         }
     }
 
     /**
-     * round7/item1 — up to [max] followers of [prevWord] from the shipped
-     * bigram model, strongest-first (the file's own order — see
-     * scripts/build_bigrams.py). This is a fixed CORPUS prior, not a
-     * personal signal like [NativeVernacular.pairContinuations]/
-     * [NativeVernacular.pairContinuationsRest] — it is what makes next-word
-     * prediction work on a FRESH INSTALL, before the user has typed enough
-     * for anything to be learned. [prevWord] must already be lower-cased,
-     * letters-only (the caller derives it from the real field text — see
-     * [NativeTypingEngine.candidates]'s own doc for why). Blocking;
+     * round 19 — the n-gram model, loaded lazily on first use (a ~2.6 MB read plus index building, tens of
+     * milliseconds): background thread only, like everything else here. Null when the asset is missing or was
+     * built against a different dictionary than the bundled one (the model's word map is the dictionary's line
+     * numbers, checked by length and CRC-32); callers then keep the pre-round-19 behaviour of the dictionary
+     * order alone.
+     */
+    fun ngramModel(ctx: Context): NgramModel? {
+        ngram?.let { return it }
+        synchronized(lock) {
+            ngram?.let { return it }
+            if (ngramAttempted) return null
+            if (!ensureLoaded(ctx)) return null
+            ngramAttempted = true
+            val d = data ?: return null
+            val st = starts ?: return null
+            val en = ends ?: return null
+            return runCatching {
+                val crc = java.util.zip.CRC32().also { it.update(d) }.value
+                val bytes = ctx.applicationContext.assets.open(NGRAM_ASSET).use { it.readBytes() }
+                NgramModel.parse(bytes, DictLexicon(d, st, en, count, crc))
+            }.getOrNull().also { ngram = it }
+        }
+    }
+
+    /**
+     * Up to [max] likely next words after [prevWord] (lower-cased letters; the dictionary spelling), strongest
+     * first, from the n-gram model's bigram layer alone. Kept from round7 as the one-word-context entry point
+     * (tests, tools); [NativeTypingEngine] asks the model with the real previous words instead. Blocking;
      * background thread only.
      */
     fun bigramFollowers(ctx: Context, prevWord: String, max: Int = 6): List<String> {
         if (prevWord.isEmpty() || max <= 0) return emptyList()
-        if (!ensureBigramsLoaded(ctx)) return emptyList()
-        val followers = bigrams?.get(prevWord) ?: return emptyList()
-        return followers.take(max)
+        val m = ngramModel(ctx) ?: return emptyList()
+        val id = m.idOf(prevWord)
+        if (id < 0) return emptyList()
+        return m.rank(intArrayOf(id), "", max).map { m.text(it) }
     }
 
     /**
@@ -279,8 +280,17 @@ object NativeSuggest {
             if (!inputs.rest) return emptyList()
             val out = LinkedHashSet<String>()
             out.addAll(inputs.pairLeads)
-            out.addAll(inputs.bigramLeads)
+            // round 19 — the model's list is now long enough to fill the whole strip, which would push the
+            // user's own promoted words (top 2, shown at rest regardless of context) out of it for good:
+            // leave them room, then let the rest of the model's list follow.
+            val room = (max - out.size - inputs.promoted.size).coerceAtLeast(0)
+            var shown = 0
+            for (w in inputs.bigramLeads) {
+                if (shown >= room) break
+                if (out.add(w)) shown++
+            }
             out.addAll(inputs.promoted)
+            out.addAll(inputs.bigramLeads)
             for (r in REST) out.add(r)
             return out.take(max)
         }
@@ -307,7 +317,7 @@ object NativeSuggest {
             if (lead.size + base.size >= max) break
             if (w.length > lower.length && w.lowercase().startsWith(lower)) offerBase(w)
         }
-        if (lead.size + base.size < max && ensureLoaded(ctx)) {
+        if (lead.size + base.size < max && !inputs.modelComplete && ensureLoaded(ctx)) {
             val d = data; val st = starts; val en = ends
             if (d != null && st != null && en != null) {
                 // The bundled list is ASCII; a non-ASCII prefix simply has no
