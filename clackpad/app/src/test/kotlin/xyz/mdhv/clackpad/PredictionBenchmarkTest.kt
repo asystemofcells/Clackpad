@@ -422,6 +422,51 @@ class PredictionBenchmarkTest {
             tasks[t.name] = t
         }
 
+        // ---- running text with typos in it: correction IN CONTEXT (round 19; absent from the round-18 baseline) ----
+        // The word-level typo sets above type one wrong word after "so ". Here a held-out unit is typed whole with
+        // every word of 3+ letters corrupted at 3 % per character (scripts/prediction_bench/make_noisy_text.py), so the
+        // previous word, a sentence start, a name and a second typo next to the first all matter. Each corrupted word
+        // is scored on the engine's event at its word boundary; every other word is a false-positive chance.
+        run {
+            val file = File(cfg.data, "noisy_03.jsonl")
+            if (file.exists()) {
+                val fixT = Task("noisy_typos", listOf("fixed", "unchanged", "harmful"))
+                val fpT = Task("noisy_correct_words", listOf("spelling_change", "apostrophe_change"))
+                for (o in readJsonl(file).take(if (smoke) 6 else Int.MAX_VALUE)) {
+                    val typed = o.s("typed")
+                    kb.reset("")
+                    typeText(kb, typed, lazy = false)
+                    kb.typeChar(' ', typed.length)
+                    val byEnd = HashMap<Int, PredictionBenchKeyboard.Event>()
+                    for (e in kb.events) byEnd[e.idx] = e
+                    val edits = o.getJSONArray("edits")
+                    val editEnds = HashSet<Int>()
+                    for (k in 0 until edits.length()) {
+                        val ed = edits.getJSONArray(k)
+                        val end = ed.getInt(1)
+                        editEnds.add(end)
+                        val gold = ed.getString(2)
+                        val ev = byEnd[end]
+                        val changed = ev?.to != null && ev.from != null && changeKind(ev.from, ev.to) != "casing"
+                        val fixed = ev?.to != null && PredictionBenchMetrics.norm(normApos(ev.to!!)) == PredictionBenchMetrics.norm(gold)
+                        val bucket = bucketEd(if (ed.length() > 4) ed.getInt(4) else 1)
+                        fixT.add(
+                            "${o.s("id")}#${ed.getInt(0)}", o.s("doc"), o.s("slice"), o.s("src"), listOf(bucket),
+                            if (fixed) 1.0 else 0.0, if (!changed && !fixed) 1.0 else 0.0, if (changed && !fixed) 1.0 else 0.0,
+                        )
+                    }
+                    for (e in kb.events) {
+                        if (e.idx in editEnds || e.word.length < 2) continue
+                        val kind = changeKind(e.from, e.to)
+                        if (kind == "microslop") continue
+                        fpT.add("${o.s("id")}#${e.idx}", o.s("doc"), o.s("slice"), o.s("src"), emptyList(), if (kind == "spelling") 1.0 else 0.0, if (kind == "contraction") 1.0 else 0.0)
+                    }
+                }
+                tasks[fixT.name] = fixT
+                tasks[fpT.name] = fpT
+            }
+        }
+
         // ---- the top phrases / sentences, typed with suggestions ----------------------------------------------
         for ((taskName, fileName) in listOf("phrases_top1000" to "phrases_top.txt", "phrases_curated" to "phrases_curated.txt")) {
             val phraseFile = File(dataRoot, "lists/$fileName")
@@ -625,9 +670,10 @@ class PredictionBenchmarkTest {
         val dir = listOf(File("src/main/assets"), File("app/src/main/assets"), File("clackpad/app/src/main/assets")).firstOrNull { it.isDirectory }
         val a = JSONObject()
         if (dir != null) {
-            // bigrams_en.txt (round 7) was replaced by ngram_en.bin in round 19; a missing file counts as 0
-            val names = listOf("dict_full_en.txt", "bigrams_en.txt", "ngram_en.bin", "casing_en.txt")
-            for (n in names) if (File(dir, n).exists()) a.put(n, File(dir, n).length())
+            // bigrams_en.txt (round 7) was replaced by ngram_en.bin in round 19, which also added the two small
+            // correction lexicons; files that do not exist in a given tree (e.g. the round-18 baseline) count 0
+            val names = listOf("dict_full_en.txt", "bigrams_en.txt", "ngram_en.bin", "casing_en.txt", "typo_map_en.txt", "chat_words_en.txt")
+            for (n in names) a.put(n, File(dir, n).let { if (it.exists()) it.length() else 0L })
             a.put("total_bytes", names.sumOf { File(dir, it).let { f -> if (f.exists()) f.length() else 0L } })
         }
         cost.put("asset_bytes", a)
@@ -715,6 +761,11 @@ class PredictionBenchmarkTest {
             listOf("all" to "all", "wikipedia" to "list:wikipedia", "birkbeck" to "list:birkbeck", "aspell" to "list:aspell", "ed:1" to "ed:1", "ed:2" to "ed:2", "ed:3+" to "ed:3+", "typed form is a real word" to "typed_in_dict:true"))
         table("Autocorrect on curated common misspellings", "misspellings_curated",
             listOf("fixed" to "corrected to gold", "unchanged" to "left as typed", "harmful" to "changed to wrong word"), listOf("all" to "all"))
+        table("Autocorrect in running text with typos in it (3 % per character; word boundary events)", "noisy_typos",
+            listOf("fixed" to "corrected to gold", "unchanged" to "left as typed", "harmful" to "changed to wrong word"),
+            sliceRows + listOf("ed:1" to "ed:1", "ed:2" to "ed:2", "ed:3+" to "ed:3+"))
+        table("... and the correct words around those typos: spelling changed / apostrophe inserted", "noisy_correct_words",
+            listOf("spelling_change" to "spelling changed", "apostrophe_change" to "apostrophe inserted"), sliceRows)
         table("FALSE POSITIVES: correct words typed as written (spelling changes), by word type", "autocorrect_false_positive",
             listOf("spelling_change" to "spelling changed", "apostrophe_change" to "apostrophe inserted", "casing_change" to "re-cased"),
             sliceRows + listOf("dict_top5k", "dict_rare", "oov_lower", "oov_name", "oov_acronym", "url_number_handle").map { it to "cat:$it" })

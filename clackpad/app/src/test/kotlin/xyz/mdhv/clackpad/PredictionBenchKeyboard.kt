@@ -7,7 +7,7 @@ import android.content.SharedPreferences
  * The prediction benchmark's typing surface: the PRODUCTION [NativeKeyboardView]
  * (its commit path, [WordPrefixRules], fixLoneI, auto-capitalisation, strip
  * building) driving the PRODUCTION [NativeTypingEngine] ([NativeSuggest],
- * [Autocorrect], [ContractionRules], [CasingRules], the real bundled assets),
+ * [Autocorrect], [ContractionPolicy], [CasingRules], the real bundled assets),
  * exactly as [HorizKeebService]'s `nativeListener` wires them per keystroke.
  *
  * What is NOT production here, and why (this is the whole list):

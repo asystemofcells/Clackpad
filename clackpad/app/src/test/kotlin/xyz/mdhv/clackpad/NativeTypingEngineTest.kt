@@ -571,6 +571,161 @@ class NativeTypingEngineTest {
         assertTrue("sessionNoCorrect must block the same fix again", host.appliedOps.isEmpty())
     }
 
+    // ── round 19 — context-aware corrections, shields, shapes ─────────────
+    // These run against the REAL bundled dictionary (the engine loads it off the Robolectric context), so a
+    // test that depends on a fix being found says which word it relies on.
+
+    private fun type(text: String, word: String, breaker: String = " ") {
+        host.field.setLength(0)
+        host.field.append(text)
+        host.appliedOps.clear()
+        engine.onWordFinalised(word, breaker)
+    }
+
+    @Test
+    fun `the never-correct list blocks an apostrophe fix too -- ContractionRules used to ignore it`() {
+        val p = RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs_nc19", 0)
+        p.edit().putString("no_correct", "dont").apply()
+        engine.applyPrefs(p)
+        type("dont ", "dont")
+        assertTrue(host.appliedOps.isEmpty())
+        // …and the neighbours are still fixed
+        type("cant ", "cant")
+        assertEquals("can’t ", host.field.toString())
+    }
+
+    @Test
+    fun `reverting an apostrophe fix teaches the never-correct list and the fix does not come back`() {
+        type("dont ", "dont")
+        assertEquals("don’t ", host.field.toString())
+        engine.onPendingChoiceTap(keepTyped = true)
+        assertEquals("dont ", host.field.toString())
+        assertTrue("dont" in host.neverCorrect)
+        type("dont ", "dont")
+        assertTrue("the reverted word must not be fixed again this session", host.appliedOps.isEmpty())
+    }
+
+    @Test
+    fun `ill is I'll after and and at a sentence start but stays the adjective after feel`() {
+        type("i feel ill ", "ill")
+        assertEquals("i feel ill ", host.field.toString())
+        type("ok and ill ", "ill")
+        assertEquals("ok and I’ll ", host.field.toString())
+        type("Ill ", "ill")
+        assertEquals("I’ll ", host.field.toString())
+    }
+
+    @Test
+    fun `lets and its follow the same context rule`() {
+        type("she lets ", "lets")
+        assertEquals("she lets ", host.field.toString())
+        type("ok. lets ", "lets")
+        assertEquals("ok. let’s ", host.field.toString())
+        type("the dog wagged its ", "its")
+        assertEquals("the dog wagged its ", host.field.toString())
+        type("i think its ", "its")
+        assertEquals("i think it’s ", host.field.toString())
+    }
+
+    @Test
+    fun `an apostrophe fix keeps the shape the word was typed in`() {
+        type("Dont ", "dont")
+        assertEquals("Don’t ", host.field.toString())
+        type("DONT ", "dont")
+        assertEquals("DON’T ", host.field.toString())
+    }
+
+    @Test
+    fun `a typo is fixed mid-sentence but a capitalised name in the same spot is not`() {
+        // "importnt" is one dropped letter from "important"
+        type("this is importnt ", "importnt")
+        assertEquals("this is important ", host.field.toString())
+        type("this is Importnt ", "importnt")
+        assertTrue("a capitalised word in mid-sentence is a name", host.appliedOps.isEmpty())
+        type("Importnt ", "importnt")
+        assertEquals("Important ", host.field.toString())
+        type("this is IMPORTNT ", "importnt")
+        assertTrue("an acronym-shaped word is left alone", host.appliedOps.isEmpty())
+    }
+
+    @Test
+    fun `handles hashtags numbers and hyphenated parts are not touched`() {
+        type("hi @importnt ", "importnt")
+        assertTrue(host.appliedOps.isEmpty())
+        type("#importnt ", "importnt")
+        assertTrue(host.appliedOps.isEmpty())
+        type("importnt2", "importnt", "2")
+        assertTrue(host.appliedOps.isEmpty())
+        type("a well-importnt ", "importnt")
+        assertTrue(host.appliedOps.isEmpty())
+        type("mail me@importnt ", "importnt")
+        assertTrue(host.appliedOps.isEmpty())
+    }
+
+    @Test
+    fun `soooo and other elongations are emphasis not typos`() {
+        type("this is soooo ", "soooo")
+        assertTrue(host.appliedOps.isEmpty())
+        type("that is importtant ", "importtant")
+        assertEquals("that is important ", host.field.toString())
+    }
+
+    @Test
+    fun `text-speak is neither expanded nor corrected`() {
+        for (w in listOf("thnx", "tmrw", "omw", "gtg", "thx", "pls", "idk", "brb")) {
+            type("ok $w ", w)
+            assertTrue("$w must stay as typed", host.appliedOps.isEmpty() || host.field.toString().lowercase().contains(w))
+        }
+        type("ok thnx ", "thnx")
+        assertEquals("ok thnx ", host.field.toString())
+        type("see you tmrw ", "tmrw")
+        assertEquals("see you tmrw ", host.field.toString())
+    }
+
+    @Test
+    fun `the curated typo map asset is loaded`() {
+        type("well anotehr ", "anotehr")
+        assertEquals("well another ", host.field.toString())
+    }
+
+    @Test
+    fun `i'm typed in lower case is capitalised, with either apostrophe`() {
+        type("well i'm ", "i'm")
+        assertEquals("well I'm ", host.field.toString())
+        type("well i\u2019ll ", "i\u2019ll")
+        assertEquals("well I\u2019ll ", host.field.toString())
+        type("well I'm ", "i'm")
+        assertTrue("already right: no edit and no chip", host.appliedOps.isEmpty())
+        assertNull(engine.pendingChoice)
+        type("well i'M ", "i'm")
+        assertTrue("a deliberately cased token is left alone", host.appliedOps.isEmpty())
+    }
+
+    @Test
+    fun `i'm capitalisation follows the auto-capitalisation switch and the never-correct list`() {
+        val p = RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs_ai19", 0)
+        p.edit().putBoolean("autocap_on", false).apply()
+        engine.applyPrefs(p)
+        type("well i'm ", "i'm")
+        assertTrue(host.appliedOps.isEmpty())
+        val q = RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs_ai19b", 0)
+        q.edit().putString("no_correct", "i'm").apply()
+        engine.applyPrefs(q)
+        type("well i'm ", "i'm")
+        assertTrue(host.appliedOps.isEmpty())
+    }
+
+    @Test
+    fun `mined proper nouns are capitalised and ordinary words that are also names are not`() {
+        engine.applyPrefs(prefsOff("r19_names"))
+        type("ask tom ", "tom")
+        assertEquals("ask Tom ", host.field.toString())
+        type("i will ", "will")
+        assertEquals("i will ", host.field.toString())
+        type("we met in london ", "london")
+        assertEquals("we met in London ", host.field.toString())
+    }
+
     // ── caret-move-corruption — onCaretMovedExternally ───────────────────
     // HorizKeebService.onUpdateSelection's external-move branch used to call
     // only nativeView/nativeLandscapeView's own onCursorMovedExternally (the

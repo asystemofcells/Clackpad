@@ -13,26 +13,27 @@ import kotlin.math.ln
  * vernacular / second-language shields are unchanged in meaning).
  *
  * What a fix is now, in order (each step returns as soon as it decides):
- *  1. shields: the never-correct list, this session's reverted fixes, learned
- *     vernacular and second-language words are never touched ([isProtected]);
- *     neither is a word that is part of a URL / e-mail / handle / number / hyphenated
- *     token ([WordCtx.joined]) or typed in mixed case (`iPhone`, `McDonald`).
- *  2. apostrophes: [ContractionPolicy] (context-aware: `dont` always, `ill` only after
- *     "and", "think", at a sentence start ...).
- *  3. the explicit typo maps ([TYPO] plus the curated `typo_map_en.txt` asset passed in
- *     as [extraTypos]): exact matches, any strength except nothing-at-all.
- *  4. gentle stops here. Otherwise a word that is already in the dictionary, shorter
- *     than 4 letters, an ALL-CAPS token or a capitalised word in mid-sentence (a name) is
- *     left alone.
- *  5. noisy channel: every dictionary word within a budget of weighted edit cost is a
- *     candidate. The cost of an edit is how likely a thumb makes it (a neighbouring key
- *     is cheap, a swapped pair is cheap, a repeated or dropped double letter is cheap, the
- *     first letter is expensive to get wrong); the prior of a candidate is its frequency
- *     (Zipf over the dictionary rank, 1/(rank + r0)), plus a bonus when it follows the
- *     previous word in the bigram table. The best candidate is applied only when its
- *     share of the probability mass, against the second and third candidates AND against
- *     "the word is what the user meant" ([AcParams.kOov]), is at least the strength's
- *     threshold. That last term is what keeps names, slang and code from being "fixed".
+ *  1. shields: the never-correct list, this session's reverted fixes, learned vernacular and
+ *     second-language words are never touched ([isProtected]); neither is a word glued to a
+ *     URL / e-mail / handle / number / hyphen ([WordCtx.joined]) or typed in mixed case
+ *     (`iPhone`, `McDonald`).
+ *  2. apostrophes: [ContractionPolicy] (context-aware: `dont` always, `ill` only after "and",
+ *     "think" or at a sentence start ...; an ALL-CAPS token gets the unambiguous forms only).
+ *  3. the explicit typo maps ([TYPO] plus the curated `typo_map_en.txt` asset passed in as
+ *     [extraTypos]): exact matches, at every strength.
+ *  4. "gentle" stops here. Otherwise a word that is in the dictionary, shorter than
+ *     [AcParams.minLen], a chat-register word ([protectedWords]), letter-elongated ("soooo"),
+ *     ALL CAPS, or capitalised in the middle of a sentence (a name) is left alone.
+ *  5. noisy channel: every dictionary word within a budget of weighted edit cost is a candidate.
+ *     The cost of an edit is how likely a thumb makes it (a neighbouring key is cheap, a swapped
+ *     pair is cheap, a repeated or dropped double letter is cheap, the first letter is dear); the
+ *     prior of a candidate is its frequency (1/(rank + r0) over the dictionary order), with a
+ *     small bonus when it follows the previous word in the bigram table ([followersOf]). The
+ *     best candidate is applied only when its share of the probability mass, against the next two
+ *     candidates AND against "the word is what the user meant" ([AcParams.kOov]), reaches the
+ *     strength's threshold. That last term is what keeps names, slang and code from being "fixed".
+ *
+ * Not thread-safe (scratch rows are instance state): used from the engine's single suggest thread.
  *
  * Discipline, deliberately matching KeyboardHealth.kt: no Android types, no
  * I/O, no clock, no globals. Every input — the dictionary, the frequency
@@ -487,7 +488,7 @@ class Autocorrect(
     fun fixFor(w: String, ctx: WordCtx = WordCtx.NONE, allowEdit: Boolean = true): String? {
         if (isProtected(w)) return null
         if (ctx.joined || ctx.shape == WordCtx.MIXED) return null
-        if (ctx.shape != WordCtx.ALL_CAPS) ContractionPolicy.fixFor(w, ctx.prev, ctx.sentenceStart)?.let { return it }
+        (if (ctx.shape == WordCtx.ALL_CAPS) ContractionPolicy.fixForAllCaps(w) else ContractionPolicy.fixFor(w, ctx.prev, ctx.sentenceStart))?.let { return it }
         // NOTE: the JS is `if(TYPO[w]) return TYPO[w]`, which also resolves Object.prototype keys; a plain map
         // lookup is the intended behaviour.
         TYPO[w]?.let { return it }
@@ -650,7 +651,7 @@ class AcParams(
     val cInsDup: Float = 2.2f,
     val cInsAdj: Float = 3.0f,
     /** Extra cost of any edit on the first letter. */
-    val pen0: Float = 2.5f,
+    val pen0: Float = 1.5f,
     /** Prior: cost = gamma * ln(rank + r0). */
     val gamma: Float = 1.0f,
     val r0: Float = 20f,
@@ -667,7 +668,7 @@ class AcParams(
     val kLen3: Float = 2.0f,
     /** Apply when the best candidate's probability share is at least this. */
     val thetaBalanced: Float = 0.9f,
-    val thetaAggressive: Float = 0.7f,
+    val thetaAggressive: Float = 0.65f,
     /** Cost bonus (nats) for a candidate that follows the previous word in the bigram table. */
     val bigramBonus: Float = 1.5f,
     /** Frequency rank given to a contraction stem as a target. */

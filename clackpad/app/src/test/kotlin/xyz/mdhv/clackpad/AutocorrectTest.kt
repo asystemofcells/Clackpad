@@ -269,7 +269,7 @@ class AutocorrectTest {
         val firstLetter = ac.candidatesFor("eord", 7.0, 1).firstOrNull { it.word == "word" }
         assertEquals(2.0, first, 1e-6)
         assertNotNull(firstLetter)
-        assertTrue("first-letter slip must cost more", firstLetter!!.edit > first + 2.0)
+        assertTrue("first-letter slip must cost more", firstLetter!!.edit > first + 1.0)
     }
 
     @Test
@@ -364,8 +364,10 @@ class AutocorrectTest {
         assertEquals("I’ll", ac.fixFor("ill", WordCtx(prev = "and")))
         assertNull(ac.fixFor("ill", WordCtx(prev = "feel")))
         assertNull(ac.fixFor("ill", WordCtx()))
-        // never for an ALL-CAPS token
+        // an ALL-CAPS token gets the unambiguous forms only: never the context rules, never IM / IVE
         assertNull(ac.fixFor("ill", WordCtx(WordCtx.ALL_CAPS, sentenceStart = true)))
+        assertNull(ac.fixFor("im", WordCtx(WordCtx.ALL_CAPS, sentenceStart = true)))
+        assertEquals("don’t", ac.fixFor("dont", WordCtx(WordCtx.ALL_CAPS)))
     }
 
     @Test

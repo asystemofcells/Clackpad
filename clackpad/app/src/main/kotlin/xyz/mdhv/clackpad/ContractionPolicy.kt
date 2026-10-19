@@ -109,6 +109,13 @@ object ContractionPolicy {
         return if (key.isNotEmpty() && key in c.after) c.fix else null
     }
 
+    /**
+     * A token typed in ALL CAPS ("DONT", shouting) gets the unambiguous forms only: no context rule, and not `IM`
+     * (instant message) or `IVE` (a band), which are acronym-shaped.
+     */
+    fun fixForAllCaps(lowerWord: String): String? =
+        if (lowerWord == "im" || lowerWord == "ive") null else ALWAYS[lowerWord]
+
     /** Every stem [fixFor] can ever fire on (for candidate generation of misspelt contractions). */
     @JvmField
     val STEMS: List<String> = ALWAYS.keys.toList()

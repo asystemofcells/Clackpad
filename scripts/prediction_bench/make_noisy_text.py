@@ -11,7 +11,7 @@ rate --rate, default 3 %), capitalised words keep their capital, ALL-CAPS words 
 alphabetic word (numbers, URLs, punctuation) are left alone. Writes <sets>/<split>/noisy_<rate>.jsonl, one unit per row:
 
     {"id", "slice", "src", "doc", "gold": "<original text>", "typed": "<text with typos>",
-     "edits": [[typed_start, typed_end, "<gold word>", "<typed word>"], ...]}
+     "edits": [[typed_start, typed_end, "<gold word>", "<typed word>", <OSA distance>], ...]}
 
 Units are the first --per-source of each source in the order of the split's own units file, which is already the
 deterministic hash order; the PRNG of a word is seeded from (split, rate, unit id, token index) exactly like the
@@ -47,7 +47,7 @@ def noisy(text: str, rate: float, split: str, unit_id: str):
         start = sum(len(x) for x in out)
         out.append(typed)
         if typed != w:
-            edits.append([start, start + len(typed), w, typed])
+            edits.append([start, start + len(typed), w, typed, typos.osa_distance(typed.lower(), w.lower())])
     out.append(text[last:])
     return "".join(out), edits
 

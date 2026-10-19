@@ -20,7 +20,7 @@ import android.os.Looper
  * two feed a ledger the native surface deliberately never maintains).
  *
  * THREADING CONTRACT (see the plan's own section): every dictionary-touching
- * call — [ensureEngine], [Autocorrect.correctionFor] — runs on [EngineHost.background]
+ * call — [ensureEngine], [Autocorrect.fixFor] — runs on [EngineHost.background]
  * (HorizKeebService's `nativeSuggestExecutor()`, the existing single
  * `clackpad-suggest` daemon thread). The only thing this class ever does on
  * the CALLING thread of [onWordFinalised]/[onCharTyped]/[onBackspaceIntercept]/
@@ -782,7 +782,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         // shape gate lives out here (matches [eligibleForCorrection] exactly
         // — no dictionary/set reads on the calling thread; see the class
         // doc's threading contract). The never-correct honouring
-        // [Autocorrect.correctionFor] gives typo fixes at its own top is
+        // [Autocorrect.fixFor] gives typo fixes at its own top is
         // reproduced below, INSIDE [host.background], once [ensureEngine]
         // has run (RISK: without it, reverting "USA" once would do nothing
         // — the chip-revert path adds the ORIGINAL typed text to these exact

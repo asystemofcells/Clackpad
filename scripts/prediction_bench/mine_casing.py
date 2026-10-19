@@ -31,6 +31,7 @@ Output: tab-separated `typed<TAB>Canonical<TAB>always<TAB>n_cap<TAB>n_low`, sort
 """
 
 import argparse
+import json
 import re
 import sys
 from collections import Counter, defaultdict
@@ -49,14 +50,21 @@ TOKEN = re.compile(r"[A-Za-z]+(?:['’][A-Za-z]+)*|[.!?]+|\n")
 CONTRACTION_TAIL = re.compile(r"['’](t|s|re|ll|ve|d|m)$", re.I)
 
 
-def mine(cache: Path, min_count: int, min_ratio: float, existing: set):
-    cap = Counter()
-    low = Counter()
-    forms = defaultdict(Counter)
-    docs_cap = defaultdict(set)
-    rank = {}
+class Stats:
+    """Counts over the TRAIN split (the expensive pass, done once)."""
+
+    def __init__(self):
+        self.cap = Counter()
+        self.low = Counter()
+        self.forms = defaultdict(Counter)
+        self.docs_cap = defaultdict(set)
+        self.rank = {}
+
+
+def collect(cache: Path) -> Stats:
+    st = Stats()
     for i, w in enumerate(load_app_dictionary()):
-        rank.setdefault(w, i)
+        st.rank.setdefault(w, i)
     with open(cache / "derived" / "train_units.tsv", encoding="utf-8") as f:
         for line in f:
             parts = line.rstrip("\n").split("\t", 2)
@@ -82,7 +90,7 @@ def mine(cache: Path, min_count: int, min_ratio: float, existing: set):
                     else:
                         start = False
                         continue
-                if "'" in base or "’" in base:
+                if "'" in base or "\u2019" in base:
                     start = False
                     continue
                 if start:
@@ -90,23 +98,27 @@ def mine(cache: Path, min_count: int, min_ratio: float, existing: set):
                     continue
                 lw = base.lower()
                 if base == lw:
-                    low[lw] += 1
+                    st.low[lw] += 1
                 else:
-                    cap[lw] += 1
-                    forms[lw][base] += 1
+                    st.cap[lw] += 1
+                    st.forms[lw][base] += 1
                     if parts[0] != "tatoeba_eng":
-                        docs_cap[lw].add((parts[0], parts[1]))
+                        st.docs_cap[lw].add((parts[0], parts[1]))
+    return st
+
+
+def select(st: Stats, existing: set, min_count=8, min_ratio=0.9, min_docs=3, common_count=20, common_ratio=0.95, common_rank=60000):
     rows = []
-    for w, nc in cap.items():
+    for w, nc in st.cap.items():
         if len(w) < 3 or w in NEVER_RECASE or w in EXCLUDE or w in existing:
             continue
-        nl = low.get(w, 0)
-        common = rank.get(w, 10**9) < 60000
-        if nc < (max(min_count, 20) if common else min_count) or nc / (nc + nl) < (max(min_ratio, 0.95) if common else min_ratio):
+        nl = st.low.get(w, 0)
+        common = st.rank.get(w, 10**9) < common_rank
+        if nc < (max(min_count, common_count) if common else min_count) or nc / (nc + nl) < (max(min_ratio, common_ratio) if common else min_ratio):
             continue
-        if len(docs_cap[w]) < 3:
+        if len(st.docs_cap[w]) < min_docs:
             continue
-        top, topn = forms[w].most_common(1)[0]
+        top, topn = st.forms[w].most_common(1)[0]
         if topn < 0.7 * nc:
             continue
         rows.append((w, top, nc, nl))
@@ -114,25 +126,87 @@ def mine(cache: Path, min_count: int, min_ratio: float, existing: set):
     return rows
 
 
-def main(argv=None):
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--cache", default=str(DEFAULT_CACHE))
-    ap.add_argument("--out", required=True)
-    ap.add_argument("--min-count", type=int, default=8)
-    ap.add_argument("--min-ratio", type=float, default=0.9)
-    ap.add_argument("--existing", default="clackpad/app/src/main/assets/casing_en.txt")
-    args = ap.parse_args(argv)
+def load_existing(path: str) -> set:
     existing = set()
-    p = Path(args.existing)
+    p = Path(path)
     if p.exists():
         for line in p.read_text(encoding="utf-8").splitlines():
             if line.strip() and not line.startswith("#") and "\t" in line:
                 existing.add(line.split("\t")[0].strip().lower())
-    rows = mine(Path(args.cache), args.min_count, args.min_ratio, existing)
-    with open(args.out, "w", encoding="utf-8", newline="\n") as f:
-        for w, top, nc, nl in rows:
-            f.write(f"{w}\t{top}\talways\t{nc}\t{nl}\n")
-    print(f"{len(rows)} words mined (min-count {args.min_count}, min-ratio {args.min_ratio})")
+    return existing
+
+
+def dev_score(rows, hand_always: dict, dev_dir: Path):
+    """On the DEV units: of the capitalised mid-sentence tokens, how many are covered by hand table + mined rows (recall);
+    of the lower-case mid-sentence tokens, how many would be wrongly capitalised (false capitals)."""
+    table = dict(hand_always)
+    for w, top, _, _ in rows:
+        table[w] = top
+    cap_total = cap_hit = low_total = low_hit = 0
+    for f in sorted(dev_dir.glob("*.units.jsonl")):
+        if f.name.startswith(("sms_uci", "gutenberg")):
+            continue
+        for line in f.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            text = json.loads(line)["text"]
+            start = True
+            for m in TOKEN.finditer(text):
+                t = m.group(0)
+                if t[0] in ".!?\n":
+                    start = True
+                    continue
+                if not t[0].isalpha() or "'" in t:
+                    start = False
+                    continue
+                if start:
+                    start = False
+                    continue
+                lw = t.lower()
+                if t != lw and not t.isupper():
+                    cap_total += 1
+                    cap_hit += lw in table
+                elif t == lw:
+                    low_total += 1
+                    low_hit += lw in table
+    return cap_hit, cap_total, low_hit, low_total
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--cache", default=str(DEFAULT_CACHE))
+    ap.add_argument("--out", default=None)
+    ap.add_argument("--min-count", type=int, default=8)
+    ap.add_argument("--min-ratio", type=float, default=0.9)
+    ap.add_argument("--min-docs", type=int, default=3)
+    ap.add_argument("--common-count", type=int, default=20)
+    ap.add_argument("--common-ratio", type=float, default=0.95)
+    ap.add_argument("--existing", default="clackpad/app/src/main/assets/casing_en.txt")
+    ap.add_argument("--sweep-dev", default=None, help="<sets>/dev: print recall / false capitals on DEV for a grid of thresholds")
+    args = ap.parse_args(argv)
+    existing = load_existing(args.existing)
+    st = collect(Path(args.cache))
+    if args.sweep_dev:
+        hand = {}
+        for line in Path(args.existing).read_text(encoding="utf-8").splitlines():
+            parts = line.split("\t")
+            if len(parts) == 3 and parts[2].strip() == "always" and not line.startswith("#"):
+                hand[parts[0]] = parts[1]
+        print("min_count min_ratio min_docs common_count common_ratio | words | dev recall (capitalised tokens covered) | dev false capitals (lower-case tokens hit)")
+        for mc in (3, 5, 8, 15):
+            for mr in (0.8, 0.9, 0.95):
+                for md in (2, 3):
+                    for cc, cr in ((20, 0.95), (60, 0.98)):
+                        rows = select(st, existing, mc, mr, md, cc, cr)
+                        ch, ct, lh, lt = dev_score(rows, hand, Path(args.sweep_dev))
+                        print(f"{mc:3d} {mr:.2f} {md} {cc:3d} {cr:.2f} | {len(rows):5d} | {100*ch/ct:5.1f}% ({ch}/{ct}) | {100*lh/lt:.3f}% ({lh}/{lt})")
+        return
+    rows = select(st, existing, args.min_count, args.min_ratio, args.min_docs, args.common_count, args.common_ratio)
+    if args.out:
+        with open(args.out, "w", encoding="utf-8", newline="\n") as f:
+            for w, top, nc, nl in rows:
+                f.write(f"{w}\t{top}\talways\t{nc}\t{nl}\n")
+    print(f"{len(rows)} words mined (min-count {args.min_count}, min-ratio {args.min_ratio}, min-docs {args.min_docs})")
 
 
 if __name__ == "__main__":

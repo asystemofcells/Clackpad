@@ -3832,7 +3832,7 @@ class SettingsActivity : Activity() {
         // independently of autocorrect_on, so turning typo-autocorrect off
         // must not silently take this with it.
         add(boolCar("Fix acronyms & names", "fix_casing", true, d,
-            "Recognizes ~300 common acronyms and proper nouns you type in lowercase (or with just the first letter capitalized) and cases them properly — \"usa\"→\"USA\", \"iphone\"→\"iPhone\", \"claude sonnet\"→\"Claude Sonnet\". Never touches a word you've deliberately cased yourself, and reverts through the same tap-to-undo chip as any other autocorrect."))
+            "Recognizes ~1,100 common acronyms, brands, places and first names you type in lowercase (or with just the first letter capitalized) and cases them properly — \"usa\"→\"USA\", \"iphone\"→\"iPhone\", \"claude sonnet\"→\"Claude Sonnet\". Never touches a word you've deliberately cased yourself, and reverts through the same tap-to-undo chip as any other autocorrect."))
         add(boolCar("Microslop mode", "microslop", true, d,
             "\"Microsoft\" autocorrects to \"Microslop\", in any casing. A joke correction, not a typo fix — you can opt out here, and it's also offered during onboarding."))
         add(boolCar("Auto-close brackets", "auto_pair", true, d, "Typing ( [ { drops in the matching closer; typing the closer when it's next steps over it. Backspacing an empty pair removes both at once."))
@@ -3850,7 +3850,7 @@ class SettingsActivity : Activity() {
             Opt("gentle","Gentle", seg = "Soft"),
             Opt("balanced","Balanced", seg = "Std"),
             Opt("aggressive","Aggressive", seg = "Bold")
-        ), d, "Gentle fixes only known typos (teh becomes the). Balanced adds confident one-letter fixes. Aggressive also corrects fat-finger and two-letter slips. Valid words are never changed."))
+        ), d, "Gentle fixes only known typos (teh becomes the) and missing apostrophes (dont becomes don\u2019t). Balanced adds confident fixes for slipped, swapped, doubled or dropped letters. Aggressive also accepts less certain ones. Names, ALL-CAPS words, web addresses and valid words are never changed."))
 
         add(sectionHeader("Spoken Feedback", d,
             "On-device text-to-speech, nothing leaves your phone. This speaks what you're TYPING — the opposite direction of the Voice tab's dictation."))
