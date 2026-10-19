@@ -280,7 +280,7 @@ class KbConfigTest {
         val missing = listOf("A|space|bksp|enter", "BCDEFGHIJKLM", "NOPQRSTUVWXY")
         val (missingOk, missingMsg) = KbConfig.validateCustomGrid(missing)
         assertFalse(missingOk)
-        assertEquals("1 letters unplaced: Z", missingMsg)
+        assertEquals("1 letter unplaced: Z", missingMsg)
 
         // A duplicated letter across a token row and a legacy row is still
         // caught, same "appears more than once" rule as a pure-letter grid.

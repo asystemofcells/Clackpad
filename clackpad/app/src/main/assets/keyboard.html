@@ -3978,7 +3978,7 @@ function validateCustomGrid(rows){
     }
   }
   const missing=[]; for(let i=0;i<26;i++){ const L=String.fromCharCode(65+i); if(!seen[L]) missing.push(L); }
-  if(missing.length) return {ok:false, reason:`${missing.length} letters unplaced: ${missing.join(',')}`, missing};
+  if(missing.length) return {ok:false, reason:`${missing.length} letter${missing.length===1?'':'s'} unplaced: ${missing.join(',')}`, missing};
   return {ok:true, missing:[]};
 }
 
