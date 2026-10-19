@@ -10,6 +10,7 @@ absent word scores bow + (score at the next lower order), and the unigram scores
                                by `context_from_events`; prefix = lower-case letters typed so far ('' = REST)
 """
 
+import math
 import struct
 import sys
 import zlib
@@ -162,7 +163,10 @@ class NgramModel:
     def rank(self, ctx, prefix, max_out, exclude_repeat=True):
         return [self.words[w] if isinstance(w, int) else w for w in self.rank_ids(ctx, prefix, max_out, exclude_repeat)]
 
-    def rank_ids(self, ctx, prefix, max_out, exclude_repeat=True):
+    len_bonus = 0.0          # experiment hook (see the dev notes): bonus = round(unit * lambda * ln(saved keys))
+    cache_bonus = 0
+
+    def rank_ids(self, ctx, prefix, max_out, exclude_repeat=True, recent=None):
         """Like rank() but model words are returned as ids (ints) and dictionary-tail words as strings."""
         ents = []
         L = len(ctx)
@@ -196,6 +200,11 @@ class NgramModel:
                     continue
                 v = e[1].get(w)
                 s = -v if v is not None else e[0] + s
+            if self.len_bonus:
+                saved = len(words[w]) - n
+                s += int(round(self.unit * self.len_bonus * math.log(max(saved, 1))))
+            if recent and w in recent:
+                s += self.cache_bonus
             scored.append((-s, w))
         scored.sort()
         prev = ctx[-1] if ctx else -1

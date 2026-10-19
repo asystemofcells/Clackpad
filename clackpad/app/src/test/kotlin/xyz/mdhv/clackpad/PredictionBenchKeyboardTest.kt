@@ -26,10 +26,16 @@ class PredictionBenchKeyboardTest {
     private fun typeLazy(k: PredictionBenchKeyboard, s: String) { for ((i, c) in s.withIndex()) k.typeLazy(c, i) }
 
     @Test
-    fun `a new field starts with autocap on and the starter list showing`() {
+    fun `a new field starts with autocap on and the sentence starters showing`() {
+        // round 19 (deliberate change): the empty-field strip used to be the fixed lower-case REST list
+        // ("the and you ..."); it is now the n-gram model's sentence-start distribution, capitalised the way
+        // the auto-capitalised keyboard would type it.
         val k = kb(); k.reset("")
         assertTrue(k.shiftActive())
-        assertEquals(NativeSuggest.REST, k.displayed())
+        assertEquals(8, k.displayed().size)
+        assertTrue(k.displayed().all { it[0].isUpperCase() })
+        assertTrue("I" in k.displayed())
+        assertTrue("The" in k.displayed())
     }
 
     @Test
@@ -79,11 +85,14 @@ class PredictionBenchKeyboardTest {
     }
 
     @Test
-    fun `engine list after a word starts with that word's bigram followers from the shipped table`() {
+    fun `engine list after two words is the model's ranking for both of them`() {
+        // round 19 (deliberate change): the list used to be the bigram followers of the LAST word alone (what
+        // follows "you"); it now uses the two words ("thank you" -> for / so / very).
         val k = kb(); k.reset("thank you ")
-        val followers = NativeSuggest.bigramFollowers(RuntimeEnvironment.getApplication(), "you", 6)
-        assertTrue(followers.isNotEmpty())
-        assertEquals(followers, k.engineList.take(followers.size))
+        val m = NativeSuggest.ngramModel(RuntimeEnvironment.getApplication())!!
+        val want = m.rank(m.contextOf("thank you ", true), "", 8).map { m.text(it) }
+        assertEquals(want, k.engineList)
         assertEquals(8, k.engineList.size)
+        assertTrue("for" in k.engineList.take(3))
     }
 }

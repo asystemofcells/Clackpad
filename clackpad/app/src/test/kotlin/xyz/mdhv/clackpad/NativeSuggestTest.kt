@@ -174,6 +174,48 @@ class NativeSuggestTest {
         assertEquals(NativeSuggest.REST, out)
     }
 
+    // ── round 19 — the layering around the model's list ──────────────────────────────────────────────
+
+    @Test
+    fun `the user's own promoted words keep their place when the model fills the REST strip`() {
+        val model = listOf("m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8")
+        val out = NativeSuggest.suggest(
+            ctx, "", 8,
+            NativeSuggest.Inputs(bigramLeads = model, promoted = listOf("own1", "own2"), rest = true),
+        )
+        assertEquals(8, out.size)
+        assertEquals(listOf("m1", "m2", "m3", "m4", "m5", "m6", "own1", "own2"), out)
+    }
+
+    @Test
+    fun `a learned pair still leads the model in REST and the model still follows it`() {
+        val out = NativeSuggest.suggest(
+            ctx, "", 8,
+            NativeSuggest.Inputs(
+                pairLeads = listOf("pair"), bigramLeads = listOf("m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8"),
+                promoted = listOf("own1"), rest = true,
+            ),
+        )
+        assertEquals(listOf("pair", "m1", "m2", "m3", "m4", "m5", "m6", "own1"), out)
+    }
+
+    @Test
+    fun `a complete model list suppresses the frequency scan, an incomplete one is topped up from it`() {
+        val topped = NativeSuggest.suggest(ctx, "th", 5, NativeSuggest.Inputs(bigramLeads = listOf("thx")))
+        assertEquals("thx", topped[0])
+        assertEquals(5, topped.size)
+        val complete = NativeSuggest.suggest(ctx, "th", 5, NativeSuggest.Inputs(bigramLeads = listOf("thx"), modelComplete = true))
+        assertEquals(listOf("thx"), complete)
+    }
+
+    @Test
+    fun `ranking is a pure function - the strip suggests, it never inserts`() {
+        val m = NativeSuggest.ngramModel(ctx)!!
+        val c = m.contextOf("thank you ", true)
+        val a = m.rank(c, "", 8).toList()
+        assertEquals(a, m.rank(c, "", 8).toList())
+    }
+
     @Test
     fun `the shipped n-gram asset loads against the bundled dictionary`() {
         // Replaces round7's "bigram asset parses, every head has <= 6 followers" (that table is gone: the

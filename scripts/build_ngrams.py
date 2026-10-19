@@ -123,15 +123,15 @@ class Params:
         self.M = 50000                       # words in the model (ids 0..M-1, sorted by unigram score)
         self.N = 4                           # highest n-gram order
         # relative per-token weight of each source when counts are pooled
-        self.weights = {"sms_uci": 3.0, "oasst1": 2.0, "hh_rlhf_helpful": 2.0, "tatoeba_eng": 1.0,
+        self.weights = {"sms_uci": 3.0, "oasst1": 2.0, "hh_rlhf_helpful": 2.0, "tatoeba_eng": 0.5,
                         "c4_en": 1.0, "gutenberg": 1.0}
         self.D = {2: 1.0, 3: 1.0, 4: 1.0}    # absolute discount per order (weighted-count units)
         self.uni_mix = 0.5                   # unigram = cont^a * raw^(1-a), a = uni_mix
         # pruning: keep an entry when its likelihood gain (count * ln(p / backoff estimate)) >= theta,
         # at most K per context, and only keep a context whose summed gain >= ctx_gain
-        self.theta = {2: 0.68, 3: 11.4, 4: 22.8}
+        self.theta = {2: 0.6, 3: 10.2, 4: 20.3}
         self.K = {2: 1000, 3: 40, 4: 12}
-        self.ctx_gain = {2: 0.0, 3: 13.7, 4: 27.4}
+        self.ctx_gain = {2: 0.0, 3: 12.2, 4: 24.4}
         self.unit = 12.0                     # quantisation: 1/unit nat per step
         self.cap_min_count = 15              # capitalisation forms: min mid-sentence occurrences
         self.cap_min_ratio = 0.9             # ... and min share of them that are capitalised
@@ -516,9 +516,9 @@ def prepare(units_by_src, dict_words, P):
     return prep
 
 
-def estimate_size(sparse, M, n_extras=2, n_case=0):
+def estimate_size(sparse, M, extras=("a", "i"), n_case=0):
     """Bytes of the file for these stored orders (exact for format v1)."""
-    size = 64 + M + 3 * M + n_extras * 3 + 3 * n_case
+    size = 64 + M + 3 * M + sum(1 + len(w) for w in extras) + 3 * n_case
     for n, sp in sparse.items():
         size += len(sp.keys) * (KEY_BYTES[n] + CNT_BYTES[n] + 1) + len(sp.ws) * 3
     return size
