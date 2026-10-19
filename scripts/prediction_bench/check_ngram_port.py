@@ -9,7 +9,7 @@
 
 The Kotlin lists are what the strip is built from, so they are cased (sentence starts, I, names, acronyms) and, for
 a typed word the dictionary does not know, may start with the fat-finger fix `closest`. The comparison is therefore
-case-insensitive and accepts "engine list minus its first entry == reference list". For an empty prefix after a
+case-insensitive (and treats the casing table's `Wi-Fi` as `wifi`) and accepts "engine list minus its first entry == reference list". For an empty prefix after a
 context the model never saw, the engine keeps the old REST starter list; the reference does the same here.
 Exit code 1 on any mismatch.
 """
@@ -42,7 +42,8 @@ def knows(model, ctx):
 
 
 def norm(lst):
-    return [w.lower().replace("’", "'") for w in lst]
+    """Case-insensitive; the casing table's one respelling (wifi -> Wi-Fi) compares equal to the dictionary word."""
+    return [w.lower().replace("’", "'").replace("wi-fi", "wifi") for w in lst]
 
 
 def main(argv=None):

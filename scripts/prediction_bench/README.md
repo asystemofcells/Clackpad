@@ -16,6 +16,9 @@ optional LM ceiling `onnxruntime` + `tokenizers`. Raw corpora live only in the c
 | `lm_baseline.py` | optional distilgpt2 (ONNX) next-word ceiling; skips cleanly without `onnxruntime` |
 | `check_port.py` | proves the Python port of the shipped engine equals the Kotlin engine item by item |
 | `compare_to_baseline.py`, `paired.py` | compares a new run with the frozen baseline: a PAIRED per-item test (needs the `per_item.jsonl.gz` the Kotlin run writes), or the conservative interval-overlap test without it |
+| `ngram_runtime.py`, `check_ngram_port.py` | round 19: the Python reference of the shipped n-gram model (`assets/ngram_en.bin`, built by `scripts/build_ngrams.py`), and the item-by-item check that the Kotlin engine's candidate lists equal it |
+| `round19_tables.py` | renders the "Round 19 results" tables (levels, paired differences) from a `metrics.json` |
+| `legacy/bigrams_en.txt` | the round-7 bigram table of the frozen baseline engine (no longer shipped); `baselines.AppModel` still reads it |
 | `typos.py`, `curated.py`, `phrases_curated.py` | the noise model and the hand-written sets |
 | `metrics.py`, `common.py`, `corpora.py`, `ngrams.py`, `baselines.py` | shared code |
 | `tests/` | `python3 -m unittest discover -s scripts/prediction_bench/tests` |
