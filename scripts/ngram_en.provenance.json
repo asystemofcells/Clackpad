@@ -1,20 +1,21 @@
 {
-  "bytes": 2638249,
-  "case_forms": 1426,
+  "bytes": 2618616,
+  "case_forms": 1341,
   "dict_crc32": 2201028575,
   "dict_words": 118708,
+  "names_left_out_of_narrative_sources": 8436,
   "orders": {
     "2": {
-      "contexts": 30480,
-      "entries": 399146
+      "contexts": 30361,
+      "entries": 396129
     },
     "3": {
-      "contexts": 68518,
-      "entries": 152011
+      "contexts": 67999,
+      "entries": 150768
     },
     "4": {
-      "contexts": 17382,
-      "entries": 25956
+      "contexts": 17169,
+      "entries": 25561
     }
   },
   "params": {
@@ -37,6 +38,8 @@
       "3": 12.2,
       "4": 24.4
     },
+    "drop_narrative_names": true,
+    "name_min_count": 3,
     "theta": {
       "2": 0.6,
       "3": 10.2,
@@ -53,15 +56,15 @@
       "tatoeba_eng": 0.5
     }
   },
-  "seconds": 30.4,
-  "sha256": "277d35bd4586dac994774424ba008ba38fb7b05f7cc1c3a37882d39e008b1841",
+  "seconds": 36.6,
+  "sha256": "7f4d83a85dc1ab0f9490337b2bad64c0f3fefc27cc30c2c601322f24de9dfa58",
   "train_events": {
-    "c4_en": 4452850,
-    "gutenberg": 2324696,
-    "hh_rlhf_helpful": 561796,
-    "oasst1": 287391,
-    "sms_uci": 63030,
-    "tatoeba_eng": 2364830
+    "c4_en": 4446168,
+    "gutenberg": 2323038,
+    "hh_rlhf_helpful": 561659,
+    "oasst1": 286971,
+    "sms_uci": 62723,
+    "tatoeba_eng": 2364622
   },
   "train_units": {
     "c4_en": 244074,

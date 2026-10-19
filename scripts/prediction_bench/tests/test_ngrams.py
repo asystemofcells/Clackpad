@@ -2,6 +2,8 @@
 corpus: tokenisation, the licence gate, smoothing arithmetic, pruning limits, the file format round trip and
 determinism. Fast (a few seconds): no benchmark cache is needed."""
 
+import hashlib
+import json
 import sys
 import tempfile
 import unittest
@@ -40,7 +42,7 @@ def build_toy(**kw):
     P = small_params(**kw)
     units = toy_units()
     prep = B.prepare(units, DICT, P)
-    tables, _ = B.count_orders(prep.ev, P.weights, P.N, prep.M)
+    tables, _ = B.count_orders(prep.ev, P.weights, P.N, prep.M, prep.drop)
     data, sparse, q1, cases = B.finish(prep, tables, P, units, DICT, DICT_CRC)
     return P, prep, tables, data, sparse, q1, cases
 
@@ -176,6 +178,174 @@ class FormatRoundTripTest(unittest.TestCase):
         self.assertEqual(cases.get(prep.wid["i"]), 1)
         self.assertEqual(cases.get(prep.wid["tom"]), 1)
         self.assertNotIn(prep.wid["then"], cases)    # only ever sentence-initial here: no evidence either way
+
+
+class CleaningTest(unittest.TestCase):
+    """HTML entities, placeholders, tags and URLs of the corpora must not become words (review fix-up)."""
+
+    def words(self, text, source=None):
+        return [w for k, w in B.tokens_of(B.clean_unit(text, source)) if k == "w"]
+
+    def test_entities_are_decoded_not_tokenised(self):
+        self.assertEqual(self.words("Me &amp; you"), ["me", "you"])
+        self.assertEqual(self.words("don&apos;t go"), ["don't", "go"])
+        self.assertEqual(self.words("say &quot;hi&quot;&nbsp;now"), ["say", "hi", "now"])
+        self.assertEqual(self.words("Service Center amp; Phone"), ["service", "center", "phone"])
+
+    def test_sms_placeholders(self):
+        # <#> stands for a number in the SMS collection: a number token, not the words lt / gt
+        self.assertEqual([k for k, _ in B.tokens_of(B.clean_unit("call &lt;#&gt; mins", "sms_uci"))], ["w", "n", "w"])
+        self.assertEqual(self.words("refilled by INR &lt;DECIMAL&gt; today"), ["refilled", "by", "inr", "today"])
+        self.assertEqual(self.words("find out @ &lt;URL&gt; now"), ["find", "out", "now"])
+
+    def test_urls_emails_and_tags_end_the_sentence_and_leave_no_words(self):
+        for text in ("see http://example.com/a?b=c now", "visit www.example.org now", "mail john.smith@gmail.com now", "a <p>b</p> now"):
+            kinds = [k for k, _ in B.tokens_of(B.clean_unit(text))]
+            self.assertIn("s", kinds, text)
+            self.assertTrue(set(self.words(text)) <= {"see", "now", "visit", "mail", "a", "b"}, text)
+
+    def test_a_title_keeps_the_name_in_the_sentence(self):
+        self.assertEqual([k for k, _ in B.tokens_of(B.clean_unit("Then Mr. Elton came. He left."))],
+                         ["w", "w", "w", "w", "s", "w", "w", "s"])
+        # but not a lower-case word after a stop
+        self.assertIn("s", [k for k, _ in B.tokens_of(B.clean_unit("see Dr. he said"))])
+
+    def test_the_assistant_is_not_addressed_in_the_assistant_corpora(self):
+        self.assertNotIn("assistant", self.words("Hey Assistant, do you know", "hh_rlhf_helpful"))
+        self.assertNotIn("open", self.words("Hello Open Assistant, hi", "oasst1"))
+        # other sources keep the word (a teaching assistant is a thing)
+        self.assertIn("assistant", self.words("my teaching assistant", "c4_en"))
+
+
+class NamesTest(unittest.TestCase):
+    """A name that only the novels and the translation exercises know is not taught by them (review fix-up)."""
+
+    def units(self):
+        narrative = ["Then Tom said that Tom was late.", "Tom and Mary left.", "I saw Tom again."] * 40
+        chat = ["I think you are right.", "See you at five.", "Monday works for me.", "Tom called me."] * 40
+        u = {s: list(chat) for s in B.SHIP_SOURCES}
+        for s in B.NARRATIVE_SOURCES:
+            u[s] = list(narrative)
+        return u
+
+    def test_names_are_found_from_capitalisation_and_i_is_not_one(self):
+        u = self.units()
+        P = small_params()
+        counts = B.capital_counts(u)
+        names = B.name_words(B.capital_forms(counts, P.name_min_count, P.cap_min_ratio))
+        self.assertIn("tom", names)
+        self.assertIn("mary", names)
+        self.assertNotIn("i", names)
+        self.assertNotIn("i'm", names)
+        self.assertNotIn("then", names)
+
+    def test_a_narrative_source_does_not_teach_a_name_but_still_teaches_the_rest(self):
+        u = self.units()
+        with_drop = B.prepare(u, DICT, small_params())
+        without = B.prepare(u, DICT, small_params(drop_narrative_names=False))
+        self.assertIn("tom", with_drop.names)
+        p_with = float(with_drop.p1[with_drop.wid["tom"]])
+        p_without = float(without.p1[without.wid["tom"]])
+        self.assertLess(p_with, 0.75 * p_without, "Tom must be less likely when two of six sources stop teaching it")
+        self.assertGreater(with_drop.wid["tom"], without.wid["tom"], "... and rank lower in the unigram order")
+        # the words around it are still counted from those sources: "late" appears only in the narrative text
+        self.assertGreater(float(with_drop.p1[with_drop.wid["late"]]), 0.0)
+        self.assertLess(with_drop.wid["late"], without.M)
+
+    def test_the_drop_masks_cover_exactly_the_narrative_sources(self):
+        u = self.units()
+        prep = B.prepare(u, DICT, small_params())
+        self.assertEqual(set(prep.drop), set(B.NARRATIVE_SOURCES))
+        mask = prep.drop["gutenberg"]
+        self.assertTrue(mask[prep.wid["tom"]])
+        self.assertFalse(mask[prep.wid["you"]])
+        self.assertFalse(mask[prep.M + B.BOS_OFF])
+
+    def test_windows_ending_in_a_dropped_word_are_left_out_at_every_order(self):
+        M = 10
+        BOS = M + B.BOS_OFF
+        E = np.array([BOS, 1, 2, 3, BOS, 1, 2, 4], dtype=np.int32)
+        drop = np.zeros(M + 4, dtype=bool)
+        drop[3] = True
+        self.assertEqual(len(B.window_codes(E, 1, M)), 6)
+        self.assertEqual(len(B.window_codes(E, 1, M, drop)), 5)      # the one target 3
+        self.assertEqual(len(B.window_codes(E, 2, M)), 6)            # (BOS 1) (1 2) (2 3) (BOS 1) (1 2) (2 4)
+        self.assertEqual(len(B.window_codes(E, 2, M, drop)), 5)
+        self.assertEqual(len(B.window_codes(E, 3, M)), 4)
+        self.assertEqual(len(B.window_codes(E, 3, M, drop)), 3)
+
+
+ASSET = B.ASSETS / "ngram_en.bin"
+PROV = B.REPO / "scripts" / "ngram_en.provenance.json"
+
+
+@unittest.skipUnless(ASSET.exists(), "no shipped asset")
+class ShippedAssetTest(unittest.TestCase):
+    """Properties of the model that is actually in the APK (read through the Python reference runtime)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.m = R.NgramModel(ASSET.read_bytes(), DICT)
+
+    def next(self, text, n=8):
+        m = self.m
+        return m.rank(m.context_from_events(m.events(text)), "", n)
+
+    def complete(self, text, prefix, n=12):
+        m = self.m
+        return m.rank(m.context_from_events(m.events(text)), prefix, n)
+
+    def test_the_asset_is_the_one_the_provenance_file_describes(self):
+        prov = json.loads(PROV.read_text())
+        data = ASSET.read_bytes()
+        self.assertEqual(hashlib.sha256(data).hexdigest(), prov["sha256"])
+        self.assertEqual(len(data), prov["bytes"])
+        self.assertEqual(prov["dict_crc32"], DICT_CRC)
+        self.assertLess(len(data), 3_000_000)
+
+    def test_no_markup_artefact_is_a_top_follower_of_any_context_that_names_a_strip(self):
+        m = self.m
+        banned = {m.wid[w] for w in ("amp", "lt", "gt", "quot", "nbsp", "apos", "decimal") if w in m.wid}
+        for n in (2, 3, 4):
+            keys, off, bow, ws, q = m.orders[n]
+            for i in range(len(keys)):
+                a, b = int(off[i]), int(off[i + 1])
+                size = b - a
+                top = ws[a:min(b, a + (5 if n == 2 else 3))].tolist()     # ("bi" -> "amp", bi-amp, sits at 8 of 8)
+                if (n == 2 and size >= 8) or (n > 2 and size >= 5):
+                    self.assertFalse(banned & set(top), (n, int(keys[i]), [m.words[x] for x in top]))
+
+    def test_no_corpus_name_leads_the_unigram_order(self):
+        m = self.m
+        for w in ("tom", "mary", "darcy", "zarathustra", "rochester", "elton", "brownlow", "elinor", "dashwood"):
+            if w in m.wid:
+                self.assertGreater(m.wid[w], 1500, w)
+        # and short prefixes complete to ordinary words
+        for p in ("t", "to", "d", "da", "z", "ro", "el", "br"):
+            names = {"tom", "mary", "darcy", "zarathustra", "rochester", "elton", "brownlow", "elinor", "dashwood", "tobias", "bruno"}
+            self.assertFalse(names & set(self.complete("", p)[:5]), p)
+        self.assertNotIn("tom", self.next(""))
+
+    def test_a_determiner_is_followed_by_what_follows_it(self):
+        function = {"and", "to", "of", "is", "for", "that", "in", "a"}
+        for c in ("the ", "I saw the ", "of the ", "your ", "their ", "her ", "my ", "our "):
+            self.assertFalse(function & set(self.next(c)[:5]), (c, self.next(c)))
+        for p in ("t", "a", "o"):
+            self.assertFalse((function | {"the"}) & set(self.complete("I saw the ", p)[:5]), p)
+
+    def test_a_word_follows_itself_only_when_stored_strongly(self):
+        self.assertIn("bye", self.next("bye "))
+        self.assertNotIn("the", self.next("the "))
+        self.assertNotIn("the", self.complete("the ", "t"))
+
+    def test_a_stop_with_nothing_after_it_is_not_a_sentence_end(self):
+        m = self.m
+        bos = m.BOS
+        self.assertEqual(m.context_from_events(m.events("It works.")), [bos, m.wid["it"], m.wid["works"]])
+        self.assertEqual(m.context_from_events(m.events("go to www.")), [m.wid["go"], m.wid["to"], m.wid["www"]])
+        self.assertEqual(m.context_from_events(m.events("It works. ")), [bos])
+        self.assertEqual(m.context_from_events(m.events('He said "go."')), m.context_from_events(m.events("He said go")))
+        self.assertEqual(m.context_from_events(m.events("Ok. hi")), [bos, m.wid["hi"]])
 
 
 if __name__ == "__main__":

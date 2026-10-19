@@ -21,6 +21,13 @@ package xyz.mdhv.clackpad
  *     s = -q1[w];  for order in (bigram, trigram, 4-gram) with a context entry:
  *         s = if (w is stored) -q(w) else bow(context) + s
  *
+ * with one guard (finding "the -> and to of", docs R19.10): when the bigram head stores at least [RICH_MIN]
+ * followers it names enough words to fill a strip, so a word it does not store may not outscore the weakest one
+ * it does: at the bigram step `s = min(bow + s, -q(weakest stored) - 1)`. Without it "the" backed off to the
+ * unigram order, which put and / to / of / is ahead of every real follower of "the". And a word is offered
+ * right after itself only when the bigram stores that pair at least as strongly as [REPEAT_MAX_Q] ("bye bye",
+ * not "the the").
+ *
  * Ranking is by (score descending, id ascending). Thread-safe through [rank]'s lock (one scratch set).
  * Everything here is lookup: no learning, no persistence, no network.
  */
@@ -184,8 +191,10 @@ class NgramModel private constructor(
     /**
      * The context for the text before the caret ([before], WITHOUT any half-typed word): the ids of up to
      * three previous tokens, oldest first, cut at the last sentence start and before any unknown word. A
-     * sentence ends at . ! ? or a line break; a comma and a number are tokens of their own; the start of
-     * the field ([atFieldStart]) is a sentence start. Curly apostrophes count as '.
+     * sentence ends at . ! ? (unless that is the very end of [before], bar one closing quote or bracket: the
+     * board treats a stop as a sentence end only once whitespace follows it) or a line break; a comma and a
+     * number are tokens of their own; the start of the field ([atFieldStart]) is a sentence start. Curly
+     * apostrophes count as '.
      */
     fun contextOf(before: String, atFieldStart: Boolean): IntArray {
         val ev = IntArray(before.length + 2)
@@ -224,7 +233,12 @@ class NgramModel private constructor(
                 i = j
             } else if (c == '.' || c == '!' || c == '?') {
                 while (i + 1 < n && (before[i + 1] == '.' || before[i + 1] == '!' || before[i + 1] == '?')) i++
-                if (ne == 0 || ev[ne - 1] != bos) ev[ne++] = bos
+                // a stop with nothing after it (but one closing quote or bracket) is not a sentence end yet: the
+                // board arms its capitalisation on terminal punctuation FOLLOWED BY whitespace ("It works." and
+                // "www." keep the context of the word before the stop; the space makes it a sentence start)
+                var k = i + 1
+                if (k < n && fold(before[k]).let { it == '"' || it == '\'' || it == ')' || it == ']' }) k++
+                if (k < n && (ne == 0 || ev[ne - 1] != bos)) ev[ne++] = bos
                 i++
             } else if (c == ',') {
                 ev[ne++] = comma
@@ -253,8 +267,8 @@ class NgramModel private constructor(
      * Up to [maxOut] candidates for [prefix] (lower case, may hold an apostrophe; empty = the next word),
      * best first, as codes for [text]: >= 0 is a model word, < 0 is `-(dictionary index + 1)` of a
      * dictionary word the model does not hold (appended in dictionary order when the model has fewer than
-     * [maxOut] matches). A completion is always strictly longer than the prefix. For an empty prefix the
-     * word just typed is not offered again unless the model has seen it follow itself.
+     * [maxOut] matches). A completion is always strictly longer than the prefix. The word just typed is not
+     * offered again (as the next word or as a completion) unless the model stores it following itself, strongly.
      */
     @Synchronized
     fun rank(ctx: IntArray, prefix: String, maxOut: Int): IntArray {
@@ -312,12 +326,16 @@ class NgramModel private constructor(
             }
         }
 
+        // the weakest stored follower of a rich bigram head: words stored nowhere may not score above it
+        var floor2 = Int.MAX_VALUE
+        if (i2 >= 0 && o2!!.off[i2 + 1] - o2.off[i2] >= RICH_MIN) floor2 = -u8(o2.qOff + o2.off[i2 + 1] - 1) - 1
+
         // score and order: (score descending, id ascending) packed into one long
         val keys = LongArray(np)
         for (k in 0 until np) {
             val w = pool[k]
             var s = -q1(w)
-            if (i2 >= 0) { val v = slot2[w]; s = if ((v ushr 8) == g) -(v and 0xFF) else bow(o2!!, i2) + s }
+            if (i2 >= 0) { val v = slot2[w]; s = if ((v ushr 8) == g) -(v and 0xFF) else minOf(bow(o2!!, i2) + s, floor2) }
             if (i3 >= 0) { val v = slot3[w]; s = if ((v ushr 8) == g) -(v and 0xFF) else bow(o3!!, i3) + s }
             if (i4 >= 0) { val v = slot4[w]; s = if ((v ushr 8) == g) -(v and 0xFF) else bow(o4!!, i4) + s }
             keys[k] = ((-s + 4096).toLong() shl 20) or w.toLong()
@@ -329,7 +347,7 @@ class NgramModel private constructor(
         for (key in keys) {
             if (no >= maxOut) break
             val w = (key and 0xFFFFF).toInt()
-            if (pn == 0 && w == prev && !(i2 >= 0 && (slot2[w] ushr 8) == g)) continue
+            if (w == prev && !(i2 >= 0 && (slot2[w] ushr 8) == g && (slot2[w] and 0xFF) <= REPEAT_MAX_Q)) continue
             out[no++] = w
         }
         if (pn > 0 && no < maxOut) {
@@ -400,6 +418,10 @@ class NgramModel private constructor(
         private const val SCAN_MATCHES = 24
         /** Dictionary words (not in the model) appended when the model has too few matches. */
         private const val TAIL_MATCHES = 12
+        /** A bigram head with this many stored followers is rich enough for the unstored-word guard in [rank]. */
+        private const val RICH_MIN = 8
+        /** Largest stored score (units of 1/12 nat, -ln p) at which a word may follow itself: 5 nats, p >= 0.67 %. */
+        private const val REPEAT_MAX_Q = 60
         private const val VERSION = 1
 
         private val KEY_BYTES = intArrayOf(0, 0, 2, 4, 6)

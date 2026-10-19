@@ -6480,6 +6480,17 @@ class SettingsActivity : Activity() {
         add(stepLink("Wiktionary via Wiktextract (CC BY-SA 4.0)", "https://kaikki.org", d))
         add(hint(MLDICT_NOTICE, d))
 
+        // round 19 — the next-word statistics. Counts only (no text) from the train split of six openly
+        // licensed corpora, computed offline by scripts/build_ngrams.py; the same list is in NOTICE.md.
+        add(hint("Next-word suggestions use word-pair statistics (counts only, no text), computed offline from " +
+                 "these openly licensed corpora:", d))
+        add(stepLink("SMS Spam Collection — Almeida & Hidalgo (CC BY 4.0)", "https://doi.org/10.24432/C5CC84", d))
+        add(stepLink("OpenAssistant OASST1 — LAION (Apache-2.0)", "https://huggingface.co/datasets/OpenAssistant/oasst1", d))
+        add(stepLink("Anthropic HH-RLHF — Bai et al. (MIT)", "https://huggingface.co/datasets/Anthropic/hh-rlhf", d))
+        add(stepLink("Tatoeba — contributors (CC BY 2.0 FR)", "https://tatoeba.org", d))
+        add(stepLink("C4 — Raffel et al., via AI2 (ODC-By 1.0)", "https://huggingface.co/datasets/allenai/c4", d))
+        add(stepLink("Project Gutenberg (public domain)", "https://www.gutenberg.org", d))
+
         add(sectionHeader("Links", d))
         add(stepLink("Website: mdhv.xyz", "https://mdhv.xyz", d))
         add(stepLink("Privacy policy", "https://mdhv.xyz/clackpad/privacy", d))

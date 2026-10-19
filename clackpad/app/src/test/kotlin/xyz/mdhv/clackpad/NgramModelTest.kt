@@ -112,7 +112,27 @@ class NgramModelTest {
     fun `a curly apostrophe is read as an apostrophe and numbers with separators are one token`() {
         assertEquals(ids("don't").toList(), model.contextOf("don’t ", false).toList())
         assertEquals(listOf(model.num), model.contextOf("1,000.50 ", false).toList())
-        assertEquals(listOf(model.num, model.bos), model.contextOf("it costs 5.", false).toList().let { listOf(model.num, model.bos) })
+        // (this assertion used to be vacuous: it compared a list with a copy of itself)
+        assertEquals(ids("it", "costs").toList() + model.num, model.contextOf("it costs 5.", false).toList())
+        assertEquals(listOf(model.bos), model.contextOf("it costs 5. ", false).toList())
+    }
+
+    @Test
+    fun `a stop with nothing after it is not a sentence end yet, the whitespace after it makes it one`() {
+        // The board arms its capitalisation on terminal punctuation FOLLOWED BY whitespace; the model must agree,
+        // or "www." and "john.smith@gmail." and "It works." (caret right after the dot) get a sentence-start
+        // list in the wrong case. Found in review: all three used to give [I, the, what, Tom, ...].
+        assertEquals(listOf(model.bos) + ids("it", "works").toList(), model.contextOf("It works.", true).toList())
+        assertEquals(ids("go", "to", "www").toList(), model.contextOf("go to www.", true).toList())
+        assertEquals(listOf(model.bos), model.contextOf("It works. ", true).toList())
+        assertEquals(listOf(model.bos), model.contextOf("It works.\n", true).toList())
+        // ... and one closing quote or bracket may sit between the stop and the end of the text
+        assertEquals(model.contextOf("He said go", true).toList(), model.contextOf("He said \"go.\"", true).toList())
+        assertEquals(model.contextOf("see it", true).toList(), model.contextOf("(see it!)", true).toList())
+        assertEquals(listOf(model.bos), model.contextOf("He said \"go.\" ", true).toList())
+        // a stop in the middle of the text is a sentence end whatever follows it
+        assertEquals(listOf(model.bos) + ids("hi").toList(), model.contextOf("Ok. hi", true).toList())
+        assertEquals(listOf(model.bos) + ids("hi").toList(), model.contextOf("Ok. hi ", true).toList())
     }
 
     // ── next word ────────────────────────────────────────────────────────────────────────────────────
@@ -177,6 +197,10 @@ class NgramModelTest {
             }
         }
         assertEquals(12, complete("how ", "a").size)
+        // The brief's example, "how a" -> "are" FIRST, is NOT met: the training mix has more "how about" than
+        // "how are" (docs/PREDICTION_BENCHMARK.md R19.8), so "about" leads and "are" is second. This pins what is
+        // true, so a rebuild that changes it is noticed rather than assumed.
+        assertEquals("about", complete("how ", "a")[0])
         assertTrue("are is a top-3 completion of 'how a'", "are" in complete("how ", "a").take(3))
     }
 
@@ -216,6 +240,80 @@ class NgramModelTest {
     fun `maxOut bounds the list and zero gives nothing`() {
         assertEquals(3, next("the ", max = 3).size)
         assertTrue(model.rank(model.contextOf("the ", true), "", 0).isEmpty())
+    }
+
+    // ── review fix-up (docs R19.10) ──────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `a determiner is followed by words that follow it, not by the most frequent words of the language`() {
+        // Backoff arithmetic used to put and / to / of / is / for ahead of every real follower of "the": the
+        // centred, brightest chip of the strip read "and". The text has "the and" 8 times, "the same" 4,329.
+        val function = listOf("and", "to", "of", "is", "for", "that", "in", "a")
+        for (c in listOf("the ", "I saw the ", "of the ", "your ", "their ", "her ", "my ", "our ")) {
+            val top = next(c).take(5)
+            assertTrue("$c -> $top", top.none { it in function })
+        }
+        // ... also while a letter is typed: "the t" -> time, two, top; never "to" / "the"
+        for (p in listOf("t", "a", "o")) {
+            val out = complete("I saw the ", p).take(5)
+            assertTrue("I saw the $p -> $out", out.none { it in function || it == "the" })
+        }
+        // a sparse context still pads with the common words: the guard only applies to a head that names enough
+        assertEquals(8, next("hello zibblequonk ", false).size)
+    }
+
+    @Test
+    fun `names that only the novels and the translation exercises know do not lead a completion`() {
+        val cast = setOf("tom", "mary", "darcy", "zarathustra", "rochester", "elton", "brownlow", "elinor", "dashwood", "tobias", "bruno")
+        for (p in listOf("t", "to", "d", "da", "z", "r", "ro", "e", "el", "b", "br")) {
+            for (ctx in listOf("", "I need ", "ok ")) {
+                val out = complete(ctx, p).take(5)
+                assertTrue("'$ctx$p' -> $out", out.none { it in cast })
+            }
+        }
+        assertTrue("the sentence starters hold no name: ${next("")}", next("").none { it in cast })
+        assertTrue("... nor does the list after a question word: ${next("Did ")}", next("Did ").take(3).none { it in cast })
+    }
+
+    @Test
+    fun `entity and placeholder artefacts of the training text are not suggested`() {
+        // &amp; &lt;#&gt; <DECIMAL> and friends used to become the words amp, lt, gt, decimal: "i love you" -> amp.
+        val artefacts = setOf("amp", "lt", "gt", "quot", "nbsp", "apos", "decimal")
+        for (c in listOf("i love you ", "good night ", "I will call you ", "see you ", "thank you ", "let me ", "call me ",
+            "hey ", "hello ", "happy ", "what time ", "I think ", "the ", "to ", "of the ", "")) {
+            val out = next(c)
+            assertTrue("$c -> $out", out.none { it in artefacts })
+        }
+        for (p in listOf("a", "l", "g", "q", "n", "d")) assertTrue(complete("I saw the ", p).take(3).none { it in artefacts })
+    }
+
+    @Test
+    fun `a word follows itself only when the model stores that pair strongly`() {
+        assertTrue("bye bye: ${next("bye ")}", "bye" in next("bye "))
+        assertTrue("bye b: ${complete("bye ", "b")}", "bye" in complete("bye ", "b").take(3))
+        // "the the" is a typo in the web text, stored weakly: neither as the next word nor as a completion
+        assertFalse("the" in next("the "))
+        assertFalse("the" in complete("the ", "t"))
+        assertFalse("the" in complete("I saw the ", "th"))
+        assertFalse("no" in next("no ", max = 12))
+    }
+
+    @Test
+    fun `three words of context decide when the shorter contexts disagree`() {
+        // 4-gram: attention deficit hyperactivity -> disorder; the last two words alone give "and"
+        assertEquals("disorder", next("attention deficit hyperactivity ")[0])
+        assertEquals("and", next("deficit hyperactivity ")[0])
+        // the same for ordinary phrases
+        assertEquals("doing", next("how are you ")[0])
+        assertTrue("information in ${next("thanks for the ").take(3)}", "information" in next("thanks for the ").take(3))
+        assertTrue("first" !in next("thanks for the ").take(3))
+    }
+
+    @Test
+    fun `a comma is a token of its own and changes the prediction`() {
+        assertEquals("and", next("good morning, ")[0])
+        assertTrue(next("good morning, ") != next("good morning "))
+        assertTrue("i'm" in next("hey, ").take(2))
     }
 
     // ── casing forms ─────────────────────────────────────────────────────────────────────────────────

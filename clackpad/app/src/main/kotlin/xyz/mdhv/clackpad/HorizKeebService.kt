@@ -6607,8 +6607,16 @@ class HorizKeebService : InputMethodService() {
         refreshToolsCapabilities()
         builtLandscape = landscape
         // Pay the ~119k-word dictionary read now, off the main thread, so the
-        // very first typed letter doesn't wait on an asset load.
-        runCatching { nativeSuggestExecutor().execute { NativeSuggest.ensureLoaded(this) } }
+        // very first typed letter doesn't wait on an asset load. round 19 —
+        // the n-gram model (a 2.6 MB read plus its index build, which needs the
+        // dictionary) loads in the same background call, so the first strip
+        // does not wait for it either.
+        runCatching {
+            nativeSuggestExecutor().execute {
+                NativeSuggest.ensureLoaded(this)
+                NativeSuggest.ngramModel(this)
+            }
+        }
         applyWindowGeometry()
         handler.post { applyWindowGeometry(); syncToolsPanelGeometry() }
     }

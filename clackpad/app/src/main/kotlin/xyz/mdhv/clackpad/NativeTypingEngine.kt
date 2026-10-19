@@ -1424,9 +1424,17 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         return NativeSuggest.suggest(ctx, w, 12, inputs)
     }
 
-    /** The text before the caret ends a sentence (or the field is empty): the next word starts one. */
+    /**
+     * The text before the caret ends a sentence (or the field is empty): the next word starts one. This is the
+     * board's own auto-capitalisation rule ([WordPrefixRules.sentenceStartArmed]: terminal punctuation FOLLOWED BY
+     * whitespace, or a line break) plus the two cases [NgramModel.contextOf] also reads as a sentence start: an
+     * empty field that holds only blanks, and a line break followed by blanks. The strip and the model must agree,
+     * or a sentence-start list comes out in the wrong case.
+     */
     private fun isSentenceStart(ctxText: String, atFieldStart: Boolean): Boolean =
-        (ctxText.isNotEmpty() || atFieldStart) && WordPrefixRules.sentenceStartArmed(ctxText)
+        (atFieldStart && ctxText.isBlank()) ||
+            (ctxText.isNotEmpty() && WordPrefixRules.sentenceStartArmed(ctxText)) ||
+            ctxText.takeLastWhile { it.isWhitespace() }.any { it == '\n' || it == '\r' }
 
     /**
      * round 19 — [NgramModel.rank] turned into display strings: a word the training text mostly writes with a

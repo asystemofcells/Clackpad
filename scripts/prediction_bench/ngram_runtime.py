@@ -11,6 +11,7 @@ absent word scores bow + (score at the next lower order), and the unigram scores
 """
 
 import math
+import re
 import struct
 import sys
 import zlib
@@ -21,6 +22,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import build_ngrams as B  # noqa: E402  (token spec shared with the builder)
 
+DANGLING_STOP_RE = re.compile(r"[.!?]+[\"')\]]?\Z")
 REST_POOL = 32          # top-of-unigram words always scored for the empty prefix
 REST_BIGRAM = 64        # strongest bigram followers scored for the empty prefix
 SCAN_MATCHES = 24       # prefix matches taken from the unigram scan order
@@ -137,6 +139,9 @@ class NgramModel:
         """Token events of the text before the caret. The curly apostrophes the board inserts are folded to ',
         a newline is a sentence end, and the start of the field (at_field_start) is a sentence start."""
         text = text.replace("\u2019", "'").replace("\u2018", "'").replace("\r", "\n").replace("\n", " . ")
+        # a stop with nothing after it (at most one closing quote or bracket) is not a sentence end yet: the board
+        # arms its capitalisation on terminal punctuation FOLLOWED BY whitespace (www., john@gmail., "It works.")
+        text = DANGLING_STOP_RE.sub("", text, count=1)
         ev = [self.BOS] if at_field_start else []
         for kind, w in B.tokens_of(text):
             if kind == "w":
@@ -165,6 +170,15 @@ class NgramModel:
 
     len_bonus = 0.0          # experiment hook (see the dev notes): bonus = round(unit * lambda * ln(saved keys))
     cache_bonus = 0
+    # A bigram head with at least RICH_MIN stored followers is "rich": it names enough words to fill a strip, so a word
+    # it does not store at all (no order stores it) may not outscore the weakest one it does ("the" -> "and" is backoff
+    # arithmetic, not evidence). In "pen" mode (experiments only) the unstored words lose a flat unstored_pen instead.
+    rich_min = 8
+    unstored_mode = "cap"
+    unstored_pen = 0
+    # A word may follow itself only when the bigram stores that pair at least this strongly (-ln p <= 5 nats):
+    # "bye bye" (q 15), "ha ha", "hey hey" yes; "the the" (q 70, typos in the web text), "no no", "very very" no.
+    repeat_max_q = 60
 
     def rank_ids(self, ctx, prefix, max_out, exclude_repeat=True, recent=None):
         """Like rank() but model words are returned as ids (ints) and dictionary-tail words as strings."""
@@ -193,13 +207,21 @@ class NgramModel:
             for w in self.scan(prefix):
                 pool[w] = None
         scored = []
+        e2_ = ents[0][1] if ents and ents[0][0] == 2 else None
+        rich = e2_ is not None and len(e2_[2]) >= self.rich_min and self.unstored_mode != "none"
+        floor2 = -(e2_[1][e2_[2][-1]]) - 1 if rich else 0
         for w in pool:
             s = -int(self.q1[w])
             for _n, e in ents:
                 if e is None:
                     continue
                 v = e[1].get(w)
-                s = -v if v is not None else e[0] + s
+                if v is not None:
+                    s = -v
+                else:
+                    s = e[0] + s
+                    if _n == 2 and rich:
+                        s = min(s, floor2) if self.unstored_mode == "cap" else s - self.unstored_pen
             if self.len_bonus:
                 saved = len(words[w]) - n
                 s += int(round(self.unit * self.len_bonus * math.log(max(saved, 1))))
@@ -211,7 +233,7 @@ class NgramModel:
         out = []
         e2 = ents[0][1] if ents else None
         for _s, w in scored:
-            if n == 0 and exclude_repeat and w == prev and not (e2 is not None and w in e2[1]):
+            if exclude_repeat and w == prev and not (e2 is not None and e2[1].get(w, 10 ** 6) <= self.repeat_max_q):
                 continue
             out.append(w)
             if len(out) >= max_out:

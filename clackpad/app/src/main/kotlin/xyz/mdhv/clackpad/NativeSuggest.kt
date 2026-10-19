@@ -55,6 +55,10 @@ object NativeSuggest {
     @Volatile private var ngramAttempted = false
     private val lock = Any()
 
+    /** Test hook: how many times [suggest] walked the dictionary for a frequency-ordered scan (a model that
+     *  already holds every completion of the prefix makes the scan unnecessary: [Inputs.modelComplete]). */
+    @Volatile internal var dictionaryScans: Int = 0
+
     /** True once the corpus is in memory (i.e. [suggest] can return dictionary hits). */
     val isReady: Boolean get() = data != null
 
@@ -318,6 +322,7 @@ object NativeSuggest {
             if (w.length > lower.length && w.lowercase().startsWith(lower)) offerBase(w)
         }
         if (lead.size + base.size < max && !inputs.modelComplete && ensureLoaded(ctx)) {
+            dictionaryScans++
             val d = data; val st = starts; val en = ends
             if (d != null && st != null && en != null) {
                 // The bundled list is ASCII; a non-ASCII prefix simply has no

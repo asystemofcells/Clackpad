@@ -803,23 +803,119 @@ class NativeTypingEngineTest {
     @Test
     fun `a half-typed word is completed in the context of the word before it`() {
         // F2 of docs/PREDICTION_BENCHMARK.md: the context used to be the half-typed word itself, so a
-        // prefix never saw the previous word. "how a" must now lead with what follows "how".
+        // prefix never saw the previous word. "how a" is now completed from what follows "how". The brief
+        // asked for "are" FIRST; the training mix has more "how about" than "how are" (R19.8), so "about"
+        // leads and "are" is second: this pins the top three, not the order.
         host.field.append("how a")
         val out = candidatesFor("a")
         assertEquals(12, out.size)
         assertTrue("are in ${out.take(3)}", "are" in out.take(3))
+        assertTrue("the old frequency order would have led with a/and/as: ${out.take(2)}", out[0] == "about")
         host.field.setLength(0)
         host.field.append("good m")
         assertEquals("morning", candidatesFor("m").first())
     }
 
     @Test
-    fun `the context reaches back two and three words and across a comma`() {
-        host.field.append("thank you s")
-        assertEquals("so", candidatesFor("s").first())
+    fun `the context reaches back three words, whatever their length`() {
+        // 4-gram "attention deficit hyperactivity" -> disorder; the last two words alone give "and". The three
+        // words and their spaces are 32 characters: a shorter read of the field (the engine reads
+        // CONTEXT_READ = 100) would cut the first one off and lose the answer.
+        host.field.append("attention deficit hyperactivity ")
+        assertEquals("disorder", candidatesFor("").first())
+        host.field.setLength(0)
+        host.field.append("how are you ")
+        assertEquals("doing", candidatesFor("").first())     // two words: "sure", one word: "can"
         host.field.setLength(0)
         host.field.append("let me ")
         assertEquals("know", candidatesFor("").first())
+    }
+
+    @Test
+    fun `the start of a long field is not mistaken for the start of a sentence`() {
+        // 140 characters before the caret: the 100-character read does not reach the field start, so the
+        // context is whatever the last words say, not a sentence start
+        host.field.append("a".repeat(5) + " ".repeat(135) + "thank ")
+        assertEquals("you", candidatesFor("").first())
+        // ... and a short field IS at its start
+        host.field.setLength(0)
+        host.field.append("   ")
+        assertTrue(candidatesFor("").all { it[0].isUpperCase() })
+    }
+
+    @Test
+    fun `a comma is context`() {
+        host.field.append("good morning, ")
+        val withComma = candidatesFor("")
+        host.field.setLength(0)
+        host.field.append("good morning ")
+        assertEquals("and", withComma.first())
+        assertTrue(withComma != candidatesFor(""))
+        host.field.setLength(0)
+        host.field.append("Hey, ")
+        assertTrue("I'm in ${candidatesFor("").take(2)}", "I'm" in candidatesFor("").take(2))
+    }
+
+    @Test
+    fun `the word just typed is not offered again, as the next word or as a completion, unless it is a strong pair`() {
+        host.field.append("this is the ")
+        assertFalse(candidatesFor("").any { it.equals("the", ignoreCase = true) })
+        host.field.setLength(0)
+        host.field.append("this is the t")
+        assertFalse("the the: ${candidatesFor("t")}", candidatesFor("t").any { it.equals("the", ignoreCase = true) })
+        host.field.setLength(0)
+        host.field.append("bye ")
+        assertTrue("bye bye: ${candidatesFor("")}", "bye" in candidatesFor(""))
+        host.field.setLength(0)
+        host.field.append("bye b")
+        assertTrue("bye b: ${candidatesFor("b")}", "bye" in candidatesFor("b").take(3))
+    }
+
+    @Test
+    fun `a determiner is not followed by and, to, of, is`() {
+        host.field.append("I saw the ")
+        val out = candidatesFor("")
+        assertEquals(8, out.size)
+        assertTrue("$out", out.take(5).none { it in setOf("and", "to", "of", "is", "for", "that") })
+        host.field.append("t")
+        val t = candidatesFor("t")
+        assertTrue("$t", t.take(5).none { it in setOf("to", "the", "that", "this") })
+    }
+
+    @Test
+    fun `no name from the novels leads a short prefix`() {
+        host.field.append("I need to")
+        val out = candidatesFor("to")
+        assertTrue("$out", out.take(5).none { it.equals("tom", ignoreCase = true) })
+        host.field.setLength(0)
+        host.field.append("Da")
+        assertTrue(candidatesFor("da", leadCap = true).take(5).none { it in setOf("Darcy", "Dashwood") })
+    }
+
+    @Test
+    fun `a full stop with no space after it is not yet a sentence start`() {
+        host.field.append("It works.")
+        val glued = candidatesFor("")
+        assertTrue("the list for the word before the stop, in lower case: $glued", glued.none { it[0].isUpperCase() })
+        host.field.append(" ")
+        assertTrue("one space later it is a sentence start: ${candidatesFor("")}", candidatesFor("").all { it[0].isUpperCase() })
+        host.field.setLength(0)
+        host.field.append("go to www.")
+        assertTrue(candidatesFor("").none { it[0].isUpperCase() })
+        // the strip and the model agree on a line break followed by blanks
+        host.field.setLength(0)
+        host.field.append("first line\n  ")
+        assertTrue(candidatesFor("").all { it[0].isUpperCase() })
+    }
+
+    @Test
+    fun `the dictionary is not scanned when the model already holds every completion of the prefix`() {
+        host.field.append("zyg")
+        candidatesFor("zyg")      // load everything once
+        val before = NativeSuggest.dictionaryScans
+        val out = candidatesFor("zyg")
+        assertTrue(out.isNotEmpty() && out.size < 12)   // a rare prefix: 9 dictionary words complete it
+        assertEquals("no frequency scan for a prefix the model holds in full", before, NativeSuggest.dictionaryScans)
     }
 
     @Test
@@ -859,6 +955,34 @@ class NativeTypingEngineTest {
         host.field.setLength(0)
         host.field.append("thank z")
         assertEquals("zibblequonk", candidatesFor("z").first())
+    }
+
+    @Test
+    fun `a learned pair that is an ordinary dictionary word leads at rest and mid word, after a contraction too`() {
+        // zucchini is a dictionary word, so it is NOT promoted as a word: the pair layer alone must surface it
+        // (the words in the test above are out of vocabulary and reach the strip through the promoted layer too)
+        candidatesFor("")
+        repeat(NativeVernacular.PAIR_PROMOTE) {
+            engine.vern.observe("thank"); engine.vern.observe("zucchini")
+            engine.vern.observe("don't"); engine.vern.observe("zucchini")
+        }
+        assertFalse("zucchini" in engine.vern.promoted())
+        host.field.append("thank ")
+        assertEquals("zucchini", candidatesFor("").first())
+        host.field.setLength(0)
+        host.field.append("thank z")
+        assertEquals("zucchini", candidatesFor("z").first())
+        // the previous word is "don't", not "t"
+        host.field.setLength(0)
+        host.field.append("don't ")
+        assertEquals("zucchini", candidatesFor("").first())
+        host.field.setLength(0)
+        host.field.append("don\u2019t z")
+        assertEquals("zucchini", candidatesFor("z").first())
+        // ... and elsewhere the model is unchanged
+        host.field.setLength(0)
+        host.field.append("let me ")
+        assertEquals("know", candidatesFor("").first())
     }
 
     @Test

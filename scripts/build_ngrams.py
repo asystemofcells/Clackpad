@@ -34,6 +34,7 @@ USAGE
 
 import argparse
 import hashlib
+import html
 import os
 import re
 import struct
@@ -53,6 +54,14 @@ ASSETS = REPO / "clackpad" / "app" / "src" / "main" / "assets"
 SHIP_SOURCES = ("sms_uci", "oasst1", "hh_rlhf_helpful", "tatoeba_eng", "c4_en", "gutenberg")
 EVAL_ONLY_SOURCES = ("dailydialog", "empathetic", "wiki_misspellings", "birkbeck")
 
+# Sources whose cast of capitalised names is a property of the corpus, not of anybody's typing: Tatoeba's
+# translation exercises are about "Tom" and "Mary", the Gutenberg novels about Darcy, Rochester and Zarathustra.
+# Their contribution to a NAME is left out (see `capital_forms`, `Prepared.drop`); every other word they teach is kept.
+NARRATIVE_SOURCES = ("tatoeba_eng", "gutenberg")
+# Sources in which an assistant is being addressed ("Hey Assistant, ...", "Hello Open Assistant"): the addressee's
+# name is not something one writes to a friend.
+ASSISTANT_SOURCES = ("oasst1", "hh_rlhf_helpful")
+
 # --------------------------------------------------------------------------------------------------------
 # Tokenisation. This is a SPECIFICATION shared by this script, the Python reference runtime and
 # NgramModel.kt (which has a unit test pinning the same vectors).
@@ -69,6 +78,35 @@ WORD_ONLY_RE = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)*")
 # special token ids are M, M+1, M+2, M+3 for a model with M words
 SPECIALS = ("<s>", "<comma>", "<num>", "<unk>")
 MAX_WORDS = 65000          # ids must stay below 65532 (16 bits, four specials on top)
+
+
+# --------------------------------------------------------------------------------------------------------
+# Text cleaning before tokenisation. The corpora carry HTML-escaped text (`&amp;`, `&lt;#&gt;`, `don&apos;t`),
+# placeholders (`<#>` for a number in the SMS collection, `<DECIMAL>`, `<TIME>`, `<URL>`, `<EMAIL>`), markup tags
+# (`<p>`, `</script>`) and URLs. Tokenised as they stand they teach the model the "words" amp, lt, gt, apos, url,
+# decimal and p. So: entities are decoded first; a number placeholder becomes a number; a URL, an e-mail address, any
+# other <tag> and any other placeholder end the sentence (a window must not run across the gap they leave).
+# --------------------------------------------------------------------------------------------------------
+NUM_PLACEHOLDER_RE = re.compile(r"<(?:#|DECIMAL|TIME)>")
+BREAK_RE = re.compile(r"https?://\S+|www\.\S+|[\w.+-]+@[\w-]+\.[\w.-]+|</?[A-Za-z!?][^<>\s]{0,30}>|<[A-Z_]{2,20}>")
+# an entity whose ampersand was lost on the way ("Service Center amp; Phone")
+ENTITY_FRAGMENT_RE = re.compile(r"(?<=\s)(?:amp|lt|gt|quot|apos|nbsp);")
+ASSISTANT_RE = re.compile(r"\b(?:open[ -])?assistant\b", re.IGNORECASE)
+# "Mr. Elton", "Dr. Watson": the stop after a title is not a sentence end (without this every name that follows a
+# title looks sentence-initial, which hides it from the capitalisation statistics and teaches <s> -> Elton)
+TITLE_DOT_RE = re.compile(r"\b(Mr|Mrs|Ms|Dr|Prof|Capt|Col|Gen|Gov|Lt|Sgt|Rev|Hon|Mme|Mlle)\.(?=\s+[A-Z])")
+
+
+def clean_unit(text, source=None):
+    """One training unit, ready for `tokens_of`. Pure function of (text, source): no state, no locale."""
+    t = html.unescape(text)
+    t = ENTITY_FRAGMENT_RE.sub(" ", t)
+    t = TITLE_DOT_RE.sub(r"\1", t)
+    t = NUM_PLACEHOLDER_RE.sub(" 0 ", t)
+    t = BREAK_RE.sub(" . ", t)
+    if source in ASSISTANT_SOURCES:
+        t = ASSISTANT_RE.sub(" . ", t)
+    return t
 
 
 def tokens_of(text):
@@ -97,7 +135,7 @@ def read_dictionary():
 
 
 def read_train(cache: Path):
-    """{source: [unit text, ...]} in file order, refusing anything that is not a ship source."""
+    """{source: [cleaned unit text, ...]} in file order, refusing anything that is not a ship source."""
     path = cache / "derived" / "train_units.tsv"
     out = defaultdict(list)
     with open(path, "r", encoding="utf-8") as f:
@@ -110,7 +148,7 @@ def read_train(cache: Path):
                 raise SystemExit(f"refusing eval-only source {src!r} in the training input")
             if src not in SHIP_SOURCES:
                 raise SystemExit(f"refusing source {src!r}: not on the SHIP list {SHIP_SOURCES}")
-            out[src].append(parts[2])
+            out[src].append(clean_unit(parts[2], src))
     return out
 
 
@@ -135,6 +173,8 @@ class Params:
         self.unit = 12.0                     # quantisation: 1/unit nat per step
         self.cap_min_count = 15              # capitalisation forms: min mid-sentence occurrences
         self.cap_min_ratio = 0.9             # ... and min share of them that are capitalised
+        self.drop_narrative_names = True     # names count only where they come from a non-narrative source
+        self.name_min_count = 3              # ... a name: at least this many capitalised mid-sentence uses, 90 % of them
         for k, v in kw.items():
             if not hasattr(self, k):
                 raise TypeError(k)
@@ -171,17 +211,19 @@ def encode_units(units, wid, M):
     return np.asarray(out, dtype=np.int32)
 
 
-def provisional_vocab(units_by_src, weights, dict_words, M):
-    """Top-M words of (dictionary + 'a' + 'i') by weighted raw frequency; ties by the word itself."""
+def provisional_vocab(units_by_src, weights, dict_words, M, names=frozenset()):
+    """Top-M words of (dictionary + 'a' + 'i') by weighted raw frequency; ties by the word itself. A NAME
+    (`capital_forms`) is not counted where it comes from a narrative source."""
     allowed = set(dict_words) | {"a", "i"}
     cnt = defaultdict(float)
     for src in SHIP_SOURCES:
         wt = weights.get(src, 0.0)
         if wt <= 0:
             continue
+        skip = names if src in NARRATIVE_SOURCES else ()
         for u in units_by_src[src]:
             for kind, w in tokens_of(u):
-                if kind == "w" and w in allowed:
+                if kind == "w" and w in allowed and w not in skip:
                     cnt[w] += wt
     ranked = sorted(cnt.items(), key=lambda kv: (-kv[1], kv[0]))
     return [w for w, _ in ranked[:M]]
@@ -193,13 +235,18 @@ def provisional_vocab(units_by_src, weights, dict_words, M):
 # (so that continuation counts of lower orders stay complete); windows whose context holds <unk> are
 # dropped when the tables are stored.
 # --------------------------------------------------------------------------------------------------------
-def window_codes(E, n, M):
+def window_codes(E, n, M, drop=None):
+    """Codes of the windows of order n. `drop` (bool per id, optional) lists target words that must not be
+    counted from this stream: a window whose TARGET is one of them is left out, at every order alike (so the
+    continuation counts of the lower orders stay consistent)."""
     BOS, UNK = M + BOS_OFF, M + UNK_OFF
     N = len(E)
     idx = np.arange(N, dtype=np.int64)
     lastbos = np.maximum.accumulate(np.where(E == BOS, idx, -1))
     pos = idx - lastbos
     valid = (E < M) & (pos >= n - 1) & (idx >= n - 1)
+    if drop is not None:
+        valid &= ~drop[E]
     if n >= 3:
         cu = np.concatenate([[0], np.cumsum((E == UNK).astype(np.int64))])
         lo = np.clip(idx - n + 2, 0, N)
@@ -211,7 +258,7 @@ def window_codes(E, n, M):
     return code
 
 
-def count_orders(ev, weights, N, M):
+def count_orders(ev, weights, N, M, drop=None):
     """Per order n: (codes, vals). vals are weighted raw counts for the top order and weighted
     continuation counts (distinct left extensions, per source) below it; n-grams that start at <s> cannot be
     extended and keep their raw counts."""
@@ -219,8 +266,9 @@ def count_orders(ev, weights, N, M):
     uniq = {}
     for src, E in ev.items():
         d = {}
+        dr = drop.get(src) if drop else None
         for n in range(1, N + 1):
-            u, c = np.unique(window_codes(E, n, M), return_counts=True)
+            u, c = np.unique(window_codes(E, n, M, dr), return_counts=True)
             d[n] = (u, c.astype(np.float64))
         uniq[src] = d
     raw1 = np.zeros(M, dtype=np.float64)
@@ -254,7 +302,7 @@ def count_orders(ev, weights, N, M):
     return tables, raw1
 
 
-def unigram_order(ev, weights, M, uni_mix):
+def unigram_order(ev, weights, M, uni_mix, drop=None):
     """Pass A (provisional ids): weighted raw and continuation counts -> unigram score -> final id order."""
     uniq = {}
     raw1 = np.zeros(M)
@@ -264,9 +312,10 @@ def unigram_order(ev, weights, M, uni_mix):
         if wt <= 0:
             continue
         E = ev[src]
-        u1, c1 = np.unique(window_codes(E, 1, M), return_counts=True)
+        dr = drop.get(src) if drop else None
+        u1, c1 = np.unique(window_codes(E, 1, M, dr), return_counts=True)
         raw1[u1.astype(np.int64)] += c1 * wt
-        u2 = np.unique(window_codes(E, 2, M))
+        u2 = np.unique(window_codes(E, 2, M, dr))
         gu, gc = np.unique(u2 & mask_bits(1), return_counts=True)
         cc1[gu.astype(np.int64)] += gc * wt
     return unigram_probs(raw1, cc1, uni_mix)
@@ -396,7 +445,13 @@ def quantise_unigram(p1, P):
 # (I, I'm, Monday, English, Tom ...) is suggested with a capital first letter. Words in casing_en.txt keep
 # whatever CasingRules says at run time (acronyms, brands).
 # --------------------------------------------------------------------------------------------------------
-def casing_forms(units_by_src, wid, P):
+I_FORMS = ("i", "i'm", "i'll", "i've", "i'd")
+
+
+def capital_counts(units_by_src):
+    """(cap, low): per lower-case word, how often its mid-sentence occurrences in the TRAIN text are capitalised
+    (cap) and written in lower case (low). The first word of a unit or of a sentence says nothing and is not
+    counted. Any word of the text counts, not only the vocabulary."""
     cap = defaultdict(int)
     low = defaultdict(int)
     for src in SHIP_SOURCES:
@@ -407,10 +462,10 @@ def casing_forms(units_by_src, wid, P):
                 c = t[0]
                 if c.isalpha():
                     lw = t.lower()
-                    if not first and lw in wid:
+                    if not first:
                         if t == lw:
                             low[lw] += 1
-                        elif t[0].isupper() and (len(t) == 1 or t[1:] == t[1:].lower() or t.lower() in ("i'm", "i'll", "i've", "i'd")):
+                        elif t[0].isupper() and (len(t) == 1 or t[1:] == t[1:].lower() or lw in ("i'm", "i'll", "i've", "i'd")):
                             cap[lw] += 1
                         elif t[0].isupper() and len(t) > 1 and t.split("'")[0] == "I":
                             cap[lw] += 1
@@ -419,12 +474,27 @@ def casing_forms(units_by_src, wid, P):
                     first = False
                 else:
                     first = True
-    kinds = {}
-    for w in sorted(cap):
-        c, l = cap[w], low.get(w, 0)
-        if c >= P.cap_min_count and c / (c + l) >= P.cap_min_ratio:
-            kinds[wid[w]] = 1
-    return kinds
+    return cap, low
+
+
+def capital_forms(counts, min_count, min_ratio):
+    """Lower-case words with at least `min_count` capitalised mid-sentence occurrences, at least `min_ratio` of
+    all their mid-sentence occurrences: I, I'm, Monday, English, Tom, Darcy ..."""
+    cap, low = counts
+    return {w for w in sorted(cap) if cap[w] >= min_count and cap[w] / (cap[w] + low.get(w, 0)) >= min_ratio}
+
+
+def casing_forms(units_by_src, wid, P, forms=None):
+    """{model id: 1}: the capital forms (cap_min_count occurrences) that the model holds; they are suggested with a
+    capital first letter."""
+    if forms is None:
+        forms = capital_forms(capital_counts(units_by_src), P.cap_min_count, P.cap_min_ratio)
+    return {wid[w]: 1 for w in sorted(forms) if w in wid}
+
+
+def name_words(forms):
+    """The capitalised words that are names of something (everything but the pronoun I and its contractions)."""
+    return {w for w in forms if w not in I_FORMS}
 
 
 # --------------------------------------------------------------------------------------------------------
@@ -497,12 +567,27 @@ class Prepared:
     pass
 
 
+def drop_masks(names, wid, M):
+    """{narrative source: bool mask over ids (and the four specials)} of the target words that source may not
+    teach: the names (see NARRATIVE_SOURCES). Empty when `names` is."""
+    mask = np.zeros(M + 4, dtype=bool)
+    for w in names:
+        if w in wid:
+            mask[wid[w]] = True
+    return {src: mask for src in NARRATIVE_SOURCES} if names else {}
+
+
 def prepare(units_by_src, dict_words, P):
-    prov = provisional_vocab(units_by_src, P.weights, dict_words, P.M)
+    counts = capital_counts(units_by_src)
+    forms = capital_forms(counts, P.cap_min_count, P.cap_min_ratio)
+    # names: a looser test than the display one, because a name that mostly starts sentences ("Bruno is ...") is
+    # rarely seen in the middle of one
+    names = name_words(capital_forms(counts, P.name_min_count, P.cap_min_ratio)) if P.drop_narrative_names else set()
+    prov = provisional_vocab(units_by_src, P.weights, dict_words, P.M, names)
     wid0 = {w: i for i, w in enumerate(prov)}
     ev = {src: encode_units(units_by_src[src], wid0, len(prov)) for src in SHIP_SOURCES}
     M = len(prov)
-    p1u = unigram_order(ev, P.weights, M, P.uni_mix)
+    p1u = unigram_order(ev, P.weights, M, P.uni_mix, drop_masks(names, wid0, M))
     order = sorted(range(M), key=lambda i: (-p1u[i], i))
     perm = np.arange(M + 4, dtype=np.int32)
     for new, old in enumerate(order):
@@ -513,6 +598,9 @@ def prepare(units_by_src, dict_words, P):
     prep.wid = {w: i for i, w in enumerate(prep.words)}
     prep.ev = remap_events(ev, perm)
     prep.p1 = p1u[np.asarray(order)]
+    prep.forms = forms
+    prep.names = names
+    prep.drop = drop_masks(names, prep.wid, M)
     return prep
 
 
@@ -530,7 +618,7 @@ def finish(prep, tables, P, units_by_src, dict_words, dict_crc, kn=None):
     for n in range(2, P.N + 1):
         sparse[n] = prune_quantise(kn[n], n, P, prep.M)
     q1 = quantise_unigram(prep.p1, P)
-    cases = casing_forms(units_by_src, prep.wid, P)
+    cases = casing_forms(units_by_src, prep.wid, P, getattr(prep, "forms", None))
     return write_asset(P, prep.words, dict_words, dict_crc, q1, cases, sparse), sparse, q1, cases
 
 
@@ -542,7 +630,7 @@ def build(cache, P):
     dict_words = read_dictionary()
     dict_crc = zlib.crc32((ASSETS / "dict_full_en.txt").read_bytes())
     prep = prepare(units, dict_words, P)
-    tables, _raw1 = count_orders(prep.ev, P.weights, P.N, prep.M)
+    tables, _raw1 = count_orders(prep.ev, P.weights, P.N, prep.M, prep.drop)
     data, sparse, q1, cases = finish(prep, tables, P, units, dict_words, dict_crc)
     report = {
         "bytes": len(data),
@@ -559,7 +647,9 @@ def build(cache, P):
             "uni_mix": P.uni_mix, "theta": {str(k): v for k, v in P.theta.items()},
             "K": {str(k): v for k, v in P.K.items()}, "ctx_gain": {str(k): v for k, v in P.ctx_gain.items()},
             "unit": P.unit, "cap_min_count": P.cap_min_count, "cap_min_ratio": P.cap_min_ratio,
+            "drop_narrative_names": P.drop_narrative_names, "name_min_count": P.name_min_count,
         },
+        "names_left_out_of_narrative_sources": len(prep.names),
         "seconds": round(time.time() - t0, 1),
     }
     return data, report

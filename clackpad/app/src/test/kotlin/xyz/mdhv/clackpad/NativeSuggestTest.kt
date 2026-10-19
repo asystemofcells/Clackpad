@@ -201,11 +201,15 @@ class NativeSuggestTest {
 
     @Test
     fun `a complete model list suppresses the frequency scan, an incomplete one is topped up from it`() {
+        val s0 = NativeSuggest.dictionaryScans
         val topped = NativeSuggest.suggest(ctx, "th", 5, NativeSuggest.Inputs(bigramLeads = listOf("thx")))
         assertEquals("thx", topped[0])
         assertEquals(5, topped.size)
+        val s1 = NativeSuggest.dictionaryScans
+        assertEquals("an incomplete model list is topped up from the dictionary", s0 + 1, s1)
         val complete = NativeSuggest.suggest(ctx, "th", 5, NativeSuggest.Inputs(bigramLeads = listOf("thx"), modelComplete = true))
         assertEquals(listOf("thx"), complete)
+        assertEquals("a complete one does not walk the dictionary at all", s1, NativeSuggest.dictionaryScans)
     }
 
     @Test
