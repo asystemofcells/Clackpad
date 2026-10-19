@@ -219,6 +219,9 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
     var lang2: String = "off"; private set
     var privateMode: Boolean = false; private set
     var neverLearnField: Boolean = false; private set
+    /** round 19 — the focused field belongs to a code app (terminal, IDE): nothing is corrected, re-cased or capitalised
+     *  there. An identifier is not a typo (`usa`, `teh`, `im`), and a keyboard that "fixes" source code is worse than none. */
+    var codeField: Boolean = false; private set
     // stage3 — text-services prefs (item E/F).
     var inlineCalcOn: Boolean = true; private set
     var listContinueOn: Boolean = true; private set
@@ -418,12 +421,14 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
     }
 
     /** A new field (or a restart of the same one) got focus. [capsRequest] is what the field asks to
-     *  auto-capitalise ([FieldCaps.requestFor]). */
-    fun onFieldStart(pkg: String, neverLearn: Boolean, priv: Boolean, capsRequest: Int = FieldCaps.DEFAULT) {
+     *  auto-capitalise ([FieldCaps.requestFor]); [code] marks a code/terminal app, where nothing is corrected
+     *  or re-cased. */
+    fun onFieldStart(pkg: String, neverLearn: Boolean, priv: Boolean, capsRequest: Int = FieldCaps.DEFAULT, code: Boolean = false) {
         fieldCapsRequest = capsRequest and FieldCaps.MASK
         currentPkg = pkg
         neverLearnField = neverLearn
         privateMode = priv
+        codeField = code
         lastAc = null
         dblSpaceMark = null   // keyboard.html:9828's own field-reset
         casingPrevSignal = false   // round7/item5 — a new field starts no proper-noun run
@@ -776,7 +781,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         // `!CFG.autocorrect` early return leaves curWord unchanged, so
         // acObserveBoundary(vw) still calls vernObserve(vw) — keyboard.html
         // ~7156-7157/9381-9383). Only the ATTEMPT is gated below.
-        val eligibleForCorrection = autocorrectOn && word.length >= 2 && SIMPLE_LOWER.matches(word)
+        val eligibleForCorrection = autocorrectOn && !codeField && word.length >= 2 && SIMPLE_LOWER.matches(word)
         // round7/items5-6 — NEW behaviour, independent of [autocorrectOn]
         // (own prefs; see the field declarations' own doc). Only the CHEAP
         // shape gate lives out here (matches [eligibleForCorrection] exactly
@@ -787,9 +792,9 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         // has run (RISK: without it, reverting "USA" once would do nothing
         // — the chip-revert path adds the ORIGINAL typed text to these exact
         // sets, see [revertChoice]).
-        val eligibleForCasing = word.length >= 2 && SIMPLE_LOWER.matches(word)
+        val eligibleForCasing = !codeField && word.length >= 2 && SIMPLE_LOWER.matches(word)
         // round 19 — `i'm` typed in lower case: the pronoun is always a capital. Same switch as the lone "i".
-        val lowerIContraction = autocap && LOWER_I_CONTRACTION.matches(word)
+        val lowerIContraction = autocap && !codeField && LOWER_I_CONTRACTION.matches(word)
         val myEpoch = epoch
         val expectSuffix = word + breaker
         // round 19 — how the word was typed (case), whether it opens a sentence, the word before it and whether it

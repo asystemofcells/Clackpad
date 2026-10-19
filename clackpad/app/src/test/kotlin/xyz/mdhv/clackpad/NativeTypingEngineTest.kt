@@ -221,6 +221,28 @@ class NativeTypingEngineTest {
         assertTrue(host.appliedOps.isEmpty())
     }
 
+    // Round 19: the brief's guard rail "no autocorrect in password / incognito / code fields". The first two were already
+    // enforced (private mode, never-learn); code apps (terminal, IDE) were not.
+    @Test
+    fun `a code field is left alone -- no typo fix, no apostrophe, no re-casing, no I'm`() {
+        engine.onFieldStart("com.termux", neverLearn = false, priv = false, code = true)
+        for ((typed, orig) in listOf("teh" to "teh", "dont" to "dont", "usa" to "usa", "microsoft" to "microsoft", "i'm" to "i'm")) {
+            host.field.setLength(0)
+            host.appliedOps.clear()
+            host.field.append("x = $typed ")
+            engine.onWordFinalised(typed, " ")
+            assertTrue("$orig must stay as typed in a code field", host.appliedOps.isEmpty())
+            assertEquals("x = $orig ", host.field.toString())
+        }
+        // the same words are corrected in an ordinary field of the same app
+        engine.onFieldStart("com.termux", neverLearn = false, priv = false, code = false)
+        host.field.setLength(0)
+        host.appliedOps.clear()
+        host.field.append("well teh ")
+        engine.onWordFinalised("teh", " ")
+        assertEquals("well the ", host.field.toString())
+    }
+
     @Test
     fun `speech echo speaks the word as typed regardless of correction`() {
         val p = RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs_echo", 0)

@@ -9139,7 +9139,7 @@ class HorizKeebService : InputMethodService() {
         // runs inline, only lazily at the next word boundary (RISK 5).
         runCatching {
             engine().applyPrefs(prefs())
-            engine().onFieldStart(pkg, currentNeverLearnField, currentPrivateMode, fieldCapsRequest(info))
+            engine().onFieldStart(pkg, currentNeverLearnField, currentPrivateMode, fieldCapsRequest(info), currentCodeMode)
         }
         // typing-6/item — a dismissal is scoped to the field/app it happened
         // in, same as [smartChipDismissed]'s own JS reset points never
