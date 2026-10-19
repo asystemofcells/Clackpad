@@ -107,6 +107,14 @@ class WordDriftView @JvmOverloads constructor(
         // item13: speedMultiplier's clamp band -- a swipe can slow the field
         // to a quarter speed or speed it up to 3x, but never stop it dead or
         // send it into an unreadable blur.
+        /** How far a Latin word's ink reaches above its baseline / below it, as fractions of its size. */
+        private const val HEAD_ASCENT = 0.86f
+        private const val TRAIL_DESCENT = 0.28f
+        /** [onlyGlyphForTest] values. */
+        internal const val ALL = 0
+        internal const val HEAD_ONLY = 1
+        internal const val TRAIL_ONLY = 2
+
         const val SPEED_MULT_MIN = 0.25f
         const val SPEED_MULT_MAX = 3f
 
@@ -152,6 +160,20 @@ class WordDriftView @JvmOverloads constructor(
      *  brightness AND depth-by-size together are what read as "the head is
      *  closest", same coupling principle as DRIFT's `d`. */
     var matrixHeadSizeMult: Float = 1f
+    /** Ink of the head glyph (the nearest, biggest word of a column). White by default;
+     *  a host that wants a ghost backdrop dims or tints it instead. */
+    var matrixHeadColor: Int = Color.WHITE
+    /** Multiplies every MATRIX glyph's alpha. 1 = as designed (head fully opaque); a host that
+     *  draws the field BEHIND copy it must not compete with lowers it. */
+    var matrixAlphaScale: Float = 1f
+        set(value) { field = value.coerceIn(0f, 1f) }
+    /** Keeps the trail CLEAR of the head word. A column's words are [matrixTextSize] x 1.3 apart, which
+     *  is right for words of one size; but when the head is [matrixHeadSizeMult] times bigger, the first
+     *  trail word's line falls inside the head's own height, so its letters are printed straight through
+     *  the head's ascenders (the "whisper over murmur" garble). On, the first trail word starts above the
+     *  head's ink (plus a little air) and the rest follow at the usual pitch. Off (the default) is the
+     *  old, evenly spaced column that [DictionaryActivity]'s same-size head and trail want. */
+    var matrixClearHead: Boolean = false
 
     /** Explicit opt-in only (item1-a step 1) -- both production hosts set
      *  this themselves; the class default stays DRIFT. */
@@ -364,11 +386,23 @@ class WordDriftView @JvmOverloads constructor(
         if (needsResort) items.sortBy { it.d }
     }
 
+    /** How much further above the head the first trail word sits than the even [lineH] pitch puts it
+     *  (0 unless [matrixClearHead] and the head is bigger than the trail). The head's ink reaches
+     *  ~0.86 of its size above its baseline; the trail word's own descenders reach ~0.28 of ITS size
+     *  below that word's baseline; 0.12 of a line is the air kept between the two. */
+    private fun headLead(lineH: Float): Float {
+        if (!matrixClearHead || matrixHeadSizeMult <= 1f) return 0f
+        val base = matrixTextSize * unitScale
+        val head = base * matrixHeadSizeMult
+        return (HEAD_ASCENT * head + TRAIL_DESCENT * base + 0.12f * lineH - lineH).coerceAtLeast(0f)
+    }
+
     private fun tickMatrix(dt: Float, h: Float) {
         val lineH = matrixTextSize * unitScale * 1.3f
+        val lead = headLead(lineH)
         for (c in columns) {
             c.headY += c.speed * dt
-            if (WordRainMath.wrapped(c.headY, matrixTrailLen, lineH, h)) {
+            if (WordRainMath.wrapped(c.headY - lead, matrixTrailLen, lineH, h)) {
                 c.headY = -Random.nextFloat() * h * 0.5f
                 c.speed = (matrixSpeedMin + Random.nextFloat() * (matrixSpeedMax - matrixSpeedMin)) * unitScale
                 for (i in c.words.indices) c.words[i] = rollWord()
@@ -412,25 +446,53 @@ class WordDriftView @JvmOverloads constructor(
         // item1-e: unlike DRIFT (which merely avoids SEEDING a word into the
         // band), a falling column continuously passes through any fixed Y
         // band, so MATRIX instead skips drawing whichever glyphs would land
-        // inside it -- only for columns whose X actually overlaps the band.
+        // inside it. The test is on the glyph's OWN box (its real width and
+        // its ascent/descent at ITS size), not on its baseline and its
+        // column's pitch: the head is 2.6x the trail's size in the Dictionary
+        // tab, so a baseline that just cleared a half-line margin could still
+        // have its descenders (~0.28 em) in the band, and an 8-letter head is
+        // wider than the 300du column it is centred in.
         val avoid = avoidRect
+        val lead = headLead(lineH)
         textPaint.textAlign = Paint.Align.CENTER
         for (c in columns) {
-            val columnHitsBand = avoid != null &&
-                c.x + matrixColW / 2f > avoid.left && c.x - matrixColW / 2f < avoid.right
             for (i in 0 until matrixTrailLen) {
-                val y = c.headY - i * lineH
+                if (onlyGlyphForTest == HEAD_ONLY && i != 0) continue
+                if (onlyGlyphForTest == TRAIL_ONLY && i == 0) continue
+                val y = c.headY - i * lineH - (if (i > 0) lead else 0f)
                 if (y < -lineH || y > h + lineH) continue
-                if (columnHitsBand && avoid != null && y > avoid.top - lineH * 0.5f && y < avoid.bottom + lineH * 0.5f) continue
-                val a = WordRainMath.trailAlpha(i, matrixTrailLen)
+                val a = WordRainMath.trailAlpha(i, matrixTrailLen) * matrixAlphaScale
                 if (a <= 0f) continue
-                textPaint.textSize = if (i == 0) baseSize * matrixHeadSizeMult else baseSize
-                textPaint.color = if (i == 0) Color.WHITE else matrixAccent
+                val size = if (i == 0) baseSize * matrixHeadSizeMult else baseSize
+                textPaint.textSize = size
+                if (avoid != null && glyphHitsBand(c.words[i], c.x, y, size, lineH, avoid)) continue
+                textPaint.color = if (i == 0) matrixHeadColor else matrixAccent
                 textPaint.alpha = (a * 255f).toInt().coerceIn(0, 255)
                 canvas.drawText(c.words[i], c.x, y, textPaint)
             }
         }
         textPaint.textAlign = Paint.Align.LEFT
+    }
+
+    /** True when the word [word] centred at [cx] on baseline [y] at [size] (textPaint already
+     *  set to it) would put any ink inside [avoid], give or take a quarter line of air. */
+    private fun glyphHitsBand(word: String, cx: Float, y: Float, size: Float, lineH: Float, avoid: RectF): Boolean {
+        val air = lineH * 0.25f
+        if (y + size * TRAIL_DESCENT < avoid.top - air || y - size * HEAD_ASCENT > avoid.bottom + air) return false
+        val half = textPaint.measureText(word) / 2f
+        return cx + half > avoid.left - air && cx - half < avoid.right + air
+    }
+
+    /** Test seam: [HEAD_ONLY] draws only each column's head word, [TRAIL_ONLY] only the words behind it
+     *  (so a test can tell whether the two ever share a pixel); [ALL] is the real thing. */
+    internal var onlyGlyphForTest: Int = ALL
+
+    /** Test seam: puts every MATRIX column's head at [y] (this view's own pixels). */
+    internal fun setHeadYForTest(y: Float) { for (c in columns) c.headY = y }
+
+    /** Test seam: advances a MATRIX field by [dt] seconds without a ValueAnimator. */
+    internal fun stepForTest(dt: Float) {
+        if (mode == Mode.MATRIX && seeded && height > 0) tickMatrix(dt.coerceAtLeast(0f), height.toFloat())
     }
 
     private fun startAnimator() {

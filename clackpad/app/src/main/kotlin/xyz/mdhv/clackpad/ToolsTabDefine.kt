@@ -53,8 +53,9 @@ object ToolsTabDefine {
  * DESIGN UNITS: same discipline as [ClipTabView] — every size here is in
  * board design units and [DefineContentView.onDraw] wraps its whole body in
  * one `canvas.scale(env.scale, env.scale)`, so the tab looks the same at any
- * density. The language picker shows ISO 639-1 codes (en, de, fr, …) on one
- * segmented track; TalkBack reads each option's full name.
+ * density. The language picker is a row of [LangTiles] tiles -- a big glyph of
+ * each language's script over a two-letter name (A En, あ Jp, 中 Cn, …), the same
+ * tiles the Settings pickers draw; TalkBack reads each option's full name.
  *
  * ONE ARCHITECTURAL DEPARTURE FROM [ClipTabView]: this tab is a
  * [ViewGroup] (a plain [android.widget.FrameLayout]) hosting TWO children —
@@ -136,6 +137,15 @@ class DefineTabView(
         matrixSpeedMin = 16f
         matrixSpeedMax = 42f
         matrixTrailLen = 6
+        // round-21/C: the field is a GHOST behind the copy and the picker, never a
+        // rival to them. The head (the nearest plane) used to be pure white at full
+        // opacity -- it outshone the "Type a word..." hint it falls past -- so it is
+        // now a pale violet and the whole field is dimmed to well under half.
+        matrixHeadColor = 0xFFCFC8F0.toInt()
+        matrixAlphaScale = GHOST_ALPHA
+        // The head word is 2.6x the trail's size, so the evenly spaced trail used to print its
+        // first word straight through the head's ascenders; the trail now starts above the head.
+        matrixClearHead = true
         // wordSource is left at WORD_POOL (item1-x3): the keyboard's Define
         // tab must never rain the user's saved Wordbook lookups over
         // whatever app they're typing in -- only DictionaryActivity may do
@@ -178,43 +188,58 @@ class DefineTabView(
         // item1-e: the copy band is in DefineContentView's coordinate space,
         // which sits `top` px below driftView's own origin -- offset before
         // handing it over, or the reserved strip sits too low by that much.
-        // The drift view only keeps glyph BASELINES out of the band (give or
-        // take half a trail line), and a column's head word is 2.6x a trail
-        // word: pad the band by a head word's height below (and a little
-        // either side) so one rising from under the copy never crosses it.
+        // round-21/C: the drift view tests each glyph's OWN box (its real width,
+        // ascent and descent at its size -- a column's head word is 2.6x a trail
+        // word) against this band, so no vertical padding is needed here; only a
+        // little either side so a wide head word beside the copy never grazes it.
         val head = driftView.matrixTextSize * driftView.matrixHeadSizeMult * env.scale
         val copy = content.landingCopyRectPx()
-        driftView.avoidRect = copy?.let { RectF(it.left - head * 0.3f, it.top - top, it.right + head * 0.3f, it.bottom - top + head) }
+        driftView.avoidRect = copy?.let { RectF(it.left - head * 0.3f, it.top - top, it.right + head * 0.3f, it.bottom - top) }
     }
 
-    private val fadePaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
-    private var fadeBand = RectF()
+    private val fadeInPaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+    private val fadeOutPaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+    /** Cache key of the two fade gradients: the drift view's top and bottom and the fade depth. */
+    private var fadeTop = Float.NaN
+    private var fadeBottom = Float.NaN
+    private var fadeSize = Float.NaN
 
-    /** Words fall into the drift field from under the language picker; fade
-     *  them in over its top [DRIFT_FADE_DU] instead of slicing them at the
-     *  edge. */
+    /** Words fall into the drift field from under the language picker and out
+     *  of it above the nav bar: fade them in over its top [DRIFT_FADE_DU] and
+     *  out over its bottom [DRIFT_FADE_DU] instead of slicing them at either
+     *  edge (the bottom used to cut a falling head word clean in half where the
+     *  panel meets the nav). */
     override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
         if (child !== driftView || child.visibility != VISIBLE) return super.drawChild(canvas, child, drawingTime)
         val w = width.toFloat()
         val top = child.top.toFloat()
-        val fade = (DRIFT_FADE_DU * env.scale).coerceAtMost(child.height.toFloat())
+        val bottom = child.bottom.toFloat()
+        val fade = (DRIFT_FADE_DU * env.scale).coerceAtMost(child.height / 2f)
         canvas.save()
-        canvas.clipRect(0f, top + fade, w, child.bottom.toFloat())
+        canvas.clipRect(0f, top + fade, w, bottom - fade)
         val more = super.drawChild(canvas, child, drawingTime)
         canvas.restore()
-        val layer = canvas.saveLayer(0f, top, w, top + fade, null)
-        super.drawChild(canvas, child, drawingTime)
-        if (fadeBand.top != top || fadeBand.bottom != top + fade) {
-            fadeBand = RectF(0f, top, w, top + fade)
-            fadePaint.shader = LinearGradient(0f, top, 0f, top + fade, 0, Color.BLACK, Shader.TileMode.CLAMP)
+        if (fadeTop != top || fadeBottom != bottom || fadeSize != fade) {
+            fadeTop = top; fadeBottom = bottom; fadeSize = fade
+            fadeInPaint.shader = LinearGradient(0f, top, 0f, top + fade, 0, Color.BLACK, Shader.TileMode.CLAMP)
+            fadeOutPaint.shader = LinearGradient(0f, bottom - fade, 0f, bottom, Color.BLACK, 0, Shader.TileMode.CLAMP)
         }
-        canvas.drawRect(0f, top, w, top + fade, fadePaint)
+        var layer = canvas.saveLayer(0f, top, w, top + fade, null)
+        super.drawChild(canvas, child, drawingTime)
+        canvas.drawRect(0f, top, w, top + fade, fadeInPaint)
+        canvas.restoreToCount(layer)
+        layer = canvas.saveLayer(0f, bottom - fade, w, bottom, null)
+        super.drawChild(canvas, child, drawingTime)
+        canvas.drawRect(0f, bottom - fade, w, bottom, fadeOutPaint)
         canvas.restoreToCount(layer)
         return more
     }
 
     private companion object {
         const val DRIFT_FADE_DU = 60f
+        /** The ghost field's overall opacity: well under half, so the hint copy
+         *  (cream at 90%) is always the brighter thing on screen. */
+        const val GHOST_ALPHA = 0.32f
     }
 
     override fun onAttachedToWindow() {
@@ -252,19 +277,29 @@ internal class DefineContentView(
         const val NOTE_FONT = 34f
         const val NOTE_PAD_TOP = 12f
 
-        // ── language picker: one segmented track, ISO 639-1 codes ──
-        // Each option's touch box spans the band from just under the search
-        // box (the first LANGS_PAD_TOP / 2 still belongs to the search box) to
-        // the entry, and is at least MIN_TARGET_DP tall: where that reaches
-        // past the entry's top padding, the entry starts lower instead of
-        // sharing the space. Nine options across a ~410dp-wide phone cannot
-        // each be 48dp wide in any case; the boxes tile the row edge to edge.
-        const val MIN_TARGET_DP = 48f
-        const val LANGS_PAD_TOP = 18f
+        // ── language picker: a row of LangTiles tiles ──
+        // Each tile is LangTiles.TILE_H_DP (48dp) tall where the body has room, so its touch
+        // box clears the 48dp floor by itself; on a short body (a landscape board) the tiles
+        // are drawn shorter (see MIN_OUT_DU) but the boxes still tile the row edge to edge
+        // (the outer two run to the board's edges) and span from just under the search box
+        // (the first LANGS_PAD_TOP / 2 still belongs to the search box) to the entry.
+        // Nine tiles share the row's width evenly -- ~42dp each on a 405dp phone and
+        // ~32dp on a 320dp one; a second row only when the body can give both 40dp
+        // (LangTiles.WRAP_MIN_ROW_H_DP), which no phone width does: narrower boards keep
+        // one row of narrower tiles.
+        const val LANGS_PAD_TOP = 12f
         const val LANGS_PAD_H = 24f
-        const val LANGS_H = 108f
-        const val LANGS_PAD_B = 20f
-        const val LANG_FONT = 40f
+        const val LANGS_PAD_B = 10f
+        /**
+         * The least height (design units) the entry area keeps under the tile row: the row is drawn
+         * shorter than 48dp, or kept to one row, rather than eat into it. 205 du is what the old
+         * (108 du) row left on a landscape board, and what a headword plus a line or two of sense
+         * needs; the portrait tab (650 du) clears it with 48dp tiles to spare, so this only ever
+         * bites on the short landscape tab (455 du) and in a small Float window. Before this limit a
+         * 316dp board wrapped to two 48dp rows that filled the whole tab and a lookup threw while
+         * drawing its scroll hint.
+         */
+        const val MIN_OUT_DU = 205f
 
         // ── result body ──
         const val OUT_PAD_TOP = 16f
@@ -281,7 +316,6 @@ internal class DefineContentView(
         const val COL_SEARCH_TEXT = 0xFFF2F2F4.toInt()
         const val COL_SEARCH_PH = 0xFF8A8A94.toInt()
         const val COL_NOTE = 0xFFB7B3CC.toInt()
-        const val COL_LANG_TRACK = 0xFF17181D.toInt()
         const val COL_DRIFTCOPY = 0xE6E8D5B7.toInt() // rgba(232,213,183,.90)
     }
 
@@ -292,6 +326,10 @@ internal class DefineContentView(
     private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.SANS_SERIF }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val renderer = DictEntryRenderer()
+    private val tilePainter = LangTilePainter()
+    /** Design units in one dp: every dp figure of the tile row (48dp tall, 32dp wide at least) is
+     *  converted with this, so the row is the same physical size whatever the board's scale. */
+    private val duPerDp: Float get() = d / env.scale
 
     // ── state ──
     // round-5/item1 — a `val`: this tab never types into its own query (the
@@ -342,10 +380,15 @@ internal class DefineContentView(
      *  is blank (the landing state never awaits anything). */
     internal fun hasSettledResultForTest(): Boolean = query.isBlank() || result?.epoch == epoch
 
-    /** Test seam: each language option's label, spoken description and
+    /** Test seam: each language option's code, spoken description and
      *  touch box (design units), in picker order. */
     internal fun langOptionsForTest(): List<Triple<String, String, RectF>> =
-        computeRegions().langs.map { Triple(it.label, it.description, RectF(it.hit)) }
+        computeRegions().langs.map { Triple(it.code, it.description, RectF(it.hit)) }
+    /** Test seam: each language's tile (spec + the square drawn for it, design units), in picker order. */
+    internal fun langTilesForTest(): List<Pair<LangTiles.Tile, RectF>> =
+        computeRegions().langs.map { it.tile to RectF(it.slice) }
+    /** Test seam: the language tile block's bounds and how many rows it wraps to. */
+    internal fun langBlockForTest(): Pair<RectF, Int> = computeRegions().let { RectF(it.langBlock) to it.langRows }
     internal fun currentLangForTest(): String = lang
     /** Test seam: tappable words from the last frame (kind, word, box), in
      *  content coordinates with no scroll folded in. */
@@ -379,8 +422,24 @@ internal class DefineContentView(
     private fun computeTopY(): Float {
         var y = SEARCH_H
         if (handoffRefused) y += NOTE_PAD_TOP + NOTE_FONT * 1.4f
-        y += LANGS_PAD_TOP + LANGS_H + LANGS_PAD_B
+        // (before the first layout the view has no width: lay the row out on the full board)
+        val duW = if (width > 0) toDuX(width.toFloat()) else PortraitLayout.KBW.toFloat()
+        val duH = if (height > 0) toDuY(height.toFloat()) else Float.POSITIVE_INFINITY
+        y += LANGS_PAD_TOP + langsLayout(duW, duH).height + LANGS_PAD_B
         return y
+    }
+
+    /** The tile row's layout for a board [duW] x [duH] design units, from the block's own top (0).
+     *  The row gets what the body has left after the search box, the paddings, the note (when there
+     *  is one) and [MIN_OUT_DU] for the entry; see [LangTiles.layout] for what happens when that is
+     *  not 48dp a row. */
+    private fun langsLayout(duW: Float, duH: Float): LangTiles.Layout {
+        val fixed = SEARCH_H + (if (handoffRefused) NOTE_PAD_TOP + NOTE_FONT * 1.4f else 0f) + LANGS_PAD_TOP + LANGS_PAD_B
+        val budget = if (duH.isFinite() && duH > 0f) (duH - fixed - MIN_OUT_DU).coerceAtLeast(0f) else Float.POSITIVE_INFINITY
+        return LangTiles.layout(
+            width = duW, count = MultiLangDict.LANGS.size, unit = duPerDp, padX = LANGS_PAD_H,
+            hitPadTop = LANGS_PAD_TOP / 2f, hitPadBottom = LANGS_PAD_B, maxHeight = budget,
+        )
     }
 
     /** round-5/item1 — the honest line under the field when the board cannot
@@ -423,9 +482,9 @@ internal class DefineContentView(
     // Regions (design units)
     // ─────────────────────────────────────────────────────────────────────
 
-    /** One option in the language picker: its ISO 639-1 [label], the full
-     *  name TalkBack reads, the drawn slice of the track and its touch box. */
-    private class LangOption(val code: String, val label: String, val description: String, val slice: RectF, val hit: RectF)
+    /** One option in the language picker: its [tile] (glyph + two-letter label), the full
+     *  name TalkBack reads, the square drawn for it and its touch box. */
+    private class LangOption(val code: String, val tile: LangTiles.Tile, val description: String, val slice: RectF, val hit: RectF)
 
     private class Regions(
         val duW: Float, val duH: Float,
@@ -433,7 +492,9 @@ internal class DefineContentView(
         /** [searchRect] plus the gap under it, down to the language boxes. */
         val searchHit: RectF,
         val noteRect: RectF?,
-        val langTrack: RectF,
+        /** Bounds of the whole tile block (every row). */
+        val langBlock: RectF,
+        val langRows: Int,
         val langs: List<LangOption>,
         val outRect: RectF,
         /** Where the entry (or the not-found message) starts. */
@@ -458,22 +519,22 @@ internal class DefineContentView(
             y += NOTE_PAD_TOP + h
         }
         y += LANGS_PAD_TOP
-        val track = RectF(LANGS_PAD_H, y, duW - LANGS_PAD_H, y + LANGS_H)
-        val n = MultiLangDict.LANGS.size
-        val sliceW = track.width() / n
+        val block = langsLayout(duW, duH)
+        val blockTop = y
         val hitTop = y - LANGS_PAD_TOP / 2f
-        val hitBottom = max(track.bottom + LANGS_PAD_B + OUT_PAD_TOP, hitTop + MIN_TARGET_DP * d / env.scale)
+        var hitBottom = y
         val langs = MultiLangDict.LANGS.mapIndexed { i, l ->
-            val slice = RectF(track.left + sliceW * i, track.top, track.left + sliceW * (i + 1), track.bottom)
-            // Neighbouring touch boxes meet halfway; the outer two run to the edges.
-            val hl = if (i == 0) 0f else slice.left
-            val hr = if (i == n - 1) duW else slice.right
-            LangOption(l.code, l.code, langDescription(l), slice, RectF(hl, hitTop, hr, hitBottom))
+            // Neighbouring touch boxes meet halfway; the outer two run to the board's edges.
+            val slice = RectF(block.tiles[i]).apply { offset(0f, blockTop) }
+            val hit = RectF(block.hits[i]).apply { offset(0f, blockTop) }
+            hitBottom = max(hitBottom, hit.bottom)
+            LangOption(l.code, LangTiles.of(l.code), langDescription(l), slice, hit)
         }
-        y = track.bottom + LANGS_PAD_B
+        val blockRect = RectF(LANGS_PAD_H, blockTop, duW - LANGS_PAD_H, blockTop + block.height)
+        y = blockRect.bottom + LANGS_PAD_B
         val outRect = RectF(0f, y, duW, max(y, duH))
         val searchHit = RectF(searchRect.left, searchRect.top, searchRect.right, hitTop)
-        return Regions(duW, duH, searchRect, searchHit, noteRect, track, langs, outRect, max(y + OUT_PAD_TOP, hitBottom))
+        return Regions(duW, duH, searchRect, searchHit, noteRect, blockRect, block.rows, langs, outRect, max(y + OUT_PAD_TOP, hitBottom))
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -487,10 +548,8 @@ internal class DefineContentView(
         val r = computeRegions()
         renderer.accent = env.theme.glowColor or (0xFF shl 24)
         drawSearchBox(canvas, r)
-        renderer.drawSegments(
-            canvas, r.langTrack, r.langs.map { it.label },
-            r.langs.indexOfFirst { it.code == lang }, font = LANG_FONT, trackColor = COL_LANG_TRACK,
-        )
+        val tileColors = LangTilePainter.Colors(accent = renderer.accent)
+        for (opt in r.langs) tilePainter.draw(canvas, opt.tile, opt.slice, opt.code == lang, false, tileColors, duPerDp)
         // The body is recorded first: whether the entry scrolls decides how much room it gets (an
         // entry taller than the out area scrolls above a strip that holds the chevron, see
         // ScrollHint), and that has to be known before the first line is drawn, not a frame

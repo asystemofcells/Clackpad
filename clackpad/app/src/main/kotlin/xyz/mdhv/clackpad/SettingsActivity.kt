@@ -3680,77 +3680,89 @@ class SettingsActivity : Activity() {
         hsv.smoothScrollTo((cell.left + cell.width / 2 - hsv.width / 2).coerceAtLeast(0), 0)
     }
 
-    /** Second-language picker: a horizontal row of tiles, each showing the code
-     *  (Es) over the full name (Spanish); the selected one gets the accent ring. */
-    private fun langChips(d: Float): View {
-        // pref value, symbolic code, full name
-        val langs = listOf(
-            Triple("off", "En", "English"), Triple("hi", "Hi", "Hindi"), Triple("es", "Es", "Spanish"),
-            Triple("fr", "Fr", "French"), Triple("de", "De", "German"), Triple("it", "It", "Italian"),
-            Triple("pt", "Pt", "Portuguese"), Triple("nl", "Nl", "Dutch"), Triple("pl", "Pl", "Polish"),
-            Triple("tr", "Tr", "Turkish"), Triple("id", "Id", "Indonesian"), Triple("ro", "Ro", "Romanian"),
-            Triple("tl", "Tl", "Tagalog"), Triple("ta", "Ta", "Tamil"), Triple("ml", "Ml", "Malayalam"),
-            Triple("ja", "Ja", "Japanese"), Triple("ko", "Ko", "Korean"), Triple("zh", "Zh", "Chinese"))
-        val scroller = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER
-        }
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding((2*d).toInt(), (10*d).toInt(), (2*d).toInt(), (4*d).toInt())
-        }
-        lateinit var rebuild: () -> Unit
-        fun tile(value: String, code: String, name: String): View {
-            val sel = value == (prefs.getString("lang2", "off") ?: "off")
-            val col = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; isClickable = true
-                background = GradientDrawable().apply {
-                    cornerRadius = 16*d; setColor(if (sel) SEGSEL else SEG)
-                    setStroke(((if (sel) 1.8f else 1f)*d).toInt().coerceAtLeast(1),
-                        if (sel) ACCENT else Color.parseColor("#2A2738"))
-                }
-                setPadding((18*d).toInt(), (14*d).toInt(), (18*d).toInt(), (12*d).toInt())
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { rightMargin = (10*d).toInt() }
-            }
-            col.addView(TextView(this).apply {
-                text = code; textSize = 22f; gravity = Gravity.CENTER
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(if (sel) FG else Color.parseColor("#C9C4E6"))
-            })
-            col.addView(TextView(this).apply {
-                text = name; textSize = 12f; gravity = Gravity.CENTER
-                setTextColor(if (sel) ACCENT else Color.parseColor("#8E8E9A"))
-                setPadding(0, (4*d).toInt(), 0, 0)
-            })
-            col.setOnClickListener {
-                prefs.edit().putString("lang2", value).apply(); notifyChanged(); rebuild()
-            }
-            return col
-        }
-        rebuild = { row.removeAllViews(); langs.forEach { (v, c, n) -> row.addView(tile(v, c, n)) } }
-        rebuild()
-        scroller.addView(row)
-        return scroller
+    /** The colours every language tile in Settings is drawn with: the dark chip of the other
+     *  Settings controls (SEG, with its 1dp outline) and the screen's accent for the selected
+     *  one. The Dictionary tab draws the very same tiles in the board's own accent. */
+    private fun langTileColors() = LangTilePainter.Colors(
+        accent = ACCENT, tileFill = SEG, tileStroke = Color.parseColor("#2A2738"),
+    )
+
+    /** The line under a language grid that names the chosen language IN FULL. A tile is a glyph and
+     *  two letters (Tl, Ml, Id, Ro ... say little to someone who has not met them), so the name the
+     *  tile hides is spelled out for the selected one; the other tiles' names stay a tap away and
+     *  TalkBack reads them from the tile itself (hence not an accessibility node of its own). */
+    private fun langCaption(d: Float): TextView = TextView(this).apply {
+        textSize = 12.5f; setTextColor(FG)
+        setPadding((4*d).toInt(), (2*d).toInt(), (2*d).toInt(), (6*d).toInt())
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
-    /** Same tile-row idiom as langChips(), for the inline-translation target
+    /** Second-language picker: a wrapping grid of [LangTiles] tiles -- a big glyph of the
+     *  language's script over a two-letter name (あ Jp, Ñ Es) -- filling the row's width;
+     *  the selected one is accent-filled. The pref values ("off" = English, es, ja, ...) are
+     *  untouched: only what is drawn changed. */
+    private fun langChips(d: Float): View {
+        // pref value, tile code (what to draw), full name
+        val langs = listOf(
+            Triple("off", "en", "English"), Triple("hi", "hi", "Hindi"), Triple("es", "es", "Spanish"),
+            Triple("fr", "fr", "French"), Triple("de", "de", "German"), Triple("it", "it", "Italian"),
+            Triple("pt", "pt", "Portuguese"), Triple("nl", "nl", "Dutch"), Triple("pl", "pl", "Polish"),
+            Triple("tr", "tr", "Turkish"), Triple("id", "id", "Indonesian"), Triple("ro", "ro", "Romanian"),
+            Triple("tl", "tl", "Tagalog"), Triple("ta", "ta", "Tamil"), Triple("ml", "ml", "Malayalam"),
+            Triple("ja", "ja", "Japanese"), Triple("ko", "ko", "Korean"), Triple("zh", "zh", "Chinese"))
+        val grid = LangTileGrid(this).apply {
+            setPadding((2*d).toInt(), (10*d).toInt(), (2*d).toInt(), (4*d).toInt())
+        }
+        val colors = langTileColors()
+        val caption = langCaption(d)
+        fun rebuild() {
+            grid.removeAllViews()
+            val cur = prefs.getString("lang2", "off") ?: "off"
+            for ((value, code, name) in langs) {
+                grid.addView(LangTileView(this, LangTiles.of(code), colors).apply {
+                    isSelected = value == cur
+                    contentDescription = if (value == "off") "$name, no second language" else name
+                    setOnClickListener {
+                        prefs.edit().putString("lang2", value).apply(); notifyChanged(); rebuild()
+                    }
+                })
+            }
+            caption.text = langs.firstOrNull { it.first == cur }?.let { (value, _, name) ->
+                if (value == "off") "English (no second language)" else name
+            } ?: ""
+        }
+        rebuild()
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(grid); addView(caption)
+        }
+    }
+
+    /** Same language tiles as langChips(), for the inline-translation target
      *  language — "en" is a real, selectable option here (unlike lang2's "off"),
      *  since translating incoming foreign text back to English is a real case. */
     private fun translateLangChips(d: Float): View {
+        // pref value (= tile code), full name
         val langs = listOf(
-            Triple("en", "En", "English"), Triple("hi", "Hi", "Hindi"), Triple("es", "Es", "Spanish"),
-            Triple("fr", "Fr", "French"), Triple("de", "De", "German"), Triple("it", "It", "Italian"),
-            Triple("pt", "Pt", "Portuguese"), Triple("nl", "Nl", "Dutch"), Triple("pl", "Pl", "Polish"),
-            Triple("tr", "Tr", "Turkish"), Triple("id", "Id", "Indonesian"), Triple("ro", "Ro", "Romanian"))
-        val scroller = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER
-        }
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            "en" to "English", "hi" to "Hindi", "es" to "Spanish",
+            "fr" to "French", "de" to "German", "it" to "Italian",
+            "pt" to "Portuguese", "nl" to "Dutch", "pl" to "Polish",
+            "tr" to "Turkish", "id" to "Indonesian", "ro" to "Romanian")
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val grid = LangTileGrid(this).apply {
             setPadding((2*d).toInt(), (10*d).toInt(), (2*d).toInt(), (4*d).toInt())
         }
-        lateinit var rebuild: () -> Unit
+        wrap.addView(grid)
+        val caption = langCaption(d)
+        wrap.addView(caption)
+        // The pack state the tiles used to spell out under every language (no room for that now):
+        // a corner mark on each tile, and this one line saying what the marks mean.
+        wrap.addView(TextView(this).apply {
+            text = "A tick marks a language pack that is already downloaded; an arrow marks one that downloads (about 30 MB) the first time it is used."
+            textSize = 11f; setTextColor(SUB)
+            setPadding((2*d).toInt(), 0, (2*d).toInt(), (4*d).toInt())
+        })
+        val colors = langTileColors()
         // item6-x1 — real state per tile, from ML Kit's own RemoteModelManager
         // (queried once, batched — see [TranslateEngine.downloadedTags] —
         // rather than once per tile) instead of the picker knowing nothing
@@ -3758,6 +3770,7 @@ class SettingsActivity : Activity() {
         val downloaded = HashSet<String>()
         val downloading = HashSet<String>()
         var queried = false
+        lateinit var rebuild: () -> Unit
         fun refreshDownloadedSet() {
             TranslateEngine.downloadedTags(langs.map { it.first }) { set ->
                 queried = true
@@ -3765,79 +3778,57 @@ class SettingsActivity : Activity() {
                 runOnUiThread { rebuild() }
             }
         }
-        fun tile(value: String, code: String, name: String): View {
+        fun tile(value: String, name: String): View {
             val sel = value == (prefs.getString("translate_lang", "es") ?: "es")
             val ready = downloaded.contains(value)
             val busy = downloading.contains(value)
-            val col = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; isClickable = true
-                background = GradientDrawable().apply {
-                    cornerRadius = 16*d; setColor(if (sel) SEGSEL else SEG)
-                    setStroke(((if (sel) 1.8f else 1f)*d).toInt().coerceAtLeast(1),
-                        if (sel) ACCENT else Color.parseColor("#2A2738"))
+            return LangTileView(this, LangTiles.of(value), colors).apply {
+                isSelected = sel
+                // item6-x1 — the pack's own state, honest about only ever
+                // speaking for the TARGET side (the source is auto-detected per
+                // request, so it has no fixed state to show here).
+                badge = when {
+                    busy -> LangTileView.Badge.BUSY
+                    !queried -> LangTileView.Badge.NONE
+                    ready -> LangTileView.Badge.READY
+                    else -> LangTileView.Badge.DOWNLOADABLE
                 }
-                setPadding((18*d).toInt(), (14*d).toInt(), (18*d).toInt(), (12*d).toInt())
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { rightMargin = (10*d).toInt() }
-            }
-            col.addView(TextView(this).apply {
-                text = code; textSize = 22f; gravity = Gravity.CENTER
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(if (sel) FG else Color.parseColor("#C9C4E6"))
-            })
-            col.addView(TextView(this).apply {
-                text = name; textSize = 12f; gravity = Gravity.CENTER
-                setTextColor(if (sel) ACCENT else Color.parseColor("#8E8E9A"))
-                setPadding(0, (4*d).toInt(), 0, 0)
-            })
-            // item6-x1 — the pack's own state, honest about only ever
-            // speaking for the TARGET side (the source is auto-detected per
-            // request, so it has no fixed state to show here).
-            col.addView(TextView(this).apply {
-                text = when {
-                    busy -> "Downloading…"
-                    !queried -> " "
-                    ready -> "Ready"
-                    else -> "Downloads on first use (~30 MB)"
+                contentDescription = "$name. ${if (ready) "Pack downloaded" else "Pack downloads on first use, about 30 megabytes"}. Tap to select, long-press to ${if (ready) "delete" else "download"} the pack."
+                setOnClickListener {
+                    prefs.edit().putString("translate_lang", value).apply(); notifyChanged(); rebuild()
                 }
-                textSize = 9.5f; gravity = Gravity.CENTER
-                setTextColor(AiCardSpec.stateColor(if (ready) AiCardSpec.State.ACCENT else AiCardSpec.State.SUB))
-                setPadding(0, (3*d).toInt(), 0, 0)
-            })
-            col.contentDescription = "$name. ${if (ready) "Pack downloaded" else "Pack downloads on first use, about 30 megabytes"}. Tap to select, long-press to ${if (ready) "delete" else "download"} the pack."
-            col.setOnClickListener {
-                prefs.edit().putString("translate_lang", value).apply(); notifyChanged(); rebuild()
-            }
-            col.setOnLongClickListener {
-                when {
-                    busy -> {}
-                    ready -> confirmDeleteModel("the $name language pack", "~30 MB") {
-                        TranslateEngine.deleteModel(value) {
-                            downloaded.remove(value)
-                            runOnUiThread { toast("$name pack deleted."); rebuild() }
+                setOnLongClickListener {
+                    when {
+                        busy -> {}
+                        ready -> confirmDeleteModel("the $name language pack", "~30 MB") {
+                            TranslateEngine.deleteModel(value) {
+                                downloaded.remove(value)
+                                runOnUiThread { toast("$name pack deleted."); rebuild() }
+                            }
+                        }
+                        else -> {
+                            downloading.add(value); rebuild()
+                            TranslateEngine.ensureModel(value, onReady = {
+                                downloading.remove(value); downloaded.add(value)
+                                runOnUiThread { toast("$name pack ready."); rebuild() }
+                            }, onError = { err ->
+                                downloading.remove(value)
+                                runOnUiThread { toast("Couldn't download $name: $err"); rebuild() }
+                            })
                         }
                     }
-                    else -> {
-                        downloading.add(value); rebuild()
-                        TranslateEngine.ensureModel(value, onReady = {
-                            downloading.remove(value); downloaded.add(value)
-                            runOnUiThread { toast("$name pack ready."); rebuild() }
-                        }, onError = { err ->
-                            downloading.remove(value)
-                            runOnUiThread { toast("Couldn't download $name: $err"); rebuild() }
-                        })
-                    }
+                    true
                 }
-                true
             }
-            return col
         }
-        rebuild = { row.removeAllViews(); langs.forEach { (v, c, n) -> row.addView(tile(v, c, n)) } }
+        rebuild = {
+            grid.removeAllViews(); langs.forEach { (v, n) -> grid.addView(tile(v, n)) }
+            val cur = prefs.getString("translate_lang", "es") ?: "es"
+            caption.text = langs.firstOrNull { it.first == cur }?.second ?: ""
+        }
         rebuild()
         refreshDownloadedSet()
-        scroller.addView(row)
-        return scroller
+        return wrap
     }
 
     /** Horizontal Fixed nav layout needs exactly 7 of the 11 tools-panel tabs
@@ -6808,6 +6799,7 @@ class SettingsActivity : Activity() {
         add(stepLink("Privacy policy", "https://mdhv.xyz/clackpad/privacy", d))
         add(stepLink("Icons: Streamline “Sharp” (CC BY 4.0)", "https://streamlinehq.com", d))
         add(stepLink("Icons: Lucide (CC BY 4.0)", "https://lucide.dev", d))
+        add(stepLink("Language tile letters: Noto Sans — The Noto Project Authors, Adobe (SIL OFL 1.1)", "https://openfontlicense.org", d))
     }
 
     private fun appVersion(): String =
