@@ -783,10 +783,36 @@ typing engine already makes on every keystroke
 (`NativeTypingEngine.candidates` -> `EngineHost.onProofreadProbe`), so the
 gate costs no `InputConnection` round trip of its own (the old gate did one
 `getTextBeforeCursor(1)` per keystroke). Never offered in code fields or
-private mode; the attested-pair predicate is the same
+private mode and, after the round-20 review, never in an e-mail / web-address /
+filter field (`isRawTextInputType`, which the typing engine leaves exactly as
+typed); a field whose app asked for no capitals (a search box) keeps the chip
+for repeats and spacing but the sentence-capital rule is dropped from both the
+gate and the tap (`VernacularGuard.deterministicProofread(capitalise=...)`, also
+off when the user's Auto-capitalise pref is off). The verdict looks only at the
+last `VernacularGuard.PROBE_TAIL` (60) characters, so the chip withdraws a few
+words after the fault. The attested-pair predicate is the same
 `VernacularStore.isAttestedReduplication` the tap uses, so a user's own
-"different different" never raises it. Portrait: the candidate viewport stops
-short of the chip while it shows; landscape: a pill under the suggestion lines.
+"different different" never raises it.
+
+*Strip stability.* The chip is contextual, so it toggles per keystroke; the
+candidate strip is therefore anchored and clamped against the CHIP-LESS viewport
+(`NativeKeyboardView.stripLayoutViewport`) and only the visible, clipped area
+gives way (`stripViewport`). A candidate the chip's edge would cut in half is
+withheld (not drawn, not hit-testable: `suggBehindChip`). Toggling the chip moves
+no candidate and no divider (pinned by `NativeKeyboardViewStripChipTest`, at rest,
+with a typed word, one-handed, at sugg_size 1.7). Landscape: the console strip is
+a small block, so the lines above the chip only move when they would otherwise run
+under it (and lines that no longer fit are dropped, best-ranked first).
+
+*One chip rule, both boards* (`StripChipMath`): every chip on the strip (pending
+choice, glide alternatives, smart chips, Complete, Fix typos) has padding of at
+least 14 dp each side, type no smaller than the ordinary suggestions, a minimum
+width, equal-width columns with a visible gap, and one fill/ink rule
+(`StripChipMath.colors`). Portrait lays them in one row inside the strip band;
+landscape (`stacked` / `flow` / `bottomChip`) stacks or wraps them inside the
+console strip, because ~137 dp cannot hold two 14 dp-padded chips side by side at
+xxhdpi. At the biggest sugg_size the landscape smart-chip row gives up its plain
+question, then "✕", then "Copy" rather than draw past the strip.
 
 ### 10.3 P6.1/P6.2 config surface
 

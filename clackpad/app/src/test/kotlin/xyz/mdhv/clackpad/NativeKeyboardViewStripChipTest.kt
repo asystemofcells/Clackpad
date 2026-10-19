@@ -134,7 +134,9 @@ class NativeKeyboardViewStripChipTest {
             val w = textWidth(view, text)
             assertTrue("$label '$text': ${r.width()} du wide must hold its text ($w) plus $pad du of padding each side", r.width() >= w + 2 * pad - 0.5f)
             assertTrue("$label '$text': at least the minimum chip width", r.width() >= StripChipMath.MIN_W - 0.01f)
-            assertEquals("$label '$text': height fills the band less the inset", band - 2 * StripChipMath.INSET_Y, r.height(), 0.01f)
+            // literal numbers, not StripChipMath.INSET_Y: a mutated inset (0 = a full-bleed slab again) must fail here
+            assertEquals("$label '$text': height fills the band less a 12 du inset top and bottom", band - 24f, r.height(), 0.01f)
+            assertEquals("$label '$text': a real 12 du inset above", 12f, r.top, 0.01f)
             assertEquals("$label '$text': same inset above and below", r.top, band - r.bottom, 0.01f)
             assertTrue("$label '$text': inside the band, so never over the function row (funcY ${view.funcYForTest()})",
                 r.top >= 0f && r.bottom <= band && r.bottom <= view.funcYForTest())
@@ -142,7 +144,7 @@ class NativeKeyboardViewStripChipTest {
         }
         for (i in 1 until chips.size) {
             val gap = chips[i].second.left - chips[i - 1].second.right
-            assertTrue("$label: a visible gap between '${chips[i - 1].first}' and '${chips[i].first}' (was $gap)", gap >= StripChipMath.GAP - 0.01f)
+            assertTrue("$label: a visible gap (>= 20 du) between '${chips[i - 1].first}' and '${chips[i].first}' (was $gap)", gap >= 20f - 0.01f)
         }
     }
 
@@ -286,6 +288,90 @@ class NativeKeyboardViewStripChipTest {
         assertEquals(d0, view.stripDividerXForTest!!, 0.01f)
     }
 
+    private val eight = listOf("the", "and", "you", "that", "have", "for", "with", "this")
+
+    /** Everything about the laid-out strip that must not change when the chip comes and goes: where each candidate
+     *  sits on screen, the scroll offset, the divider. (The chip is contextual now, so it toggles per keystroke.) */
+    private fun layoutOf(view: NativeKeyboardView) = Triple(
+        (0 until 8).map { view.suggestionCenterXForTest(it) },
+        view.stripScrollXForTest,
+        view.stripDividerXForTest,
+    )
+
+    private fun assertChipMovesNothing(view: NativeKeyboardView, what: String) {
+        val before = layoutOf(view)
+        view.setProofreadAvailable(true)
+        val shown = layoutOf(view)
+        view.setProofreadAvailable(false)
+        val after = layoutOf(view)
+        for (i in 0 until 8) {
+            val b = before.first[i]; val s = shown.first[i]
+            if (b != null && s != null) assertEquals("$what: candidate $i must not move when the chip appears", b, s, 0.01f)
+        }
+        assertEquals("$what: scroll offset", before.second, shown.second, 0.01f)
+        val bd = before.third; val sd = shown.third
+        if (bd != null && sd != null) assertEquals("$what: divider", bd, sd, 0.01f)
+        assertEquals("$what: ...and it all comes back", before, after)
+    }
+
+    @Test
+    fun `the chip appearing or leaving moves no candidate and no divider - at rest, with a typed word, one-handed`() {
+        // the round-20 review measured -11 px at rest, -100 px (and a 40 px divider jump) in one-hand mode
+        val (rest, _) = build()
+        rest.setWordForTest("", "okay"); rest.setSuggestions(eight)
+        assertChipMovesNothing(rest, "at rest")
+
+        val (typed, _) = build()
+        typed.setWordForTest("the", ""); typed.setSuggestions(eight)
+        assertChipMovesNothing(typed, "typed word")
+
+        for (side in listOf("right", "left")) {
+            val (oh, _) = build { it.putInt("one_hand_mult", 2); it.putString("one_hand_side", side) }
+            oh.setWordForTest("", "okay"); oh.setSuggestions(eight)
+            assertChipMovesNothing(oh, "one-hand $side at rest")
+            oh.setWordForTest("the", ""); oh.setSuggestions(eight)
+            assertChipMovesNothing(oh, "one-hand $side typed word")
+        }
+
+        val (big, _) = build { it.putFloat("sugg_size", 1.7f) }
+        big.setWordForTest("the", ""); big.setSuggestions(eight)
+        assertChipMovesNothing(big, "sugg_size 1.7")
+    }
+
+    @Test
+    fun `the strip is anchored against the chip-less viewport, only the visible area gives way`() {
+        val (view, _) = build()
+        view.setWordForTest("", "okay"); view.setSuggestions(eight)
+        val layout0 = view.stripLayoutViewportForTest()
+        view.setProofreadAvailable(true)
+        assertEquals("the layout viewport ignores the chip", layout0.right, view.stripLayoutViewportForTest().right, 0.01f)
+        assertTrue("the visible one stops short of it", view.stripViewportForTest().right < layout0.right)
+    }
+
+    @Test
+    fun `candidates the chip would cover are withheld as a tail, the rest fit whole left of it`() {
+        val (view, _) = build()
+        view.setWordForTest("", "okay"); view.setSuggestions(eight)
+        assertTrue("nothing is withheld without the chip", (0 until 8).none { view.suggBehindChipForTest(it) })
+        view.setProofreadAvailable(true)
+        val chip = view.proofreadChipRectForTest()!!
+        val limit = chip.left - StripChipMath.GAP
+        val hidden = (0 until 8).filter { view.suggBehindChipForTest(it) }
+        assertTrue("with eight candidates, some run into the chip's room and are withheld", hidden.isNotEmpty())
+        // every candidate that IS drawn fits whole, glyphs and padding, left of the chip
+        val shown = (0 until 8).filter { it !in hidden }
+        assertTrue(shown.isNotEmpty())
+        shown.forEach {
+            val c = view.suggestionCenterXForTest(it)!!
+            assertTrue("candidate $it centre $c must be left of the chip room $limit", c < limit)
+        }
+        // withholding is a tail: once a candidate is withheld, every one after it is too
+        assertEquals((hidden.first()..7).toList(), hidden)
+        // taking the chip away gives them all back
+        view.setProofreadAvailable(false)
+        assertTrue((0 until 8).none { view.suggBehindChipForTest(it) })
+    }
+
     @Test
     fun `the proofread chip yields to every mode that owns the whole strip`() {
         val (view, _) = build()
@@ -303,6 +389,28 @@ class NativeKeyboardViewStripChipTest {
         assertNull("the number strip owns the band on the symbols layer", view.proofreadChipRectForTest())
         view.setSymLayerForTest(false)
         assertNotNull(view.proofreadChipRectForTest())
+    }
+
+    @Test
+    fun `a candidate the chip would cut in half is withheld and its visible sliver is not a tap target`() {
+        // find a strip whose room ends INSIDE a candidate (the case that used to leave a half-drawn word beside the chip)
+        var found = false
+        for (len in 3..14) for (offset in 0..2) {
+            val words = List(8) { i -> "x".repeat(len + (if (i % 2 == offset % 2) 0 else 2)) + i }
+            val (view, rec) = build()
+            view.setWordForTest("", "okay"); view.setSuggestions(words)
+            view.setProofreadAvailable(true)
+            val right = view.stripViewportForTest().right
+            val cut = (0 until 8).firstOrNull { view.suggBehindChipForTest(it) && view.suggestionCenterXForTest(it)!! < right } ?: continue
+            found = true
+            tap(view, view.suggestionCenterXForTest(cut)!!, view.stripBandHForTest() / 2f)
+            assertTrue("a withheld word was picked from under the chip: ${rec.picked}", rec.picked.isEmpty())
+            view.setProofreadAvailable(false)
+            tap(view, view.suggestionCenterXForTest(cut)!!, view.stripBandHForTest() / 2f)
+            assertEquals("without the chip the same spot picks that word", listOf(words[cut]), rec.picked)
+            break
+        }
+        assertTrue("sanity: some candidate length lands the chip's edge inside a word", found)
     }
 
     @Test

@@ -66,16 +66,20 @@ class NativeLandscapeFixTyposChipTest {
     }
 
     @Test
-    fun `the chip is a real, padded chip that holds its label`() {
+    fun `the chip is a real, padded chip that holds its label at the ordinary suggestion size`() {
         val v = build()
         v.setProofreadAvailable(true)
-        val chip = v.proofreadChipRectPxForTest()!!
+        val chip = requireNotNull(v.proofreadChipRectForTest())
         val paint = android.graphics.Paint().apply {
             typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
-            textSize = NativeLandscapeKeyboardView.PROOFREAD_FONT * v.scaleForTest()
+            textSize = v.chipFontPxForTest()
         }
         val label = paint.measureText(StripChipMath.PROOFREAD_LABEL)
-        assertTrue("padded on both sides (${chip.width()} vs label $label)", chip.width() >= label + 2 * NativeLandscapeKeyboardView.PROOFREAD_PAD_X * v.scaleForTest() - 1f)
+        val pad = v.chipPadXForTest()
+        assertTrue("padded on both sides (${chip.width()} vs label $label + 2 x $pad)", chip.width() >= label + 2 * pad - 0.5f)
+        assertTrue("type is not smaller than the ordinary suggestions' ${v.suggestionFontPxForTest()} du", v.chipFontPxForTest() >= v.suggestionFontPxForTest())
+        // 14 dp in real pixels, whatever the board's scale
+        assertTrue("padding ${pad * v.scaleForTest()} px must be >= 14 dp", pad * v.scaleForTest() >= 14f * v.resources.displayMetrics.density - 0.01f)
     }
 
     @Test

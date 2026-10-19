@@ -113,11 +113,31 @@ class DeviceParityStripPolishRenderTest {
         snap(f, "${prefix}_h_row_mode_suggestions_pending.png")
     }
 
+    /** The review's re-anchoring cases: the chip off and on must leave every candidate and the divider where they
+     *  were (default board at rest, with a typed word, one-hand right, and the biggest suggestion size where the
+     *  chip's room used to cut a word in half). Each pair is two frames to lay side by side. */
+    private fun renderChipStability(prefix: String) {
+        val eight = listOf("the", "and", "you", "that", "have", "for", "with", "this")
+        fun pair(tag: String, seed: (android.content.SharedPreferences.Editor) -> Unit, word: Pair<String, String>) {
+            val f = DeviceParityHarness.build(seed)
+            f.view.setWordForTest(word.first, word.second)
+            f.view.setSuggestions(eight)
+            snap(f, "${prefix}_i_${tag}_chip_off.png")
+            f.view.setProofreadAvailable(true)
+            snap(f, "${prefix}_i_${tag}_chip_on.png")
+        }
+        pair("rest", {}, "" to "okay")
+        pair("typed", {}, "the" to "")
+        pair("onehand_right", { it.putInt("one_hand_mult", 2); it.putString("one_hand_side", "right") }, "" to "okay")
+        pair("big_sugg", { it.putFloat("sugg_size", 1.7f) }, "the" to "")
+    }
+
     @Test
     fun `render the strip states the way a phone shows them`() {
         Assume.assumeTrue(System.getProperty("skinparity") != null)
         render("polish_xxhdpi")
         renderRowMode("polish_xxhdpi")
+        renderChipStability("polish_xxhdpi")
     }
 
     /** Same 1215px width at a lower density: sizes are design units plus a dp floor on the chip padding, so
@@ -128,5 +148,6 @@ class DeviceParityStripPolishRenderTest {
         Assume.assumeTrue(System.getProperty("skinparity") != null)
         render("polish_288dpi")
         renderRowMode("polish_288dpi")
+        renderChipStability("polish_288dpi")
     }
 }

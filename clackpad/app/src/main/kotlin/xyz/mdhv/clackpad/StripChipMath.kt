@@ -1,5 +1,6 @@
 package xyz.mdhv.clackpad
 
+import android.graphics.Color
 import android.graphics.RectF
 
 /**
@@ -25,6 +26,12 @@ import android.graphics.RectF
  *    each wrapping its own text;
  *  - emphasis is carried by fill and ink contrast (an accent fill with [AccentInk.onAccent] text for the
  *    primary choice, a quiet neutral fill for the others), never by only one of the choices owning a box.
+ *
+ * The landscape ("landport") console strip is the same rule on a different shape: a small, tall block in the
+ * middle of the console, not a full-width band. There the chips STACK or WRAP inside the block instead of sharing
+ * one row ([stacked], [flow], [bottomChip]); the padding, type size, minimum width, gap and colour rules
+ * ([padX], [LAND_FONT], [MIN_W], [GAP], [colors]) are the SAME ones, in the same dp, so a chip looks like a chip in
+ * either orientation.
  *
  * Pure geometry, no view state, so the rules are unit-testable ([StripChipMathTest]).
  */
@@ -55,6 +62,16 @@ internal object StripChipMath {
      *  ([NativeKeyboardView.STRIP_ACTION_W]) and the icon centres are untouched. */
     const val ACTION_ICON_SHRINK = 0.9f
     const val ACTION_ICON_H = ACTION_ICON_H_WAS * ACTION_ICON_SHRINK
+
+    // ── landscape ("landport") console strip, design units of the 3200-wide landscape board (x suggScale) ──
+
+    /** The type size a landscape chip is set in: the strip's ORDINARY (non-primary) suggestion size, never smaller. */
+    const val LAND_FONT = 48f
+    /** A landscape chip's height, and the least it may be squeezed to when the stacked rows would not fit. */
+    const val LAND_CHIP_H = 76f
+    const val LAND_CHIP_MIN_H = 60f
+    /** Vertical gap between stacked / wrapped rows of chips. */
+    const val ROW_GAP = 14f
 
     /** Chip height inside a band [bandH] tall. */
     fun chipHeight(bandH: Float): Float = (bandH - 2f * INSET_Y).coerceAtLeast(1f)
@@ -134,6 +151,115 @@ internal object StripChipMath {
             val r = RectF(x, INSET_Y, x + widths[i], INSET_Y + h)
             x += widths[i] + gap
             r
+        }
+    }
+
+    /**
+     * Landscape: [naturals] chips (each already its text + 2 x [padX], floored at [MIN_W]) in the block
+     * [left]..[left]+[w] x [top]..[top]+[h], in EQUAL-width columns that share the block with a visible [GAP]
+     * between them and [EDGE] at both ends. As many columns as fit side by side without cramping any chip
+     * (so two short words sit next to each other, two long ones stack), rows of [rowH] with [ROW_GAP] between,
+     * the whole grid centred vertically (never above the [INSET_Y] edge) and an incomplete last row centred.
+     * When the rows would not fit the block, [rowH] gives way down to [minRowH] and then the row gap shrinks; what
+     * still does not fit is the caller's to drop ([fitsRows] says how many rows fit at the minimum).
+     * Rects come back in reading order, index-aligned with [naturals].
+     */
+    fun stacked(naturals: List<Float>, left: Float, top: Float, w: Float, h: Float, rowH: Float, minRowH: Float): List<RectF> {
+        val n = naturals.size
+        if (n == 0) return emptyList()
+        val usable = (w - 2f * EDGE).coerceAtLeast(1f)
+        val widest = naturals.maxOf { maxOf(MIN_W, it) }
+        var cols = 1
+        for (c in 2..n) if (c * widest + (c - 1) * GAP <= usable) cols = c
+        val colW = ((usable - (cols - 1) * GAP) / cols).coerceAtLeast(1f)
+        val lines = (0 until n).chunked(cols)
+        val rects = arrayOfNulls<RectF>(n)
+        val (hh, gap, y0) = rowMetrics(lines.size, top, h, rowH, minRowH)
+        lines.forEachIndexed { li, idx ->
+            val lineW = idx.size * colW + (idx.size - 1) * GAP
+            var x = left + (w - lineW) / 2f
+            val y = y0 + li * (hh + gap)
+            for (i in idx) { rects[i] = RectF(x, y, x + colW, y + hh); x += colW + GAP }
+        }
+        return rects.map { it!! }
+    }
+
+    /**
+     * Landscape: a wrapping row of mixed items — [natural] is each item's width (a chip already includes its padding
+     * and the [MIN_W] floor; plain text is its text width), clamped to the block when wider. Items fill lines
+     * greedily with [GAP] between them, each line centred, the lines stacked like [stacked]'s rows.
+     */
+    fun flow(natural: List<Float>, left: Float, top: Float, w: Float, h: Float, rowH: Float, minRowH: Float): List<RectF> {
+        val n = natural.size
+        if (n == 0) return emptyList()
+        val usable = (w - 2f * EDGE).coerceAtLeast(1f)
+        val widths = natural.map { it.coerceAtMost(usable) }
+        val lines = ArrayList<List<Int>>()
+        var line = ArrayList<Int>()
+        var lineW = 0f
+        for (i in 0 until n) {
+            if (line.isNotEmpty() && lineW + GAP + widths[i] > usable) { lines.add(line); line = ArrayList(); lineW = 0f }
+            lineW += (if (line.isEmpty()) 0f else GAP) + widths[i]
+            line.add(i)
+        }
+        if (line.isNotEmpty()) lines.add(line)
+        val rects = arrayOfNulls<RectF>(n)
+        val (hh, gap, y0) = rowMetrics(lines.size, top, h, rowH, minRowH)
+        lines.forEachIndexed { li, idx ->
+            val total = idx.sumOf { widths[it].toDouble() }.toFloat() + (idx.size - 1) * GAP
+            var x = left + (w - total) / 2f
+            val y = y0 + li * (hh + gap)
+            for (i in idx) { rects[i] = RectF(x, y, x + widths[i], y + hh); x += widths[i] + GAP }
+        }
+        return rects.map { it!! }
+    }
+
+    /** How many rows of at least [minRowH] fit a block [h] tall (always at least 1). */
+    fun fitsRows(h: Float, minRowH: Float): Int {
+        val avail = h - 2f * INSET_Y
+        return maxOf(1, ((avail + ROW_GAP) / (minRowH + ROW_GAP)).toInt())
+    }
+
+    /** Row height, row gap and first row's top for [rows] rows in a block [top]..[top]+[h] (see [stacked]). */
+    private fun rowMetrics(rows: Int, top: Float, h: Float, rowH: Float, minRowH: Float): Triple<Float, Float, Float> {
+        val avail = (h - 2f * INSET_Y).coerceAtLeast(1f)
+        var hh = rowH
+        var gap = ROW_GAP
+        if (rows * hh + (rows - 1) * gap > avail) {
+            hh = maxOf(minRowH, (avail - (rows - 1) * gap) / rows)
+            if (rows * hh + (rows - 1) * gap > avail && rows > 1) gap = maxOf(4f, (avail - rows * hh) / (rows - 1))
+        }
+        val total = rows * hh + (rows - 1) * gap
+        return Triple(hh, gap, top + maxOf(INSET_Y, (h - total) / 2f))
+    }
+
+    /** Landscape: one chip along the bottom edge of the block [left]..[left]+[w] x [top]..[top]+[h], centred, its
+     *  width its [natural] size (floored at [MIN_W], clamped to the block), [chipH] tall, [INSET_Y] above the edge. */
+    fun bottomChip(natural: Float, left: Float, top: Float, w: Float, h: Float, chipH: Float): RectF {
+        val cw = maxOf(MIN_W, natural).coerceAtMost((w - 2f * EDGE).coerceAtLeast(1f))
+        val x = left + (w - cw) / 2f
+        val b = top + h - INSET_Y
+        return RectF(x, b - chipH, x + cw, b)
+    }
+
+    /** The fill and ink a chip of [style] is painted in — one rule for both boards. Emphasis is carried by fill and
+     *  ink contrast: [StripChipStyle.PRIMARY] is the accent with [AccentInk.onAccent] text (legible on every accent
+     *  preset, not just the default violet); the others are quiet tints of the same size. [light] selects the ink for a
+     *  light board. */
+    fun colors(style: StripChipStyle, accent: Int, light: Boolean, pressed: Boolean): Pair<Int, Int> {
+        return when (style) {
+            StripChipStyle.PRIMARY ->
+                (if (pressed) shade(accent, 0.78f) else accent) to AccentInk.onAccent(accent)
+            StripChipStyle.SOFT ->
+                Color.argb(if (pressed) 0x66 else 0x3A, Color.red(accent), Color.green(accent), Color.blue(accent)) to
+                    (if (light) Color.rgb(38, 36, 52) else Color.rgb(236, 234, 246))
+            StripChipStyle.NOTED ->
+                Color.argb(if (pressed) 0x5C else 0x38, 84, 224, 176) to
+                    (if (light) Color.rgb(8, 110, 76) else Color.rgb(84, 224, 176))
+            StripChipStyle.NEUTRAL ->
+                (if (light) Color.argb(if (pressed) 0x30 else 0x1C, 0, 0, 0)
+                 else Color.argb(if (pressed) 0x40 else 0x22, 255, 255, 255)) to
+                    (if (light) Color.rgb(46, 44, 58) else Color.rgb(228, 226, 236))
         }
     }
 

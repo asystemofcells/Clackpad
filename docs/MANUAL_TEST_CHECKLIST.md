@@ -1337,9 +1337,18 @@ Prereqs: a debug build installed, Clackpad enabled and selected.
 > sentence that does not start with a capital), and goes away once it has
 > been tapped. On a device: type `the the ` -> the chip appears, the
 > candidates stay clear of it; tap it -> `the `, chip gone; type clean text ->
-> no chip at all. It is never shown in private fields or code apps, and the
-> Settings -> "Local proofreading" toggle still removes it. The numbered
-> steps below describe the older WebView surface and are kept for reference.
+> no chip at all. It is never shown in private fields, code apps, or e-mail /
+> web-address / search-filter fields; in a search box that asks for no capitals
+> `weather today ` raises nothing (only a repeat or spacing fault would) and a
+> tap never capitalises. The chip withdraws a few words after the fault. With
+> eight suggestions showing, the chip appearing and leaving must not move any
+> candidate or the divider (also in one-handed mode), and no half-cut word may
+> sit beside it. Landscape: the same chip along the bottom of the console
+> strip, and the autocorrect pair / glide alternatives / phone chips have
+> comfortable padding (no text-hugging pills). The Settings -> "Local
+> proofreading" toggle still removes it. The numbered steps below describe the
+> older WebView surface (its own bare tick is unchanged) and are kept for
+> reference.
 
 Prereqs: same as P6.1. Best tested on a device WITHOUT Gemini Nano support
 (most non-flagship hardware) so the ✓ button is actually visible — see

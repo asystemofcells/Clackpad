@@ -16,8 +16,8 @@ class ProofreadChipGateTest {
 
     private val never = { _: String -> false }
 
-    private fun would(s: String, atStart: Boolean = true, attested: (String) -> Boolean = never, code: Boolean = false) =
-        VernacularGuard.proofreadWouldChange(s, atStart, attested, code)
+    private fun would(s: String, atStart: Boolean = true, attested: (String) -> Boolean = never, code: Boolean = false, capitalise: Boolean = true) =
+        VernacularGuard.proofreadWouldChange(s, atStart, attested, code, capitalise)
 
     // ── the four faults deterministicProofread fixes ────────────────────────────
 
@@ -112,5 +112,49 @@ class ProofreadChipGateTest {
                     VernacularGuard.deterministicProofread(full, never) != full)
             }
         }
+    }
+
+    // ── a field that asked for no capitals (search box, address bar, filter) ─────────────────────────────────────
+
+    @Test
+    fun `without the capital rule a lower-case query is not a fault`() {
+        assertTrue("sanity: with it, the lower-case first word is a fault", would("weather today "))
+        assertFalse(would("weather today ", capitalise = false))
+        assertFalse(would("google.com is up. then what ", capitalise = false))
+    }
+
+    @Test
+    fun `without the capital rule the other faults still count`() {
+        assertTrue(would("weather the the ", capitalise = false))
+        assertTrue(would("weather  today ", capitalise = false))
+        assertTrue(would("weather , today ", capitalise = false))
+    }
+
+    @Test
+    fun `the gate with the capital rule off is still exactly the tap's own question`() {
+        val samples = listOf("weather today ", "a a ", "x  y", "hello world. then ", "Fine , right ?", "")
+        for (s in samples) {
+            val expected = s.isNotBlank() && VernacularGuard.deterministicProofread(s, never, capitalise = false) != s
+            assertEquals("'$s'", expected, would(s, capitalise = false))
+        }
+    }
+
+    // ── the verdict is about what was just typed, not the whole read window ───────────────────────────────────────
+
+    @Test
+    fun `a fault stops raising the chip a few words after it`() {
+        val fault = "I said the the "
+        assertTrue(would(fault))
+        val filler = "and then we went to the shop to buy some bread and milk "
+        assertTrue("still within the last ${VernacularGuard.PROBE_TAIL} characters", would(fault + "and then we "))
+        assertFalse("${filler.length} characters on, it is no longer 'just typed'", would(fault + filler, atStart = true))
+    }
+
+    @Test
+    fun `a long window is judged by its tail, cut at a word boundary`() {
+        val clean = "alpha beta gamma delta ".repeat(10)
+        assertFalse(would(clean))
+        assertTrue("a fault inside the tail is found even in a very long window", would(clean + "so the the "))
+        assertFalse("a lower-case sentence start before the tail is not blamed on the tail", would("the " + clean))
     }
 }

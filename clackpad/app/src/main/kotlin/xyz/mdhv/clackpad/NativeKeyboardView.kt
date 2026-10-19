@@ -1230,6 +1230,10 @@ class NativeKeyboardView @JvmOverloads constructor(
         }
     /** Test seam only — the scrolling candidate viewport (design units). */
     internal fun stripViewportForTest(): RectF = RectF(stripViewport())
+    /** Test seam only — the chip-less viewport the strip is laid out and clamped against ([stripLayoutViewport]). */
+    internal fun stripLayoutViewportForTest(): RectF = RectF(stripLayoutViewport())
+    /** Test seam only — true while candidate [i] is withheld because the "Fix typos" chip would cut it. */
+    internal fun suggBehindChipForTest(i: Int): Boolean = suggBehindChip(i)
     /** Test seam only — the dock-magnify focal x the strip and its background
      *  lens both use. See [stripMagFocusX]. */
     internal val stripMagFocusXForTest: Float get() = stripMagFocusX()
@@ -1497,12 +1501,6 @@ class NativeKeyboardView @JvmOverloads constructor(
         color = Color.parseColor("#B7B3CC")
     }
     private val searchResultPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        typeface = Typeface.create("sans-serif", Typeface.BOLD)
-    }
-    /** typing-1/item G — the pending typed-vs-fixed chip pair's text paint;
-     *  see [drawPendingChoice]. */
-    private val pendingChoicePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
     }
@@ -2064,13 +2062,15 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     /** item5-x2 — offer (or withdraw) the trailing-end "Fix typos" chip. See
      *  [showProofreadChip]'s own doc for what decides this on the host side.
-     *  Round 20: re-lays the strip out, because the candidate viewport
-     *  gives up the chip's width while it shows ([stripViewport]). */
+     *  Round 20: only the VISIBLE candidate area gives up the chip's width
+     *  while it shows ([stripViewport]); the layout the candidates are
+     *  anchored and clamped against ([stripLayoutViewport]) does not, so the
+     *  chip coming and going — it now does so per keystroke — never moves a
+     *  candidate or the typed-word divider. */
     fun setProofreadAvailable(show: Boolean) {
         if (showProofreadChip == show) return
         showProofreadChip = show
         if (!show) pressedProofread = false
-        updateSuggestionLayout()
         invalidate()
     }
 
@@ -2249,9 +2249,11 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  ([stripCandidateMode]: every other mode has its own whole-band chips),
      *  and never in Trackpad-Row mode ([stripSilent]). While it shows,
      *  [stripViewport] stops short of it, so the candidates are clipped to
-     *  the room left and can never run underneath it — the divider still
-     *  anchors on the board's centre ([updateSuggestionLayout]), so the chip
-     *  appearing does not re-anchor the strip. */
+     *  the room left and can never run underneath it, and a candidate that
+     *  would be cut by that edge is not drawn at all ([suggBehindChip]).
+     *  Nothing is re-laid out: the strip is anchored and clamped against
+     *  [stripLayoutViewport], which ignores the chip, so the chip appearing
+     *  or leaving moves neither a candidate nor the divider. */
     private fun proofreadRect(): RectF? {
         if (!showProofreadChip || geometry.suggH <= 0 || stripSilent() || !stripCandidateMode()) return null
         val natural = measureChipText(PROOFREAD_LABEL) + 2f * chipPadX()
@@ -3023,13 +3025,14 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     /**
      * The scrolling candidate area, design units — the reachable band minus
-     * the pinned action block on the left and, while it shows, the trailing
-     * "Fix typos" chip ([proofreadRect]). The chip's width IS subtracted now
-     * (round 20: it used to be a bare glyph drawn over the last candidate),
-     * which is safe for the divider: that anchors on the BOARD's centre
-     * ([updateSuggestionLayout]), not on this viewport's, so the chip
-     * appearing or leaving never re-anchors it — it only changes where the
-     * candidates are clipped and how far the strip may be dragged.
+     * the pinned action block on the left. This is the viewport the strip is
+     * LAID OUT, anchored, clamped and dragged against, and it deliberately
+     * does NOT depend on the "Fix typos" chip: the chip is contextual (it
+     * comes and goes per keystroke), and a viewport that shrank with it
+     * changed [updateSuggestionLayout]'s `padHalf` and scroll clamp, so every
+     * candidate and the typed-word divider jumped each time it toggled (the
+     * round-20 review measured -11 px at rest and -100 px in one-hand mode).
+     * What the chip takes is applied only where it is seen: see [stripViewport].
      *
      * Derived from the LAID-OUT [stripActionRects] rather than re-measuring
      * [stripActionLabels] on the spot, so the viewport and the pinned block
@@ -3038,13 +3041,33 @@ class NativeKeyboardView @JvmOverloads constructor(
      * be both wasted work and a second source of truth able to drift from the
      * rects actually drawn.
      */
-    private fun stripViewport(): RectF {
+    private fun stripLayoutViewport(): RectF {
         val left = if (stripActionRects.isEmpty()) stripBandLeft() else stripActionRects.last().right + STRIP_ACTION_EDGE
-        // Round 20 — the "Fix typos" chip, while it shows, takes its own width off the
-        // right end, so the candidates are clipped to what is left instead of running
-        // underneath it (the old bare ✓ was drawn over whatever candidate was there).
-        val right = proofreadRect()?.let { it.left - StripChipMath.GAP } ?: stripBandRight()
-        return RectF(left, 0f, right, geometry.suggH.toFloat())
+        return RectF(left, 0f, stripBandRight(), geometry.suggH.toFloat())
+    }
+
+    /**
+     * The part of [stripLayoutViewport] the candidates are actually visible
+     * (clipped, drawn, hit-tested) in: it stops [StripChipMath.GAP] short of
+     * the "Fix typos" chip while that shows, so a candidate can never run
+     * underneath it. A candidate the edge would cut in half is not drawn at
+     * all ([suggBehindChip]) rather than left as a stray fragment of a glyph
+     * beside the chip. Layout space is untouched, so nothing moves when the
+     * chip toggles.
+     */
+    private fun stripViewport(): RectF {
+        val full = stripLayoutViewport()
+        val chip = proofreadRect() ?: return full
+        return RectF(full.left, full.top, minOf(full.right, chip.left - StripChipMath.GAP), full.bottom)
+    }
+
+    /** True while candidate [i] would be cut by, or run under, the "Fix typos" chip: its text would not fit
+     *  whole inside [stripViewport]. Such a candidate is neither drawn nor hit-testable (a tap on the sliver of it
+     *  that is still on screen would pick a word nobody can see). Always false without the chip. */
+    private fun suggBehindChip(i: Int): Boolean {
+        val chip = proofreadRect() ?: return false
+        val box = suggRects.getOrNull(i) ?: return false
+        return box.right - SUGG_PAD_X + stripScrollX > chip.left - StripChipMath.GAP
     }
 
     /**
@@ -3065,7 +3088,7 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  — against the VIEWPORT's width, for the same reason as
      *  [stripMagFocusX]. */
     private fun stripMagRadius(): Float =
-        maxOf(SUGG_MAG_R_FLOOR, SUGG_MAG_R_FRAC * stripViewport().width())
+        maxOf(SUGG_MAG_R_FLOOR, SUGG_MAG_R_FRAC * stripLayoutViewport().width())
 
     /**
      * R10-1 — [drawSuggestionStrip]'s magnify-scale pivot for candidate [i]
@@ -3185,7 +3208,9 @@ class NativeKeyboardView @JvmOverloads constructor(
         }
 
         if (symLayer || suggestions.isEmpty()) { stripScrollX = 0f; return }
-        val viewport = stripViewport()
+        // Round 20 — the CHIP-LESS viewport: see [stripLayoutViewport] for why the anchor and the clamp must not
+        // depend on whether "Fix typos" happens to be showing.
+        val viewport = stripLayoutViewport()
         val vw = viewport.width().coerceAtLeast(1f)
 
         ribbonPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
@@ -3244,7 +3269,7 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  layout space's origin is the board's left edge, but the strip starts
      *  where the pinned actions end. */
     private fun stripDragRange(): ClosedFloatingPointRange<Float> {
-        val viewport = stripViewport()
+        val viewport = stripLayoutViewport()
         val vw = viewport.width().coerceAtLeast(1f)
         return if (stripTotalWidth > vw) (viewport.left + vw - stripTotalWidth)..viewport.left
         else stripScrollX..stripScrollX
@@ -3808,6 +3833,9 @@ class NativeKeyboardView @JvmOverloads constructor(
         ribbonPaint.textSize = SUGG_FONT_PX * suggSizeVal
         for (i in suggRects.indices) {
             val word = suggestions.getOrNull(i) ?: continue
+            // Round 20 — not a half-cut word beside the "Fix typos" chip: a candidate that does not fit whole in
+            // the visible viewport is not drawn (and is not hit-testable either, see [suggAt]).
+            if (suggBehindChip(i)) continue
             val box = suggRects[i]
             // round-5/item5 — THE TRUTHFUL HIGHLIGHT. The accent marks the
             // word that is actually IN THE FIELD ([selectedWord]), not the
@@ -4149,27 +4177,7 @@ class NativeKeyboardView @JvmOverloads constructor(
     private fun drawChip(canvas: Canvas, r: RectF, text: String, style: StripChipStyle, pressed: Boolean, bold: Boolean = true) {
         val accent = theme.glowColor or (0xFF shl 24)
         val light = theme.keyStyle in KbConfig.LIGHT_BOARD_STYLES
-        val fill: Int
-        val ink: Int
-        when (style) {
-            StripChipStyle.PRIMARY -> {
-                fill = if (pressed) StripChipMath.shade(accent, 0.78f) else accent
-                ink = AccentInk.onAccent(accent)
-            }
-            StripChipStyle.SOFT -> {
-                fill = Color.argb(if (pressed) 0x66 else 0x3A, Color.red(accent), Color.green(accent), Color.blue(accent))
-                ink = if (light) Color.rgb(38, 36, 52) else Color.rgb(236, 234, 246)
-            }
-            StripChipStyle.NOTED -> {
-                fill = Color.argb(if (pressed) 0x5C else 0x38, 84, 224, 176)
-                ink = if (light) Color.rgb(8, 110, 76) else Color.rgb(84, 224, 176)
-            }
-            StripChipStyle.NEUTRAL -> {
-                fill = if (light) Color.argb(if (pressed) 0x30 else 0x1C, 0, 0, 0)
-                       else Color.argb(if (pressed) 0x40 else 0x22, 255, 255, 255)
-                ink = if (light) Color.rgb(46, 44, 58) else Color.rgb(228, 226, 236)
-            }
-        }
+        val (fill, ink) = StripChipMath.colors(style, accent, light, pressed)
         ribbonFillPaint.shader = null
         ribbonFillPaint.color = fill
         val rad = StripChipMath.radius(r.height())
@@ -4690,7 +4698,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         // the band's own, which every caller has already hit-tested.
         if (xd < stripViewport().left) return -1
         val txd = xd - stripScrollX
-        for (i in suggRects.indices) if (suggRects[i].contains(txd, yd)) return i
+        for (i in suggRects.indices) if (suggRects[i].contains(txd, yd) && !suggBehindChip(i)) return i
         return -1
     }
 

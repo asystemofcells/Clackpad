@@ -178,6 +178,93 @@ class HorizKeebServiceProofreadChipTest {
         assertNull(f.view.proofreadChipRectForTest())
     }
 
+    // ── which fields get it: prose only, and capitals only where the field asked for them ───────────────────────
+
+    private fun focus(f: Fixture, inputType: Int) {
+        val m = HorizKeebService::class.java.getDeclaredMethod("noteProofreadField", EditorInfo::class.java)
+        m.isAccessible = true
+        m.invoke(f.service, EditorInfo().apply { this.inputType = inputType })
+    }
+
+    private val text = android.text.InputType.TYPE_CLASS_TEXT
+    private val sentences = text or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+
+    @Test
+    fun `an address, e-mail or filter field never gets the chip, whatever was typed`() {
+        val variations = listOf(
+            android.text.InputType.TYPE_TEXT_VARIATION_URI,
+            android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            android.text.InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+            android.text.InputType.TYPE_TEXT_VARIATION_FILTER,
+        )
+        for (v in variations) {
+            val f = build()
+            f.view.setWordForTest("", "okay"); f.view.setSuggestions(listOf("the", "and"))
+            focus(f, sentences or v)   // even with a cap flag the app set
+            probe(f, "jane@")
+            assertFalse("variation $v: e-mail local part", showing(f))
+            probe(f, "google. ")
+            assertFalse("variation $v: address", showing(f))
+            probe(f, "weather today ")
+            assertFalse("variation $v: query", showing(f))
+            probe(f, "I said the the ")
+            assertFalse("variation $v: the engine leaves these fields exactly as typed, so even a repeat is not offered", showing(f))
+        }
+    }
+
+    @Test
+    fun `a search box that asked for no capitals is not offered a capital for its lower-case query`() {
+        val f = build()
+        f.view.setWordForTest("", "okay"); f.view.setSuggestions(listOf("the", "and"))
+        focus(f, text)   // TYPE_CLASS_TEXT with no cap flag: what a launcher's search box sets
+        probe(f, "weather today ")
+        assertFalse("'weather today' needs no capital in a search box", showing(f))
+        probe(f, "weather the the ")
+        assertTrue("a plain repeat is still a fault there", showing(f))
+    }
+
+    @Test
+    fun `tapping the chip in a no-capitals field fixes the repeat but leaves the lower case alone`() {
+        val f = build()
+        f.view.setWordForTest("", "okay"); f.view.setSuggestions(listOf("the", "and"))
+        focus(f, text)
+        f.edit.setText("weather the the "); f.edit.setSelection(f.edit.text.length)
+        probe(f, "weather the the ")
+        assertTrue(showing(f))
+        onProofread(f)
+        assertEquals("weather the ", f.edit.text.toString())
+    }
+
+    @Test
+    fun `an ordinary prose field still gets it for a lower-case sentence start and capitalises on tap`() {
+        val f = build()
+        f.view.setWordForTest("", "okay"); f.view.setSuggestions(listOf("the", "and"))
+        focus(f, sentences)
+        f.edit.setText("hello world "); f.edit.setSelection(f.edit.text.length)
+        probe(f, "hello world ")
+        assertTrue(showing(f))
+        onProofread(f)
+        assertEquals("Hello world ", f.edit.text.toString())
+    }
+
+    @Test
+    fun `the user's own Auto-capitalise setting off also takes the capital out of the pass`() {
+        val f = build { it.putBoolean("autocap_on", false) }
+        f.view.setWordForTest("", "okay"); f.view.setSuggestions(listOf("the", "and"))
+        focus(f, sentences)
+        probe(f, "hello world ")
+        assertFalse(showing(f))
+    }
+
+    @Test
+    fun `a tap in an address field does nothing even if something calls it`() {
+        val f = build()
+        focus(f, sentences or android.text.InputType.TYPE_TEXT_VARIATION_URI)
+        f.edit.setText("the the "); f.edit.setSelection(f.edit.text.length)
+        onProofread(f)
+        assertEquals("the the ", f.edit.text.toString())
+    }
+
     // ── the engine feeds the gate from the read it already makes ────────────────
 
     private class ProbeHost : EngineHost {
