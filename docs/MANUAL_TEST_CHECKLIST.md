@@ -2643,3 +2643,61 @@ the orb's centre in every state); what only a phone can show is how it reads and
 7. [ ] The first strip icon is the solid tilted book with M over D (the dictionary: opens
        Define); the second is the approximately-equal sign (a wave over two bars; opens
        Similar). Both about the same height, press-dimmed, easy to hit.
+
+## R21-B. Tools Panel fling / inertia (round 21, item B)
+
+Robolectric cannot show motion, so the feel is only checkable on a phone. The
+physics are pinned by `FlingMathTest`, `ToolsTabClipFlingTest` and
+`ToolsFlingSurfacesTest`; the filmstrips are `DeviceParityClipFlingFilmstripTest`
+(`-Dskinparity=1`, `build/device-parity/clip_fling_*.png`).
+
+1. [ ] Clipboard with 5+ clips: push the cards HARD with one finger and lift
+       while still moving. They keep rolling for about two seconds, slowing
+       like a flywheel, wrap round the loop past the last clip, and come to rest
+       with one card exactly centred. No jolt as they stop, no bounce, no
+       overshoot. A medium flick rolls about 3-4 cards in roughly 1.5 s.
+2. [ ] A very hard flick never goes more than about 8 cards (about one lap of a
+       7-8 clip loop), in roughly 1.3-1.7 s; it starts at the finger's own speed
+       (no slow-down at lift-off) and sheds it a little faster than a gentle one.
+3. [ ] Flick the other way: same, backwards.
+4. [ ] While the cards are still clearly moving, touch them with one finger and
+       lift (no drag): they stop right where they are, then ease onto the nearest
+       card. Nothing is pasted, armed or deleted, even if the finger landed on a
+       card or on the red bar of an armed card.
+4b. [ ] Flick, wait until the cards have visibly come to rest (the last
+       half-second of the roll is a barely-moving creep), and tap the centred
+       card: it pastes on the FIRST tap (the creep does not count as "catching").
+4c. [ ] Flick, then at once tap a category chip (123 / @ / Abc) or the search
+       button on the rail: it answers on the first tap (the chip filters, the
+       search opens); the rail never "catches" the cards. Try it with the rail
+       on the right (Nav bar layout: Vertical) too.
+5. [ ] While rolling, touch and DRAG: the cards follow the finger one for one
+       from where they were and a new flick rolls again.
+6. [ ] A slow drag that you hold still before lifting eases onto the nearest
+       card as before (no roll). A tap on a card still pastes; a short wobble
+       under the touch slop is still a tap; swipe down still arms, swipe down
+       again deletes; swipe up pastes; the pin badge and the category rail work.
+7. [ ] Settings > Keys > Accessibility > Reduce motion ON (and, separately, the
+       phone's Battery Saver ON with "Auto-reduce motion in Battery Saver"
+       left on): a flick no longer rolls; the cards ease onto the nearest card
+       as before. Turn both off and the roll is back.
+8. [ ] Settings > Nav bar layout: Vertical (rail on the right): the same roll.
+       Landscape board: the same roll.
+9. [ ] Flick the Clipboard, then switch tab or close the panel mid-roll: no
+       crash, no stray movement when you reopen it.
+10. [ ] Other surfaces now coast after a flick and stop dead at their ends (no
+       glow, no bounce), and a touch on a coasting surface only stops it (no
+       tap lands): Dictionary entry (a long word like "key"), Macros list (6+
+       saved macros), Transform rows (short screen / large font), GIF
+       masonry, AI tone cards, the nav tab strip (hscroll and vscroll), and the
+       Text Recovery cards (rolls on and rests on a card; 3+ entries).
+10b. [ ] Same rule on those surfaces: a control beside the coasting list answers
+       on its first tap (GIF search/recents icons, Dictionary language boxes and
+       search box, Transform category strip, AI translate card while the tone
+       row coasts, Text Recovery corner chip, nav Back), and a tap after the
+       coast has all but stopped lands on what it settled on.
+10c. [ ] Sticker editor: tap the emoji tool, flick the emoji strip along the
+       bottom: it coasts and stops at its ends; a touch on the coasting strip
+       only stops it (no emoji added), the next tap adds one.
+11. [ ] Already coasted before and should feel unchanged: Symbols (grid and
+       category strip), Emoji, Stickers, Vernacular list.

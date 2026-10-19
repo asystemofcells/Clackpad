@@ -407,6 +407,18 @@ class AiTabView(
     private var carouselScroll = 0f
     private var tonesScroll = 0f
 
+    /** Release velocity + coast for the tone row / model carousel's horizontal scroll
+     *  (round 21 / item B). */
+    private val fling = FlingScroller(this) { 1f / env.scale }
+    /** A touch whose DOWN caught a row mid-roll: it only stops the row, never taps a card. */
+    private var caughtRoll = false
+    /** Which row the live coast belongs to (only a touch on THAT row catches it). */
+    private var rollingRow: DragRow? = null
+    /** Test seams: the coast's clock/frame hooks, and the tone row's scroll (design units). */
+    internal val flingForTest: FlingScroller get() = fling
+    internal fun tonesScrollForTest(): Float = tonesScroll
+    internal fun maxTonesScrollForTest(): Float = maxTonesScroll(toDuX(width.toFloat()))
+
     // item6-b — parsed ONCE per identity change of [ToolsHost.aiModels]'s
     // string (never per-frame/per-drag — see [currentModels]'s own doc for
     // why calling the host's live accessor from inside onDraw would be
@@ -1151,13 +1163,19 @@ class AiTabView(
     private enum class CardRow { TRANSLATE, TONE }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        fling.track(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 trackingPointerId = event.getPointerId(0)
                 downXpx = event.x; downYpx = event.y; lastXpx = event.x
                 horizontalDrag = false; moved = false
                 dragRow = resolveDragRow(toDuX(downXpx), toDuY(downYpx))
-                setPressedCard(locateCard(toDuX(downXpx), toDuY(downYpx)))
+                // Catch a coast where it is: this touch stops the row, it taps no card. Only a
+                // touch on the row that is coasting catches: the other row, the translate cards
+                // and the sheet answer on their first tap, and a coast down to its last few dp
+                // counts as at rest.
+                caughtRoll = fling.catchRoll(dragRow != null && dragRow == rollingRow)
+                setPressedCard(if (caughtRoll) null else locateCard(toDuX(downXpx), toDuY(downYpx)))
             }
             MotionEvent.ACTION_MOVE -> {
                 if (trackingPointerId < 0) return true
@@ -1183,7 +1201,22 @@ class AiTabView(
                 lastXpx = x
             }
             MotionEvent.ACTION_UP -> {
-                if (!moved) handleTap(toDuX(downXpx), toDuY(downYpx))
+                if (!moved) {
+                    if (!caughtRoll) handleTap(toDuX(downXpx), toDuY(downYpx))
+                } else if (horizontalDrag) {
+                    // Released with speed: the row keeps scrolling, stopping at its ends.
+                    val v = fling.scrollVelocityDu(horizontal = true, pointerId = trackingPointerId)
+                    val duW = toDuX(width.toFloat())
+                    rollingRow = null
+                    when (dragRow) {
+                        DragRow.TONES -> if (fling.rollFree(tonesScroll, v, 0f, maxTonesScroll(duW)) { tonesScroll = it; invalidate() }) rollingRow = DragRow.TONES
+                        DragRow.CAROUSEL -> {
+                            val max = AiCardMath.chipMaxScroll(currentModels().size, duW - 2 * CAROUSEL_PAD_H)
+                            if (fling.rollFree(carouselScroll.coerceIn(0f, max), v, 0f, max) { carouselScroll = it; invalidate() }) rollingRow = DragRow.CAROUSEL
+                        }
+                        null -> Unit
+                    }
+                }
                 reset()
             }
             MotionEvent.ACTION_CANCEL -> reset()
@@ -1199,6 +1232,8 @@ class AiTabView(
 
     private fun reset() {
         trackingPointerId = -1; horizontalDrag = false; moved = false; dragRow = null
+        caughtRoll = false
+        fling.endTracking()
         setPressedCard(null)
     }
 

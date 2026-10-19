@@ -628,6 +628,37 @@ class GifTabView(
 
     private var scrollXDu = 0f
 
+    /** The masonry's furthest scroll as of the last frame drawn (design units) — the far end a
+     *  coast stops at. */
+    private var lastMaxScrollDu = 0f
+
+    /** Release velocity + coast for the masonry's horizontal scroll (round 21 / item B). */
+    private val fling = FlingScroller(this) { 1f / env.scale }
+    /** A touch whose DOWN caught the grid mid-roll: it only stops the scroll, never inserts a GIF. */
+    private var caughtRoll = false
+    /** Test seams: the coast's clock/frame hooks, and the scroll it drives (design units). */
+    internal val flingForTest: FlingScroller get() = fling
+    internal fun scrollForTest(): Float = scrollXDu
+    internal fun maxScrollForTest(): Float = lastMaxScrollDu
+
+    /** Test seam: the centre (design units, view coordinates) of the rail's search icon. */
+    internal fun searchIconCentreDuForTest(): android.graphics.PointF =
+        computeRegions().railIcons.first { it.kind == RailIconKind.SEARCH }.rect.let { android.graphics.PointF(it.centerX(), it.centerY()) }
+
+    /** Test seam: the centre (design units, view coordinates) of the first cell wholly on
+     *  screen at the current scroll — somewhere a tap really lands on a GIF. */
+    internal fun visibleCellCentreDuForTest(): android.graphics.PointF? {
+        val r = computeRegions()
+        val local = filteredLocal()
+        val online = visibleOnlineHits()
+        val heights = local.indices.map { GifMasonryMath.heightFor(it) } + online.indices.map { GifMasonryMath.heightFor(it) }
+        val f = GifMasonryMath.layoutWithHeights(heights, r.scrollRect.height()).firstOrNull {
+            val left = r.scrollRect.left + it.x - scrollXDu
+            left >= r.scrollRect.left + 20f && left + it.w <= r.scrollRect.right - 20f
+        } ?: return null
+        return android.graphics.PointF(r.scrollRect.left + f.x - scrollXDu + f.w / 2f, r.scrollRect.top + f.y + f.h / 2f)
+    }
+
     override fun onDraw(canvas: Canvas) {
         if (width <= 0 || height <= 0) return
         canvas.save()
@@ -786,6 +817,7 @@ class GifTabView(
             val frames = GifMasonryMath.layoutWithHeights(allHeights, r.scrollRect.height())
             val contentW = GifMasonryMath.contentWidthOf(frames)
             val maxScroll = max(0f, contentW - r.scrollRect.width())
+            lastMaxScrollDu = maxScroll
             scrollXDu = scrollXDu.coerceIn(0f, maxScroll)
 
             for (f in frames) {
@@ -918,11 +950,17 @@ class GifTabView(
     private var dragAccumDu = 0f
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        fling.track(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 trackingPointerId = event.getPointerId(0)
                 downXpx = event.x; downYpx = event.y; lastXpx = event.x
                 moved = false; horizontalDrag = false; dragAccumDu = 0f
+                // Catch a coast where it is: this touch stops the grid, it picks no GIF.
+                // Only a touch on the masonry catches: the search / recents icons beside
+                // it answer on their first tap, and a coast down to its last few dp counts
+                // as at rest (a tap on the GIF it settled on still inserts it).
+                caughtRoll = fling.catchRoll(computeRegions().scrollRect.contains(toDu(downXpx), toDu(downYpx)))
             }
             MotionEvent.ACTION_MOVE -> {
                 if (trackingPointerId < 0) return true
@@ -941,7 +979,13 @@ class GifTabView(
                 lastXpx = x
             }
             MotionEvent.ACTION_UP -> {
-                if (!moved) handleTap(toDu(downXpx), toDu(downYpx))
+                if (!moved) {
+                    if (!caughtRoll) handleTap(toDu(downXpx), toDu(downYpx))
+                } else if (horizontalDrag && names.isNotEmpty()) {
+                    // Released with speed: the masonry keeps scrolling, stopping at its ends.
+                    val v = fling.scrollVelocityDu(horizontal = true, pointerId = trackingPointerId)
+                    fling.rollFree(scrollXDu.coerceIn(0f, lastMaxScrollDu), v, 0f, lastMaxScrollDu) { scrollXDu = it; invalidate() }
+                }
                 reset()
             }
             MotionEvent.ACTION_CANCEL -> reset()
@@ -953,6 +997,8 @@ class GifTabView(
         trackingPointerId = -1
         moved = false
         horizontalDrag = false
+        caughtRoll = false
+        fling.endTracking()
     }
 
     private fun handleTap(duX: Float, duY: Float) {

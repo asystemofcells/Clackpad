@@ -276,6 +276,32 @@ class StickerEditorTabView(
     private var emojiScrollX = 0f
     private var emojiMaxScrollX = 0f
 
+    /** Release velocity + coast for the emoji strip's horizontal scroll (round 21 / item B), the
+     *  same platform-feel coast as every other drag-scrolled surface in the panel. */
+    private val fling = FlingScroller(this) { 1f / env.scale }
+    /** A touch whose DOWN caught the strip mid-coast: it only stops the strip, never adds an emoji. */
+    private var caughtRoll = false
+    private var trackingPointerId = 0
+    /** Test seams: the coast's clock/frame hooks, and the strip's scroll (design units). */
+    internal val flingForTest: FlingScroller get() = fling
+    internal fun emojiScrollForTest(): Float = emojiScrollX
+    internal fun emojiMaxScrollForTest(): Float = emojiMaxScrollX
+    /** Test seams: open the emoji strip without going through the tool button, how many layers
+     *  the stage holds, and whether the strip is open. */
+    internal fun openEmojiStripForTest() { emojiStripOpen = true; invalidate() }
+    internal fun layerCountForTest(): Int = layers.size
+    internal fun emojiStripOpenForTest(): Boolean = emojiStripOpen
+    /** Test seam: the centre (design units) of the emoji tool button in the top bar. */
+    internal fun emojiToolCentreDuForTest(): android.graphics.PointF =
+        computeRegions().emojiToolRect.let { android.graphics.PointF(it.centerX(), it.centerY()) }
+    /** Test seam: the centre (design units) of the first emoji wholly inside the open strip. */
+    internal fun firstVisibleEmojiCentreDuForTest(): android.graphics.PointF? {
+        val r = computeRegions()
+        val strip = r.stripRect ?: return null
+        val cell = r.stripCells.firstOrNull { it.second.left >= strip.left && it.second.right <= strip.right } ?: return null
+        return android.graphics.PointF(cell.second.centerX(), cell.second.centerY())
+    }
+
     init {
         isClickable = true
         contentDescription = "Sticker editor"
@@ -565,12 +591,18 @@ class StickerEditorTabView(
     private var curStroke: Stroke? = null
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        fling.track(event)
         val duX = toDuX(event.x)
         val duY = toDuY(event.y)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downXpx = event.x; downYpx = event.y; lastXpx = event.x
                 moved = false
+                trackingPointerId = event.getPointerId(0)
+                // Catch a coast where it is: this touch stops the strip, it adds no emoji. Only a
+                // touch on the strip catches; the tools, the stage and Save answer on their first
+                // tap, and a coast down to its last few dp counts as at rest.
+                caughtRoll = fling.catchRoll(computeRegions().stripRect?.contains(duX, duY) == true)
                 touchMode = resolveDown(duX, duY)
             }
             MotionEvent.ACTION_MOVE -> {
@@ -610,15 +642,26 @@ class StickerEditorTabView(
                 lastXpx = event.x
             }
             MotionEvent.ACTION_UP -> {
-                if (!moved) handleTap(duX, duY)
+                if (!moved) {
+                    if (!caughtRoll) handleTap(duX, duY)
+                } else if (touchMode == "scrollEmoji") {
+                    // Released with speed: the strip keeps scrolling, stopping at its ends.
+                    val v = fling.scrollVelocityDu(horizontal = true, pointerId = trackingPointerId)
+                    val max = max(0f, emojiMaxScrollX)
+                    fling.rollFree(emojiScrollX.coerceIn(0f, max), v, 0f, max) { emojiScrollX = it; invalidate() }
+                }
                 touchMode = ""
                 dragLayerId = null
                 curStroke = null
+                caughtRoll = false
+                fling.endTracking()
             }
             MotionEvent.ACTION_CANCEL -> {
                 touchMode = ""
                 dragLayerId = null
                 curStroke = null
+                caughtRoll = false
+                fling.endTracking()
             }
         }
         return true
@@ -685,11 +728,13 @@ class StickerEditorTabView(
         }
         if (r.emojiToolRect.contains(duX, duY)) {
             emojiStripOpen = !emojiStripOpen
+            fling.stop()
             invalidate()
             return
         }
         if (r.textToolRect.contains(duX, duY)) {
             emojiStripOpen = false
+            fling.stop()
             openTextEntrySearch()
             return
         }
@@ -705,6 +750,7 @@ class StickerEditorTabView(
                 if (rect.contains(duX, duY)) {
                     addLayer(StickerEditorMath.TYPE_EMOJI, e)
                     emojiStripOpen = false
+                    fling.stop()
                     invalidate()
                     return
                 }

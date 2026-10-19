@@ -284,6 +284,16 @@ class NativeToolsPanel(
      *  previous gesture left off, rather than snapping back to 0. */
     private var scrollStartOffset = 0f
 
+    /** Release velocity + coast for the `hscroll`/`vscroll` tab strip (round 21 / item B): a flick
+     *  along the strip keeps it scrolling, stopping at its ends. */
+    private val navFling = FlingScroller(this) { if (scale > 0f) 1f / scale else 1f }
+    /** A touch whose DOWN caught the strip mid-roll: it only stops the strip, never picks a tab. */
+    private var navCaught = false
+    /** The current touch has dragged the strip (past the tap slop). */
+    private var navDragged = false
+    /** Test seam: the strip's coast (clock/frame hooks). */
+    internal val navFlingForTest: FlingScroller get() = navFling
+
     // ── theme (pushed by the host) ────────────────────────────────────────
     private var theme = SkinTheme()
 
@@ -466,6 +476,7 @@ class NativeToolsPanel(
     fun setLandscape(on: Boolean) {
         if (landscape == on) return
         landscape = on
+        navFling.stop()
         navScrollOffset = 0f
         scrollStartOffset = 0f
         revealPending = on
@@ -486,7 +497,7 @@ class NativeToolsPanel(
         // over a leftover offset from a previous hscroll/vscroll session
         // would open mid-scroll with no tab visibly active, which reads as
         // broken rather than merely unscrolled.
-        if (layout != navLayout) { navScrollOffset = 0f; scrollStartOffset = 0f }
+        if (layout != navLayout) { navFling.stop(); navScrollOffset = 0f; scrollStartOffset = 0f }
         navLayout = layout
         navLabelMode = labelMode
         fixedTabsPref = fixedTabs
@@ -1102,6 +1113,22 @@ class NativeToolsPanel(
         return tabColor(id, dimAll = currentTabId !in tabIds)
     }
 
+    /** Test seam: the centre (px) of the Back button's touch box. */
+    internal fun backCentrePxForTest(): android.graphics.PointF = backHitPx().let { android.graphics.PointF(it.centerX(), it.centerY()) }
+
+    /** Test seam: the centre (px) of tab [id]'s slot at the current scroll, or null when it is not a visible tab. */
+    internal fun tabCentrePxForTest(id: String): android.graphics.PointF? {
+        val ids = visibleTabs().map { it.id }
+        val i = ids.indexOf(id)
+        if (i < 0) return null
+        val offset = navScrollOffset.coerceIn(0f, navMaxScroll(ids.size))
+        val r = ToolsNavLayout.tabRects(kbw, kbh, navShape, ids, offset).map { it.px() }[i]
+        return android.graphics.PointF(r.centerX(), r.centerY())
+    }
+
+    /** Test seam: ids of the tabs in the strip, in order. */
+    internal fun visibleTabIdsForTest(): List<String> = visibleTabs().map { it.id }
+
     /** Test seam only — the live [navScrollOffset], clamped exactly the way
      *  [drawNav]/[hitTest] already clamp it, so a test can assert a drag
      *  actually moved the strip without rasterising a bitmap and measuring
@@ -1164,12 +1191,22 @@ class NativeToolsPanel(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        navFling.track(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 trackingPointerId = event.getPointerId(0)
                 downX = event.x
                 downY = event.y
+                // Catch a coast where it is: this touch stops the strip, it picks no tab (Back,
+                // which is not part of the scrolling strip, leaves the coast alone and answers on
+                // its first tap). A coast down to its last few dp counts as at rest: it finishes
+                // on the spot and the touch is an ordinary tap on the tab it settled on. This
+                // comes BEFORE the hit test, which reads the (possibly just-finished) offset.
+                val onBack = !navSuppressed && backHitPx().contains(downX, downY)
+                navCaught = navFling.catchRoll(!onBack)
+                navDragged = false
                 downHit = hitTest(downX, downY)
+                if (navCaught && downHit is Hit.Tab) downHit = null
                 // Continue a later drag from wherever this one (if any)
                 // leaves off, rather than snapping back to the start every
                 // time the finger lifts and comes down again.
@@ -1193,7 +1230,7 @@ class NativeToolsPanel(
                         invalidate()
                     }
                 }
-                if (abs(x - downX) > dp(16f) || abs(y - downY) > dp(16f)) downHit = null
+                if (abs(x - downX) > dp(16f) || abs(y - downY) > dp(16f)) { downHit = null; navDragged = true }
             }
             MotionEvent.ACTION_UP -> {
                 if (trackingPointerId < 0) { reset(); return true }
@@ -1207,6 +1244,11 @@ class NativeToolsPanel(
                         Hit.Back -> close()
                         is Hit.Tab -> if (hit.id != currentTabId) open(hit.id) else Unit
                     }
+                } else if (navDragged && (navShape == "hscroll" || navShape == "vscroll")) {
+                    // Released with speed: the strip keeps scrolling, stopping at its ends.
+                    val v = navFling.scrollVelocityDu(horizontal = navShape == "hscroll", pointerId = trackingPointerId)
+                    val max = navMaxScroll(visibleTabs().size)
+                    navFling.rollFree(navScrollOffset, v, 0f, max) { navScrollOffset = it; invalidate() }
                 }
                 reset()
             }
@@ -1218,6 +1260,9 @@ class NativeToolsPanel(
     private fun reset() {
         trackingPointerId = -1
         downHit = null
+        navCaught = false
+        navDragged = false
+        navFling.endTracking()
     }
 
     // ─────────────────────────────────────────────────────────────────────

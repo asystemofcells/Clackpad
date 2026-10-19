@@ -315,6 +315,14 @@ internal class DefineContentView(
     private var epoch = 0
     private var scrollY = 0f
     private var maxScrollY = 0f
+    /** Release velocity + coast for the entry's vertical scroll (round 21 / item B) —
+     *  declared before `init`, whose first lookup can resolve synchronously. */
+    private val fling = FlingScroller(this) { 1f / env.scale }
+    /** A touch whose DOWN caught the entry mid-roll: it only stops the scroll, never taps a word. */
+    private var caughtRoll = false
+    private var trackingPointerId = 0
+    /** Test seam: the coast's clock/frame hooks. */
+    internal val flingForTest: FlingScroller get() = fling
     /** The entry's total height from the last frame (design units, from the out area's top). */
     private var contentH = 0f
     private val scrollHint = ScrollHint()
@@ -349,6 +357,8 @@ internal class DefineContentView(
      *  (design units). */
     internal fun searchHitForTest(): RectF = RectF(computeRegions().searchHit)
     internal fun entryTopForTest(): Float = computeRegions().entryTop
+    /** Test seam: where the scrolling entry area starts (design units); above it are the search and language boxes. */
+    internal fun outTopForTest(): Float = computeRegions().outRect.top
     /** Test seam: the control explore-by-touch last landed on, or NO_ID. */
     internal fun hoveredControlForTest(): Int = a11y.hoveredForTest()
     /** Test seam: a tap at a design-unit point, through the real hit-testing. */
@@ -393,6 +403,7 @@ internal class DefineContentView(
     private fun onResult(forEpoch: Int, r: DefineLookup.Query) {
         if (forEpoch != epoch) return // a newer query superseded this one
         result = r
+        fling.stop()
         scrollY = 0f
         val landing = query.isBlank()
         onDriftVisibilityChanged(landing)
@@ -652,10 +663,16 @@ internal class DefineContentView(
     private var dragging = false
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        fling.track(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downXpx = event.x; downYpx = event.y; lastYpx = event.y
                 moved = false; dragging = false
+                trackingPointerId = event.getPointerId(0)
+                // Catch a coast where it is: this touch stops the entry, it does not tap a word.
+                // Only the entry (below the language boxes and the search box) catches: those
+                // answer on their first tap, and a coast down to its last few dp counts as at rest.
+                caughtRoll = fling.catchRoll(toDuY(downYpx) >= computeRegions().outRect.top)
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.x - downXpx
@@ -672,10 +689,18 @@ internal class DefineContentView(
                 lastYpx = event.y
             }
             MotionEvent.ACTION_UP -> {
-                if (!moved) handleTap(toDuX(downXpx), toDuY(downYpx))
+                if (!moved) {
+                    if (!caughtRoll) handleTap(toDuX(downXpx), toDuY(downYpx))
+                } else if (dragging) {
+                    // Released with speed: the entry keeps scrolling, stopping at its ends.
+                    val v = fling.scrollVelocityDu(horizontal = false, pointerId = trackingPointerId)
+                    fling.rollFree(scrollY, v, 0f, max(0f, maxScrollY)) { scrollY = it; invalidate() }
+                }
                 dragging = false
+                caughtRoll = false
+                fling.endTracking()
             }
-            MotionEvent.ACTION_CANCEL -> dragging = false
+            MotionEvent.ACTION_CANCEL -> { dragging = false; caughtRoll = false; fling.endTracking() }
         }
         return true
     }
@@ -744,6 +769,7 @@ internal class DefineContentView(
                     DictEntryRenderer.HitKind.SUGGESTION -> {
                         host.vibrate("suggest")
                         lookupWord = hit.word
+                        fling.stop()
                         scrollY = 0f
                         runQueryImmediate()
                         invalidate()
