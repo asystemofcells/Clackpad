@@ -1849,12 +1849,23 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      *  [NativeKeyboardView.updatePendingChoiceLayout]: two chips of EQUAL width that share the strip, side by side
      *  when both fit uncramped and one above the other when they do not (the console strip is only ~137 dp wide,
      *  so two 14 dp-padded chips around "doesn't" cannot sit in one row). */
+    /** The least a chip may be squeezed to when [rows] stacked rows at [chipRowMinH] would be taller than the
+     *  fret-bounded console strip (only the biggest suggestion sizes): what the strip can hold with the tightest
+     *  row gap, never under [StripChipMath.LAND_CHIP_FLOOR_RATIO] x the type — and never over [chipRowMinH], so an
+     *  ordinary size lays out exactly as it did. Rather than draw past the strip, the pending pair is squeezed to
+     *  this and the glide alternatives that still do not fit are dropped. */
+    private fun squeezedChipMinH(rows: Int): Float {
+        val strip = geometry.stripRect
+        val fit = (strip.h - 2f * StripChipMath.INSET_Y - 4f * (rows - 1)) / rows
+        return maxOf(StripChipMath.LAND_CHIP_FLOOR_RATIO * chipFontPx(), minOf(chipRowMinH(), fit))
+    }
+
     private fun updatePendingChoiceLayout() {
         pendingChoiceRects[0] = null
         pendingChoiceRects[1] = null
         val c = pendingChoice ?: return
         val strip = geometry.stripRect
-        val rects = StripChipMath.stacked(listOf(chipNaturalW(c.from), chipNaturalW(c.to)), strip.x, strip.y, strip.w, strip.h, chipRowH(), chipRowMinH())
+        val rects = StripChipMath.stacked(listOf(chipNaturalW(c.from), chipNaturalW(c.to)), strip.x, strip.y, strip.w, strip.h, chipRowH(), squeezedChipMinH(2))
         pendingChoiceRects[0] = rects[0]
         pendingChoiceRects[1] = rects[1]
     }
@@ -1885,11 +1896,11 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         val naturals = disp.map { chipNaturalW(it) }
         var k = disp.size
         while (k > 1) {
-            val rects = StripChipMath.stacked(naturals.take(k), strip.x, strip.y, strip.w, strip.h, chipRowH(), chipRowMinH())
+            val rects = StripChipMath.stacked(naturals.take(k), strip.x, strip.y, strip.w, strip.h, chipRowH(), squeezedChipMinH(k))
             if (rects.last().bottom <= strip.bottom - StripChipMath.INSET_Y + 0.5f) break
             k--
         }
-        glideAltRects.addAll(StripChipMath.stacked(naturals.take(k), strip.x, strip.y, strip.w, strip.h, chipRowH(), chipRowMinH()))
+        glideAltRects.addAll(StripChipMath.stacked(naturals.take(k), strip.x, strip.y, strip.w, strip.h, chipRowH(), squeezedChipMinH(k)))
     }
 
     private fun glideAltAt(xd: Float, yd: Float): Int {
@@ -2056,15 +2067,9 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         // and a line past its bottom edge would be drawn over the bottom fret — a thin board (key
         // height 0.8) beside a narrow console (split 0.7) wraps eight candidates to four lines taller
         // than the strip. A strip of the ordinary height still holds four.
-        // Round 20 / strip polish — with the "Fix typos" chip up, the lines must end above it
-        // ([StripChipMath.ROW_GAP] clear), the same way the quick-access strip shortens the strip:
-        // only the lines that fit whole are laid out. Nothing moves unless it has to: lines that
-        // already clear the chip stay exactly where the chip-less layout puts them, and only a
-        // block that would run under it is lifted (see [y] below).
         val chip = proofreadChipBox()
-        val limitBottom = if (chip != null) chip.top - StripChipMath.ROW_GAP else strip.bottom
         val quick = geometry.quickRowRect != null
-        val budget = limitBottom - strip.y - 2 * (if (quick || chip != null) QUICK_STRIP_PAD else padY)
+        val budget = strip.h - 2 * (if (quick) QUICK_STRIP_PAD else padY)
         var lineCount = 1
         var totalH = lineHeights[0]
         while (lineCount < allLines && totalH + rowGap + lineHeights[lineCount] <= budget) {
@@ -2072,9 +2077,25 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             lineCount++
         }
         // align-content:safe center — centre when it fits, else start from the top.
-        var y = strip.y + if (geometry.quickRowRect != null || chip != null) maxOf(0f, (strip.h - totalH) / 2f)
+        var y = strip.y + if (quick) maxOf(0f, (strip.h - totalH) / 2f)
             else maxOf(padY, (strip.h - totalH) / 2f)
-        if (chip != null) y = maxOf(strip.y, minOf(y, limitBottom - QUICK_STRIP_PAD - totalH))
+        // Round 20 / strip polish — with the "Fix typos" chip up, the lines must end above it
+        // ([StripChipMath.ROW_GAP] clear). Nothing moves unless it has to: the lines the chip-less layout
+        // above puts clear of the chip stay exactly where they are (and come back exactly when the chip
+        // goes), the lines that would run under it are left out (always at least the first), and only a
+        // block whose first line itself would run under the chip is lifted, never pushed down.
+        if (chip != null) {
+            val limitBottom = chip.top - StripChipMath.ROW_GAP
+            var keep = 1
+            var keptH = lineHeights[0]
+            while (keep < lineCount && y + keptH + rowGap + lineHeights[keep] <= limitBottom) {
+                keptH += rowGap + lineHeights[keep]
+                keep++
+            }
+            lineCount = keep
+            totalH = keptH
+            if (y + totalH > limitBottom) y = maxOf(strip.y, limitBottom - QUICK_STRIP_PAD - totalH)
+        }
 
         for (li in 0 until lineCount) {
             val from = lineStarts[li]; val to = lineStarts[li + 1]

@@ -70,6 +70,10 @@ internal object StripChipMath {
     /** A landscape chip's height, and the least it may be squeezed to when the stacked rows would not fit. */
     const val LAND_CHIP_H = 76f
     const val LAND_CHIP_MIN_H = 60f
+    /** The very least a landscape chip may be squeezed to when even [LAND_CHIP_MIN_H] stacked rows cannot fit the
+     *  fret-bounded console strip (the biggest suggestion sizes): this many times its type size, so the text
+     *  keeps clear air above and below it. Chips that CAN be dropped (glide alternatives) are dropped instead. */
+    const val LAND_CHIP_FLOOR_RATIO = 1.15f
     /** Vertical gap between stacked / wrapped rows of chips. */
     const val ROW_GAP = 14f
 

@@ -106,7 +106,10 @@ class NativeLandscapeStripChipTest {
     }
 
     /** The shared chip rule, asserted against whatever [chips] a row laid out in the console strip. */
-    private fun assertUncramped(view: NativeLandscapeKeyboardView, label: String, chips: List<Pair<String, RectF>>) {
+    private fun assertUncramped(
+        view: NativeLandscapeKeyboardView, label: String, chips: List<Pair<String, RectF>>,
+        squeezed: Boolean = false,
+    ) {
         val strip = view.stripRectDesignForTest()
         val pad = view.chipPadXForTest()
         assertTrue("$label: chip type ${view.chipFontPxForTest()} du must not undercut the suggestions' ${view.suggestionFontPxForTest()} du",
@@ -118,7 +121,10 @@ class NativeLandscapeStripChipTest {
             assertTrue("$label '$text': ${r.width()} du wide must hold its text ($w) plus $pad du of padding each side, or be the whole strip",
                 r.width() >= w + 2 * pad - 0.5f || r.width() >= strip.width() - 2 * 16f - 0.5f)
             assertTrue("$label '$text': at least the 130 du minimum chip width", r.width() >= 130f - 0.01f)
-            assertTrue("$label '$text': tall enough for its type (${r.height()})", r.height() >= 60f * (view.chipFontPxForTest() / 48f) - 0.01f)
+            // [squeezed]: the fret-bounded strip cannot hold two stacked chips of the type's own minimum height at the
+            // biggest suggestion size, so the pending pair (which cannot be dropped) may be squeezed to the floor.
+            val minH = if (squeezed) StripChipMath.LAND_CHIP_FLOOR_RATIO * view.chipFontPxForTest() else 60f * (view.chipFontPxForTest() / 48f)
+            assertTrue("$label '$text': tall enough for its type (${r.height()} vs $minH)", r.height() >= minH - 0.01f)
             assertTrue("$label '$text': a real inset from the strip's edges ($r in $strip)",
                 r.left >= strip.left + 16f - 0.01f && r.right <= strip.right - 16f + 0.01f &&
                     r.top >= strip.top + 12f - 0.01f && r.bottom <= strip.bottom - 12f + 0.5f)
@@ -290,13 +296,13 @@ class NativeLandscapeStripChipTest {
         val (view, _) = build { it.putFloat("sugg_size", 1.7f) }
         view.setPendingChoice(NativeKeyboardView.PendingChoice("doesnt", "doesn't"))
         val (r0, r1) = view.pendingChoiceRectsForTest()
-        assertUncramped(view, "pending @1.7", listOf("doesnt" to r0, "doesn't" to r1))
+        assertUncramped(view, "pending @1.7", listOf("doesnt" to r0, "doesn't" to r1), squeezed = true)
         view.setPendingChoice(null)
 
         view.setGlideAlternatives(NativeKeyboardView.GlideAlternatives(listOf("cook", "book", "look"), cap = false))
         val glide = view.glideAltRectsForTest()
         assertTrue("at least the two best alternatives stay", glide.size >= 2)
-        assertUncramped(view, "glide @1.7", listOf("book", "cook", "look").zip(glide))
+        assertUncramped(view, "glide @1.7", listOf("book", "cook", "look").zip(glide), squeezed = true)
         view.setGlideAlternatives(null)
 
         view.setSmartChip(SmartActionDetector.Match("phone", "Call", "+918817837644"))
