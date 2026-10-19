@@ -99,7 +99,14 @@ class ToolsTabClipFlingTest {
     }
 
     @After
-    fun tearDown() = restoreMotionDefaults()
+    fun tearDown() {
+        restoreMotionDefaults()
+        FlingTestSupport.drainTrackerPool()
+        savedChoreographerPaused?.let { ShadowChoreographer.setPaused(it) }
+    }
+
+    /** The Choreographer's paused flag as the test found it (it is process-wide). */
+    private var savedChoreographerPaused: Boolean? = null
 
     @Before
     fun setUp() {
@@ -135,6 +142,7 @@ class ToolsTabClipFlingTest {
     }
 
     private fun attach(count: Int = 6, navLayout: String = "hfixed"): Activity {
+        if (savedChoreographerPaused == null) savedChoreographerPaused = ShadowChoreographer.isPaused()
         ShadowChoreographer.setPaused(false)
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         build(count, activity, navLayout)

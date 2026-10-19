@@ -46,6 +46,9 @@ class DeviceParityClipFlingFilmstripTest {
         val TIMES = listOf(0L, 100L, 250L, 500L, 1000L, 1500L, 2500L)
     }
 
+    @org.junit.After
+    fun tearDown() = FlingTestSupport.drainTrackerPool()
+
     private val rowWithoutClip = "shift,sym,emoji,tools,pad,punct,ctrl,alt"
 
     /** Seven clips whose first words name their order, so a frame says which card is centred. */

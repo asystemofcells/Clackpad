@@ -40,6 +40,13 @@ class ToolsFlingSurfacesTest {
         var sharedEventClock = 60_000_000L
     }
 
+    @org.junit.After
+    fun tearDown() {
+        FlingTestSupport.drainTrackerPool()
+        RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+            .edit().remove("reduced_motion").commit()
+    }
+
     private var evClock: Long
         get() = sharedEventClock
         set(v) { sharedEventClock = v }
