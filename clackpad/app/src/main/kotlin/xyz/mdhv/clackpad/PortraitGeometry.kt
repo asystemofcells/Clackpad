@@ -73,6 +73,14 @@ data class PortraitGeometry(
             fretRects.indices.all { fretRects[it].contentEquals(other.fretRects[it]) }
     }
 
+    /**
+     * The horizontal centre of the key area, design units: the x the trackpad / joystick orb stands on
+     * ([NativeFunctionRow]'s pad slot) AND the x the suggestion strip's typed-word / suggestion divider
+     * stands on ([NativeKeyboardView]'s strip). One definition for both, so the divider can never
+     * drift off the orb: see [PortraitLayout.padCenterX].
+     */
+    val padCenterX: Float get() = PortraitLayout.padCenterX(colX, keyW)
+
     override fun hashCode(): Int {
         var result = kbw
         result = 31 * result + suggH
@@ -136,6 +144,15 @@ object PortraitLayout {
         "slate" -> true
         else -> layoutGeometry == "ortho"
     }
+
+    /**
+     * Round 21 — THE trackpad orb's centre, design units: the middle of the ten-column key area
+     * (`.cporbpad` is "centred on the whole key area", keyboard.html ~10508-10531). Not `KBW / 2`: a
+     * one-hand rail or side bar narrows the key area to one side, and the orb goes with it. The orb
+     * ([NativeFunctionRow.computeGeometry]) and the strip's divider ([NativeKeyboardView]'s
+     * `stripCenterX`) both read it from here.
+     */
+    fun padCenterX(colX: IntArray, keyW: Int): Float = (colX[0] + colX[9] + keyW) / 2f
 
     fun compute(i: PortraitGeometryInput): PortraitGeometry {
         // computeLayout(): const fh=fretsOn()?CFG.fretH:Math.max(0,Math.min(60,(CFG.rowGap!=null?CFG.rowGap:8))), kh=CFG.keyH||1.0;

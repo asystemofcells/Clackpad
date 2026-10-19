@@ -203,4 +203,28 @@ class PortraitLayoutTest {
         val chinDotMatrix = PortraitLayout.compute(PortraitGeometryInput(chinMode = "clock"))
         assertNull(chinDotMatrix.capsTab)
     }
+
+    // ── round 21: the trackpad orb's centre, the x the suggestion strip's divider shares ──
+    // (colX[0]+colX[9]+keyW)/2: defaults -> (0+1485+151)/2 = 818.0 (KBW/2 = 818.5; the key width floors).
+    // one-hand right x3 -> leftPad=0, usable=1637-360=1277, keyW=floor((1277-126)/10)=115,
+    // colX[9]=9*129=1161 -> (0+1161+115)/2 = 638.0; left x3 -> leftPad=360 -> 360+638 = 998.0.
+    @Test
+    fun `padCenterX is the key area's own centre, which one-hand mode moves off the board centre`() {
+        val d = PortraitLayout.compute(PortraitGeometryInput())
+        assertEquals(818.0f, d.padCenterX, 0f)
+        assertEquals(PortraitLayout.KBW / 2f, d.padCenterX, 0.5f)
+
+        val right3 = PortraitLayout.compute(PortraitGeometryInput(oneHandMult = 3, oneHandSide = "right"))
+        assertEquals(638.0f, right3.padCenterX, 0f)
+        val left3 = PortraitLayout.compute(PortraitGeometryInput(oneHandMult = 3, oneHandSide = "left"))
+        assertEquals(998.0f, left3.padCenterX, 0f)
+
+        // always the middle of the key area, to within the floored key width
+        for (mult in 0..4) for (side in listOf("left", "right")) for (rails in listOf(false, true)) {
+            val g = PortraitLayout.compute(PortraitGeometryInput(oneHandMult = mult, oneHandSide = side, rails = rails))
+            val middle = g.keyAreaL + g.keyAreaW / 2f
+            assertEquals("mult $mult $side rails=$rails", middle, g.padCenterX, 5f)
+            assertEquals(PortraitLayout.padCenterX(g.colX, g.keyW), g.padCenterX, 0f)
+        }
+    }
 }

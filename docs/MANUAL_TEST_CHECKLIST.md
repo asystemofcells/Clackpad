@@ -2617,3 +2617,29 @@ Robolectric covers the logic and layout (`CustomGridModelTest`,
 9. [ ] On a small phone (360dp) or with the Large font, select the spacebar:
        Narrower / Wider and Copy / Clear / Done are all fully readable, one
        line each.
+
+## 17. Suggestion strip — divider over the trackpad, dictionary / thesaurus icons (round 21, item A)
+
+Native portrait keyboard only (landscape's strip sits beside the trackpad and is unchanged).
+The unit and Robolectric renders prove the geometry (the divider is measured within a pixel of
+the orb's centre in every state); what only a phone can show is how it reads and feels.
+
+1. [ ] Type `Dg` in a search box (nothing to suggest): the thin divider stands directly above
+       the trackpad orb in the function row, and `Dg` sits to its left. (It used to stand at
+       about 61% of the board's width, right of the orb.)
+2. [ ] Type `the`: the typed word is left of the divider, the best suggestion right of it, the
+       rest trail off to the right. Drag the suggestions left/right: they scroll as before; the
+       next keystroke puts the divider back over the trackpad.
+3. [ ] Nothing typed (next-word suggestions): no divider, the first suggestion sits over the
+       trackpad. Set Settings > "Suggestion size" to its largest (and its smallest, 0.8, which the board treats as 1.0): the divider is still over the
+       trackpad, with the typed word, shrunk if need be, left of it.
+4. [ ] Type a very long word (`internationalization`): it stays readable left of the divider
+       (smaller, then ending in "..."), never running under the dictionary / thesaurus icons
+       or across the divider.
+5. [ ] Trigger "Fix typos" (`the the `): the chip at the right end does not touch the
+       suggestions or the divider.
+6. [ ] One-handed mode (either side, 2x and 3x): the trackpad moves with the keys, and the
+       divider moves with it: still directly above the orb.
+7. [ ] The first strip icon is the solid tilted book with M over D (the dictionary: opens
+       Define); the second is the approximately-equal sign (a wave over two bars; opens
+       Similar). Both about the same height, press-dimmed, easy to hit.
