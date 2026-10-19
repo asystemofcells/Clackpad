@@ -341,8 +341,24 @@ class AutocorrectTest {
     fun anAllCapsWordIsAnAcronymAndMixedCaseIsABrand() {
         assertNull(ac.fixFor("peoplr", WordCtx(WordCtx.ALL_CAPS)))
         assertNull(ac.fixFor("peoplr", WordCtx(WordCtx.MIXED)))
-        // …but the explicit typo map still fixes a shouted known typo
-        assertEquals("the", ac.fixFor("teh", WordCtx(WordCtx.ALL_CAPS)))
+        // …but the explicit typo map still fixes a shouted known typo of four letters or more
+        assertEquals("receive", ac.fixFor("recieve", WordCtx(WordCtx.ALL_CAPS)))
+    }
+
+    // Review fix-up: the exact maps used to run before the shape veto, so "CNA said" became "CAN said" and "Nad said hi" "And said hi".
+    @Test
+    fun aShortKeyInTheMapIsAnAcronymOrANameWhenShoutedOrCapitalisedMidSentence() {
+        for (k in listOf("cna", "nad", "teh", "adn", "nto", "yuo")) {
+            assertNull(k, ac.fixFor(k, WordCtx(WordCtx.ALL_CAPS)))
+            assertNull(k, ac.fixFor(k, WordCtx(WordCtx.CAPITALISED, sentenceStart = false, prev = "so")))
+        }
+        // at a sentence start, or in lower case, they are the slips they always were
+        assertEquals("and", ac.fixFor("nad", WordCtx(WordCtx.CAPITALISED, sentenceStart = true)))
+        assertEquals("and", ac.fixFor("nad", WordCtx(WordCtx.LOWER, prev = "so")))
+        assertEquals("can", ac.fixFor("cna", WordCtx.NONE))
+        // longer keys are not names or acronyms; a shouted or capitalised mid-sentence one is fixed
+        assertEquals("receive", ac.fixFor("recieve", WordCtx(WordCtx.CAPITALISED, sentenceStart = false, prev = "to")))
+        assertEquals("definitely", ac.fixFor("definately", WordCtx(WordCtx.ALL_CAPS)))
     }
 
     @Test
@@ -434,7 +450,40 @@ class AutocorrectTest {
         assertTrue(WordCtx.parse("peoplr2", "peoplr", "2")!!.joined)
         assertTrue(WordCtx.parse("well-peoplr ", "peoplr", " ")!!.joined)
         assertTrue(WordCtx.parse("a/peoplr ", "peoplr", " ")!!.joined)
+        // `*` marks bold in markdown / chat apps: the words inside are prose (it flipped one DEV item, "*i'm sorry*")
+        assertFalse(WordCtx.parse("it is *peoplr ", "peoplr", " ")!!.joined)
+        assertFalse(WordCtx.parse("it is *peoplr*", "peoplr", "*")!!.joined)
         assertFalse(WordCtx.parse("hello peoplr,", "peoplr", ",")!!.joined)
+    }
+
+    // Review fix-up: the board puts a space after the comma BEFORE it reports the word, so the engine hands parse ", " as the breaker
+    // (the earlier tests used a field that ends "," and never exercised that).
+    @Test
+    fun parseReadsTheTwoWordsBeforeInTheSameSentence() {
+        val a = WordCtx.parse("she was so ill ", "ill", " ")!!
+        assertEquals("so", a.prev)
+        assertEquals("was", a.prev2)
+        val b = WordCtx.parse("Ok. So ill ", "ill", " ")!!
+        assertEquals("so", b.prev)
+        assertEquals("a sentence end stands between", "", b.prev2)
+        val c = WordCtx.parse("im so, ill ", "ill", " ")!!
+        assertEquals("so", c.prev)
+        assertEquals("im", c.prev2)
+        assertEquals("", WordCtx.parse("2 so ill ", "ill", " ")!!.prev2)
+        assertEquals("", WordCtx.parse("so ill ", "ill", " ")!!.prev2)
+    }
+
+    @Test
+    fun parseSeesThroughTheBoardsAutoSpaceAfterAComma() {
+        val a = WordCtx.parse("hello there ill, ", "ill", ", ")!!
+        assertEquals("there", a.prev)
+        assertFalse(a.joined)
+        assertFalse(a.sentenceStart)
+        val b = WordCtx.parse("See you. Ill, ", "ill", ", ")!!
+        assertTrue(b.sentenceStart)
+        assertEquals(WordCtx.CAPITALISED, b.shape)
+        assertTrue(WordCtx.parse("#peoplr, ", "peoplr", ", ")!!.joined)
+        assertNull("the field does not end with the comma pair", WordCtx.parse("hello peoplr ", "peoplr", ", "))
     }
 
     @Test

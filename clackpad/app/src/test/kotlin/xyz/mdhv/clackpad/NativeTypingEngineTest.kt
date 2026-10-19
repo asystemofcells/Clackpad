@@ -123,13 +123,31 @@ class NativeTypingEngineTest {
         assertEquals("The", engine.pendingChoice?.to)
     }
 
+    // Changed in the round 19 review fix-up: this used to shout "TEH" back as "THE". A three-letter key typed in capitals is an
+    // acronym more often than a slip (CNA, NAD), so the maps skip keys shorter than four letters for ALL-CAPS and mid-sentence
+    // capitalised words; a long shouted typo is still fixed, in the shape it was typed.
     @Test
     fun `all-caps typed word stays all-caps on the fix`() {
-        host.field.append("TEH ")
+        host.field.append("RECIEVE ")
+        engine.onWordFinalised("recieve", " ")
+        assertEquals("RECEIVE ", host.field.toString())
+        assertEquals("RECIEVE", engine.pendingChoice?.from)
+        assertEquals("RECEIVE", engine.pendingChoice?.to)
+    }
+
+    @Test
+    fun `a short all-caps token or a capitalised name in the typo map is an acronym or a name, not a slip`() {
+        for ((typed, orig) in listOf("cna" to "so CNA said", "nad" to "the NAD levels", "nad" to "so Nad said", "teh" to "so TEH")) {
+            host.field.setLength(0); host.appliedOps.clear()
+            host.field.append("$orig ")
+            engine.onWordFinalised(typed, " ")
+            assertTrue("$orig must stay as typed", host.appliedOps.isEmpty())
+        }
+        // at a sentence start the capitalised key is an ordinary slip
+        host.field.setLength(0); host.appliedOps.clear()
+        host.field.append("Teh ")
         engine.onWordFinalised("teh", " ")
-        assertEquals("THE ", host.field.toString())
-        assertEquals("TEH", engine.pendingChoice?.from)
-        assertEquals("THE", engine.pendingChoice?.to)
+        assertEquals("The ", host.field.toString())
     }
 
     @Test
@@ -645,8 +663,37 @@ class NativeTypingEngineTest {
         assertEquals("ok. let’s ", host.field.toString())
         type("the dog wagged its ", "its")
         assertEquals("the dog wagged its ", host.field.toString())
+        // Changed in the review fix-up: `its` after "think" (and "if", "when", "so", the sentence start ...) may be the possessive.
         type("i think its ", "its")
-        assertEquals("i think it’s ", host.field.toString())
+        assertEquals("i think its ", host.field.toString())
+        type("if its ", "its")
+        assertTrue(host.appliedOps.isEmpty())
+        type("well maybe its ", "its")
+        assertEquals("well maybe it’s ", host.field.toString())
+        type("Its spelling caused trouble ", "its")
+        assertTrue(host.appliedOps.isEmpty())
+    }
+
+    @Test
+    fun `ill after a contracted be is the adjective, ill after so is I'll`() {
+        for (before in listOf("im ", "i'm ", "you're ", "youre ", "isnt ", "i hope youre not ")) {
+            type("${before}ill ", "ill")
+            assertTrue("'${before}ill' must stay as typed", host.appliedOps.isEmpty())
+        }
+        type("text me so ill ", "ill")
+        assertEquals("text me so I’ll ", host.field.toString())
+        for (before in listOf("she was so ", "im so ", "i'm so ", "he looked so ")) {
+            type("${before}ill ", "ill")
+            assertTrue("'${before}ill' is the adjective", host.appliedOps.isEmpty())
+        }
+    }
+
+    @Test
+    fun `hell is never rewritten`() {
+        for (before in listOf("he said ", "i think ", "when ", "sure ", "that ")) {
+            type("${before}hell ", "hell")
+            assertTrue("'${before}hell' must stay as typed", host.appliedOps.isEmpty())
+        }
     }
 
     @Test
@@ -694,9 +741,11 @@ class NativeTypingEngineTest {
 
     @Test
     fun `text-speak is neither expanded nor corrected`() {
-        for (w in listOf("thnx", "tmrw", "omw", "gtg", "thx", "pls", "idk", "brb")) {
+        // Changed in the review fix-up: the old assertion also passed when `thx` became `THX`; chat initialisms left the casing table.
+        for (w in listOf("thnx", "tmrw", "omw", "gtg", "thx", "pls", "idk", "brb", "lol", "omg", "ttyl", "tbh", "imo", "np", "wtf")) {
             type("ok $w ", w)
-            assertTrue("$w must stay as typed", host.appliedOps.isEmpty() || host.field.toString().lowercase().contains(w))
+            assertTrue("$w must stay as typed", host.appliedOps.isEmpty())
+            assertEquals("ok $w ", host.field.toString())
         }
         type("ok thnx ", "thnx")
         assertEquals("ok thnx ", host.field.toString())
@@ -746,6 +795,124 @@ class NativeTypingEngineTest {
         assertEquals("i will ", host.field.toString())
         type("we met in london ", "london")
         assertEquals("we met in London ", host.field.toString())
+    }
+
+    @Test
+    fun `ordinary words that the mining caught are not capitalised`() {
+        engine.applyPrefs(prefsOff("r19_names2"))
+        for (w in listOf("soundproofing", "realty", "uncategorized", "rev", "victor", "dame", "grande", "mesa", "mustang", "hart", "cole", "sigma", "prof")) {
+            type("we need a $w ", w)
+            assertTrue("$w is an ordinary word and must stay lower case", host.appliedOps.isEmpty())
+        }
+    }
+
+    @Test
+    fun `loan words and foreign names are not turned into English words`() {
+        // each is one cheap key slip from a frequent English word (paneer/pander, appetit/appetite, jaxon/jason ...)
+        for (w in listOf("paneer", "appetit", "jaxon", "chinedu", "itzel", "jupyter", "arepa", "cian")) {
+            type("so $w ", w)
+            assertTrue("$w is a loan word or a name and must stay as typed", host.appliedOps.isEmpty())
+        }
+    }
+
+    // ── review fix-up: the casing path honours the glued-token flag, and the board's comma ─────────────────
+
+    @Test
+    fun `a name glued to a handle hashtag e-mail path or digits is not re-cased`() {
+        engine.applyPrefs(prefsOff("r19_glued"))
+        for ((field, word, breaker) in listOf(
+            Triple("follow #sarah ", "sarah", " "),
+            Triple("follow @mike_", "mike", "_"),
+            Triple("my email is mike@", "mike", "@"),
+            Triple("sarah.jones@", "jones", "@"),
+            Triple("sarah.jones@company.", "company", "."),
+            Triple("the file is /home/john/", "john", "/"),
+            Triple("C:\\users\\john\\", "john", "\\"),
+            Triple("check u/mike ", "mike", " "),
+            Triple("john2", "john", "2"),
+            Triple("john@microsoft.", "microsoft", "."),
+            Triple("see www.microsoft.", "microsoft", "."),
+        )) {
+            type(field, word, breaker)
+            assertTrue("'$field' ($word) must stay as typed", host.appliedOps.isEmpty())
+        }
+        // …and the same names are capitalised when they stand alone
+        type("ask sarah ", "sarah")
+        assertEquals("ask Sarah ", host.field.toString())
+        type("ask mike, ", "mike", ",")
+        assertEquals("ask Mike, ", host.field.toString())
+    }
+
+    @Test
+    fun `i'm glued to a token is not capitalised`() {
+        type("@i'm ", "i'm")
+        assertTrue(host.appliedOps.isEmpty())
+    }
+
+    // The board commits a comma, then a space of its own, THEN reports the word: the field ends ", ". Every test above that
+    // closes a word with "," hands the engine a field that ends "," and so could not see that no word followed by a comma
+    // was ever corrected.
+    @Test
+    fun `a word closed by a comma is corrected although the board has already added its space`() {
+        type("so teh, ", "teh", ",")
+        assertEquals("so the, ", host.field.toString())
+        assertEquals(NativeKeyboardView.PendingChoice("teh", "the"), engine.pendingChoice)
+        assertEquals("" to "the, ", host.wordState)
+        type("no i dont, ", "dont", ",")
+        assertEquals("no i don’t, ", host.field.toString())
+        type("ask sarah, ", "sarah", ",")
+        assertEquals("ask Sarah, ", host.field.toString())
+        type("well i'm, ", "i'm", ",")
+        assertEquals("well I'm, ", host.field.toString())
+        // the sentence-start and context rules see through the comma tail too
+        type("ok. Teh, ", "teh", ",")
+        assertEquals("ok. The, ", host.field.toString())
+        type("ok and ill, ", "ill", ",")
+        assertEquals("ok and I’ll, ", host.field.toString())
+    }
+
+    @Test
+    fun `reverting a fix on a word closed by a comma restores the word and the comma and teaches the list`() {
+        type("so teh, ", "teh", ",")
+        assertEquals("so the, ", host.field.toString())
+        engine.onPendingChoiceTap(keepTyped = true)
+        assertEquals("so teh, ", host.field.toString())
+        assertTrue("teh" in host.neverCorrect)
+        type("so teh, ", "teh", ",")
+        assertTrue("the reverted word is not fixed again", host.appliedOps.isEmpty())
+    }
+
+    @Test
+    fun `backspace right after a fix on a word closed by a comma reverts it`() {
+        type("so dont, ", "dont", ",")
+        assertEquals("so don’t, ", host.field.toString())
+        assertTrue(engine.onBackspaceIntercept())
+        assertEquals("so dont, ", host.field.toString())
+        assertTrue("dont" in host.neverCorrect)
+    }
+
+    @Test
+    fun `an unspaced comma field state, as a host without auto-space would have it, still works`() {
+        type("so teh,", "teh", ",")
+        assertEquals("so the,", host.field.toString())
+    }
+
+    // ── review fix-up: address, e-mail and filter fields ─────────────────────────────────────────────────
+
+    @Test
+    fun `an address or filter field is left alone like a code field`() {
+        engine.onFieldStart("com.example", neverLearn = false, priv = false, code = false, rawText = true)
+        for ((typed, orig) in listOf("teh" to "teh", "dont" to "dont", "usa" to "usa", "microsoft" to "microsoft", "i'm" to "i'm", "sarah" to "sarah")) {
+            host.field.setLength(0); host.appliedOps.clear()
+            host.field.append("x $typed ")
+            engine.onWordFinalised(typed, " ")
+            assertTrue("$orig must stay as typed in an e-mail / URL field", host.appliedOps.isEmpty())
+        }
+        engine.onFieldStart("com.example", neverLearn = false, priv = false)
+        host.field.setLength(0); host.appliedOps.clear()
+        host.field.append("well teh ")
+        engine.onWordFinalised("teh", " ")
+        assertEquals("well the ", host.field.toString())
     }
 
     // ── caret-move-corruption — onCaretMovedExternally ───────────────────

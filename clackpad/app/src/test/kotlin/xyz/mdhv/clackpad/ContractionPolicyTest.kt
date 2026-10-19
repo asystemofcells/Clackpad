@@ -55,6 +55,35 @@ class ContractionPolicyTest {
         assertNull("no context at all: leave it", ContractionPolicy.fixFor("ill"))
     }
 
+    // Review fix-up: "I'm ill" was rewritten to "I'm I'll". An adjective follows a contracted "be" (typed with either apostrophe, or
+    // still without one because the rewrite of that word has not landed), a negation and the degree words; "so" stays the
+    // contraction ("so I'll call you": 38 to 1 in the TRAIN counts), and the n't forms of other verbs say nothing.
+    @Test
+    fun `ill after a contracted be, not or a degree word is the adjective`() {
+        for (prev in listOf(
+            "i'm", "i${A}m", "im", "you're", "you${A}re", "youre", "they're", "theyre", "we're", "she's", "he${A}s", "hes", "that's", "it's",
+            "isn't", "isnt", "wasn't", "wasnt", "aren${A}t", "weren't", "ain't",
+            "not", "really", "still", "pretty", "bit", "taken", "stay", "stayed", "remain",
+        )) {
+            assertNull(prev, ContractionPolicy.fixFor("ill", prev))
+        }
+        for (prev in listOf("so", "all", "just", "also", "always", "don't", "dont", "can't", "won't", "didn${A}t", "hasn't")) {
+            assertEquals(prev, "I${A}ll", ContractionPolicy.fixFor("ill", prev))
+        }
+    }
+
+    // "so ill" is "so I'll" unless a form of "be" or a linking verb stands before the "so": "she was so ill", "I'm so ill", "looked so ill".
+    @Test
+    fun `ill after so is the adjective only when be or a linking verb comes before the so`() {
+        for (prev2 in listOf("was", "is", "am", "i'm", "im", "you${A}re", "looked", "feel", "feeling", "got", "become", "isn't", "not", "really")) {
+            assertNull(prev2, ContractionPolicy.fixFor("ill", "so", prev2 = prev2))
+        }
+        for (prev2 in listOf("", "me", "text", "call", "ok", "that", "and", "think", "dont")) {
+            assertEquals(prev2, "I${A}ll", ContractionPolicy.fixFor("ill", "so", prev2 = prev2))
+        }
+        assertEquals("I${A}ll", ContractionPolicy.fixFor("ill", "", sentenceStart = true, prev2 = "was"))
+    }
+
     @Test
     fun `lets its hell id shed wed follow their own trigger lists`() {
         assertEquals("let${A}s", ContractionPolicy.fixFor("lets", sentenceStart = true))
@@ -62,15 +91,18 @@ class ContractionPolicyTest {
         assertNull(ContractionPolicy.fixFor("lets", "she"))
         assertNull(ContractionPolicy.fixFor("lets", "and"))   // 79 % in the counts: below the bar
 
-        assertEquals("it${A}s", ContractionPolicy.fixFor("its", sentenceStart = true))
-        assertEquals("it${A}s", ContractionPolicy.fixFor("its", "think"))
-        assertNull(ContractionPolicy.fixFor("its", "of"))
-        assertNull(ContractionPolicy.fixFor("its", "wagged"))
-        assertNull(ContractionPolicy.fixFor("its", "and"))    // 46 %
+        // Review fix-up: `its` only after the words that cannot also open a noun phrase (>= 93 % and not a conjunction / "think" / "know").
+        assertEquals("it${A}s", ContractionPolicy.fixFor("its", "maybe"))
+        assertEquals("it${A}s", ContractionPolicy.fixFor("its", "course"))
+        assertEquals("it${A}s", ContractionPolicy.fixFor("its", "sometimes"))
+        for (prev in listOf("think", "if", "when", "because", "so", "but", "know", "whether", "now", "of", "wagged", "and")) {
+            assertNull("its after '$prev' may be the possessive", ContractionPolicy.fixFor("its", prev))
+        }
+        assertNull("'Its spelling caused ...'", ContractionPolicy.fixFor("its", sentenceStart = true))
 
-        assertEquals("he${A}ll", ContractionPolicy.fixFor("hell", "that"))
+        // `hell` is never rewritten ("he said hell yeah", "I think hell is hot", "when hell freezes over"), like `were` and `well`
+        for (prev in listOf("think", "that", "said", "says", "when", "sure", "the", "to")) assertNull("hell after '$prev'", ContractionPolicy.fixFor("hell", prev))
         assertNull("the swear word at a sentence start stays", ContractionPolicy.fixFor("hell", sentenceStart = true))
-        assertNull(ContractionPolicy.fixFor("hell", "the"))
 
         assertEquals("I${A}d", ContractionPolicy.fixFor("id", sentenceStart = true))
         assertEquals("I${A}d", ContractionPolicy.fixFor("id", "if"))
@@ -79,7 +111,9 @@ class ContractionPolicyTest {
 
         assertEquals("she${A}d", ContractionPolicy.fixFor("shed", "said"))
         assertNull(ContractionPolicy.fixFor("shed", "garden"))
-        assertEquals("we${A}d", ContractionPolicy.fixFor("wed", sentenceStart = true))
+        assertNull("'Shed some light on it'", ContractionPolicy.fixFor("shed", sentenceStart = true))
+        assertEquals("we${A}d", ContractionPolicy.fixFor("wed", "that"))
+        assertNull("'Wed 5pm works'", ContractionPolicy.fixFor("wed", sentenceStart = true))
         assertNull(ContractionPolicy.fixFor("wed", "on"))
     }
 
@@ -142,6 +176,14 @@ class ContractionPolicyTest {
         val chat = File(assets, "chat_words_en.txt").readLines().filter { it.isNotBlank() && !it.startsWith("#") }
         assertEquals(chat.size, chat.toSet().size)
         assertTrue(chat.all { it == it.lowercase() && it.isNotEmpty() })
+        // loan_words_en.txt (review fix-up): lower-case letters, no dictionary words (they need no shield), no duplicates, no overlap with the typo map or chat list
+        val loan = File(assets, "loan_words_en.txt").readLines().filter { it.isNotBlank() && !it.startsWith("#") }
+        assertTrue(loan.size in 80..400)
+        assertEquals(loan.size, loan.toSet().size)
+        assertTrue(loan.all { w -> w.all { it in 'a'..'z' } })
+        assertTrue("a dictionary word needs no shield", loan.none { it in dict })
+        assertTrue(loan.none { it in chat })
+        assertTrue(loan.none { w -> typoLines.any { it.startsWith(w + "\t") } })
         // casing_en.txt: every line parses, nothing closed-class, microslop's word stays out
         val text = File(assets, "casing_en.txt").readText()
         val table = CasingRules.parseTable(text)
@@ -150,6 +192,12 @@ class ContractionPolicyTest {
         assertEquals("Tom", table["tom"]?.canonical)
         assertEquals(CasingRules.Flag.ALWAYS, table["tom"]?.flag)
         assertNull("will is an ordinary word", table["will"]?.takeIf { it.flag == CasingRules.Flag.ALWAYS })
+        // review fix-up: ordinary words and corpus artefacts left the mined table; chat initialisms left the hand-written one
+        for (w in listOf("victor", "dame", "grande", "mesa", "mustang", "hart", "cole", "sigma", "prof", "rev", "realty", "soundproofing",
+            "uncategorized", "scr", "hfs", "matic", "slm", "huf", "bhk", "lol", "omg", "brb", "ttyl", "thx", "np", "tbh", "imo", "imho", "wtf")) {
+            assertNull("$w must not be re-cased", table[w])
+        }
+        assertEquals("ASAP", table["asap"]?.canonical)
         assertTrue(table.keys.none { it in CasingRules.NEVER_RECASE })
     }
 }

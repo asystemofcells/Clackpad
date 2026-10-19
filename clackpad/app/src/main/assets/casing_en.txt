@@ -1,4 +1,5 @@
 # Acronyms / initialisms — always
+# Chat initialisms (lol, omg, brb, ttyl, thx, np, tbh, imo, imho, wtf) are deliberately NOT here: text-speak is the writer's register and stays exactly as typed.
 usa	USA	always
 ussr	USSR	always
 uk	UK	always
@@ -30,18 +31,8 @@ faq	FAQ	always
 asap	ASAP	always
 fyi	FYI	always
 btw	BTW	always
-imo	IMO	always
-imho	IMHO	always
-tbh	TBH	always
 rsvp	RSVP	always
 eta	ETA	always
-lol	LOL	always
-omg	OMG	always
-wtf	WTF	always
-brb	BRB	always
-ttyl	TTYL	always
-np	NP	always
-thx	THX	always
 qa	QA	always
 ui	UI	always
 ux	UX	always
@@ -310,6 +301,7 @@ sunday	Sunday	always
 # benchmark corpora (given names, surnames, cities, countries, nationalities, brands; see
 # scripts/prediction_bench/mine_casing.py for the exact rules and licences). Ordinary words that are also names
 # (will, mark, rose ...) never qualify; they stay "context" entries below.
+# Hand-reviewed after the mining: ordinary nouns and verbs (victor, dame, grande, mesa, cole, glen, drake, rev ...) and SEO / corpus artefacts (scr, hfs, matic, slm ...) were removed.
 tom	Tom	always
 mary	Mary	always
 layla	Layla	always
@@ -413,7 +405,6 @@ iowa	Iowa	always
 ontario	Ontario	always
 isaac	Isaac	always
 atlanta	Atlanta	always
-newton	Newton	always
 nov	Nov	always
 manchester	Manchester	always
 phd	PhD	always
@@ -500,7 +491,6 @@ indonesian	Indonesian	always
 kansas	Kansas	always
 switzerland	Switzerland	always
 venice	Venice	always
-corp	Corp	always
 daniel	Daniel	always
 ira	IRA	always
 kelly	Kelly	always
@@ -528,7 +518,6 @@ josh	Josh	always
 kim	Kim	always
 louisiana	Louisiana	always
 rick	Rick	always
-uncategorized	Uncategorized	always
 cbd	CBD	always
 clark	Clark	always
 detroit	Detroit	always
@@ -537,7 +526,6 @@ iii	III	always
 oklahoma	Oklahoma	always
 allen	Allen	always
 pittsburgh	Pittsburgh	always
-rev	Rev	always
 bangkok	Bangkok	always
 harvey	Harvey	always
 usd	USD	always
@@ -557,7 +545,6 @@ brazilian	Brazilian	always
 bristol	Bristol	always
 cleveland	Cleveland	always
 maine	Maine	always
-mar	Mar	always
 mercedes	Mercedes	always
 missouri	Missouri	always
 romans	Romans	always
@@ -585,7 +572,6 @@ amy	Amy	always
 baltimore	Baltimore	always
 delaware	Delaware	always
 jerusalem	Jerusalem	always
-prof	Prof	always
 alabama	Alabama	always
 aug	Aug	always
 baptist	Baptist	always
@@ -593,7 +579,6 @@ brexit	Brexit	always
 connecticut	Connecticut	always
 eric	Eric	always
 hvac	HVAC	always
-mustang	Mustang	always
 nancy	Nancy	always
 palestinian	Palestinian	always
 amsterdam	Amsterdam	always
@@ -604,7 +589,6 @@ simon	Simon	always
 stanley	Stanley	always
 alan	Alan	always
 columbus	Columbus	always
-csr	CSR	always
 dakota	Dakota	always
 francis	Francis	always
 louis	Louis	always
@@ -615,7 +599,6 @@ finland	Finland	always
 ian	Ian	always
 jonathan	Jonathan	always
 mcdonald	McDonald	always
-realty	Realty	always
 anthony	Anthony	always
 larry	Larry	always
 milton	Milton	always
@@ -661,7 +644,6 @@ vermont	Vermont	always
 carl	Carl	always
 cds	CDs	always
 ferrari	Ferrari	always
-glen	Glen	always
 jew	Jew	always
 jose	Jose	always
 kent	Kent	always
@@ -675,7 +657,6 @@ wyoming	Wyoming	always
 arthur	Arthur	always
 cooper	Cooper	always
 liverpool	Liverpool	always
-lynch	Lynch	always
 michelle	Michelle	always
 murray	Murray	always
 neil	Neil	always
@@ -709,16 +690,13 @@ ncaa	NCAA	always
 nevada	Nevada	always
 nobel	Nobel	always
 phillips	Phillips	always
-scr	Scr	always
 subaru	Subaru	always
 cameron	Cameron	always
 commonwealth	Commonwealth	always
-grande	Grande	always
 norman	Norman	always
 russians	Russians	always
 sacramento	Sacramento	always
 saturdays	Saturdays	always
-victor	Victor	always
 alzheimer	Alzheimer	always
 ashley	Ashley	always
 blvd	Blvd	always
@@ -729,7 +707,6 @@ hispanic	Hispanic	always
 istanbul	Istanbul	always
 lancaster	Lancaster	always
 marc	Marc	always
-mesa	Mesa	always
 myanmar	Myanmar	always
 ralph	Ralph	always
 ukrainian	Ukrainian	always
@@ -799,11 +776,9 @@ bentley	Bentley	always
 blake	Blake	always
 brad	Brad	always
 charlie	Charlie	always
-dame	Dame	always
 disneyland	Disneyland	always
 juan	Juan	always
 leonard	Leonard	always
-matic	Matic	always
 mitchell	Mitchell	always
 rochester	Rochester	always
 romanian	Romanian	always
@@ -814,12 +789,10 @@ benjamin	Benjamin	always
 benz	Benz	always
 bobby	Bobby	always
 bowie	Bowie	always
-cad	CAD	always
 casey	Casey	always
 christchurch	Christchurch	always
 craig	Craig	always
 cyprus	Cyprus	always
-drake	Drake	always
 essex	Essex	always
 ethereum	Ethereum	always
 fridays	Fridays	always
@@ -851,10 +824,8 @@ davidson	Davidson	always
 egyptians	Egyptians	always
 fukushima	Fukushima	always
 gillespie	Gillespie	always
-gov	Gov	always
 liu	Liu	always
 lorenzo	Lorenzo	always
-mena	Mena	always
 mhz	MHz	always
 montgomery	Montgomery	always
 mormon	Mormon	always
@@ -868,7 +839,6 @@ tommy	Tommy	always
 unesco	UNESCO	always
 apis	APIs	always
 auckland	Auckland	always
-beck	Beck	always
 cardiff	Cardiff	always
 dunn	Dunn	always
 elon	Elon	always
@@ -891,7 +861,6 @@ pisa	Pisa	always
 richardson	Richardson	always
 ronald	Ronald	always
 sharepoint	SharePoint	always
-sox	Sox	always
 ssl	SSL	always
 troy	Troy	always
 westminster	Westminster	always
@@ -905,14 +874,12 @@ cardinals	Cardinals	always
 charleston	Charleston	always
 claire	Claire	always
 croatian	Croatian	always
-dale	Dale	always
 danny	Danny	always
 dennis	Dennis	always
 ferguson	Ferguson	always
 georgian	Georgian	always
 hampton	Hampton	always
 harrison	Harrison	always
-hart	Hart	always
 newark	Newark	always
 penn	Penn	always
 pete	Pete	always
@@ -922,7 +889,6 @@ ramadan	Ramadan	always
 rolex	Rolex	always
 roth	Roth	always
 sicilian	Sicilian	always
-sigma	Sigma	always
 stanford	Stanford	always
 todd	Todd	always
 ufo	UFO	always
@@ -973,10 +939,8 @@ akron	Akron	always
 amtrak	Amtrak	always
 arabian	Arabian	always
 baltic	Baltic	always
-basse	Basse	always
 bordeaux	Bordeaux	always
 cecil	Cecil	always
-cole	Cole	always
 cornell	Cornell	always
 cox	Cox	always
 dvds	DVDs	always
@@ -994,7 +958,6 @@ lng	LNG	always
 malaysian	Malaysian	always
 memphis	Memphis	always
 mvp	MVP	always
-nadu	Nadu	always
 napa	Napa	always
 nasdaq	NASDAQ	always
 newman	Newman	always
@@ -1013,7 +976,6 @@ apollo	Apollo	always
 arabs	Arabs	always
 bhutan	Bhutan	always
 bloomington	Bloomington	always
-bois	Bois	always
 bolivian	Bolivian	always
 bronx	Bronx	always
 cpa	CPA	always
@@ -1062,50 +1024,30 @@ llm	LLM	always
 netgalley	NetGalley	always
 rebbe	Rebbe	always
 smtp	SMTP	always
-aeo	AEO	always
-soundproofing	Soundproofing	always
 citrix	Citrix	always
-hfs	HFS	always
 jira	Jira	always
 hakka	Hakka	always
-ifsc	IFSC	always
-lativian	Lativian	always
 linksys	Linksys	always
 nextcloud	Nextcloud	always
 onsen	Onsen	always
 pbx	PBX	always
 revit	Revit	always
-canoga	Canoga	always
-cgc	CGC	always
 frigidaire	Frigidaire	always
 graphql	GraphQL	always
 mdf	MDF	always
 microgaming	Microgaming	always
-rives	Rives	always
 uvb	UVB	always
 vdi	VDI	always
 verdean	Verdean	always
 bastrop	Bastrop	always
-bhk	BHK	always
 esxi	ESXi	always
-gorda	Gorda	always
-huf	HUF	always
 openassistant	OpenAssistant	always
 sotheby	Sotheby	always
-tnr	TNR	always
 truckee	Truckee	always
 xero	Xero	always
 zadar	Zadar	always
 arcgis	ArcGIS	always
-bfc	BFC	always
 esata	eSATA	always
-iasi	IASI	always
-intc	INTC	always
-ksc	KSC	always
-mansarovar	Mansarovar	always
-sayur	Sayur	always
-slm	SLM	always
-srk	SRK	always
 vsphere	vSphere	always
 
 # Ordinary-English-word proper nouns/titles — context (only re-cased when the

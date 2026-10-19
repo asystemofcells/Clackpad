@@ -705,9 +705,10 @@ class PredictionBenchmarkTest {
         val dir = listOf(File("src/main/assets"), File("app/src/main/assets"), File("clackpad/app/src/main/assets")).firstOrNull { it.isDirectory }
         val a = JSONObject()
         if (dir != null) {
-            // bigrams_en.txt (round 7) was replaced by ngram_en.bin in round 19, which also added the two small
-            // correction lexicons; files that do not exist in a given tree (e.g. the round-18 baseline) count 0
-            val names = listOf("dict_full_en.txt", "bigrams_en.txt", "ngram_en.bin", "casing_en.txt", "typo_map_en.txt", "chat_words_en.txt")
+            // bigrams_en.txt (round 7) was replaced by ngram_en.bin in round 19, which also added the small correction
+            // lexicons (the review fix-up the loan-word list); files that do not exist in a given tree (e.g. the round-18
+            // baseline) count 0
+            val names = listOf("dict_full_en.txt", "bigrams_en.txt", "ngram_en.bin", "casing_en.txt", "typo_map_en.txt", "chat_words_en.txt", "loan_words_en.txt")
             for (n in names) a.put(n, File(dir, n).let { if (it.exists()) it.length() else 0L })
             a.put("total_bytes", names.sumOf { File(dir, it).let { f -> if (f.exists()) f.length() else 0L } })
         }

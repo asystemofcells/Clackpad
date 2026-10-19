@@ -689,6 +689,20 @@ class HorizKeebService : InputMethodService() {
          *  also set. Kept here as the pure decision [onStartInputView] is tested through. */
         internal fun computeFieldCapsRequest(inputType: Int): Int = FieldCaps.requestFor(inputType)
 
+        /** round 19 fix-up — the field takes an e-mail address, a web address or a search filter: text typed there is an
+         *  address or a query, never prose, so the typing engine leaves it exactly as typed (no typo fix, apostrophe,
+         *  re-casing or `i'm` capital). Password fields never get this far: [computePrivateMode] shuts them out earlier. */
+        internal fun isRawTextInputType(inputType: Int): Boolean {
+            if ((inputType and android.text.InputType.TYPE_MASK_CLASS) != android.text.InputType.TYPE_CLASS_TEXT) return false
+            return when (inputType and android.text.InputType.TYPE_MASK_VARIATION) {
+                android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+                android.text.InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+                android.text.InputType.TYPE_TEXT_VARIATION_URI,
+                android.text.InputType.TYPE_TEXT_VARIATION_FILTER -> true
+                else -> false
+            }
+        }
+
         /** round-10/item13-14 — pure decision extracted out of
          *  [activateNativeKeyboard] and [onStartInputView]'s native reuse
          *  gate: does THIS field, in THIS orientation, want the dedicated
@@ -9139,7 +9153,7 @@ class HorizKeebService : InputMethodService() {
         // runs inline, only lazily at the next word boundary (RISK 5).
         runCatching {
             engine().applyPrefs(prefs())
-            engine().onFieldStart(pkg, currentNeverLearnField, currentPrivateMode, fieldCapsRequest(info), currentCodeMode)
+            engine().onFieldStart(pkg, currentNeverLearnField, currentPrivateMode, fieldCapsRequest(info), currentCodeMode, isRawTextInputType(info?.inputType ?: 0))
         }
         // typing-6/item — a dismissal is scoped to the field/app it happened
         // in, same as [smartChipDismissed]'s own JS reset points never

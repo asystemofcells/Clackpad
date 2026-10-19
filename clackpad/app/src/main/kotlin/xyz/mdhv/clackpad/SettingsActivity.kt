@@ -3850,7 +3850,7 @@ class SettingsActivity : Activity() {
             Opt("gentle","Gentle", seg = "Soft"),
             Opt("balanced","Balanced", seg = "Std"),
             Opt("aggressive","Aggressive", seg = "Bold")
-        ), d, "Gentle fixes only known typos (teh becomes the) and missing apostrophes (dont becomes don\u2019t). Balanced adds confident fixes for slipped, swapped, doubled or dropped letters. Aggressive also accepts less certain ones. Names, ALL-CAPS words, web addresses and valid words are never changed."))
+        ), d, "Gentle fixes only known typos (teh becomes the) and missing apostrophes (dont becomes don\u2019t). Balanced adds confident fixes for slipped, swapped, doubled or dropped letters. Aggressive also accepts less certain ones. Names, acronyms, web addresses, e-mail addresses and valid words are left alone."))
 
         add(sectionHeader("Spoken Feedback", d,
             "On-device text-to-speech, nothing leaves your phone. This speaks what you're TYPING — the opposite direction of the Voice tab's dictation."))

@@ -222,6 +222,12 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
     /** round 19 — the focused field belongs to a code app (terminal, IDE): nothing is corrected, re-cased or capitalised
      *  there. An identifier is not a typo (`usa`, `teh`, `im`), and a keyboard that "fixes" source code is worse than none. */
     var codeField: Boolean = false; private set
+    /** round 19 fix-up — the focused field takes an e-mail address, a web address or a search filter (the Android input
+     *  type says so): what is typed there is an address or a query, never prose, and is left exactly as typed. Same
+     *  effect as [codeField]. */
+    var rawTextField: Boolean = false; private set
+    /** Nothing is corrected, re-cased or capitalised in a code app or an address field. */
+    private val verbatimField: Boolean get() = codeField || rawTextField
     // stage3 — text-services prefs (item E/F).
     var inlineCalcOn: Boolean = true; private set
     var listContinueOn: Boolean = true; private set
@@ -307,6 +313,9 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
      *  untouched. */
     data class LastAc(val from: String, val to: String, val atMs: Long, val atEpoch: Int)
     private var lastAc: LastAc? = null
+    /** The last correction landed on a word closed by a comma, so what follows it in the field is ", " (the comma and the
+     *  space the board adds itself), not the single character every other breaker is. Read by the revert paths. */
+    private var acCommaTail: Boolean = false
     /** Test-only seam. */
     internal fun lastAcForTest(): LastAc? = lastAc
 
@@ -421,14 +430,15 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
     }
 
     /** A new field (or a restart of the same one) got focus. [capsRequest] is what the field asks to
-     *  auto-capitalise ([FieldCaps.requestFor]); [code] marks a code/terminal app, where nothing is corrected
-     *  or re-cased. */
-    fun onFieldStart(pkg: String, neverLearn: Boolean, priv: Boolean, capsRequest: Int = FieldCaps.DEFAULT, code: Boolean = false) {
+     *  auto-capitalise ([FieldCaps.requestFor]); [code] marks a code/terminal app and [rawText] an e-mail / web
+     *  address / filter field, where nothing is corrected or re-cased. */
+    fun onFieldStart(pkg: String, neverLearn: Boolean, priv: Boolean, capsRequest: Int = FieldCaps.DEFAULT, code: Boolean = false, rawText: Boolean = false) {
         fieldCapsRequest = capsRequest and FieldCaps.MASK
         currentPkg = pkg
         neverLearnField = neverLearn
         privateMode = priv
         codeField = code
+        rawTextField = rawText
         lastAc = null
         dblSpaceMark = null   // keyboard.html:9828's own field-reset
         casingPrevSignal = false   // round7/item5 — a new field starts no proper-noun run
@@ -594,10 +604,10 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         synchronized(dictLock) {
             if (!baseWordsLoaded) {
                 autocorrect.baseWords = NativeSuggest.words(ctx)
-                // round 19 — the curated typo map and the chat-register words are tiny static assets read once
+                // round 19 — the curated typo map, the chat-register words and the loan words / foreign names are tiny static assets read once
                 // beside the dictionary; the bigram table is the corrector's (weak) context signal.
                 autocorrect.extraTypos = loadTypoMap()
-                autocorrect.protectedWords = loadWordList("chat_words_en.txt")
+                autocorrect.protectedWords = loadWordList("chat_words_en.txt") + loadWordList("loan_words_en.txt")
                 autocorrect.followersOf = { prev -> NativeSuggest.bigramFollowers(ctx, prev) }
                 // typing-2/item A — vernLoad(): once per process lifetime,
                 // same split as the JS's own vernLoad (once)/vernRebind
@@ -781,7 +791,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         // `!CFG.autocorrect` early return leaves curWord unchanged, so
         // acObserveBoundary(vw) still calls vernObserve(vw) — keyboard.html
         // ~7156-7157/9381-9383). Only the ATTEMPT is gated below.
-        val eligibleForCorrection = autocorrectOn && !codeField && word.length >= 2 && SIMPLE_LOWER.matches(word)
+        val eligibleForCorrection = autocorrectOn && !verbatimField && word.length >= 2 && SIMPLE_LOWER.matches(word)
         // round7/items5-6 — NEW behaviour, independent of [autocorrectOn]
         // (own prefs; see the field declarations' own doc). Only the CHEAP
         // shape gate lives out here (matches [eligibleForCorrection] exactly
@@ -792,24 +802,34 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         // has run (RISK: without it, reverting "USA" once would do nothing
         // — the chip-revert path adds the ORIGINAL typed text to these exact
         // sets, see [revertChoice]).
-        val eligibleForCasing = !codeField && word.length >= 2 && SIMPLE_LOWER.matches(word)
+        val eligibleForCasing = !verbatimField && word.length >= 2 && SIMPLE_LOWER.matches(word)
         // round 19 — `i'm` typed in lower case: the pronoun is always a capital. Same switch as the lone "i".
-        val lowerIContraction = autocap && !codeField && LOWER_I_CONTRACTION.matches(word)
+        val lowerIContraction = autocap && !verbatimField && LOWER_I_CONTRACTION.matches(word)
         val myEpoch = epoch
-        val expectSuffix = word + breaker
         // round 19 — how the word was typed (case), whether it opens a sentence, the word before it and whether it
-        // is glued to a URL / handle / number. ONE read of the text before the caret, at word-boundary rate, only for
-        // a word a correction can act on; the prediction path already reads the same window on every keystroke.
-        // A read that does not end with the word just typed (an app that lags behind commitText) degrades to the
-        // exact-match maps: [applyCorrection] would drop an edit-distance fix over such text anyway.
-        val wordCtx: WordCtx? = if (eligibleForCorrection) WordCtx.parse(host.textBeforeCursor(CTX_WINDOW), word, breaker) else null
+        // is glued to a URL / e-mail / handle / path / number. ONE read of the text before the caret, at word-boundary
+        // rate, only for a word one of the three paths below can act on (typo / apostrophe, casing table and Microslop,
+        // lower-case `i'm`); the prediction path already reads the same window on every keystroke. A read that does not
+        // end with the word just typed (an app that lags behind commitText) degrades to the exact-match maps:
+        // [applyCorrection] would drop an edit-distance fix over such text anyway.
+        val casingMayFire = eligibleForCasing && (fixCasingOn || microslopOn)
+        val before = if (eligibleForCorrection || casingMayFire || lowerIContraction) host.textBeforeCursor(CTX_WINDOW) else ""
+        // The board types a comma, then a space of its own (autoSpaceComma, NativeKeyboardView.commit), THEN reports the
+        // word: the field ends ", " here, not ",". Treat the pair as the breaker, or no word followed by a comma is ever
+        // corrected (the text would not match what [applyCorrection] expects) and the context is lost.
+        val tail = if (breaker == "," && before.endsWith(", ")) ", " else breaker
+        val expectSuffix = word + tail
+        val wordCtx: WordCtx? = if (before.isNotEmpty()) WordCtx.parse(before, word, tail) else null
+        // A token glued to a longer one (`#sarah`, `@mike`, `mike@work.com`, `/home/john/docs`, `t.co/abc`, `john2024`) is not
+        // a word to re-case or to correct: the casing path honours the same flag the typo path does.
+        val gluedToken = wordCtx?.joined == true
         host.background {
             ensureEngine()
             var fix: String? = null
             var kind = FixKind.TYPO
             val casingBlocked = eligibleForCasing &&
                 (autocorrect.noCorrectWords().contains(word) || autocorrect.sessionNoCorrect.contains(word))
-            val casingOk = eligibleForCasing && !casingBlocked
+            val casingOk = eligibleForCasing && !casingBlocked && !gluedToken
             // round7/item6 — Microslop checked first: it has no eligibility
             // gate at all ("in any casing"), so nothing else should get a
             // chance to touch "microsoft" first.
@@ -831,7 +851,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
             if (casingOk) casingPrevSignal = casingRules.isCasingEntry(word)
             // round 19 — "i'm" / "i'll" / "i've" / "i'd" typed in lower case. A verbatim capitalisation, so it travels
             // the CASING path (shape-gated, never-correct honoured) rather than the typo path.
-            if (fix == null && lowerIContraction && !autocorrect.isProtected(word)) {
+            if (fix == null && lowerIContraction && !gluedToken && !autocorrect.isProtected(word)) {
                 ContractionPolicy.capitaliseI(word)?.let { fix = it; kind = FixKind.CASING }
             }
             if (fix == null && eligibleForCorrection) {
@@ -852,7 +872,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
                 applyVernPromotion(vern.observe(word))
                 return@background
             }
-            host.main { applyCorrection(myEpoch, word, breaker, expectSuffix, fix!!, kind) }
+            host.main { applyCorrection(myEpoch, word, tail, expectSuffix, fix!!, kind) }
         }
     }
 
@@ -876,6 +896,10 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
      * `prefixLeadCap()` round trip, because this read already has to happen
      * for the staleness guard and reflects the WHOLE word's case, not just
      * its first character.
+     *
+     * [breaker] is what closed the word as it sits in the field: one character,
+     * or ", " for a comma plus the space the board adds itself (see
+     * [onWordFinalised]); [expectSuffix] is `word + breaker`.
      */
     private fun applyCorrection(myEpoch: Int, word: String, breaker: String, expectSuffix: String, fix: String, kind: FixKind = FixKind.TYPO) {
         // Either guard below can decide the correction must NOT be applied
@@ -933,6 +957,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         // double-space).
         if (breaker == " ") dblSpaceMark = (out + breaker).takeLast(DBLSP_TAIL)
         lastAc = LastAc(orig, out, System.currentTimeMillis(), epoch)
+        acCommaTail = breaker == ", "
         val choice = NativeKeyboardView.PendingChoice(orig, out)
         pendingChoice = choice
         host.setPendingChoice(choice)
@@ -962,6 +987,21 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
     }
 
     /**
+     * What follows the corrected word [to] in the field: a single space (the usual case), ", " (a word closed by a comma,
+     * after the board's own auto-space; only when the last correction was such a one, see [acCommaTail]), or "" when the
+     * field is exactly [to] and nothing else. Null when the text moved on since, i.e. there is nothing to revert.
+     */
+    private fun tailAfter(to: String): String? {
+        val probe = host.textBeforeCursor(to.length + 2)
+        return when {
+            acCommaTail && probe.endsWith("$to, ") -> ", "
+            probe.endsWith("$to ") -> " "
+            probe == to -> ""
+            else -> null
+        }
+    }
+
+    /**
      * keyboard.html:7198-7213 exactly: a re-read decides whether the field
      * still carries `to+' '` (hadSpace) or is exactly `to` (a field that was
      * only ever this one word); anything else means "text moved on since"
@@ -972,20 +1012,19 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
      * for [NOTED_CLEAR_MS] before the choice clears itself.
      */
     private fun revertChoice(pc: NativeKeyboardView.PendingChoice) {
-        val probe = host.textBeforeCursor(pc.to.length + 1)
-        val hadSpace = probe.endsWith(pc.to + " ")
-        if (!hadSpace && probe != pc.to) {
+        val tail = tailAfter(pc.to)
+        if (tail == null) {
             clearPendingChoice(notify = true)
             return
         }
-        val removeLen = if (hadSpace) pc.to.length + 1 else pc.to.length
-        val restore = if (hadSpace) pc.from + " " else pc.from
+        val removeLen = pc.to.length + tail.length
+        val restore = pc.from + tail
         host.apply(listOf(EditOp.Replace(removeLen, restore)))
         val w = pc.from.lowercase()
         autocorrect.sessionNoCorrect.add(w)
         host.addNeverCorrectWord(w)
         host.feedback("del")
-        host.setWordState(if (hadSpace) "" else w, restore)
+        host.setWordState(if (tail.isNotEmpty()) "" else w, restore)
         epoch++
         val noted = pc.copy(picked = true)
         pendingChoice = noted
@@ -1032,9 +1071,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
     fun onBackspaceIntercept(): Boolean {
         val pc = pendingChoice
         if (pc != null) {
-            val probe = host.textBeforeCursor(pc.to.length + 1)
-            val hadSpace = probe.endsWith(pc.to + " ")
-            if (hadSpace || probe == pc.to) {
+            if (tailAfter(pc.to) != null) {
                 revertChoice(pc)
                 return true
             }

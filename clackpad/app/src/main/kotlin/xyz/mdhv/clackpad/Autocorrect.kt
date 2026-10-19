@@ -17,10 +17,13 @@ import kotlin.math.ln
  *     second-language words are never touched ([isProtected]); neither is a word glued to a
  *     URL / e-mail / handle / number / hyphen ([WordCtx.joined]) or typed in mixed case
  *     (`iPhone`, `McDonald`).
- *  2. apostrophes: [ContractionPolicy] (context-aware: `dont` always, `ill` only after "and",
- *     "think" or at a sentence start ...; an ALL-CAPS token gets the unambiguous forms only).
+ *     The engine applies the same glued-token rule to the casing table and Microslop, which do not pass through here.
+ *  2. apostrophes: [ContractionPolicy] (context-aware: `dont` always, `ill` unless the word before it announces
+ *     the adjective, `lets`, `id` ... only after trigger words, `its` after a handful, `were`, `well`, `hell` never;
+ *     an ALL-CAPS token gets the unambiguous forms only).
  *  3. the explicit typo maps ([TYPO] plus the curated `typo_map_en.txt` asset passed in as
- *     [extraTypos]): exact matches, at every strength.
+ *     [extraTypos]): exact matches, at every strength. A key shorter than [MAP_MIN_SHAPED] letters is skipped
+ *     for a word typed in ALL CAPS or capitalised in mid-sentence (`CNA`, `NAD`, `Nad` are not `cna`, `nad`).
  *  4. "gentle" stops here. Otherwise a word that is in the dictionary, shorter than
  *     [AcParams.minLen], a chat-register word ([protectedWords]), letter-elongated ("soooo"),
  *     ALL CAPS, or capitalised in the middle of a sentence (a name) is left alone.
@@ -102,7 +105,8 @@ class Autocorrect(
 
     /**
      * Words the user's chat register uses on purpose (text-speak, slang: lol, brb, omw, tmrw ...) and
-     * that the dictionary may not contain. They are never edit-corrected. Not suggestions, not targets.
+     * that the dictionary may not contain, plus loan words and foreign names (paneer, appetit, jaxon ...).
+     * They are never edit-corrected. Not suggestions, not targets.
      */
     var protectedWords: Set<String> = emptySet()
 
@@ -495,7 +499,12 @@ class Autocorrect(
     fun fixFor(w: String, ctx: WordCtx = WordCtx.NONE, allowEdit: Boolean = true): String? {
         if (isProtected(w)) return null
         if (ctx.joined || ctx.shape == WordCtx.MIXED) return null
-        (if (ctx.shape == WordCtx.ALL_CAPS) ContractionPolicy.fixForAllCaps(w) else ContractionPolicy.fixFor(w, ctx.prev, ctx.sentenceStart))?.let { return it }
+        (if (ctx.shape == WordCtx.ALL_CAPS) ContractionPolicy.fixForAllCaps(w) else ContractionPolicy.fixFor(w, ctx.prev, ctx.sentenceStart, ctx.prev2))?.let { return it }
+        // Names and acronyms: a capitalised word in the middle of a sentence, or ALL CAPS, is not a typo. The exact maps obey
+        // that too, for the short keys they hold (CNA, NAD, Nad, NTO are an acronym and names before they are `cna`, `nad`,
+        // `nto` slips); a longer shouted or capitalised key (RECIEVE, Seperate) is still the slip it looks like.
+        val nameOrAcronym = ctx.shape == WordCtx.ALL_CAPS || (ctx.shape == WordCtx.CAPITALISED && !ctx.sentenceStart)
+        if (nameOrAcronym && w.length < MAP_MIN_SHAPED) return null
         // NOTE: the JS is `if(TYPO[w]) return TYPO[w]`, which also resolves Object.prototype keys; a plain map
         // lookup is the intended behaviour.
         TYPO[w]?.let { return it }
@@ -506,8 +515,7 @@ class Autocorrect(
         // (3-letter words like "not"/"hot" are too ambiguous to auto-swap). This membership check is the
         // guard that stops the reported come->cone / leaving->waving class of corruption.
         if (w.length < params.minLen || wordSet().contains(w) || protectedWords.contains(w) || hasElongation(w)) return null
-        // Names and acronyms: a capitalised word in the middle of a sentence, or ALL CAPS, is not a typo.
-        if (ctx.shape == WordCtx.ALL_CAPS || (ctx.shape == WordCtx.CAPITALISED && !ctx.sentenceStart)) return null
+        if (nameOrAcronym) return null
         return channel(w, ctx, strength == "aggressive")
     }
 
@@ -523,6 +531,9 @@ class Autocorrect(
     companion object {
         /** wordRank()'s "not in the dictionary" sentinel — the JS 1e9. */
         const val MISSING_RANK: Int = 1_000_000_000
+
+        /** Shortest exact-map key still applied to a word typed in ALL CAPS or capitalised in the middle of a sentence. */
+        const val MAP_MIN_SHAPED: Int = 4
 
         /** Longest word the channel will score (scratch rows are sized for it). */
         const val MAX_WORD: Int = 40
@@ -705,6 +716,8 @@ class WordCtx(
     val prev: String = "",
     /** The word is glued to a URL / e-mail / handle / number / hyphenated compound. */
     val joined: Boolean = false,
+    /** Lower-case word before [prev] in the same sentence ("" if none or unknown). Only `so ill` reads it ("was so ill" / "so I'll call"). */
+    val prev2: String = "",
 ) {
     companion object {
         const val LOWER = 0
@@ -715,10 +728,11 @@ class WordCtx(
         @JvmField
         val NONE = WordCtx()
 
-        /** Characters that, directly before a word, make it part of a longer token (`@name`, `#tag`, `a/b`, `a_b`, `a-b`, `.com`, `3x`). */
-        private const val JOIN_BEFORE = "@#/\\_-.:+=&%\$~^*|<>`"
+        /** Characters that, directly before a word, make it part of a longer token (`@name`, `#tag`, `a/b`, `a_b`, `a-b`, `.com`, `3x`).
+         *  Not `*`: it marks bold in markdown and chat apps (`*I'm sorry*`), and the words inside are prose. */
+        private const val JOIN_BEFORE = "@#/\\_-.:+=&%\$~^|<>`"
         /** Breakers that continue a token rather than end a word (a digit, `foo@`, `foo/`, `foo_`, `foo-`, ...). */
-        private const val JOIN_AFTER = "@#/\\_-+=&%\$~^*|<>`"
+        private const val JOIN_AFTER = "@#/\\_-+=&%\$~^|<>`"
 
         private fun shapeOf(orig: String): Int {
             val letters = orig.filter { it.isLetter() }
@@ -755,18 +769,33 @@ class WordCtx(
                 else -> false
             }
             var prev = ""
+            var prev2 = ""
             if (!sentenceStart) {
-                var j = t
-                var sawDigit = false
-                while (j > 0 && !(pre[j - 1].isLetter() || pre[j - 1] == '\'' || pre[j - 1] == '’')) {
-                    if (pre[j - 1].isDigit()) sawDigit = true
-                    j--
-                }
-                var i = j
-                while (i > 0 && (pre[i - 1].isLetter() || pre[i - 1] == '\'' || pre[i - 1] == '’')) i--
-                if (j > i && !sawDigit) prev = pre.substring(i, j).lowercase().replace('’', '\'')
+                val (w1, start1) = wordEndingBefore(pre, t)
+                prev = w1
+                if (w1.isNotEmpty()) prev2 = wordEndingBefore(pre, start1).first
             }
-            return WordCtx(shapeOf(orig), sentenceStart, prev, joined)
+            return WordCtx(shapeOf(orig), sentenceStart, prev, joined, prev2)
+        }
+
+        private fun isWordChar(c: Char) = c.isLetter() || c == '\'' || c == '’'
+
+        /**
+         * The lower-cased word that ends at or before index [end] of [s], skipping anything between that is not part of a word
+         * (spaces, a comma, a quote); "" when a digit or the end of a sentence comes first. Also returns where that word starts.
+         */
+        private fun wordEndingBefore(s: String, end: Int): Pair<String, Int> {
+            var j = end
+            var sawDigit = false
+            while (j > 0 && !isWordChar(s[j - 1])) {
+                val c = s[j - 1]
+                if (c.isDigit()) sawDigit = true
+                if (c == '.' || c == '!' || c == '?' || c == '\n') return "" to j
+                j--
+            }
+            var i = j
+            while (i > 0 && isWordChar(s[i - 1])) i--
+            return (if (j > i && !sawDigit) s.substring(i, j).lowercase().replace('’', '\'') else "") to i
         }
     }
 }

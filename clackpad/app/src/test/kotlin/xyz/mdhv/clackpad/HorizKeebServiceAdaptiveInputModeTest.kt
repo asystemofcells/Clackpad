@@ -2,6 +2,8 @@ package xyz.mdhv.clackpad
 
 import android.text.InputType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -49,5 +51,27 @@ class HorizKeebServiceAdaptiveInputModeTest {
     @Test
     fun `no focused field (inputType 0) maps to letters outside a code app`() {
         assertEquals("letters", HorizKeebService.computeAdaptiveInputMode(0, isCodeApp = false))
+    }
+
+    // Round 19 review fix-up: e-mail, web-address and filter fields hold addresses and queries, not prose; the typing engine leaves them as typed.
+    @Test
+    fun `e-mail, web address and filter fields are raw text, prose fields are not`() {
+        val text = InputType.TYPE_CLASS_TEXT
+        assertTrue(HorizKeebService.isRawTextInputType(text or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS))
+        assertTrue(HorizKeebService.isRawTextInputType(text or InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS))
+        assertTrue(HorizKeebService.isRawTextInputType(text or InputType.TYPE_TEXT_VARIATION_URI))
+        assertTrue(HorizKeebService.isRawTextInputType(text or InputType.TYPE_TEXT_VARIATION_FILTER))
+        // flags on top of the variation do not matter
+        assertTrue(HorizKeebService.isRawTextInputType(text or InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT))
+        for (prose in listOf(
+            text or InputType.TYPE_TEXT_VARIATION_NORMAL,
+            text or InputType.TYPE_TEXT_VARIATION_PERSON_NAME,
+            text or InputType.TYPE_TEXT_VARIATION_EMAIL_SUBJECT,
+            text or InputType.TYPE_TEXT_VARIATION_LONG_MESSAGE,
+            text or InputType.TYPE_TEXT_VARIATION_SHORT_MESSAGE,
+            text or InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT,
+            text or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
+            InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE, 0,
+        )) assertFalse(prose.toString(), HorizKeebService.isRawTextInputType(prose))
     }
 }
