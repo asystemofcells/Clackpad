@@ -9412,7 +9412,7 @@ class HorizKeebService : InputMethodService() {
 
     /** One shard of the WordNet-derived definitions/thesaurus data, keyed by the
      *  headword's first letter (assets/defs/<a-z>.txt). Sharding keeps a lookup
-     *  from paying for the whole 6.4 MB corpus: the keyboard fetches only the
+     *  from paying for the whole ~11 MB corpus: the keyboard fetches only the
      *  letter it needs and caches a couple of them. Same CORS header, same reason
      *  as above. Any path outside [a-z].txt is refused rather than reflected into
      *  an asset path. */
@@ -9850,6 +9850,7 @@ class HorizKeebService : InputMethodService() {
         typingEngine = null
         NativeSuggest.release()
         DictAssets.release()   // item8-f
+        Dict.release()         // the dictionary's cached shards (up to three, ~1 MB each)
         super.onDestroy()
     }
 

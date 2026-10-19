@@ -1,363 +1,377 @@
-qaeda	na terrorist network intensely opposed to the United States that dispenses money and logistical support and training to a wide variety of radical Is…al-Qaeda,al-Qa'ida,al-Qaida,Base
-qatar	nan Arab country on the peninsula of QatarState of Qatar,Katar,State of Katarna peninsula extending northward from the Arabian mainland into the Persian GulfQatar Peninsula,Katar,Katar Peninsula
-qatari	na native or inhabitant of QatarKatariadjof or concerning Qatar or its inhabitantsKatari
-qcd	na theory of strong interactions between elementary particles (including the interaction that binds protons and neutrons in the nucleus)quantum chromodynamics
-qed	na relativistic quantum theory of the electromagnetic interactions of photons and electrons and muonsquantum electrodynamics
-qi	nthe circulating life energy that in Chinese philosophy is thought to be inherent in all thingschi,ch'i,ki
-qin	nthe Chinese dynasty (from 246 BC to 206 BC) that established the first centralized imperial government and built much of the Great WallQin dynasty,Ch'in,Ch'in dynasty
-qing	nthe last imperial dynasty of China (from 1644 to 1912) which was overthrown by revolutionariesQing dynasty,Ch'ing,Ch'ing dynasty,Manchu,Manchu dynasty
-qs	nthe 17th letter of the Roman alphabetQ,q
-quack	nan untrained person who pretends to be a physician and who dispenses medical advicenthe harsh sound of a duckvutter quacking noises
+qaeda	na terrorist network intensely opposed to the United States that dispenses money and logistical support and training to a wide variety of radical Islamic terrorist groups; has cells in more than 50 countriesal-Qaeda,al-Qa'ida,al-Qaida,Base
+qatar	nan Arab country on the peninsula of Qatar; achieved independence from the United Kingdom in 1971; the economy is dominated by oilKatar,State of Qatar,State of Katarna peninsula extending northward from the Arabian mainland into the Persian GulfKatar,Qatar Peninsula,Katar Peninsula
+qatari	na native or inhabitant of QatarKatariArabadjof or concerning Qatar or its inhabitantsKatarithe Qatari ruling familyQatari oil wellsQatar
+qcd	na theory of strong interactions between elementary particles (including the interaction that binds protons and neutrons in the nucleus); it assumes that strongly interacting particles (hadrons) are made of quarks and…quantum chromodynamicsquantum field theory
+qed	na relativistic quantum theory of the electromagnetic interactions of photons and electrons and muonsquantum electrodynamicsquantum field theory
+qi	nthe circulating life energy that in Chinese philosophy is thought to be inherent in all things; in traditional Chinese medicine the balance of negative and positive forms in the body is believed to be essential for good…chi,ch'i,ki
+qin	nthe Chinese dynasty (from 246 BC to 206 BC) that established the first centralized imperial government and built much of the Great WallCh'in,Qin dynasty,Ch'in dynasty
+qing	nthe last imperial dynasty of China (from 1644 to 1912) which was overthrown by revolutionaries; during the Qing dynasty China was ruled by the ManchuCh'ing,Manchu,Qing dynasty,Ch'ing dynasty,Manchu dynasty
+quack	nan untrained person who pretends to be a physician and who dispenses medical advicedoctor,charlatannthe harsh sound of a ducksoundvutter quacking noisesThe ducks quackeduttervact as a medical quack or a charlatanact,quackeryadjmedically unqualifiedqualifieda quack doctorunqualified
 quacked	=quack
-quackery	nmedical practice and advice based on observation and experience in ignorance of scientific findingsempiricismnthe dishonesty of a charlatancharlatanism
+quackery	nmedical practice and advice based on observation and experience in ignorance of scientific findingsempiricismmedical practice,quacknthe dishonesty of a charlatancharlatanismdishonesty
 quacking	=quack
 quacks	=quack
-quad	none of four children born at the same time from the same pregnancyquadrupletna muscle of the thigh that extends the legquadriceps,quadriceps femoris,musculus quadriceps femorisn(printing) a block of type without a raised letterspace
-quadrangle	na four-sided polygonquadrilateral,tetragonna rectangular area surrounded on all sides by buildingsquad
+quad	none of four children born at the same time from the same pregnancyquadrupletsiblingna muscle of the thigh that extends the legquadriceps,quadriceps femoris,musculus quadriceps femorisn(printing) a block of type without a raised letter; used for spacing between words or sentencesspacetype,hair spacena rectangular area surrounded on all sides by buildingsquadranglearea
+quadrangle	na four-sided polygonquadrilateral,tetragonpolygon,quadrangular,parallelogramna rectangular area surrounded on all sides by buildingsquadarea,quadrangular
 quadrangles	=quadrangle
-quadrangular	adjof or relating to or shaped like a quadrangle
-quadrant	na quarter of the circumference of a circlequarter-circlenany of the four areas into which a plane is divided by two orthogonal coordinate axesnthe area enclosed by two perpendicular radii of a circle
+quadrangular	adjof or relating to or shaped like a quadranglequadrangle
+quadrant	na quarter of the circumference of a circlequarter-circlelinenany of the four areas into which a plane is divided by two orthogonal coordinate axesareanthe area enclosed by two perpendicular radii of a circleareana measuring instrument for measuring altitude of heavenly bodiesmeasuring instrument
 quadrants	=quadrant
-quadrate	na cubelike objectna square-shaped objectadjhaving four sides and four angles
-quadratic	nan equation in which the highest power of an unknown quantity is a squarequadratic equationna polynomial of the second degreequadratic polynomialadjof or relating to or resembling a square
-quadratics	na branch of algebra dealing with quadratic equationsnan equation in which the highest power of an unknown quantity is a squarequadratic equation,quadraticna polynomial of the second degreequadratic,quadratic polynomial
-quadrature	nthe construction of a square having the same area as some other figure
-quadric	na curve or surface whose equation (in Cartesian coordinates) is of the second degreequadric surface
-quadriceps	na muscle of the thigh that extends the legquadriceps femoris,musculus quadriceps femoris,quad
+quadrate	na cubelike objectcubena square-shaped objectsquareadjhaving four sides and four anglesroundsquare
+quadratic	nan equation in which the highest power of an unknown quantity is a squarequadratic equationequationna polynomial of the second degreequadratic polynomialpolynomialadjof or relating to or resembling a squarequadratic shapessquareadjof or relating to the second powerquadratic equationsquare
+quadratics	na branch of algebra dealing with quadratic equationsalgebra
+quadrature	nthe construction of a square having the same area as some other figureconstruction
+quadric	na curve or surface whose equation (in Cartesian coordinates) is of the second degreequadric surfacecurve,hyperboloid
+quadriceps	na muscle of the thigh that extends the legquad,quadriceps femoris,musculus quadriceps femoris
 quadrics	=quadric
-quadrilateral	na four-sided polygonquadrangle,tetragonadjhaving four sidesfour-sided
+quadrilateral	na four-sided polygonquadrangle,tetragonpolygon,parallelogramadjhaving four sidesfour-sidedunilateralmultilateral
 quadrilaterals	=quadrilateral
-quadrille	nmusic for dancing the quadrillena square dance of 5 or more figures for 4 or more couples
+quadrille	nmusic for dancing the quadrilledance musicna square dance of 5 or more figures for 4 or more couplessquare dance,lancers
 quadrilles	=quadrille
-quadrillion	nthe number that is represented as a one followed by 24 zerosnthe number that is represented as a one followed by 15 zeros
+quadrillion	nthe number that is represented as a one followed by 24 zerosin England they call a septillion a quadrillionlarge integernthe number that is represented as a one followed by 15 zeroslarge integer
 quadrillions	=quadrillion
-quadripartite	adjinvolving four partiesfour-party
-quadriplegia	nparalysis of both arms and both legs
-quadrivium	n(Middle Ages) a higher division of the curriculum in a medieval university involving arithmetic and music and geometry and astronomy
-quadroon	nan offspring of a mulatto and a white parent
-quadruped	nan animal especially a mammal having four limbs specialized for walkingadjhaving four feetquadrupedal,four-footedbipedal,biped
-quadrupedal	adjhaving four feetquadruped,four-footedbipedal,biped
+quadripartite	adjinvolving four partiesfour-partyunilateralmultilateral
+quadriplegia	nparalysis of both arms and both legsparalysis
+quadrivium	n(Middle Ages) a higher division of the curriculum in a medieval university involving arithmetic and music and geometry and astronomyarts
+quadroon	nan offspring of a mulatto and a white parent; a person who is one-quarter blackmixed-blood
+quadruped	nan animal especially a mammal having four limbs specialized for walkingtetrapod,quadrupedaladjhaving four feetquadrupedal,four-footedbiped
+quadrupedal	adjhaving four feetquadruped,four-footedbipedal
 quadrupeds	=quadruped
-quadruple	na set of four similar things considered as a unitquartet,quartette,quadrupletna quantity that is four times as great as anothervincrease fourfold
+quadruple	na set of four similar things considered as a unitquartet,quartette,quadrupletna quantity that is four times as great as anothermultiple,quadruplicatevincrease fourfoldHis stock earning quadrupledmultiply,quadruplicate,quadruplingadjhaving four units or componentsquadruplicate,quadruplex,fourfold,four-foldsinglequadruple rhythm has four beats per measurequadruplex wireadjfour times as great or manyfourfold,four-foldsinglea fourfold increase in the dosagemultiple
 quadrupled	=quadruple
 quadruples	=quadruple
-quadruplet	nthe cardinal number that is the sum of three and onefour,4,IV,tetrad,quatern,quaternion,quaternary,quaternitynone of four children born at the same time from the same pregnancyquadna set of four similar things considered as a unitquartet,quartette,quadruple
+quadruplet	nthe cardinal number that is the sum of three and onefour,4,tetrad,quatern,quaternion,quaternary,quaternity,quartet,foursomenone of four children born at the same time from the same pregnancyquadsiblingna set of four similar things considered as a unitquartet,quartette,quadruple
 quadruplets	=quadruplet
-quadruplex	adjhaving four units or componentsquadruple,quadruplicate,fourfold,four-fold
-quadruplicate	nany four copiesvreproduce fourfoldadjhaving four units or componentsquadruple,quadruplex,fourfold,four-fold
+quadruplex	adjhaving four units or componentsquadruple,quadruplicate,fourfold,four-foldsinglequadruple rhythm has four beats per measurequadruplex wire
+quadruplicate	nany four copies; any of four things that correspond to one another exactlyit was signed in quadruplicatecopy,quadruplevreproduce fourfoldquadruplicate the billreproduce,quadrupleadjhaving four units or componentsquadruple,quadruplex,fourfold,four-foldsinglequadruple rhythm has four beats per measurequadruplex wire
+quadrupling	nincrease by a factor of fourmultiplication,quadruplevpresent participle of quadruplequadruple
 quads	=quad
-quaestor	nany of several public officials of ancient Rome (usually in charge of finance and administration)
+quaestor	nany of several public officials of ancient Rome (usually in charge of finance and administration)official
 quaestors	=quaestor
-quaff	na hearty draftvto swallow hurriedly or greedily or in one draughtgulp,swig
+quaff	na hearty draftdraughtvto swallow hurriedly or greedily or in one draughtgulp,swigThe men gulped down their beersdrink,quaffer
 quaffed	=quaff
 quaffing	=quaff
 quag	na soft wet area of low-lying land that sinks underfootmire,quagmire,morass,slack
-quagga	nmammal of South Africa that resembled a zebraEquus quagga
+quagga	nmammal of South Africa that resembled a zebra; extinct since late 19th centuryequine
 quagmire	na soft wet area of low-lying land that sinks underfootmire,quag,morass,slack
 quagmires	=quagmire
-quahog	nAtlantic coast round clams with hard shellsquahaug,hard-shell clam,round clamnan edible American clamquahaug,hard-shell clam,hard clam,round clam,Venus mercenaria,Mercenaria mercenaria
+quahog	nAtlantic coast round clams with hard shells; large clams usually used for chowders or other clam dishesquahaug,hard-shell clam,round clamnan edible American clam; the heavy shells were used as money by some American Indiansquahaug,hard-shell clam,hard clam,round clam
 quahogs	=quahog
-quail	nflesh of quailnsmall gallinaceous game birdsvdraw back, as with fear or painflinch,squinch,funk,cringe,shrink,wince,recoil
+quail	nflesh of quail; suitable for roasting or broiling if young; otherwise must be braisedwildfowlnsmall gallinaceous game birdsphasianid,bobwhitevdraw back, as with fear or painflinch,cringe,shrink,wince,recoil,squinch,funkshe flinched when they showed the slaughtering of the calf
 quails	=quail
-quaint	adjstrange in an interesting or pleasing wayadjvery strange or unusualadjattractively old-fashioned (but not necessarily authentic)old-time,olde worlde
-quaintly	advin a strange but not unpleasant manneradvin a quaint old-fashioned manner
-quaintness	nthe quality of being quaint and old-fashionednstrangeness as a consequence of being old fashioned
-quake	nshaking and vibration at the surface of the earth resulting from underground movement along a fault plane of from volcanic activityearthquake,temblor,seismvshake with fast, tremulous movementsquiver,palpitatevshake with seismic vibrationstremor
-quaker	na member of the Religious Society of Friends founded by George Fox (the Friends have never called themselves Quakers)Friendnone who quakes and trembles with (or as with) feartrembler
-quakerism	nthe theological doctrine of the Society of Friends characterized by opposition to war and rejection of ritual and a formal creed and an ordained mi…
-quakers	na Christian sect founded by George Fox about 1660Religious Society of Friends,Society of Friendsna member of the Religious Society of Friends founded by George Fox (the Friends have never called themselves Quakers)Friend,Quakernone who quakes and trembles with (or as with) fearquaker,trembler
+quaint	adjstrange in an interesting or pleasing wayfamiliarquaint dialect wordsquaint streets of New Orleans, that most foreign of American citiesstrange,quaintnessadjvery strange or unusual; odd or even incongruous in character or appearancefamiliarthe head terminating in the quaint duck bill which gives the animal its vernacular namecame forth a quaint and fearful sightstrangeadjattractively old-fashioned (but not necessarily authentic)old-time,olde worldeunfashionablehouses with quaint thatched roofsa vaulted roof supporting old-time chimney potsfashionable,quaintness
+quaintly	advin a strange but not unpleasant mannerthe old lady expressed herself somewhat quaintlyquaintadvin a quaint old-fashioned mannerthe room was quaintly furnishedquaint
+quaintness	nthe quality of being quaint and old-fashionedshe liked the old cottage; its quaintness was appealingold-fashionedness,quaintnstrangeness as a consequence of being old fashionedsome words in her dialect had a charming quaintnessstrangeness,quaint
+quake	nshaking and vibration at the surface of the earth resulting from underground movement along a fault plane of from volcanic activityearthquake,temblor,seismvshake with fast, tremulous movementsquiver,palpitateHis nostrils palpitatedtremble,quakervshake with seismic vibrationstremorThe earth was quakingshake
+quaker	none who quakes and trembles with (or as with) feartremblercoward,quake
+quakerism	nthe theological doctrine of the Society of Friends characterized by opposition to war and rejection of ritual and a formal creed and an ordained ministrytheological doctrine
+quakers	na Christian sect founded by George Fox about 1660; commonly called QuakersReligious Society of Friends,Society of Friendssect
 quakes	=quake
 quaking	=quake
-qualification	nan attribute that must be met or complied with and that fits a person for somethingmakingnthe act of modifying or changing the strength of some ideana statement that limits or restricts some claimreservation
+qualification	nan attribute that must be met or complied with and that fits a person for somethingmakingher qualifications for the job are excellentone of the qualifications for admission is an academic degreefitness,qualify,eligibilitynthe act of modifying or changing the strength of some ideahis new position involves a qualification of his party's platformrevision,qualifyna statement that limits or restricts some claimreservationhe recommended her without any reservationsstatement,qualify,fine print
 qualifications	=qualification
 qualified	=qualify
-qualifier	na contestant who meets certain requirements and so qualifies to take part in the next stage of competitionna content word that qualifies the meaning of a noun or verbmodifier
+qualifier	na contestant who meets certain requirements and so qualifies to take part in the next stage of competitionthe tournament was won by a late qualifiercontestant,qualifyna content word that qualifies the meaning of a noun or verbmodifiercontent word,qualify,intensifier
 qualifiers	=qualifier
 qualifies	=qualify
-qualify	vprove capable or fitmeasure upvpronounce fit or abledisqualifyvmake more specificrestrict
+qualify	vprove capable or fit; meet requirementsmeasure updo,qualification,qualityvpronounce fit or abledisqualifyShe was qualified to run the marathonThey nurses were qualified to administer the injectionspronounce,qualification,qualityvmake more specificrestrictqualify these remarksmodify,qualification,qualityvmake fit or prepareddisposedisqualifyYour education qualifies you for this jobprepare,quality,habilitatevspecify as a condition or requirement in a contract or agreement; make an express demand or provision in an agreementspecify,stipulate,conditionThe will stipulates that she can live in the house for the rest of her lifeThe contract stipulates the dates of the paymentsvdescribe or portray the character or the qualities or peculiarities ofcharacterize,characteriseYou can characterize his behavior as that of an egotistThis poem can be characterized as a lament for a dead loverremember,quality,mark
 qualifying	=qualify
-qualitative	adjinvolving distinctions based on qualitiesquantitativeadjrelating to or involving comparisons based on qualities
-qualitatively	advin a qualitative manner
+qualitative	adjinvolving distinctions based on qualitiesquantitativequalitative changequalitative datasoftadjrelating to or involving comparisons based on qualitiesqualitative analysis
+qualitatively	advin a qualitative mannerthis discoloration qualitatively suggests that the substance is low in inorganic ironqualitative
 qualities	=quality
-quality	nan essential and distinguishing attribute of something or someonena degree or grade of excellence or worthcaliber,calibrena characteristic property that defines the apparent individual nature of somethingcharacter,lineament
-qualm	nuneasiness about the fitness of an actionscruple,misgivingna mild state of nauseaqueasiness,squeamishness
+quality	nan essential and distinguishing attribute of something or someonethe quality of mercy is not strainedattribute,qualify,appearancena degree or grade of excellence or worthcaliber,calibrethe quality of students has risenan executive of low caliberlevel,qualify,superiorityna characteristic property that defines the apparent individual nature of somethingcharacter,lineamenteach town has a quality all its ownthe radical character of our demandsdimension,qualify,texturen(music) the distinctive property of a complex sound (a voice or noise or musical sound)tone,timbre,timberthe timbre of her soprano was rich and lovelythe muffled tones of the broken bell summoned them to meetnhigh social statusa man of qualityrank,qualifyadjof superior gradechoice,prime,select,prizeinferiorchoice winesprime beefadjof high social statuslower-class,middle-classpeople of qualitya quality familyupper-class
+qualm	nuneasiness about the fitness of an actionmisgiving,scrupleanxietyna mild state of nauseaqueasiness,squeamishnessnausea
 qualms	=qualm
-quandary	na situation from which extrication is difficult especially an unpleasant or trying onepredicament,plightnstate of uncertainty or perplexity especially as requiring a choice between equally unfavorable optionsdilemma
+quandary	na situation from which extrication is difficult especially an unpleasant or trying oneplight,predicamentfinds himself in a most awkward predicamentthe woeful plight of homeless peopledifficulty,carenstate of uncertainty or perplexity especially as requiring a choice between equally unfavorable optionsdilemmaperplexity,double bind
 quanta	=quantum
-quantic	na homogeneous polynomial having at least two variables
-quantifiable	adjcapable of being quantified
-quantification	na limitation imposed on the variables of a proposition (as by the quantifiers `some' or `all' or `no')nthe act of discovering or expressing the quantity of something
+quantic	na homogeneous polynomial having at least two variableshomogeneous polynomial
+quantifiable	adjcapable of being quantifiedqualitativequantitative,quantifiability
+quantification	na limitation imposed on the variables of a proposition (as by the quantifiers ‘some’ or ‘all’ or ‘no’)restriction,quantifynthe act of discovering or expressing the quantity of somethingmeasurement,quantify,gradation
 quantified	=quantify
-quantifier	n(logic) a word (such as `some' or `all' or `no') that binds the variables in a logical propositionlogical quantifiern(grammar) a word that expresses a quantity (as `fifteen' or `many')
+quantifier	n(logic) a word (such as ‘some’ or ‘all’ or ‘no’) that binds the variables in a logical propositionlogical quantifierword,existential quantifiern(grammar) a word that expresses a quantity (as ‘fifteen’ or ‘many’)word,universal quantifier
 quantifiers	=quantifier
-quantify	vuse as a quantifiervexpress as a number or measure or quantitymeasure
+quantify	vuse as a quantifierset,quantificationvexpress as a number or measure or quantitymeasureCan you quantify your results?express,quantity,quantification
 quantifying	=quantify
-quantitative	adjexpressible as a quantity or relating to or susceptible of measurementqualitativeadjrelating to the measurement of quantityadj(of verse) having a metric system based on relative duration of syllablessyllabic,accentual
-quantitatively	advin a quantitative manner
+quantitative	adjexpressible as a quantity or relating to or susceptible of measurementqualitativeexport wheat without quantitative limitationsquantitative analysis determines the amounts and proportions of the chemical constituents of a substance or mixturevalued,numerical,decimal,duodecimaladjrelating to the measurement of quantityquantitative studiesquantityadj(of verse) having a metric system based on relative duration of syllablessyllabic,accentualin typical Greek and Latin verse of the classical period the rhymic system is based on some arrangement of long and short elements
+quantitatively	advin a quantitative mannerthis can be expressed quantitativelyquantitative
 quantities	=quantity
-quantity	nhow much there is or how many there are of something that you can quantifymeasure,amountnan adequate or large amountnthe concept that something has a magnitude and can be represented in mathematical expressions by a constant or a variable
-quantization	nthe act of dividing into quanta or expressing in terms of quantum theoryquantisation
-quantize	vapproximate (a signal varying continuously in amplitude) by one whose amplitude is restricted to a prescribed set of discrete valuesquantisevapply quantum theory toquantise
-quantum	na discrete amount of something that is analogous to the quantities in quantum theoryn(physics) the smallest discrete quantity of some physical property that a system can possess (according to quantum theory)
-quapaw	na member of the Siouan people of the Arkansas river valley in Arkansasnthe Dhegiha dialect spoken by the Quapaw
-quarantine	nenforced isolation of patients suffering from a contagious disease in order to prevent the spread of diseasenisolation to prevent the spread of infectious diseasevplace into enforced isolation, as for medical reasons
-quarantined	=quarantine
+quantity	nhow much there is or how many there are of something that you can quantifyamount,measureabstraction,probabilitynan adequate or large amounthe had a quantity of ammunitionamount,abundancenthe concept that something has a magnitude and can be represented in mathematical expressions by a constant or a variableconcept,quantify,quantum
+quantization	nthe act of dividing into quanta or expressing in terms of quantum theoryquantisationdivision,quantize
+quantize	vapproximate (a signal varying continuously in amplitude) by one whose amplitude is restricted to a prescribed set of discrete valuesquantiseestimate,quantizationvapply quantum theory to; restrict the number of possible values of (a quantity) or states of (a physical entity or system) so that certain variables can assume only certain discrete magnitudes that are integral…quantiseQuantize gravitycompute,quantization
+quantum	na discrete amount of something that is analogous to the quantities in quantum theoryquantity,quantaln(physics) the smallest discrete quantity of some physical property that a system can possess (according to quantum theory)amount,quantal,quasiparticle
+quapaw	na member of the Siouan people of the Arkansas river valley in ArkansasDhegihanthe Dhegiha dialect spoken by the QuapawDhegiha
+quarantine	nenforced isolation of patients suffering from a contagious disease in order to prevent the spread of diseaseisolationnisolation to prevent the spread of infectious diseaseisolationvplace into enforced isolation, as for medical reasonsMy dog was quarantined before he could live in Englandisolate
+quarantined	adjunder forced isolation especially for health reasonsisolatedintegrateda quarantined animalisolated patientssegregatedvpast tense or past participle of quarantinequarantine
 quarantines	=quarantine
-quark	n(physics) hypothetical truly fundamental particle in mesons and baryonsnfresh unripened cheese of a smooth texture made from pasteurized milk, a starter, and rennetquark cheese
+quark	n(physics) hypothetical truly fundamental particle in mesons and baryons; there are supposed to be six flavors of quarks (and their antiquarks), which come in pairs; each has an electric charge of +2/3 or -1/3quarks have not been observed directly but theoretical predictions based on their existence have been confirmed experimentallyelementary particle,bottom quarknfresh unripened cheese of a smooth texture made from pasteurized milk, a starter, and rennetquark cheesecheese
 quarks	=quark
-quarrel	nan angry disputewrangle,row,words,run-in,dustupnan arrow that is shot from a crossbowvhave a disagreement over somethingdispute,scrap,argufy,altercate
+quarrel	nan angry disputerow,wrangle,words,run-in,dustupthey had a quarrelthey had wordsnan arrow that is shot from a crossbow; has a head with four edgesarrowvhave a disagreement over somethingdispute,scrap,argufy,altercateWe quarreled over the question as to who discovered AmericaThese two fellows are always scrapping over something
 quarreled	=quarrel
 quarreling	=quarrel
+quarrelled	=quarrel
+quarrelling	=quarrel
 quarrels	=quarrel
-quarrelsome	adjgiven to quarreling
+quarrelsome	adjgiven to quarrelingunargumentativearguing childrenquarrelsome when drinkingargumentative,quarrelsomeness
 quarried	=quarry
-quarrier	na man who works in a quarryquarryman
+quarrier	na man who works in a quarryquarrymanworker,quarry,breaker
 quarriers	=quarrier
 quarries	=quarry
-quarry	na person who is the aim of an attack (especially a victim of ridicule or exploitation) by some hostile person or influenceprey,target,fair gamena surface excavation for extracting stone or slatepit,stone pitnanimal hunted or caught for foodprey
-quarrying	=quarry
-quarryman	na man who works in a quarryquarrier
-quart	na United States liquid unit equal to 32 fluid ouncesna British imperial capacity measure (liquid or dry) equal to 2 pints or 1.136 litersna United States dry unit equal to 2 pints or 67.2 cubic inchesdry quart
-quartan	na malarial fever that recurs every fourth dayadjoccurring every fourth day (especially the fever and weakness of malaria)
-quarter	none of four equal partsone-fourth,fourth,one-quarter,fourth part,twenty-five percent,quarternna district of a city having some distinguishing charactern(football, professional basketball) one of four divisions into which some games are divided
-quarterback	n(football) the person who plays quarterbacksignal caller,field generaln(American football) the position of the football player in the backfield who directs the offensive play of his teamsignal caller,field generalvplay the quarterback
+quarry	na person who is the aim of an attack (especially a victim of ridicule or exploitation) by some hostile person or influencetarget,prey,fair gamehe fell prey to muggerseveryone was fair gamena surface excavation for extracting stone or slatepit,stone pita British term for ‘quarry’ is ‘stone pit’excavation,chalkpitnanimal hunted or caught for foodpreyanimalvextract (something such as stones) from or as if from a quarryquarry marbleexploit,quarrier,quarrying
+quarrying	nthe extraction of building stone or slate from an open surface quarryproduction,quarryvpresent participle of quarryquarry
+quarryman	na man who works in a quarryquarrierworker,breaker
+quart	na United States liquid unit equal to 32 fluid ounces; four quarts equal one gallonna British imperial capacity measure (liquid or dry) equal to 2 pints or 1.136 litersna United States dry unit equal to 2 pints or 67.2 cubic inchesdry quart
+quartan	na malarial fever that recurs every fourth dayagueadjoccurring every fourth day (especially the fever and weakness of malaria)quartan malariatime period
+quarter	none of four equal partsone-fourth,fourth,one-quarter,quartern,fourth part,twenty-five percenta quarter of a poundna district of a city having some distinguishing characterthe Latin Quartercity district,ghetton(football, professional basketball) one of four divisions into which some games are dividedboth teams scored in the first quarterpartna unit of time equal to 15 minutes or a quarter of an hourit's a quarter til 4a quarter after 4 o'clocktime unitnone of four periods into which the school year is dividedthe fall quarter ends at Christmassessionna fourth part of a year; three monthsunemployment fell during the last quarterperiod,quarterlyvprovide housing for (military personnel)billet,cantonlodge,quarters,quarteringvpull (a person) apart with four horses tied to his extremities, so as to execute himdraw,draw and quarterin the old days, people were drawn and quartered for certain crimeskillvdivide into quartersquarter an applesegment,quarteringvdivide by four; divide into quartersdivide,quartering
+quarter-century	na period of 25 yearsperiod
+quarterback	n(football) the person who plays quarterbackfield general,signal callerbackn(American football) the position of the football player in the backfield who directs the offensive play of his teamsignal caller,field generalquarterback is the most important position on the teambackvplay the quarterbackplay
 quarterbacked	=quarterback
 quarterbacking	=quarterback
 quarterbacks	=quarterback
-quarterdeck	nthe stern area of a ship's upper deck
+quarterdeck	nthe stern area of a ship's upper deckdeck
 quartered	=quarter
-quarterfinal	none of the four competitions in an elimination tournament whose winners go on to play in the semifinals
+quarterfinal	none of the four competitions in an elimination tournament whose winners go on to play in the semifinalsmatch
 quarterfinals	=quarterfinal
 quartering	=quarter
-quarterings	=quartering
-quarterly	na periodical that is published every quarter (or four issues per year)adjof or relating to or consisting of a quarteradvin diagonally opposed quarters of an escutcheon
-quartermaster	nan army officer who provides clothing and subsistence for troops
+quarterly	na periodical that is published every quarter (or four issues per year)seriesadjof or relating to or consisting of a quarterquarterly reportquarteradvin diagonally opposed quarters of an escutcheontwo coats of arms borne quarterlyadvin three month intervalsevery quarterinterest is compounded quarterly
+quartermaster	nan army officer who provides clothing and subsistence for troopsarmy officer
 quartermasters	=quartermaster
-quarters	=quarter
-quarterstaff	na long stout staff used as a weapon
-quartet	nthe cardinal number that is the sum of three and onefour,4,IV,tetrad,quatern,quaternion,quaternary,quaternitynfour performers or singers who perform togetherquartettena set of four similar things considered as a unitquartette,quadruplet,quadruple
+quarters	nhousing available for people to live inliving quartershe found quarters for his familyI visited his bachelor quartershousing,quarter,accommodation
+quarterstaff	na long stout staff used as a weaponstaff
+quarterstaves	=quarterstaff
+quartet	nthe cardinal number that is the sum of three and onefour,4,tetrad,quatern,quaternion,quaternary,quaternity,quadruplet,foursomenfour performers or singers who perform togetherquartettemusical organization,barbershop quartetna set of four similar things considered as a unitquartette,quadruplet,quadruplenfour people considered as a unitfoursome,quartettehe joined a barbershop quartetthe foursome teed off before 9 a.m.gathering,quadrumviratena musical composition for four performersquartettepiece
 quartets	=quartet
-quartette	nfour performers or singers who perform togetherquartetna set of four similar things considered as a unitquartet,quadruplet,quadruplenfour people considered as a unitquartet,foursome
+quartette	nfour performers or singers who perform togetherquartetmusical organization,barbershop quartetna set of four similar things considered as a unitquartet,quadruplet,quadruplenfour people considered as a unitfoursome,quartethe joined a barbershop quartetthe foursome teed off before 9 a.m.gathering,quadrumviratena musical composition for four performersquartetpiece
 quartic	nan algebraic equation of the fourth degreebiquadrate,biquadratic,fourth power
-quartile	n(statistics) any of three points that divide an ordered distribution into four parts each containing one quarter of the scores
+quartile	n(statistics) any of three points that divide an ordered distribution into four parts each containing one quarter of the scoresscore
 quartiles	=quartile
-quarto	nthe size of a book whose pages are made by folding a sheet of paper twice to form four leaves4to
+quarto	nthe size of a book whose pages are made by folding a sheet of paper twice to form four leaves4tosize
 quartos	=quarto
 quarts	=quart
-quartz	ncolorless glass made of almost pure silicaquartz glass,vitreous silica,lechatelierite,crystalna hard glossy mineral consisting of silicon dioxide in crystal form
-quartzite	nhard metamorphic rock consisting essentially of interlocking quartz crystals
+quartz	ncolorless glass made of almost pure silicalechatelierite,crystal,quartz glass,vitreous silicana hard glossy mineral consisting of silicon dioxide in crystal form; present in most rocks (especially sandstone and granite); yellow sand is quartz with iron oxide impuritiesmineral,quartz crystal
+quartzite	nhard metamorphic rock consisting essentially of interlocking quartz crystalsstone
 quartzites	=quartzite
-quasar	na starlike object that may send out radio waves and other forms of energyquasi-stellar radio source
-quash	vput down by force or intimidationrepress,keep down,subdue,subjugate,reducevdeclare invalidinvalidate,annul,void,avoid,nullifyvalidate
+quasar	na starlike object that may send out radio waves and other forms of energy; many have large red shiftsquasi-stellar radio sourcecelestial body
+quash	vput down by force or intimidationrepress,subdue,subjugate,reduce,keep downThe government quashes any attempt of an uprisingChina keeps down her dissidents very efficientlyvdeclare invalidinvalidate,annul,void,avoid,nullifyThe contract was annulledvoid a plea
 quashed	=quash
 quashes	=quash
 quashing	=quash
-quasi	adjhaving some resemblance
-quassia	na bitter compound used as an insecticide and tonic and vermifugenhandsome South American shrub or small tree having bright scarlet flowers and yielding a valuable fine-grained yellowish woodbitterwood,Quassia amara
-quat	nthe leaves of the shrub Catha edulis which are chewed like tobacco or used to make teakat,khat,qat,cat,Arabian tea,African tea
-quaternary	nlast 2 million yearsQuaternary period,Age of Mannthe cardinal number that is the sum of three and onefour,4,IV,tetrad,quatern,quaternion,quaternity,quartetadjconsisting of or especially arranged in sets of fourquaternate
-quaternion	nthe cardinal number that is the sum of three and onefour,4,IV,tetrad,quatern,quaternary,quaternity,quartet
+quasi	adjhaving some resemblancedissimilara quasi successa quasi contractsimilar
+quassia	na bitter compound used as an insecticide and tonic and vermifuge; extracted from the wood and bark of trees of the genera Quassia and Picrasmaorganic compoundnhandsome South American shrub or small tree having bright scarlet flowers and yielding a valuable fine-grained yellowish wood; yields the bitter drug quassia from its wood and barkbitterwoodbitterwood tree
+quat	nthe leaves of the shrub Catha edulis which are chewed like tobacco or used to make tea; has the effect of a euphoric stimulantkat,khat,qat,catin Yemen kat is used daily by 85% of adults
+quaternary	nthe cardinal number that is the sum of three and onefour,4,tetrad,quatern,quaternion,quaternity,quartet,quadruplet,foursomeadjconsisting of or especially arranged in sets of fourquaternatesinglequaternate leavesa quaternary compoundmultipleadjcoming next after the third and just before the fifth in position or time or degree or magnitudefourth,4thcardinalthe quaternary period of geologic time extends from the end of the tertiary period to the presentordinal
+quaternion	nthe cardinal number that is the sum of three and onefour,4,tetrad,quatern,quaternary,quaternity,quartet,quadruplet,foursome
 quaternions	=quaternion
-quatrain	na stanza of four lines
+quatrain	na stanza of four linesstanza,elegiac stanza
 quatrains	=quatrain
-quattrocento	nthe 15th century in Italian art and literature
-quaver	na tremulous soundna musical note having the time value of an eighth of a whole noteeighth notevgive off unsteady sounds, alternating in amplitude or frequencywaver
+quattrocento	nthe 15th century in Italian art and literaturecentury
+quaver	na tremulous soundsoundna musical note having the time value of an eighth of a whole noteeighth notenotevgive off unsteady sounds, alternating in amplitude or frequencywaversoundvsing or play with trills, alternating with the half note above or belowwarble,trillsing
 quavered	=quaver
-quavering	=quaver
+quavering	adj(of the voice) quivering as from weakness or feartremuloussteadythe old lady's quavering voicespoke timidly in a tremulous voiceunsteadyvpresent participle of quaverquaver
+quaveringly	advin an unsteady quavering mannerthe man began quaveringly to question the soldierquavering
 quavers	=quaver
-quay	nwharf usually built parallel to the shoreline
+quay	nwharf usually built parallel to the shorelinepier
 quays	=quay
-queasiness	na mild state of nauseasqueamishness,qualmninability to rest or relax or be stillrestlessness,uneasiness
-queasy	adjcausing or able to cause nauseanauseating,nauseous,noisome,loathsome,offensive,sickening,vileadjfeeling nauseanauseated,nauseous,sick,sickishadjcausing or fraught with or showing anxietyanxious,nervous,uneasy,unquiet
-quebec	nthe French-speaking capital of the province of QuebecQuebec Citynthe largest province of Canada
-quechua	na member of a South American Indian people in Peru who were formerly the ruling class of the Inca empireKechuana community of South American Indians in Peru who were formerly the ruling class of the Incan EmpireKechuanthe language of the Quechua which was spoken by the IncasQuechuan,Quechuan language,Kechua,Kechuan
-queen	nthe only fertile female in a colony of social insects such as bees and ants and termitesna female sovereign rulerqueen regnant,female monarchking,male monarchnthe wife or widow of a king
+queasier	=queasy
+queasiest	=queasy
+queasiness	na mild state of nauseasqueamishness,qualmnausea,queasyninability to rest or relax or be stillrestlessness,uneasinessnervousness,queasy,jactitation
+queasy	adjcausing or able to cause nausealoathsome,nauseating,nauseous,noisome,offensive,sickening,vilewholesomea nauseating smellnauseous offaladjfeeling nausea; feeling about to vomitsick,nauseated,sickish,nauseouswelladjcausing or fraught with or showing anxietynervous,anxious,uneasy,unquietuntroubledspent an anxious night waiting for the test resultscast anxious glances behind her
+quebec	nthe French-speaking capital of the province of Quebec; situated on the Saint Lawrence RiverQuebec Cityprovincial capitalnthe largest province of Canada; a French colony from 1663 to 1759 when it was lost to the BritishCanadian province
+quechua	na member of a South American Indian people in Peru who were formerly the ruling class of the Inca empireKechuaSouth American Indian,Quechuan,Incana community of South American Indians in Peru who were formerly the ruling class of the Incan EmpireKechuacommunitynthe language of the Quechua which was spoken by the IncasQuechuan,Kechua,Kechuan,Quechuan language
+queen	nthe only fertile female in a colony of social insects such as bees and ants and termites; its function is to lay eggsinsect,queen beena female sovereign rulerqueen regnant,female monarchkingfemale aristocrat,queenlynthe wife or widow of a kingfemale aristocrat,queenly,queen consortnsomething personified as a woman who is considered the best or most important of her kindParis is the queen of citiesthe queen of ocean linerspersonificationna competitor who holds a preeminent positionking,world-beatercompetitornoffensive term for an openly homosexual manfagot,faggot,fag,fairy,nance,pansy,queer,poof,poove,poufvpromote to a queen, as of a pawn in chesspromotevbecome a queenher pawn queenedpromote
 queening	=queen
-queenly	adjhaving the rank of or resembling or befitting a queenqueenlike
-queens	=queen
-queensland	na state in northeastern Australia
-queer	noffensive term for an openly homosexual manfagot,faggot,fag,fairy,nance,pansy,queen,poofvhinder or prevent (the efforts, plans, or desires) ofthwart,spoil,scotch,foil,cross,frustrate,baffle,bilkvput in a dangerous, disadvantageous, or difficult positionexpose,scupper,endanger,peril
+queenlier	=queenly
+queenliest	=queenly
+queenly	adjhaving the rank of or resembling or befitting a queenqueenlikelowbornqueenly proprietyclad in her queenly raimentnoble,queen
+queens	na borough of New York Cityborough
+queensland	na state in northeastern AustraliaAustralian state
+queer	noffensive term for an openly homosexual manfagot,faggot,fag,fairy,nance,pansy,queen,poof,poove,poufvhinder or prevent (the efforts, plans, or desires) ofthwart,frustrate,foil,cross,spoil,scotch,baffle,bilkWhat ultimately frustrated every challenger was Ruth's amazing September surgefoil your opponentvput in a dangerous, disadvantageous, or difficult positionendanger,expose,scupper,periladjbeyond or deviating from the usual or expectedcurious,funny,peculiar,odd,singular,rum,rummyfamiliara curious hybrid accenther speech has a funny twangadjhomosexual or arousing homosexual desiresgay,homophilebisexual,heterosexualhomosexual,queerness
 queered	=queer
 queerer	=queer
 queering	=queer
-queerly	advin a strange mannerstrangely,oddly,funnilyadvin a questionably unusual mannerfishily
-queerness	na strange attitude or habitoddity,quirk,quirkiness,crotchetna sexual attraction to (or sexual relations with) persons of the same sexhomosexuality,homosexualism,homoeroticism,gayness
+queerly	advin a strange mannerstrangely,oddly,funnilya queerly inscribed sheet of paperadvin a questionably unusual mannerfishilythis money had been queerly come by
+queerness	na strange attitude or habitquirk,oddity,quirkiness,crotchetna sexual attraction to (or sexual relations with) persons of the same sexhomosexuality,homosexualism,homoeroticism,gayness
 queers	=queer
-quell	vsuppress or crush completelysquelch,quenchvovercome or allaystay,appease
+quell	vsuppress or crush completelysquelch,quenchsquelch any sign of dissentquench a rebellioninhibit,quellingvovercome or allayappease,stayquell my hungermeet
 quelled	=quell
 quelling	=quell
 quells	=quell
-quench	vsatisfy (thirst)slake,allay,assuagevput out, as of fires, flames, or lightssnuff out,blow out,extinguishignitevelectronics: suppress (sparking) when the current is cut off in an inductive circuit, or suppress (an oscillation or discharge) in a component or d…
+quench	vsatisfy (thirst)slake,allay,assuageThe cold water quenched his thirstvput out, as of fires, flames, or lightsextinguish,snuff out,blow outToo big to be extinguished at once, the forest fires at best could be containedquench the flamesvelectronics: suppress (sparking) when the current is cut off in an inductive circuit, or suppress (an oscillation or discharge) in a component or devicesuppressvsuppress or crush completelyquell,squelchsquelch any sign of dissentquench a rebellioninhibitvreduce the degree of (luminescence or phosphorescence) in (excited molecules or a material) by adding a suitable substancereducevcool (hot metal) by plunging into cold water or other liquidquench steelcool
 quenched	=quench
 quenches	=quench
 quenching	=quench
-quercus	noaksgenus Quercus
+quercus	noaksgenus Quercushamamelid dicot genus
 queried	=query
 queries	=query
-quern	na primitive stone mill for grinding corn by hand
+quern	na primitive stone mill for grinding corn by handmill
 querns	=quern
-querulous	adjhabitually complainingfretful,whiney,whiny
-query	nan instance of questioningquestion,inquiry,enquiry,interrogationanswervpose a questionquestion
+querulous	adjhabitually complainingfretful,whiney,whinyuncomplaininga whiny child
+querulously	advin a peevish mannerpeevishly,fractiouslyquerulous
+query	nan instance of questioningquestion,inquiry,enquiry,interrogationthere was a question about my trainingwe made inquiries of all those who were presentvpose a questionquestionask,querier,wonder
 querying	=query
-quest	na search for an alternative that meets cognitive criteriapursuit,pursuancenthe act of searching for somethingseekingvmake a search (for)
+quest	na search for an alternative that meets cognitive criteriapursuit,pursuancethe pursuit of lovelife is more than the pursuance of famesearch,wild-goose chasenthe act of searching for somethingseekinga quest for diamondssearchvmake a search (for)Things that die with their eyes open and questingThe animal came questing through the forestseek,questervsearch the trail of (game)The dog went off and questedchasevbark with prolonged noises, of dogsbaybarkvseek alms, as for religious purposesbegvexpress the need or desire for; ask forrequest,bespeak,call forShe requested an extra bed in her roomShe called for room service
 quested	=quest
-quester	nsomeone making a search or inquiryseeker,searcher
+quester	nsomeone making a search or inquiryseeker,searcherthey are seekers after truthperson,quest,finder
 questers	=quester
 questing	=quest
-question	nan instance of questioninginquiry,enquiry,query,interrogationanswernthe subject matter at issueheadna sentence of inquiry that asks for a replyinterrogation,interrogative,interrogative sentence
-questionable	adjsubject to questionunquestionableadjable to be refutedrefutable,confutable,confutative
-questionably	advin a questionable and dubious mannerdubiously
+question	nan instance of questioninginquiry,query,enquiry,interrogationanswerthere was a question about my trainingwe made inquiries of all those who were presentnthe subject matter at issueheadthe question of disease merits serious discussionunder the head of minor Roman poetssubject,problemna sentence of inquiry that asks for a replyinterrogation,interrogative,interrogative sentencehe asked a direct questionhe had trouble phrasing his interrogationsnuncertainty about the truth or factuality or existence of somethingdoubt,dubiousness,doubtfulnessthe dubiousness of his claimthere is no question about the validity of the enterprisena formal proposal for action made to a deliberative assembly for discussion and votemotionhe made a motion to adjournshe called for the questionproposalnan informal reference to a marriage proposalhe was ready to pop the questionproposalvchallenge the accuracy, probity, or propriety ofoppugn,call into questionWe must question your judgment in this matterchallengevpose a series of questions tointerrogateThe suspect was questioned by the policeWe questioned the survivor about the details of the explosionask,questioningvpose a questionqueryask,questioner,questioningvconduct an interview in television, newspaper, and radio reportinginterviewconversevplace in doubt or express doubtful speculationwonderI wonder whether this was the right thing to doshe wondered whether it would snow tonightreflect,scruple
+questionable	adjsubject to questionunquestionablequestionable motivesa questionable reputationso-called,doubtful,funny,apocryphaladjable to be refutedrefutable,confutable,confutativeundeniable
+questionably	advin a questionable and dubious mannerdubiouslythese were estates his father questionably acquiredquestionable
 questioned	=question
 questioner	nsomeone who asks a questioninquirer,enquirer,querier,asker
 questioners	=questioner
 questioning	=question
-questioningly	advin a curious and questioning mannerwonderinglyadvin a quizzical and questioning mannerquizzically
-questionnaire	na form containing a set of questions
+questioningly	advin a curious and questioning mannerwonderinglythey turned their heads questioningly, as if awaiting further instructionsquestioningadvin a quizzical and questioning mannerquizzicallythey looked quizzically at the doctorquestioning
+questionnaire	na form containing a set of questions; submitted to people to gain statistical informationform,personality inventory
 questionnaires	=questionnaire
 questions	=question
 quests	=quest
-quetzal	nthe basic unit of money in Guatemalanlarge trogon of Central America and South America having golden-green and scarlet plumagequetzal bird
+quetzal	nthe basic unit of money in Guatemala; equal to 100 centavosnlarge trogon of Central America and South America having golden-green and scarlet plumagequetzal birdtrogon,resplendent quetzel
 quetzals	=quetzal
-queue	na line of people or vehicles waiting for somethingwaiting linen(information processing) an ordered list of tasks to be performed or messages to be transmittedna braid of hair at the back of the head
+queue	na line of people or vehicles waiting for somethingwaiting lineline,breadlinen(information processing) an ordered list of tasks to be performed or messages to be transmittedlist,push-down queuena braid of hair at the back of the headbraidvform a queue, form a line, stand in lineline up,queue upCustomers lined up in front of the storestand
 queued	=queue
 queueing	=queue
 queues	=queue
 queuing	=queue
-quibble	nan evasion of the point of an argument by raising irrelevant distinctions or objectionsquiddity,cavilvevade the truth of a point or question by raising irrelevant objectionsvargue over petty thingsniggle,pettifog,bicker,squabble,brabble
-quibbler	na disputant who quibblescaviller,caviler,pettifogger
+quibble	nan evasion of the point of an argument by raising irrelevant distinctions or objectionsquiddity,cavilevasionvevade the truth of a point or question by raising irrelevant objectionsevade,quibblervargue over petty thingsbicker,niggle,pettifog,squabble,brabbleLet's not quibble over pennies
+quibbler	na disputant who quibbles; someone who raises annoying petty objectionscaviller,caviler,pettifogger
 quibbles	=quibble
-quiche	na member of the Mayan people of south central Guatemalana tart filled with rich unsweetened custardnthe Mayan language spoken by the Quiche
+quiche	na tart filled with rich unsweetened custard; often contains other ingredients (as cheese or ham or seafood or vegetables)tart
 quiches	=quiche
-quick	nany area of the body that is highly sensitive to pain (as the flesh underneath the skin or a fingernail or toenail)adjaccomplished rapidly and without delayspeedyadjhurried and briefflying,fast
-quicken	vmove fasteraccelerate,speed up,speeddeceleratevmake keen or more acutewhetvgive life or energy toinvigorate
+quick	adjaccomplished rapidly and without delayspeedyslowwas quick to make friendshis quick reaction prevented an accidentfast,quicknessadjhurried and briefflying,fastunhurriedpaid a flying visittook a flying glance at the bookhurried,quicknessadjmoving quickly and lightlyagile,nimble,spryinactivesleek and agile as a gymnastas nimble as a deeradjapprehending and responding with speed and sensitivityreadyunintelligenta quick minda ready witintelligent,quicknessadjperformed with little or no delayimmediate,prompt,straightawayslowan immediate reply to my lettera prompt replyadjeasily aroused or excitedwarmunexcitablea quick tempera warm temperexcitable,quicknessnany area of the body that is highly sensitive to pain (as the flesh underneath the skin or a fingernail or toenail)areaadvwith little or no delayquickly,promptlythe rescue squad arrived promptlycome here, quick!
+quick-frozen	adj(used of foods) preserved by freezing sufficiently rapidly to retain flavor and nutritional valueflash-frozen,frozenfreshfrozen foodspreserved
+quicken	vmove fasteraccelerate,speed,speed upThe car acceleratedvmake keen or more acutewhetwhet my appetitestirvgive life or energy toinvigorateThe cold water invigorated himstimulate,quickenervshow signs of lifethe fetus quickenedmove,quickeningvgive new life or energy torevive,recreate,vivify,animate,reanimate,renovate,repair,revivifyA hot soup will revive meThis will renovate my spirits
 quickened	=quicken
-quickening	=quicken
+quickening	nthe process of showing signs of lifethe quickening of seed that will become ripe grainorganic processnthe stage of pregnancy at which the mother first feels the movements of the fetusstage,quickennthe act of accelerating; increasing the speedacceleration,speedupspeed,quickenvpresent participle of quickenquicken
 quickens	=quicken
-quicker	=quick
-quickest	=quick
-quickie	nhurried repairband aid,quick fix,quicky
+quicker	advmore quicklyfasterquick
+quickest	advmost quicklyfastestquick
+quickie	nhurried repairquicky,band aid,quick fix
 quickies	=quickie
-quicklime	na white crystalline oxide used in the production of calcium hydroxidecalcium oxide,lime,calx,calcined lime,fluxing lime,unslaked lime,burnt lime
-quickly	advwith rapid movementsrapidly,speedily,chop-chop,apaceslowlyadvwith little or no delaypromptly,quickadvwithout taking painscursorily
-quickness	nskillful performance or ability without difficultyadeptness,adroitness,deftness,facilitynintelligence as revealed by an ability to give correct responses without delaymental quickness,quick-wittednessna rate that is rapidcelerity,rapidity,rapidness,speediness
+quicklime	na white crystalline oxide used in the production of calcium hydroxidelime,calx,calcium oxide,calcined lime,fluxing lime,unslaked lime,burnt lime
+quickly	advwith rapid movementsrapidly,speedily,chop-chop,apaceslowlyhe works quicklyadvwith little or no delayquick,promptlythe rescue squad arrived promptlycome here, quick!advwithout taking painscursorilyhe looked cursorily through the magazinequick
+quickness	nskillful performance or ability without difficultyadroitness,adeptness,deftness,facilityhis quick adeptness was a product of good designhe was famous for his facility as an archernintelligence as revealed by an ability to give correct responses without delayquick-wittedness,mental quicknessintelligence,quickna rate that is rapidcelerity,rapidity,rapidness,speediness
 quicks	=quick
-quicksand	na treacherous situation that tends to entrap and destroyna pit filled with loose wet sand into which objects are sucked down
+quicksand	na treacherous situation that tends to entrap and destroysituationna pit filled with loose wet sand into which objects are sucked downpit
 quicksands	=quicksand
-quickset	ncuttings of plants set in the ground to grow as hawthorn for hedges or vinesadjgrown from cuttings planted directly in the ground
-quicksilver	na heavy silvery toxic univalent and bivalent metallic elementmercury,hydrargyrum,Hg,atomic number 80adjliable to sudden unpredictable changeerratic,fickle,mercurial
-quickstep	nmilitary march accompanying quick timena ballroom dance with both quick and slow stepsvperform a quickstep
+quickset	ncuttings of plants set in the ground to grow as hawthorn for hedges or vinesa quickset of a vine planted in a vineyardcuttingadjgrown from cuttings planted directly in the groundunplanteda quickset hawthorn hedgeplanted
+quicksilver	na heavy silvery toxic univalent and bivalent metallic element; the only metal that is liquid at ordinary temperaturesmercury,hydrargyrum,atomic number 80adjliable to sudden unpredictable changeerratic,mercurial,fickleunchangeableerratic behaviorfickle weather
+quickstep	nmilitary march accompanying quick timemilitary marchna ballroom dance with both quick and slow stepsballroom dancingvperform a quickstepdance
+quickstepped	=quickstep
+quickstepping	=quickstep
 quicksteps	=quickstep
-quid	nthe basic unit of money in Great Britain and Northern IrelandBritish pound,pound,British pound sterling,pound sterlingnsomething for somethingquid pro quona wad of something chewable as tobaccochew,chaw,cud,plug,wad
-quiddity	nan evasion of the point of an argument by raising irrelevant distinctions or objectionsquibble,cavilnthe essence that makes something the kind of thing it is and makes it different from any otherhaecceity
+quid	nthe basic unit of money in Great Britain and Northern Ireland; equal to 100 pencepound,pound sterlingnsomething for something; that which a party receives (or is promised) in return for something he does or gives or promisesquid pro quoretainerna wad of something chewable as tobaccochew,chaw,cud,plug,wad
+quiddity	nan evasion of the point of an argument by raising irrelevant distinctions or objectionsquibble,cavilevasionnthe essence that makes something the kind of thing it is and makes it different from any otherhaecceitycenter
 quids	=quid
-quiescence	na state of quiet (but possibly temporary) inactiondormancy,quiescencynquiet and inactive restfulnessquiescency,dormancy,sleeping
-quiescent	adjnot active or activatedadjmarked by a state of tranquil reposeadjbeing quiet or still or inactive
-quiet	na period of calm weatherlullnan untroubled statetranquillity,tranquilitynthe absence of soundsilencesound
+quiescence	na state of quiet (but possibly temporary) inactiondormancy,quiescencythe volcano erupted after centuries of dormancyinaction,quiescent,hibernationnquiet and inactive restfulnessquiescency,dormancy,sleeping
+quiescent	adjnot active or activatedactivethe quiescent level of centimeter wave-length solar radiationinactive,quiescency,quiescenceadjmarked by a state of tranquil reposeunquietthe quiescent melancholy of the townquiet,quiescency,quiescenceadjbeing quiet or still or inactiveactivedormant,quiescency,quiescenceadj(pathology) causing no symptomsactivea quiescent tumorinactive
+quiet	na period of calm weatherlullthere was a lull in the stormcalmnessnan untroubled state; free from disturbancestranquillity,tranquilityordernthe absence of soundsilencehe needed silence in order to sleepthe street was quietsound property,stillnessna disposition free from stress or emotionserenity,tranquility,repose,placidity,tranquillityvbecome quiet or quieterquieten,hush,quiesce,quiet down,pipe downThe audience fell silent when the speaker enteredvmake calm or stillcalm,still,tranquilize,tranquillize,tranquillise,quieten,lull,calm downquiet the dragons of worry and fearadjcharacterized by an absence or near absence of agitation or activityunquieta quiet lifea quiet throng of onlookersquiescent,untroubled,quietnessadjfree of noise or uproar; or making little if any soundnoisya quiet audience at the concertthe room was dark and quietsilent,noiseless,stilly,tiptoeadjnot showy or obtrusiverestrainedostentatiousclothes in quiet good tasteunostentatiousadjin a softened tonesubdued,muted,hushedloudhushed voicesmuted trumpetsadj(of a body of water) free from disturbance by heavy wavesstill,placid,tranquil,smooth,unruffledstormya ribbon of sand between the angry sea and the placid baythe quiet waters of a lagoonadvwith little or no activity or no agitation (‘quiet’ is a nonstandard variant for ‘quietly’)quietlyher hands rested quietly in her lapthe rock star was quietly led out the back door
 quieted	=quiet
-quieten	vbecome quiet or quieterhush,quiet,quiesce,quiet down,pipe downloudenvmake calm or stillcalm,calm down,quiet,tranquilize,tranquillize,tranquillise,lull,stillagitatevcause to be quiet or not talkhush,silence,still,shut up,hush uplouden
+quieten	vbecome quiet or quieterquiet,hush,quiesce,quiet down,pipe downloudenThe audience fell silent when the speaker enteredvmake calm or stillcalm,quiet,still,tranquilize,tranquillize,tranquillise,lull,calm downquiet the dragons of worry and fearvcause to be quiet or not talksilence,hush,still,shut up,hush uploudenPlease silence the children in the church!
 quietened	=quieten
 quietening	=quieten
 quietens	=quieten
 quieter	=quiet
 quietest	=quiet
 quieting	=quiet
-quietism	na form of religious mysticism requiring withdrawal from all human effort and passive contemplation of God
-quietist	na religious mystic who follows quietism
-quietly	advwith low volumesoftlyloudlyadvwith little or no soundnoisilyadvwith little or no activity or no agitation (`quiet' is a nonstandard variant for `quietly')quietunquietly
-quietness	nthe property of making no soundsoundlessnessna state of peace and quiettranquillity,tranquility,quietude
+quietism	na form of religious mysticism requiring withdrawal from all human effort and passive contemplation of Godmysticism,quietist
+quietist	na religious mystic who follows quietismmystic,quietism
+quietly	advwith low volumesoftlyspeak softly but carry a big stickshe spoke quietly to the childadvwith little or no soundnoisilythe class was listening quietly and intentlyshe was crying quietlyquietadvwith little or no activity or no agitation (‘quiet’ is a nonstandard variant for ‘quietly’)quietunquietlyher hands rested quietly in her lapthe rock star was quietly led out the back dooradvin a restful mannerrestfullythe streets are restfully sunny and still for the town is at mass
+quietness	nthe property of making no soundsoundlessnesssilence,quiet,noiselessnessna state of peace and quiettranquillity,tranquility,quietude
 quiets	=quiet
-quietude	na state of peace and quiettranquillity,tranquility,quietness
-quietus	neuphemisms for death (based on an analogy between lying in a bed and in a tomb)rest,eternal rest,sleep,eternal sleep
-quiff	na prominent forelock (especially one brushed upward from the forehead)
-quill	npen made from a bird's featherquill penna stiff hollow protective spine on a porcupine or hedgehognany of the larger wing or tail feathers of a birdflight feather,pinion,quill feather
+quietude	na state of peace and quietquietness,tranquillity,tranquility
+quietus	neuphemisms for death (based on an analogy between lying in a bed and in a tomb)rest,sleep,eternal rest,eternal sleepshe was laid to rest beside her husbandthey had to put their family pet to sleep
+quiff	na prominent forelock (especially one brushed upward from the forehead)forelock
+quill	npen made from a bird's featherquill penpenna stiff hollow protective spine on a porcupine or hedgehogspinenany of the larger wing or tail feathers of a birdpinion,flight feather,quill feathernthe hollow spine of a feathercalamus,shaftrib
 quills	=quill
-quilt	nbedding made of two layers of cloth filled with stuffing and stitched togethercomforter,comfort,puffvstitch or sew togethervcreate by stitching together
-quilted	=quilt
+quilt	nbedding made of two layers of cloth filled with stuffing and stitched togethercomforter,comfort,puffvstitch or sew togetherquilt the skirtjoin,quiltingvcreate by stitching togethertailor-make,quilting
+quilted	adjmade of layers of fabric held together by patterned stitchingthinthickvpast tense or past participle of quiltquilt
 quilting	=quilt
 quilts	=quilt
-quin	none of five children born at the same time from the same pregnancyquintuplet,quint
-quinacrine	na drug (trade name Atabrine) used to treat certain worm infestations and once used to treat malariaquinacrine hydrochloride,mepacrine,Atabrine
-quince	nsmall Asian tree with pinkish flowers and pear-shaped fruitquince bush,Cydonia oblonganaromatic acid-tasting pear-shaped fruit used in preserves
-quincentenary	nthe 500th anniversary (or the celebration of it)quincentennialadjof or relating to a 500th anniversaryquincentennial
-quincentennial	nthe 500th anniversary (or the celebration of it)quincentenaryadjof or relating to a 500th anniversaryquincentenary
+quin	none of five children born at the same time from the same pregnancyquintuplet,quintsibling
+quinacrine	na drug (trade name Atabrine) used to treat certain worm infestations and once used to treat malariamepacrine,quinacrine hydrochlorideantimalarial,vermifuge
+quince	nsmall Asian tree with pinkish flowers and pear-shaped fruit; widely cultivatedquince bushfruit treenaromatic acid-tasting pear-shaped fruit used in preservesedible fruit,pome
+quincentenary	nthe 500th anniversary (or the celebration of it)quincentennialanniversaryadjof or relating to a 500th anniversaryquincentennialthe quincentennial celebration of the founding of the city
+quincentennial	nthe 500th anniversary (or the celebration of it)quincentenaryanniversaryadjof or relating to a 500th anniversaryquincentenarythe quincentennial celebration of the founding of the city
 quinces	=quince
-quincy	nAmerican patriot who presented the colonists' grievances to the English king (1744-1775)Josiah Quincy
-quines	nUnited States philosopher and logician who championed an empirical view of knowledge that depended on language (1908-2001)Quine,W. V. Quine,Willard Van Orman Quine
-quinidine	ncardiac drug (trade names Quinidex and Quinora) used to treat certain heart arrhythmiasQuinidex,Quinora
-quinine	na bitter alkaloid extracted from chinchona bark
-quinone	nany of a class of aromatic yellow compounds including several that are biologically important as coenzymes or acceptors or vitaminsbenzoquinone
+quincy	nAmerican patriot who presented the colonists' grievances to the English king (1744-1775)Josiah QuincyAmerican Revolutionary leader
+quinidine	ncardiac drug (trade names Quinidex and Quinora) used to treat certain heart arrhythmiasantiarrhythmic
+quinine	na bitter alkaloid extracted from chinchona bark; used in malaria therapyantimalarial
+quinone	nany of a class of aromatic yellow compounds including several that are biologically important as coenzymes or acceptors or vitamins; used in making dyesbenzoquinonecompound,ubiquinone
 quinones	=quinone
 quins	=quin
-quinsy	na painful pus filled inflammation of the tonsils and surrounding tissuesperitonsillar abscess
-quint	nthe cardinal number that is the sum of four and onefive,5,V,cinque,quintet,fivesome,quintuplet,pentadnone of five children born at the same time from the same pregnancyquintuplet,quin
-quintal	na unit of weight equal to 100 kilogramsna United States unit of weight equivalent to 100 poundshundredweight,cwt,short hundredweight,centner,cental
+quinsy	na painful pus filled inflammation of the tonsils and surrounding tissues; usually a complication of tonsillitisperitonsillar abscessangina
+quint	nthe cardinal number that is the sum of four and one5,five,cinque,quintet,fivesome,quintuplet,pentad,finnone of five children born at the same time from the same pregnancyquintuplet,quinsibling
+quintal	na unit of weight equal to 100 kilogramsmetric weight unitna United States unit of weight equivalent to 100 poundshundredweight,cwt,centner,cental,short hundredweight
 quintals	=quintal
-quintessence	nthe fifth and highest element after air and earth and fire and waterethernthe purest and most concentrated essence of somethingnthe most typical example or representative of a type
-quintessential	adjrepresenting the perfect example of a class or quality
-quintet	na musical composition for five performersquintettenthe cardinal number that is the sum of four and onefive,5,V,cinque,quint,fivesome,quintuplet,pentadnfive performers or singers who perform togetherquintette
+quintessence	nthe fifth and highest element after air and earth and fire and water; was believed to be the substance composing all heavenly bodiesetherelement,quintessentialnthe purest and most concentrated essence of somethingcenter,quintessentialnthe most typical example or representative of a typeexample,quintessential
+quintessential	adjrepresenting the perfect example of a class or qualityquintessence
+quintet	na musical composition for five performersquintettepiecenthe cardinal number that is the sum of four and one5,five,cinque,quint,fivesome,quintuplet,pentad,finnfive performers or singers who perform togetherquintettemusical organizationna set of five similar things considered as a unitquintette,quintuplet,quintuplenfive people considered as a unitquintette,fivesomegathering
 quintets	=quintet
-quintette	nfive performers or singers who perform togetherquintetna set of five similar things considered as a unitquintet,quintuplet,quintuplenfive people considered as a unitquintet,fivesome
-quintillion	nthe number that is represented as a one followed by 18 zeros
+quintette	nfive performers or singers who perform togetherquintetmusical organizationna set of five similar things considered as a unitquintet,quintuplet,quintuplenfive people considered as a unitquintet,fivesomegatheringna musical composition for five performersquintetpiece
+quintillion	nthe number that is represented as a one followed by 18 zeroslarge integer
 quints	=quint
-quintuple	na set of five similar things considered as a unitquintet,quintette,quintupletvincrease fivefoldadjhaving five units or componentsfivefold,five-fold
-quintuplet	nthe cardinal number that is the sum of four and onefive,5,V,cinque,quint,quintet,fivesome,pentadnone of five children born at the same time from the same pregnancyquint,quinna set of five similar things considered as a unitquintet,quintette,quintuple
+quintuple	na set of five similar things considered as a unitquintet,quintette,quintupletvincrease fivefoldThe population of China quintupledmultiply,quintuplingadjhaving five units or componentsfivefold,five-foldsinglemultiple
+quintuplet	nthe cardinal number that is the sum of four and one5,five,cinque,quint,quintet,fivesome,pentad,finnone of five children born at the same time from the same pregnancyquint,quinsiblingna set of five similar things considered as a unitquintet,quintette,quintuple
 quintuplets	=quintuplet
-quip	na witty sayingepigramnwitty remarkwisecrack,crack,sallyvmake jokes or quipsgag
+quip	na witty sayingepigramexpressionnwitty remarksally,wisecrack,crackvmake jokes or quipsgagThe students were gagging during dinnerjoke
 quipped	=quip
+quipping	=quip
 quips	=quip
-quipu	ncalculator consisting of a cord with attached cords
+quipu	ncalculator consisting of a cord with attached cords; used by ancient Peruvians for calculating and keeping recordscalculator
 quipus	=quipu
-quire	na quantity of paper
+quire	na quantity of paper; 24 or 25 sheetsdefinite quantity
 quires	=quire
-quirk	na strange attitude or habitoddity,queerness,quirkiness,crotchetna narrow groove beside a beadingvtwist or curve abruptly
+quirk	na strange attitude or habitoddity,queerness,quirkiness,crotchetna narrow groove beside a beadinggroovevtwist or curve abruptlyShe quirked her head in a peculiar waytwist
 quirked	=quirk
-quirkiness	na strange attitude or habitoddity,queerness,quirk,crotchet
+quirkiness	na strange attitude or habitquirk,oddity,queerness,crotchet
 quirks	=quirk
-quirky	adjinformal termsfar-out,kinky,offbeat,way-out
-quirt	nwhip with a leather thong at the end
-quisling	nsomeone who collaborates with an enemy occupying forcecollaborator,collaborationist
+quirky	adjinformal terms; strikingly unconventionaloffbeat,far-out,kinky,way-outconventional
+quirt	nwhip with a leather thong at the endwhip
+quisling	nsomeone who collaborates with an enemy occupying forcecollaborator,collaborationisttraitor
 quislings	=quisling
-quit	vput an end to a state or an activitydiscontinue,stop,cease,give up,lay offcontinuevgive up or retire from a positionleave office,step down,resigntake officevgo away or leavedepart,take leavestay
-quitclaim	ndocument transferring title or right or claim to anotherquitclaim deednact of transferring a title or right or claim to another
-quite	advto a degree (not used with a negative)ratheradvto the greatest extentadvof an unusually noticeable or exceptional or remarkable kind (not used with a negative)quite a,quite an
-quito	nthe capital of Ecuadorcapital of Ecuador
-quits	=quit
+quit	vput an end to a state or an activitystop,cease,discontinue,give up,lay offQuit teasing your little brothervgive up or retire from a positionresign,step down,leave officeThe Secretary of the Navy will leave office next monthThe chairman resigned over the financial scandalvgo away or leavedepart,take leaveleave,walk out ofvturn away from; give upforeswear,renounce,relinquishI am foreswearing women forevervgive up in the face of defeat of lacking hope; admit defeatgive up,drop out,throw in,throw in the towel,fall by the wayside,drop by the wayside,chuck up the spongeIn the second round, the challenger gave up
+quitclaim	ndocument transferring title or right or claim to anotherquitclaim deedconveyancenact of transferring a title or right or claim to anothertransfer
+quite	advto a degree (not used with a negative)ratherquite tastyquite soonadvto the greatest extent; completelyyou're quite rightshe was quite aloneadvof an unusually noticeable or exceptional or remarkable kind (not used with a negative)quite a,quite anher victory was quite somethingshe's quite a girladvactually or truly or to an extremewas quite a sudden changeit's quite the thing to do
+quito	nthe capital of Ecuadorcapital of Ecuadornational capital
+quits	adjon equal terms by payment or requitalunequalwe're now quitsfinally quits with the loanequal
 quitted	=quit
-quitter	na person who gives up too easily
+quitter	na person who gives up too easilyperson,quit,abdicator
 quitters	=quitter
 quitting	=quit
-quiver	nan almost pleasurable sensation of frightfrisson,shiver,chill,shudder,thrill,tinglena shaky motionshaking,shakiness,trembling,quivering,vibration,palpitationncase for holding arrows
+quiver	nan almost pleasurable sensation of frightchill,thrill,frisson,shiver,shudder,tinglea frisson of surprise shot through himna shaky motiontrembling,shaking,shakiness,quivering,vibration,palpitationthe shaking of his fingers as he lit his pipencase for holding arrowscasenthe act of vibratingvibration,quiveringmovement,tremorvshake with fast, tremulous movementsquake,palpitateHis nostrils palpitatedtremble,quiveringvmove back and forth very rapidlyflicker,flutter,waver,flitterthe candle flickeredvmove with or as if with a regular alternating motionpulsate,beatthe city pulsated with music and excitementmove
 quivered	=quiver
 quivering	=quiver
 quivers	=quiver
-quixotic	adjnot sensible about practical mattersromantic,wild-eyed
-quixotically	advin a quixotic manner
-quiz	nan examination consisting of a few short questionsvexamine someone's knowledge of somethingtest
+quixotic	adjnot sensible about practical matters; idealistic and unrealisticromantic,wild-eyedpracticalas quixotic as a restoration of medieval knighthooda romantic disregard for moneyimpractical
+quixotically	advin a quixotic mannersent to jail for two years, he has quixotically refused to clear himself by betraying his colleaguesquixotic
+quiz	nan examination consisting of a few short questionstest,pop quizvexamine someone's knowledge of somethingtestThe teacher tests us every weekWe got quizzed on French irregular verbsexamine,quizzer
 quizes	=quiz
-quizzer	nsomeone who administers a test to determine your qualificationsexaminer,tester
+quizzed	=quiz
+quizzer	nsomeone who administers a test to determine your qualificationsexaminer,testerquestioner,quiz
 quizzers	=quizzer
 quizzes	=quiz
-quizzical	adjplayfully vexing (especially by ridicule)mocking,teasingadjperplexed (as if being expected to know something that you do not know)questioning
-quizzically	advin a quizzical and questioning mannerquestioningly
-quodlibet	nan issue that is presented for formal disputation
-quoin	nexpandable metal or wooden wedge used by printers to lock up a form within a chasecoign,coignenthe keystone of an archcoign,coignen(architecture) solid exterior angle of a buildingcorner
+quizzical	adjplayfully vexing (especially by ridicule)mocking,teasingunplayfulhis face wore a somewhat quizzical almost impertinent airplayfuladjperplexed (as if being expected to know something that you do not know)questioningunperplexedhe had a quizzical expressionperplexed
+quizzically	advin a quizzical and questioning mannerquestioninglythey looked quizzically at the doctorquizzical
+quizzing	=quiz
+quodlibet	nan issue that is presented for formal disputationissue
+quoin	nexpandable metal or wooden wedge used by printers to lock up a form within a chasecoign,coignewedgenthe keystone of an archcoign,coignekeystonen(architecture) solid exterior angle of a building; especially one formed by a cornerstonecornerstructure
 quoins	=quoin
-quoit	ngame equipment consisting of a ring of iron or circle of rope used in playing the game of quoits
-quoits	na game in which iron rings (or open iron rings) are thrown at a stake in the ground in the hope of encircling ithorseshoesngame equipment consisting of a ring of iron or circle of rope used in playing the game of quoitsquoit
-quondam	adjbelonging to some prior timeerstwhile,former,old,onetime,one-time,sometime
-quorum	na gathering of the minimal number of members of an organization to conduct business
+quoit	ngame equipment consisting of a ring of iron or circle of rope used in playing the game of quoitsgame equipment
+quoits	na game in which iron rings (or open iron rings) are thrown at a stake in the ground in the hope of encircling ithorseshoesoutdoor game
+quondam	adjbelonging to some prior timeformer,onetime,erstwhile,old,one-time,sometimepresent,futureerstwhile friendour former glory
+quorum	na gathering of the minimal number of members of an organization to conduct businessgathering,minyan
 quorums	=quorum
-quota	na prescribed numberna proportional share assigned to each participantna limitation on imports
-quotable	adjable or fit to be repeated or quotedrepeatableunrepeatable,unquotableadjsuitable for or worthy of quotation
+quota	na prescribed numberall the salesmen met their quota for the monthnumberna proportional share assigned to each participantallotmentna limitation on importsthe quota for Japanese imports was negotiatedtrade barrier
+quotable	adjable or fit to be repeated or quotedrepeatableunquotablewhat he said was not repeatable in polite companyhe comes up with so many quotable phrasesquotabilityadjsuitable for or worthy of quotationunworthya quotable sloganhis remarks are not quotable in mixed companyworthy,quotability
 quotas	=quota
-quotation	na short note recognizing a source of information or of a quoted passagecitation,cite,acknowledgment,credit,reference,mentionna passage or expression that is quoted or citedquote,citationna statement of the current market price of a security or commodity
+quotation	na short note recognizing a source of information or of a quoted passagereference,mention,citation,cite,acknowledgment,creditthe student's essay failed to list several important citationsthe acknowledgments are usually printed at the front of a bookna passage or expression that is quoted or citedquote,citationexcerpt,epigraphna statement of the current market price of a security or commoditystatement,quotenthe practice of quoting from books or plays etc.since he lacks originality he must rely on quotationpractice,quote
 quotations	=quotation
-quote	na punctuation mark used to attribute the enclosed text to someone elsequotation mark,inverted commana passage or expression that is quoted or citedquotation,citationvrepeat a passage fromcite
+quote	vrepeat a passage fromciteHe quoted the Bible to herrepeat,quotation,quotervname the price ofquote prices for carsgive,quotation,underquotevrefer to for illustration or proofciteHe said he could quote several instances of this behaviormentionvput quote marks aroundHere the author is quoting his colleaguepunctuatena punctuation mark used to attribute the enclosed text to someone elsequotation mark,inverted commapunctuation mark,single quotena passage or expression that is quoted or citedquotation,citationexcerpt,epigraph
 quoted	=quote
-quoter	na communicator (speaker or writer) who uses quotations
+quoter	na communicator (speaker or writer) who uses quotationscommunicator,quote
 quotes	=quote
-quotidian	adjfound in the ordinary course of eventseveryday,mundane,routine,unremarkable,workaday
-quotient	nthe ratio of two quantities to be dividednthe number obtained by division
+quotidian	adjfound in the ordinary course of eventseveryday,mundane,routine,unremarkable,workadayextraordinarya placid everyday sceneit was a routine day
+quotient	nthe ratio of two quantities to be dividedratio,proportionnthe number obtained by divisionnumber
 quotients	=quotient
 quoting	=quote
 quran	nthe sacred writings of Islam revealed by God to the prophet Muhammad during his life at Mecca and MedinaKoran,al-Qur'an,Book

@@ -14,11 +14,16 @@ way Maven dependencies do. It is listed here by hand instead.
 
 ## Princeton WordNet 3.0
 
-Word meanings, synonyms and antonyms (`clackpad/app/src/main/assets/defs/`) are a
-reformatted subset of Princeton WordNet 3.0 — glosses and synsets extracted into
-a compact per-letter format. Reformatting does not discharge the licence's
-notice obligation, it inherits it, so the notice below is reproduced verbatim and
-in full, as the licence requires of "ALL copies … including modifications".
+Word meanings, example sentences, synonyms and antonyms (`clackpad/app/src/main/assets/defs/`)
+are a reformatted subset of Princeton WordNet 3.0 — the common senses, their examples,
+synonyms, antonyms and related words extracted from the full database into a compact per-letter
+format by `scripts/build_wordnet_defs.py` (see `docs/DICTIONARY_DATA.md`). Reformatting does not
+discharge the licence's notice obligation, it inherits it, so the notice below is reproduced
+verbatim and in full, as the licence requires of "ALL copies … including modifications". The same
+text also ships inside the app, next to the data, as
+`clackpad/app/src/main/assets/defs/WORDNET-LICENSE.txt` (a verbatim copy of the `LICENSE` file of
+the WordNet 3.0 distribution), and every definition screen's footer reads "WordNet 3.0 · Princeton
+University".
 
 Note the no-publicity clause: this notice is required, and it is *not* permission
 to use Princeton's name in store listings or marketing copy.

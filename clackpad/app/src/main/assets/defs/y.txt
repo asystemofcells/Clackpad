@@ -1,244 +1,260 @@
-yacht	nan expensive vessel propelled by sail or power and used for cruising or racingracing yachtvtravel in a yacht
+yacht	nan expensive vessel propelled by sail or power and used for cruising or racingracing yachtvesselvtravel in a yachtboat,yachting
 yachting	=yacht
 yachts	=yacht
-yachtsman	na person who owns or sails a yachtyachtswoman
-yachtswoman	na person who owns or sails a yachtyachtsman
-yagi	na sharply directional antennaYagi aerial
-yahoo	na person who is not very intelligent or interested in cultureyokel,rube,hick,hayseed,bumpkin,chawbaconnone of a race of brutes resembling men but subject to the Houyhnhnms in a novel by Jonathan Swiftna widely used search engine for the web that finds information, news, images, products, finance
+yachtsman	na person who owns or sails a yachtyachtswomansailor
+yachtswoman	na person who owns or sails a yachtyachtsmansailor
+yagi	na sharply directional antennadirectional antenna
+yahoo	na person who is not very intelligent or interested in cultureyokel,rube,hick,hayseed,bumpkin,chawbacon
 yahoos	=yahoo
-yahweh	na name for the God of the Old Testament as transliterated from the Hebrew consonants YHVHYHWH,Yahwe,Yahveh,YHVH,Yahve,Wahvey,Jahvey,Jahweh
-yak	nnoisy talkyack,yakety-yak,chatter,cacklenlarge long-haired wild ox of Tibet often domesticatedBos grunniensvtalk profuselygab
-yakima	na town in south central Washington
+yahweh	na name for the God of the Old Testament as transliterated from the Hebrew consonants YHVHYHWH,Yahwe,Yahveh,YHVH,Yahve,Wahvey,Jahvey,Jahweh,Jehovah,JHVH
+yak	nnoisy talkchatter,yack,yakety-yak,cacklenlarge long-haired wild ox of Tibet often domesticatedoxvtalk profuselygabshe was yakking away about her grandchildrencommunicate
+yakima	na town in south central Washingtontown
+yakked	=yak
+yakking	=yak
 yaks	=yak
-yakut	na member of a Turkic people of northeastern Siberia (mainly in the Lena river basin)nthe Turkic language spoken by the Yakut
+yakut	na member of a Turkic people of northeastern Siberia (mainly in the Lena river basin)Turkinthe Turkic language spoken by the YakutTurki
 yakuts	=yakut
-yakuza	na Japanese gangsternorganized crime in Japan
-yale	na university in ConnecticutYale UniversitynEnglish philanthropist who made contributions to a college in Connecticut that was renamed in his honor (1649-1721)Elihu Yale
+yakuza	na Japanese gangstergangsternorganized crime in Japan; an alliance of criminal organizations and illegal enterprisesorganized crime
+yale	na university in ConnecticutYale UniversityuniversitynEnglish philanthropist who made contributions to a college in Connecticut that was renamed in his honor (1649-1721)Elihu Yalephilanthropist
 yales	=yale
-yalta	na resort city in Crimea in the southern Ukraine on the Black Sea
-yalu	nriver in eastern AsiaYalu River
-yam	nedible tuber of any of several yamsnany of a number of tropical vines of the genus Dioscorea many having edible tuberous rootsyam plantnsweet potato with deep orange flesh that remains moist when baked
-yama	nHindu god of death and lord of the underworld
-yamamoto	nJapanese admiral who planned the attack on Pearl Harbor in 1941 (1884-1943)Isoroku Yamamoto
+yalta	na resort city in Crimea in the southern Ukraine on the Black Sea; site of the Allied conference between Roosevelt, Stalin, and Churchill in February 1945city
+yalu	nriver in eastern Asia; rises in North Korea and flows southwest to Korea Bay (forming part of the border between North Korea and China)Yalu Riverriver
+yam	nedible tuber of any of several yamstubernany of a number of tropical vines of the genus Dioscorea many having edible tuberous rootsyam plantvine,white yamnsweet potato with deep orange flesh that remains moist when bakedsweet potatonedible tuberous root of various yam plants of the genus Dioscorea grown in the tropics world-wide for foodroot vegetable
+yama	nHindu god of death and lord of the underworldHindu deity
+yamamoto	nJapanese admiral who planned the attack on Pearl Harbor in 1941 (1884-1943)Isoroku Yamamotoadmiral
 yamas	=yama
-yammer	vcry loudly, as of animalshowl,wrawl,yowlvcomplain whininglywhine,grizzle,yawp
+yammer	vcry loudly, as of animalshowl,wrawl,yowlThe coyotes were howling in the desertvcomplain whininglywhine,grizzle,yawp
 yammering	=yammer
 yams	=yam
-yana	na member of an extinct North American Indian people who lived in northern Californianthe Yanan language spoken by the Yana
-yanan	na language group of the Hokan family
-yang	nthe bright positive masculine principle in Chinese dualistic cosmologyyin
-yangon	nthe capital and largest city of MyanmarRangoon
+yana	na member of an extinct North American Indian people who lived in northern CaliforniaHokannthe Yanan language spoken by the YanaYanan
+yanan	na language group of the Hokan familyHokan,Yahi
+yang	nthe bright positive masculine principle in Chinese dualistic cosmologyyinyin and yang together produce everything that comes into existenceprinciple
+yangon	nthe capital and largest city of Myanmar; located in the south near the Irrawaddy river deltaRangoonnational capital
 yangs	=yang
-yangtze	nthe longest river of AsiaChang Jiang,Changjiang,Chang,Yangtze River,Yangtze Kiang
-yank	nan American who lives in the North (especially during the American Civil War)Yankee,Northernernan American (especially to non-Americans)Yankee,Yankee-Doodlevpull, or move with a sudden movementjerk
+yangtze	nthe longest river of Asia; flows eastward from Tibet into the East China Sea near ShanghaiChangjiang,Chang,Chang Jiang,Yangtze River,Yangtze Kiang
+yank	vpull, or move with a sudden movementjerkHe turned the handle and jerked the door openpull,yanker
 yanked	=yank
-yankee	nan American who lives in the North (especially during the American Civil War)Yank,Northernernan American who lives in New EnglandNew Englandernan American (especially to non-Americans)Yank,Yankee-Doodle
+yankee	nan American who lives in the North (especially during the American Civil War)Yank,NorthernerAmerican,Federal soldiernan American who lives in New EnglandNew EnglanderAmericannan American (especially to non-Americans)Yank,Yankee-DoodleAmericanadjused by Southerners for an inhabitant of a northern state in the United States (especially a Union soldier)southernnorthern
 yankees	=yankee
 yanking	=yank
 yanks	=yank
-yap	ninformal terms for the mouthtrap,cakehole,hole,maw,gobvbark in a high-pitched toneyelp,yip
+yap	ninformal terms for the mouthtrap,cakehole,hole,maw,gobvbark in a high-pitched toneyelp,yipthe puppies yelpedbark
 yapped	=yap
 yapping	=yap
 yaps	=yap
-yard	na unit of length equal to 3 feetpacenthe enclosed land around a house or other buildinggrounds,curtilagena tract of land enclosed for particular activities (sometimes paved and usually associated with buildings)
-yardage	ndistance measured in the aggregate number of yards
+yard	na unit of length equal to 3 feet; defined as 91.44 centimeters; originally taken to be the average length of a stridepacelinear unitnthe enclosed land around a house or other buildinggrounds,curtilageit was a small house with almost no yardfield,backyardna tract of land enclosed for particular activities (sometimes paved and usually associated with buildings)they opened a repair yard on the edge of towntract,junkyardnthe cardinal number that is the product of 10 and 100thousand,1000,chiliad,grand,thou,one thousandna unit of volume (as for sand or gravel)cubic yardvolume unitna tract of land where logs are accumulatedtract
+yardage	ndistance measured in the aggregate number of yardswhat is the yardage of this golf course?distance
 yardages	=yardage
-yardarm	neither end of the yard of a square-rigged ship
-yarder	n(used only in combinations) the height or length of something in yardsna winch (or system of winches) powered by an engine and used to haul logs from a stump to a landing or to a skid roadyard donkey
+yardarm	neither end of the yard of a square-rigged shipend
+yarder	n(used only in combinations) the height or length of something in yardsthe golfer hit a 300-yarder to the greenlinear unitna winch (or system of winches) powered by an engine and used to haul logs from a stump to a landing or to a skid roadyard donkeywinch
 yarders	=yarder
-yardie	nmember of an international gang of Jamaican criminals who sell drugs and violence
+yardie	nmember of an international gang of Jamaican criminals who sell drugs and violenceA much publicized raid on a yardie stronghold had first been simulated at Riot Citygangster
 yardies	=yardie
-yardman	nworker in a railway yardna laborer hired to do outdoor work (such as mowing lawns)
-yardmaster	na railroad employer who is in charge of a railway yardtrainmaster,train dispatcher
+yardman	nworker in a railway yardtrainmanna laborer hired to do outdoor work (such as mowing lawns)laborer
+yardmaster	na railroad employer who is in charge of a railway yardtrainmaster,train dispatcherdispatcher,trainman
 yards	=yard
-yardstick	na measure or standard used for comparisonna ruler or tape that is three feet longyard measure
+yardstick	na measure or standard used for comparisonon what kind of yardstick is he basing his judgment?standardna ruler or tape that is three feet longyard measureruler
 yardsticks	=yardstick
-yarn	nthe act of giving an account describing incidents or a course of eventsnarration,recitalna fine cord of twisted fibers (of cotton or silk or wool or nylon etc.) used in sewing and weavingthreadvtell or spin a yarn
+yarn	nthe act of giving an account describing incidents or a course of eventsrecital,narrationhis narration was hesitantreport,relationna fine cord of twisted fibers (of cotton or silk or wool or nylon etc.) used in sewing and weavingthreadcord,cottonvtell or spin a yarntell
 yarning	=yarn
 yarns	=yarn
-yarrow	nubiquitous strong-scented mat-forming Eurasian herb of wasteland, hedgerow or pasture having narrow serrate leaves and small usually white floretsmilfoil,Achillea millefolium
-yavapai	na member of a North American Indian people of central Arizonanthe Yuman language spoken by the Yavapai
-yaw	nan erratic deflection from an intended courseswervevbe wide opengape,yawnvdeviate erratically from a set course
+yarrow	nubiquitous strong-scented mat-forming Eurasian herb of wasteland, hedgerow or pasture having narrow serrate leaves and small usually white florets; widely naturalized in North Americamilfoilachillea
+yavapai	na member of a North American Indian people of central ArizonaHokannthe Yuman language spoken by the YavapaiYuman
+yaw	nan erratic deflection from an intended courseswerveturnvbe wide opengape,yawnthe deep gaping canyonbevdeviate erratically from a set coursethe yawing motion of the shipdeviate,huntvswerve off course momentarilythe ship yawed when the huge waves hit itveer
 yawed	=yaw
 yawing	=yaw
-yawl	na ship's small boat (usually rowed by 4 or 6 oars)na sailing vessel with two mastsdandyvemit long loud crieshowl,ululate,wail,roar,yaup
+yawl	na ship's small boat (usually rowed by 4 or 6 oars)small boat,jolly boatna sailing vessel with two masts; a small mizzen is aft of the rudderpostdandysailing vesselvemit long loud crieswail,roar,howl,ululate,yaupwail in self-pityhowl with sorrow
 yawls	=yawl
-yawn	nan involuntary intake of breath through a wide open mouthyawning,oscitance,oscitancyvutter a yawn, as from lack of oxygen or when one is tiredvbe wide opengape,yaw
+yawn	nan involuntary intake of breath through a wide open mouth; usually triggered by fatigue or boredomyawning,oscitance,oscitancyhe could not suppress a yawnthe yawning in the audience told him it was time to stopvutter a yawn, as from lack of oxygen or when one is tiredThe child yawned during the long performancebreathe,yawner,yawningvbe wide opengape,yawthe deep gaping canyonbe
 yawned	=yawn
-yawner	na person who yawns
-yawning	=yawn
+yawner	na person who yawnsperson,yawn
+yawning	nan involuntary intake of breath through a wide open mouth; usually triggered by fatigue or boredomyawn,oscitance,oscitancyhe could not suppress a yawnthe yawning in the audience told him it was time to stopadjgaping open as if threatening to engulf someone or somethingclosedthe yawning mine shafta yawning abyssopenadjwith the mouth wide open indicating boredom or sleepinesscloseda yawning congregationopenadjshowing lack of attention or boredomdrowsy,oscitantattentivethe yawning congregationinattentivevpresent participle of yawnyawn
 yawns	=yawn
-yawp	vmake a raucous noisebawlvcomplain whininglywhine,grizzle,yammer
-yaws	=yaw
-yay	na branch of the Tai languages
-yazoo	na river that rises in west central Mississippi and flows southwest to empty into the Mississippi River above VicksburgYazoo River
-yb	na soft silvery metallic elementytterbium,atomic number 70na unit of information equal to 1000 zettabits or 10^24 bitsyottabit,Ybitna unit of information equal to 1000 zettabytes or 10^24 bytesyottabyte
-yea	nan affirmativenayadvnot only so, butyeah
-yeah	advnot only so, butyea
-year	na period of time containing 365 (or 366) daystwelvemonth,yrna period of time occupying a regular part of a calendar year that is used for some particular activitynthe period of time that it takes for a planet (as, e.g., Earth or Mars) to make a complete revolution around the sun
-yearbook	na book published annually by the graduating class of a high school or college usually containing photographs of faculty and graduating studentsna reference book that is published regularly once every yearannual,yearly
+yawp	vmake a raucous noisebawlroarvcomplain whininglywhine,grizzle,yammer
+yaws	nan infectious tropical disease resembling syphilis in its early stages; marked by red skin eruptions and ulcerating lesionsframbesia,framboesiainfectious disease
+yay	na branch of the Tai languagesTai
+yazoo	na river that rises in west central Mississippi and flows southwest to empty into the Mississippi River above VicksburgYazoo Riverriver
+yb	na soft silvery metallic element; a rare earth of the lanthanide series; it occurs in gadolinite and monazite and xenotimeytterbium,atomic number 70metalna unit of information equal to 1000 zettabits or 10^24 bitsyottabit,Ybitcomputer memory unitna unit of information equal to 1000 zettabytes or 10^24 bytesyottabytecomputer memory unitna unit of information equal to 1024 zebibytes or 2^80 bytesyottabyte,yobibyte,YiB
+yea	nan affirmativenayThe yeas have itaffirmativeadvnot only so, butyeahI therein do rejoice, yea, and will rejoice
+yeah	advnot only so, butyeaI therein do rejoice, yea, and will rejoice
+year	na period of time containing 365 (or 366) daysyr,twelvemonthshe is 4 years oldin the year 1920period,yearly,church yearna period of time occupying a regular part of a calendar year that is used for some particular activitya school yearperiod,school yearnthe period of time that it takes for a planet (as, e.g., Earth or Mars) to make a complete revolution around the suna Martian year takes 687 of our daysperiod,anomalistic yearna body of students who graduate togetherclassthe class of '97she was in my year at Hoehandle Highgathering,graduating class
+year-end	nthe end of a calendar yearhe had to unload the merchandise before the year-endendadjtaking place at the close of a fiscal yearopeningyear-end auditclosing
+year-round	adjoperating or continuing throughout the yearyear-aroundseasonala year-round resorta year-round job
+yearbook	na book published annually by the graduating class of a high school or college usually containing photographs of faculty and graduating studentsbookna reference book that is published regularly once every yearannual,yearlyreference,almanac
 yearbooks	=yearbook
-yearling	na young childtoddler,tot,bambinona racehorse considered one year old until the second Jan. 1 following its birthnan animal in its second year
+yearling	na young childtoddler,tot,bambinona racehorse considered one year old until the second Jan. 1 following its birthracehorsenan animal in its second yearplacental
 yearlings	=yearling
-yearlong	adjlasting through a year
-yearly	na reference book that is published regularly once every yearannual,yearbookadjoccurring or payable every yearannualadvwithout missing a yearannually,every year,each year
-yearn	vdesire strongly or persistentlyhanker,longvhave a desire for something or someone who is not presentache,yen,pine,languishvhave affection for
+yearlong	adjlasting through a yearshortattending yearlong courseslong
+yearly	na reference book that is published regularly once every yearannual,yearbookreference,almanacadjoccurring or payable every yearannualaperiodican annual trip to Parisyearly medical examinationsperiodic,yearadvwithout missing a yearannually,each year,every yearthey travel to China annually
+yearn	vdesire strongly or persistentlylong,hankerwant,yearner,yearningvhave a desire for something or someone who is not presentache,yen,pine,languishShe ached for a cigaretteI am pining for my lovervhave affection for; feel tenderness forcherish
 yearned	=yearn
-yearning	=yearn
+yearning	nprolonged unfulfilled desire or needlonging,hungrinessdesire,yearn,yenvpresent participle of yearnyearn
+yearningly	advin a yearning mannerlonginglyhe spent the rest of the act gazing longingly over my right shoulder at the illuminated word ‘Exit’
 yearnings	=yearning
 yearns	=yearn
-years	na late time of lifeold age,age,eld,geezerhoodna prolonged period of timelong time,agenthe time during which someone's life continuesdays
+years	na late time of lifeage,eld,geezerhood,old ageold age is not for sissieshe's showing his yearsna prolonged period of timeage,long timewe've known each other for agesI haven't been there for years and yearsperiod,eonnthe time during which someone's life continuesdaysthe monarch's last daysin his final yearslife
 yeas	=yea
-yeast	na commercial leavening agent containing yeast cellsbarmnany of various single-celled fungi that reproduce asexually by budding or division
+yeast	na commercial leavening agent containing yeast cells; used to raise the dough in making bread and for fermenting beer or whiskeybarmleaven,yeasty,yeast cakenany of various single-celled fungi that reproduce asexually by budding or divisionfungus,yeasty,baker's yeast
+yeastier	=yeasty
+yeastiest	=yeasty
 yeasts	=yeast
-yeasty	adjof or resembling or containing yeastyeastlikeadjmarked by spirited enjoymentzestful,zesty,barmyadjexuberantly creative
-yeats	nIrish poet and dramatist (1865-1939)William Butler Yeats,W. B. Yeats
-yell	na loud utterancecry,outcry,call,shout,vociferationna loud utterance of emotion (especially when inarticulate)cryvutter a sudden loud cryshout,shout out,cry,call,scream,holler,hollo,squall
+yeasty	adjof or resembling or containing yeastyeastlikeyeastadjmarked by spirited enjoymentzestful,zesty,barmyspiritlessadjexuberantly creativeuncreativecreative
+yeats	nIrish poet and dramatist (1865-1939)William Butler Yeats,W. B. Yeatspoet,playwright,Yeatsian
+yell	na loud utterance; often in protest or oppositioncry,call,shout,outcry,vociferationthe speaker was interrupted by loud cries from the rear of the audiencena loud utterance of emotion (especially when inarticulate)crya cry of ragea yell of painutterance,complaintvutter a sudden loud crycall,scream,shout,cry,holler,squall,hollo,shout outshe cried with pain when the doctor inserted the needleI yelled to her from the window but she couldn't hear mevutter or declare in a very loud voicescreamYou don't have to yell--I can hear you just fineshout,yeller
 yelled	=yell
 yeller	nsomeone who communicates vocally in a very loud voiceroarer,bawler,bellower,screamer,screecher,shouter
 yelling	=yell
-yellow	nyellow color or pigmentyellownessvturn yellowadjof the color intermediate between green and orange in the color spectrumyellowish,xanthous
-yellowbird	nyellow-throated American wood warbleryellow warbler,golden warbler,Dendroica petechianAmerican finch whose male has yellow body plumage in summerNew World goldfinch,goldfinch,Spinus tristis
+yellow	nyellow color or pigment; the chromatic color resembling the hue of sunflowers or ripe lemonsyellownesschromatic color,canary yellowvturn yellowThe pages of the book began to yellowdiscoloradjof the color intermediate between green and orange in the color spectrum; of something resembling the color of an egg yolkyellowish,xanthousachromaticchromatic,yellownessadjeasily frightenedchicken,chickenhearted,lily-livered,white-livered,yellow-belliedbraveadjchanged to a yellowish color by ageyellowednewyellowed parchmentoldadjtypical of tabloidsscandalmongering,sensationalisticunsensationalsensational journalistic reportage of the scandalyellow presssensationaladjcowardly or treacheroushonorablethe little yellow stain of treasontoo yellow to stand and fightdishonorableadjaffected by jaundice which causes yellowing of skin etcjaundiced,icterichealthyunhealthy
+yellow-brown	adjof a medium to dark brownish yellow coloramber,brownish-yellowachromaticchromatic
+yellow-green	adjof a color midway between yellow and greenachromaticchromatic
+yellowbird	nyellow-throated American wood warbleryellow warbler,golden warblernAmerican finch whose male has yellow body plumage in summergoldfinchfinch
 yellowed	=yellow
-yellowfin	nmay reach 400 poundsyellowfin tuna,Thunnus albacares
-yellowhammer	nlarge flicker of eastern North America with a red neck and yellow undersurface to wings and tailyellow-shafted flicker,Colaptes auratusnEuropean bunting the male being bright yellowyellow bunting,Emberiza citrinella
+yellowfin	nmay reach 400 pounds; worldwide in tropicsyellowfin tunatuna
+yellowhammer	nlarge flicker of eastern North America with a red neck and yellow undersurface to wings and tailyellow-shafted flickerflickernEuropean bunting the male being bright yellowyellow buntingbunting
 yellowing	=yellow
-yellowish	adjof the color intermediate between green and orange in the color spectrumyellow,xanthous
-yellowknife	na town in the Northwest Territories in northern Canada on the Great Slave Lake
-yellowlegs	neither of two North American shorebird with yellow legs
-yellowness	nyellow color or pigmentyellow
+yellowish	adjof the color intermediate between green and orange in the color spectrum; of something resembling the color of an egg yolkyellow,xanthousachromaticchromatic
+yellowknife	na town in the Northwest Territories in northern Canada on the Great Slave Laketown
+yellowlegs	neither of two North American shorebird with yellow legssandpiper,greater yellowlegs
+yellowness	nyellow color or pigment; the chromatic color resembling the hue of sunflowers or ripe lemonsyellowchromatic color,canary yellow
 yellows	=yellow
-yellowstone	na tributary of the Missouri River that flows through the Yellowstone National ParkYellowstone River
-yellowtail	nsuperior food fish of the tropical Atlantic and Caribbean with broad yellow stripe along the sides and on the tailyellowtail snapper,Ocyurus chrysurusngame fish of southern California and Mexico having a yellow tail finSeriola dorsalis
-yellowthroat	nsmall olive-colored American warblers with yellow breast and throat
-yellowwood	nthe yellow wood of any of various yellowwood treesnany of various trees having yellowish wood or yielding a yellow extractyellowwood tree
+yellowstone	na tributary of the Missouri River that flows through the Yellowstone National ParkYellowstone Riverriver
+yellowtail	nsuperior food fish of the tropical Atlantic and Caribbean with broad yellow stripe along the sides and on the tailyellowtail snappersnapperngame fish of southern California and Mexico having a yellow tail finjack
+yellowthroat	nsmall olive-colored American warblers with yellow breast and throatcommon yellowthroat
+yellowwood	nthe yellow wood of any of various yellowwood treeswoodnany of various trees having yellowish wood or yielding a yellow extractyellowwood treetree,gymnospermous yellowwood
 yells	=yell
-yelp	na sharp high-pitched cry (especially by a dog)yip,yelpingvbark in a high-pitched toneyip,yap
+yelp	na sharp high-pitched cry (especially by a dog)yelping,yipcryvbark in a high-pitched toneyap,yipthe puppies yelpedbark,yelping
 yelped	=yelp
-yelping	=yelp
+yelping	na sharp high-pitched cry (especially by a dog)yelp,yipcryvpresent participle of yelpyelp
 yelps	=yelp
-yemen	na republic on the southwestern shores of the Arabian Peninsula on the Indian OceanRepublic of Yemen
-yemeni	na native or inhabitant of Yemenadjof or relating to or characteristic of Yemen or its inhabitants
+yemen	na republic on the southwestern shores of the Arabian Peninsula on the Indian Ocean; formed in 1990Republic of YemenAsian country
+yemeni	na native or inhabitant of YemenArabadjof or relating to or characteristic of Yemen or its inhabitantsYemeni mountainsYemen
 yemenis	=yemeni
-yen	na yearning for something or to do somethinghankeringnthe basic unit of money in Japanvhave a desire for something or someone who is not presentache,yearn,pine,languish
-yenisei	na Russian river in SiberiaYenisei River,Yenisey,Yenisey Rivernthe Uralic language spoken by the YeniseianEnets,Entsi,Entsy,Yenisei-Samoyed,Yeniseian
-yenisey	na Russian river in SiberiaYenisei,Yenisei River,Yenisey River
+yen	na yearning for something or to do somethinghankeringyearningnthe basic unit of money in Japan; equal to 100 senvhave a desire for something or someone who is not presentache,yearn,pine,languishShe ached for a cigaretteI am pining for my lover
+yenisei	na Russian river in Siberia; rises in mountains near the Mongolian border and flows generally northward into the Kara SeaYenisey,Yenisei River,Yenisey Rivernthe Uralic language spoken by the YeniseianEnets,Entsi,Entsy,Yenisei-Samoyed,Yeniseian
+yenisey	na Russian river in Siberia; rises in mountains near the Mongolian border and flows generally northward into the Kara SeaYenisei,Yenisei River,Yenisey River
+yenned	=yen
+yenning	=yen
 yens	=yen
-yeoman	nofficer in the (ceremonial) bodyguard of the British monarchyeoman of the guard,beefeaternin former times was free and cultivated his own land
-yeomanry	nclass of small freeholders who cultivated their own landna British volunteer cavalry force organized in 1761 for home defense later incorporated into the Territorial Army
+yeoman	nofficer in the (ceremonial) bodyguard of the British monarchbeefeater,yeoman of the guardescortnin former times was free and cultivated his own landfreeholder
+yeomanry	nclass of small freeholders who cultivated their own landclassna British volunteer cavalry force organized in 1761 for home defense later incorporated into the Territorial Armyhome guard
 yeomans	=yeoman
 yerevan	ncapital of ArmeniaJerevan,Erivan,capital of Armenia
-yerkes	nUnited States psychologist who studied the intelligence of primates (1876-1956)Robert M. Yerkes,Robert Mearns Yerkes
-yes	nan affirmativeno
+yerkes	nUnited States psychologist who studied the intelligence of primates (1876-1956)Robert M. Yerkes,Robert Mearns Yerkespsychologist
+yes	nan affirmativenoI was hoping for a yesaffirmative
 yeses	=yes
-yeshiva	nan academy for the advanced study of Jewish texts (primarily the Talmud)yeshivah
+yeshiva	nan academy for the advanced study of Jewish texts (primarily the Talmud)yeshivahacademy
+yeshivahs	=yeshiva
 yeshivas	=yeshiva
+yeshivoth	=yeshiva
 yess	=yes
-yesterday	nthe day immediately before todaynthe recent pastadvon the day preceding today
+yesterday	nthe day immediately before todayit was in yesterday's newspapersdaynthe recent pastyesterday's solutions are not good enoughwe shared many yesterdayspastadvon the day preceding todayyesterday the weather was beautifuladvin the recent past; only a short time agoI was not born yesterday!
 yesterdays	=yesterday
-yesteryear	nthe time that has elapsedpast,past timesfuture
+yesteryear	nthe time that has elapsedpast,past timesforget the pasttime,yore
 yesteryears	=yesteryear
-yet	advup to the present timeadvused in negative statement to describe a situation that has existed up to this point or up to the present timeso far,thus far,up to now,hitherto,heretofore,as yet,til now,until nowadvto a greater degree or extenteven,still
-yeti	na large hairy humanoid creature said to live in the Himalayasabominable snowman
-yew	nwood of a yewnany of numerous evergreen trees or shrubs having red cup-shaped berries and flattened needlelike leaves
+yet	advup to the present timeI have yet to see the resultsdetails are yet to be worked outadvused in negative statement to describe a situation that has existed up to this point or up to the present timeheretofore,hitherto,as yet,so far,thus far,up to now,til now,until nowSo far he hasn't calledthe sun isn't up yetadvto a greater degree or extent; used with comparisonsstill,evenlooked sick and felt even worsean even (or still) more interesting problemadvwithin an indefinite time or at an unspecified future timein timehe longed for the flowers that were yet to show themselvessooner or later you will have to face the factsadvused after a superlativeso farthis is the best so farthe largest drug bust yetadvdespite anything to the contrary (usually following a concession)however,still,nevertheless,nonetheless,withal,notwithstanding,even so,all the samealthough I'm a little afraid, however I'd like to try itwhile we disliked each other, nevertheless we agreed
+yeti	na large hairy humanoid creature said to live in the Himalayasabominable snowmanlegendary creature
+yew	nwood of a yew; especially the durable fine-grained light brown or red wood of the English yew valued for cabinetwork and archery bowswoodnany of numerous evergreen trees or shrubs having red cup-shaped berries and flattened needlelike leavesconifer,stinking cedar
 yews	=yew
-yhwh	na name for the God of the Old Testament as transliterated from the Hebrew consonants YHVHYahweh,Yahwe,Yahveh,YHVH,Yahve,Wahvey,Jahvey,Jahweh
-yi	na Loloish languageLolo
+yhwh	na name for the God of the Old Testament as transliterated from the Hebrew consonants YHVHYahweh,Yahwe,Yahveh,YHVH,Yahve,Wahvey,Jahvey,Jahweh,Jehovah,JHVH
+yi	na Loloish languageLoloLoloish
 yid	n(ethnic slur) offensive term for a Jewkike,hymie,sheeny
-yiddish	na dialect of High German including some Hebrew and other words
+yiddish	na dialect of High German including some Hebrew and other words; spoken in Europe as a vernacular by many Jews; written in the Hebrew scriptGerman
 yids	=yid
-yield	nproduction of a certain amountoutputnthe income or profit arising from such transactions as the sale of land or other propertyreturn,issue,take,takings,proceeds,payoffnan amount of a productfruit
+yield	nproduction of a certain amountoutputproduction,cropnthe income or profit arising from such transactions as the sale of land or other propertyproceeds,return,takings,issue,take,payoffthe average return was about 5%nan amount of a productfruitproductnthe quantity of something (as a commodity) that is created (usually within a given period of time)output,productionproduction was up in the second quarterindefinite quantity,pickingvbe the cause or source ofgive,affordHe gave me a lot of troubleOur meeting afforded much interesting informationprovide,openvend resistance, as under pressure or forcegive wayThe door yielded to repeated blows with a battering ramchangevgive or supplygive,generate,render,returnThe cow brings in 5 liters of milkThis year's crop yielded 1,000 bushels of cornvgive over; surrender or relinquish to the physical control of anotherconcede,cede,grantvgive in, as to influence or pressurerelent,softenstandtrucklevmove in order to make room for someone for somethinggive,give way,move over,ease upThe park gave way to a supermarket‘Move over,’ he told the crowd
 yielded	=yield
-yielders	na person who yields or surrenderssurrenderer,yielder
 yielding	=yield
 yields	=yield
-yin	nthe dark negative feminine principle in Chinese dualistic cosmologyyang
+yin	nthe dark negative feminine principle in Chinese dualistic cosmologyyangthe interaction of yin and yang maintains the harmony of the universeprinciple
 yins	=yin
-yip	na sharp high-pitched cry (especially by a dog)yelp,yelpingvbark in a high-pitched toneyelp,yap
+yip	na sharp high-pitched cry (especially by a dog)yelp,yelpingcryvbark in a high-pitched toneyelp,yapthe puppies yelpedbark
 yipes	=yip
-yips	=yip
+yips	nnervous tension that causes an athlete to fail (especially causes golfers to miss short putts)to avoid the yips he changed his style of puttingtension
 yis	=yi
-yisrael	nJewish republic in southwestern Asia at eastern end of MediterraneanIsrael,State of Israel,Zion,Sion
-yodel	na songlike cry in which the voice fluctuates rapidly between the normal voice and falsettovsing by changing registerwarble,descant
+yisrael	nJewish republic in southwestern Asia at eastern end of Mediterranean; formerly part of PalestineIsrael,Zion,Sion,State of Israel
+yodel	na songlike cry in which the voice fluctuates rapidly between the normal voice and falsettocryvsing by changing register; sing by yodelingwarble,descantThe Austrians were yodeling in the mountainssing,yodeller,yodeling
 yodeled	=yodel
+yodelled	=yodel
+yodelling	=yodel
 yodels	=yodel
-yoga	nHindu discipline aimed at training the consciousness for a state of perfect spiritual insight and tranquility that is achieved through the three pa…na system of exercises practiced as part of the Hindu discipline to promote control of the body and mind
+yoga	nHindu discipline aimed at training the consciousness for a state of perfect spiritual insight and tranquility that is achieved through the three paths of actions and knowledge and devotionyogistic,yogicna system of exercises practiced as part of the Hindu discipline to promote control of the body and mindexercise,yogistic,yogic
 yogas	=yoga
-yoghurt	na custard-like food made from curdled milkyogurt,yoghourt
+yoghurt	na custard-like food made from curdled milkyogurt,yoghourtdairy product,food,frozen yogurt
 yoghurts	=yoghurt
-yogi	nUnited States baseball player (born 1925)Berra,Lawrence Peter Berra,Yogi Berranone who practices yoga and has achieved a high level of spiritual insight
+yogi	none who practices yoga and has achieved a high level of spiritual insightphilosopher
 yogin	=yogi
 yogis	=yogi
-yogurt	na custard-like food made from curdled milkyoghurt,yoghourt
+yogurt	na custard-like food made from curdled milkyoghurt,yoghourtdairy product,food,frozen yogurt
 yogurts	=yogurt
-yoke	nfabric comprising a fitted part at the top of a garmentnan oppressive powerntwo items of the same kindcouple,pair,twosome,twain,brace,span,couplet,distich
+yoke	nfabric comprising a fitted part at the top of a garmentcloth,tuckernan oppressive powerunder the yoke of a tyrantthey threw off the yoke of dominationoppressionntwo items of the same kindpair,couple,twosome,twain,brace,span,couplet,distich,duo,duetna pair of draft animals joined by a yokepulled by a yoke of oxenpairnsupport consisting of a wooden frame across the shoulders that enables a person to carry buckets hanging from each endsupportna connection (like a clamp or vise) between two things so they move togethercouplingconnectionvbecome joined or linked togetherjoinvlink with or as with a yokelinkyoke the oxen togetherattachvput a yoke on or join with a yokeunyokeYoke the draft horses togetherattach,inspan
 yoked	=yoke
 yokel	na person who is not very intelligent or interested in culturerube,hick,yahoo,hayseed,bumpkin,chawbacon
+yokel-like	adjstupid and ignorant like proverbial rural inhabitantssmartthe boy's empty yokel-like expressionstupid
 yokels	=yokel
 yokes	=yoke
 yoking	=yoke
-yokohama	nport city on southeastern Honshu in central Japan
-yokuts	na Penutian language spoken by the Yokuts in the San Joaquin ValleyMariposanna member of the North American Indian people of the San Joaquin Valley
-yolk	nthe yellow spherical part of an egg that is surrounded by the albumenegg yolknnutritive material of an ovum stored for the nutrition of an embryo (especially the yellow mass of a bird or reptile egg)vitellus
+yokohama	nport city on southeastern Honshu in central Japancity,port
+yokuts	na Penutian language spoken by the Yokuts in the San Joaquin ValleyMariposanPenutianna member of the North American Indian people of the San Joaquin ValleyPenutian
+yolk	nthe yellow spherical part of an egg that is surrounded by the albumenegg yolkingredientnnutritive material of an ovum stored for the nutrition of an embryo (especially the yellow mass of a bird or reptile egg)vitellusfood
 yolks	=yolk
-yon	adjdistant but within sight (`yon' is dialectal)yonderadvat or in an indicated (usually distant) place (`yon' is archaic and dialectal)yonder
-yonder	adjdistant but within sight (`yon' is dialectal)yonadvat or in an indicated (usually distant) place (`yon' is archaic and dialectal)yon
-yore	ntime long past
-york	nthe English royal house (a branch of the Plantagenet line) that reigned from 1461 to 1485House of York
+yon	adjdistant but within sight (‘yon’ is dialectal)yondercloseyonder valleythe hills yonderdistantadvat or in an indicated (usually distant) place (‘yon’ is archaic and dialectal)yonderthe house yonderscattered here and yon
+yonder	adjdistant but within sight (‘yon’ is dialectal)yoncloseyonder valleythe hills yonderdistantadvat or in an indicated (usually distant) place (‘yon’ is archaic and dialectal)yonthe house yonderscattered here and yon
+yore	ntime long pastpast
+york	nthe English royal house (a branch of the Plantagenet line) that reigned from 1461 to 1485; its emblem was a white roseHouse of Yorkdynasty,royalty
 yorks	=york
-yorkshire	na former large county in northern England
+yorkshire	na former large county in northern England; in 1974 it was divided into three smaller countiesgeographical area
 yorkshires	=yorkshire
-yorktown	na historic village in southeastern Virginia to the north of Newport Newsnin 1781 the British under Cornwallis surrendered after a siege of three weeks by American and French troopssiege of Yorktown
-yoruba	na member of a West African people living chiefly in southwestern Nigeriana Kwa language spoken by the Yoruba in southwestern NigeriaAku
+yorktown	na historic village in southeastern Virginia to the north of Newport News; site of the last battle of the American Revolutionvillagenin 1781 the British under Cornwallis surrendered after a siege of three weeks by American and French troops; the surrender ended the American Revolutionsiege of Yorktownsiege
+yoruba	na member of a West African people living chiefly in southwestern NigeriaNigerianna Kwa language spoken by the Yoruba in southwestern NigeriaAkuKwa
 yorubas	=yoruba
-yosemite	na series of waterfalls in Yosemite National Park in CaliforniaYosemite Falls
-young	nany immature animaloffspringnUnited States film and television actress (1913-2000)Loretta YoungnUnited States civil rights leader (1921-1971)Whitney Young,Whitney Moore Young Jr.
-younger	adjused of the younger of two persons of the same name especially used to distinguish a son from his fatherjr.adj(used of living things especially persons) in an early period of life or development or growthyoung,immatureoldadj(of crops) harvested at an early stage of developmentnew,young
+yosemite	na series of waterfalls in Yosemite National Park in California; is reduced to a trickle for part of each yearYosemite Fallswaterfall
+young	adj(used of living things especially persons) in an early period of life or development or growthimmatureoldyoung peoplelittle,youthful,teen,earlyadj(of crops) harvested at an early stage of development; before complete maturitynewlatenew potatoesyoung cornearlyadjsuggestive of youth; vigorous and freshyouthful,vernaloldhe is young for his ageadjbeing in its early stageolda young industrythe day is still youngnew,youngnessadjnot tried or tested by experienceuntested,untried,unseasonedexperiencedunseasoned artillery volunteersstill untested in battlenany immature animaloffspringanimal,hatchlingnyoung people collectivelyyouthagedrock music appeals to the youngyouth everywhere rises in revoltage group
+younger	=young
 youngest	=young
-youngish	adjsomewhat young
+youngish	adjsomewhat youngoldyoung
 youngs	=young
-youngster	na young person of either sexchild,kid,minor,shaver,nipper,small fry,tiddler,tike
+youngster	na young person of either sexchild,kid,minor,shaver,nipper,tiddler,tike,tyke,fry,nestlingshe writes books for childrenthey're just kids
 youngsters	=youngster
-youngstown	na city in northeast Ohio
-younker	na young person (especially a young man or boy)young person,youth,spring chicken
+youngstown	na city in northeast Ohiocity
+younker	na young person (especially a young man or boy)youth,young person,spring chicken
 younkers	=younker
-youth	na young person (especially a young man or boy)young person,younker,spring chickennyoung people collectivelyyoungagednthe time of life between childhood and maturity
-youthful	adjsuggestive of youthvernal,young
-youthfully	advin a youthful manner
-youthfulness	nthe freshness and vitality characteristic of a young personyouth,juvenility
+youth	na young person (especially a young man or boy)younker,young person,spring chickennyoung people collectivelyyoungrock music appeals to the youngyouth everywhere rises in revoltage groupnthe time of life between childhood and maturitytime of lifenearly maturity; the state of being young or immature or inexperiencedmaturitynan early period of developmentearly daysduring the youth of the projectperiodnthe freshness and vitality characteristic of a young personyouthfulness,juvenilityyoungness
+youthful	adjsuggestive of youth; vigorous and freshvernal,youngoldhe is young for his ageyouthfulness
+youthfully	advin a youthful mannerhe is still youthfully enthusiasticyouthful
+youthfulness	nthe freshness and vitality characteristic of a young personyouth,juvenilityyoungness,youthful
 youths	=youth
-yowl	na very loud utterance (like the sound of an animal)bellow,bellowing,holla,holler,hollering,hollo,holloa,roarvcry loudly, as of animalshowl,wrawl,yammervutter shrieks, as of catscaterwaul
+yowl	na very loud utterance (like the sound of an animal)hollering,bellow,roar,holler,bellowing,holla,hollo,holloa,roaringhis bellow filled the hallwayvcry loudly, as of animalshowl,wrawl,yammerThe coyotes were howling in the desertvutter shrieks, as of catscaterwaulshriek
 yowled	=yowl
 yowling	=yowl
 yowls	=yowl
-ypres	nbattle in World War I (1917)battle of Ypres,third battle of Ypresnbattle in World War I (1915)battle of Ypres,second battle of Ypresnbattle in World War I (1914)battle of Ypres,first battle of Ypres
-yquem	na sweet white French wine
-yr	na period of time containing 365 (or 366) daysyear,twelvemonth
+ypres	nbattle in World War I (1917); an Allied offensive which eventually failed because tanks bogged down in the waterlogged soil of Flanders; Germans introduced mustard gas which interfered with the Allied artillerybattle of Ypres,third battle of Yprespitched battlenbattle in World War I (1915); Germans wanted to try chlorine (a toxic yellow gas) as a weapon and succeeded in taking considerable territory from the Allied salientbattle of Ypres,second battle of Yprespitched battlenbattle in World War I (1914); heavy but indecisive fighting as the Allies and the Germans both tried to break through the lines of the othersbattle of Ypres,first battle of Yprespitched battle
+yquem	na sweet white French winewhite wine
+yr	na period of time containing 365 (or 366) daysyear,twelvemonthshe is 4 years oldin the year 1920period,church year
 yrs	=yr
-ys	na silvery metallic element that is common in rare-earth mineralsyttrium,Y,atomic number 39nthe 25th letter of the Roman alphabetY,y,wye
-ytterbium	na soft silvery metallic elementYb,atomic number 70
-yttrium	na silvery metallic element that is common in rare-earth mineralsY,atomic number 39
-yuan	nthe basic unit of money in Chinakwainthe imperial dynasty of China from 1279 to 1368Yuan dynasty,Mongol dynasty
+ytterbium	na soft silvery metallic element; a rare earth of the lanthanide series; it occurs in gadolinite and monazite and xenotimeatomic number 70metal
+yttrium	na silvery metallic element that is common in rare-earth minerals; used in magnesium and aluminum alloysatomic number 39metal
+yuan	nthe basic unit of money in Chinakwai
 yuans	=yuan
-yucatan	na state of Mexico on the northern part of the Yucatan Peninsulana peninsula in Central America extending into the Gulf of Mexico between the Bay of Campeche and the Caribbean SeaYucatan Peninsula
-yucatec	na member of the Mayan people of the Yucatan peninsula in MexicoYucatecona Mayan language spoken by the YucatecYucateco
-yucca	nany of several evergreen plants of the genus Yucca having usually tall stout stems and a terminal cluster of white flowers
+yucatan	na state of Mexico on the northern part of the Yucatan Peninsulastatena peninsula in Central America extending into the Gulf of Mexico between the Bay of Campeche and the Caribbean SeaYucatan Peninsulapeninsula
+yucatec	na member of the Mayan people of the Yucatan peninsula in MexicoYucatecoMayanna Mayan language spoken by the YucatecYucatecoMaya
+yucca	nany of several evergreen plants of the genus Yucca having usually tall stout stems and a terminal cluster of white flowers; warmer regions of North Americabush,soapweed
 yuccas	=yucca
-yucky	adjhighly offensivedisgusting,disgustful,distasteful,foul,loathly,loathsome,repellent,repellant
-yue	nthe dialect of Chinese spoken in Canton and neighboring provinces and in Hong Kong and elsewhere outside ChinaYue dialect,Cantonese,Cantonese dialect
-yugoslav	na native or inhabitant of YugoslaviaJugoslav,Yugoslavian,Jugoslavianadjof or relating to or characteristic of the former country of Yugoslavia or its people or languagesYugoslavian
-yugoslavia	na mountainous republic in southeastern Europe bordering on the Adriatic SeaSerbia and Montenegro,Union of Serbia and Montenegro,Federal Republic of Yugoslavia,Jugoslavijana former country of southeastern Europe bordering the Adriatic Sea
-yugoslavian	na native or inhabitant of YugoslaviaYugoslav,Jugoslav,Jugoslavianadjof or relating to or characteristic of the former country of Yugoslavia or its people or languagesYugoslav
+yucky	adjhighly offensive; arousing aversion or disgustdisgusting,foul,loathsome,disgustful,distasteful,loathly,repellent,repellant,repelling,revoltinginoffensivea disgusting smelldistasteful language
+yue	nthe dialect of Chinese spoken in Canton and neighboring provinces and in Hong Kong and elsewhere outside ChinaCantonese,Yue dialect,Cantonese dialect
+yugoslav	na native or inhabitant of YugoslaviaJugoslav,Yugoslavian,Jugoslavianadjof or relating to or characteristic of the former country of Yugoslavia or its people or languagesYugoslavianYugoslavian wineYugoslavia
+yugoslavia	na mountainous republic in southeastern Europe bordering on the Adriatic Sea; formed from two of the six republics that made up Yugoslavia until 1992; Serbia and Montenegro were known as the Federal Republic of…Jugoslavija,Serbia and Montenegro,Union of Serbia and Montenegro,Federal Republic of Yugoslaviana former country of southeastern Europe bordering the Adriatic Sea; formed in 1918 and named Yugoslavia in 1929; controlled by Marshal Tito as a communist state until his death in 1980Tito's Yugoslavia included Slovenia, Croatia, Macedonia, Bosnia-Herzegovina, Serbia, and MontenegroEuropean nation
+yugoslavian	na native or inhabitant of YugoslaviaYugoslav,Jugoslav,Jugoslavianadjof or relating to or characteristic of the former country of Yugoslavia or its people or languagesYugoslavYugoslavian wineYugoslavia
 yugoslavians	=yugoslavian
 yugoslavs	=yugoslav
-yukon	na North American river that flows westward from the Yukon Territory through central Alaska to the Bering SeaYukon Riverna territory in northwestern CanadaYukon Territory
+yukon	na North American river that flows westward from the Yukon Territory through central Alaska to the Bering SeaYukon Riverriverna territory in northwestern Canada; site of the Klondike gold rush in the 1890sYukon Territorydistrict
 yule	nperiod extending from Dec. 24 to Jan. 6Christmas,Christmastide,Christmastime,Yuletide,Noel
 yuletide	nperiod extending from Dec. 24 to Jan. 6Christmas,Christmastide,Christmastime,Yule,Noel
-yuma	na member of the North American Indian people of Arizona and adjacent Mexico and Californiana town in southwestern Arizona on the Colorado River and the California bordernthe Yuman language spoken by the Yuma
-yuman	na group of language of the Hokan family in Arizona and California and Mexicoadjof or relating to the language or culture of the Yuma people
-yummy	adjextremely pleasing to the sense of tastedelectable,delicious,luscious,pleasant-tasting,scrumptious,toothsome
-yunnan	na province of southern ChinaYunnan province
-yuppie	na young upwardly mobile professional individual
+yuma	na member of the North American Indian people of Arizona and adjacent Mexico and CaliforniaHokanna town in southwestern Arizona on the Colorado River and the California bordertownnthe Yuman language spoken by the YumaYuman
+yuman	na group of language of the Hokan family in Arizona and California and MexicoHokan,Akwa'alaadjof or relating to the language or culture of the Yuma peopleYuma
+yummier	=yummy
+yummiest	=yummy
+yummy	adjextremely pleasing to the sense of tastedelectable,delicious,luscious,pleasant-tasting,scrumptious,toothsometasteless
+yunnan	na province of southern ChinaYunnan provincestate
+yuppie	na young upwardly mobile professional individual; a well-paid middle-class professional who works in a city and has a luxurious life styleprofessional
 yuppies	=yuppie
-yurt	na circular domed dwelling that is portable and self-supporting
+yurt	na circular domed dwelling that is portable and self-supporting; originally used by nomadic Mongol and Turkic people of central Asia but now used as inexpensive alternative or temporary housinghome
 yurts	=yurt

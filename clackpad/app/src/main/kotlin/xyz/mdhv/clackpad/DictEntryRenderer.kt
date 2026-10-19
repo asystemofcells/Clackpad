@@ -94,6 +94,11 @@ internal class DictEntryRenderer {
         const val SEG_TRACK_RADIUS = 22f
         const val SEG_RADIUS = 17f
 
+        /** Similar, for a word whose senses have no synonym or opposite but do have related words. */
+        const val NO_CLOSE_SYNONYMS = "No close synonyms \u2014 related:"
+        /** Similar, for a word with nothing at all to compare. */
+        const val NOTHING_TO_COMPARE = "Nothing to compare."
+
         const val DEFAULT_ACCENT = 0xFF8E7BFF.toInt()
         const val COL_HEADWORD = 0xFFF4F3F7.toInt()
         const val COL_SECONDARY = 0xFF9D97AD.toInt()
@@ -184,22 +189,52 @@ internal class DictEntryRenderer {
          *  carry one (they quote with backticks), only the function-word file. */
         private val EXAMPLE = Regex("""\s*\((“[^()]*”)\)""")
 
-        /** The gloss as a dictionary prints it: any usage example moved after
-         *  a colon and set in italic, in a softer colour. */
-        fun styledGloss(gloss: String): CharSequence {
-            val m = EXAMPLE.find(gloss) ?: return gloss
-            val head = gloss.substring(0, m.range.first) + ": "
-            val example = m.groupValues[1]
-            val text = SpannableString(head + example + gloss.substring(m.range.last + 1))
-            val end = head.length + example.length
-            text.setSpan(StyleSpan(Typeface.ITALIC), head.length, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            text.setSpan(ForegroundColorSpan(COL_EXAMPLE), head.length, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        /** The gloss as a dictionary prints it: a usage example moved after a colon
+         *  and set in italic, in a softer colour. Hand-written glosses carry theirs
+         *  inside the text as `(“…”)`; a WordNet sense passes its [examples] — the
+         *  first, plus a second when the two together stay short. */
+        fun styledGloss(gloss: String, examples: List<String> = emptyList()): CharSequence {
+            val m = EXAMPLE.find(gloss)
+            if (m != null) {
+                val head = gloss.substring(0, m.range.first) + ": "
+                val example = m.groupValues[1]
+                val text = SpannableString(head + example + gloss.substring(m.range.last + 1))
+                val end = head.length + example.length
+                text.setSpan(StyleSpan(Typeface.ITALIC), head.length, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                text.setSpan(ForegroundColorSpan(COL_EXAMPLE), head.length, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                return text
+            }
+            val shown = shownExamples(gloss, examples)
+            if (shown.isEmpty()) return gloss
+            val head = "$gloss: "
+            val quoted = shown.joinToString("; ") { "\u201c$it\u201d" }
+            val text = SpannableString(head + quoted)
+            text.setSpan(StyleSpan(Typeface.ITALIC), head.length, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            text.setSpan(ForegroundColorSpan(COL_EXAMPLE), head.length, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             return text
         }
+
+        /** The examples of a WordNet sense worth printing under [gloss]: the first, and
+         *  the second only while the whole line stays under [EXAMPLES_SHORT] characters. */
+        fun shownExamples(gloss: String, examples: List<String>): List<String> {
+            if (examples.isEmpty()) return emptyList()
+            val first = examples[0]
+            val second = examples.getOrNull(1)
+            return if (second != null && gloss.length + first.length + second.length <= EXAMPLES_SHORT) listOf(first, second) else listOf(first)
+        }
+
+        const val EXAMPLES_SHORT = 120
+        /** Most synonyms the Define view prints under a sense (Similar has its own). */
+        const val DEFINE_SYN_MAX = 4
+        /** Most synonym chips Similar prints under a sense. */
+        const val SIMILAR_SYN_MAX = 6
 
         /** The gloss without its usage example, for the thesaurus's short
          *  sense headings. */
         fun plainGloss(gloss: String): String = EXAMPLE.replace(gloss, "")
+
+        /** Whether a hand-written [gloss] already carries its own `(“…”)` example. */
+        fun hasEmbeddedExample(gloss: String): Boolean = EXAMPLE.containsMatchIn(gloss)
 
         /** The credit line for an entry of [senseCount] senses whose first
          *  [ownSenses] are Clackpad's own text (see [Dict.lookup]). */
@@ -297,16 +332,27 @@ internal class DictEntryRenderer {
     // ─────────────────────────────────────────────────────────────────────
 
     /**
-     * The body of an entry in [mode], starting at [top]. Returns the height
-     * drawn. In SIMILAR, a sense with neither synonyms nor opposites is
-     * skipped, and an entry with none at all says so instead of going blank.
+     * The body of an entry in [mode], starting at [top]. Returns the height drawn.
+     *
+     * SIMILAR is a thesaurus, never a dead end: a sense with synonyms, opposites or
+     * related words is drawn, one with none of those is skipped. A word whose senses
+     * have no synonym or opposite at all says "No close synonyms — related:" and shows
+     * the related words instead; only a word with nothing whatever to compare says so
+     * in one short line.
      */
     fun drawEntry(canvas: Canvas, entry: DictEntry, mode: Mode, left: Float, top: Float, width: Float): Float {
         var y = top
         var first = true
         var drewAny = false
+        val similar = mode == Mode.SIMILAR
+        val anyClose = entry.senses.any { it.syn.isNotEmpty() || it.ant.isNotEmpty() }
+        val anyRelated = entry.senses.any { it.related.isNotEmpty() }
+        if (similar && entry.senses.isNotEmpty()) {
+            if (!anyClose && !anyRelated) return drawNote(canvas, NOTHING_TO_COMPARE, left, y, width)
+            if (!anyClose) y += drawNote(canvas, NO_CLOSE_SYNONYMS, left, y, width) + POS_PAD_T / 2f
+        }
         for ((pos, senses) in groupByPos(entry.senses)) {
-            val shown = if (mode == Mode.SIMILAR) senses.filter { it.syn.isNotEmpty() || it.ant.isNotEmpty() } else senses
+            val shown = if (similar) senses.filter { it.syn.isNotEmpty() || it.ant.isNotEmpty() || it.related.isNotEmpty() } else senses
             if (shown.isEmpty()) continue
             drewAny = true
             if (!first) y += POS_PAD_T
@@ -316,20 +362,12 @@ internal class DictEntryRenderer {
             // sense with no synonyms still reads 1, 2, never 2, 3.
             val numbered = shown.size > 1
             shown.forEachIndexed { i, sense ->
-                y += if (mode == Mode.DEFINE) drawDefineSense(canvas, sense, if (numbered) i + 1 else 0, left, y, width)
+                y += if (!similar) drawDefineSense(canvas, sense, if (numbered) i + 1 else 0, left, y, width)
                 else drawSimilarSense(canvas, sense, if (numbered) i + 1 else 0, left, y, width)
                 y += SENSE_GAP
             }
         }
-        if (!drewAny && mode == Mode.SIMILAR && entry.senses.isNotEmpty()) {
-            // A thesaurus page with nothing on it is a dead end; say so, then
-            // show what the word means rather than leaving the sheet empty.
-            y += drawNote(canvas, "No synonyms or opposites on record for “${displayHeadword(entry.word)}”. Here is what it means:", left, y, width)
-            y += POS_PAD_T
-            y += drawEntry(canvas, entry, Mode.DEFINE, left, y, width)
-        } else if (!drewAny) {
-            y += drawNote(canvas, "No definitions on file for this entry.", left, y, width)
-        }
+        if (!drewAny) y += drawNote(canvas, "No definitions on file for this entry.", left, y, width)
         return y - top
     }
 
@@ -363,14 +401,14 @@ internal class DictEntryRenderer {
         serifPaint.color = COL_GLOSS
         val textL = if (n > 0) left + NUM_COL else left
         val textW = (left + width - textL).coerceAtLeast(1f)
-        val layout = layout(styledGloss(sense.gloss), serifPaint, textW, GLOSS_LINE_MULT)
+        val layout = layout(styledGloss(sense.gloss, sense.examples), serifPaint, textW, GLOSS_LINE_MULT)
         drawNumber(canvas, n, left, top + layout.getLineBaseline(0))
         canvas.save(); canvas.translate(textL, top); layout.draw(canvas); canvas.restore()
         var y = top + layout.height
         // A contraction's gloss already spells out its expansion; listing it
         // again as a "synonym" just repeats the line above (Similar keeps it
         // as a tappable chip).
-        if (sense.syn.isNotEmpty() && sense.pos != "contraction") y += AUX_PAD_T + drawWordLine(canvas, "Synonyms:", sense.syn, true, textL, y + AUX_PAD_T, textW)
+        if (sense.syn.isNotEmpty() && sense.pos != "contraction") y += AUX_PAD_T + drawWordLine(canvas, "Synonyms:", sense.syn.take(DEFINE_SYN_MAX), true, textL, y + AUX_PAD_T, textW)
         if (sense.ant.isNotEmpty()) y += AUX_PAD_T + drawWordLine(canvas, "Opposite:", sense.ant, false, textL, y + AUX_PAD_T, textW)
         return y - top
     }
@@ -384,10 +422,16 @@ internal class DictEntryRenderer {
         drawNumber(canvas, n, left, top + heading.getLineBaseline(0))
         canvas.save(); canvas.translate(textL, top); heading.draw(canvas); canvas.restore()
         var y = top + heading.height + HEADING_PAD_B
-        if (sense.syn.isNotEmpty()) y += drawChips(canvas, sense.syn, HitKind.SYNONYM, textL, y, textW)
+        if (sense.syn.isNotEmpty()) y += drawChips(canvas, sense.syn.take(SIMILAR_SYN_MAX), HitKind.SYNONYM, textL, y, textW)
         if (sense.ant.isNotEmpty()) {
             if (sense.syn.isNotEmpty()) y += AUX_PAD_T
             y += drawWordLine(canvas, "Opposite:", sense.ant, false, textL, y, textW)
+        }
+        // Related words stand in when a sense has few synonyms; tapping one looks it
+        // up (it is not a replacement for the word being typed).
+        if (sense.related.isNotEmpty() && sense.syn.size < 3) {
+            if (sense.syn.isNotEmpty() || sense.ant.isNotEmpty()) y += AUX_PAD_T
+            y += drawWordLine(canvas, "Related:", sense.related, true, textL, y, textW, HitKind.SUGGESTION)
         }
         return y - top
     }
@@ -397,7 +441,7 @@ internal class DictEntryRenderer {
      * flow. Tappable words are tinted and become [HitKind.SYNONYM] hits sized
      * to the whole line box; non-tappable ones stay plain. Returns height.
      */
-    private fun drawWordLine(canvas: Canvas, label: String, words: List<String>, tappable: Boolean, left: Float, top: Float, width: Float): Float {
+    private fun drawWordLine(canvas: Canvas, label: String, words: List<String>, tappable: Boolean, left: Float, top: Float, width: Float, kind: HitKind = HitKind.SYNONYM): Float {
         val lineH = AUX_FONT * AUX_LINE_MULT
         italicPaint.textSize = AUX_FONT
         italicPaint.color = COL_AUX_LABEL
@@ -426,7 +470,7 @@ internal class DictEntryRenderer {
                 canvas.drawText(w, x, base, serifPaint)
                 fill.color = withAlpha(synColor, 0x66)
                 canvas.drawRect(x, base + AUX_FONT * 0.14f, x + ww, base + AUX_FONT * 0.14f + 2f, fill)
-                hits.add(Hit(w, rect, HitKind.SYNONYM))
+                hits.add(Hit(w, rect, kind))
             } else {
                 serifPaint.color = COL_ANT
                 canvas.drawText(w, x, base, serifPaint)

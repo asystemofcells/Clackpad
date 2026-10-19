@@ -1,766 +1,788 @@
-ka	nunknown god
-kaaba	n(Islam) a black stone building in Mecca that is shaped like a cube and that is the most sacred Muslim pilgrim shrineCaaba
-kabala	nan esoteric or occult matter resembling the Kabbalah that is traditionally secretcabala,cabbala,cabbalah,kabbala,kabbalah,qabala,qabalahnan esoteric theosophy of rabbinical origin based on the Hebrew scriptures and developed between the 7th and 18th centuriesKabbalah,Kabbala,Cabbalah,Cabbala,Cabala,Qabbalah,Qabbala
-kabbalah	nan esoteric or occult matter resembling the Kabbalah that is traditionally secretcabala,cabbala,cabbalah,kabala,kabbala,qabala,qabalahnan esoteric theosophy of rabbinical origin based on the Hebrew scriptures and developed between the 7th and 18th centuriesKabbala,Kabala,Cabbalah,Cabbala,Cabala,Qabbalah,Qabbala
-kabob	ncubes of meat marinated and cooked on a skewer usually with vegetableskebab,shish kebab
+ka	nunknown god; an epithet of Prajapati and BrahmaHindu deity
+kaaba	n(Islam) a black stone building in Mecca that is shaped like a cube and that is the most sacred Muslim pilgrim shrine; believed to have been given by Gabriel to Abraham; Muslims turn in its direction when prayingCaabashrine
+kabala	nan esoteric or occult matter resembling the Kabbalah that is traditionally secretcabala,cabbala,cabbalah,kabbala,kabbalah,qabala,qabalah
+kabbalah	nan esoteric or occult matter resembling the Kabbalah that is traditionally secretcabala,cabbala,cabbalah,kabala,kabbala,qabala,qabalah
+kabob	ncubes of meat marinated and cooked on a skewer usually with vegetableskebab,shish kebabdish,souvlaki
 kabobs	=kabob
-kabul	nthe capital and largest city of Afghanistancapital of Afghanistan
-kachin	nTibeto-Burman languages spoken in northernmost Burma and adjacent China and IndiaKachinic
+kabul	nthe capital and largest city of Afghanistan; located in eastern Afghanistancapital of Afghanistannational capital
+kachin	nTibeto-Burman languages spoken in northernmost Burma and adjacent China and IndiaKachinicTibeto-Burman,Jinghpo
 kachins	=kachin
-kaffir	nimportant for human and animal foodgreat millet,kafir corn,kaffir corn,Sorghum bicolornan offensive and insulting term for any Black Africankafir,caffer,caffre
+kaffir	nimportant for human and animal food; growth habit and stem form similar to Indian corn but having sawtooth-edged leavesgreat millet,kafir corn,kaffir cornnan offensive and insulting term for any Black Africankafir,caffer,caffre
 kaffirs	=kaffir
-kafir	nan offensive and insulting term for any Black Africankaffir,caffer,caffrena member of the Kafir people in northeastern Afghanistan
+kafir	nan offensive and insulting term for any Black Africankaffir,caffer,caffre
 kafirs	=kafir
-kafka	nCzech novelist who wrote in German about a nightmarish world of isolated and troubled individuals (1883-1924)Franz Kafka
-kafkaesque	adjrelating to or in the manner of Franz Kafka or his writingsadjcharacterized by surreal distortion and a sense of impending danger
-kaftan	na woman's dress style that imitates the caftan cloaks worn by men in the Near Eastcaftanna (cotton or silk) cloak with full sleeves and sash reaching down to the anklescaftan
+kafka	nCzech novelist who wrote in German about a nightmarish world of isolated and troubled individuals (1883-1924)Franz Kafkaauthor
+kafkaesque	adjcharacterized by surreal distortion and a sense of impending dangerrealisticthe kafkaesque terror of the endless interrogationsunrealistic
+kaftan	na woman's dress style that imitates the caftan cloaks worn by men in the Near Eastcaftandressna (cotton or silk) cloak with full sleeves and sash reaching down to the ankles; worn by men in the Levantcaftancloak
 kaftans	=kaftan
-kahn	nUnited States architect (born in Estonia) (1901-1974)Louis Isadore Kahn
-kail	na hardy cabbage with coarse curly leaves that do not form a headkale,cole,borecole,colewort,Brassica oleracea acephalancoarse curly-leafed cabbagekale,cole
-kaiser	nthe title of the Holy Roman Emperors or the emperors of Austria or of Germany until 1918
+kahn	nUnited States architect (born in Estonia) (1901-1974)Louis Isadore Kahnarchitect
+kail	na hardy cabbage with coarse curly leaves that do not form a headkale,cole,borecole,colewortncoarse curly-leafed cabbagekale,colecabbage,collards
+kaiser	nthe title of the Holy Roman Emperors or the emperors of Austria or of Germany until 1918emperor,Wilhelm II
 kaisers	=kaiser
-kaki	nsmall deciduous Asiatic tree bearing large red or orange edible astringent fruitJapanese persimmon,Diospyros kakinblackish stilt of New Zealand sometimes considered a color phase of the white-headed stiltHimantopus novae-zelandiae
-kalahari	na desert in southwestern Africa - largely BotswanaKalahari Desert
-kalamazoo	na town in southwest Michigan
-kalashnikov	na type of submachine gun made in Russia
+kaki	nsmall deciduous Asiatic tree bearing large red or orange edible astringent fruitpersimmonnblackish stilt of New Zealand sometimes considered a color phase of the white-headed stiltstilt
+kalahari	na desert in southwestern Africa - largely BotswanaKalahari Desertdesert
+kalamazoo	na town in southwest Michigantown
+kalashnikov	na type of submachine gun made in Russiasubmachine gun
 kalashnikovs	=kalashnikov
-kale	ninformal terms for moneyboodle,bread,cabbage,clams,dinero,dough,gelt,lettucena hardy cabbage with coarse curly leaves that do not form a headkail,cole,borecole,colewort,Brassica oleracea acephalancoarse curly-leafed cabbagekail,cole
-kaleidoscope	na complex pattern of constantly changing colors and shapesnan optical toy in a tube
+kale	ninformal terms for moneydough,loot,boodle,bread,cabbage,clams,dinero,gelt,lettuce,lollyna hardy cabbage with coarse curly leaves that do not form a headkail,cole,borecole,colewortncoarse curly-leafed cabbagekail,colecabbage,collards
+kaleidoscope	na complex pattern of constantly changing colors and shapesform,kaleidoscopic,kaleidoscopicalnan optical toy in a tube; it produces symmetrical patterns as bits of colored glass are reflected by mirrorstoy
 kaleidoscopes	=kaleidoscope
-kaleidoscopic	adjcontinually shifting or rapidly changingkaleidoscopical
+kaleidoscopic	adjcontinually shifting or rapidly changingkaleidoscopicalunchangeablechangeable,kaleidoscope
 kales	=kale
-kali	nbushy plant of Old World salt marshes and sea beaches having prickly leavessaltwort,barilla,glasswort,kelpwort,Salsola kali,Salsola sodanwife of Siva and malevolent form of Devi
-kalian	nan oriental tobacco pipe with a long flexible tube connected to a container where the smoke is cooled by passing through waterhookah,narghile,nargileh,sheesha,shisha,chicha,calean,water pipe
-kalif	nthe civil and religious leader of a Muslim state considered to be a representative of Allah on earthcaliph,calif,kaliph,khalif,khalifah
+kali	nbushy plant of Old World salt marshes and sea beaches having prickly leaves; burned to produce a crude soda ashsaltwort,barilla,glasswort,kelpwort
+kalian	nan oriental tobacco pipe with a long flexible tube connected to a container where the smoke is cooled by passing through waterhookah,narghile,nargileh,sheesha,shisha,chicha,calean,hubble-bubble,hubbly-bubbly,water pipea bipolar world with the hookah and Turkish coffee versus hamburgers and Coca Cola
+kalif	nthe civil and religious leader of a Muslim state considered to be a representative of Allah on earthcaliph,calif,kaliph,khalif,khalifahmany radical Muslims believe a Khalifah will unite all Islamic lands and people and subjugate the rest of the world
 kalis	=kali
-kalki	nthe 10th and last incarnation of Vishnu
-kalmia	nany plant of the genus Kalmia
-kama	nHindu god of love and erotic desire
+kalki	nthe 10th and last incarnation of Vishnuavatar
+kalmia	nany plant of the genus Kalmiabush,mountain laurel
+kama	nHindu god of love and erotic desire; opposite of MaraHindu deity
 kamas	=kama
-kamba	na Bantu language spoken by the Kamba in Kenya
-kami	none the Shinto deities (including mythological beings, spirits of distinguished men, forces of nature)
-kamikaze	na fighter plane used for suicide missions by Japanese pilots in World War IIna pilot trained and willing to cause a suicidal crash
+kamba	na Bantu language spoken by the Kamba in KenyaBantu
+kami	none the Shinto deities (including mythological beings, spirits of distinguished men, forces of nature)Japanese deity
+kamikaze	na fighter plane used for suicide missions by Japanese pilots in World War IIfighterna pilot trained and willing to cause a suicidal crashpilot,suicide bomber
 kamikazes	=kamikaze
 kamis	=kami
-kampala	nthe capital and largest city of Uganda on the north shore of Lake Victoriacapital of Uganda
-kampong	na native village in Malaysiacampong
-kanara	na historical region of southwestern India on the west coastCanara
-kanawha	na tributary of the Ohio River in West VirginiaKanawha River
-kanchenjunga	na mountain the Himalayas on the border between Nepal and Tibet (28,208 feet high)Mount Kanchenjunga,Kanchanjanga,Kinchinjunga
-kandahar	na city in southern AfghanistanQandahar
-kandinsky	nRussian painter who was a pioneer of abstract art (1866-1944)Wassily Kandinsky,Kandinski,Wassily Kandinski
-kandy	na city of central Sri Lanka that was the last capital of the ancient kings of Ceylon
-kangaroo	nany of several herbivorous leaping marsupials of Australia and New Guinea having large powerful hind legs and a long thick tail
+kampala	nthe capital and largest city of Uganda on the north shore of Lake Victoriacapital of Ugandanational capital
+kampong	na native village in Malaysiacampongvillage
+kanara	na historical region of southwestern India on the west coastCanarageographical area
+kanawha	na tributary of the Ohio River in West VirginiaKanawha Riverriver
+kanchenjunga	na mountain the Himalayas on the border between Nepal and Tibet (28,208 feet high)Kanchanjanga,Kinchinjunga,Mount Kanchenjunga
+kandahar	na city in southern Afghanistan; an important trading centerQandaharcity
+kandinsky	nRussian painter who was a pioneer of abstract art (1866-1944)Kandinski,Wassily Kandinsky,Wassily Kandinski
+kandy	na city of central Sri Lanka that was the last capital of the ancient kings of Ceylon; a resort and religious centercity
+kangaroo	nany of several herbivorous leaping marsupials of Australia and New Guinea having large powerful hind legs and a long thick tailmarsupial,giant kangaroo
 kangaroos	=kangaroo
-kannada	na Dravidian language spoken in southern IndiaKanarese
-kansa	na member of the Siouan people of the Kansas river valley in KansasKansasnthe Dhegiha dialect spoken by the KansaKansas
-kansan	na native or resident of Kansas
+kannada	na Dravidian language spoken in southern IndiaKanareseSouth Dravidian,Badaga
+kansa	na member of the Siouan people of the Kansas river valley in KansasKansasDhegihanthe Dhegiha dialect spoken by the KansaKansasDhegiha
+kansan	na native or resident of KansasAmerican
 kansans	=kansan
-kansas	na state in midwestern United StatesSunflower State,KSna member of the Siouan people of the Kansas river valley in KansasKansana river in northeastern KansasKansas River,Kaw River
-kant	ninfluential German idealist philosopher (1724-1804)Immanuel Kant
-kantian	adjof or relating to Immanuel Kant or his philosophy
+kansas	na state in midwestern United StatesKS,Sunflower StateAmerican statena member of the Siouan people of the Kansas river valley in KansasKansaDhegihana river in northeastern Kansas; flows eastward to become a tributary of the Missouri RiverKansas River,Kaw Riverrivernthe Dhegiha dialect spoken by the KansaKansaDhegiha
+kant	ninfluential German idealist philosopher (1724-1804)Immanuel Kantphilosopher,Kantian
+kantian	adjof or relating to Immanuel Kant or his philosophyKant
 kants	=kant
-kaoliang	nsorghums of China and Manchuria having small white or brown grains (used for food) and dry pithy stalks (used for fodder, fuel and thatching)
-kaolin	na fine usually white clay formed by the weathering of aluminous minerals (as feldspar)china clay,china stone,kaoline,porcelain clay,terra alba
-kaolinite	na mineral consisting of aluminum silicate
-kapok	na plant fiber from the kapok treesilk cotton,vegetable silknmassive tropical tree with deep ridges on its massive trunk and bearing large pods of seeds covered with silky flossceiba tree,silk-cotton tree,white silk-cotton tree,Bombay ceiba,God tree,Ceiba pentandra
-kappa	nthe 10th letter of the Greek alphabet
+kaoliang	nsorghums of China and Manchuria having small white or brown grains (used for food) and dry pithy stalks (used for fodder, fuel and thatching)grain sorghum
+kaolin	na fine usually white clay formed by the weathering of aluminous minerals (as feldspar); used in ceramics and as an absorbent and as a filler (e.g., in paper)kaoline,china clay,china stone,porcelain clay,terra alba
+kaolinite	na mineral consisting of aluminum silicate; main source of kaolinmineral
+kapok	na plant fiber from the kapok tree; used for stuffing and insulationsilk cotton,vegetable silkplant fibernmassive tropical tree with deep ridges on its massive trunk and bearing large pods of seeds covered with silky floss; source of the silky kapok fiberceiba tree,silk-cotton tree,white silk-cotton tree
+kappa	nthe 10th letter of the Greek alphabetletter
 kappas	=kappa
-kaput	adjdestroyed or killeddone for,gone
-karachi	nthe largest city in Pakistan
-karaites	na Jewish sect that recognizes only the Hebrew Scriptures as the source of divinely inspired legislation and denies the authority of the postbiblica…
-karakul	nhardy coarse-haired sheep of central Asiabroadtail,caracul
-karaoke	nsinging popular songs accompanied by a recording of an orchestra (usually in bars or nightclubs)
-karat	nthe unit of measurement for the proportion of gold in an alloycarat,kt
-karate	na traditional Japanese system of unarmed combat
+kaput	adjdestroyed or killedgone,done forpreservedwe are gone geesedestroyed
+karachi	nthe largest city in Pakistan; located in southeastern Pakistan; an industrial center and seaport on the Arabian Sea; former capital of Pakistancity
+karaites	na Jewish sect that recognizes only the Hebrew Scriptures as the source of divinely inspired legislation and denies the authority of the postbiblical tradition of the Talmud; the sect arose in Iraq in the eighth centurysect
+karakul	nhardy coarse-haired sheep of central Asia; lambs are valued for their soft curly black furbroadtail,caraculdomestic sheep
+karaoke	nsinging popular songs accompanied by a recording of an orchestra (usually in bars or nightclubs)singing
+karat	nthe unit of measurement for the proportion of gold in an alloy; 18-karat gold is 75% gold; 24-karat gold is pure goldcarat,ktunit
+karate	na traditional Japanese system of unarmed combat; sharp blows and kicks are given to pressure-sensitive points on the body of the opponentmartial art
 karats	=karat
-karbala	na city of central Iraq to the south of BaghdadKerbala,Kerbela
-karelian	na member of the Finnish people living in Karelia in northwestern European RussiaCarelianna Finnic language spoken by the people of KareliaCarelian
-karen	nthe Tibeto-Burman language spoken in the Thailand and Burmese borderlandsKarenic
+karbala	na city of central Iraq to the south of Baghdad; a holy city for Shiite Muslims because it is the site of the tomb of Mohammed's grandson who was killed there in 680Kerbala,Kerbelacity
+karelian	na member of the Finnish people living in Karelia in northwestern European RussiaCarelianRussianna Finnic language spoken by the people of KareliaCarelianBaltic-Finnic
+karen	nthe Tibeto-Burman language spoken in the Thailand and Burmese borderlandsKarenicTibeto-Burman
 karens	=karen
-karma	n(Hinduism and Buddhism) the effects of a person's actions that determine his destiny in his next incarnation
+karma	n(Hinduism and Buddhism) the effects of a person's actions that determine his destiny in his next incarnationfate
 karmas	=karma
-karnataka	nstate in southern IndiaMysore
-karyotype	nthe appearance of the chromosomal makeup of a somatic cell in an individual or species (including the number and arrangement and size and structure…
+karnataka	nstate in southern India; formerly MysoreMysorestate
+karyotype	nthe appearance of the chromosomal makeup of a somatic cell in an individual or species (including the number and arrangement and size and structure of the chromosomes)composition
 karyotypes	=karyotype
 kas	=ka
-kasbah	nan older or native quarter of many cities in northern Africacasbah
+kasbah	nan older or native quarter of many cities in northern Africa; the quarter in which the citadel is locatedcasbahquarter
 kasbahs	=kasbah
-kasha	nboiled or baked buckwheat
-kashmir	nan area in southwestern Asia whose sovereignty is disputed between Pakistan and IndiaCashmere,Jammu and Kashmir
-kashmiri	na member of the people of Kashmirnthe official state language of Kashmiradjof or relating to or characteristic of Kashmir or its people or culture
+kasha	nboiled or baked buckwheathot cereal
+kashmir	nan area in southwestern Asia whose sovereignty is disputed between Pakistan and IndiaCashmere,Jammu and Kashmirgeographical area
+kashmiri	na member of the people of KashmirIndiannthe official state language of KashmirDardadjof or relating to or characteristic of Kashmir or its people or culturethe Kashmiri mountainsKashmiri love poemsKashmir
 kashmiris	=kashmiri
-kasparov	nAzerbaijani chess master who became world champion in 1985 by defeating Anatoli Karpov (born in 1963)Gary Kasparov,Gary Weinstein
-kassite	na member of an ancient people who ruled Babylonia between 1600 and 1200 BCCassitenan ancient language spoken by the KassitesCassite
+kasparov	nAzerbaijani chess master who became world champion in 1985 by defeating Anatoli Karpov (born in 1963)Gary Kasparov,Gary Weinsteinchess master
+kassite	na member of an ancient people who ruled Babylonia between 1600 and 1200 BCCassiteWhitenan ancient language spoken by the KassitesCassitetongue
 kassites	=kassite
-kat	nthe leaves of the shrub Catha edulis which are chewed like tobacco or used to make teakhat,qat,quat,cat,Arabian tea,African tea
-katabatic	adjof an air current or windcatabaticanabatic
-katar	nan Arab country on the peninsula of QatarQatar,State of Qatar,State of Katarna peninsula extending northward from the Arabian mainland into the Persian GulfQatar,Qatar Peninsula,Katar Peninsula
-katharsis	npurging the body by the use of a cathartic to stimulate evacuation of the bowelscatharsis,purgationn(psychoanalysis) purging of emotional tensionscatharsis,abreaction
-kathmandu	nthe capital and largest city of NepalKatmandu,capital of Nepal
-katowice	nan industrial city of southern Poland
+kat	nthe leaves of the shrub Catha edulis which are chewed like tobacco or used to make tea; has the effect of a euphoric stimulantkhat,qat,quat,catin Yemen kat is used daily by 85% of adults
+katabatic	adjof an air current or wind; moving downward or down a slope because of cooling especially at nightcatabaticanabatic
+katar	nan Arab country on the peninsula of Qatar; achieved independence from the United Kingdom in 1971; the economy is dominated by oilQatar,State of Qatar,State of Katarna peninsula extending northward from the Arabian mainland into the Persian GulfQatar,Qatar Peninsula,Katar Peninsula
+katharsis	npurging the body by the use of a cathartic to stimulate evacuation of the bowelscatharsis,purgationpurgingn(psychoanalysis) purging of emotional tensionscatharsis,abreactionpurging
+kathmandu	nthe capital and largest city of NepalKatmandu,capital of Nepalnational capital
+katowice	nan industrial city of southern Polandcity
 kats	=kat
-katydid	nlarge green long-horned grasshopper of North America
+katydid	nlarge green long-horned grasshopper of North America; males produce shrill sounds by rubbing together special organs on the forewingslong-horned grasshopper,mormon cricket
 katydids	=katydid
-katzenjammer	ndisagreeable aftereffects from the use of drugs (especially alcohol)hangovernloud confused noise from many sourceshubbub,uproar,brouhaha
-kauai	nan island of Hawaii to the northwest of OahuKauai Island
-kaufman	nUnited States playwright who collaborated with many other writers including Moss Hart (1889-1961)George S. Kaufman,George Simon Kaufman
-kauri	nresin of the kauri trees of New Zealandkauri copal,kauri resin,kauri gumntall timber tree of New Zealand having white straight-grained woodkaury,Agathis australisnwhite close-grained wood of a tree of the genus Agathis especially Agathis australis
-kava	nan alcoholic drink made from the aromatic roots of the kava shrubkavakava
-kayak	na small canoe consisting of a light frame made watertight with animal skinsvtravel in a small canoe
+katzenjammer	ndisagreeable aftereffects from the use of drugs (especially alcohol)hangoverdiscomfortnloud confused noise from many sourceshubbub,uproar,brouhaha
+kauai	nan island of Hawaii to the northwest of OahuKauai Islandisland
+kaufman	nUnited States playwright who collaborated with many other writers including Moss Hart (1889-1961)George S. Kaufman,George Simon Kaufmanplaywright
+kauri	nresin of the kauri trees of New Zealand; found usually as a fossil; also collected for making varnishes and linoleumkauri copal,kauri resin,kauri gumntall timber tree of New Zealand having white straight-grained woodkaurykauri pinenwhite close-grained wood of a tree of the genus Agathis especially Agathis australiswood
+kava	nan alcoholic drink made from the aromatic roots of the kava shrubkavakavaalcohol
+kayak	na small canoe consisting of a light frame made watertight with animal skins; used by Eskimoscanoevtravel in a small canoewe kayaked down the riverboat
 kayaked	=kayak
 kayaking	=kayak
 kayaks	=kayak
-kayo	na blow that renders the opponent unconsciousknockout,KOvknock unconscious or senselessknock cold,knock out
-kazak	na Muslim who is a member of a Turkic people of western Asia (especially in Kazakstan)Kazakhna landlocked republic to the south of Russia and to the northeast of the Caspian SeaKazakhstan,Republic of Kazakhstan,Kazakstan,Kazakhnthe Turkic language spoken by the KazakKazakh
-kazakh	na Muslim who is a member of a Turkic people of western Asia (especially in Kazakstan)Kazakna landlocked republic to the south of Russia and to the northeast of the Caspian SeaKazakhstan,Republic of Kazakhstan,Kazakstan,Kazaknthe Turkic language spoken by the KazakKazak
-kazakhstan	na landlocked republic to the south of Russia and to the northeast of the Caspian SeaRepublic of Kazakhstan,Kazakstan,Kazakh,Kazak
-kazan	nUnited States stage and screen director (born in Turkey) and believer in method acting (1909-2003)Elia Kazan,Elia Kazanjoglousnan industrial city in the European part of Russia
-kazoo	na toy wind instrument that has a membrane that makes a sound when you hum into the mouthpiece
+kayo	na blow that renders the opponent unconsciousknockoutblow,technical knockoutvknock unconscious or senselessknock out,knock coldthe boxing champion knocked out his opponent in a few secondsbeat
+kazak	na Muslim who is a member of a Turkic people of western Asia (especially in Kazakstan)KazakhTurkina landlocked republic to the south of Russia and to the northeast of the Caspian Sea; the original Turkic-speaking inhabitants were overrun by Mongols in the 13th century; an Asian soviet from 1936 to 1991Kazakhstan,Kazakstan,Kazakh,Republic of Kazakhstannthe Turkic language spoken by the KazakKazakhTurki
+kazakh	na Muslim who is a member of a Turkic people of western Asia (especially in Kazakstan)KazakTurkina landlocked republic to the south of Russia and to the northeast of the Caspian Sea; the original Turkic-speaking inhabitants were overrun by Mongols in the 13th century; an Asian soviet from 1936 to 1991Kazakhstan,Kazakstan,Kazak,Republic of Kazakhstannthe Turkic language spoken by the KazakKazakTurki
+kazakhstan	na landlocked republic to the south of Russia and to the northeast of the Caspian Sea; the original Turkic-speaking inhabitants were overrun by Mongols in the 13th century; an Asian soviet from 1936 to 1991Kazakstan,Kazakh,Kazak,Republic of Kazakhstan
+kazan	nUnited States stage and screen director (born in Turkey) and believer in method acting (1909-2003)Elia Kazan,Elia Kazanjoglousdirectornan industrial city in the European part of Russiacity
+kazoo	na toy wind instrument that has a membrane that makes a sound when you hum into the mouthpiecewind instrument
 kazoos	=kazoo
-kb	na unit of information equal to 1000 bitskilobit,kbitna unit of information equal to 1000 byteskilobyte,Kna unit of information equal to 1024 byteskilobyte,kibibyte,K,KiB
+kb	na unit of information equal to 1000 bitskilobit,kbitcomputer memory unit
 kbs	=kb
-kc	none thousand periods per secondkilohertz,kHz,kilocycle per second,kilocycle
-kea	nlarge brownish-green New Zealand parrotNestor notabilis
-kean	nEnglish actor noted for his portrayals of Shakespeare's great tragic characters (1789-1833)Edmund Kean
+kc	none thousand periods per secondkilohertz,kilocycle,kilocycle per second
+kea	nlarge brownish-green New Zealand parrotparrot
+kean	nEnglish actor noted for his portrayals of Shakespeare's great tragic characters (1789-1833)Edmund Keanactor
 keas	=kea
-keaton	nUnited States comedian and actor in silent films noted for his acrobatic skills and deadpan face (1895-1966)Buster Keaton,Joseph Francis Keaton
-keats	nEnglishman and romantic poet (1795-1821)John Keats
-keb	nEgyptian god of the earthGeb
-kebab	ncubes of meat marinated and cooked on a skewer usually with vegetableskabob,shish kebab
+keaton	nUnited States comedian and actor in silent films noted for his acrobatic skills and deadpan face (1895-1966)Buster Keaton,Joseph Francis Keatoncomedian,actor
+keats	nEnglishman and romantic poet (1795-1821)John Keatspoet
+keb	nEgyptian god of the earth; father of Osiris and IsisGebEgyptian deity
+kebab	ncubes of meat marinated and cooked on a skewer usually with vegetableskabob,shish kebabdish,souvlaki
 kebabs	=kebab
 kebs	=keb
-kedgeree	na dish of rice and hard-boiled eggs and cooked flaked fish
-keel	na projection or ridge that suggests a keelnthe median ridge on the breastbone of birds that flynone of the main longitudinal beams (or plates) of the hull of a vessel
-keelboat	nriver boat with a shallow draught and a keel but no sails
+kedgeree	na dish of rice and hard-boiled eggs and cooked flaked fishdish
+keel	na projection or ridge that suggests a keelprojectionnthe median ridge on the breastbone of birds that flycarinanone of the main longitudinal beams (or plates) of the hull of a vessel; can extend vertically into the water to provide lateral stabilitybeam,bilge keelvwalk as if unable to control one's movementsstagger,lurch,reel,careen,swagThe drunken man staggered into the room
+keelboat	nriver boat with a shallow draught and a keel but no sails; used to carry freight; moved by rowing or punting or towingriver boat
 keelboats	=keelboat
-keeled	=keel
+keeled	adjhaving a ridge or shaped like a ridge or suggesting the keel of a shipridged,carinate,carinateda carinate sepalvpast tense or past participle of keelkeel
 keeling	=keel
 keels	=keel
-keelson	na longitudinal beam connected to the keel of ship to strengthen it
-keen	na funeral lament sung with loud wailingvexpress grief verballylamentadjhaving or demonstrating ability to recognize or draw fine distinctionsacute,discriminating,incisive,knifelike,penetrating,penetrative,piercing,sharp
+keelson	na longitudinal beam connected to the keel of ship to strengthen itbeam
+keen	na funeral lament sung with loud wailingdirgevexpress grief verballylamentwe lamented the death of the childexpress emotionadjhaving or demonstrating ability to recognize or draw fine distinctionssharp,incisive,penetrating,acute,discriminating,knifelike,penetrative,piercingunperceptivean acute observer of politics and politiciansincisive commentsadjintense or sharpexquisitemildsuffered exquisite painfelt exquisite pleasureintenseadjvery goodgreat,bully,swell,bang-up,corking,cracking,dandy,groovy,neat,niftybadhe did a bully joba neat sports caradjpainful as if caused by a sharp instrumentcutting,knifelike,piercing,stabbing,lancinate,lancinatingdulla cutting windkeen windsadjhaving a sharp cutting edge or pointdulla keen bladesharp,keenness
 keener	=keen
 keening	=keen
-keenly	advin a keen and discriminating manner
-keenness	na quick and penetrating intelligenceacuteness,acuity,sharpnessna positive feeling of wanting to push ahead with somethingeagerness,avidity,avidnessnthinness of edge or fineness of pointsharpnessdullness
+keenly	advin a keen and discriminating mannerhe was keenly aware of his own shortcomingskeen
+keenness	na quick and penetrating intelligencesharpness,acuteness,acuityhe argued with great acutenessI admired the keenness of his mindna positive feeling of wanting to push ahead with somethingeagerness,avidity,avidnessnthinness of edge or fineness of pointsharpnessshape,sharp,acuteness
 keens	=keen
-keep	nthe financial means whereby one livessupport,livelihood,living,bread and butter,sustenancenthe main tower within the walls of a medieval castle or fortressdonjon,dungeonna cell in a jail or prisonhold
+keep	vkeep in a certain state, position, or activity; e.g., "keep clean"hold,maintainhold in placeShe always held herself as a ladypressurizevcontinue a certain state, condition, or activitycontinue,proceed,go on,go alongKeep on working!We continued to work into the nightvretain possession ofhold onloseCan I keep my old stuffed animals?She kept her maiden name after she marriedhave,keeping,hold overvstop (someone or something) from doing something or being in a certain statepreventWe must prevent the cancer from spreadingHis snoring kept me from falling asleepdefendvconform one's action or practice toobservebreakkeep appointmentsshe never keeps her promiseskeeping,make goodvstick to correctly or closelyobserve,maintainThe pianist kept time with the metronomekeep countnthe financial means whereby one livessupport,livelihood,living,sustenance,bread and buttereach child was expected to pay for their keephe applied to the state for supportnthe main tower within the walls of a medieval castle or fortressdungeon,donjonstrongholdna cell in a jail or prisonholdcell
 keeped	=keep
-keeper	nsomeone in charge of other peoplenone having charge of buildings or grounds or animalscustodian,steward
+keeper	nsomeone in charge of other peopleam I my brother's keeper?guardian,keep,baby farmernone having charge of buildings or grounds or animalscustodian,stewardguardian,keep,caretaker
 keepers	=keeper
 keeping	=keep
 keeps	=keep
 keepsake	nsomething of sentimental valuesouvenir,token,relic
 keepsakes	=keepsake
-keeshond	na spitz-like dog having a shaggy greyish coat and tightly curled tail originating in Holland
-keg	nthe quantity contained in a kegkegfulnsmall cask or barrel
+keeshond	na spitz-like dog having a shaggy greyish coat and tightly curled tail originating in Hollandspitz
+keeshonden	=keeshond
+keg	nthe quantity contained in a kegkegfulcontainerfulnsmall cask or barrelbarrel,firkin
 kegs	=keg
-keller	nUnited States lecturer and writer who was blind and deaf from the age of 19 monthsHelen Keller,Helen Adams Keller
-kellogg	nUnited States food manufacturer who (with his brother) developed a breakfast cereal of crisp flakes of rolled and toasted wheat and cornW. K. Kellogg,Will Keith Kellog
-kelly	nUnited States circus clown (1898-1979)Emmett Kelly,Weary WillienUnited States film actress who retired when she married into the royal family of Monaco (1928-1982)Grace Kelly,Grace Patricia Kelly,Princess Grace of MonaconUnited States dancer who performed in many musical films (1912-1996)Gene Kelly,Eugene Curran Kelly
-keloid	nraised pinkish scar tissue at the site of an injurycheloid
+keller	nUnited States lecturer and writer who was blind and deaf from the age of 19 months; Anne Sullivan taught her to read and write and speak; Helen Keller graduated from college and went on to champion the cause of blind…Helen Keller,Helen Adams Kellerlecturer,author
+kellogg	nUnited States food manufacturer who (with his brother) developed a breakfast cereal of crisp flakes of rolled and toasted wheat and corn; he established a company to manufacture the cereal (1860-1951)W. K. Kellogg,Will Keith Kellogfood manufacturer
+kelly	nUnited States circus clown (1898-1979)Emmett Kelly,Weary WillieclownnUnited States film actress who retired when she married into the royal family of Monaco (1928-1982)Grace Kelly,Grace Patricia Kelly,Princess Grace of MonaconUnited States dancer who performed in many musical films (1912-1996)Gene Kelly,Eugene Curran Kellydancer,choreographer
+keloid	nraised pinkish scar tissue at the site of an injury; results from excessive tissue repaircheloidscar
 keloids	=keloid
-kelp	nlarge brown seaweeds having fluted leathery fronds
-kelpie	n(Scottish folklore) water spirit in the form of a horse that likes to drown its riderskelpynan Australian sheepdog with pointed ears
+kelp	nlarge brown seaweeds having fluted leathery frondsbrown algae,sea tangle
+kelpie	n(Scottish folklore) water spirit in the form of a horse that likes to drown its riderskelpyevil spiritnan Australian sheepdog with pointed earsshepherd dog
 kelpies	=kelpie
 kelps	=kelp
-kelt	na member of a European people who once occupied Britain and Spain and Gaul prior to Roman timesCelt
-kelter	nin working orderkilter
-kelvin	nthe basic unit of thermodynamic temperature adopted under the Systeme International d'UnitesKnBritish physicist who invented the Kelvin scale of temperature and pioneered undersea telegraphy (1824-1907)First Baron Kelvin,William Thompson
+kelt	na member of a European people who once occupied Britain and Spain and Gaul prior to Roman timesCeltEuropean,Gael
+kelter	nin working orderkilterout of kilterin good kilterorder
+kelvin	nthe basic unit of thermodynamic temperature adopted under the Systeme International d'Unitestemperature unit
 kelvins	=kelvin
-kempt	adj(of hair) neat and tidytidy
-ken	nrange of what one can know or understandcognizancenthe range of visionsight
-kenaf	nfiber from an East Indian plant Hibiscus cannabinusdeccan hempnvaluable fiber plant of East Indies now widespread in cultivationkanaf,deccan hemp,bimli,bimli hemp,Indian hemp,Bombay hemp,Hibiscus cannabinus
-kendal	na green dye, often used to color cloth, which is obtained from the woad plantKendal green
-kendall	nUnited States biochemist who discovered cortisone (1886-1972)Edward Kendall,Edward Calvin Kendall
-kennedy	n35th President of the United StatesJack Kennedy,John Fitzgerald Kennedy,JFK,President Kennedy,President John F. Kennedyna large airport on Long Island to the east of New York CityKennedy Interrnational,Kennedy International Airport
+kempt	adj(of hair) neat and tidytidyungroomeda nicely kempt beardgroomed
+ken	nrange of what one can know or understandcognizancebeyond my kenknowingnthe range of visionsightout of sight of landreach
+kenaf	nfiber from an East Indian plant Hibiscus cannabinusdeccan hemphempnvaluable fiber plant of East Indies now widespread in cultivationkanaf,bimli,deccan hemp,bimli hemp
+kendal	na green dye, often used to color cloth, which is obtained from the woad plantKendal greendye
+kendall	nUnited States biochemist who discovered cortisone (1886-1972)Edward Kendall,Edward Calvin Kendallbiochemist
+kennedy	n35th President of the United States; established the Peace Corps; assassinated in Dallas (1917-1963)JFK,Jack Kennedy,John Fitzgerald Kennedy,President Kennedy,President John F. Kennedyna large airport on Long Island to the east of New York CityKennedy Interrnational,Kennedy International Airportairport
 kennedys	=kennedy
-kennel	noutbuilding that serves as a shelter for a dogdoghouse,dog housevput up in a kennel
+kennel	noutbuilding that serves as a shelter for a dogdoghouse,dog houseoutbuilding,sheltervput up in a kennelkennel a dogshelter
 kenneled	=kennel
-kennelly	nUnited States electrical engineer noted for his work on the theory of alternating currentsA. E. Kennelly,Arthur Edwin Kennelly
+kennelled	=kennel
+kennelling	=kennel
+kennelly	nUnited States electrical engineer noted for his work on the theory of alternating currents; independently of Oliver Heaviside he discovered the existence of an atmospheric layer that reflects radio waves back to earth…A. E. Kennelly,Arthur Edwin Kennellyelectrical engineer
 kennels	=kennel
-kenning	nconventional metaphoric name for something, used especially in Old English and Old Norse poetry
+kenning	nconventional metaphoric name for something, used especially in Old English and Old Norse poetryfigure of speech
 kennings	=kenning
 keno	na game in which numbered balls are drawn at random and players cover the corresponding numbers on their cardslotto,bingo,beano
 kens	=ken
-kent	na county in southeastern England on the English ChannelnUnited States painter noted for his woodcuts (1882-1971)Rockwell Kent
-kentish	none of the major dialects of Old EnglishJutishna dialect of Middle English
+kent	na county in southeastern England on the English Channel; formerly an Anglo-Saxon kingdom, it was the first to be colonized by the RomanscountynUnited States painter noted for his woodcuts (1882-1971)Rockwell Kentpainter
+kentish	none of the major dialects of Old EnglishJutishOld Englishna dialect of Middle EnglishMiddle English
 kents	=kent
-kentuckian	na native or resident of KentuckyBluegrass Stater
+kentuckian	na native or resident of KentuckyBluegrass StaterAmerican
 kentuckians	=kentuckian
-kentucky	na state in east central United StatesBluegrass State,KY
-kenya	na republic in eastern AfricaRepublic of Kenya
-kenyan	na native or inhabitant of Kenyaadjof or relating to or characteristic of Kenya or its people
+kentucky	na state in east central United States; a border state during the American Civil War; famous for breeding race horsesKY,Bluegrass StateAmerican state
+kenya	na republic in eastern Africa; achieved independence from the United Kingdom in 1963; major archeological discoveries have been made in the Great Rift Valley in KenyaRepublic of KenyaAfrican country,Kenyan
+kenyan	na native or inhabitant of KenyaAfricanadjof or relating to or characteristic of Kenya or its peopleKenyan mountainsKenya
 kenyans	=kenyan
 kepi	na cap with a flat circular top and a visorpeaked cap,service cap,yachting cap
-kepler	nGerman astronomer who first stated laws of planetary motion (1571-1630)Johannes Kepler,Johan Kepler
+kepler	nGerman astronomer who first stated laws of planetary motion (1571-1630)Johannes Kepler,Johan Keplerastronomer
 kept	=keep
-ker	adjdenoting a quantity consisting of 1,000 items or unitsthousand,one thousand,1000,m,k
-keratin	na fibrous scleroprotein that occurs in the outer layer of the skin and in horny tissues such as hair, feathers, nails, and hoovesceratin
-keratinization	norganic process by which keratin is deposited in cells and the cells become horny (as in nails and hair)keratinisation
+keratin	na fibrous scleroprotein that occurs in the outer layer of the skin and in horny tissues such as hair, feathers, nails, and hoovesceratinscleroprotein
+keratinization	norganic process by which keratin is deposited in cells and the cells become horny (as in nails and hair)keratinisationorganic process,keratinize
 keratins	=keratin
-keratitis	ninflammation of the cornea causing watery painful eyes and blurred vision
-keratoconjunctivitis	ninflammation of the cornea and conjunctiva
-keratoconus	nabnormal cone-shaped protrusion of the cornea of the eye
-keratoplasty	na surgical procedure in which part or all of a damaged or diseased cornea is replaced by healthy corneal tissue from a donorcorneal graft,corneal transplant
-keratosis	na skin condition marked by an overgrowth of layers of horny skin
-kerb	nan edge between a sidewalk and a roadway consisting of a line of curbstones (usually forming part of a gutter)curb,curbing
+keratitis	ninflammation of the cornea causing watery painful eyes and blurred visioninflammation
+keratoconjunctivitis	ninflammation of the cornea and conjunctivainflammation
+keratoconus	nabnormal cone-shaped protrusion of the cornea of the eye; can be treated by epikeratophakiaastigmatism
+keratoplasty	na surgical procedure in which part or all of a damaged or diseased cornea is replaced by healthy corneal tissue from a donorcorneal graft,corneal transplantplastic surgery,transplant,epikeratophakia
+keratosis	na skin condition marked by an overgrowth of layers of horny skinskin disease,wart
+kerb	nan edge between a sidewalk and a roadway consisting of a line of curbstones (usually forming part of a gutter)curb,curbingedge
 kerbs	=kerb
-kerchief	na square scarf that is folded into a triangle and worn over the head or about the neck
+kerchief	na square scarf that is folded into a triangle and worn over the head or about the neckscarf,headscarf
 kerchiefs	=kerchief
-kern	nUnited States composer of musical comedies (1885-1945)Jerome Kern,Jerome David Kernnthe part of a metal typeface that projects beyond its bodyvfurnish with a kernkern
-kernel	nthe inner and usually edible part of a seed or grain or nut or fruit stonemeatna single whole grain of a cerealnthe choicest or most essential or most vital part of some idea or experiencesubstance,core,center,centre,essence,gist,heart,heart and soul
+kern	nthe part of a metal typeface that projects beyond its bodytypevfurnish with a kernprovidevremove a portion of space between (adjacent letters)get rid of
+kernel	nthe inner and usually edible part of a seed or grain or nut or fruit stonemeatblack walnut kernels are difficult to get out of the shellplant partna single whole grain of a cereala kernel of corngrain,cornnthe choicest or most essential or most vital part of some idea or experiencecenter,substance,core,essence,heart,sum,centre,gist,inwardness,marrowthe gist of the prosecutor's argumentthe heart and soul of the Republican Party
 kernels	=kernel
 kernes	=kern
 kerning	=kern
 kerns	=kern
 kerosene	na flammable hydrocarbon oil used as fuel in lamps and heaterskerosine,lamp oil,coal oil
-kerouac	nUnited States writer who was a leading figure of the beat generation (1922-1969)Jack Kerouac,Jean-Louis Lebris de Kerouac
-kerygma	npreaching the gospel of Christ in the manner of the early churchkerugma
-kest	adjdenoting a quantity consisting of 1,000 items or unitsthousand,one thousand,1000,m,k
-kestrel	nsmall North American falconsparrow hawk,American kestrel,Falco sparveriusnsmall Old World falcon that hovers in the air against a windFalco tinnunculus
+kerouac	nUnited States writer who was a leading figure of the beat generation (1922-1969)Jack Kerouac,Jean-Louis Lebris de Kerouacauthor
+kerygma	npreaching the gospel of Christ in the manner of the early churchkerugmapreaching
+kestrel	nsmall North American falconsparrow hawkfalconnsmall Old World falcon that hovers in the air against a windfalcon
 kestrels	=kestrel
-ketamine	na general anesthetic and tranquilizer (not a barbiturate) that is administered intravenously or intramuscularlyketamine hydrochloride,Ketalar
-ketch	na sailing vessel with two masts
+ketamine	na general anesthetic and tranquilizer (not a barbiturate) that is administered intravenously or intramuscularly; used mainly by veterinarians or for minor surgery with geriatric or pediatric patients; taken in large…ketamine hydrochloridegeneral anesthetic,club drug
+ketch	na sailing vessel with two masts; the mizzen is forward of the rudderpostsailing vessel
 ketches	=ketch
 ketchup	nthick spicy sauce made from tomatoescatsup,cetchup,tomato ketchup
 ketchups	=ketchup
-ketone	nany of a class of organic compounds having a carbonyl group linked to a carbon atom in each of two hydrocarbon radicals
+ketone	nany of a class of organic compounds having a carbonyl group linked to a carbon atom in each of two hydrocarbon radicalsorganic compound,acetone
 ketones	=ketone
-ketosis	nan abnormal increase of ketone bodies in the blood as in diabetes mellitusketonemia,acetonemia
-kettering	nUnited States electrical engineer who made numerous automotive improvements (including the electric starter) (1876-1958)Charles Kettering,Charles Franklin Kettering
-kettle	na metal pot for stewing or boilingboilernthe quantity a kettle will holdkettlefuln(geology) a hollow (typically filled by a lake) that results from the melting of a mass of ice trapped in glacial depositskettle hole
+ketosis	nan abnormal increase of ketone bodies in the blood as in diabetes mellitusacetonemia,ketonemiasymptom
+kettering	nUnited States electrical engineer who made numerous automotive improvements (including the electric starter) (1876-1958)Charles Kettering,Charles Franklin Ketteringengineer
+kettle	na metal pot for stewing or boiling; usually has a lidboilerpot,teakettlenthe quantity a kettle will holdkettlefulcontainerfuln(geology) a hollow (typically filled by a lake) that results from the melting of a mass of ice trapped in glacial depositskettle holeholena large hemispherical brass or copper percussion instrument with a drumhead that can be tuned by adjusting the tension on itkettledrum,tympanum,tympani,timpani
 kettledrum	na large hemispherical brass or copper percussion instrument with a drumhead that can be tuned by adjusting the tension on itkettle,tympanum,tympani,timpani
 kettledrums	=kettledrum
 kettles	=kettle
-key	nmetal device shaped in such a way that when it is inserted into the appropriate lock the lock's mechanism can be rotatednsomething crucial for explainingnpitch of the voice
-keyboard	ndevice consisting of a set of keys on a piano or organ or typewriter or typesetting machine or computer or the likenholder consisting of an arrangement of hooks on which keys or locks can be hung
-keyboardist	na musician who plays a keyboard instrument
+key	nmetal device shaped in such a way that when it is inserted into the appropriate lock the lock's mechanism can be rotateddevice,ignition keynsomething crucial for explainingthe key to development is economic integrationexplanationnpitch of the voicehe spoke in a low keypitchnany of 24 major or minor diatonic scales that provide the tonal framework for a piece of musictonalitymusical notation,major keyna winged often one-seed indehiscent fruit as of the ash or elm or maplesamara,key fruitachenena coral reef off the southern coast of Floridacaycoral reefvidentify as in botany or biology, for exampleidentify,describe,name,discover,distinguish,key outvprovide with a keyWe were keyed after the locks were changed in the buildingprovidevvandalize a car by scratching the sides with a keyHis new Mercedes was keyed last night in the parking lotvandalizevregulate the musical pitch ofharmonizevharmonize with or adjust tokey one's actions to the voters' prevailing attitudereconcileadjserving as an essential componentcentral,fundamental,cardinal,primalunimportanta cardinal rulethe central cause of the problem
+keyboard	ndevice consisting of a set of keys on a piano or organ or typewriter or typesetting machine or computer or the likedevice,computer keyboardnholder consisting of an arrangement of hooks on which keys or locks can be hungholder
+keyboardist	na musician who plays a keyboard instrumentmusician
 keyboards	=keyboard
 keyed	=key
 keyes	=key
-keyhole	nthe hole where a key is inserted
+keyhole	nthe hole where a key is insertedhole
 keyholes	=keyhole
 keying	=key
-keyless	adjlacking or not requiring a keykeyed
-keynes	nEnglish economist who advocated the use of government monetary and fiscal policy to maintain full employment without inflation (1883-1946)John Maynard Keynes
-keynesian	na follower of the economic theories of John Maynard Keynesadjof or relating to John Maynard Keynes or to his economic theories
-keynesianism	nthe economic theories of John Maynard Keynes who advocated government monetary and fiscal programs intended to stimulate business activity and incr…
+keyless	adjlacking or not requiring a keykeyeda keyless lock operated by a series of pushbuttons
+keynes	nEnglish economist who advocated the use of government monetary and fiscal policy to maintain full employment without inflation (1883-1946)John Maynard Keyneseconomist,Keynesian
+keynesian	na follower of the economic theories of John Maynard Keynesfolloweradjof or relating to John Maynard Keynes or to his economic theoriesKeynes
+keynesianism	nthe economic theories of John Maynard Keynes who advocated government monetary and fiscal programs intended to stimulate business activity and increase employmenteconomic theory
 keynesians	=keynesian
-keynote	nthe principal theme in a speech or literary workna fundamental or central idean(music) the first note of a diatonic scaletonic
+keynote	nthe principal theme in a speech or literary worksubjectna fundamental or central ideaidean(music) the first note of a diatonic scaletonicnotevset the keynote ofComfort keynotes this designer's Fall collectionsetvgive the keynote address to (an audience)speak
 keynotes	=keynote
-keypad	na keyboard that is a data input device for computerscomputer keyboard
+keypad	na keyboard that is a data input device for computers; arrangement of keys is modelled after the typewriter keyboardcomputer keyboardkeyboard,data input device
 keys	=key
-keystone	na central cohesive source of support and stabilityanchor,mainstay,backbone,linchpin,lynchpinnthe central building block at the top of an arch or vaultkey,headstone
+keystone	na central cohesive source of support and stabilityanchor,backbone,mainstay,linchpin,lynchpinfaith is his anchorthe keystone of campaign reform was the ban on soft moneynthe central building block at the top of an arch or vaultkey,headstonebuilding block,quoin
 keystones	=keystone
-keystrokes	nthe stroke of a keykeystroke,key stroke
-kg	none thousand gramskilogram,kilo
-kgb	nformerly the predominant security police organization of Soviet RussiaCommittee for State Security,Soviet KGB
+kg	none thousand grams; the basic unit of mass adopted under the Systeme International d'Uniteskilogram,kiloa kilogram is approximately 2.2 poundsmetric weight unit,key
+kgb	nformerly the predominant security police organization of Soviet RussiaCommittee for State Security,Soviet KGBRussian agency
 kgs	=kg
-khadi	na coarse homespun cotton cloth made in Indiakhaddar
-khaki	na sturdy twilled cloth of a yellowish brown color used especially for military uniformsadjof a yellowish brown color
-khakis	na military uniform made of khaki fabricna sturdy twilled cloth of a yellowish brown color used especially for military uniformskhaki
-khalsa	nthe group of initiated Sikhs to which devout orthodox Sikhs are ritually admitted at puberty
-khamsin	nan oppressively hot southerly wind from the Sahara that blows across Egypt in the spring
-khan	na title given to rulers or other important people in Asian countriesnan inn in some eastern countries with a large courtyard that provides accommodation for caravanscaravansary,caravanserai,caravan inn
-khanate	nthe realm of a khannthe position of a khan
+khadi	na coarse homespun cotton cloth made in Indiakhaddarcloth
+khaki	na sturdy twilled cloth of a yellowish brown color used especially for military uniformsclothadjof a yellowish brown colorachromaticchromatic
+khakis	na military uniform made of khaki fabricmilitary uniform
+khalsa	nthe group of initiated Sikhs to which devout orthodox Sikhs are ritually admitted at puberty; founded by the tenth and last Guru in 1699religion
+khamsin	nan oppressively hot southerly wind from the Sahara that blows across Egypt in the springwind
+khan	na title given to rulers or other important people in Asian countriesrulernan inn in some eastern countries with a large courtyard that provides accommodation for caravanscaravansary,caravanserai,caravan inn
+khanate	nthe realm of a khanlandnthe position of a khanposition
 khanates	=khanate
 khans	=khan
-kharkiv	na city in northeastern UkraineKharkov
-kharkov	na city in northeastern UkraineKharkiv
-khartoum	nthe capital of Sudan located at the confluence of the Blue Nile and White Nilecapital of Sudan
-khat	nthe leaves of the shrub Catha edulis which are chewed like tobacco or used to make teakat,qat,quat,cat,Arabian tea,African tea
-khaya	nAfrican mahogany treesgenus Khaya
-khedive	none of the Turkish viceroys who ruled Egypt between 1867 and 1914
-khmer	nthe Mon-Khmer language spoken in Cambodiana native or inhabitant of Cambodia
+kharkiv	na city in northeastern Ukraine; former capital of the UkraineKharkovcity
+kharkov	na city in northeastern Ukraine; former capital of the UkraineKharkivcity
+khartoum	nthe capital of Sudan located at the confluence of the Blue Nile and White Nilecapital of Sudannational capital
+khat	nthe leaves of the shrub Catha edulis which are chewed like tobacco or used to make tea; has the effect of a euphoric stimulantkat,qat,quat,catin Yemen kat is used daily by 85% of adults
+khaya	nAfrican mahogany treesgenus Khayarosid dicot genus
+khedive	none of the Turkish viceroys who ruled Egypt between 1867 and 1914viceroy
+khmer	nthe Mon-Khmer language spoken in CambodiaMon-Khmerna native or inhabitant of CambodiaCambodian
 khmers	=khmer
-khomeini	nIranian religious leader of the ShiitesRuholla Khomeini,Ayatollah Khomeini,Ayatollah Ruholla Khomeini
-khrushchev	nSoviet statesman and premier who denounced Stalin (1894-1971)Nikita Khrushchev,Nikita Sergeyevich Khrushchev
-khz	none thousand periods per secondkilohertz,kilocycle per second,kilocycle,kc
-ki	nthe circulating life energy that in Chinese philosophy is thought to be inherent in all thingsqi,chi,ch'ingoddess personifying earth
-kiang	nwild ass of Tibet and MongoliaEquus kiang
-kibble	ncoarsely ground grain in the form of pellets (as for pet food)nan iron bucket used for hoisting in wells or mining
+khomeini	nIranian religious leader of the Shiites; when Shah Pahlavi's regime fell Khomeini established a new constitution giving himself supreme powers (1900-1989)Ruholla Khomeini,Ayatollah Khomeini,Ayatollah Ruholla Khomeini
+khrushchev	nSoviet statesman and premier who denounced Stalin (1894-1971)Nikita Khrushchev,Nikita Sergeyevich Khrushchevstatesman
+khz	none thousand periods per secondkc,kilohertz,kilocycle,kilocycle per second
+ki	nthe circulating life energy that in Chinese philosophy is thought to be inherent in all things; in traditional Chinese medicine the balance of negative and positive forms in the body is believed to be essential for good…qi,chi,ch'i
+kiang	nwild ass of Tibet and Mongoliawild ass
+kibble	ncoarsely ground grain in the form of pellets (as for pet food)mealnan iron bucket used for hoisting in wells or miningpail
 kibbles	=kibble
-kibbutz	na collective farm or settlement owned by its members in modern Israel
-kibe	nulcerated chilblain on the heel
-kibitz	vmake unwanted and intrusive commentskibbitz
-kibitzer	n(Yiddish) a meddler who offers unwanted advice to others
+kibbutz	na collective farm or settlement owned by its members in modern Israel; children are reared collectivelycollective farm
+kibbutzim	=kibbutz
+kibe	nulcerated chilblain on the heelchilblain
+kibitz	vmake unwanted and intrusive commentskibbitzpoint out,kibitzer
+kibitzer	n(Yiddish) a meddler who offers unwanted advice to othersmeddler,kibitz
 kibitzing	=kibitz
-kibosh	vstop from happening or developingstop,halt,block
-kick	nthe act of delivering a blow with the footboot,kickingnthe swift release of a store of affective forcebang,boot,charge,rush,flush,thrillnthe backward jerk of a gun when it is firedrecoil
-kickapoo	na member of the Algonquian people formerly inhabiting southern Wisconsin and northern Illinoisnthe Algonquian language of the Kickapoo
-kickback	na commercial bribe paid by a seller to a purchasing agent in order to induce the agent to enter into the transaction
+kibosh	vstop from happening or developingstop,halt,blockBlock his electionHalt the process
+kick	nthe act of delivering a blow with the footboot,kickinghe gave the ball a powerful kickthe team's kicking was excellentblow,goal-kicknthe swift release of a store of affective forcethrill,bang,boot,charge,rush,flushthey got a great bang out of itwhat a boot!nthe backward jerk of a gun when it is firedrecoilmovementninformal terms for objectinggripe,beef,bitch,squawkI have a gripe about the service herenthe sudden stimulation provided by strong drink (or certain drugs)a sidecar is a smooth drink but it has a powerful kickstimulusna rhythmic thrusting movement of the legs as in swimming or calisthenicskickingthe kick must be synchronized with the arm movementsthe swimmer's kicking left a wake behind himmovement,swimming kickvdrive or propel with the footpropel,kicker,kickingvthrash about or strike out with the feetstrike outvstrike with the footThe boy kicked the dogKick the door downhit,kicking,scuffvkick a leg updancevspring back, as from a forceful thrustrecoil,kick backThe gun kicked back into my shoulderbouncevstop consuminggive upkick a habitgive up alcoholwaive
+kickapoo	na member of the Algonquian people formerly inhabiting southern Wisconsin and northern IllinoisAlgonquiannthe Algonquian language of the KickapooAlgonquian
+kickback	na commercial bribe paid by a seller to a purchasing agent in order to induce the agent to enter into the transactionbribe,kick back
 kickbacks	=kickback
 kicked	=kick
-kicker	na player who kicks the football
+kicker	na player who kicks the footballfootball player,kick,dropkicker
 kickers	=kicker
 kicking	=kick
-kickings	=kicking
-kickoff	n(football) a kick from the center of the field to start a football game or to resume it after a scorenthe time at which something is supposed to beginbeginning,commencement,first,outset,get-go,start,starting time,showtimemiddle,endna start given to contestantssend-off,start-off
+kickoff	n(football) a kick from the center of the field to start a football game or to resume it after a scoreplace-kicking,beginningnthe time at which something is supposed to beginbeginning,start,outset,first,commencement,get-go,showtime,offset,starting timethey got an early startshe knew from the get-go that he was the man for herna start given to contestantssend-off,start-offI was there with my parents at the kickoffstart,kick off
 kickoffs	=kickoff
 kicks	=kick
-kid	na young person of either sexchild,youngster,minor,shaver,nipper,small fry,tiddler,tikensoft smooth leather from the hide of a young goatkidskinnEnglish dramatist (1558-1594)Kyd,Thomas Kyd,Thomas Kid
-kidd	nScottish sea captain who was hired to protect British shipping in the Indian Ocean and then was accused of piracy and hanged (1645-1701)William Kidd,Captain Kidd
+kid	na young person of either sexchild,youngster,minor,shaver,nipper,tiddler,tike,tyke,fry,nestlingshe writes books for childrenthey're just kidsnsoft smooth leather from the hide of a young goatkidskinkid glovesleatherna human offspring (son or daughter) of any agechildthey had three childrenthey were able to send their kids to collegeoffspring,army bratnyoung goatgoatvtell false information to for funpull the leg ofAre you pulling my leg?take invbe silly or tease one anotherchaff,banter,jolly,joshAfter we relaxed, we just kidded around
+kidd	nScottish sea captain who was hired to protect British shipping in the Indian Ocean and then was accused of piracy and hanged (1645-1701)William Kidd,Captain Kiddcaptain
+kidded	=kid
 kiddies	=kiddy
 kidding	=kid
-kiddy	na young child
-kidnap	vtake away to an undisclosed location against their will and usually in order to extract a ransomnobble,abduct,snatch
+kiddy	na young childchild
+kidnap	vtake away to an undisclosed location against their will and usually in order to extract a ransomnobble,abduct,snatchThe industrialist's son was kidnapped
 kidnapped	=kidnap
 kidnapper	nsomeone who unlawfully seizes and detains a victim (usually for ransom)kidnaper,abductor,snatcher
 kidnappers	=kidnapper
 kidnapping	=kidnap
-kidnappings	=kidnapping
 kidnaps	=kidnap
-kidney	neither of two bean-shaped excretory organs that filter wastes (especially urea) from the blood and excrete them and water in urine
+kidney	neither of two bean-shaped excretory organs that filter wastes (especially urea) from the blood and excrete them and water in urineurine passes out of the kidney through ureters to the bladderexcretory organ
 kidneys	=kidney
 kids	=kid
-kidskin	nsoft smooth leather from the hide of a young goatkid
-kierkegaard	nDanish philosopher who is generally considered. along with Nietzsche, to be a founder of existentialism (1813-1855)Soren Kierkegaard,Soren Aabye Kierkegaard
+kidskin	nsoft smooth leather from the hide of a young goatkidkid glovesleather
+kierkegaard	nDanish philosopher who is generally considered. along with Nietzsche, to be a founder of existentialism (1813-1855)Soren Kierkegaard,Soren Aabye Kierkegaardphilosopher
 kies	=ky
-kiev	ncapital and largest city of the UkraineKyyiv,capital of the Ukraine
-kigali	nthe national capital and largest city of Rwandacapital of Rwanda
+kiev	ncapital and largest city of the Ukraine; a major manufacturing and transportation centerKyyiv,capital of the Ukrainenational capital
+kigali	nthe national capital and largest city of Rwanda; located in central Rwandacapital of Rwandanational capital
 kike	n(ethnic slur) offensive term for a Jewhymie,sheeny,yid
 kikes	=kike
-kiley	nan Australian boomerangkylie
-kilimanjaro	nthe highest peak in AfricaMount Kilimanjaro
-kill	nthe act of terminating a lifekilling,putting to deathnthe destruction of an enemy plane or ship or tank or missilevcause to die
-killable	adjfit to kill, especially for food
-killdeer	nAmerican plover of inland waters and fields having a distinctive crykildeer,killdeer plover,Charadrius vociferus
+kiley	nan Australian boomerang; one side flat and the other convexkylieboomerang
+kilimanjaro	nthe highest peak in Africa; located in northeastern Tanzania; 19,340 feet highMount Kilimanjaromountain peak
+kill	vcause to die; put to death, usually intentionally or knowinglyThis man killed several people when he tried to rob a bankThe farmer killed a pig for the holidayskillable,killer,eliminatevthwart the passage ofdefeat,vote down,shoot down,vote outkill a motionhe shot down the student's proposalvend or extinguish by forceful meansstamp outStamp out poverty!endvbe fatalcigarettes killdrunken driving killsbevbe the source of great pain forThese new shoes are killing me!ache,killervoverwhelm with hilarity, pleasure, or admirationThe comedian was so funny, he was killing me!overcomenthe act of terminating a lifekilling,putting to deathending,deathblownthe destruction of an enemy plane or ship or tank or missilethe pilot reported two kills during the missiondestruction
+killable	adjfit to kill, especially for foodinedibleeatable,kill
+killdeer	nAmerican plover of inland waters and fields having a distinctive crykildeer,killdeer ploverplover
 killed	=kill
-killer	nsomeone who causes the death of a person or animalslayernthe causal agent resulting in deathcause of deathna difficulty that is hard to deal with
+killer	nsomeone who causes the death of a person or animalslayerperson,kill,executionernthe causal agent resulting in deathcause of deathheart disease is the biggest killer in the United Statescause,killna difficulty that is hard to deal withthat exam was a real killerdifficulty,killnpredatory black-and-white toothed whale with large dorsal fin; common in cold seasorca,grampus,killer whale,sea wolf
 killers	=killer
-killifish	nsmall mostly marine warm-water carp-like schooling fishes
+killifish	nsmall mostly marine warm-water carp-like schooling fishes; used as bait or aquarium fishes or in mosquito controlcyprinodont,mummichog
+killifishes	=killifish
 killing	=kill
-killingly	advin a very humorous mannersidesplittingly
-killings	=killing
+killingly	advin a very humorous mannersidesplittinglykilling
 killjoy	nsomeone who spoils the pleasure of othersspoilsport,wet blanket,party pooper
 killjoys	=killjoy
 kills	=kill
-kiln	na furnace for firing or burning or drying such things as porcelain or bricks
+kiln	na furnace for firing or burning or drying such things as porcelain or bricksfurnace,brickkiln
 kilns	=kiln
-kilo	none thousand gramskilogram,kg
-kilocalorie	na unit of heat equal to the amount of heat required to raise the temperature of one kilogram of water by one degree at one atmosphere pressureCalorie,kilogram calorie,large calorie,nutritionist's calorie
+kilo	none thousand grams; the basic unit of mass adopted under the Systeme International d'Uniteskilogram,kga kilogram is approximately 2.2 poundsmetric weight unit,key
+kilocalorie	na unit of heat equal to the amount of heat required to raise the temperature of one kilogram of water by one degree at one atmosphere pressure; used by nutritionists to characterize the energy-producing potential in foodkilogram calorie,large calorie,nutritionist's calorie
 kilocalories	=kilocalorie
-kilocycles	none thousand periods per secondkilohertz,kHz,kilocycle per second,kilocycle,kc
-kilogram	none thousand gramskg,kilo
+kilogram	none thousand grams; the basic unit of mass adopted under the Systeme International d'Uniteskg,kiloa kilogram is approximately 2.2 poundsmetric weight unit,key
 kilograms	=kilogram
-kilometer	na metric unit of length equal to 1000 meters (or 0.621371 miles)kilometre,km,klick
+kilometer	na metric unit of length equal to 1000 meters (or 0.621371 miles)km,kilometre,klick
 kilometers	=kilometer
 kilometre	na metric unit of length equal to 1000 meters (or 0.621371 miles)kilometer,km,klick
 kilometres	=kilometre
 kilos	=kilo
-kiloton	none thousand tonsna measure of explosive power (of an atomic weapon) equal to that of 1000 tons of TNT
+kiloton	none thousand tonsavoirdupois unitna measure of explosive power (of an atomic weapon) equal to that of 1000 tons of TNTexplosive unit
 kilotons	=kiloton
-kilovolt	na unit of potential equal to a thousand voltskV
+kilovolt	na unit of potential equal to a thousand voltspotential unit
 kilovolts	=kilovolt
-kilowatt	na unit of power equal to 1000 wattskW
+kilowatt	na unit of power equal to 1000 wattspower unit
 kilowatts	=kilowatt
-kilt	na knee-length pleated tartan skirt worn by men as part of the traditional dress in the Highlands of northern Scotland
-kilter	nin working orderkelter
+kilt	na knee-length pleated tartan skirt worn by men as part of the traditional dress in the Highlands of northern Scotlandskirt
+kilter	nin working orderkelterout of kilterin good kilterorder
 kilts	=kilt
-kimberley	ncity in central South Africa
-kimberlite	na rare type of peridotite that sometimes contains diamonds
+kimberley	ncity in central South Africa; center for diamond mining and diamond marketingcity
+kimberlite	na rare type of peridotite that sometimes contains diamonds; found in South Africa and Siberiaperidotite
 kimberlites	=kimberlite
-kimono	na loose robe
+kimono	na loose robe; imitated from robes originally worn by Japaneserobe
 kimonos	=kimono
-kin	na person having kinship with another or otherskinsperson,familyngroup of people related by blood or marriagekin group,kinship group,kindred,clan,tribeadjrelated by bloodakin,blood-related,cognate,consanguine,consanguineous,consanguineal
+kin	na person having kinship with another or othersfamily,kinspersonhe's kinhe's familyrelative,kinship,affinengroup of people related by blood or marriageclan,kindred,tribe,kin group,kinship groupadjrelated by bloodakin,blood-related,cognate,consanguine,consanguineous,consanguinealunrelated
 kina	nthe basic unit of money in Papua New Guinea
-kinaesthetic	adjof or relating to kinesthesiskinesthetic
-kinase	nan enzyme that catalyzes the conversion of a proenzyme to an active enzyme
+kinaesthetic	adjof or relating to kinesthesiskinesthetickinesthesis,kinaesthesia
+kinase	nan enzyme that catalyzes the conversion of a proenzyme to an active enzymeenzyme
 kinases	=kinase
-kind	na category of things distinguished by some common characteristic or qualitysort,form,varietyadjhaving or showing a tender and considerate and helpful natureunkindadjagreeable, conducive to comfortgenial
-kinda	advto some (great or small) extentrather,kind of,sort of
+kind	na category of things distinguished by some common characteristic or qualitysort,form,varietysculpture is a form of artwhat kinds of desserts are there?adjhaving or showing a tender and considerate and helpful nature; used especially of persons and their behaviorunkindkind to sick patientsa kind mastergentle,kindly,benignant,benignadjagreeable, conducive to comfortgenialinhospitablea dry climate kind to asthmaticsthe genial sunshinehospitableadjtolerant and forgiving under provocationtolerantunforgivingour neighbor was very kind about the window our son brokeforgiving,kindness
+kinda	advto some (great or small) extentrather,sort of,kind ofit was rather coldthe party was rather nice
 kinder	=kind
-kindergarten	na preschool for children age 4 to 6 to prepare them for primary school
-kindergartener	na child who attends a preschool or kindergartenpreschooler,kindergartner
+kindergarten	na preschool for children age 4 to 6 to prepare them for primary schoolpreschool
+kindergartener	na child who attends a preschool or kindergartenpreschooler,kindergartnerchild
 kindergarteners	=kindergartener
 kindergartens	=kindergarten
-kindergartner	na child who attends a preschool or kindergartenpreschooler,kindergartener
+kindergartner	na child who attends a preschool or kindergartenpreschooler,kindergartenerchild
 kindergartners	=kindergartner
 kindest	=kind
-kindhearted	adjhaving or proceeding from an innately kind dispositionkind-hearted
-kindle	vcatch fireinflamevcause to start burningenkindle,conflagrate,inflamevcall forth (emotions, feelings, and responses)arouse,elicit,enkindle,evoke,fire,raise,provoke
-kindled	=kindle
+kindhearted	adjhaving or proceeding from an innately kind dispositionkind-heartedunkinda generous and kindhearted teacherkind,kindheartedness
+kindle	vcatch fireinflameThe dried grass of the prairie kindled, spreading the flames for milesflare up,kindlingvcause to start burningenkindle,conflagrate,inflameThe setting sun kindled the sky with oranges and redsvcall forth (emotions, feelings, and responses)arouse,evoke,elicit,provoke,fire,raise,enkindlearouse pityraise a smile
+kindled	adjset afireignited,enkindledunlightedthe ignited papera kindled firelightedvpast tense or past participle of kindlekindle
 kindles	=kindle
-kindliness	nfriendliness evidence by a kindly and helpful dispositionhelpfulness
-kindling	=kindle
-kindly	adjshowing or motivated by sympathy and understanding and generositycharitable,benevolent,sympathetic,good-hearted,openhearted,large-heartedadjpleasant and agreeableadvin a kind manner or out of kindnessunkindly
-kindness	nthe quality of being warmhearted and considerate and humane and sympatheticunkindnessntendency to be kind and forgivingforgivingnessna kind actbenignity
+kindlier	=kindly
+kindliest	=kindly
+kindliness	nfriendliness evidence by a kindly and helpful dispositionhelpfulnessfriendliness,kindly
+kindling	nmaterial for starting a firetinder,touchwood,spunk,punknthe act of setting something on fireignition,firing,lighting,inflammationvpresent participle of kindlekindle
+kindly	adjshowing or motivated by sympathy and understanding and generositysympathetic,charitable,benevolent,good-hearted,openhearted,large-heartedunkindwas charitable in his opinions of otherskindly criticismadjpleasant and agreeablemaligna kindly climatekindly breezebenignadvin a kind manner or out of kindnessunkindlyHe spoke kindly to the boyshe kindly overlooked the mistakekind
+kindness	nthe quality of being warmhearted and considerate and humane and sympatheticunkindnessgood,kind,generosityntendency to be kind and forgivingforgivingnessmercy,kindna kind actbenignityaction,kind,benevolence
 kindnesses	=kindness
-kindred	ngroup of people related by blood or marriagekin,kin group,kinship group,clan,tribeadjsimilar in quality or characterakinadjrelated by blood or marriage
+kindred	ngroup of people related by blood or marriageclan,kin,tribe,kin group,kinship groupadjsimilar in quality or characterakindissimilara feeling akin to terrorkindred soulssimilaradjrelated by blood or marriageunrelatedkindred clansrelated
 kindreds	=kindred
 kinds	=kind
-kine	ndomesticated bovine animals as a group regardless of sex or agecattle,cows,oxen,Bos taurus
-kinematics	nthe branch of mechanics concerned with motion without reference to force or mass
+kine	ndomesticated bovine animals as a group regardless of sex or agecattle,oxen,cowsso many head of cattlewait till the cows come home
+kinematics	nthe branch of mechanics concerned with motion without reference to force or massmechanics
 kines	=kine
-kinescope	na cathode-ray tube in a television receiverpicture tube,television tube
+kinescope	na cathode-ray tube in a television receiver; translates the received signal into a picture on a luminescent screenpicture tube,television tubecathode-ray tube,color tube
 kinescopes	=kinescope
-kinesiology	nthe branch of physiology that studies the mechanics and anatomy in relation to human movement
-kinesis	na movement that is a response to a stimulus but is not oriented with respect to the source of stimulation
-kinesthetic	adjof or relating to kinesthesiskinaesthetic
-kinetic	adjrelating to the motion of material bodies and the forces associated therewithadjcharacterized by motionadjsupplying motive forceenergizing,energising
-kinetics	nthe branch of mechanics concerned with the forces that cause motions of bodiesdynamics
-kinetochore	na specialized condensed region of each chromosome that appears during mitosis where the chromatids are held together to form an X shapecentromere
+kinesiology	nthe branch of physiology that studies the mechanics and anatomy in relation to human movementphysiology
+kinesis	na movement that is a response to a stimulus but is not oriented with respect to the source of stimulationresponse,kinetic
+kinesthetic	adjof or relating to kinesthesiskinaesthetickinesthesis,kinesthesia
+kinesthetically	advin a kinesthetic manner; by means of kinesthesiakinaestheticallyhe can perceive shapes kinestheticallykinesthetic
+kinetic	adjrelating to the motion of material bodies and the forces associated therewithkinetic energykinetics,kinesisadjcharacterized by motionnonmovingmodern dance has been called kinetic pantomimemoving,kinesisadjsupplying motive forceenergizing,energisingundynamicthe complex civilization of which Rome was the kinetic centerdynamic
+kinetics	nthe branch of mechanics concerned with the forces that cause motions of bodiesdynamicsmechanics,ballistics
+kinetochore	na specialized condensed region of each chromosome that appears during mitosis where the chromatids are held together to form an X shapecentromerethe centromere is difficult to sequencestructure
 kinetochores	=kinetochore
-kinetoscope	na device invented by Edison that gave an impression of movement as an endless loop of film moved continuously over a light source with a rapid shutter
-kinfolk	npeople descended from a common ancestorfamily,family line,folk,kinsfolk,sept,phratry
+kinetoscope	na device invented by Edison that gave an impression of movement as an endless loop of film moved continuously over a light source with a rapid shutter; precursor of the modern motion picturedevice
+kinfolk	npeople descended from a common ancestorfamily,folk,sept,kinsfolk,phratry,family linehis family has lived in Massachusetts since the Mayflower
 kinfolks	=kinfolk
-king	na male sovereignmale monarch,Rexqueen,female monarchna competitor who holds a preeminent positionqueen,world-beaterna very wealthy or powerful businessmanbaron,big businessman,business leader,magnate,mogul,power,top executive,tycoon
-kingbird	nlarge American flycatcherTyrannus tyrannus
-kingdom	na domain in which something is dominantland,realmna country with a king as head of statenthe domain ruled by a king or queenrealm
+king	na male sovereign; ruler of a kingdommale monarchqueensovereign,kingdom,kinglyna competitor who holds a preeminent positionqueen,world-beatercompetitorna very wealthy or powerful businessmanbaron,magnate,mogul,power,tycoon,business leader,top executive,big businessmanan oil baronnpreeminence in a particular category or group or fieldthe lion is the king of beastsdistinctionna checker that has been moved to the opponent's first row where it is promoted to a piece that is free to move either forward or backwardcheckernone of the four playing cards in a deck bearing the picture of a kingface card
+kingbird	nlarge American flycatchereastern kingbird
+kingdom	na domain in which something is dominantrealm,landthe untroubled kingdom of reasona land of make-believearea,lotuslandna country with a king as head of statecountrynthe domain ruled by a king or queenrealmland,kingna monarchy with a king or queen as head of statemonarchy,kingnthe highest taxonomic group into which organisms are grouped; one of five biological categories: Monera or Protoctista or Plantae or Fungi or Animaliataxonomic groupna basic group of natural objectsgroup,mineral kingdom
 kingdoms	=kingdom
-kingfish	nthe lean flesh of any of several fish caught off the Atlantic coast of the United Statesnlarge edible mackerel of temperate United States coastal Atlantic waterscero,pintado,Scomberomorus regalisnsmall silvery marine food fish found off Californiawhite croaker,chenfish,Genyonemus lineatus
-kingfisher	nnonpasserine large-headed bird with a short tail and long sharp bill
+kingfish	nthe lean flesh of any of several fish caught off the Atlantic coast of the United Statessaltwater fishnlarge edible mackerel of temperate United States coastal Atlantic waterscero,pintadonsmall silvery marine food fish found off Californiachenfish,white croakercroakernany of several food and game fishes of the drum family indigenous to warm Atlantic waters of the North American coastwhitingnlarge game fish of Australia and New Zealandjack
+kingfisher	nnonpasserine large-headed bird with a short tail and long sharp bill; usually crested and bright-colored; feed mostly on fishcoraciiform bird,belted kingfisher
 kingfishers	=kingfisher
-kinglet	nsmall birds resembling warblers but having some of the habits of titmice
+kingfishes	=kingfish
+kinglet	nsmall birds resembling warblers but having some of the habits of titmicewarbler,goldcrest
 kinglets	=kinglet
-kingly	adjhaving the rank of or resembling or befitting a kingkinglike
-kingmaker	nEnglish statesmanWarwick,Earl of Warwick,Richard Nevillenan important person who can bring leaders to power through the exercise of political influence
+kingly	adjhaving the rank of or resembling or befitting a kingkinglikelowbornsymbolizing kingly powerthe murder of his kingly guestnoble,king
+kingmaker	nan important person who can bring leaders to power through the exercise of political influencethe Earl of Warwick was the first kingmakerimportant person
 kingmakers	=kingmaker
-kingpin	nthe most important person in a group or undertakingtop banana,bigwignbolt that provides a steering joint in a motor vehiclekingbolt,swivel pinnthe front bowling pin in the triangular arrangement of ten pinsheadpin
+kingpin	nthe most important person in a group or undertakingbigwig,top bananaimportant personnbolt that provides a steering joint in a motor vehiclekingbolt,swivel pinboltnthe front bowling pin in the triangular arrangement of ten pinsheadpinbowling pin
 kingpins	=kingpin
 kings	=king
-kingship	nthe dignity or rank or position of a king
-kingston	na town on the Hudson River in New Yorkna town in southeast Ontario on Lake Ontario near the head of the Saint Lawrence Riverncapital and largest city of Jamaicacapital of Jamaica,Jamaican capital
-kingwood	nhandsome violet-streaked wood of the kingwood treenBrazilian tree yielding a handsome cabinet woodkingwood tree,Dalbergia cearensis
-kink	na painful muscle spasm especially in the neck or back (`rick' and `wrick' are British)crick,rick,wrickna sharp bend in a line produced when a line having a loop is pulled tighttwist,twirlna person with unusual sexual tastes
-kinkajou	narboreal fruit-eating mammal of tropical America with a long prehensile tailhoney bear,potto,Potos flavus,Potos caudivolvulusna kind of lemurpotto,Perodicticus potto
+kingship	nthe dignity or rank or position of a kingrank,king
+kingston	na town on the Hudson River in New Yorktownna town in southeast Ontario on Lake Ontario near the head of the Saint Lawrence Rivertownncapital and largest city of Jamaicacapital of Jamaica,Jamaican capitalnational capital
+kingwood	nhandsome violet-streaked wood of the kingwood tree; used especially in cabinetworkwoodnBrazilian tree yielding a handsome cabinet woodkingwood treetree
+kink	na painful muscle spasm especially in the neck or back (‘rick’ and ‘wrick’ are British)crick,rick,wrickna sharp bend in a line produced when a line having a loop is pulled tighttwist,twirlfoldna person with unusual sexual tastesperson,kinkynan eccentric ideaidea,kinkyna difficulty or flaw in a plan or operationthere are still a few kinks to iron outdifficultyvcurl tightlycrimp,crape,frizzle,frizz,kink upcrimp hairvform a curl, curve, or kinkcurl,curvethe cigar smoke curled up at the ceilingchange surface
+kinkajou	narboreal fruit-eating mammal of tropical America with a long prehensile tailpotto,honey bearprocyonidna kind of lemurpottolemur
 kinked	=kink
+kinkier	=kinky
+kinkiest	=kinky
 kinking	=kink
 kinks	=kink
-kinky	adj(used of sexual behavior) showing or appealing to bizarre or deviant tastespervertedadj(of hair) in small tight curlscrisp,frizzly,frizzy,nappyadjinformal termsfar-out,offbeat,quirky,way-out
-kino	na gum obtained from various tropical plantsgum kino,kino gumnEast Indian tree yielding a resin or extract often used medicinally and in e.g. tanningPterocarpus marsupium
+kinky	adj(used of sexual behavior) showing or appealing to bizarre or deviant tastespervertednormalkinky sexperverted practicesabnormal,kinkadj(of hair) in small tight curlscrisp,frizzly,frizzy,nappystraightadjinformal terms; strikingly unconventionaloffbeat,far-out,quirky,way-outconventional
+kino	na gum obtained from various tropical plants; used as an astringent and in tanninggum kino,kino gumgumnEast Indian tree yielding a resin or extract often used medicinally and in e.g. tanningtree
 kinos	=kino
 kins	=kin
-kinsey	nUnited States zoologist best known for his interview studies of sexual behavior (1894-1956)Alfred Charles Kinsey
-kinsfolk	npeople descended from a common ancestorfamily,family line,folk,kinfolk,sept,phratry
-kinshasa	nthe capital of the Democratic Republic of the Congo on the Congo river opposite BrazzavilleLeopoldville
-kinship	na close connection marked by community of interests or similarity in nature or characteraffinityn(anthropology) relatedness or connection by blood or marriage or adoptionfamily relationship,relationship
+kinsey	nUnited States zoologist best known for his interview studies of sexual behavior (1894-1956)Alfred Charles Kinseyzoologist
+kinsfolk	npeople descended from a common ancestorfamily,folk,sept,kinfolk,phratry,family linehis family has lived in Massachusetts since the Mayflower
+kinshasa	nthe capital of the Democratic Republic of the Congo on the Congo river opposite BrazzavilleLeopoldvillenational capital
+kinship	na close connection marked by community of interests or similarity in nature or characteraffinityfound a natural affinity with the immigrantsfelt a deep kinship with the other studentsrelation,rapportn(anthropology) relatedness or connection by blood or marriage or adoptionrelationship,family relationshiprelation,kin,affinity
 kinships	=kinship
-kinsman	na male relative
+kinsman	na male relativerelative,male sibling
 kinsmen	=kinsman
-kinswoman	na female relative
-kiosk	nsmall area set off by walls for special usebooth,cubicle,stall
+kinswoman	na female relativerelative,aunt
+kiosk	nsmall area set off by walls for special usestall,booth,cubicle
 kiosks	=kiosk
-kiowa	na member of a Tanoan people living in the southwestern United Statesnthe Tanoan language spoken by the Kiowa
+kiowa	na member of a Tanoan people living in the southwestern United StatesPlains Indiannthe Tanoan language spoken by the KiowaTanoan
 kiowas	=kiowa
-kip	nsleepnthe basic unit of money in Laosna gymnastic exercise performed starting from a position with the legs over the upper body and moving to an erect position by arching the back and s…upstart
-kipling	nEnglish author of novels and poetry who was born in India (1865-1936)Rudyard Kipling,Joseph Rudyard Kipling
-kipper	nsalted and smoked herringkippered herring
+kip	nsleeproused him from his kipsleepnthe basic unit of money in Laosna gymnastic exercise performed starting from a position with the legs over the upper body and moving to an erect position by arching the back and swinging the legs out and down while forcing the chest uprightupstartgymnastic exercisevbe asleepsleep,slumberrest,bundle
+kipling	nEnglish author of novels and poetry who was born in India (1865-1936)Rudyard Kipling,Joseph Rudyard Kiplingauthor
+kipped	=kip
+kipper	nsalted and smoked herringkippered herringherring
 kippers	=kipper
+kipping	=kip
 kips	=kip
-kirchner	nGerman expressionist painter (1880-1938)Ernst Ludwig Kirchner
-kirghiz	na member of a people of Turkic speech and Mongolian race inhabiting vast regions of central SiberiaKirgiz,Khirghizna landlocked republic in west central Asia bordering on northwestern ChinaKyrgyzstan,Kyrgyz Republic,Kirghizia,Kirgizia,Kirgiz,Kirghizstan,Kirgizstannthe Turkic language spoken by the KirghizKirgiz,Khirghiz
-kirghizia	na landlocked republic in west central Asia bordering on northwestern ChinaKyrgyzstan,Kyrgyz Republic,Kirgizia,Kirghiz,Kirgiz,Kirghizstan,Kirgizstan
-kiribati	nan island republic in the west central Pacific just to the south of the equatorRepublic of Kiribati
-kirk	na Scottish church
+kirchner	nGerman expressionist painter (1880-1938)Ernst Ludwig Kirchnerpainter
+kirghiz	na member of a people of Turkic speech and Mongolian race inhabiting vast regions of central SiberiaKirgiz,KhirghizTurkina landlocked republic in west central Asia bordering on northwestern China; formerly an Asian soviet but became independent in 1991Kyrgyzstan,Kirghizia,Kirgizia,Kirgiz,Kirghizstan,Kirgizstan,Kyrgyz Republicnthe Turkic language spoken by the KirghizKirgiz,KhirghizTurki
+kirghizia	na landlocked republic in west central Asia bordering on northwestern China; formerly an Asian soviet but became independent in 1991Kyrgyzstan,Kirgizia,Kirghiz,Kirgiz,Kirghizstan,Kirgizstan,Kyrgyz Republic
+kiribati	nan island republic in the west central Pacific just to the south of the equatorRepublic of Kiribaticountry
+kirk	na Scottish churchchurch
 kirks	=kirk
-kirkuk	na city in northeastern Iraq
-kirsch	nfrom fermented juice of black morello cherries
-kirtle	na garment resembling a tunic that was worn by men in the Middle Agesna long dress worn by women
+kirkuk	na city in northeastern Iraq; the center of a rich oilfield with pipelines to the Mediterraneancity
+kirsch	nfrom fermented juice of black morello cherriesbrandy
+kirtle	na garment resembling a tunic that was worn by men in the Middle Agestunicna long dress worn by womendress
 kis	=ki
-kislev	nthe third month of the civil yearChislev
-kismet	n(Islam) the will of Allahkismat
-kiss	nthe act of caressing with the lips (or an instance thereof)buss,osculationna cookie made of egg whites and sugarnany of several bite-sized candiescandy kiss
+kislev	nthe third month of the civil year; the ninth month of the ecclesiastical year in the Jewish calendar (in November and December)ChislevJewish calendar month
+kismet	n(Islam) the will of Allahkismatfate
+kiss	nthe act of caressing with the lips (or an instance thereof)buss,osculationtouch,smackna cookie made of egg whites and sugarcookienany of several bite-sized candiescandy kisscandy,molasses kissna light glancing touchthere was a brief kiss of their hands in passingtouchvtouch with the lips or press the lips (against someone's mouth or other body part) as an expression of love, greeting, etc.snog,buss,osculateThe newly married couple kissedShe kissed her grandfather on the forehead when she entered the roomvtouch lightly or gentlythe blossoms were kissed by the soft raintouch
 kissed	=kiss
-kisser	nsomeone who kissesosculatornthe human face (`kisser' and `smiler' and `mug' are informal terms for `face' and `phiz' is British)countenance,physiognomy,phiz,visage,smiler,mug
+kisser	nsomeone who kissesosculatorlover,kissnthe human face (‘kisser’ and ‘smiler’ and ‘mug’ are informal terms for ‘face’ and ‘phiz’ is British)physiognomy,countenance,visage,phiz,smiler,mug
 kissers	=kisser
 kisses	=kiss
-kissimmee	na river of central Florida that flows southward to Lake OkeechobeeKissimmee River
+kissimmee	na river of central Florida that flows southward to Lake OkeechobeeKissimmee Riverriver
 kissing	=kiss
-kissinger	nUnited States diplomat who served under President Nixon and President Ford (born in 1923)Henry Kissinger,Henry Alfred Kissinger
-kiswahili	na Bantu language
-kit	na case for containing a set of articlesngear consisting of a set of articles or tools for a specified purposeoutfitnyoung of any of various fur-bearing animals
-kitbag	na knapsack (usually for a soldier)kit bag
-kitchen	na room equipped for preparing meals
+kissinger	nUnited States diplomat who served under President Nixon and President Ford (born in 1923)Henry Kissinger,Henry Alfred Kissingerdiplomat
+kiswahili	na Bantu languageBantu
+kit	na case for containing a set of articlescase,ditty bagngear consisting of a set of articles or tools for a specified purposeoutfitparaphernalia,carpenter's kitnyoung of any of various fur-bearing animalsa fox kityoung mammalvsupply with a set of articles or toolskit out,kit upequip
+kitbag	na knapsack (usually for a soldier)kit bagknapsack
+kitchen	na room equipped for preparing mealsroom,galley
 kitchener	nBritish field marshal (1850-1916)Herbert Kitchener,Horatio Herbert Kitchener,First Earl Kitchener of Khartoum
-kitchenette	nsmall kitchen
+kitchenette	nsmall kitchenkitchen
 kitchenettes	=kitchenette
 kitchens	=kitchen
-kitchenware	nhardware utensils for use in a kitchen
-kite	na bank check that has been fraudulently altered to increase its face valuena bank check drawn on insufficient funds at another bank in order to take advantage of the floatnplaything consisting of a light frame covered with tissue paper
+kitchenware	nhardware utensils for use in a kitchenkitchen utensil
+kite	na bank check that has been fraudulently altered to increase its face valuecheckna bank check drawn on insufficient funds at another bank in order to take advantage of the floatchecknplaything consisting of a light frame covered with tissue paper; flown in wind at end of a stringtoy,box kitenany of several small graceful hawks of the family Accipitridae having long pointed wings and feeding on insects and small animalshawk,black kitevincrease the amount (of a check) fraudulentlyHe kited many checksincreasevget credit or money by using a bad checkThe businessman kited millions of dollarsobtainvsoar or fly like a kiteThe pilot kited for a long time over the mountainsglidevfly a kiteKids were kiting in the parkThey kited the Red Dragon modelfly
 kites	=kite
-kith	nyour friends and acquaintances
+kith	nyour friends and acquaintancesall his kith and kinsocial group
 kits	=kit
-kitsch	nexcessively garish or sentimental art
-kitten	nyoung domestic catkittyvhave kittens
-kittenish	adjplayful like a lively kittenfrisky
+kitsch	nexcessively garish or sentimental art; usually considered in bad tasteart
+kitten	nyoung domestic catkittyyoung mammalvhave kittensour cat kittened again this yearbear
+kittenish	adjplayful like a lively kittenfriskyunplayfulplayful
 kittens	=kitten
 kitties	=kitty
-kittiwake	nsmall pearl-grey gull of northern regions
+kittiwake	nsmall pearl-grey gull of northern regions; nests on cliffs and has a rudimentary hind toeseagull
 kittiwakes	=kittiwake
-kitty	nthe combined stakes of the betterspoolnthe cumulative amount involved in a game (such as poker)pot,jackpotnyoung domestic catkitten
-kivu	na lake in the mountains of central Africa between Congo and RwandaLake Kivu
-kiwi	nclimbing vine native to ChinaChinese gooseberry,kiwi vine,Actinidia chinensis,Actinidia deliciosana native or inhabitant of New ZealandNew Zealandernfuzzy brown egg-shaped fruit with slightly tart green fleshkiwi fruit,Chinese gooseberry
+kitty	nthe combined stakes of the betterspoolbetnthe cumulative amount involved in a game (such as poker)pot,jackpotbetnyoung domestic catkittenyoung mammalninformal terms referring to a domestic catkitty-cat,puss,pussy,pussycat
+kivu	na lake in the mountains of central Africa between Congo and RwandaLake Kivulake
+kiwi	nclimbing vine native to China; cultivated in New Zealand for its fuzzy edible fruit with green meatkiwi vinevinenfuzzy brown egg-shaped fruit with slightly tart green fleshkiwi fruitedible fruitnnocturnal flightless bird of New Zealand having a long neck and stout legs; only surviving representative of the order Apterygiformesapteryxratite
 kiwis	=kiwi
-kkk	na secret society of white Southerners in the United StatesKu Klux Klan,Klan
-klamath	na river flowing southwest from Oregon through northern California to the Pacific OceanKlamath River
-klan	na secret society of white Southerners in the United StatesKu Klux Klan,KKK
+kkk	na secret society of white Southerners in the United States; was formed in the 19th century to resist the emancipation of slaves; used terrorist tactics to suppress Black peopleKlan,Ku Klux Klansecret society,terrorist organization
+klamath	na river flowing southwest from Oregon through northern California to the Pacific OceanKlamath Riverriver
+klan	na secret society of white Southerners in the United States; was formed in the 19th century to resist the emancipation of slaves; used terrorist tactics to suppress Black peopleKKK,Ku Klux Klansecret society,terrorist organization
 klans	=klan
-klansman	na member of the Ku Klux KlanKu Kluxer,Kluxer
-klavier	na stringed instrument that has a keyboardclavier
-klaxon	na kind of loud horn formerly used on motor vehiclesclaxon
+klansman	na member of the Ku Klux KlanKluxer,Ku Kluxerwhite supremacist
+klavier	na stringed instrument that has a keyboardclavierkeyboard instrument,stringed instrument,harpsichord
+klaxon	na kind of loud horn formerly used on motor vehiclesclaxonhorn
 klaxons	=klaxon
-klebsiella	na genus of nonmotile rod-shaped Gram-negative enterobacteria
-klee	nSwiss painter influenced by Kandinsky (1879-1940)Paul Klee
-kleenex	na piece of soft absorbent paper (usually two or more thin layers) used as a disposable handkerchief
-klein	nGerman mathematician who created the Klein bottle (1849-1925)Felix KleinnUnited States psychoanalyst (born in Austria) who was the first to specialize in the psychoanalysis of small children (1882-1960)Melanie KleinnUnited States fashion designer noted for understated fashions (born in 1942)Calvin Klein,Calvin Richard Klein
-kleptomania	nan irresistible impulse to steal in the absence of any economic motive
-kleptomaniac	nsomeone with an irrational urge to steal in the absence of an economic motive
+klebsiella	na genus of nonmotile rod-shaped Gram-negative enterobacteria; some cause respiratory and other infectionsenteric bacteria
+klee	nSwiss painter influenced by Kandinsky (1879-1940)Paul Kleepainter
+kleenex	na piece of soft absorbent paper (usually two or more thin layers) used as a disposable handkerchieftissue
+klein	nGerman mathematician who created the Klein bottle (1849-1925)Felix KleinmathematiciannUnited States psychoanalyst (born in Austria) who was the first to specialize in the psychoanalysis of small children (1882-1960)Melanie KleinanalystnUnited States fashion designer noted for understated fashions (born in 1942)Calvin Klein,Calvin Richard Kleincouturier
+kleptomania	nan irresistible impulse to steal in the absence of any economic motivemania
+kleptomaniac	nsomeone with an irrational urge to steal in the absence of an economic motiveappropriator
 kleptomaniacs	=kleptomaniac
-klick	na metric unit of length equal to 1000 meters (or 0.621371 miles)kilometer,kilometre,km
+klick	na metric unit of length equal to 1000 meters (or 0.621371 miles)kilometer,km,kilometre
 klicks	=klick
-klimt	nAustrian painter influenced by art nouveau (1862-1918)Gustav Klimt
-kline	nUnited States abstract expressionist painter (1910-1962)Franz Kline,Franz Joseph Kline
-klondike	na region in northwestern Canada where gold was discovered in 1896 but exhausted by 1910na form of solitaire that begins with seven piles of cards with the top cards facing up
-klystron	nan electron tube used to generate or amplify electromagnetic radiation in the microwave region by velocity modulation
+klimt	nAustrian painter influenced by art nouveau (1862-1918)Gustav Klimtpainter
+kline	nUnited States abstract expressionist painter (1910-1962)Franz Kline,Franz Joseph Klinepainter
+klondike	na form of solitaire that begins with seven piles of cards with the top cards facing up; descending sequences of cards of alternating colors are built on these piles; as aces become available they are placed above the…solitaire
+klystron	nan electron tube used to generate or amplify electromagnetic radiation in the microwave region by velocity modulationtube
 klystrons	=klystron
 km	na metric unit of length equal to 1000 meters (or 0.621371 miles)kilometer,kilometre,klick
 kms	=km
-knack	na special way of doing somethingbent,hang
-knacker	nsomeone who buys old buildings or ships and breaks them up to recover the materials in themnsomeone who buys up old horses for slaughter
-knackered	adjvery tireddrained
+knack	na special way of doing somethingbent,hanghe had a bent for ithe had a special knack for getting into troubletalent
+knacker	nsomeone who buys old buildings or ships and breaks them up to recover the materials in themwreckernsomeone who buys up old horses for slaughterbutcher
+knackered	adjvery tireddrainedrestedtired
 knackers	=knacker
 knacks	=knack
-knap	vstrike sharplyrapvbreak a small piece off fromchip,cut off,break off
-knapsack	na bag carried by a strap on your back or shoulderbackpack,back pack,packsack,rucksack,haversack
+knap	vstrike sharplyraprap him on the knucklesstrike,knockvbreak a small piece off fromchip,cut off,break offchip the glasschip a tooth
+knapped	=knap
+knapping	=knap
+knapsack	na bag carried by a strap on your back or shoulderhaversack,backpack,packsack,rucksack,back pack
 knapsacks	=knapsack
-knapweed	nany of various plants of the genus Centaurea having purple thistlelike flowers
-knave	na deceitful and unreliable scoundrelrogue,rascal,rapscallion,scalawag,scallywag,varletnone of four face cards in a deck bearing a picture of a young princejack
-knavery	nlack of honestydishonesty
+knapweed	nany of various plants of the genus Centaurea having purple thistlelike flowerscentaury,slender knapweed
+knave	na deceitful and unreliable scoundrelrogue,rascal,rapscallion,scalawag,scallywag,varletnone of four face cards in a deck bearing a picture of a young princejackface card
+knavery	nlack of honesty; acts of lying or cheating or stealingdishonestywrongdoing,betrayal
 knaves	=knave
-knavish	adjmarked by skill in deceptioncrafty,cunning,dodgy,foxy,guileful,slick,sly,tricksy
-knead	vmake uniformworkvmanually manipulate (someone's body), usually for medicinal or relaxation purposesmassage,rub down
+knavish	adjmarked by skill in deceptioncrafty,sly,wily,cunning,dodgy,foxy,guileful,slick,tricksy,trickyartlesscunning men often pass for wisedeep political machinations
+knead	vmake uniformworkknead doughwork the clay until it is softmanipulate,proofvmanually manipulate (someone's body), usually for medicinal or relaxation purposesmassage,rub downShe rubbed down her child with a spongemanipulate
 kneaded	=knead
 kneading	=knead
 kneads	=knead
-knee	nhinge joint in the human leg connecting the tibia and fibula with the femur and protected in front by the patellaknee joint,human knee,articulatio genus,genunjoint between the femur and tibia in a quadrupedstiflenthe part of a trouser leg that provides the cloth covering for the knee
-kneecap	na small flat triangular bone in front of the knee that protects the knee jointpatella,kneepanvshoot in the kneecap, often done by terrorist groups as a warning
+knee	nhinge joint in the human leg connecting the tibia and fibula with the femur and protected in front by the patellagenu,knee joint,human knee,articulatio genusnjoint between the femur and tibia in a quadruped; corresponds to the human kneestiflejointnthe part of a trouser leg that provides the cloth covering for the kneecloth covering
+knee-deep	adjcoming only to the ankle or kneeankle-deepdeepshallowadvup to the kneesknee-highwe were standing knee-deep in the water
+kneecap	na small flat triangular bone in front of the knee that protects the knee jointpatella,kneepansesamoid bonevshoot in the kneecap, often done by terrorist groups as a warningThey kneecapped the industrialistshoot
+kneecapped	=kneecap
+kneecapping	=kneecap
 kneecaps	=kneecap
-kneel	nsupporting yourself on your kneeskneelingvrest one's weight on one's knees
+kneel	nsupporting yourself on your kneeskneelingmovementvrest one's weight on one's kneesIn church you have to kneel during parts of the servicerest,kneeler,kneeling
 kneeled	=kneel
-kneeler	na person in a kneeling positionna board (sometimes cushioned) for someone to kneel on
+kneeler	na person in a kneeling positionperson,kneelna board (sometimes cushioned) for someone to kneel onboard,kneel
 kneelers	=kneeler
 kneeling	=kneel
 kneels	=kneel
 knees	=knee
-knell	nthe sound of a bell rung slowly to announce a death or a funeral or the end of somethingvring as in announcing deathvmake (bells) ring, often for the purposes of musical edificationring
+knell	nthe sound of a bell rung slowly to announce a death or a funeral or the end of somethingbellvring as in announcing deathringvmake (bells) ring, often for the purposes of musical edificationringRing the bellsMy uncle rings every Sunday at the local churchsound,toll
 knelt	=kneel
-knesset	nthe Israeli unicameral parliamentKnesseth
+knesset	nthe Israeli unicameral parliamentKnessethparliament
 knew	=know
-knickerbockers	ntrousers ending above the kneebreeches,knee breeches,knee pants,knickers
-knickers	ntrousers ending above the kneebreeches,knee breeches,knee pants,knickerbockersnunderpants worn by womenbloomers,pants,drawers
-knickknack	na small inexpensive mass-produced articlenoveltynmiscellaneous curiosbric-a-brac,nicknack,knickknackery,whatnot
+knickerbockers	ntrousers ending above the kneebreeches,knickers,knee breeches,knee pants
+knickers	ntrousers ending above the kneebreeches,knickerbockers,knee breeches,knee pantsnunderpants worn by womenbloomers,pants,drawersshe was afraid that her bloomers might have been showing
+knickknack	na small inexpensive mass-produced articlenoveltyarticlenmiscellaneous curiosbric-a-brac,nicknack,knickknackery,whatnot
 knickknacks	=knickknack
-knife	nedge tool used as a cutting instrumentna weapon with a handle and blade with a sharp pointnany long thin projection that is transienttongue
+knife	nedge tool used as a cutting instrument; has a pointed blade with a sharp edge and a handleedge tool,barongna weapon with a handle and blade with a sharp pointweapon,bayonetnany long thin projection that is transienttonguetongues of flame licked at the wallsrifles exploded quick knives of fire into the darkprojectionvuse a knife onstabThe victim was knifed to deathinjure,poniard
 knifed	=knife
+knifelike	adjcutting or able to cut as if with a knifedullsharpadjhaving or demonstrating ability to recognize or draw fine distinctionssharp,keen,incisive,penetrating,acute,discriminating,penetrative,piercingunperceptivean acute observer of politics and politiciansincisive commentsadjpainful as if caused by a sharp instrumentcutting,keen,piercing,stabbing,lancinate,lancinatingdulla cutting windkeen windsadjhaving a sharp or distinct edgeindistincta narrow knifelike profiledistinct
 knifes	=knife
-knight	noriginally a person of noble birth trained to arms and chivalryna chessman shaped to resemble the head of a horsehorsevraise (someone) to knighthooddub
+knight	noriginally a person of noble birth trained to arms and chivalry; today in Great Britain a person honored by the sovereign for personal meritmale aristocrat,knightly,carpet knightna chessman shaped to resemble the head of a horse; can move two squares horizontally and one vertically (or vice versa)horsechessmanvraise (someone) to knighthooddubThe Beatles were knightedennoble
+knight-errant	na wandering knight travelling in search of adventureknight
 knighted	=knight
-knighthood	naristocrats holding the rank of knight
+knighthood	naristocrats holding the rank of knightaristocracy
 knighthoods	=knighthood
 knighting	=knight
-knightly	adjcharacteristic of the time of chivalry and knighthood in the Middle Ageschivalric,medievaladjbeing attentive to women like an ideal knightchivalrous,gallant
+knightly	adjcharacteristic of the time of chivalry and knighthood in the Middle Ageschivalric,medievalpresent,futurechivalric ritesthe knightly yearspast,knightadjbeing attentive to women like an ideal knightchivalrous,gallantdiscourteouscourteous,knight
 knights	=knight
-knish	n(Yiddish) a baked or fried turnover filled with potato or meat or cheese
+knish	n(Yiddish) a baked or fried turnover filled with potato or meat or cheese; often eaten as a snackturnover
 knishes	=knish
-knit	na fabric made by knittingna basic knitting stitchknit stitch,plain,plain stitchnneedlework created by interlacing yarn in a series of connected loops using straight eyeless needles or by machineknitting,knitwork
+knit	na fabric made by knittingcloth,balbrigganna basic knitting stitchplain,knit stitch,plain stitchnneedlework created by interlacing yarn in a series of connected loops using straight eyeless needles or by machineknitting,knitworkneedleworkvmake (textiles) by knittingknit a scarfcreate from raw material,knitter,knittingvtie or link togetherentwinejoin,purl stitchvto gather something into small wrinkles or foldspucker,rumple,cockle,crumpleShe puckered her lips
 knits	=knit
 knitted	=knit
-knitter	nsomeone who makes garments (or fabrics) by intertwining yarn or thread
+knitter	nsomeone who makes garments (or fabrics) by intertwining yarn or threadneedleworker,knit
 knitters	=knitter
 knitting	=knit
-knitwear	nknitted clothing
+knitwear	nknitted clothingclothing
 knives	=knife
-knob	na circular rounded projection or protuberancebossna round handlenany thickened enlargementnode,thickening
-knobbed	adjused of old persons or old treesgnarled,gnarly,knotted,knotty
-knobbly	adjhaving knobsknobby
-knobby	adjhaving knobsknobbly
+knob	na circular rounded projection or protuberancebossprojection,knobblena round handlehandle,doorknobnany thickened enlargementnode,thickeningconvex shape,knobbynan ornament in the shape of a ball on the hilt of a sword or daggerpommeldecoration
+knobbed	adjused of old persons or old trees; covered with knobs or knotsgnarled,gnarly,knotted,knottystraightgnarled and knotted handsa knobbed stick
+knobbly	adjhaving knobsknobbyshapelyhad knobbly kneesunshapely,knobble
+knobby	adjhaving knobsknobblyshapelyhad knobbly kneesunshapely,knob
 knobs	=knob
-knock	nthe sound of knocking (as on a door or in an engine or bearing)knockingnnegative criticismroastna vigorous blowbash,bang,smash,belt
-knockabout	na sloop with a simplified rig and no bowspritadjfull of rough and exuberant animal spiritsboisterousadjsuitable for rough use
-knockdown	na blow that knocks the opponent off his feetadj(furniture) easily assembled and dismantled
+knock	nthe sound of knocking (as on a door or in an engine or bearing)knockingthe knocking grew loudersoundnnegative criticismroastcriticismna vigorous blowbang,smash,bash,beltthe sudden knock floored himhe took a bash right in his facena bad experiencethe school of hard knocksmisfortunenthe act of hitting vigorouslybelt,rap,whack,whanghe gave the table a whackvdeliver a sharp blow or push :"He knocked the glass clear across the room"strike hardstrikevrap with the knucklesknock on the doorrap,knocker,knockingvknock against with force or violencebumpMy car bumped into the treehitvmake light, repeated taps on a surfacetap,rap,pinkhe was tapping his fingers on the table impatientlyvsound like a car engine that is firing too earlypink,pingthe car pinged when I put in low-octane gasolineThe car pinked when the ignition was too far retardedsound,knockingvfind fault with; express criticism of; point out real or perceived flawscriticize,criticise,pick apartThe paper criticized the new movieDon't knock the food--it's free
+knockabout	na sloop with a simplified rig and no bowspritsloopadjfull of rough and exuberant animal spiritsboisterousspiritlessboisterous practical jokesknockabout comedyspiritedadjsuitable for rough usedelicatea knockabout overcoata knockabout old carrugged
+knockdown	na blow that knocks the opponent off his feetblow,knock downadj(furniture) easily assembled and dismantleddistributiveI bought a knockdown chest at the do-it-yourself storecollective
 knockdowns	=knockdown
 knocked	=knock
-knocker	n(Yiddish) a big shot who knows it and acts that wayna person who knocks (as seeking to gain admittance)none who disparages or belittles the worth of somethingdetractor,disparager,depreciator
+knocker	n(Yiddish) a big shot who knows it and acts that way; a boastful immoderate personbig shotna person who knocks (as seeking to gain admittance)open the door and see who the knocker isperson,knocknone who disparages or belittles the worth of somethingdetractor,disparager,depreciatorneither of two soft fleshy milk-secreting glandular organs on the chest of a womanbreast,tit,bosom,boob,tittyna device (usually metal and ornamental) attached by a hinge to a doordoorknocker,rapperdevice
 knockers	=knocker
 knocking	=knock
-knockings	=knocking
-knockoff	nan unauthorized copy or imitationclone
+knockoff	nan unauthorized copy or imitationclonecopy
 knockoffs	=knockoff
-knockout	na very attractive or seductive looking womansmasher,stunner,beauty,ravisher,sweetheart,peach,lulu,lookerna blow that renders the opponent unconsciousKO,kayoadjvery strong or vigoroushard,severe
+knockout	na very attractive or seductive looking womanbeauty,mantrap,smasher,stunner,ravisher,sweetheart,peach,lulu,looker,dishna blow that renders the opponent unconsciouskayoblow,knock out,technical knockoutadjvery strong or vigoroushard,severeweakstrong windsa hard left to the chinstrong
 knockouts	=knockout
 knocks	=knock
-knoll	na small natural hillmound,hillock,hummock,hammock
+knoll	na small natural hillhillock,mound,hummock,hammock
 knolls	=knoll
-knot	na tight cluster of people or thingsnany of various fastenings formed by looping and tying a rope (or cord) upon itself or to another rope or to another objectna hard cross-grained round piece of wood in a board where a branch emerged
-knotgrass	nlow-growing weedy grass with spikelets along the leaf stemsPaspalum distichum
-knothole	na hole in a board where a knot came out
+knot	na tight cluster of people or thingsa small knot of women listened to his sermonthe bird had a knot of feathers forming a crestclusternany of various fastenings formed by looping and tying a rope (or cord) upon itself or to another rope or to another objectfastener,knotty,barrel knotna hard cross-grained round piece of wood in a board where a branch emergedthe saw buckled when it hit a knotwoodnsomething twisted and tight and swollengnarltheir muscles stood out in knotsthe old man's fists were two great gnarlsdistortion,knottyna unit of length used in navigation; exactly 1,852 meters; historically based on the distance spanned by one minute of arc in latitudemile,mi,nautical mile,naut mi,international nautical mile,air milensoft lump or unevenness in a yarn; either an imperfection or created by designslub,burlroughnessvmake into knots; make knots out ofShe knotted her fingerscreate from raw material,macramevtie or fasten into a knotknot the shoelacestievtangle or complicateravel,tangleunknota ravelled storytwine
+knotgrass	nlow-growing weedy grass with spikelets along the leaf stemsgrass
+knothole	na hole in a board where a knot came outhole
 knots	=knot
 knotted	=knot
+knottier	=knotty
+knottiest	=knotty
 knotting	=knot
-knotty	adjmaking great mental demandsbaffling,elusive,problematic,problematical,toughadjused of old persons or old treesgnarled,gnarly,knotted,knobbedadjhighly complex or intricate and occasionally deviousByzantine,convoluted,involved,tangled,tortuous
-knout	na whip with a lash of leather thongs twisted with wire
-know	nthe fact of being aware of information that is known to few peoplevbe cognizant or aware of a fact or a specific piece of informationcognize,cogniseignorevknow how to do or perform something
+knotty	adjmaking great mental demands; hard to comprehend or solve or believebaffling,elusive,problematic,problematical,tougheasya baffling problemI faced the knotty problem of what to have for breakfastadjused of old persons or old trees; covered with knobs or knotsgnarled,gnarly,knotted,knobbedstraightgnarled and knotted handsa knobbed stickadjhighly complex or intricate and occasionally devioustangled,tortuous,convoluted,involvedsimplethe Byzantine tax structureByzantine methods for holding on to his chairmanshipadjtangled in knots or snarlssnarled,snarlyuntangleda mass of knotted stringsnarled threadtangled,knot
+knout	na whip with a lash of leather thongs twisted with wire; used for flogging prisonerswhip
+know	vbe cognizant or aware of a fact or a specific piece of information; possess knowledge or information aboutcognize,cogniseignoreI know that the President lied to the peopleI want to know who is winning the game!knowable,knower,keep trackvknow how to do or perform somethingShe knows how to knitDoes your husband know how to cook?know the scorevbe aware of the truth of something; have a belief or faith in something; regard as true beyond any doubtI know that I left the key on the tableGalileo knew that the earth moves around the sunknowable,foreseevbe familiar or acquainted with a person or an objectShe doesn't know this composerDo you know my sister?vhave firsthand knowledge of states, situations, emotions, or sensationsexperience,liveI know the feeling!have you ever known hunger?knowable,tastevaccept (someone) to be what is claimed or accept his power and authorityrecognize,acknowledge,recogniseThe Crown Prince was acknowledged as the true heir to the throneWe do not recognize your godsnthe fact of being aware of information that is known to few peoplehe is always in the knowknowing
+know-how	nthe (technical) knowledge and skill required to do somethingpower,bag of tricks
 knowable	adjcapable of being knowncognizable,cognisable,cognoscibleunknowable
 knowed	=know
-knower	na person who knows or apprehendsapprehender
+knower	na person who knows or apprehendsapprehenderperson,know
 knowers	=knower
 knowing	=know
-knowingly	advwith full knowledge and deliberationwittinglyunwittingly,unknowingly
-knowingness	nhaving knowledge ofawareness,consciousness,cognizance,cognisanceincognizancenshrewdness demonstrated by knowledge
-knowings	=knowing
-knowledge	nthe psychological result of perception and learning and reasoningcognition,noesis
-knowledgeable	adjhighly educatedknowing,learned,lettered,well-educated,well-readadjalert and fully informedknowingadjthoroughly acquainted through study or experienceintimate,versed
+knowingly	advwith full knowledge and deliberationwittinglyunknowinglyhe wittingly deleted the referencesknowing
+knowingness	nhaving knowledge ofawareness,consciousness,cognizance,cognisancehe had no awareness of his mistakeshis sudden consciousness of the problem he facednshrewdness demonstrated by knowledgeshrewdness,knowing
+knowledge	nthe psychological result of perception and learning and reasoningcognition,noesispsychological feature,mind
+knowledgeable	adjhighly educated; having extensive information or understandinglearned,well-educated,knowing,lettered,well-readuneducatedknowing instructorsa knowledgeable criticadjalert and fully informedknowinguninformeda knowing collector of rare bookssurprisingly knowledgeable about what was going oninformed,knowledgeableness,knowledgeabilityadjthoroughly acquainted through study or experienceintimate,versedinexperiencedthis girl, so intimate with natureknowledgeable about the technique of paintingexperienced,knowledgeability
 knowledges	=knowledge
 known	=know
 knows	=know
-knox	nScottish theologian who founded Presbyterianism in Scotland and wrote a history of the Reformation in Scotland (1514-1572)John Knox
-knoxville	na city in eastern Tennessee on the Tennessee River
-knuckle	na joint of a finger when the fist is closedknuckle joint,metacarpophalangeal jointvpress or rub with the knucklesvshoot a marble while keeping one's knuckles on the ground
-knucklebones	na game in which jackstones are thrown and picked up in various groups between bounces of a small rubber balljacks,jackstones
+knox	nScottish theologian who founded Presbyterianism in Scotland and wrote a history of the Reformation in Scotland (1514-1572)John Knoxtheologian,historian
+knoxville	na city in eastern Tennessee on the Tennessee Rivercity
+knuckle	na joint of a finger when the fist is closedknuckle joint,metacarpophalangeal jointsynovial jointvpress or rub with the knucklespressvshoot a marble while keeping one's knuckles on the groundshoot
+knuckleball	na baseball pitch thrown with little speed or spinknucklerpitch
+knucklebones	na game in which jackstones are thrown and picked up in various groups between bounces of a small rubber balljacks,jackstoneschild's game
 knuckled	=knuckle
-knuckler	na baseball pitch thrown with little speed or spinknuckleball
-knuckles	=knuckle
+knuckler	na baseball pitch thrown with little speed or spinknuckleballpitch
+knuckles	na small metal weapon; worn over the knuckles on the back of the handknucks,knuckle duster,brass knucks,brass knuckles
 knuckling	=knuckle
-knucks	na small metal weaponbrass knucks,brass knuckles,knuckles,knuckle duster
-knut	nking of Denmark and Norway who forced Edmund II to divide England with himCanute,Cnut,Canute the Great
+knucks	na small metal weapon; worn over the knuckles on the back of the handknuckles,knuckle duster,brass knucks,brass knuckles
+knut	nking of Denmark and Norway who forced Edmund II to divide England with him; on the death of Edmund II, Canute became king of all England (994-1035)Canute,Cnut,Canute the Great
 knuts	=knut
-ko	na blow that renders the opponent unconsciousknockout,kayo
-koala	nsluggish tailless Australian arboreal marsupial with grey furry ears and coatkoala bear,kangaroo bear,native bear,Phascolarctos cinereus
+ko	na blow that renders the opponent unconsciousknockout,kayoblow,technical knockout
+koala	nsluggish tailless Australian arboreal marsupial with grey furry ears and coat; feeds on eucalyptus leaves and barkkoala bear,kangaroo bear,native bear
 koalas	=koala
-kob	nan orange-brown antelope of southeast AfricaKobus kob
-kobe	na port city in Japan on Osaka Bay in southern Honshu
+kob	nan orange-brown antelope of southeast Africawaterbuck
+kobe	na port city in Japan on Osaka Bay in southern Honshu; was damaged by an earthquake in 1995city,port
 kobes	=kobe
 kobo	n100 kobos equal 1 naira in Nigeria
 kobs	=kob
-kobus	nAfrican antelopes: waterbucksgenus Kobus
-koch	nGerman bacteriologist who isolated the anthrax bacillus and the tubercle bacillus and the cholera bacillus (1843-1910)Robert Koch
+kobus	nAfrican antelopes: waterbucksgenus Kobusmammal genus
+koch	nGerman bacteriologist who isolated the anthrax bacillus and the tubercle bacillus and the cholera bacillus (1843-1910)Robert Kochbacteriologist
 kochia	nsummer cypressBassia,genus Bassia,genus Kochia
 kochs	=koch
-kodiak	nan island off southern Alaska in the Gulf of AlaskaKodiak Islandnbrown bear of coastal Alaska and British ColumbiaAlaskan brown bear,Kodiak bear,Ursus middendorffi,Ursus arctos middendorffi
+kodiak	nan island off southern Alaska in the Gulf of Alaska; site of the first European settlement in the area which was founded by the Russians in 1784Kodiak Islandislandnbrown bear of coastal Alaska and British ColumbiaAlaskan brown bear,Kodiak bear,Ursus middendorffi,Ursus arctos middendorffi
 kodiaks	=kodiak
-kohl	na cosmetic preparation used by women in Egypt and Arabia to darken the edges of their eyelids
-kohlrabi	nplant cultivated for its enlarged fleshy turnip-shaped edible stemBrassica oleracea gongylodesnfleshy turnip-shaped edible stem of the kohlrabi plantturnip cabbage
+kohl	na cosmetic preparation used by women in Egypt and Arabia to darken the edges of their eyelidsmakeup
+kohlrabi	nplant cultivated for its enlarged fleshy turnip-shaped edible stemcrucifernfleshy turnip-shaped edible stem of the kohlrabi plantturnip cabbagecruciferous vegetable
+kohlrabies	=kohlrabi
 kohls	=kohl
-koine	na Greek dialect that flourished under the Roman Empirena common language used by speakers of different languageslingua franca,interlanguage
-koinonia	nChristian fellowship or communion with God or with fellow Christians
-kola	ntree bearing large brown nuts containing e.g. caffeinekola nut,kola nut tree,goora nut,Cola acuminatana Chadic language spoken south of Lake ChadDaba,Musgoi
+koine	na common language used by speakers of different languagesinterlanguage,lingua francalanguage
+koinonia	nChristian fellowship or communion with God or with fellow Christians; said in particular of the early Christian communityfellowship
+kola	ntree bearing large brown nuts containing e.g. caffeine; source of cola extractkola nut,kola nut tree,goora nut
 kolas	=kola
-kolkata	nthe largest city in India and one of the largest cities in the worldCalcutta
-kolkhoz	na collective farm owned by the communist state
+kolkata	nthe largest city in India and one of the largest cities in the world; located in eastern India; suffers from poverty and overcrowdingCalcuttacity
+kolkhoz	na collective farm owned by the communist statecollective farm
 kolkhozes	=kolkhoz
-komi	na member of a Finnish people living in the northwestern Urals in Russianthe Finnic language spoken by the KomiZyrian
-komondor	nHungarian breed of large powerful shaggy-coated white dog
-kongo	nthe Bantu language spoken by the Kongo living in the tropical forests of Zaire and Congo and Angola
+komi	na member of a Finnish people living in the northwestern Urals in RussiaRussiannthe Finnic language spoken by the KomiZyrianPermic
+komondor	nHungarian breed of large powerful shaggy-coated white dog; used also as guard dogshepherd dog
+kongo	nthe Bantu language spoken by the Kongo living in the tropical forests of Zaire and Congo and AngolaBantu
 kongos	=kongo
 kook	nsomeone regarded as eccentric or crazy and standing out from a groupodd fellow,odd fish,queer bird,queer duck,odd man out
-kookaburra	nAustralian kingfisher having a loud cackling crylaughing jackass,Dacelo gigas
+kookaburra	nAustralian kingfisher having a loud cackling crylaughing jackasskingfisher
 kookaburras	=kookaburra
-kooky	adjinformal or slang terms for mentally irregularbalmy,barmy,bats,batty,bonkers,buggy,cracked,crackers
+kookier	=kooky
+kookiest	=kooky
+kooky	adjinformal or slang terms for mentally irregularbalmy,barmy,bats,batty,bonkers,buggy,cracked,crackers,daft,dottysaneit used to drive my husband balmy
 kopeck	n100 kopecks equal 1 ruble in Russiakopek,copeck
 kopecks	=kopeck
-kopje	na small hill rising up from the African veldkoppie
+kopje	na small hill rising up from the African veldkoppiehillock
 kopjes	=kopje
-koppie	na small hill rising up from the African veldkopje
-kor	nan ancient Hebrew unit of capacity equal to 10 baths or 10 ephahshomer
+koppie	na small hill rising up from the African veldkopjehillock
+kor	nan ancient Hebrew unit of capacity equal to 10 baths or 10 ephahshomervolume unit
 koran	nthe sacred writings of Islam revealed by God to the prophet Muhammad during his life at Mecca and MedinaQuran,al-Qur'an,Book
-koranic	adjof or related to the sacred texts of Islam
+koranic	adjof or related to the sacred texts of IslamKoranic lawsKoran
 korans	=koran
-kore	n(Greek mythology) daughter of Zeus and DemeterPersephone,Despoina,Cora
-korea	nan Asian peninsula (off Manchuria) separating the Yellow Sea and the Sea of JapanKorean Peninsula,Dae-Han-Min-Gook,Han-Gook
-korean	na native or inhabitant of Korea who speaks the Korean languagenthe Altaic language spoken by Koreansadjof or relating to or characteristic of Korea or its people or language
+kore	n(Greek mythology) daughter of Zeus and Demeter; made queen of the underworld by Pluto in ancient mythology; identified with Roman ProserpinaPersephone,Despoina,Cora
+korea	nan Asian peninsula (off Manchuria) separating the Yellow Sea and the Sea of Japan; the Korean name is Dae-Han-Min-Gook or Han-GookDae-Han-Min-Gook,Han-Gook,Korean Peninsula
+korean	na native or inhabitant of Korea who speaks the Korean languageAsian,North Koreannthe Altaic language spoken by KoreansAltaicadjof or relating to or characteristic of Korea or its people or languageKorean handicraftsKorea
 koreans	=korean
 koreas	=korea
 kores	=kore
 kors	=kor
 koruna	nthe basic unit of money in Slovakianthe basic unit of money in Czech Republic
-kos	n(in India) a unit of length having different values in different localitiescossna blow that renders the opponent unconsciousknockout,KO,kayo
-kosher	nfood that fulfills the requirements of Jewish dietary lawadjconforming to dietary lawscosheradjproper or legitimate
-kosovo	na Serbian province in southern Serbia and Montenegro populated predominantly by Albanians
+kos	n(in India) a unit of length having different values in different localitiescosslinear unit
+kosher	nfood that fulfills the requirements of Jewish dietary lawsustenanceadjconforming to dietary lawscosheruncleankosher meata kosher kitchencleanadjproper or legitimateimproperproper
+kosovo	na Serbian province in southern Serbia and Montenegro populated predominantly by Albaniansstate
 koss	=kos
-kota	na member of the Dravidian people living in the Nilgiri Hills in southern IndiaKotarna Dravidian language spoken by the KotaKotar
+kota	na member of the Dravidian people living in the Nilgiri Hills in southern IndiaKotarDravidianna Dravidian language spoken by the KotaKotarSouth Dravidian
 kotas	=kota
-koto	nJapanese stringed instrument that resembles a zither
-kotoko	na Chadic language spoken south of Lake Chad
-kowtow	na former Chinese custom of touching the ground with the forehead as a sign of respect or submissionkotowvbend the knees and bow in a servile mannerscrape,genuflectvtry to gain favor by cringing or flatteringfawn,toady,truckle,bootlick,kotow,suck up
+koto	nJapanese stringed instrument that resembles a zither; has a rectangular wooden sounding board and usually 13 silk strings that are plucked with the fingersstringed instrument
+kotoko	na Chadic language spoken south of Lake ChadBiu-Mandara
+kowtow	na former Chinese custom of touching the ground with the forehead as a sign of respect or submissionkotowbowvbend the knees and bow in a servile mannerscrape,genuflectbowvtry to gain favor by cringing or flatteringfawn,toady,truckle,bootlick,kotow,suck upHe is always kowtowing to his boss
 kowtowed	=kowtow
 kowtowing	=kowtow
 kowtows	=kowtow
-kp	nan enlisted person who is assigned to assist the cookskitchen police
-kph	nthe ratio of the distance traveled (in kilometers) to the time spent traveling (in hours)kilometers per hour,kilometres per hour,km/h
-kr	na colorless element that is one of the six inert gasseskrypton,atomic number 36na communist organization formed in Cambodia in 1970Khmer Rouge,Party of Democratic Kampuchea,Communist Party of Kampuchea
-kraal	na village of huts for native Africans in southern Africana pen for livestock in southern Africa
+kp	nan enlisted person who is assigned to assist the cookskitchen policeenlisted person
+kph	nthe ratio of the distance traveled (in kilometers) to the time spent traveling (in hours)km/h,kilometers per hour,kilometres per hour
+kr	na colorless element that is one of the six inert gasses; occurs in trace amounts in airkrypton,atomic number 36element,noble gasna communist organization formed in Cambodia in 1970; became a terrorist organization in 1975 when it captured Phnom Penh and created a government that killed an estimated three million people; was defeated by Vietnamese…Khmer Rouge,Party of Democratic Kampuchea,Communist Party of Kampuchea
+kraal	na village of huts for native Africans in southern Africa; usually surrounded by a stockadevillagena pen for livestock in southern Africapen
 kraals	=kraal
-kraft	nstrong wrapping paper made from pulp processed with a sulfur solutionkraft paper
+kraft	nstrong wrapping paper made from pulp processed with a sulfur solutionkraft paperwrapping paper
 krafts	=kraft
-krait	nbrightly colored venomous but nonaggressive snake of southeastern Asia and Malay peninsula
-krakow	nan industrial city in southern Poland on the VistulaCracow,Krakau
+krait	nbrightly colored venomous but nonaggressive snake of southeastern Asia and Malay peninsulaelapid,banded krait
+krakow	nan industrial city in southern Poland on the VistulaCracow,Krakaucity
 kraut	noffensive term for a person of German descentKrauthead,Boche,Jerry,Hun
 krauts	=kraut
-krebs	nEnglish biochemist (born in Germany) who discovered the Krebs cycle (1900-1981)Hans Adolf Krebs,Sir Hans Adolf Krebs
-kremlin	ncitadel of Moscow, housing the offices of the Russian governmentncitadel of a Russian town
-krill	nshrimp-like planktonic crustaceans
-kris	na Malayan dagger with a wavy bladecreese,crease
-krishna	n8th and most important avatar of Vishnu
+krebs	nEnglish biochemist (born in Germany) who discovered the Krebs cycle (1900-1981)Hans Adolf Krebs,Sir Hans Adolf Krebsbiochemist
+kremlin	ncitadel of a Russian townbastion
+krill	nshrimp-like planktonic crustaceans; major source of food for e.g. baleen whalesmalacostracan crustacean
+kris	na Malayan dagger with a wavy bladecreese,creasedagger
+krishna	n8th and most important avatar of Vishnu; incarnated as a handsome young man playing a fluteavatar
 krishnas	=krishna
 kriss	=kris
-krona	nthe basic unit of money in SwedenSwedish kronanthe basic unit of money in IcelandIcelandic krona
-krone	nthe basic unit of money in NorwayNorwegian kronenthe basic unit of money in DenmarkDanish krone
+krona	nthe basic unit of money in Swedennthe basic unit of money in Iceland
+krone	nthe basic unit of money in Norwaynthe basic unit of money in Denmark
 kronen	=krone
 kroner	=krone
 krones	=krone
+kronur	=krona
 kroon	nthe basic unit of money in Estonia
+krooni	=kroon
 krs	=kr
-kruger	nBoer statesman (1825-1904)Oom Paul Kruger,Stephanus Johannes Paulus Kruger
-krupp	nGerman arms manufacturer and son of Friedrich KruppAlfred KruppnGerman industrialist who manufactured steel in Essen (1787-1826)Friedrich Krupp
-krypton	na colorless element that is one of the six inert gassesKr,atomic number 36
-ks	na state in midwestern United StatesKansas,Sunflower Statenthe basic unit of thermodynamic temperature adopted under the Systeme International d'Uniteskelvin,Kna light soft silver-white metallic element of the alkali metal grouppotassium,K,atomic number 19
-kshatriya	na member of the royal or warrior Hindu caste
+kruger	nBoer statesman (1825-1904)Oom Paul Kruger,Stephanus Johannes Paulus Krugerstatesman
+krupp	nGerman arms manufacturer and son of Friedrich Krupp; his firm provided ordnance for German armies from the 1840s through World War II (1812-1887)Alfred Krupparms manufacturernGerman industrialist who manufactured steel in Essen (1787-1826)Friedrich Kruppindustrialist
+krypton	na colorless element that is one of the six inert gasses; occurs in trace amounts in airatomic number 36element,noble gas
+ks	na state in midwestern United StatesKansas,Sunflower StateAmerican state
+kshatriya	na member of the royal or warrior Hindu casteHindu
 kshatriyas	=kshatriya
-kt	nthe unit of measurement for the proportion of gold in an alloykarat,carat
-kubrick	nUnited States filmmaker (born in 1928)Stanley Kubrick
-kudos	nan expression of approval and commendationpraise,congratulations,extolment
-kudu	neither of two spiral-horned antelopes of the African bushkoodoo,koudou
+kt	nthe unit of measurement for the proportion of gold in an alloy; 18-karat gold is 75% gold; 24-karat gold is pure goldkarat,caratunit
+kubrick	nUnited States filmmaker (born in 1928)Stanley Kubrickfilm maker
+kudos	nan expression of approval and commendationpraise,congratulations,extolmenthe always appreciated praise for his work
+kudu	neither of two spiral-horned antelopes of the African bushkoodoo,koudouantelope,greater kudu
 kudus	=kudu
-kudzu	nfast-growing vine from eastern Asia having tuberous starchy roots and hairy trifoliate leaves and racemes of purple flowers followed by long hairy…kudzu vine,Pueraria lobata
-kuhn	nAustrian chemist who did research on carotenoids and vitamins (1900-1967)Richard Kuhn
-kui	na member of the Dravidian people living in southeastern Indianthe Dravidian language spoken by the Kui in southeastern India
+kudzu	nfast-growing vine from eastern Asia having tuberous starchy roots and hairy trifoliate leaves and racemes of purple flowers followed by long hairy pods containing many seeds; grown for fodder and forage and root starch…kudzu vinevine
+kuhn	nAustrian chemist who did research on carotenoids and vitamins (1900-1967)Richard Kuhnchemist
+kui	na member of the Dravidian people living in southeastern IndiaDravidiannthe Dravidian language spoken by the Kui in southeastern IndiaSouth-Central Dravidian
 kuis	=kui
-kuki	nKamarupan languages spoken in western Burma and Bangladesh and easternmost IndiaChin,Kuki-Chin
-kumasi	na city in southern Ghana
-kummel	nliqueur flavored with caraway seed or cumin
-kumquat	nany of several trees or shrubs of the genus Fortunella bearing small orange-colored edible fruits with thick sweet-flavored skin and sour pulpcumquat,kumquat treensmall oval citrus fruit with thin sweet rind and very acid pulp
+kuki	nKamarupan languages spoken in western Burma and Bangladesh and easternmost IndiaChin,Kuki-ChinKamarupan
+kumasi	na city in southern Ghanacity
+kummel	nliqueur flavored with caraway seed or cuminliqueur
+kumquat	nany of several trees or shrubs of the genus Fortunella bearing small orange-colored edible fruits with thick sweet-flavored skin and sour pulpcumquat,kumquat treecitrus,maruminsmall oval citrus fruit with thin sweet rind and very acid pulpcitrus
 kumquats	=kumquat
-kunzite	na pinkish lilac crystal form of the mineral spodumene that is used as a gemstone
-kuomintang	nthe political party founded in 1911 by Sun Yat-senGuomindang
-kurd	na member of a largely pastoral Islamic people who live in Kurdistan
-kurdish	nan Iranian language spoken in Turkey and Iran and Iraq and Syria and Russiaadjof or relating to Kurdistan or the Kurds or their language and culture
-kurdistan	nan extensive geographical region in the Middle East to the south of the Caucasusnan oriental rug woven by Kurds that is noted for fine colors and durability
+kunzite	na pinkish lilac crystal form of the mineral spodumene that is used as a gemstonespodumene,transparent gem
+kuomintang	nthe political party founded in 1911 by Sun Yat-sen; it governed China under Chiang Kai-shek from 1928 until 1949 when the Communists took power and subsequently was the official ruling party of TaiwanGuomindangparty
+kurd	na member of a largely pastoral Islamic people who live in Kurdistan; the largest ethnic group without their own stateAsian,ethnic group,peshmerga
+kurdish	nan Iranian language spoken in Turkey and Iran and Iraq and Syria and RussiaIranianadjof or relating to Kurdistan or the Kurds or their language and cultureKurdish MoslemsKurdistan
+kurdistan	nan extensive geographical region in the Middle East to the south of the Caucasusgeographical areanan oriental rug woven by Kurds that is noted for fine colors and durabilityrug
 kurds	=kurd
-kurosawa	nJapanese filmmaker noted for blending Japanese folklore with western styles of acting (1910-1998)Akira Kurosawa
-kuroshio	na warm ocean current that flows northeastwardly off the coast of Japan into the northern Pacific oceanJapan current,Kuroshio current
-kurrajong	nwidely distributed tree of eastern Australia yielding a tough durable fiber and soft light attractively grained woodcurrajong,Brachychiton populneus
-kurus	n100 kurus equal 1 lira in Turkeypiaster,piastrena progressive disease of the central nervous system marked by increasing lack of coordination and advancing to paralysis and death within a year of…kuru
-kutch	ntannin extract derived from any of several mangrove barks of Pacific areascutch
-kuwait	na seaport on the Persian Gulf and capital of KuwaitKuwait City,Koweit,capital of Kuwaitnan Arab kingdom in Asia on the northwestern coast of the Persian GulfState of Kuwait,Koweit
-kuwaiti	na native or inhabitant of Kuwaitadjof or relating to the kingdom of Kuwait or its peopleadjof or relating to the capital of Kuwait or its residents
-kv	na unit of potential equal to a thousand voltskilovolt
-kvass	nfermented beverage resembling beer but made from rye or barley
-kw	na unit of power equal to 1000 wattskilowatt
-kwa	na group of African language in the Niger-Congo group spoken from the Ivory Coast east to Nigeria
+kurosawa	nJapanese filmmaker noted for blending Japanese folklore with western styles of acting (1910-1998)Akira Kurosawafilm maker
+kuroshio	na warm ocean current that flows northeastwardly off the coast of Japan into the northern Pacific oceanJapan current,Kuroshio currentocean current
+kurrajong	nwidely distributed tree of eastern Australia yielding a tough durable fiber and soft light attractively grained wood; foliage is an important emergency food for cattlecurrajongbottle-tree
+kurus	n100 kurus equal 1 lira in Turkeypiaster,piastre
+kutch	ntannin extract derived from any of several mangrove barks of Pacific areascutchtannin
+kuwait	na seaport on the Persian Gulf and capital of KuwaitKoweit,Kuwait City,capital of Kuwaitnan Arab kingdom in Asia on the northwestern coast of the Persian Gulf; a major source of petroleumKoweit,State of KuwaitAsian country
+kuwaiti	na native or inhabitant of KuwaitAsianadjof or relating to the kingdom of Kuwait or its peopleKuwaiti portsKuwaitadjof or relating to the capital of Kuwait or its residentsKuwaiti streets are lined with luxury storesKuwait
+kv	na unit of potential equal to a thousand voltskilovoltpotential unit
+kvass	nfermented beverage resembling beer but made from rye or barleybrew
+kw	na unit of power equal to 1000 wattskilowattpower unit
+kwa	na group of African language in the Niger-Congo group spoken from the Ivory Coast east to NigeriaNiger-Congo,Yoruba
 kwai	nthe basic unit of money in Chinayuan
-kwajalein	nan atoll in the western Marshall Islands that was used as a Japanese air and naval base during World War IInan amphibious assault in the Pacific in World War II (January 1944)
-kwakiutl	na member of the Wakashan people living around Queen Charlotte Sound and on northern Vancouver Islandna Wakashan language spoken by the Kwakiutl
-kwannon	nJapanese counterpart of Chinese Kuan Yin
-ky	na state in east central United StatesKentucky,Bluegrass State
-kyanite	na grey or greenish-blue mineral consisting of aluminum silicate in crystalline formcyanite
+kwajalein	nan atoll in the western Marshall Islands that was used as a Japanese air and naval base during World War IIatollnan amphibious assault in the Pacific in World War II (January 1944); American forces landed and captured a Japanese air baseamphibious assault
+kwakiutl	na member of the Wakashan people living around Queen Charlotte Sound and on northern Vancouver IslandWakashanna Wakashan language spoken by the KwakiutlWakashan
+kwannon	nJapanese counterpart of Chinese Kuan YinJapanese deity
+ky	na state in east central United States; a border state during the American Civil War; famous for breeding race horsesKentucky,Bluegrass StateAmerican state
+kyanite	na grey or greenish-blue mineral consisting of aluminum silicate in crystalline form; occurs in metaphoric rock, used as a refractorycyanitemineral
 kyat	nthe basic unit of money in Myanmar
 kyats	=kyat
 kyd	nEnglish dramatist (1558-1594)Kid,Thomas Kyd,Thomas Kid
-kylie	nan Australian boomerangkiley
-kylix	na shallow drinking cup with two handlescylix
-kyoto	na city in central Japan on southern Honshu
-kyphosis	nan abnormal backward curve to the vertebral columnhumpback,hunchback
-kyrgyzstan	na landlocked republic in west central Asia bordering on northwestern ChinaKyrgyz Republic,Kirghizia,Kirgizia,Kirghiz,Kirgiz,Kirghizstan,Kirgizstan
-kyushu	nthe southernmost of the four main islands of Japan
+kylie	nan Australian boomerang; one side flat and the other convexkileyboomerang
+kylikes	=kylix
+kylix	na shallow drinking cup with two handles; used in ancient Greececylixcup
+kyoto	na city in central Japan on southern Honshu; a famous cultural center that was once the capital of Japancity
+kyphosis	nan abnormal backward curve to the vertebral columnhumpback,hunchbackspinal curvature,kyphotic
+kyrgyzstan	na landlocked republic in west central Asia bordering on northwestern China; formerly an Asian soviet but became independent in 1991Kirghizia,Kirgizia,Kirghiz,Kirgiz,Kirghizstan,Kirgizstan,Kyrgyz Republic
+kyushu	nthe southernmost of the four main islands of Japan; contains coal fieldsisland

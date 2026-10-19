@@ -2,10 +2,12 @@ package xyz.mdhv.clackpad
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Picture
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.view.MotionEvent
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
@@ -111,6 +113,17 @@ class NativeDefineSheet(context: Context) : View(context) {
          *  same value/rationale as [NativeKeyboardView.STRIP_DRAG_SLOP]. */
         const val DRAG_SLOP = 16f
 
+        // ── scroll hint: a fade at the sheet's foot, a chevron, a thin thumb ──
+        /** Height of the fade over the last lines while more content waits below. */
+        const val FADE_H = 120f
+        const val CHEVRON_W = 44f
+        const val CHEVRON_H = 16f
+        const val CHEVRON_STROKE = 5f
+        const val THUMB_W = 7f
+        const val THUMB_INSET = 10f
+        const val THUMB_MIN_H = 70f
+        const val COL_THUMB = 0x66FFFFFF
+
         const val COL_BG = 0xFF0B0B10.toInt()
         const val COL_HEADER_LINE = 0x14FFFFFF
         const val COL_CLOSE = 0xFFB7B3CC.toInt()
@@ -166,6 +179,8 @@ class NativeDefineSheet(context: Context) : View(context) {
     private var pressedHeader = -1   // 0 = Define seg, 1 = Similar seg, 2 = ✕
 
     private val bodyPicture = Picture()
+    /** What the recorded [bodyPicture] was drawn from; see [bodyKey]. */
+    private var recordedKey: List<Any?>? = null
 
     private val renderer = DictEntryRenderer()
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -218,6 +233,8 @@ class NativeDefineSheet(context: Context) : View(context) {
         this.kbw = kbw.coerceAtLeast(1)
         this.kbh = kbh.coerceAtLeast(0)
         this.scale = if (scale > 0f) scale else 1f
+        // The sheet's measured height IS the board's height (see [onMeasure]).
+        requestLayout()
         invalidate()
     }
 
@@ -307,6 +324,8 @@ class NativeDefineSheet(context: Context) : View(context) {
      *  board shows under a scrim below it. */
     internal fun sheetBottomForTest(): Float = sheetBottom
     internal fun scrollForTest(): Float = scrollY
+    /** The most the body can scroll in the last frame (0 when it all fits). */
+    internal fun maxScrollForTest(): Float = maxScroll()
     /** The header control explore-by-touch last landed on, or [View.NO_ID]. */
     internal fun hoveredControlForTest(): Int = a11y.hoveredForTest()
 
@@ -385,14 +404,44 @@ class NativeDefineSheet(context: Context) : View(context) {
     // Drawing
     // ─────────────────────────────────────────────────────────────────────
 
+    /**
+     * The sheet is exactly as tall as the board it covers, whatever the parent offers.
+     *
+     * It is a MATCH_PARENT child of the IME's input view, which is WRAP_CONTENT: the
+     * board decides that view's height. A plain [View] answers an AT_MOST measure with
+     * the whole available height, so with no override here the moment the sheet became
+     * VISIBLE the keyboard's window grew to nearly the whole screen — board at the top,
+     * the sheet over its top rows, and a huge empty area below (see
+     * `DefineSheetWindowFitTest`). [NativeToolsPanel.onMeasure] pins itself the same
+     * way. An EXACT parent still decides (the board's own relayout measures that way),
+     * and with no geometry yet the sheet claims nothing rather than the window.
+     */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = when (MeasureSpec.getMode(heightMeasureSpec)) {
+            MeasureSpec.EXACTLY -> MeasureSpec.getSize(heightMeasureSpec)
+            else -> {
+                val board = (kbh * scale).roundToInt()
+                if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.AT_MOST) board.coerceAtMost(MeasureSpec.getSize(heightMeasureSpec)) else board
+            }
+        }
+        setMeasuredDimension(w, h)
+    }
+
     override fun onDraw(canvas: Canvas) {
         if (!isOpen) return
         renderer.accent = theme.glowColor or (0xFF shl 24)
 
-        // The body is recorded first because the sheet is sized to it.
-        val rec = bodyPicture.beginRecording(kbw, BODY_RECORD_H)
-        contentH = drawBody(rec, HEADER_H)
-        bodyPicture.endRecording()
+        // The body is recorded first because the sheet is sized to it. Recording lays out
+        // every sense of the entry (up to twelve now), so it is redone only when something
+        // the body shows has changed — not on every scroll frame.
+        val key = bodyKey()
+        if (key != recordedKey) {
+            val rec = bodyPicture.beginRecording(kbw, BODY_RECORD_H)
+            contentH = drawBody(rec, HEADER_H)
+            bodyPicture.endRecording()
+            recordedKey = key
+        }
         sheetBottom = sheetBottomFor(contentH)
 
         canvas.save()
@@ -406,6 +455,8 @@ class NativeDefineSheet(context: Context) : View(context) {
         canvas.drawPicture(bodyPicture)
         canvas.restore()
 
+        drawScrollHint(canvas)
+
         // Clamp AFTER measuring — a mode switch can shrink the content out
         // from under a scroll offset that was legal a frame ago.
         val max = maxScroll()
@@ -413,6 +464,12 @@ class NativeDefineSheet(context: Context) : View(context) {
 
         canvas.restore()
     }
+
+    /** Everything [drawBody] depends on except the scroll offset. The entry is compared by
+     *  identity: a lookup always delivers a new result object. */
+    private fun bodyKey(): List<Any?> = listOf(
+        result?.let { System.identityHashCode(it) }, epoch, mode, kbw, theme.glowColor, pressedHit, lookupWord, lang,
+    )
 
     /** The sheet's background down to [sheetBottom]; when that is short of
      *  the board's bottom, the board below shows through a scrim and the
@@ -432,6 +489,45 @@ class NativeDefineSheet(context: Context) : View(context) {
         fillPaint.color = COL_BG
         canvas.drawRect(0f, 0f, w, sheetBottom - SHEET_RADIUS, fillPaint)
         canvas.drawRoundRect(0f, sheetBottom - 2 * SHEET_RADIUS, w, sheetBottom, SHEET_RADIUS, SHEET_RADIUS, fillPaint)
+    }
+
+    private var fadeShader: LinearGradient? = null
+    private var fadeShaderKey = -1f
+
+    /** While the entry is taller than the sheet: a fade over its last lines with a
+     *  chevron while more waits below, and a thin thumb on the right showing where
+     *  the visible part sits. Gone once the end is reached or when everything fits. */
+    private fun drawScrollHint(canvas: Canvas) {
+        val max = maxScroll()
+        if (max <= 0.5f) return
+        val w = kbw.toFloat()
+        val top = HEADER_H
+        val bottom = sheetBottom
+        val viewport = bottom - top
+        // thumb
+        val thumbH = (viewport * viewport / contentH).coerceIn(THUMB_MIN_H, viewport - 2 * THUMB_INSET)
+        val travel = (viewport - 2 * THUMB_INSET - thumbH).coerceAtLeast(0f)
+        val thumbTop = top + THUMB_INSET + travel * (scrollY / max).coerceIn(0f, 1f)
+        fillPaint.color = COL_THUMB
+        canvas.drawRoundRect(w - THUMB_INSET - THUMB_W, thumbTop, w - THUMB_INSET, thumbTop + thumbH, THUMB_W / 2f, THUMB_W / 2f, fillPaint)
+        if (scrollY >= max - 1f) return
+        // fade + chevron
+        val fadeTop = bottom - FADE_H
+        if (fadeShader == null || fadeShaderKey != fadeTop) {
+            fadeShader = LinearGradient(0f, fadeTop, 0f, bottom, COL_BG and 0x00FFFFFF, COL_BG, Shader.TileMode.CLAMP)
+            fadeShaderKey = fadeTop
+        }
+        fillPaint.shader = fadeShader
+        canvas.drawRect(0f, fadeTop, w, bottom, fillPaint)
+        fillPaint.shader = null
+        strokePaint.color = COL_CLOSE
+        strokePaint.alpha = 200
+        strokePaint.strokeWidth = CHEVRON_STROKE
+        val cx = w / 2f
+        val cy = bottom - 34f
+        canvas.drawLine(cx - CHEVRON_W / 2f, cy - CHEVRON_H / 2f, cx, cy + CHEVRON_H / 2f, strokePaint)
+        canvas.drawLine(cx, cy + CHEVRON_H / 2f, cx + CHEVRON_W / 2f, cy - CHEVRON_H / 2f, strokePaint)
+        strokePaint.alpha = 255
     }
 
     private fun drawHeader(canvas: Canvas) {

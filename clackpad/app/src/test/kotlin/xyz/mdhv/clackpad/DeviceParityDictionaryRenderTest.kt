@@ -18,6 +18,10 @@ import org.robolectric.annotation.GraphicsMode
  * function-word senses with WordNet's own. The rest are the review's probes:
  * short sheets ("zzqxv", "teh", "I"), a curly apostrophe ("don’t"), core
  * words WordNet ranks badly ("come", "good"), and a reading ("日本語").
+ *
+ * Round 20: "key" (every common sense, noun/verb/adjective), "run", "happy", "money"
+ * (related words only) and "someday" (nothing to compare) in both modes, and "keys"
+ * (resolved to "key", "from keys").
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w405dp-h900dp-xxhdpi")
@@ -38,8 +42,10 @@ class DeviceParityDictionaryRenderTest {
 
     private fun render(prefix: String) {
         val f = DeviceParityHarness.build()
-        val both = listOf("the", "run", "happy", "good")
-        for (word in both + listOf("happpy", "in", "zzqxv", "teh", "don’t", "I", "come", "same")) {
+        // key / run / happy: the round-20 brief's probes (every sense, examples, synonyms,
+        // opposites); island has related words but no synonyms; someday has nothing to compare.
+        val both = listOf("key", "run", "happy", "the", "good", "island", "someday")
+        for (word in both + listOf("happpy", "in", "zzqxv", "teh", "don’t", "I", "come", "same", "keys")) {
             for (similar in listOf(false, true)) {
                 if (word !in both && similar) continue
                 DeviceParityHarness.call(

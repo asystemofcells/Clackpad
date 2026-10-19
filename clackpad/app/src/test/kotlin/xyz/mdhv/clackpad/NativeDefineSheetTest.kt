@@ -377,7 +377,8 @@ class NativeDefineSheetTest {
         assertTrue("one message and a hint need nowhere near the whole board: $bottom of $KBH", bottom < KBH * 0.5f)
         assertTrue("but it still reads as a sheet", bottom >= 380f)
 
-        v.open("happy", NativeDefineSheet.Mode.DEFINE)
+        // "ennui" has one short sense (every common sense of "happy" no longer fits 1200du).
+        v.open("ennui", NativeDefineSheet.Mode.DEFINE)
         settle(v)
         frame(v)
         assertTrue("an entry that fits sets the sheet's height", v.sheetBottomForTest() < KBH)
@@ -412,6 +413,60 @@ class NativeDefineSheetTest {
         v.draw(Canvas(bmp))
         assertEquals(600f, v.sheetBottomForTest(), 0.01f)
         assertTrue(v.bodyHeightForTest() > 450f)
+    }
+
+    /** A sheet whose entry is taller than the board says so: a chevron and a fade at its
+     *  foot, a thin thumb on the right; both go once the end has been scrolled to, and a
+     *  sheet whose entry fits shows neither. */
+    @Test
+    fun `a scrollable sheet shows a scroll hint until the end, a short one shows none`() {
+        val v = NativeDefineSheet(RuntimeEnvironment.getApplication())
+        v.setGeometry(KBW, 700, 1f)
+        v.measure(View.MeasureSpec.makeMeasureSpec(KBW, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(700, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, KBW, 700)
+        v.open("key", NativeDefineSheet.Mode.DEFINE)
+        settle(v)
+        fun shot(): Bitmap {
+            val bmp = Bitmap.createBitmap(KBW, 700, Bitmap.Config.ARGB_8888)
+            v.draw(Canvas(bmp))
+            return bmp
+        }
+        /** Brightest channel in the chevron's box (centre, just above the foot) and in the thumb's column. */
+        fun brightest(b: Bitmap, x0: Int, y0: Int, x1: Int, y1: Int): Int {
+            var best = 0
+            for (x in x0 until x1) for (y in y0 until y1) {
+                val c = b.getPixel(x, y)
+                best = maxOf(best, maxOf(android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c)))
+            }
+            return best
+        }
+        val top = shot()
+        assertTrue("the entry is taller than the sheet: ${v.maxScrollForTest()}", v.maxScrollForTest() > 100f)
+        val chevronTop = brightest(top, KBW / 2 - 30, 700 - 50, KBW / 2 + 30, 700 - 18)
+        val thumbTop = brightest(top, KBW - 18, 170, KBW - 10, 260)
+        assertTrue("a chevron at the foot: $chevronTop", chevronTop > 140)
+        assertTrue("a scroll thumb near the top of the right edge: $thumbTop", thumbTop > 70)
+
+        // scroll to the end with a real drag
+        repeat(20) { i ->
+            val t = 1_000L + i * 100
+            v.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, 800f, 600f, 0))
+            v.dispatchTouchEvent(MotionEvent.obtain(t, t + 20, MotionEvent.ACTION_MOVE, 800f, 450f, 0))
+            v.dispatchTouchEvent(MotionEvent.obtain(t, t + 40, MotionEvent.ACTION_MOVE, 800f, 250f, 0))
+            v.dispatchTouchEvent(MotionEvent.obtain(t, t + 60, MotionEvent.ACTION_UP, 800f, 250f, 0))
+        }
+        val end = shot()
+        assertEquals("at the end of the scroll", v.maxScrollForTest(), v.scrollForTest(), 1f)
+        assertTrue("no chevron at the end: ${brightest(end, KBW / 2 - 30, 700 - 50, KBW / 2 + 30, 700 - 18)}",
+            brightest(end, KBW / 2 - 30, 700 - 50, KBW / 2 + 30, 700 - 18) < 140)
+        val thumbEnd = brightest(end, KBW - 18, 700 - 110, KBW - 10, 700 - 30)
+        assertTrue("the thumb sits at the bottom of the right edge: $thumbEnd", thumbEnd > 70)
+
+        // a short entry has no hint at all
+        v.open("ennui", NativeDefineSheet.Mode.DEFINE)
+        settle(v)
+        shot()
+        assertEquals(0f, v.maxScrollForTest(), 0.01f)
     }
 
     /** At phone density the Define/Similar/✕ touch boxes reach a little below

@@ -1,721 +1,747 @@
-jab	na sharp hand gesture (resembling a blow)jabbing,poke,poking,thrust,thrustingna quick short straight punchnthe act of touching someone suddenly with your finger or elbowdig
+jab	na sharp hand gesture (resembling a blow)jabbing,poke,poking,thrust,thrustinghe warned me with a jab with his fingerhe made a thrusting motion with his fistna quick short straight punchpunchnthe act of touching someone suddenly with your finger or elbowdigshe gave me a sharp dig in the ribstouchvpoke or thrust abruptlypoke,prod,stab,dighe jabbed his finger into her ribsvstrike or punch with quick and short blowsstrikevstab or piercestabhe jabbed the piece of meat with his pocket knifethrust,prick
 jabbed	=jab
-jabber	nrapid and indistinct speechjabbering,gabblevtalk in a noisy, excited, or declamatory mannerrant,mouth off,spout,rabbit on,rave
+jabber	nrapid and indistinct speechjabbering,gabblegibberishvtalk in a noisy, excited, or declamatory mannerspout,rant,rave,mouth off,rabbit on
 jabbered	=jabber
 jabbering	=jabber
 jabbers	=jabber
-jabberwocky	nnonsensical language (according to Lewis Carroll)
+jabberwocky	nnonsensical language (according to Lewis Carroll)nonsense
 jabbing	=jab
-jabiru	nlarge mostly white Australian storkpoliceman bird,black-necked stork,Xenorhyncus asiaticusnlarge black-and-white stork of tropical Africasaddlebill,Ephippiorhynchus senegalensisnlarge white stork of warm regions of the world especially AmericaJabiru mycteria
-jabot	na ruffle on the front of a woman's blouse or a man's shirt
+jabiru	nlarge mostly white Australian storkpoliceman bird,black-necked storkstorknlarge black-and-white stork of tropical Africa; its red bill has a black band around the middlesaddlebillstorknlarge white stork of warm regions of the world especially Americastork
+jabot	na ruffle on the front of a woman's blouse or a man's shirtfrill
 jabs	=jab
-jacaranda	nan important Brazilian timber tree yielding a heavy hard dark-colored wood streaked with blackBrazilian rosewood,caviuna wood,Dalbergia nigra
+jacaranda	nan important Brazilian timber tree yielding a heavy hard dark-colored wood streaked with blackcaviuna woodrosewood
 jacarandas	=jacaranda
-jacinth	na red transparent variety of zircon used as a gemstonehyacinth
-jack	na small worthless amountdoodly-squat,diddly-squat,diddlysquat,diddly-shit,diddlyshit,diddly,diddley,squatna man who serves as a sailormariner,seaman,tar,Jack-tar,old salt,seafarer,gob,sea dognsomeone who works with their handslaborer,manual laborer,labourer
-jackal	nOld World nocturnal canine mammal closely related to the dogCanis aureus
+jacinth	na red transparent variety of zircon used as a gemstonehyacinthzircon
+jack	na small worthless amountdoodly-squat,diddly-squat,diddlysquat,diddly-shit,diddlyshit,diddly,diddley,squat,shityou don't know jacknsomeone who works with their hands; someone engaged in manual laborlaborer,labourer,manual laborernimmense East Indian fruit resembling breadfruit; it contains an edible pulp and nutritious seeds that are commonly roastedjackfruit,jakedible fruitna small ball at which players aim in lawn bowlingballnan electrical device consisting of a connector socket designed for the insertion of a plugelectrical device,telephone jackngame equipment consisting of one of several small six-pointed metal pieces that are picked up while bouncing a ball in the game of jacksjackstonesgame equipmentvlift with a special devicejack upjack up the car so you can change the tireliftvhunt with a jacklightjacklighthunt
+jackal	nOld World nocturnal canine mammal closely related to the dog; smaller than a wolf; sometimes hunts in a pack but usually singly or as a member of a paircanine
 jackals	=jackal
-jackanapes	nsomeone who is unimportant but cheeky and presumptuouswhippersnapper,lightweight
-jackass	na man who is a stupid incompetent foolfathead,goof,goofball,bozo,goose,cuckoo,twat,zanynmale donkeyjack
+jackanapes	nsomeone who is unimportant but cheeky and presumptuouswhippersnapper,lightweightnobody
+jackass	na man who is a stupid incompetent foolfathead,goof,goofball,bozo,goose,cuckoo,twat,zanynmale donkeyjackass
 jackasses	=jackass
-jackboot	n(19th century) a man's high tasseled bootHessian boot,hessian,Wellington,Wellington boot
+jackboot	n(19th century) a man's high tasseled boothessianboot
 jackboots	=jackboot
-jackdaw	ncommon black-and-grey Eurasian bird noted for thieverydaw,Corvus monedula
+jackdaw	ncommon black-and-grey Eurasian bird noted for thieverydawcorvine bird
 jackdaws	=jackdaw
 jacked	=jack
-jacket	na short coatnan outer wrapping or casingn(dentistry) dental appliance consisting of an artificial crown for a broken or decayed toothcrown,crownwork,jacket crown,cap
+jacket	na short coatcoat,banyannan outer wrapping or casingphonograph records were sold in cardboard jacketswrapping,record jacketn(dentistry) dental appliance consisting of an artificial crown for a broken or decayed toothcrown,crownwork,cap,jacket crowntomorrow my dentist will fit me for a crownnthe outer skin of a potatopeelnthe tough metal shell casing for certain kinds of ammunitionshellvprovide with a thermally non-conducting coverThe tubing needs to be jacketedcovervput a jacket onThe men were jacketeddress
 jacketed	=jacket
 jacketing	=jacket
 jackets	=jacket
-jackhammer	na hammer driven by compressed airair hammer,pneumatic hammer
+jackhammer	na hammer driven by compressed airair hammer,pneumatic hammerhammer
 jackhammers	=jackhammer
 jacking	=jack
-jackknife	na large knife with one or more folding bladesclasp knifena dive in which the diver bends to touch the ankles before straightening outvdive into the water bending the body at the waist at a right angle, like a jackknife
-jackpot	nthe cumulative amount involved in a game (such as poker)pot,kittynany outstanding award
+jackknife	na large knife with one or more folding bladesclasp knifepocketknifena dive in which the diver bends to touch the ankles before straightening outdivevdive into the water bending the body at the waist at a right angle, like a jackknifedive
+jackknives	=jackknife
+jackpot	nthe cumulative amount involved in a game (such as poker)pot,kittybetnany outstanding awardprize
 jackpots	=jackpot
-jacks	=jack
-jackscrew	nscrew-operated jackscrew jack
-jackson	nEnglish film actress who later became a member of British Parliament (born in 1936)Glenda JacksonnUnited States singer who began singing with his four brothers and later became a highly successful star during the 1980s (born in 1958)Michael Jackson,Michael Joe JacksonnUnited States singer who did much to popularize gospel music (1911-1972)Mahalia Jackson
-jacksonian	na follower of Andrew Jackson or his ideasadjof or pertaining to Andrew Jackson or his presidency or his concepts of popular democracy
+jacks	na game in which jackstones are thrown and picked up in various groups between bounces of a small rubber balljackstones,knuckleboneschild's game
+jackscrew	nscrew-operated jackscrew jackjack
+jackson	nEnglish film actress who later became a member of British Parliament (born in 1936)Glenda Jacksonactress,politiciannUnited States singer who began singing with his four brothers and later became a highly successful star during the 1980s (born in 1958)Michael Jackson,Michael Joe JacksonsingernUnited States singer who did much to popularize gospel music (1911-1972)Mahalia JacksonsingernUnited States civil rights leader who led a national campaign against racial discrimination and ran for presidential nomination (born in 1941)Jesse Jackson,Jesse Louis Jacksoncivil rights leader,politiciannUnited States writer of romantic novels about the unjust treatment of Native Americans (1830-1885)Helen Hunt Jackson,Helen Maria Fiske Hunt Jacksonauthorngeneral in the Confederate Army during the American Civil War whose troops at the first Battle of Bull Run stood like a stone wall (1824-1863)Thomas Jackson,Thomas J. Jackson,Thomas Jonathan Jackson,Stonewall Jackson
+jacksonian	na follower of Andrew Jackson or his ideasfolloweradjof or pertaining to Andrew Jackson or his presidency or his concepts of popular democracyAndrew Jackson,Jackson
 jacksonians	=jacksonian
 jacksons	=jackson
-jacksonville	nFlorida's largest city
-jacob	nFrench biochemist who (with Jacques Monod) studied regulatory processes in cells (born in 1920)Francois Jacobn(Old Testament) son of Isaac
-jacobean	nany distinguished personage during the reign of James Iadjof or relating to James I or his reign or times
-jacobi	nGerman mathematician (1804-1851)Karl Gustav Jacob Jacobi
-jacobin	na member of the radical movement that instituted the Reign of Terror during the French Revolution
-jacobinism	nthe ideology of the most radical element of the French Revolution that instituted the Reign of Terror
+jacksonville	nFlorida's largest city; a port and important commercial center in northeastern Floridacity,port of entry
+jacob	nFrench biochemist who (with Jacques Monod) studied regulatory processes in cells (born in 1920)Francois Jacobbiochemistn(Old Testament) son of Isaac; brother of Esau; father of the twelve patriarchs of Israel; Jacob wrestled with God and forced God to bless him, so God gave Jacob the new name of Israel (meaning ‘one who has been strong…patriarch
+jacobean	nany distinguished personage during the reign of James IEnglishmanadjof or relating to James I or his reign or timesJacobean writersJames I
+jacobi	nGerman mathematician (1804-1851)Karl Gustav Jacob Jacobimathematician
+jacobin	na member of the radical movement that instituted the Reign of Terror during the French Revolutionterrorist,Jacobinic,Jacobinical
+jacobinism	nthe ideology of the most radical element of the French Revolution that instituted the Reign of Terrorradicalism
 jacobins	=jacobin
-jacobite	na supporter of James II after he was overthrown or a supporter of the Stuarts
+jacobite	na supporter of James II after he was overthrown or a supporter of the Stuartssupporter
 jacobites	=jacobite
-jacobs	nEnglish writer of macabre short stories (1863-1943)W. W. Jacobs,William Wymark JacobsnUnited States writer and critic of urban planning (born in 1916)Jane JacobsnDutch physician who opened the first birth control clinic in the world in Amsterdam (1854-1929)Aletta Jacobs
-jacquard	nFrench inventor of the Jacquard loom that could automatically weave complicated patterns (1752-1834)Joseph M. Jacquard,Joseph Marie Jacquardna highly figured fabric woven on a Jacquard loomna loom with an attachment for forming openings for the passage of the shuttle between the warp threadsJacquard loom
-jade	na semiprecious gemstone that takes a high polishjadestonena woman adultereradulteress,fornicatress,hussy,loose woman,slut,strumpet,trollopna light green color varying from bluish green to yellowish greenjade green
-jaded	=jade
+jacobs	nEnglish writer of macabre short stories (1863-1943)W. W. Jacobs,William Wymark JacobsauthornUnited States writer and critic of urban planning (born in 1916)Jane JacobsauthornDutch physician who opened the first birth control clinic in the world in Amsterdam (1854-1929)Aletta Jacobsdoctor
+jacquard	na highly figured fabric woven on a Jacquard loomcloth
+jade	na semiprecious gemstone that takes a high polish; is usually green but sometimes whitish; consists of jadeite or nephritejadestoneopaque gemna woman adultereradulteress,fornicatress,hussy,slut,strumpet,trollop,loose womanna light green color varying from bluish green to yellowish greenjade greengreennan old or over-worked horsehack,nag,plugvlose interest or become bored with something or somebodytire,pall,weary,fatigueI'm so tired of your mother and her complaints about my foodvexhaust or get tired through overuse or great strain or stresstire,weary,wear,outwear,fag,fatigue,tire out,wear out,wear down,wear uponWe wore ourselves out on this hikeadjof something having the color of jade; especially varying from bluish green to yellowish greenjade-greenachromaticchromatic
+jaded	adjexhaustedweariedrestedmy father's words had left me jaded and depressedtiredadjdulled by surfeitinsatiatethe amoral, jaded, bored upper classessatiatevpast tense or past participle of jadejade
 jadeed	=jade
-jadeite	na hard green mineral consisting of sodium aluminum silicate in monoclinic crystalline form
+jadeite	na hard green mineral consisting of sodium aluminum silicate in monoclinic crystalline form; a source of jade; found principally in Burmamineral
 jades	=jade
-jaeger	nrapacious seabird that pursues weaker birds to make them drop their prey
+jaeger	nrapacious seabird that pursues weaker birds to make them drop their preycoastal diving bird,parasitic jaeger
 jaegers	=jaeger
-jafar	nIndonesian terrorist and Islamic militant who commands the Laskar JihadJaffar,Jaffar Umar Thalib,Jafar Umar Thalib
-jaffa	na port in western Israel on the MediterraneanJoppa,Yafo
-jag	na sharp projection on an edge or surfacena slit in a garment that exposes material of a different color underneathna flap along the edge of a garmentdag
+jafar	nIndonesian terrorist and Islamic militant who commands the Laskar Jihad; uses violence to achieve political ends (1965-2000)Jaffar,Jaffar Umar Thalib,Jafar Umar Thalib
+jaffa	na port in western Israel on the Mediterranean; incorporated into Tel Aviv in 1950Joppa,Yafocity,port
+jag	na sharp projection on an edge or surfacehe clutched a jag of the rockprojection,jaggyna slit in a garment that exposes material of a different color underneath; used in Renaissance clothingslitna flap along the edge of a garment; used in medieval clothingdagflapna bout of drinking or drug takingintemperancevcut teeth into; make a jagged cutting edgecut,serrate
 jagannath	nan avatar of VishnuJagannatha,Jagganath,Juggernaut
 jagannatha	nan avatar of VishnuJagannath,Jagganath,Juggernaut
-jagged	=jag
-jaggedly	advwith a ragged and uneven appearanceraggedly
-jagger	nEnglish rock star (born in 1943)Mick Jagger,Michael Philip Jagger
+jagged	adjhaving a sharply uneven surface or outlinejaggy,scraggyeventhe jagged outline of the cragsscraggy cliffsuneven,jaggednessadjhaving an irregularly notched or toothed margin as though gnawederose,jaggy,notched,toothedsmoothvpast tense or past participle of jagjag
+jaggedly	advwith a ragged and uneven appearanceraggedlya long beard, raggedly cutjagged
+jagger	nEnglish rock star (born in 1943)Mick Jagger,Michael Philip Jaggerrock star
 jaggers	=jagger
-jaggery	nunrefined brown sugar made from palm sapjagghery,jaggary
+jaggery	nunrefined brown sugar made from palm sapjagghery,jaggarycarbohydrate
+jaggier	=jaggy
+jaggiest	=jaggy
 jagging	=jag
-jaggy	adjhaving an irregularly notched or toothed margin as though gnawederose,jagged,notched,toothedadjhaving a sharply uneven surface or outlinejagged,scraggy
+jaggy	adjhaving an irregularly notched or toothed margin as though gnawederose,jagged,notched,toothedsmoothadjhaving a sharply uneven surface or outlinejagged,scraggyeventhe jagged outline of the cragsscraggy cliffsuneven,jag
 jags	=jag
-jagua	ntree of the West Indies and northern South America bearing succulent edible orange-sized fruitgenipap fruit,marmalade box,Genipa Americana
-jaguar	na large spotted feline of tropical America similar to the leopardpanther,Panthera onca,Felis onca
+jagua	ntree of the West Indies and northern South America bearing succulent edible orange-sized fruitgenipap fruit,marmalade boxgenipa
+jaguar	na large spotted feline of tropical America similar to the leopard; in some classifications considered a member of the genus Felispantherbig cat
 jaguars	=jaguar
-jail	na correctional institution used to detain persons who are in the lawful custody of the government (either accused persons awaiting trial or convict…jailhouse,gaol,clink,slammer,poky,pokeyvlock up or confine, in or as in a jailimprison,incarcerate,lag,immure,put behind bars,jug,gaol,put away
-jailbird	na criminal who has been jailed repeatedlyjail bird,gaolbird
+jail	na correctional institution used to detain persons who are in the lawful custody of the government (either accused persons awaiting trial or convicted persons serving a sentence)jailhouse,gaol,clink,slammer,poky,pokeyvlock up or confine, in or as in a jailimprison,incarcerate,lag,immure,jug,gaol,remand,put behind bars,put awayThe suspects were imprisoned without trialthe murderer was incarcerated for the rest of his life
+jailbird	na criminal who has been jailed repeatedlygaolbird,jail birdcriminal
 jailbirds	=jailbird
-jailbreak	nan escape from jailbreak,breakout,gaolbreak,prisonbreak,prison-breaking
+jailbreak	nan escape from jailbreak,breakout,gaolbreak,prisonbreak,prison-breakingthe breakout was carefully planned
 jailbreaks	=jailbreak
 jailed	=jail
-jailer	nsomeone who guards prisonersprison guard,jailor,gaoler,screw,turnkey
+jailer	nsomeone who guards prisonersjailor,gaoler,screw,turnkey,prison guard
 jailers	=jailer
-jailhouse	na correctional institution used to detain persons who are in the lawful custody of the government (either accused persons awaiting trial or convict…jail,gaol,clink,slammer,poky,pokey
+jailhouse	na correctional institution used to detain persons who are in the lawful custody of the government (either accused persons awaiting trial or convicted persons serving a sentence)jail,gaol,clink,slammer,poky,pokey
 jailing	=jail
 jails	=jail
-jain	adjrelating to or characteristic of JainismJainist
-jainism	nsect founded in the 6th century BC as a revolt against Hinduismnreligion founded in the 6th century BC as a revolt against Hinduism
-jak	nimmense East Indian fruit resembling breadfruitjackfruit,jack
-jakarta	ncapital and largest city of IndonesiaDjakarta,capital of Indonesia
-jakes	na small outbuilding with a bench having holes through which a user can defecateouthouse,privy,earth-closet
+jain	adjrelating to or characteristic of JainismJainistJain godsJainism
+jainism	nsect founded in the 6th century BC as a revolt against Hinduismsect,Jainistnreligion founded in the 6th century BC as a revolt against Hinduism; emphasizes asceticism and immortality and transmigration of the soul; denies existence of a perfect or supreme beingreligion,Jainist
+jak	nimmense East Indian fruit resembling breadfruit; it contains an edible pulp and nutritious seeds that are commonly roastedjackfruit,jackedible fruit
+jakarta	ncapital and largest city of Indonesia; located on the island of Java; founded by the Dutch in 17th centuryDjakarta,capital of Indonesianational capital
+jakes	na small outbuilding with a bench having holes through which a user can defecateprivy,outhouse,earth-closet
 jaks	=jak
-jalapeno	nplant bearing very hot and finely tapering long pepperscayenne,cayenne pepper,chili pepper,chilli pepper,long pepper,Capsicum annuum longumnhot green or red pepper of southwestern United States and Mexicojalapeno pepper
-jalopy	na car that is old and unreliablebus,heap
-jalousie	na window with glass louverslouvered windowna shutter made of angled slats
-jam	npreserve of crushed fruitninformal terms for a difficult situationfix,hole,mess,muddle,pickle,kettle of fishna dense crowd of peoplecrush,press
-jamaica	na country on the island of Jamaicanan island in the West Indies to the south of Cuba and to the west of Haiti
-jamaican	na native or inhabitant of Jamaicaadjof or relating to Jamaica (the island or the country) or to its inhabitants
+jalapeno	nplant bearing very hot and finely tapering long peppers; usually redcayenne,cayenne pepper,chili pepper,chilli pepper,long peppernhot green or red pepper of southwestern United States and Mexicojalapeno pepperchili,chipotle
+jalopy	na car that is old and unreliablebus,heapthe fenders had fallen off that old buscar,dysphemism
+jalousie	na window with glass louverslouvered windowwindowna shutter made of angled slatsshutter
+jam	npreserve of crushed fruitconserve,strawberry jamninformal terms for a difficult situationfix,mess,hole,muddle,pickle,kettle of fishhe got into a terrible fixhe made a muddle of his marriagena dense crowd of peoplecrush,presscrowd,traffic jamndeliberate radiation or reflection of electromagnetic energy for the purpose of disrupting enemy use of electronic devices or systemsjamming,electronic jammingelectronic countermeasures,barrage jammingvpress tightly together or crampile,throng,mob,packThe crowd packed the auditoriumvpush down forciblyThe driver jammed the brake pedal to the floorpushvcrush or bruisecrushjam a toebruisevinterfere with or prevent the reception of signalsblockJam the Voice of Americablock the signals emitted by this stationinterrupt,jamming,barrage jamvget stuck and immobilizedthe mechanism jammedmalfunctionvcrowd or pack to capacitycram,jampack,ram,wad,chock upthe theater was jampacked
+jamaica	na country on the island of Jamaica; became independent of England in 1962; much poverty; the major industry is tourismcountry,Jamaicannan island in the West Indies to the south of Cuba and to the west of Haitiisland,Jamaican
+jamaican	na native or inhabitant of JamaicaWest Indianadjof or relating to Jamaica (the island or the country) or to its inhabitantsJamaican rumthe Jamaican Prime MinisterJamaica
 jamaicans	=jamaican
-jamb	nupright consisting of a vertical side member of a door or window frame
-jambalaya	nspicy Creole dish of rice and ham, sausage, chicken, or shellfish with tomatoes, peppers, onions, and celery
-jamboree	na gay festivitygala,gala affair,blowout
+jamb	nupright consisting of a vertical side member of a door or window frameupright,doorjamb
+jambalaya	nspicy Creole dish of rice and ham, sausage, chicken, or shellfish with tomatoes, peppers, onions, and celerydish
+jamboree	na gay festivitygala,blowout,gala affair
 jamborees	=jamboree
-jambos	nused in some classifications for rose apples (Eugenia jambos)genus Jambos
+jambos	nused in some classifications for rose apples (Eugenia jambos)genus Jambosdicot genus
 jambs	=jamb
-james	=jam
+james	na Stuart king of Scotland who married a daughter of Henry VII; when England and France went to war in 1513 he invaded England and died in defeat at Flodden (1473-1513)James IVkingnthe last Stuart to be king of England and Ireland and Scotland; overthrown in 1688 (1633-1701)James IIKing of Englandnthe first Stuart to be king of England and Ireland from 1603 to 1625 and king of Scotland from 1567 to 1625; he was the son of Mary Queen of Scots and he succeeded Elizabeth I; he alienated the British Parliament by…James I,King James,King James InUnited States outlaw who fought as a Confederate soldier and later led a band of outlaws that robbed trains and banks in the West until he was murdered by a member of his own gang (1847-1882)Jesse JamescriminalnUnited States pragmatic philosopher and psychologist (1842-1910)William Jamespsychologist,philosophernwriter who was born in the United States but lived in England (1843-1916)Henry Jamesauthor
 jameses	=james
-jamesian	adjof or relating to or characteristic of William James or his philosophy or his teachingsadjof or relating to or characteristic of Henry James or his writing
-jamestown	na former village on the James River in Virginia to the north of Norfolk
-jamison	nUnited States dancer and choreographer (born in 1944)Judith Jamison
+jamesian	adjof or relating to or characteristic of William James or his philosophy or his teachingsJamesadjof or relating to or characteristic of Henry James or his writingJames
+jamestown	na former village on the James River in Virginia to the north of Norfolk; site of the first permanent English settlement in America in 1607village
+jamison	nUnited States dancer and choreographer (born in 1944)Judith Jamisondancer,choreographer
 jammed	=jam
-jammer	na transmitter used to broadcast electronic jamming
+jammer	na transmitter used to broadcast electronic jammingtransmitter
 jammers	=jammer
 jamming	=jam
-jampacked	vcrowd or pack to capacityjam,jampack,ram,chock up,cram,wad
 jams	=jam
-jan	nthe first month of the yearJanuary
-jangle	na metallic soundjinglevmake a sound typical of metallic objectsjingle,jingle-jangle
+jan	nthe first month of the year; begins 10 days after the winter solsticeJanuaryGregorian calendar month
+jangle	na metallic soundjinglethe jingle of coinsthe jangle of spurssound,janglyvmake a sound typical of metallic objectsjingle,jingle-jangleThe keys were jingling in his pocketmake noise
 jangles	=jangle
-jangling	=jangle
-jangly	adjlike the discordant ringing of nonmusical metallic objects striking togetherjangling
-janissary	na loyal supporterna Turkish soldier
-janitor	nsomeone employed to clean and maintain a building
+jangling	adjlike the discordant ringing of nonmusical metallic objects striking togetherjanglyeuphoniouscowboys with jangling spurscacophonousvpresent participle of janglejangle
+jangly	adjlike the discordant ringing of nonmusical metallic objects striking togetherjanglingeuphoniouscowboys with jangling spurscacophonous,jangle
+janissary	na loyal supporterevery politician has a following of janissariesfollower
+janitor	nsomeone employed to clean and maintain a buildingcustodian
 janitors	=janitor
 jans	=jan
-jansen	na Dutch Roman Catholic theologian (1585-1638)Cornelis Jansen,Cornelius Jansenius
-jansenism	nthe Roman Catholic doctrine of Cornelis Jansen and his disciples
-jansenist	nan advocate of Jansenism
+jansen	na Dutch Roman Catholic theologian (1585-1638)Cornelis Jansen,Cornelius Janseniustheologian
+jansenism	nthe Roman Catholic doctrine of Cornelis Jansen and his disciples; salvation is limited to those who are subject to supernatural determinism and the rest are assigned to perditiontheological doctrine,Jansenist
+jansenist	nan advocate of Jansenismadvocate,Jansenism
 jansenists	=jansenist
-january	nthe first month of the yearJan
-janus	n(Roman mythology) the Roman god of doorways and passages
-jap	n(offensive slang) offensive term for a person of Japanese descentNip
-japan	na string of more than 3,000 islands to the east of Asia extending 1,300 miles between the Sea of Japan and the western Pacific OceanJapanese Islands,Japanese Archipelagona constitutional monarchy occupying the Japanese ArchipelagoNippon,Nihonnlacquerware decorated and varnished in the Japanese manner with a glossy durable black lacquer
+january	nthe first month of the year; begins 10 days after the winter solsticeJanGregorian calendar month
+janus	n(Roman mythology) the Roman god of doorways and passages; is depicted with two faces on opposite sides of his headRoman deity
+jap	n(offensive slang) offensive term for a person of Japanese descentNipJapanese
+japan	nlacquerware decorated and varnished in the Japanese manner with a glossy durable black lacquerlacquerwarenlacquer with a durable glossy black finish, originally from the orientlacquervcoat with a lacquer, as done in Japanlacquer
 japanes	=japan
-japanese	na native or inhabitant of JapanNipponesenthe language (usually considered to be Altaic) spoken by the Japaneseadjof or relating to or characteristic of Japan or its people or their culture or languageNipponese
+japanese	na native or inhabitant of JapanNipponeseAsian,Ryukyuannthe language (usually considered to be Altaic) spoken by the JapaneseAltaic,Ryukyuanadjof or relating to or characteristic of Japan or its people or their culture or languageNipponesethe Japanese EmperorJapanese carsJapan
 japaneses	=japanese
 japanned	=japan
 japanning	=japan
 japans	=japan
-jape	na humorous anecdote or remark intended to provoke laughterjoke,gag,laugh,jest
+jape	na humorous anecdote or remark intended to provoke laughterjoke,gag,jest,laughhe told a very funny jokehe knows a million gags
 japes	=jape
-japheth	n(Old Testament) son of Noah
-japonica	ngreenhouse shrub with glossy green leaves and showy fragrant rose-like flowersCamellia japonicandeciduous thorny shrub native to Japan having red blossomsmaule's quince,Chaenomeles japonica
+japheth	n(Old Testament) son of Noahman
+japonica	ngreenhouse shrub with glossy green leaves and showy fragrant rose-like flowers; cultivated in many varietiescamelliandeciduous thorny shrub native to Japan having red blossomsmaule's quinceflowering quince
 japs	=jap
-jar	na vessel (usually cylindrical) with a wide mouth and without handlesnthe quantity contained in a jarjarfulna sudden jarring impactjolt,jounce,shock
+jar	na vessel (usually cylindrical) with a wide mouth and without handlesvessel,amphoranthe quantity contained in a jarjarfulhe drank a jar of beercontainerfulna sudden jarring impactjolt,jounce,shockthe door closed with a joltall the jars and jolts were smoothed out by the shock absorbersvbe incompatible; be or come into conflictclash,collideThese colors clashconflictvmove or cause to move with a sudden jerky motionjoltmovevshock physicallyshake up,bump aroundGeorgia was shaken up in the Tech gamemovevaffect in a disagreeable wayThis play jarred the audiencestrikevplace in a cylindrical vesseljar the jamput
 jared	=jar
-jargon	na characteristic language of a particular group (as among thieves)slang,cant,lingo,argot,patois,vernacularna colorless (or pale yellow or smoky) variety of zirconjargoonnspecialized technical terminology characteristic of a particular subject
+jargon	na characteristic language of a particular group (as among thieves)argot,slang,cant,lingo,patois,vernacularthey don't speak our lingona colorless (or pale yellow or smoky) variety of zirconjargoonzirconnspecialized technical terminology characteristic of a particular subjectstyle,doctorspeak
 jargons	=jargon
 jarred	=jar
-jarring	=jar
-jarringly	advin a manner that jars and irritates
+jarring	adjmaking or causing a harsh and irritating soundeuphoniousthe jarring noise of the iron gate scraping on the sidewalkcacophonousvpresent participle of jarjar
+jarringly	advin a manner that jars and irritatesthe piano was jarringly out of tunejarring
 jars	=jar
-jasmine	nany of several shrubs and vines of the genus Jasminum chiefly native to Asia
+jasmine	nany of several shrubs and vines of the genus Jasminum chiefly native to Asiabush,primrose jasmine
 jasmines	=jasmine
-jasminum	nshrubs and woody climbers mostly of tropical and temperate Old World: jasminegenus Jasminum
-jason	n(Greek mythology) the husband of Medea and leader of the Argonauts who sailed in quest of the Golden Fleece
+jasminum	nshrubs and woody climbers mostly of tropical and temperate Old World: jasmine; jessaminegenus Jasminumdicot genus
+jason	n(Greek mythology) the husband of Medea and leader of the Argonauts who sailed in quest of the Golden Fleecemythical being
 jasons	=jason
-jasper	nan opaque form of quartz
-jaspers	nGerman psychiatrist (1883-1969)Karl Jaspers,Karl Theodor Jaspersnan opaque form of quartzjasper
-jat	na member of an Indo-European people widely scattered throughout the northwest of the Indian subcontinent and consisting of Muslims and Hindus and S…
-jati	n(Hinduism) a Hindu caste or distinctive social group of which there are thousands throughout India
+jasper	nan opaque form of quartz; red or yellow or brown or dark green in color; used for ornamentation or as a gemstoneopaque gem
+jaspers	nGerman psychiatrist (1883-1969)Karl Jaspers,Karl Theodor Jasperspsychiatrist
+jat	na member of an Indo-European people widely scattered throughout the northwest of the Indian subcontinent and consisting of Muslims and Hindus and Sikhsperson
+jati	n(Hinduism) a Hindu caste or distinctive social group of which there are thousands throughout India; a special characteristic is often the exclusive occupation of its male members (such as barber or potter)caste
 jatis	=jati
-jatropha	na mainly tropical genus of American plant belonging to the family Euphorbiaceaegenus Jatropha
+jatropha	na mainly tropical genus of American plant belonging to the family Euphorbiaceaegenus Jatropharosid dicot genus
 jats	=jat
-jaundice	nyellowing of the skin and the whites of the eyes caused by an accumulation of bile pigment (bilirubin) in the bloodicterusna rough and bitter mannerbitterness,acrimony,acerbity,tartness,thorninessvdistort adversely
-jaundiced	=jaundice
-jaunt	na journey taken for pleasureexcursion,outing,junket,pleasure trip,expedition,sashayvmake a trip for pleasuretravel,trip
-jauntily	advin a jaunty fashionable manner
+jaundice	nyellowing of the skin and the whites of the eyes caused by an accumulation of bile pigment (bilirubin) in the blood; can be a symptom of gallstones or liver infection or anemiaicterussymptom,jaundice of the newbornna rough and bitter mannerbitterness,acrimony,acerbity,tartness,thorninessvdistort adverselyJealousy had jaundiced his judgmentdeformvaffect with, or as if with, jaundiceaffect
+jaundiced	adjaffected by jaundice which causes yellowing of skin etcicteric,yellowhealthyunhealthyadjshowing or affected by prejudice or envy or distasteunprejudicedlooked with a jaundiced eye on the growth of regimentationtakes a jaundiced view of societies and clubsprejudicedvpast tense or past participle of jaundicejaundice
+jaunt	na journey taken for pleasureexcursion,outing,expedition,junket,sashay,pleasure tripmany summer excursions to the shoreit was merely a pleasure tripvmake a trip for pleasuretravel,tripjunketeer
+jauntier	=jaunty
+jauntiest	=jaunty
+jauntily	advin a jaunty fashionable mannerhis hat sat jauntily on his full brown hairjaunty
 jaunting	=jaunt
 jaunts	=jaunt
-jaunty	adjmarked by up-to-dateness in dress and mannersdapper,dashing,natty,raffish,rakish,spiffy,snappy,spruceadjhaving a cheerful, lively, and self-confident airchipper,debonair,debonaire
-java	nan island in Indonesia to the south of Borneona beverage consisting of an infusion of ground coffee beanscoffeena platform-independent object-oriented programming language
-javan	na native or inhabitant of JavaJavaneseadjof or relating to or characteristic of Java or its inhabitants or its languageJavanese
-javanese	na native or inhabitant of JavaJavannthe Indonesian language spoken on Javaadjof or relating to or characteristic of Java or its inhabitants or its languageJavan
+jaunty	adjmarked by up-to-dateness in dress and mannersdapper,dashing,natty,raffish,rakish,spiffy,snappy,spruceunfashionablea dapper young mana jaunty red hatadjhaving a cheerful, lively, and self-confident airchipper,debonair,debonairedepressinglooking chipper, like a man...diverted by his own witlife that is gay, brisk, and debonair
+java	na beverage consisting of an infusion of ground coffee beanscoffeehe ordered a cup of coffeedrink,coffee substitute
+javan	na native or inhabitant of JavaJavaneseIndonesianadjof or relating to or characteristic of Java or its inhabitants or its languageJavaneseJavanese templesJavanese dialectsJava
+javanese	na native or inhabitant of JavaJavanIndonesiannthe Indonesian language spoken on JavaIndonesianadjof or relating to or characteristic of Java or its inhabitants or its languageJavanJavanese templesJavanese dialectsJava
 javas	=java
-javelin	nan athletic competition in which a javelin is thrown as far as possiblena spear thrown as a weapon or in competitive field events
-javelina	ndark grey peccary with an indistinct white collarcollared peccary,Tayassu angulatus,Tayassu tajacu,Peccari angulatus
+javelin	nan athletic competition in which a javelin is thrown as far as possiblefield eventna spear thrown as a weapon or in competitive field eventslance,sports equipment
+javelina	ndark grey peccary with an indistinct white collar; of semi desert areas of Mexico and southwestern United Statescollared peccarypeccary
 javelinas	=javelina
 javelins	=javelin
-jaw	nthe part of the skull of a vertebrate that frames the mouth and holds the teethnthe bones of the skull that frame the mouth and serve to open itnholding device consisting of one or both of the opposing parts of a tool that close to hold an object
-jawbone	nthe jaw in vertebrates that is hinged to open the mouthlower jaw,mandible,mandibula,mandibular bone,submaxilla,lower jawbone,jowlvtalk idly or casually and in a friendly wayshmooze,shmoose,schmooze,schmoose
+jaw	nthe part of the skull of a vertebrate that frames the mouth and holds the teethbone,jowlnthe bones of the skull that frame the mouth and serve to open it; the bones that hold the teethfeaturenholding device consisting of one or both of the opposing parts of a tool that close to hold an objectholding devicevtalk socially without exchanging too much informationchat,chatter,visit,confabulate,confab,chitchat,chit-chat,chaffer,natter,gossipthe men were sitting in the cafe and shooting the breezevtalk incessantly and tiresomelyyack,yack away,rattle on,yap awayvchew (food); to bite and grind with the teethchew,masticate,manducateHe jawed his bubble gumChew your food and don't swallow it!vcensure severely or angrilyrebuke,scold,chide,berate,lecture,rag,trounce,reproof,reprimand,remonstrateThe mother scolded the child for entering a stranger's carThe deputy ragged the Prime Minister
+jawbone	nthe jaw in vertebrates that is hinged to open the mouthjowl,mandible,mandibula,submaxilla,lower jaw,mandibular bone,lower jawbonevtalk idly or casually and in a friendly wayshmooze,shmoose,schmooze,schmoose
 jawbones	=jawbone
-jawbreaker	na large round hard candyna word that is hard to pronounce
+jawbreaker	na large round hard candyhard candyna word that is hard to pronouncepolysyllable
 jawbreakers	=jawbreaker
 jawed	=jaw
 jawing	=jaw
 jawless	adjof animals having no jawjawed
 jaws	=jaw
-jay	nUnited States diplomat and jurist who negotiated peace treaties with Britain and served as the first chief justice of the United States Supreme Cou…John Jayncrested largely blue bird
+jay	ncrested largely blue birdcorvine bird
 jays	=jay
-jaywalk	vcross the road at a red light
+jaywalk	vcross the road at a red lightcross,jaywalker
 jaywalked	=jaywalk
-jaywalker	na reckless pedestrian who crosses a street illegally
+jaywalker	na reckless pedestrian who crosses a street illegallypedestrian,jaywalk
 jaywalkers	=jaywalker
 jaywalking	=jaywalk
-jazz	nempty rhetoric or insincere or exaggerated talkwind,malarkey,malarky,idle words,nothingnessna genre of popular music that originated in New Orleans around 1900 and developed through increasingly complex stylesna style of dance music popular in the 1920s
+jazz	nempty rhetoric or insincere or exaggerated talkwind,malarkey,malarky,nothingness,idle wordsthat's a lot of winddon't give me any of that jazzna genre of popular music that originated in New Orleans around 1900 and developed through increasingly complex stylespopular music,jazzy,scatna style of dance music popular in the 1920s; similar to New Orleans jazz but played by large bandsdance music,jazzyvplay something in the style of jazzplayvhave sexual intercourse withlove,know,screw,fuck,eff,hump,bed,bang,bonk,be intimateThis student sleeps with everyone in her dormAdam knew Eve
 jazzed	=jazz
+jazzier	=jazzy
+jazziest	=jazzy
 jazzing	=jazz
-jazzy	adjresembling jazz (especially in its rhythm)adj(used especially of clothes) marked by conspicuous displayflashy,gaudy,showy,sporty
-jealous	adjshowing extreme cupiditycovetous,enviousadjsuspicious or unduly suspicious or fearful of being displaced by a rivalgreen-eyed,overjealous
-jealously	advwith jealousyadvwith jealousyenviously,covetously
-jealousy	na feeling of jealous envy (especially of a rival)green-eyed monsternzealous vigilance
-jean	n(usually plural) close-fitting trousers of heavy denim for manual work or casual wearblue jean,denimna coarse durable twill-weave cotton fabricdenim,dungaree
+jazzy	adjresembling jazz (especially in its rhythm)unrhythmicalrhythmic,jazzadj(used especially of clothes) marked by conspicuous displayflashy,gaudy,showy,sportycolourless,colorless
+jealous	adjshowing extreme cupidity; painfully desirous of another's advantagesenvious,covetousundesiroushe was never covetous before he met herjealous of his success and covetous of his possessionsdesirousadjsuspicious or unduly suspicious or fearful of being displaced by a rivalgreen-eyed,overjealoustrustfula jealous loverdistrustful
+jealously	advwith jealousyhe guarded his privacy jealouslyjealousadvwith jealousy; in an envious mannerenviously,covetouslyhe looked at his friend's new car jealouslyjealous
+jealousy	na feeling of jealous envy (especially of a rival)green-eyed monsterenvynzealous vigilancecherish their official political freedom with fierce jealousyvigilance
+jean	n(usually plural) close-fitting trousers of heavy denim for manual work or casual weardenim,blue jeantrouser,workwear,levisna coarse durable twill-weave cotton fabricdenim,dungareecloth
 jeans	=jean
-jeddah	nport city in western Saudi Arabia on the Red SeaJed'dah,Jiddah,Jidda
-jeep	na car suitable for traveling over rough terrainlandrover
+jeddah	nport city in western Saudi Arabia on the Red Sea; near MeccaJed'dah,Jiddah,Jidda
+jeep	na car suitable for traveling over rough terrainlandrovercar
 jeeps	=jeep
-jeer	nshowing your contempt by derisionjeering,mockery,scoff,scoffingvlaugh at with contempt and derisionscoff,flout,barrack,gibe
+jeer	nshowing your contempt by derisionscoffing,mockery,jeering,scoffvlaugh at with contempt and derisionscoff,flout,barrack,gibeThe crowd jeered at the speaker
 jeered	=jeer
 jeering	=jeer
 jeers	=jeer
-jeffers	nUnited States poet who wrote about California (1887-1962)Robinson Jeffers,John Robinson Jeffers
-jefferson	n3rd President of the United StatesThomas Jefferson,President Jefferson
-jeffersonian	na follower of Thomas Jefferson or his ideas and principlesadjrelating to or characteristic of Thomas Jefferson or his principles or theories
+jeffers	nUnited States poet who wrote about California (1887-1962)Robinson Jeffers,John Robinson Jefferspoet
+jefferson	n3rd President of the United States; chief drafter of the Declaration of Independence; made the Louisiana Purchase in 1803 and sent out the Lewis and Clark Expedition to explore it (1743-1826)Thomas Jefferson,President JeffersonPresident,Jeffersonian
+jeffersonian	na follower of Thomas Jefferson or his ideas and principlesfolloweradjrelating to or characteristic of Thomas Jefferson or his principles or theoriesJeffersonian democracyJefferson
 jeffersonians	=jeffersonian
-jehad	na holy war waged by Muslims against infidelsjihad,international jihadna holy struggle or striving by a Muslim for a moral or spiritual or political goaljihad
-jehovah	na name for the God of the Old Testament as transliterated from the Hebrew consonants YHVHYahweh,YHWH,Yahwe,Yahveh,YHVH,Yahve,Wahvey,Jahveynterms referring to the Judeo-Christian GodGodhead,Lord,Creator,Maker,Divine,God Almighty,Almighty
+jehad	na holy war waged by Muslims against infidelsjihad,international jihadwarna holy struggle or striving by a Muslim for a moral or spiritual or political goaljihadpains
+jehovah	na name for the God of the Old Testament as transliterated from the Hebrew consonants YHVHYahweh,YHWH,Yahwe,Yahveh,YHVH,Yahve,Wahvey,Jahvey,Jahweh,JHVHnterms referring to the Judeo-Christian GodLord,Creator,Divine,Godhead,Maker,Almighty,God Almighty
 jehovahs	=jehovah
-jejune	adjlacking in nutritive valueinsubstantialadjdisplaying or suggesting a lack of maturityadolescent,juvenile,puerileadjlacking interest or significance or impactinsipid
-jejunum	nthe part of the small intestine between the duodenum and the ileum
-jell	vbecome gelatinousset,congeal
-jelled	=jell
+jejune	adjlacking in nutritive valueinsubstantialwholesomethe jejune diets of the very poorunwholesome,jejuneness,jejunityadjdisplaying or suggesting a lack of maturityadolescent,juvenile,puerilematureadolescent insecurityjejune responses to our problemsadjlacking interest or significance or impactinsipidinterestingan insipid personalityjejune noveluninteresting,jejuneness,jejunity
+jejunum	nthe part of the small intestine between the duodenum and the ileumsmall intestine
+jell	vbecome gelatinouscongeal,setthe liquid jelled after we added the enzymesolidify
+jelled	adjcongealed into jelly; solidified by coolingcongealed,jelliedliquid,gaseousin Georgia they serve congealed saladssolidvpast tense or past participle of jelljell
 jellied	=jelly
 jellies	=jelly
 jelling	=jell
-jello	nfruit-flavored dessert (trade mark Jell-O) made from a commercially prepared gelatin powderJell-O
+jello	nfruit-flavored dessert (trade mark Jell-O) made from a commercially prepared gelatin powdergelatin dessert,hydrocolloid
 jells	=jell
-jelly	nan edible jelly (sweet or pungent) made with gelatin and used as a dessert or salad base or a coating for foodsgelatinna preserve made of the jelled juice of fruitnany substance having the consistency of jelly or gelatin
-jellyfish	nlarge siphonophore having a bladderlike float and stinging tentaclesPortuguese man-of-war,man-of-warnany of numerous usually marine and free-swimming coelenterates that constitute the sexually reproductive forms of hydrozoans and scyphozoans
+jelly	nan edible jelly (sweet or pungent) made with gelatin and used as a dessert or salad base or a coating for foodsgelatindelicacy,jellify,calf's-foot jellyna preserve made of the jelled juice of fruitconserve,jellify,apple jellynany substance having the consistency of jelly or gelatinsubstance,jellify,petrolatumvmake into jellyjellifyjellify a liquidchange integrity
+jellyfish	nlarge siphonophore having a bladderlike float and stinging tentaclesman-of-warsiphonophorenany of numerous usually marine and free-swimming coelenterates that constitute the sexually reproductive forms of hydrozoans and scyphozoanscoelenterate
 jellyfishes	=jellyfish
-jem	na terrorist organization founded in 2000Jaish-i-Mohammed,Jaish-e-Muhammad,Army of Muhammad
-jemmy	na short crowbarjimmy
+jem	na terrorist organization founded in 2000; a militant Islamic group active in Kashmir and closely aligned with al-Rashid Trust; seeks to secure release of imprisoned fellow militants by kidnappingsJaish-i-Mohammed,Jaish-e-Muhammad,Army of Muhammad
+jemmy	na short crowbarjimmyin Britain they call a jimmy and jemmycrowbar
 jems	=jem
-jena	nthe battle in 1806 in which Napoleon decisively defeated the PrussiansBattle of Jena
-jenner	nEnglish physician who pioneered vaccinationEdward Jenner
-jennet	nfemale donkeyjenny,jenny ass
+jena	nthe battle in 1806 in which Napoleon decisively defeated the PrussiansBattle of Jenapitched battle
+jenner	nEnglish physician who pioneered vaccination; Jenner inoculated people with small amounts of cowpox to prevent them from getting smallpox (1749-1823)Edward Jennerdoctor
+jennet	nfemale donkeyjenny,jenny assass
 jennies	=jenny
-jenny	nUnited States architect who designed the first skyscraper in which a metal skeleton was used (1832-1907)William Le Baron Jennynfemale donkeyjennet,jenny ass
-jensen	nmodernistic Danish writer (1873-1950)Johannes Vilhelm Jensen
-jeopardise	vpose a threat toendanger,jeopardize,menace,threaten,imperil,peril
-jeopardize	vpose a threat toendanger,jeopardise,menace,threaten,imperil,perilvput at riskventure,hazard,adventure,stake
+jenny	nfemale donkeyjennet,jenny assass
+jensen	nmodernistic Danish writer (1873-1950)Johannes Vilhelm Jensenauthor
+jeopardise	vpose a threat to; present a danger tothreaten,endanger,jeopardize,menace,imperil,perilThe pollution is endangering the crops
+jeopardize	vpose a threat to; present a danger tothreaten,endanger,menace,imperil,jeopardise,perilThe pollution is endangering the cropsvput at riskstake,venture,hazard,adventureI will stake my good reputation for this
 jeopardized	=jeopardize
 jeopardizes	=jeopardize
 jeopardizing	=jeopardize
-jeopardy	na source of dangerhazard,peril,risk,endangerment
-jerboa	nmouselike jumping rodent
-jeremiad	na long and mournful complaint
+jeopardy	na source of danger; a possibility of incurring loss or misfortunerisk,hazard,peril,endangermentdrinking alcohol is a health hazard
+jerboa	nmouselike jumping rodentrodent,typical jerboa
+jeremiad	na long and mournful complainta jeremiad against any form of governmentcomplaint
 jeremiads	=jeremiad
-jeremiah	n(Old Testament) an Israelite prophet who is remembered for his angry lamentations (jeremiads) about the wickedness of his people (circa 626-587 BC)na book in the Old Testament containing the oracles of the prophet JeremiahBook of Jeremiah
-jerez	na city in southwestern Spain that is famous for making sherryJerez de la Frontera
-jericho	na village in Palestine near the north end of the Dead Sea
-jerk	na dull stupid fatuous persondorknan abrupt spasmodic movementjerking,jolt,saccaden(mechanics) the rate of change of acceleration
+jeremiah	n(Old Testament) an Israelite prophet who is remembered for his angry lamentations (jeremiads) about the wickedness of his people (circa 626-587 BC)prophetna book in the Old Testament containing the oracles of the prophet JeremiahBook of Jeremiahbook
+jerez	na city in southwestern Spain that is famous for making sherryJerez de la Fronteracity
+jericho	na village in Palestine near the north end of the Dead Sea; in the Old Testament it was the first place taken by the Israelites under Joshua as they entered the Promised Landvillage
+jerk	na dull stupid fatuous persondorkmisfit,jerky,schmucknan abrupt spasmodic movementjerking,jolt,saccaden(mechanics) the rate of change of accelerationratenmeat (especially beef) cut in strips and dried in the sunjerky,jerked meatmeat,beef jerkynraising a weight from shoulder height to above the head by straightening the armsweightliftna sudden abrupt pulltugpullvpull, or move with a sudden movementyankHe turned the handle and jerked the door openpull,jerkervmove with abrupt, seemingly uncontrolled motionstwitchThe patient's legs were jerkingsmove,jerkingvmake an uncontrolled, short, jerky motiontwitchhis face is twitchingmove involuntarily,jerking,fibrillatevjump vertically, with legs stiff and back archedhitch,buckthe yung filly buckedmovevthrow or toss with a quick motionflickflick a piece of paper across the tablejerk his headpush
 jerked	=jerk
-jerker	nsomeone who gives a strong sudden pullyanker
+jerker	nsomeone who gives a strong sudden pullyankerpuller,jerk
 jerkers	=jerker
-jerkily	advwith spasmsspasmodicallyadvwith jerking motions
-jerkin	na tight sleeveless and collarless jacket (often made of leather) worn by men in former times
-jerkiness	nthe quality of being spasmodic and irregularfitfulness
+jerkier	=jerky
+jerkiest	=jerky
+jerkily	advwith spasmsspasmodicallythe mouth was slightly open, and jerked violently and spasmodically at one cornerjerkyadvwith jerking motionsShe rose stiffly, jerkily from the window seat
+jerkin	na tight sleeveless and collarless jacket (often made of leather) worn by men in former timesjacket
+jerkiness	nthe quality of being spasmodic and irregularfitfulnessirregularity,jerky,spasticity
 jerking	=jerk
 jerkins	=jerkin
 jerks	=jerk
-jerky	nmeat (especially beef) cut in strips and dried in the sunjerked meat,jerkadjlacking a steady rhythmarrhythmic,jerkingadjmarked by abrupt transitionschoppy
-jeroboam	n(Old Testament) first king of the northern kingdom of Israel who led Israel into sin (10th century BC)Jeroboam Ina large wine bottle (holds 4/5 of a gallon)double-magnum
-jerome	n(Roman Catholic Church) one of the great Fathers of the early Christian Church whose major work was his translation of the Scriptures from Hebrew a…Saint Jerome,St. Jerome,Hieronymus,Eusebius Hieronymus,Eusebius Sophronius Hieronymus
+jerky	nmeat (especially beef) cut in strips and dried in the sunjerk,jerked meatmeat,beef jerkyadjlacking a steady rhythmarrhythmic,jerkingsteadyan arrhythmic heartbeatunsteady,jerk,jerkinessadjmarked by abrupt transitionschoppygradualchoppy prosesuddenadjhaving or revealing stupidityanserine,dopy,dopey,foolish,goosey,goosy,gooselikesmartridiculous anserine behaviora dopey answer
+jeroboam	na large wine bottle (holds 4/5 of a gallon)double-magnumwine bottle
+jerome	n(Roman Catholic Church) one of the great Fathers of the early Christian Church whose major work was his translation of the Scriptures from Hebrew and Greek into Latin (which became the Vulgate); a saint and Doctor of…Hieronymus,Saint Jerome,St. Jerome,Eusebius Hieronymus,Eusebius Sophronius Hieronymus
 jeromes	=jerome
 jerries	=jerry
-jerry	noffensive term for a person of German descentKraut,Krauthead,Boche,Hun
-jersey	na Mid-Atlantic state on the AtlanticNew Jersey,Garden State,NJnthe largest of the Channel Islandsisland of Jerseyna close-fitting pullover shirtT-shirt,tee shirt
+jerry	noffensive term for a person of German descentKrauthead,Kraut,Boche,Hun
+jersey	na close-fitting pullover shirttee shirtshirt,turtleneckna slightly elastic machine-knit fabricknit
 jerseys	=jersey
-jerusalem	ncapital and largest city of the modern state of Israel (although its status as capital is disputed)capital of Israel
+jerusalem	ncapital and largest city of the modern state of Israel (although its status as capital is disputed); it was captured from Jordan in 1967 in the Six Day War; a holy city for Jews and Christians and Muslims; was the…capital of Israelnational capital
 jerusalems	=jerusalem
-jessamine	na climbing deciduous shrub with fragrant white or yellow or red flowers used in perfume and to flavor teacommon jasmine,true jasmine,Jasminum officinale
-jest	na humorous anecdote or remark intended to provoke laughterjoke,gag,laugh,japenactivity characterized by good humorjoke,jocularityvtell a jokejoke
+jessamine	na climbing deciduous shrub with fragrant white or yellow or red flowers used in perfume and to flavor teacommon jasmine,true jasminejasmine
+jest	na humorous anecdote or remark intended to provoke laughterjoke,gag,laugh,japehe told a very funny jokehe knows a million gagsnactivity characterized by good humorjoke,jocularityrecreation,drolleryvtell a joke; speak humorouslyjokeHe often jokes even when he appears seriouscommunicate,jester,quipvact in a funny or teasing wayjokeact,jester,clown
 jested	=jest
-jester	na professional clown employed to entertain a king or nobleman in the Middle Agesfool,motley fool
+jester	na professional clown employed to entertain a king or nobleman in the Middle Agesfool,motley foolclown,jest
 jesters	=jester
 jesting	=jest
 jests	=jest
-jesuit	na member of the Jesuit orderadjhaving qualities characteristic of Jesuits or JesuitismJesuitical,Jesuitic
-jesuitical	adjhaving qualities characteristic of Jesuits or JesuitismJesuitic,Jesuit
+jesuit	na member of the Jesuit orderreligious,Jesuitic,Jesuiticaladjhaving qualities characteristic of Jesuits or JesuitismJesuitical,JesuiticJesuitical educationJesuitism
+jesuitical	adjhaving qualities characteristic of Jesuits or JesuitismJesuitic,JesuitJesuitical educationJesuitism
 jesuits	=jesuit
-jesus	na teacher and prophet born in Bethlehem and active in NazarethJesus of Nazareth,the Nazarene,Jesus Christ,Christ,Savior,Saviour,Good Shepherd,Redeemer
+jesus	na teacher and prophet born in Bethlehem and active in Nazareth; his life and sermons form the basis for Christianity (circa 4 BC - AD 29)Christ,Savior,Saviour,Redeemer,Deliverer,Jesus Christ,Jesus of Nazareth,the Nazarene,Good Shepherd
 jesuses	=jesus
-jet	nan airplane powered by one or more jet enginesjet plane,jet-propelled planenthe occurrence of a sudden discharge (as of liquid)squirt,spurt,spirtna hard black form of lignite that takes a brilliant polish and is used in jewelry or ornamentation
+jet	nan airplane powered by one or more jet enginesjet plane,jet-propelled planeplane,fanjetnthe occurrence of a sudden discharge (as of liquid)squirt,spurt,spirtna hard black form of lignite that takes a brilliant polish and is used in jewelry or ornamentationlignitenatmospheric discharges (lasting 10 msec) bursting from the tops of giant storm clouds in blue cones that widen as they flash upwardblue jet,reverse lightningatmospheric electricitynan artificially produced flow of waterfountainflowvissue in a jet; come out in a jet; stream or spring forthgushWater jetted forthflames were jetting out of the buildingflowvfly a jet planeflyadjof the blackest black; similar to the color of jet or coalcoal-black,sooty,jet-black,pitchychromatic
 jeter	=jet
 jets	=jet
-jetsam	nthe part of a ship's equipment or cargo that is thrown overboard to lighten the load in a stormnthe floating wreckage of a shipflotsam
+jetsam	nthe part of a ship's equipment or cargo that is thrown overboard to lighten the load in a stormpartnthe floating wreckage of a shipflotsamwreckage
 jetted	=jet
-jetting	=jet
-jettison	vthrow away, of something encumberingvthrow as from an airplane
+jetting	adjpropelled violently in a usually narrow streamspouting,spurting,squirtingstandingvpresent participle of jetjet
+jettison	vthrow away, of something encumberingthrow awayvthrow as from an airplanethrow
 jettisoned	=jettison
 jettisoning	=jettison
 jettisons	=jettison
-jetty	na protective structure of stone or concretebreakwater,groin,groyne,mole,bulwark,seawall
-jew	na person belonging to the worldwide group claiming descent from Jacob (or converted to it) and connected by cultural or religious tiesHebrew,Israelite
-jewel	na precious or semiprecious stone incorporated into a piece of jewelrygem,precious stonena person who is as brilliant and precious as a piece of jewelrygemvadorn or decorate with precious stonesbejewel
-jeweled	=jewel
-jeweler	nsomeone who makes jewelryjewelry maker,jewellernsomeone in the business of selling jewelryjeweller
+jetty	na protective structure of stone or concrete; extends from shore into the water to prevent a beach from washing awaybreakwater,groin,groyne,mole,bulwark,seawall
+jew	na person belonging to the worldwide group claiming descent from Jacob (or converted to it) and connected by cultural or religious tiesHebrew,Israeliteperson,Judaic,Ashkenazi
+jewel	na precious or semiprecious stone incorporated into a piece of jewelrygem,precious stonejewelry,jeweler,jewellerna person who is as brilliant and precious as a piece of jewelrygempersonvadorn or decorate with precious stonesbejeweljeweled dressesdecorate,jeweller,jeweler
+jeweled	adjcovered with beads or jewels or sequinsbeady,gemmed,jewelled,sequined,spangled,spanglyunadornedvpast tense or past participle of jeweljewel
+jeweler	nsomeone who makes jewelryjeweller,jewelry makermaker,jewel,goldsmithnsomeone in the business of selling jewelryjewellermerchant,jewel
 jewelers	=jeweler
 jewelled	=jewel
-jeweller	nsomeone who makes jewelryjewelry maker,jewelernsomeone in the business of selling jewelryjeweler
+jeweller	nsomeone who makes jewelryjeweler,jewelry makermaker,jewel,goldsmithnsomeone in the business of selling jewelryjewelermerchant,jewel
 jewellers	=jeweller
-jewellery	nan adornment (as a bracelet or ring or necklace) made of precious metals and set with gems (or imitation gems)jewelry
-jewelry	nan adornment (as a bracelet or ring or necklace) made of precious metals and set with gems (or imitation gems)jewellery
+jewellery	nan adornment (as a bracelet or ring or necklace) made of precious metals and set with gems (or imitation gems)jewelryadornment,jewel,bead
+jewelling	=jewel
+jewelry	nan adornment (as a bracelet or ring or necklace) made of precious metals and set with gems (or imitation gems)jewelleryadornment,jewel,bead
 jewels	=jewel
-jewelweed	nNorth American annual plant with usually yellow or orange flowerslady's earrings,orange balsam,celandine,touch-me-not,Impatiens capensis
-jewess	na woman who is a Jew
-jewfish	nlarge important food fish of Australiamulloway,Sciaena antarcticanlarge dark grouper with a thick head and rough scalesMycteroperca bonaci
-jewish	adjof or relating to Jews or their culture or religionJudaic
-jewry	nJews collectively
+jewelweed	nNorth American annual plant with usually yellow or orange flowers; grows chiefly on wet rather acid soilcelandine,touch-me-not,lady's earrings,orange balsam
+jewess	na woman who is a JewJew,Lot's wife
+jewfish	nlarge important food fish of Australia; almost indistinguishable from the maigremullowaysciaenid fishnlarge dark grouper with a thick head and rough scalesgrouper
+jewfishes	=jewfish
+jewish	adjof or relating to Jews or their culture or religionJudaicHe is Jewisha Jewish weddingJew
+jewry	nJews collectivelysocial group
 jews	=jew
-jezebel	nwife of Ahab who was king of Israelna shameless impudent scheming woman
+jezebel	na shameless impudent scheming womanwoman
 jezebels	=jezebel
-jfk	n35th President of the United StatesKennedy,Jack Kennedy,John Fitzgerald Kennedy,President Kennedy,President John F. Kennedy
-ji	na clandestine group of southeast Asian terrorists organized in 1993 and trained by al-QaedaJemaah Islamiyah,Islamic Group,Islamic Community,Malaysian Mujahidin Group,Malaysia Militant Group
-jib	nany triangular fore-and-aft sail (set forward of the foremast)vrefuse to complyresist,balk,baulkvshift from one side of the ship to the otherjibe,gybe,change course
+jfk	n35th President of the United States; established the Peace Corps; assassinated in Dallas (1917-1963)Kennedy,Jack Kennedy,John Fitzgerald Kennedy,President Kennedy,President John F. Kennedy
+ji	na clandestine group of southeast Asian terrorists organized in 1993 and trained by al-Qaeda; supports militant Muslims in Indonesia and the Philippines and has cells in Singapore and Malaysia and IndonesiaJemaah Islamiyah,Islamic Group,Islamic Community,Malaysian Mujahidin Group,Malaysia Militant Group
+jib	nany triangular fore-and-aft sail (set forward of the foremast)fore-and-aft sail,flying jibvrefuse to complybalk,resist,baulkvshift from one side of the ship to the otherjibe,gybe,change courseThe sail jibbed wildly
 jibbed	=jib
 jibbing	=jib
-jibe	nan aggressive remark directed at a person like a missile and intended to have a telling effectshot,shaft,slam,dig,barb,gibevbe compatible, similar or consistentmatch,fit,correspond,check,gibe,tally,agreedisagreevshift from one side of the ship to the othergybe,jib,change course
+jibe	nan aggressive remark directed at a person like a missile and intended to have a telling effectshaft,barb,shot,slam,dig,gibehis parting shot was ‘drop dead’she threw shafts of sarcasmvbe compatible, similar or consistent; coincide in their characteristicsmatch,correspond,fit,agree,check,gibe,tallyThe two stories don't agree in many detailsThe handwriting checks with the signature on the checkvshift from one side of the ship to the othergybe,jib,change courseThe sail jibbed wildly
 jibes	=jibe
 jibs	=jib
-jiffy	na very short time (as the time it takes the eye to blink or the heart to beat)blink of an eye,flash,heartbeat,instant,split second,trice,twinkling,wink
-jig	nmusic in three-four time for dancing a jiggiguena fisherman's lure with one or more hooks that is jerked up and down in the waterna device that holds a piece of machine work and guides the tools operating on it
-jigaboo	n(ethnic slur) extremely offensive name for a Black personnigger,nigga,spade,coon,nigra
-jigger	na small glass adequate to hold a single swallow of whiskeyshot glass,ponynany small mast on a sailing vesseljiggermastnlarval mite that sucks the blood of vertebrates including human beings causing intense irritationharvest mite,chigger,redbug
-jiggered	adj(British informal expletive) surprised
+jiffy	na very short time (as the time it takes the eye to blink or the heart to beat)instant,twinkling,wink,flash,heartbeat,trice,split second,blink of an eyeif I had the chance I'd do it in a flash
+jig	nmusic in three-four time for dancing a jiggiguedance musicna fisherman's lure with one or more hooks that is jerked up and down in the waterfisherman's lurena device that holds a piece of machine work and guides the tools operating on itdevicenany of various old rustic dances involving kicking and leapingfolk dancevdance a quick dance with leaping and kicking motionsdance
+jigaboo	n(ethnic slur) extremely offensive name for a Black personnigger,nigra,nigga,spade,coononly a Black can call another Black a nigga
+jigged	=jig
+jigger	na small glass adequate to hold a single swallow of whiskeypony,shot glassglassnany small mast on a sailing vessel; especially the mizzenmast of a yawljiggermastmastnlarval mite that sucks the blood of vertebrates including human beings causing intense irritationchigger,redbug,harvest mite
+jiggered	adj(British informal expletive) surprisedunsurprisedWell I'm jiggered!surprised
 jiggers	=jigger
 jigging	=jig
-jiggle	na slight irregular shaking motionjogglevmove to and frojoggle,wiggle
+jiggle	na slight irregular shaking motionjoggleshakingvmove to and frowiggle,joggleDon't jiggle your finger while the nurse is putting on the bandage!shake,wag
 jiggles	=jiggle
 jiggling	=jiggle
 jigs	=jig
-jigsaw	na portable power saw with a reciprocating bladesaber saw,reciprocating sawnfine-toothed power saw with a narrow bladescroll saw,fretsaw
-jihad	na holy war waged by Muslims against infidelsjehad,international jihadna holy struggle or striving by a Muslim for a moral or spiritual or political goaljehad
-jihadi	adjof or relating to a jihad
-jihadist	na Muslim who is involved in a jihad
+jigsaw	na portable power saw with a reciprocating blade; can be used with a variety of blades depending on the application and kind of cut; generally have a plate that rides on the surface that is being cutsaber saw,reciprocating sawpower sawnfine-toothed power saw with a narrow blade; used to cut curved outlinesfretsaw,scroll sawpower saw
+jihad	na holy war waged by Muslims against infidelsjehad,international jihadwarna holy struggle or striving by a Muslim for a moral or spiritual or political goaljehadpains
+jihadi	adjof or relating to a jihadjihad
+jihadist	na Muslim who is involved in a jihadMuslim,jihad
 jihadists	=jihadist
 jihads	=jihad
-jilt	na woman who jilts a lovervcast aside capriciously or unfeelingly
+jilt	na woman who jilts a loverwomanvcast aside capriciously or unfeelinglyjilt a lover or a brideleave
 jilted	=jilt
 jilting	=jilt
 jilts	=jilt
-jimenez	nSpanish lyric poet (1881-1958)Juan Ramon Jimenez
-jimmies	=jimmy
-jimmy	na short crowbarjemmyvto move or force, especially in an effort to get something openpry,prise,prize,lever
-jimsonweed	nintensely poisonous tall coarse annual tropical weed having rank-smelling foliage, large white or violet trumpet-shaped flowers and prickly fruitsjimson weed,Jamestown weed,common thorn apple,apple of Peru,Datura stramonium
-jingle	na metallic soundjanglena comic verse of irregular measuredoggerel,doggerel versevmake a sound typical of metallic objectsjingle-jangle,jangle
+jimdandy	nsomeone excellent of their kindjimhickey,crackerjackhe's a jimdandy of a soldieridealnsomething excellent of its kindjimhickey,crackerjackthe bike was a jimdandything
+jimenez	nSpanish lyric poet (1881-1958)Juan Ramon Jimenezpoet
+jimhickey	nsomeone excellent of their kindjimdandy,crackerjackhe's a jimdandy of a soldieridealnsomething excellent of its kindjimdandy,crackerjackthe bike was a jimdandything
+jimmied	=jimmy
+jimmies	nbits of sweet chocolate used as a topping on e.g. ice creamsprinkleschocolate candy
+jimmy	na short crowbarjemmyin Britain they call a jimmy and jemmycrowbarvto move or force, especially in an effort to get something openpry,prise,prize,leverThe burglar jimmied the lockRaccoons managed to pry the lid off the garbage pail
+jimsonweed	nintensely poisonous tall coarse annual tropical weed having rank-smelling foliage, large white or violet trumpet-shaped flowers and prickly fruitsjimson weed,common thorn applethorn apple
+jingle	na metallic soundjanglethe jingle of coinsthe jangle of spurssound,jinglyna comic verse of irregular measuredoggerel,doggerel versehe had heard some silly doggerel that kept running through his mindversevmake a sound typical of metallic objectsjangle,jingle-jangleThe keys were jingling in his pocketmake noise
 jingled	=jingle
 jingles	=jingle
-jingling	=jingle
-jingly	adjhaving a series of high-pitched ringing sounds like many small bellsjingling
-jingo	nan extreme bellicose nationalistchauvinist,jingoist,flag-waver,hundred-percenter,patrioteer
-jingoism	nan appeal intended to arouse patriotic emotionsflag wavingnfanatical patriotismchauvinism,superpatriotism,ultranationalism
-jingoist	nan extreme bellicose nationalistchauvinist,jingo,flag-waver,hundred-percenter,patrioteer
-jingoistic	adjfanatically patrioticchauvinistic,flag-waving,nationalistic,ultranationalistic,superpatriotic
-jinja	na city in Uganda on the north shore of Lake Victoria
-jinks	nnoisy and mischievous merrymakinghigh jinks,hijinks,high jinx
+jingling	adjhaving a series of high-pitched ringing sounds like many small bellsjinglyunreverberantjingling sleigh bellsreverberantvpresent participle of jinglejingle
+jingly	adjhaving a series of high-pitched ringing sounds like many small bellsjinglingunreverberantjingling sleigh bellsreverberant,jingle
+jingo	nan extreme bellicose nationalistflag-waver,chauvinist,jingoist,hundred-percenter,patrioteer
+jingoes	=jingo
+jingoism	nan appeal intended to arouse patriotic emotionsflag wavingdemagoguery,jingoistic,jingoistnfanatical patriotismchauvinism,superpatriotism,ultranationalism
+jingoist	nan extreme bellicose nationalistflag-waver,chauvinist,jingo,hundred-percenter,patrioteer
+jingoistic	adjfanatically patrioticnationalistic,chauvinistic,flag-waving,ultranationalistic,superpatrioticunpatriotic
+jinja	na city in Uganda on the north shore of Lake Victoriacity
+jinks	nnoisy and mischievous merrymakinghijinks,high jinks,high jinx
 jinn	=jinni
-jinnah	nIndian statesman who was the founder of Pakistan as a Muslim state (1876-1948)Muhammad Ali Jinnah
-jinni	n(Islam) an invisible spirit mentioned in the Koran and believed by Muslims to inhabit the earth and influence mankind by appearing in the form of h…genie,jinnee,djinni,djinny,djinn
-jinrikisha	na small two-wheeled cart for one passengerricksha,rickshaw
-jinx	na person believed to bring bad luck to those around himjonahnan evil spellhex,curse,whammyvcast a spell over someone or somethinghex,bewitch,glamour,witch,enchant
-jinxed	=jinx
+jinnah	nIndian statesman who was the founder of Pakistan as a Muslim state (1876-1948)Muhammad Ali Jinnahstatesman
+jinni	n(Islam) an invisible spirit mentioned in the Koran and believed by Muslims to inhabit the earth and influence mankind by appearing in the form of humans or animalsgenie,jinnee,djinni,djinny,djinn
+jinrikisha	na small two-wheeled cart for one passenger; pulled by one personricksha,rickshawcart
+jinx	na person believed to bring bad luck to those around himjonahunfortunatenan evil spellhex,curse,whammya witch put a curse on his whole familyhe put the whammy on mevcast a spell over someone or something; put a hex on someone or somethinghex,bewitch,glamour,witch,enchantvforedoom to failureThis project is jinxed!predestine
+jinxed	adj(usually used colloquially) causing or accompanied by misfortunehexedluckyunluckyvpast tense or past participle of jinxjinx
 jinxes	=jinx
 jinxing	=jinx
-jirga	na Pashto term for a decision making assembly of male elders
+jirga	na Pashto term for a decision making assembly of male eldersmost criminal cases are handled by a tribal Jirga rather than by laws or policecouncil,Loya Jirga
 jis	=ji
-jitney	na vehicle carrying many passengersbus,autobus,coach,charabanc,double-decker,motorbus,motorcoach,omnibus
+jitney	na vehicle carrying many passengers; used for public transportbus,autobus,coach,charabanc,double-decker,motorbus,motorcoach,omnibus,passenger vehiclehe always rode the bus to work
 jitneys	=jitney
-jitter	nsmall rapid variations in a waveform resulting from fluctuations in the voltage supply or mechanical vibrations or other sourcesna small irregular movement
-jitterbug	na jerky American dance that was popular in the 1940svdo the jitterbug
+jitter	nsmall rapid variations in a waveform resulting from fluctuations in the voltage supply or mechanical vibrations or other sourcesinterferencena small irregular movementmovement,jittery
+jitterbug	na jerky American dance that was popular in the 1940ssocial dancingvdo the jitterbugdance
+jitterbugged	=jitterbug
+jitterbugging	=jitterbug
 jitterbugs	=jitterbug
-jittering	adjundergoing small rapid variations
-jitters	nextreme nervousnessheebie-jeebies,screaming meemiesnsmall rapid variations in a waveform resulting from fluctuations in the voltage supply or mechanical vibrations or other sourcesjitterna small irregular movementjitter
-jittery	adjcharacterized by jerky movementsadjbeing in a tense stateedgy,high-strung,highly strung,jumpy,nervy,overstrung,restive,uptight
-jiujitsu	na method of self-defense without weapons that was developed in China and Japanjujutsu,jujitsu
-jive	na style of jazz played by big bands popular in the 1930sswing,swing musicvdance to jive music
+jittering	adjundergoing small rapid variationsunchangeablechangeable
+jitters	nextreme nervousnessheebie-jeebies,screaming meemiesnerves
+jittery	adjcharacterized by jerky movementsa jittery ridejitteradjbeing in a tense stateedgy,restive,jumpy,high-strung,nervy,overstrung,uptight,highly strungrelaxed
+jiujitsu	na method of self-defense without weapons that was developed in China and Japan; holds and blows are supplemented by clever use of the attacker's own weight and strengthjujutsu,jujitsumartial art
+jive	na style of jazz played by big bands popular in the 1930s; flowing rhythms but less complex than later styles of jazzswing,swing musicjazzvdance to jive music; dance the jivedance
 jives	=jive
-jnr	na son who has the same first name as his fatherJunior,Jr
-joachim	nHungarian violinist and composer (1831-1907)Joseph Joachim
-job	nthe principal activity in your life that you do to earn moneyoccupation,business,line of work,linena specific piece of work required to be done as a duty or for a specific feetask,chorena workplace
-jobber	nsomeone who buys large quantities of goods and resells to merchants rather than to the ultimate customersmiddleman,wholesaler
+jnr	na son who has the same first name as his fatherJunior,Jrson
+joachim	nHungarian violinist and composer (1831-1907)Joseph Joachimviolinist,composer
+job	nthe principal activity in your life that you do to earn moneybusiness,occupation,line,line of workhe's not in my line of businessna specific piece of work required to be done as a duty or for a specific feetask,choreestimates of the city's loss on that job ranged as high as a million dollarsthe job of repairing the engine took several hoursduty,ball-busterna workplace; as in the expression "on the job"worknan object worked on; a result produced by workinghe held the job in his left hand and worked on it with his rightproductnthe responsibility to do somethingit is their job to print the truthresponsibilitynthe performance of a piece of workshe did an outstanding job as Opheliahe gave it up as a bad jobworkvprofit privately from public office and official businesscheatvarranged for contracted work to be done by otherssubcontract,farm outhirevwork occasionallyAs a student I jobbed during the semester breaksworkvinvest at a riskspeculateI bought this house not because I want to live in it but to sell it later at a good price, so I am speculatinginvest,bull
+jobbed	=job
+jobber	nsomeone who buys large quantities of goods and resells to merchants rather than to the ultimate customerswholesaler,middlemandistributor,meat packer
 jobbers	=jobber
 jobbing	=job
 jobes	=job
-jobless	adjnot having a jobidle,out of work
+jobless	adjnot having a jobidle,out of workemployedidle carpentersjobless transientsunemployed
 jobs	=job
-jocasta	n(Greek mythology) queen of Thebes who unknowingly married her own son Oedipus
-jock	na person trained to compete in sportsathletena support for the genitals worn by men engaging in strenuous exerciseathletic supporter,supporter,suspensor,jockstrap
-jockey	nsomeone employed to ride horses in horse racesnan operator of some vehicle or machine or apparatusvdefeat someone through trickery or deceitcheat,chouse,shaft,screw,chicane
+jocasta	n(Greek mythology) queen of Thebes who unknowingly married her own son Oedipusmythical being
+jock	na person trained to compete in sportsathletecontestant,acrobatna support for the genitals worn by men engaging in strenuous exercisesupporter,suspensor,jockstrap,athletic supporter
+jockey	nsomeone employed to ride horses in horse raceshorsemannan operator of some vehicle or machine or apparatushe's a truck jockeya computer jockeyoperatorvdefeat someone through trickery or deceitcheat,chouse,shaft,screw,chicanevcompete (for an advantage or a position)operatevride a racehorse as a professional jockeyhorse-race
 jockeyed	=jockey
 jockeying	=jockey
 jockeys	=jockey
 jocks	=jock
-jockstrap	na support for the genitals worn by men engaging in strenuous exerciseathletic supporter,supporter,suspensor,jock
+jockstrap	na support for the genitals worn by men engaging in strenuous exercisesupporter,suspensor,jock,athletic supporter
 jockstraps	=jockstrap
-jocose	adjcharacterized by jokes and good humorjesting,jocular,joking
-jocular	adjcharacterized by jokes and good humorjesting,jocose,jokingadvwith humorjocosely
-jocularity	na feeling facetious merrimentjocunditynfun characterized by humorjocositynactivity characterized by good humorjest,joke
-jocund	adjfull of or showing high-spirited merrimentgay,jolly,jovial,merry,mirthful
-jodhpur	na short riding boot that fastens with a buckle at the sidejodhpur boot,jodhpur shoe
-jodhpurs	nflared trousers ending at the calvesjodhpur breeches,riding breechesna short riding boot that fastens with a buckle at the sidejodhpur,jodhpur boot,jodhpur shoe
-joel	na Hebrew minor prophetnan Old Testament book telling Joel's propheciesBook of Joel
+jocose	adjcharacterized by jokes and good humorjocular,jesting,jokinghumorless
+jocular	adjcharacterized by jokes and good humorjocose,jesting,jokinghumorlessadvwith humorjocoselythey tried to deal with this painful subject jocularly
+jocularity	na feeling facetious merrimentjocunditygaiety,jocularnfun characterized by humorjocosityfun,jocularnactivity characterized by good humorjoke,jestrecreation,jocular,drollery
+jocund	adjfull of or showing high-spirited merrimentmerry,gay,jolly,jovial,mirthfuljoylesswhen hearts were young and gaya poet could not but be gay, in such a jocund company
+jodhpur	na short riding boot that fastens with a buckle at the sidejodhpur boot,jodhpur shoeriding boot
+jodhpurs	nflared trousers ending at the calves; worn with riding bootsjodhpur breeches,riding breechestrouser
+joel	na Hebrew minor prophetprophetnan Old Testament book telling Joel's propheciesBook of Joelbook
 joels	=joel
-joffrey	nUnited States choreographer (1930-1988)Robert Joffrey
-jog	na sharp change in directionna slow pace of runningtrot,lopena slight push or shakenudge
+joffrey	nUnited States choreographer (1930-1988)Robert Joffreychoreographer
+jog	na sharp change in directionthere was a jog in the roadangular shapena slow pace of runningtrot,lopelocomotion,dogtrotna slight push or shakenudgepushvcontinue talking or writing in a desultory mannerramble,ramble onThis novel rambles on and jogscontinueveven up the edges of a stack of paper, in printingsquare up,even upsquarevrun for exercisejog along the canalrun,jogger,joggingvrun at a moderately swift pacetrot,cliprun,jogger,joggingvgive a slight push tonudgevstimulate to rememberjog my memoryprovoke
 jogged	=jog
-jogger	nsomeone who runs a steady slow pace (usually for exercise)
+jogger	nsomeone who runs a steady slow pace (usually for exercise)runner,jog
 joggers	=jogger
 jogging	=jog
-joggle	na fastener that is inserted into holes in two adjacent pieces and holds them togetherdowel,dowel pinna slight irregular shaking motionjigglevmove to and frojiggle,wiggle
+joggle	na fastener that is inserted into holes in two adjacent pieces and holds them togetherdowel,dowel pinfastenerna slight irregular shaking motionjiggleshakingvmove to and frowiggle,jiggleDon't jiggle your finger while the nurse is putting on the bandage!shake,wagvfasten or join with a jogglefasten
 jogs	=jog
-johannesburg	ncity in the northeastern part of South Africa near Pretoria
-john	na room or building equipped with one or more toiletstoilet,lavatory,lav,can,privy,bathroomnyoungest son of Henry IIKing John,John Lacklandn(New Testament) disciple of JesusSaint John,St. John,Saint John the Apostle,St. John the Apostle,John the Evangelist,John the Divine
+johannesburg	ncity in the northeastern part of South Africa near Pretoria; commercial center for diamond and gold industriescity
+john	na room or building equipped with one or more toiletstoilet,lavatory,privy,lav,can,bathroomna prostitute's customerwhoremaster,whoremonger,trick
 johnnies	=johnny
-johnny	n`Johnny' was applied as a nickname for Confederate soldiers by the Federal soldiers in the American Civil WarRebel,Reb,Johnny Reb,greyback
-johns	nUnited States artist and proponent of pop art (born in 1930)Jasper Johnsna room or building equipped with one or more toiletstoilet,lavatory,lav,can,john,privy,bathroomnyoungest son of Henry IIJohn,King John,John Lackland
-johnson	nEnglish writer and lexicographer (1709-1784)Samuel Johnson,Dr. Johnsonn36th President of the United StatesLyndon Johnson,Lyndon Baines Johnson,LBJ,President Johnson,President Lyndon Johnsonn17th President of the United StatesAndrew Johnson,President Johnson,President Andrew Johnson
+johnny	n‘Johnny’ was applied as a nickname for Confederate soldiers by the Federal soldiers in the American Civil War; ‘greyback’ derived from their grey Confederate uniformsRebel,Reb,greyback,Johnny Reb
+johns	nUnited States artist and proponent of pop art (born in 1930)Jasper Johnsartist
+johnson	nEnglish writer and lexicographer (1709-1784)Samuel Johnson,Dr. Johnsonauthor,lexicographern36th President of the United States; was elected vice president and succeeded Kennedy when Kennedy was assassinated (1908-1973)LBJ,Lyndon Johnson,Lyndon Baines Johnson,President Johnson,President Lyndon Johnsonn17th President of the United States; was elected vice president and succeeded Lincoln when Lincoln was assassinated; was impeached but acquitted by one vote (1808-1875)Andrew Johnson,President Johnson,President Andrew Johnson
 johnsons	=johnson
-johnston	nConfederate general in the American Civil WarJ. E. Johnston,Joseph Eggleston Johnston
-join	nthe shape or manner in which things come together and a connection is madearticulation,joint,juncture,junctionna set containing all and only the members of two or more given setsunion,sumvbecome part offall in,get together
+johnston	nConfederate general in the American Civil War; led the Confederate troops in the West (1807-1891)J. E. Johnston,Joseph Eggleston Johnstongeneral
+join	vbecome part of; become a member of a group or organizationfall in,get togetherHe joined the Communist Party as a young manjoiner,sign upvcause to become joined or linkedbring togetherdisjoinjoin these two parts so that they fit togetherconnect,junction,joiningvcome into the company ofShe joined him for a drinkvmake contact or come togetherconjoindisjoinThe two roads join hereconnect,joining,feathervbe or become joined or united or linkedconnect,link,unite,link upThe two streets connect to become a highwayOur paths joinednthe shape or manner in which things come together and a connection is madearticulation,joint,juncture,junctionna set containing all and only the members of two or more given setsunion,sumlet C be the union of the sets A and Bset,direct sum
 joined	=join
-joiner	na person who likes to join groupsna woodworker whose work involves making things by joining pieces of wood
+joiner	na person who likes to join groupsmember,joinna woodworker whose work involves making things by joining pieces of woodwoodworker
 joiners	=joiner
-joinery	nfine woodwork done by a joinernthe craft of a joinercabinetmaking
+joinery	nfine woodwork done by a joinerwoodworknthe craft of a joinercabinetmakingcarpentry
 joines	=join
 joining	=join
-joinings	=joining
 joins	=join
-joint	n(anatomy) the point of connection between two bones or elements of a skeleton (especially if it allows motion)articulation,articulationa disreputable place of entertainmentnthe shape or manner in which things come together and a connection is madearticulation,join,juncture,junction
+joint	n(anatomy) the point of connection between two bones or elements of a skeleton (especially if it allows motion)articulation,articulatiobody part,fetlockna disreputable place of entertainmentspot,jukenthe shape or manner in which things come together and a connection is madearticulation,join,juncture,junctionna piece of meat roasted or for roasting and of a size for slicing into more than one portionroastcut,blade roastnjunction by which parts or objects are joined togetherjunction,ball-and-socket jointvfit as if by jointsThe boards fit neatlyfitvprovide with a jointarticulatethe carpenter jointed two pieces of woodprovide,jointervfasten with a jointfastenvseparate (meat) at the jointseparateadjunited or combinedseparatea joint session of Congressjoint ownerscooperative,collective,clannish,conjoinedadjaffecting or involving two or moreunsharedjoint income-tax returnjoint ownershipsharedadjinvolving both houses of a legislatureunilaterala joint session of Congressmultilateral
 jointed	=joint
 jointer	na long carpenter's plane used to shape the edges of boards so they will fit togetherjointer plane,jointing plane,long plane
 jointers	=jointer
 jointing	=joint
-jointly	advin collaboration or cooperationadvin conjunction withcollectively,conjointly,together with
+jointly	advin collaboration or cooperationthis paper was written jointlyadvin conjunction with; combinedcollectively,conjointly,together withour salaries put together couldn't pay for the damagewe couldn't pay for the damages with all our salaries put together
 joints	=joint
-jointure	n(law) an estate secured to a prospective wife as a marriage settlement in lieu of a dowerlegal jointurenthe act of making or becoming a single unitunion,unification,uniting,conjugationdisunion
-joist	nbeam used to support floors or roofs
+jointure	n(law) an estate secured to a prospective wife as a marriage settlement in lieu of a dowerlegal jointureestatenthe act of making or becoming a single unitunion,unification,uniting,conjugationthe union of opposing factionshe looked forward to the unification of his family for the holidays
+joist	nbeam used to support floors or roofsbeam,floor joist
 joists	=joist
-joke	na humorous anecdote or remark intended to provoke laughtergag,laugh,jest,japenactivity characterized by good humorjest,jocularityna ludicrous or grotesque act done for fun and amusementantic,prank,trick,caper,put-on
+joke	na humorous anecdote or remark intended to provoke laughtergag,jest,laugh,japehe told a very funny jokehe knows a million gagsnactivity characterized by good humorjest,jocularityrecreation,jocular,jokesterna ludicrous or grotesque act done for fun and amusementtrick,antic,prank,caper,put-onna triviality not to be taken seriouslyI regarded his campaign for mayor as a joketrivialityvtell a joke; speak humorouslyjestHe often jokes even when he appears seriouscommunicate,joker,quipvact in a funny or teasing wayjestact,joker,clown
 joked	=joke
-joker	na person who enjoys telling or playing jokesjokesterna person who does something thoughtless or annoyingturkeynan inconspicuous clause in a document or bill that affects its meaning in a way that is not immediately apparent
+joker	na person who enjoys telling or playing jokesjokestercomedian,jokena person who does something thoughtless or annoyingturkeysome joker is blocking the drivewayunpleasant personnan inconspicuous clause in a document or bill that affects its meaning in a way that is not immediately apparentwhen I demanded my money he showed me the joker in the contractarticlena playing card that is usually printed with a picture of a jesterplaying card
 jokers	=joker
 jokes	=joke
-jokester	na person who enjoys telling or playing jokesjoker
+jokester	na person who enjoys telling or playing jokesjokercomedian,joke
 jokesters	=jokester
 joking	=joke
-jokingly	advin jestjestinglyadvnot seriouslyfacetiously,tongue-in-cheek
+jokingly	advin jestjestinglyI asked him jokingly whether he thought he could drive the Calcutta-Peshawar expressjokingadvnot seriouslyfacetiously,tongue-in-cheekI meant it facetiouslyjoking
 joliet	nFrench explorer (with Jacques Marquette) of the upper Mississippi River valley (1645-1700)Jolliet,Louis Jolliet,Louis Joliet
+jollied	=jolly
 jollier	=jolly
-jollification	na boisterous celebrationmerrymaking,conviviality
-jollity	nfeeling jolly and jovial and full of good humorjolliness,joviality
-jolly	na happy partyna yawl used by a ship's sailors for general workjolly boatvbe silly or tease one anotherkid,chaff,josh,banter
-jolt	na sudden jarring impactjar,jounce,shocknan abrupt spasmodic movementjerk,jerking,saccadevmove or cause to move with a sudden jerky motionjar
-jolted	=jolt
+jolliest	=jolly
+jollification	na boisterous celebration; a merry festivitymerrymaking,convivialityfestivity,jollify,jinks
+jollity	nfeeling jolly and jovial and full of good humorjolliness,jovialitygood humor,gaiety,jolly
+jolly	na happy partypartyna yawl used by a ship's sailors for general workjolly boatyawlvbe silly or tease one anotherkid,chaff,banter,joshAfter we relaxed, we just kidded aroundadjfull of or showing high-spirited merrimentmerry,gay,jovial,jocund,mirthfuljoylesswhen hearts were young and gaya poet could not but be gay, in such a jocund companyadvto a moderately sufficient extent or degreepretty,fairly,reasonably,somewhat,moderately,middling,passablypretty bigpretty bad
+jolt	na sudden jarring impactjar,jounce,shockthe door closed with a joltall the jars and jolts were smoothed out by the shock absorbersnan abrupt spasmodic movementjerk,jerking,saccadevmove or cause to move with a sudden jerky motionjarmovevdisturb (someone's) composureThe audience was jolted by the playdisturb
+jolted	adjbumped or shaken jerkilyunagitatedthe jolted passengersagitatedadjdisturbed psychologically as if by a physical jolt or shockshakenunagitatedretrieved his named from her jolted memorythe accident left her badly shakenagitatedvpast tense or past participle of joltjolt
 jolting	=jolt
 jolts	=jolt
-jonah	n(Old Testament) Jonah did not wish to become a prophet so God caused a great storm to throw him overboard from a shipna person believed to bring bad luck to those around himjinxna book in the Old Testament that tells the story of Jonah and the whaleBook of Jonah
-jonathan	nred late-ripening apple
+jonah	na person believed to bring bad luck to those around himjinxunfortunate
+jonathan	nred late-ripening apple; primarily eaten raweating apple
 jonathans	=jonathan
-jones	nUnited States labor leader (born in Ireland) who helped to found the Industrial Workers of the World (1830-1930)Mother Jones,Mary Harris JonesnUnited States railroad engineer who died trying to stop his train from crashing into another trainCasey Jones,John Luther JonesnUnited States golfer (1902-1971)Bobby Jones,Robert Tyre Jones
-jonesboro	na town in northeast Arkansas
+jones	nUnited States labor leader (born in Ireland) who helped to found the Industrial Workers of the World (1830-1930)Mother Jones,Mary Harris Joneslabor leadernUnited States railroad engineer who died trying to stop his train from crashing into another train; a friend wrote a famous ballad describing the incident (1864-1900)Casey Jones,John Luther JonesengineernUnited States golfer (1902-1971)Bobby Jones,Robert Tyre JonesgolfernAmerican naval commander in the American Revolution (1747-1792)John Paul Jonesnaval commandernone of the first great English architects and a theater designer (1573-1652)Inigo JonesarchitectnEnglish phonetician (1881-1967)Daniel Jonesphonetician
+jonesboro	na town in northeast Arkansastown
 joneses	=jones
-jong	nUnited States writer (born in 1942)Erica Jong
-jongleur	na singer of folk songsfolk singer,minstrel,poet-singer,troubadour
+jong	nUnited States writer (born in 1942)Erica Jongauthor
+jongleur	na singer of folk songsminstrel,poet-singer,troubadour,folk singer
 jongleurs	=jongleur
-jonquil	nwidely cultivated ornamental plant native to southern Europe but naturalized elsewhere having fragrant yellow or white clustered flowersNarcissus jonquillanoften used colloquially for any yellow daffodil
+jonquil	nwidely cultivated ornamental plant native to southern Europe but naturalized elsewhere having fragrant yellow or white clustered flowersnarcissusnoften used colloquially for any yellow daffodildaffodil
 jonquils	=jonquil
-jonson	nEnglish dramatist and poet who was the first real poet laureate of England (1572-1637)Ben Jonson,Benjamin Jonson
-joplin	nUnited States singer who died of a drug overdose at the height of her popularity (1943-1970)Janis JoplinnUnited States composer who was the first creator of ragtime to write down his compositions (1868-1917)Scott Joplin
-jordan	na river in Palestine that empties into the Dead SeaJordan Rivernan Arab kingdom in southwestern Asia on the Red SeaHashemite Kingdom of Jordan
-jordanian	na native or inhabitant of Jordanadjof or relating to or characteristic of Jordan or its people
+jonson	nEnglish dramatist and poet who was the first real poet laureate of England (1572-1637)Ben Jonson,Benjamin Jonsonplaywright,poet
+joplin	nUnited States singer who died of a drug overdose at the height of her popularity (1943-1970)Janis JoplinsingernUnited States composer who was the first creator of ragtime to write down his compositions (1868-1917)Scott Joplincomposer
+jordan	na river in Palestine that empties into the Dead Sea; John the Baptist baptized Jesus in the JordanJordan Riverrivernan Arab kingdom in southwestern Asia on the Red SeaHashemite Kingdom of JordanAsian country,Jordanian
+jordanian	na native or inhabitant of JordanAsianadjof or relating to or characteristic of Jordan or its peopleJordanian archeological sitesJordan
 jordanians	=jordanian
 jordans	=jordan
-joseph	nleader of the Nez Perce in their retreat from United States troops (1840-1904)Chief Josephn(Old Testament) the 11th son of Jacob and one of the 12 patriarchs of Israeln(New Testament) husband of Mary and (in Christian belief) the foster father of Jesus
+joseph	nleader of the Nez Perce in their retreat from United States troops (1840-1904)Chief JosephIndian chief,Nez Percen(Old Testament) the 11th son of Jacob and one of the 12 patriarchs of Israel; Jacob gave Joseph a coat of many colors, which made his brothers jealous and they sold him into slavery in Egyptpatriarchn(New Testament) husband of Mary and (in Christian belief) the foster father of Jesuscarpenter
 josephs	=joseph
-josephus	nJewish general who led the revolt of the Jews against the Romans and then wrote a history of those events (37-100)Flavius Josephus,Joseph ben Matthias
-josh	vbe silly or tease one anotherkid,chaff,jolly,banter
+josephus	nJewish general who led the revolt of the Jews against the Romans and then wrote a history of those events (37-100)Flavius Josephus,Joseph ben Matthiasgeneral,historian
+josh	vbe silly or tease one anotherkid,chaff,banter,jollyAfter we relaxed, we just kidded around
 joshes	=josh
 joshing	=josh
-joshua	n(Old Testament) Moses' successor who led the Israelites into the Promised Landna book in the Old Testament describing how Joshua led the Israelites into Canaan (the Promised Land) after the death of MosesJosue,Book of Joshua
-joss	na Chinese god worshipped in the form of an idol
-jostle	nthe act of jostling (forcing your way by pushing)jostlingvmake one's way by jostling, pushing, or shovingvcome into rough contact with while movingshove
+joshua	n(Old Testament) Moses' successor who led the Israelites into the Promised Land; best remembered for his destruction of Jerichoreligious leaderna book in the Old Testament describing how Joshua led the Israelites into Canaan (the Promised Land) after the death of MosesJosue,Book of Joshuabook
+joss	na Chinese god worshipped in the form of an idolidol
+jostle	nthe act of jostling (forcing your way by pushing)jostlingshove,elbowingvmake one's way by jostling, pushing, or shovingWe had to jostle our way to the front of the platformwork,jostlingvcome into rough contact with while movingshoveThe passengers jostled each other in the overcrowded trainpush,jostling,elbow
 jostles	=jostle
 jostling	=jostle
-jot	na brief (and hurriedly handwritten) notejottingna slight but appreciable amounttouch,hint,tinge,mite,pinch,speck,soupconvwrite briefly or hurriedlyjot down
+jot	na brief (and hurriedly handwritten) notejottingnotena slight but appreciable amountmite,touch,speck,hint,tinge,pinch,soupconthis dish could use a touch of garlicvwrite briefly or hurriedly; write a short note ofjot downwrite,jotter,jotting
 jots	=jot
-jotter	na small notebook for rough notes
+jotted	=jot
+jotter	na small notebook for rough notesnotebook,jot
 jotting	=jot
-jottings	=jotting
-joule	na unit of electrical energy equal to the work done when a current of one ampere passes through a resistance of one ohm for one secondJ,watt secondnEnglish physicist who established the mechanical theory of heat and discovered the first law of thermodynamics (1818-1889)James Prescott Joule
+joule	na unit of electrical energy equal to the work done when a current of one ampere passes through a resistance of one ohm for one secondwatt secondwork unit
 joules	=joule
-jounce	na sudden jarring impactjolt,jar,shockvmove up and down repeatedlybounce
-journal	na daily written record of (usually personal) experiences and observationsdiaryna periodical dedicated to a particular subjectna ledger in which transactions have been recorded as they occurreddaybook
-journalese	nthe style in which newspapers are written
-journalism	nnewspapers and magazines collectivelynews medianthe profession of reporting or photographing or editing news stories for one of the media
-journalist	na writer for newspapers and magazinesnsomeone who keeps a diary or journaldiarist,diary keeper
-journalistic	adjof or relating to or having the characteristics of journalism
-journalistically	advby journalists
+jounce	na sudden jarring impactjolt,jar,shockthe door closed with a joltall the jars and jolts were smoothed out by the shock absorbersvmove up and down repeatedlybouncego
+journal	na daily written record of (usually personal) experiences and observationsdiarywriting,web logna periodical dedicated to a particular subjecthe reads the medical journalsperiodical,annalsna ledger in which transactions have been recorded as they occurreddaybookledgerna record book as a physical objectbook,ledgernthe part of the axle contained by a bearingaxle
+journalese	nthe style in which newspapers are writtenstyle,sensationalism
+journalism	nnewspapers and magazines collectivelynews mediaprint media,journalistic,journalistnthe profession of reporting or photographing or editing news stories for one of the mediaprofession,journalistic,journalist
+journalist	na writer for newspapers and magazinesauthor,journalism,broadcast journalistnsomeone who keeps a diary or journaldiarist,diary keeperwriter
+journalistic	adjof or relating to or having the characteristics of journalismjournalistic writingjournalism
+journalistically	advby journalistshe is being journalistically crucified in his own countryjournalistic
 journalists	=journalist
 journals	=journal
-journey	nthe act of traveling from one place to anotherjourneyingvundertake a journey or triptravelvtravel upon or acrosstravel
+journey	nthe act of traveling from one place to anotherjourneyingtravel,commutevundertake a journey or triptraveljourneyer,journeying,tourvtravel upon or acrosstraveltravel the oceansgo,journeyer,sail
 journeyed	=journey
 journeying	=journey
-journeyings	=journeying
 journeyman	na skilled worker who practices some trade or handicraftcraftsman,artisan,artificer
 journeys	=journey
-joust	na combat between two mounted knights tilting against each other with blunted lancestiltvjoust against somebody in a tournament by fighting on horseback
+joust	na combat between two mounted knights tilting against each other with blunted lancestiltstrugglevjoust against somebody in a tournament by fighting on horsebackfight,tilt
 jousted	=joust
 jousting	=joust
 jousts	=joust
-jove	n(Roman mythology) supreme god of RomansJupiter
-jovial	adjfull of or showing high-spirited merrimentgay,jocund,jolly,merry,mirthful
-joviality	nfeeling jolly and jovial and full of good humorjollity,jollinessna jovial natureconviviality
-jovially	advin a jovial manner
-jovian	adjof or pertaining to or characteristic of or resembling the planet Jupiteradjof or pertaining to or befitting the Roman deity Jupiter
-jowl	nthe jaw in vertebrates that is hinged to open the mouthlower jaw,mandible,mandibula,mandibular bone,submaxilla,lower jawbone,jawbonena fullness and looseness of the flesh of the lower cheek and jaw (characteristic of aging)
+jove	n(Roman mythology) supreme god of Romans; counterpart of Greek ZeusJupiterRoman deity,Jupiter Fulgur
+jovial	adjfull of or showing high-spirited merrimentmerry,gay,jolly,jocund,mirthfuljoylesswhen hearts were young and gaya poet could not but be gay, in such a jocund company
+joviality	nfeeling jolly and jovial and full of good humorjollity,jollinessgood humor,gaiety,jovialna jovial natureconvivialitysociability,jovial
+jovially	advin a jovial mannerhe greeted his friend joviallyjovial
+jovian	adjof or pertaining to or characteristic of or resembling the planet JupiterJovian satellitesJupiteradjof or pertaining to or befitting the Roman deity JupiterJovian thunderboltsJovian wrathJupiter
+jowl	nthe jaw in vertebrates that is hinged to open the mouthmandible,mandibula,submaxilla,jawbone,lower jaw,mandibular bone,lower jawbonena fullness and looseness of the flesh of the lower cheek and jaw (characteristic of aging)feature,jowly
 jowls	=jowl
-jowly	adjhaving sagging folds of flesh beneath the chin or lower jawdouble-chinned,loose-jowled
-joy	nthe emotion of great happinessjoyousness,joyfulnesssorrownsomething or someone that provides a source of happinessdelight,pleasurevfeel happiness or joyrejoice
-joyce	ninfluential Irish writer noted for his many innovations (such as stream of consciousness writing) (1882-1941)James Joyce,James Augustine Aloysius Joyce
+jowly	adjhaving sagging folds of flesh beneath the chin or lower jawloose-jowled,double-chinnedthinfat,jowl
+joy	nthe emotion of great happinessjoyousness,joyfulnesssorrowemotion,joyous,elationnsomething or someone that provides a source of happinesspleasure,delighta joy to beholdthe pleasure of his companypositive stimulusvfeel happiness or joyrejoicefeel,cheervmake glad or happygladdenoverjoy
+joyce	ninfluential Irish writer noted for his many innovations (such as stream of consciousness writing) (1882-1941)James Joyce,James Augustine Aloysius Joyceauthor
 joyces	=joyce
 joyed	=joy
-joyful	adjfull of or producing joysorrowfuladjfull of high-spirited delightelated,gleeful,jubilant
-joyfully	advin a joyous and gleeful mannergleefully,joyouslyjoylessly
-joyfulness	nthe emotion of great happinessjoy,joyousnesssorrow
-joyless	adjnot experiencing or inspiring joyjoyous
-joylessly	advin a joyless mannerjoyfully
-joyous	adjfull of or characterized by joyjoyless
-joyously	advin a joyous and gleeful mannergleefully,joyfullyjoylessly
-joyousness	nthe emotion of great happinessjoy,joyfulnesssorrow
-joyride	na ride in a car taken solely for pleasurevride in a car with no particular goal and just for the pleasure of ittool,tool around
+joyful	adjfull of or producing joysorrowfulmake a joyful noisea joyful occasionbeatific,overjoyed,joyfulnessadjfull of high-spirited delightgleeful,elated,jubilantjoylessa joyful heart
+joyfully	advin a joyous and gleeful mannergleefully,joyouslyjoylesslythe old man had greeted her gleefullyjoyful
+joyfulness	nthe emotion of great happinessjoy,joyousnessemotion,joyful,elation
+joyless	adjnot experiencing or inspiring joyjoyousa joyless mana joyless occasionunsmiling,funereal,mirthless
+joylessly	advin a joyless manner; without joyjoyfullyshe greeted her guests joylesslyjoyless
+joyous	adjfull of or characterized by joyjoylessfelt a joyous abandonjoyous laughtermerry,gleeful,ecstatic,festive
+joyously	advin a joyous and gleeful mannergleefully,joyfullythe old man had greeted her gleefullyjoyous
+joyousness	nthe emotion of great happinessjoy,joyfulnessemotion,joyous,elation
+joyride	na ride in a car taken solely for pleasurethey took their girlfriends for joyrides in stolen carsridevride in a car with no particular goal and just for the pleasure of ittool,tool aroundWe tooled down the streetride
 joys	=joy
-joystick	na lever used by a pilot to control the ailerons and elevators of an airplanestick,control stickna manual control consisting of a vertical handle that can move freely in two directions
-jr	na son who has the same first name as his fatherJunior,Jnr
-js	na unit of electrical energy equal to the work done when a current of one ampere passes through a resistance of one ohm for one secondjoule,J,watt secondnthe 10th letter of the Roman alphabetJ,j
-juarez	na city in northern Mexico on the Rio Grande opposite El PasoCiudad Juarez
+joystick	na lever used by a pilot to control the ailerons and elevators of an airplanestick,control stickleverna manual control consisting of a vertical handle that can move freely in two directions; used as an input device to computers or to devices controlled by computerscontrol,data input device
+jr	na son who has the same first name as his fatherJunior,Jnrson
+juarez	na city in northern Mexico on the Rio Grande opposite El PasoCiudad Juarezcity
 jubilance	na feeling of extreme joyexultation,jubilancy,jubilation
-jubilant	adjjoyful and proud especially because of triumph or successexultant,exulting,prideful,rejoicing,triumphal,triumphantadjfull of high-spirited delightelated,gleeful,joyful
-jubilantly	advin a joyous mannerhappily,merrily,mirthfully,gayly,blithelyunhappily
-jubilate	vcelebrate a jubileevto express great joyexuberate,exult,rejoice,triumph
-jubilation	na feeling of extreme joyexultation,jubilance,jubilancyna joyful occasion for special festivities to mark some happy eventcelebrationnthe utterance of sounds expressing great joyexultation,rejoicing
+jubilant	adjjoyful and proud especially because of triumph or successexultant,triumphant,rejoicing,exulting,prideful,triumphaldejectedrejoicing crowds filled the streets on VJ Daya triumphal successadjfull of high-spirited delightgleeful,elated,joyfuljoylessa joyful heart
+jubilantly	advin a joyous mannerhappily,merrily,blithely,gayly,mirthfullythey shouted happily
+jubilate	vcelebrate a jubileecelebrate,jubilee,jubilationvto express great joyrejoice,exuberate,exult,triumphWho cannot exult in Spring?
+jubilation	na feeling of extreme joyexultation,jubilance,jubilancyna joyful occasion for special festivities to mark some happy eventcelebrationoccasion,jubilatenthe utterance of sounds expressing great joyexultation,rejoicingutterance,jubilate
 jubilations	=jubilation
-jubilee	na special anniversary (or the celebration of it)
+jubilee	na special anniversary (or the celebration of it)anniversary,jubilate,diamond jubilee
 jubilees	=jubilee
-judah	n(Old Testament) the fourth son of Jacob who was forebear of one of the tribes of Israelnan ancient kingdom of southern Palestine with Jerusalem as its centerJuda
-judaic	adjof or relating to or characteristic of the Jews or their culture or religionJudaicaladjof or relating to Jews or their culture or religionJewish
-judaica	nhistorical and literary materials relating to Judaism
-judaism	nJews collectively who practice a religion based on the Torah and the TalmudHebraism,Jewish religionnthe monotheistic religion of the Jews having its spiritual and ethical principles embodied chiefly in the Torah and in the Talmud
-judas	n(New Testament) supposed brother of St. JamesJude,Saint Jude,St. Jude,Thaddaeusn(New Testament) the Apostle who betrayed Jesus to his enemies for 30 pieces of silverJudas Iscariotnsomeone who betrays under the guise of friendship
+judah	n(Old Testament) the fourth son of Jacob who was forebear of one of the tribes of Israel; one of his descendants was to be the Messiahpatriarchnan ancient kingdom of southern Palestine with Jerusalem as its centerJudageographical area
+judaic	adjof or relating to or characteristic of the Jews or their culture or religionJudaicalthe Judaic idea of justiceJudaism,Jewadjof or relating to Jews or their culture or religionJewishHe is Jewisha Jewish weddingJew
+judaica	nhistorical and literary materials relating to Judaismcollection
+judaism	nJews collectively who practice a religion based on the Torah and the TalmudHebraism,Jewish religionreligion,Judaical,Orthodox Judaismnthe monotheistic religion of the Jews having its spiritual and ethical principles embodied chiefly in the Torah and in the Talmudmonotheism,Judaical,Orthodox Judaism
+judas	na one-way peephole in a doorpeephole
 judases	=judas
-jude	n(New Testament) supposed brother of St. JamesSaint Jude,St. Jude,Judas,Thaddaeusna New Testament book attributed to Saint JudeEpistle of Jude
-judea	nthe southern part of ancient Palestine succeeding the kingdom of JudahJudaea
+jude	n(New Testament) supposed brother of St. James; one of the Apostles who is invoked in prayer when a situation seems hopelessJudas,Thaddaeus,Saint Jude,St. Judena New Testament book attributed to Saint JudeEpistle of JudeEpistle
+judea	nthe southern part of ancient Palestine succeeding the kingdom of Judah; a Roman province at the time of ChristJudaeageographical area
 judes	=jude
-judge	na public official authorized to decide questions brought before a court of justicejustice,juristnan authority who is able to estimate worth or qualityevaluatorvdetermine the result of (a competition)
+judge	na public official authorized to decide questions brought before a court of justicejustice,juristofficial,adjudicator,judicial,judgeshipnan authority who is able to estimate worth or qualityevaluatorauthority,judicial,judgeshipvdetermine the result of (a competition)settle,judgment,refereevform a critical opinion ofevaluate,pass judgmentI cannot judge some works of modern artHow do you evaluate this grant proposal?think,judgment,judgingvjudge tentatively or form an estimate of (quantities or time)estimate,guess,gauge,approximateI estimate this chicken to weigh three poundsvpronounce judgment onpronounce,labelThey labeled him unfit to work heredeclare,judgment,acquitvput on trial or hear a case and sit as the judge at the trial oftry,adjudicateThe football star was tried for the murder of his wifeThe judge tried both father and son in separate trialsdecide,judgment,judiciary
 judged	=judge
-judgement	nthe legal document stating the reasons for a judicial decisionopinion,legal opinion,judgmentnan opinion formed by judging somethingjudgment,mindnthe cognitive process of reaching a decision or drawing conclusionsjudgment,judging
+judgement	nthe legal document stating the reasons for a judicial decisionopinion,judgment,legal opinionopinions are usually written by a single judgenan opinion formed by judging somethingjudgment,mindhe was reluctant to make his judgment knownshe changed her mindopinion,conclusionnthe cognitive process of reaching a decision or drawing conclusionsjudgment,judgingdecision making,prejudgmentnthe mental ability to understand and discriminate between relationssagacity,sagaciousness,judgment,discernmentnthe capacity to assess situations or circumstances shrewdly and to draw sound conclusionsjudgment,perspicacity,sound judgment,sound judgementn(law) the determination by a court of competent jurisdiction on matters submitted to itjudgment,judicial decisiondue process,reversal
 judgements	=judgement
-judges	=judge
-judgeship	nthe position of judgejudicature
+judges	na book of the Old Testament that tells the history of Israel under the leaders known as judgesBook of Judgesbook
+judgeship	nthe position of judgejudicatureposition,judge
 judgeships	=judgeship
 judging	=judge
-judgment	nan opinion formed by judging somethingjudgement,mindnthe act of judging or assessing a person or situation or eventjudgement,assessmentn(law) the determination by a court of competent jurisdiction on matters submitted to itjudgement,judicial decision
-judgmental	adjdepending on judgmentnonjudgmental
+judgment	nan opinion formed by judging somethingmind,judgementhe was reluctant to make his judgment knownshe changed her mindopinion,judgmental,conclusionnthe act of judging or assessing a person or situation or eventjudgement,assessmentthey criticized my judgment of the contestantsact,judgmental,judgen(law) the determination by a court of competent jurisdiction on matters submitted to itjudgement,judicial decisiondue process,judge,reversalnthe cognitive process of reaching a decision or drawing conclusionsjudgement,judgingdecision making,judgmental,judgenthe legal document stating the reasons for a judicial decisionopinion,judgement,legal opinionopinions are usually written by a single judgenthe capacity to assess situations or circumstances shrewdly and to draw sound conclusionsjudgement,perspicacity,sound judgment,sound judgement
+judgmental	adjdepending on judgmentnonjudgmentala judgmental errorI think that she is too judgmental to be a good therapistfaultfinding,judgment
 judgments	=judgment
-judicature	nan assembly (including one or more judges) to conduct judicial businesscourt,tribunalnthe system of law courts that administer justice and constitute the judicial branch of governmentjudiciary,judicatory,judicial systemnthe act of meting out justice according to the lawadministration
-judicial	adjdecreed by or proceeding from a court of justiceadjbelonging or appropriate to the office of a judgeadjrelating to the administration of justice or the function of a judgejuridical,juridic
-judicially	advas ordered by a courtadvin a judicial manner
-judiciary	npersons who administer justicebenchnthe system of law courts that administer justice and constitute the judicial branch of governmentjudicature,judicatory,judicial system
-judicious	adjmarked by the exercise of good judgment or common sense in practical matterswise,heady
-judiciously	advin a judicious mannerinjudiciously
-judith	nJewish heroine in one of the books of the Apocryphanan Apocryphal book telling how Judith saved her peopleBook of Judith
-judo	na sport adapted from jujitsu (using principles of not resisting) and similar to wrestling
-jug	na large bottle with a narrow mouthnthe quantity contained in a jugjugfulvlock up or confine, in or as in a jailimprison,incarcerate,lag,immure,put behind bars,jail,gaol,put away
+judicature	nan assembly (including one or more judges) to conduct judicial businesscourt,tribunalassembly,appellate courtnthe system of law courts that administer justice and constitute the judicial branch of governmentjudiciary,judicatory,judicial systemnthe act of meting out justice according to the lawadministrationjusticenthe position of judgejudgeshipposition
+judicial	adjdecreed by or proceeding from a court of justiceillegala judicial decisionlegal,judgeadjbelonging or appropriate to the office of a judgejudicial robesjudgeadjrelating to the administration of justice or the function of a judgejuridical,juridicjudicial systemjustice,judgeadjexpressing careful judgmentdiscriminativeuncriticaldiscriminative censurea biography ...appreciative and yet judicial in purposecritical,judge
+judicially	advas ordered by a courtjudicialadvin a judicial mannerjudicially controlled processjudicial
+judiciary	npersons who administer justicebenchorganization,judgenthe system of law courts that administer justice and constitute the judicial branch of governmentjudicature,judicatory,judicial system
+judicious	adjmarked by the exercise of good judgment or common sense in practical matterswise,headyimprudentjudicious use of one's moneya wise decisionprudent,judiciousness
+judiciously	advin a judicious mannerinjudiciouslylet's use these intelligence tests judiciously
+judith	nJewish heroine in one of the books of the Apocrypha; she saved her people by decapitating the Assyrian general Holofernesheroinenan Apocryphal book telling how Judith saved her peopleBook of Judithbook
+judo	na sport adapted from jujitsu (using principles of not resisting) and similar to wrestling; developed in Japanmartial art,sport
+jug	na large bottle with a narrow mouthbottle,bellarminenthe quantity contained in a jugjugfulcontainerfulvlock up or confine, in or as in a jailimprison,jail,incarcerate,lag,immure,gaol,remand,put behind bars,put awayThe suspects were imprisoned without trialthe murderer was incarcerated for the rest of his lifevstew in an earthenware jugjug the rabbitstew
 juges	=jug
-juggernaut	na massive inexorable force that seems to crush everything in its waysteamrollernan avatar of VishnuJagannath,Jagannatha,Jagganathna crude idol of Krishna
+jugged	=jug
+juggernaut	na massive inexorable force that seems to crush everything in its waysteamrollerpower
 juggernauts	=juggernaut
-juggle	nthe act of rearranging things to give a misleading impressionjugglingnthrowing and catching several objects simultaneouslyjugglingvinfluence by slynessbeguile,hoodwink
-juggler	na performer who juggles objects and performs tricks of manual dexterity
+jugging	=jug
+juggle	nthe act of rearranging things to give a misleading impressionjugglingrearrangementnthrowing and catching several objects simultaneouslyjugglingperformancevinfluence by slynessbeguile,hoodwinkcheat,juggleryvmanipulate by or as if by moving around componentsjuggle an account so as to hide a deficitfudge,jugglingvdeal with simultaneouslyShe had to juggle her job and her childrenhandlevthrow, catch, and keep in the air several things simultaneouslythrow,juggler,jugglingvhold with difficulty and balance insecurelythe player juggled the ballbalance
+juggler	na performer who juggles objects and performs tricks of manual dexterityperformer,juggle
 jugglers	=juggler
-jugglery	nartful trickery designed to achieve an endnthe performance of a juggler
+jugglery	nartful trickery designed to achieve an endthe senator's tax program was mere jugglerywile,jugglenthe performance of a jugglerplay,juggle
 juggles	=juggle
-juggling	=juggle
-juglans	ntype genus of the Juglandaceaegenus Juglans
+juggling	nthe act of rearranging things to give a misleading impressionjugglerearrangementnthrowing and catching several objects simultaneouslyjuggleperformancevpresent participle of jugglejuggle
+juglans	ntype genus of the Juglandaceaegenus Juglansdicot genus
 jugoslav	na native or inhabitant of YugoslaviaYugoslav,Yugoslavian,Jugoslavian
 jugs	=jug
-jugular	nveins in the neck that return blood from the headjugular vein,vena jugularisna vital part that is vulnerable to attackadjrelating to or located in the region of the neck or throat
-juice	nthe liquid part that can be extracted from plant or animal tissue by squeezing or cookingnenergetic vitalitynelectric current
-juicer	na person who drinks alcoholic beverages (especially to excess)drinker,imbiber,topernondrinkerna squeezer with a conical ridged center that is used for squeezing juice from citrus fruitreamer,juice reamer
+jugular	nveins in the neck that return blood from the headjugular vein,vena jugularisvein,anterior jugular veinna vital part that is vulnerable to attackhe always goes for the jugularweak partadjrelating to or located in the region of the neck or throatjugular veinneck,jugular vein
+juice	nthe liquid part that can be extracted from plant or animal tissue by squeezing or cookingfoodstuff,juicy,gravynenergetic vitalityher creative juices were flowingvitalitynelectric currentwhen the wiring was finished they turned on the juicecurrentnany of several liquids of the bodysuccusdigestive juicesliquid body substance,cancer juice
+juicer	na person who drinks alcoholic beverages (especially to excess)drinker,imbiber,toperna squeezer with a conical ridged center that is used for squeezing juice from citrus fruitreamer,juice reamersqueezer
 juicers	=juicer
 juices	=juice
-juiciness	na juicy appetizingnesssucculence,succulency
-juicy	adjfull of juicejuicelessadjhaving strong sexual appealluscious,red-hot,toothsome,voluptuousadjlucrativefat
-jujitsu	na method of self-defense without weapons that was developed in China and Japanjujutsu,jiujitsu
-juju	nthe power associated with a jujuna charm superstitiously believed to embody magical powersvoodoo,hoodoo,fetish,fetich
-jujube	nspiny tree having dark red edible fruitsjujube bush,Christ's-thorn,Jerusalem thorn,Ziziphus jujubandark red plumlike fruit of Old World buckthorn treesChinese date,Chinese jujubenchewy fruit-flavored jellied candy (sometimes medicated to soothe a sore throat)
+juicier	=juicy
+juiciest	=juicy
+juiciness	na juicy appetizingnesssucculence,succulencyappetizingness,juicy
+juicy	adjfull of juicejuicelesslush,sappy,juice,juicinessadjhaving strong sexual appealvoluptuous,luscious,red-hot,toothsomeunsexyjuicy barmaidsa red-hot mamaadjlucrativefatunprofitablea juicy contracta nice fat jobprofitableadjsuggestive of sexual improprietyblue,gamy,gamey,naughty,racy,risque,spicyunsexya blue movieblue jokes
+jujitsu	na method of self-defense without weapons that was developed in China and Japan; holds and blows are supplemented by clever use of the attacker's own weight and strengthjujutsu,jiujitsumartial art
+juju	nthe power associated with a jujumagicna charm superstitiously believed to embody magical powersvoodoo,hoodoo,fetish,fetich
+jujube	nspiny tree having dark red edible fruitsjujube bushbushndark red plumlike fruit of Old World buckthorn treesedible fruit,drupenchewy fruit-flavored jellied candy (sometimes medicated to soothe a sore throat)gumdrop
 jujubes	=jujube
 jujus	=juju
-jujutsu	na method of self-defense without weapons that was developed in China and Japanjujitsu,jiujitsu
-juke	na small roadside establishment in the southeastern United States where you can eat and drink and dance to music provided by a jukeboxjook,juke joint,jook joint,juke house,jook housen(football) a deceptive move made by a football playerfake
-jukebox	na cabinet containing an automatic record playernickelodeon
+jujutsu	na method of self-defense without weapons that was developed in China and Japan; holds and blows are supplemented by clever use of the attacker's own weight and strengthjujitsu,jiujitsumartial art
+juke	na small roadside establishment in the southeastern United States where you can eat and drink and dance to music provided by a jukeboxjook,juke joint,jook joint,juke house,jook housen(football) a deceptive move made by a football playerfakefeint
+jukebox	na cabinet containing an automatic record player; records are played by inserting a coinnickelodeonrecord player
 jukeboxes	=jukebox
 jukes	=juke
-julep	nbourbon and sugar and mint over crushed icemint julep
+julep	nbourbon and sugar and mint over crushed icemint julephighball
 juleps	=julep
-julian	nRoman Emperor and nephew of ConstantineJulian the Apostate,Flavius Claudius Julianusadjof or relating to or characteristic of Julius Caesar
+julian	nRoman Emperor and nephew of Constantine; he restored paganism as the official religion of the Roman Empire and destroyed Christian temples but his decision was reversed after his death (331?-363)Julian the Apostate,Flavius Claudius JulianusRoman Emperoradjof or relating to or characteristic of Julius Caesarthe Julian calendarJulius Caesar
 julians	=julian
-julienne	na vegetable cut into thin strips (usually used as a garnish)julienne vegetablena clear soup garnished with julienne vegetablesvcut into long thin strips
+julienne	na vegetable cut into thin strips (usually used as a garnish)julienne vegetablevegetablena clear soup garnished with julienne vegetablessoupvcut into long thin stripsjulienne the potatoescut
 julies	=july
-july	nthe month following June and preceding August
-jumble	na confused multitude of thingsclutter,muddle,fuddle,mare's nest,welter,smothernsmall flat ring-shaped cake or cookiejumbalna theory or argument made up of miscellaneous or incongruous ideaspatchwork,hodgepodge
-jumbled	=jumble
+july	nthe month following June and preceding AugustGregorian calendar month
+jumble	na confused multitude of thingswelter,muddle,clutter,fuddle,smother,mare's nestnsmall flat ring-shaped cake or cookiejumbalcakena theory or argument made up of miscellaneous or incongruous ideaspatchwork,hodgepodgetheoryvbe all mixed up or jumbled togethermingleHis words jumbledbevassemble without order or senseconfuse,mix upShe jumbles the words when she is supposed to write a sentenceassemble,addlevbring into random orderscramble,throw togetherdisorder,tumble
+jumbled	adjin utter disorderdisorderly,topsy-turvy,higgledy-piggledy,hugger-muggertidya disorderly pile of clothesvpast tense or past participle of jumblejumble
 jumbles	=jumble
-jumbo	adjof great masselephantine,gargantuan,giant
-jump	na sudden and decisive increaseleapnan abrupt transitionleap,saltationn(film) an abrupt transition from one scene to another
+jumbo	adjof great mass; huge and bulkygiant,elephantine,gargantuanlittle,smalla jumbo jetjumbo shrimp
+jump	vmove forward by leaps and boundsleap,spring,boundThe horse bounded across the meadowThe child leapt across the puddlevmove or jump suddenly, as if in surprise or alarmstart,startleShe startled when I walked into the roommove,shyvmake a sudden physical attack onThe muggers jumped the woman in the fur coatassaultvincrease suddenly and significantlyPrices jumped overnightmountvbe highly noticeablestand out,jump out,leap out,stick outventer eagerly intoHe jumped into the gameenterna sudden and decisive increaseleapa jump in attendanceincrease,quantum leapnan abrupt transitionleap,saltationa successful leap from college to the major leaguestransition,quantum jumpn(film) an abrupt transition from one scene to anothertransitionna sudden involuntary movementstart,startlehe awoke with a startreflex,jumpy,startle responsendescent with a parachuteparachutinghe had done a lot of parachuting in the armydescent,skydivingnthe act of jumping; propelling yourself off the groundjumpinghe advanced in a series of jumpsthe jumping was unexpectedpropulsion,header
 jumped	=jump
-jumper	na person who jumpsnan athlete who competes at jumpingna crocheted or knitted garment covering the upper part of the bodysweater
+jumper	na person who jumpsas the jumper neared the ground he lost controlthe jumper's parachute openedperson,parachutistnan athlete who competes at jumpinghe is one hell of a jumperathlete,bounderna crocheted or knitted garment covering the upper part of the bodysweatergarment,cardiganna coverall worn by childrencoverallna small connector used to make temporary electrical connectionsconnection,jumper cablena loose jacket or blouse worn by workmenjacket
 jumpers	=jumper
-jumpiness	nthe anxious feeling you have when you have the jittersjitteriness,nervousness,restiveness
+jumpier	=jumpy
+jumpiest	=jumpy
+jumpiness	nthe anxious feeling you have when you have the jittersnervousness,jitteriness,restiveness
 jumping	=jump
 jumps	=jump
-jumpstart	nstarting an automobile engine that has a weak battery by means of jumper cables to another carjump-startvstart (a car engine whose battery is dead) by connecting it to another car's batteryjump-start,jumpvstart or re-start vigorouslyjump-start
+jumpstart	nstarting an automobile engine that has a weak battery by means of jumper cables to another carjump-startmy battery was dead so I had to get a jumpstart from my neighboractionvstart (a car engine whose battery is dead) by connecting it to another car's batteryjump-start,jumpstartvstart or re-start vigorouslyjump-startThe Secretary of State intends to jumpstart the Middle East Peace Processstart
 jumpstarted	=jumpstart
 jumpstarting	=jumpstart
 jumpstarts	=jumpstart
-jumpsuit	none-piece garment fashioned after a parachutist's uniformjump suit
+jumpsuit	none-piece garment fashioned after a parachutist's uniformjump suitgarment
 jumpsuits	=jumpsuit
-jumpy	adjbeing in a tense stateedgy,high-strung,highly strung,jittery,nervy,overstrung,restive,uptightadjcausing or characterized by jolts and irregular movementsrough,rocky,bumpy,jolty,joltingsmooth
-junco	nsmall North American finch seen chiefly in wintersnowbird
+jumpy	adjbeing in a tense stateedgy,restive,high-strung,jittery,nervy,overstrung,uptight,highly strungrelaxedadjcausing or characterized by jolts and irregular movementsrough,rocky,bumpy,jolty,joltinga rough ride
+junco	nsmall North American finch seen chiefly in wintersnowbirdfinch,dark-eyed junco
 juncos	=junco
-junction	nthe place where two or more things come togethernthe state of being joined togetherconjunction,conjugation,colligationnthe shape or manner in which things come together and a connection is madearticulation,join,joint,juncture
+junction	nthe place where two or more things come togetherplace,interchangenthe state of being joined togetherconjunction,conjugation,colligationnthe shape or manner in which things come together and a connection is madearticulation,join,joint,juncturensomething that joins or connectsconjunctionconnection,contactnan act of joining or adjoining thingsadjunctionjoining,join
 junctions	=junction
-juncture	nan event that occurs at a critical timeoccasionna crisis situation or point in time when a critical decision must be madecritical point,crossroadsnthe shape or manner in which things come together and a connection is madearticulation,join,joint,junction
+juncture	nan event that occurs at a critical timeoccasionat such junctures he always had an impulse to leaveit was needed only on special occasionsoccurrence,climaxna crisis situation or point in time when a critical decision must be madecrossroads,critical pointat that juncture he had no idea what to dohe must be made to realize that the company stands at a critical pointcrisis,criticalitynthe shape or manner in which things come together and a connection is madearticulation,join,joint,junction
 junctures	=juncture
-juncus	ntype genus of the Juncaceaegenus Juncus
-june	nthe month following May and preceding July
-juneau	nthe state capital of Alaskacapital of Alaska
+juncus	ntype genus of the Juncaceae; perennial tufted glabrous marsh plants of temperate regions: rushesgenus Juncusmonocot genus
+june	nthe month following May and preceding JulyGregorian calendar month
+juneau	nthe state capital of Alaskacapital of Alaskastate capital
 junes	=june
-jung	nSwiss psychologist (1875-1961)Carl Jung,Carl Gustav Jung
-jungian	na follower or advocate of Carl Jung's theoriesadjof or relating to Carl Jung or his psychological theories
+jung	nSwiss psychologist (1875-1961)Carl Jung,Carl Gustav Jungpsychologist,Jungian
+jungian	na follower or advocate of Carl Jung's theoriesfolloweradjof or relating to Carl Jung or his psychological theoriesJung
 jungians	=jungian
-jungle	na location marked by an intense competition and struggle for survivalna place where hoboes camphobo campnan impenetrable equatorial forest
+jungle	na location marked by an intense competition and struggle for survivallocation,concrete junglena place where hoboes camphobo campcampnan impenetrable equatorial forestwoods,jungly
 jungles	=jungle
-jungly	adjovergrown with tropical vegetation
+jungly	adjovergrown with tropical vegetationunwoodedwooded,jungle
 jungs	=jung
-junior	nterm of address for a disrespectful and annoying malena third-year undergraduatenthe younger of two persons
+junior	nterm of address for a disrespectful and annoying malelook here, junior, it's none of your businessupstartna third-year undergraduatelowerclassmannthe younger of two personsshe is two years my juniorpersonadjyounger; lower in rank; shorter in length of tenure or servicesenioryounger,junior-grade,minoradjused of the third or next to final year in United States high school or collegethird-year,next-to-lastterminalthe junior classa third-year studentintermediateadjincluding or intended for youthful personsolda junior sports leaguejunior fashionsyoung
+junior-grade	adjinferior in rank or statuslowly,lower-ranking,petty,secondary,subalternseniorthe junior facultya lowly corporal
 juniors	=junior
-juniper	ndesert shrub of Syria and Arabia having small white flowersretem,raetam,juniper bush,Retama raetam,Genista raetamnconiferous shrub or small tree with berrylike cones
+juniper	ndesert shrub of Syria and Arabia having small white flowers; constitutes the juniper of the Old Testament; sometimes placed in genus Genistaretem,raetam,juniper bushnconiferous shrub or small tree with berrylike conescypress,pencil cedar
 junipers	=juniper
-juniperus	njunipersgenus Juniperus
-junk	nthe remains of something that has been destroyed or broken updebris,dust,rubble,detritusnany of various Chinese boats with a high poop and lugsailsvdispose of (something useless or old)trash,scrap
+juniperus	njunipersgenus Juniperusgymnosperm genus
+junk	nthe remains of something that has been destroyed or broken updust,debris,rubble,detritusnany of various Chinese boats with a high poop and lugsailsboatvdispose of (something useless or old)scrap,trashtrash these old chairsjunk an old carthrow away
 junked	=junk
-junker	nmember of the Prussian aristocracy noted especially for militarism
-junkers	nGerman aircraft engineer who designed the first all-metal airplane (1859-1935)Hugo Junkersnmember of the Prussian aristocracy noted especially for militarismJunker
-junket	ndessert made of sweetened milk coagulated with rennetna journey taken for pleasureexcursion,jaunt,outing,pleasure trip,expedition,sashayna trip taken by an official at public expense
+junker	nmember of the Prussian aristocracy noted especially for militarismPrussian
+junkers	nGerman aircraft engineer who designed the first all-metal airplane (1859-1935)Hugo Junkersengineer
+junket	ndessert made of sweetened milk coagulated with rennetdessertna journey taken for pleasureexcursion,outing,expedition,jaunt,sashay,pleasure tripmany summer excursions to the shoreit was merely a pleasure tripna trip taken by an official at public expensetripvgo on a pleasure tripjunketeertravel,junketingvprovide a feast or banquet forfeast,banquethostvpartake in a feast or banquetfeast,banqueteat,wine and dine
 junkets	=junket
-junkie	na narcotics addictdrug addict,junkynsomeone who is so ardently devoted to something that it resembles an addictionaddict,nut,freak,junky
+junkie	na narcotics addictjunky,drug addictaddict,cocaine addictnsomeone who is so ardently devoted to something that it resembles an addictionaddict,nut,freak,junkya golf addicta car nut
 junkies	=junkie
 junking	=junk
 junks	=junk
-junky	na narcotics addictdrug addict,junkiensomeone who is so ardently devoted to something that it resembles an addictionaddict,nut,freak,junkie
-junkyard	na field where junk is collected and stored for resale
+junky	na narcotics addictjunkie,drug addictaddict,cocaine addictnsomeone who is so ardently devoted to something that it resembles an addictionaddict,nut,freak,junkiea golf addicta car nut
+junkyard	na field where junk is collected and stored for resaleyard
 junkyards	=junkyard
-juno	n(Roman mythology) queen of the Olympian gods who protected marriage
+juno	n(Roman mythology) queen of the Olympian gods who protected marriage; wife and sister of Jupiter; counterpart of Greek HeraRoman deity
 junos	=juno
-junta	na group of military officers who rule a country after seizing powermilitary junta
+junta	na group of military officers who rule a country after seizing powermilitary juntacamp
 juntas	=junta
-junto	na clique (often secret) that seeks power usually through intriguecabal,faction,camarilla
+junto	na clique (often secret) that seeks power usually through intriguefaction,cabal,camarilla
 juntos	=junto
-jupiter	nthe largest planet and the 5th from the sunn(Roman mythology) supreme god of RomansJove
+jupiter	nthe largest planet and the 5th from the sun; has many satellites and is one of the brightest objects in the night skyJovian planet,superior planet,Joviann(Roman mythology) supreme god of Romans; counterpart of Greek ZeusJoveRoman deity,Jovian,Jupiter Fulgur
 jupiters	=jupiter
-jural	adjof or relating to law or to legal rights and obligationsjuristic
-jurassic	nfrom 190 million to 135 million years agoJurassic periodadjof or relating to or denoting the second period of the Mesozoic era
-juridical	adjof or relating to the law or jurisprudencejuridicadjrelating to the administration of justice or the function of a judgejudicial,juridic
+jural	adjof or relating to law or to legal rights and obligationsjuristicillegallegal
+jurassic	nfrom 190 million to 135 million years ago; dinosaurs; conifersJurassic periodperiodadjof or relating to or denoting the second period of the Mesozoic era
+juridical	adjof or relating to the law or jurisprudencejuridicjuridical dayslawadjrelating to the administration of justice or the function of a judgejudicial,juridicjudicial systemjustice
 juries	=jury
-jurisdiction	n(law) the right and power to interpret and apply the lawlegal powernin law
-jurisdictional	adjrestricted to the geographic area under a particular jurisdiction
+jurisdiction	n(law) the right and power to interpret and apply the lawlegal powercourts having jurisdiction in this districtpowernin law; the territory within which power can be exerciseddistrict,jurisdictional,abbacy
+jurisdictional	adjrestricted to the geographic area under a particular jurisdictionextraterritorialthe jurisdictional limits of a stateterritorial,jurisdiction
 jurisdictions	=jurisdiction
-jurisprudence	nthe branch of philosophy concerned with the law and the principles that lead courts to make the decisions they dolaw,legal philosophynthe collection of rules imposed by authoritylaw
-jurisprudential	adjrelating to the science or philosophy of law or a system of laws
-jurist	na legal scholar versed in civil law or the law of nationslegal expertna public official authorized to decide questions brought before a court of justicejudge,justice
-juristic	adjof or relating to law or to legal rights and obligationsjural
+jurisprudence	nthe branch of philosophy concerned with the law and the principles that lead courts to make the decisions they dolaw,legal philosophyphilosophy,jurisprudential,juristnthe collection of rules imposed by authoritylawcivilization presupposes respect for the lawthe great problem for jurisprudence to allow freedom while enforcing ordercollection,jurist,administrative law
+jurisprudential	adjrelating to the science or philosophy of law or a system of lawsjurisprudence
+jurisprudentially	advin respect to jurisprudence or the science or philosophy of lawjurisprudential
+jurist	na legal scholar versed in civil law or the law of nationslegal expertexpert,jurisprudence,muftina public official authorized to decide questions brought before a court of justicejudge,justiceofficial,adjudicator,jurisprudence
+juristic	adjof or relating to law or to legal rights and obligationsjuralillegallegal
 jurists	=jurist
-juror	nsomeone who serves (or waits to be called to serve) on a juryjuryman,jurywoman
+juror	nsomeone who serves (or waits to be called to serve) on a juryjuryman,jurywomanpanelist,foreperson
 jurors	=juror
-jury	na body of citizens sworn to give a true verdict according to the evidence presented in a court of lawna committee appointed to judge a competitionpanel
-juryman	nsomeone who serves (or waits to be called to serve) on a juryjuror,jurywoman
-just	adjused especially of what is legally or ethically right or proper or fittingunjustadjfair to all parties as dictated by reason and conscienceequitableinequitableadjfree from favoritism or self-interest or bias or deceptionfairunfair
-justice	nthe quality of being just or fairjustnessinjusticenjudgment involved in the determination of rights and the assignment of rewards and punishmentsna public official authorized to decide questions brought before a court of justicejudge,jurist
+jury	na body of citizens sworn to give a true verdict according to the evidence presented in a court of lawbody,grand juryna committee appointed to judge a competitionpanelcommission
+juryman	nsomeone who serves (or waits to be called to serve) on a juryjuror,jurywomanpanelist,foreperson
+just	advand nothing moreonly,merely,simply,butI was merely askingit is simply a matter of timeadvindicating exactness or precisenessexactly,preciselyhe was doing precisely (or exactly) what she had told him to doit was just as he said--the jewel was goneadvonly a moment agojust nowhe has just arrivedthe sun just now came outadvabsolutelysimplyI just can't take it anymorehe was just grand as Romeoadvonly a very short time beforehardly,barely,scarcely,scarcethey could barely hear the speakerwe hardly knew themadvexactly at this moment or the moment describedwe've just finished painting the walls, so don't touch themadjused especially of what is legally or ethically right or proper or fittingunjusta just and lasting peacea kind and just manfitting,rightful,conscionable,retributiveadjfair to all parties as dictated by reason and conscienceequitableequitable treatment of all citizensan equitable distribution of gifts among the childrenhonest,evenhanded,justnessadjfree from favoritism or self-interest or bias or deception; conforming with established standards or rulesfaira fair refereefair dealsporting,antitrust,fair-minded,fair-and-squareadjof moral excellencegood,uprightunrighteousa genuinely good persona just causerighteous,justness
+justice	nthe quality of being just or fairjustnessinjusticerighteousness,natural virtue,fairnessnjudgment involved in the determination of rights and the assignment of rewards and punishmentsjudgment,administrationna public official authorized to decide questions brought before a court of justicejudge,juristofficial,adjudicator,alcalde
 justices	=justice
-justiciar	nformerly a high judicial officerjusticiary
-justiciary	nformerly a high judicial officerjusticiarnthe jurisdiction of a justiciar
-justifiable	adjcapable of being justified
-justifiably	advwith good reasonunjustifiably
-justification	nsomething (such as a fact or circumstance) that shows an action to be reasonable or necessaryna statement in explanation of some action or beliefnthe act of defending or explaining or making excuses for by reasoning
+justiciar	nformerly a high judicial officerjusticiaryjudge
+justiciary	nformerly a high judicial officerjusticiarjudgenthe jurisdiction of a justiciarjurisdiction
+justifiable	adjcapable of being justifiedinexcusableexcusable,justify
+justifiably	advwith good reasonunjustifiablyhe is justifiably bitterjustifiable
+justification	nsomething (such as a fact or circumstance) that shows an action to be reasonable or necessaryhe considered misrule a justification for revolutionconsideration,justifyna statement in explanation of some action or beliefexplanation,justify,causenthe act of defending or explaining or making excuses for by reasoningthe justification of barbarous means by holy endsvindication,justify
 justifications	=justification
-justificatory	adjattempting to justify or defend in speech or writingdefensive,justificativeadjproviding justificationjustificative,vindicatory
+justificatory	adjattempting to justify or defend in speech or writingdefensive,justificativeunapologeticapologetic,justifyadjproviding justificationjustificative,vindicatoryinculpatoryexculpatory,justify
 justified	=justify
-justifier	na person who argues to defend or justify some policy or institutionapologist,vindicator
+justifier	na person who argues to defend or justify some policy or institutionapologist,vindicatoran apologist for capital punishmentadvocate,justify
 justifies	=justify
-justify	vshow to be reasonable or provide adequate ground forwarrantvshow to be right by providing justification or proofvindicatevdefend, explain, clear away, or make excuses for by reasoningapologize,apologise,excuse,rationalize,rationalise
+justify	vshow to be reasonable or provide adequate ground forwarrantThe emergency does not warrant all of us buying gunsThe end justifies the meansconfirm,justificative,justificatoryvshow to be right by providing justification or proofvindicatevindicate a claimuphold,justificative,justificatoryvdefend, explain, clear away, or make excuses for by reasoningrationalize,excuse,apologize,apologise,rationaliserationalize the child's seemingly crazy behaviorhe rationalized his lack of successvlet off the hookfree,absolveI absolve you from this responsibilityforgive,justification,excusevadjust the spaces between wordsjustify the marginsadjust
 justifying	=justify
-justinian	nByzantine emperor who held the eastern frontier of his empire against the PersiansJustinian I,Justinian the Great
-justly	advwith honestyrightly,justifiedlyunjustlyadvin accordance with moral or social standardsright
-justness	nconformity with some esthetic standard of correctness or proprietyrightness,nicetynthe quality of being just or fairjusticeinjustice
-jut	nsomething that bulges out or is protuberant or projects from its surroundingsbulge,bump,hump,swelling,gibbosity,gibbousness,prominence,protuberancenthe act of projecting out from somethingprotrusion,projection,juttingvextend out or project in spacestick out,protrude,jut out,project
-jute	na plant fiber used in making rope or sacksna member of a Germanic people who conquered England and merged with the Angles and Saxons to become Anglo-Saxons
+justinian	nByzantine emperor who held the eastern frontier of his empire against the Persians; codified Roman law in 529; his general Belisarius regained North Africa and Spain (483-565)Justinian I,Justinian the Greatemperor
+justly	advwith honestyrightly,justifiedlyunjustlyhe was rightly considered the greatest singer of his timejustadvin accordance with moral or social standardsrightthat serves him rightdo right by himjust
+justness	nconformity with some esthetic standard of correctness or proprietynicety,rightnessit was performed with justness and beautyconformity,justnthe quality of being just or fairjusticerighteousness,natural virtue,just
+jut	nsomething that bulges out or is protuberant or projects from its surroundingsbulge,protuberance,bump,hump,swelling,gibbosity,gibbousness,prominence,protrusion,extrusionthe gun in his pocket made an obvious bulgethe hump of a camelnthe act of projecting out from somethingprotrusion,projection,juttingvextend out or project in spaceprotrude,project,stick out,jut outHis sharp nose jutted outA single rock sticks out from the cliff
+jute	na plant fiber used in making rope or sacksplant fiber
 jutes	=jute
-jutland	npeninsula in northern Europe that forms the continental part of Denmark and a northern part of GermanyJyllandnan indecisive naval battle in World War I (1916)battle of Jutland
+jutland	npeninsula in northern Europe that forms the continental part of Denmark and a northern part of GermanyJyllandpeninsulanan indecisive naval battle in World War I (1916); fought between the British and German fleets off the northwestern coast of Denmarkbattle of Jutlandnaval battle
 juts	=jut
-jutting	=jut
-juvenal	nRoman satirist who denounced the vice and folly of Roman society during the reign of the emperor Domitian (60-140)Decimus Junius Juvenalis
-juvenile	na young person, not fully developedjuvenile personadultadjof or relating to or characteristic of or appropriate for children or young peopleadjdisplaying or suggesting a lack of maturityadolescent,jejune,puerile
+jutted	=jut
+jutting	nthe act of projecting out from somethingprotrusion,projection,jutadjextending out above or beyond a surface or boundarysticking,projected,projecting,protruding,relieved,sticking outintrusivethe jutting limb of a treemassive projected buttressesvpresent participle of jutjut
+juvenal	nRoman satirist who denounced the vice and folly of Roman society during the reign of the emperor Domitian (60-140)Decimus Junius Juvenalissatirist
+juvenile	na young person, not fully developedjuvenile personadultperson,preteenadjof or relating to or characteristic of or appropriate for children or young peoplejuvenile diabetesjuvenile fashionsyouth,juvenilityadjdisplaying or suggesting a lack of maturityadolescent,jejune,puerilematureadolescent insecurityjejune responses to our problems
 juveniles	=juvenile
-juxtapose	vplace side by side
+juxtapose	vplace side by sideThe fauvists juxtaposed strong colorsput,juxtaposition
 juxtaposed	=juxtapose
 juxtaposes	=juxtapose
-juxtaposition	nthe act of positioning close together (or side by side)apposition,collocationna side-by-side position
+juxtaposition	nthe act of positioning close together (or side by side)apposition,collocationit is the result of the juxtaposition of contrasting colorslocation,juxtapose,tessellationna side-by-side positionposition,juxtapose
 juxtapositions	=juxtaposition
-jv	na college or university team that competes at a level below the varsity teamjunior varsity
-jynx	nwrynecksgenus Jynx
+jv	na college or university team that competes at a level below the varsity teamjunior varsityteam
+jynx	nwrynecksgenus Jynxbird genus
