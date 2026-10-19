@@ -876,21 +876,34 @@ tighter than the two level intervals).
 - [R19.7 Tests that changed on purpose](#r197-tests-that-changed-on-purpose)
 - [R19.8 Caveats](#r198-caveats)
 - [R19.9 Reproducing it](#r199-reproducing-it)
+- [R19.10 The adversarial review and its fix-up](#r1910-the-adversarial-review-and-its-fix-up)
 
 ### R19.1 What was built
 
-**The data.** `assets/ngram_en.bin` (2,638,249 bytes) is a counts-derived model, no text. `scripts/build_ngrams.py` builds it,
+**The data.** `assets/ngram_en.bin` (2,618,616 bytes) is a counts-derived model, no text. `scripts/build_ngrams.py` builds it,
 deterministically (two builds in one process and across processes are byte-identical, `--verify`), from
 `<cache>/derived/train_units.tsv` only, i.e. the TRAIN split of the six sources the ledger (section 3) marks "ship": `sms_uci`,
 `oasst1`, `hh_rlhf_helpful`, `tatoeba_eng`, `c4_en`, `gutenberg` (8.2 M word tokens, 681,516 units). The script refuses by name
 the four eval-only sources (`dailydialog`, `empathetic`, `wiki_misspellings`, `birkbeck`) and refuses any source that is not on
 the ship list; `tests/test_ngrams.py` pins both. Dev and test documents are never in `train_units.tsv`
 (document-level split, section 4). The attributions are in `NOTICE.md`. The build's parameters and counts are recorded in
-`scripts/ngram_en.provenance.json` (sha256 `277d35bd4586dac9…`, built against `dict_full_en.txt` with CRC-32 2201028575).
+`scripts/ngram_en.provenance.json` (sha256 `7f4d83a85dc1ab0f…`, built against `dict_full_en.txt` with CRC-32 2201028575).
+
+**Cleaning, and what the corpora must not teach** (added by the review fix-up, R19.10). The text is cleaned before it is tokenised:
+HTML entities are decoded (`&amp;`, `don&apos;t`; the first build tokenised them and learned the words `amp`, `lt`, `gt`, `apos`), the SMS
+number placeholders `<#>`, `<DECIMAL>`, `<TIME>` become a number, URLs, e-mail addresses, other placeholders and markup tags end the
+sentence, the stop after a title (`Mr. Elton`) does not, and `Open Assistant` / `Assistant` are not words of the two assistant corpora
+(they are the addressee of every prompt). Then, a name the novels and the translation exercises are about (`Tom`, `Darcy`,
+`Zarathustra`) is not taught by those two sources: a word with at least 3 capitalised mid-sentence uses, 90 % of its mid-sentence uses
+capitalised, and not `I` or one of its contractions, is a name, and the windows that END in a name are not counted from Tatoeba or
+Gutenberg, at every order alike (8,436 names; every other word those sources teach is kept). A name keeps what SMS, OASST, HH-RLHF
+and C4 teach, so `Monday`, `London` and the names real people type survive; a character that only a novel knows falls back to the
+dictionary order, where it ranks last.
 
 **Tokens.** Words (`[A-Za-z]+('[A-Za-z]+)*`, lower-cased, so `don't`, `I'm` are one token), numbers (one token `<num>`), commas
 (`<comma>`), and sentence ends (`. ! ?`, a line break, and the start of the field all begin a sentence: `<s>`); everything else is
-transparent. The same specification is implemented three times (builder, `ngram_runtime.py`, `NgramModel.contextOf`) and pinned by
+transparent; a stop at the very END of the text before the caret (`www.`, `It works.`, a closing quote or bracket allowed) is not yet
+a sentence end, because the board arms its capitalisation on a stop followed by whitespace. The same specification is implemented three times (builder, `ngram_runtime.py`, `NgramModel.contextOf`) and pinned by
 tests in each. The vocabulary is the dictionary's own lines plus the two words it omits, `a` and `I`
 (`dict_full_en.txt` has no one-letter words, which is why the old engine could never rank `a` or `I` properly); the 50,000 most
 frequent in the training text are the model's words, the other 68,000 dictionary words stay reachable through the dictionary order.
@@ -909,13 +922,17 @@ steps in one byte; backoff weights one signed byte. Where the bytes go (the file
 
 | section | contexts | entries | bytes |
 |---|---|---|---|
-| header, unigram scores (1 byte x 50,000), dictionary index (3 bytes x 50,000), extra words, 1,426 capital forms | | | 204,346 |
-| bigram heads (30,480; 13.1 followers each, up to 1,000) | 30,480 | 399,146 | 1,349,838 |
-| trigram pairs (68,518; 2.2 continuations each) | 68,518 | 152,011 | 867,141 |
-| 4-gram triples (17,382; 1.5 continuations each) | 17,382 | 25,956 | 216,924 |
+| header, unigram scores (1 byte x 50,000), dictionary index (3 bytes x 50,000), extra words, 1,341 capital forms | | | 204,091 |
+| bigram heads (30,361; 13.0 followers each, up to 1,000) | 30,361 | 396,129 | 1,340,192 |
+| trigram pairs (67,999; 2.2 continuations each) | 67,999 | 150,768 | 860,298 |
+| 4-gram triples (17,169; 1.5 continuations each) | 17,169 | 25,561 | 214,035 |
 
 **Scoring at run time** (`NgramModel.kt`, integers only, so Kotlin and the Python reference agree bit for bit): a word's score is the
-backoff recursion `s = -q1[w]`, then for the bigram, trigram and 4-gram context that exist `s = stored ? -q : bow + s`. The
+backoff recursion `s = -q1[w]`, then for the bigram, trigram and 4-gram context that exist `s = stored ? -q : bow + s`, with two guards
+(R19.10): when the bigram head stores at least 8 followers, a word it does not store at the bigram step scores at most one unit below the
+weakest one it does (`min(bow + s, -q_weakest - 1)`), so the unigram order can no longer put `and to of is` ahead of every real follower of
+`the`; and a word may be offered right after itself only when the bigram stores that pair with `-ln p <= 5` (`bye bye`, `ha ha`; not `the the`,
+`no no`, `very very`: typos and diversity in the web text), as the next word and as a completion. The
 candidates are the stored followers of the three contexts, the first 24 unigram-order words that match the typed prefix (or, with
 nothing typed, the top 32 unigram words), ranked by (score, id). Short lists are topped up from the dictionary order, so a rare prefix
 still completes. The engine reads 100 characters before the caret (`CONTEXT_READ`; one IPC call, as before), cuts off the
@@ -931,9 +948,10 @@ word.
 2. With the half-typed word removed, the previous word is now the real previous word for the learned pairs too (F2 was an engine
    bug, not only a model gap), and an apostrophe stays inside it (`don't`, not `t`).
 3. After `. ! ?` or a line break, and in an empty field, the empty-prefix list is the sentence-start distribution and every entry
-   is capitalised the way the board's auto-capitalisation would type it (so `I`, `The`, `Thanks` are the exact strings to tap). The word just typed is not
-   offered again unless the model has seen it follow itself (`bye bye`).
-4. Words that the training text mostly writes with a capital (1,426: `I`, `I'm`, `Monday`, `Tom`, ...; at least 15 mid-sentence uses,
+   is capitalised the way the board's auto-capitalisation would type it (so `I`, `The`, `Thanks` are the exact strings to tap). The strip and the
+   model agree on what a sentence start is: terminal punctuation followed by whitespace, a line break (and blanks after it), or an empty
+   field. The word just typed is not offered again unless the model stores it following itself strongly (`bye bye`).
+4. Words that the training text mostly writes with a capital (1,341: `I`, `I'm`, `Monday`, `London`, ...; at least 15 mid-sentence uses,
    at least 90 % capitalised) and the acronyms and brands of `casing_en.txt` get their canonical spelling; a typed capital still
    capitalises the whole list, as before.
 5. Nothing is ever inserted by the model: every suggestion is a tap target. Privacy and never-correct gates live in
@@ -942,34 +960,46 @@ word.
 6. The dictionary scan is skipped when the model already holds every completion of the prefix (`Inputs.modelComplete`), which is
    why the per-key p95 dropped.
 
-Illustration (the cased lists the strip is built from, from the shipped asset; my own probes, not benchmark items, and nothing was tuned on them
-except as a sanity check of the Tatoeba weight and the capital-form threshold):
+Illustration (the cased lists the strip is built from, from the shipped asset; my own probes, not benchmark items. The fix-up used the
+rows from `the ` down to `hey ` as the failures to remove, so they are no longer independent of the tuning):
 
 | text before the caret | candidates |
 |---|---|
-| `` | I, The, What, Tom, He, How, It, You |
-| `Thanks. ` | I, The, What, Tom, He, How, It, You |
+| `` | I, The, What, He, How, It, You, This |
+| `Thanks. ` | I, The, What, He, How, It, You, This |
 | `thank ` | you, God, goodness, heaven, your, ye, the, me |
 | `thank you ` | for, so, very, to, that, all, again, and |
 | `thank you so ` | much, long, that, I, you, many, far, dearly |
 | `let me ` | know, see, tell, be, go, try, hear, ask |
-| `see you ` | in, at, there, again, tomorrow, soon, later, all |
+| `see you ` | in, at, there, again, tomorrow, later, soon, all |
 | `how a` | about, are, am, and, an, all |
 | `how are y` | you, your, young, yet, ye, younger |
-| `Hey, ` | I'm, I, my, and, what, can, hey, but |
+| `Hey, ` | I'm, I, my, what, and, can, hey, but |
 | `good m` | morning, movie, man, my, money, manners |
 | `happy ` | new, birthday, to, with, and, holidays, morning, thanksgiving |
-| `I am going to b` | be, bed, buy, Boston, become, bring |
+| `I am going to b` | be, bed, buy, become, bring, build |
 | `what time ` | of, is, do, does, did, you, are, should |
-| `see you at 5 ` | pm, am, a, and, in, per, million, degrees |
+| `see you at 5 ` | pm, am, a, and, in, per, to, degrees |
 | `don’t ` | you, be, forget, let, worry, make, get, go |
 | `can you ` | give, tell, help, explain, provide, recommend, please, write |
 | `i wa` | want, was, wanted, wasn't, wake, watch |
-| `the ` | and, first, to, of, is, for, only, new |
+| `the ` | first, only, new, most, best, old, other, two |
+| `I saw the ` | white, same, first, most, best, other, flashes, world |
+| `I saw the t` | time, two, top, truth, table, three |
+| `of the ` | world, year, same, first, new, day, house, most |
+| `your ` | answer, mother, own, first, father, opinion, information, body |
+| `i love you ` | I, so, too, and, more, both, my, can |
+| `good night ` | sleep, sweet, and, in, to, of, I, at |
+| `I need to` | today, too, together, told, took, top |
+| `Da` | Dan, Day, David, Data, Darling, Damn |
+| `hey ` | you, there, I, so, I've, babe, guys, hey |
+| `It works.` | for, in, of, with, like, and, on, well |
 
-Two things to read off it honestly. `how a` offers `about` before `are` (the training mix has more "how about" than "how are"; `are` is
-second, and the brief's example of `are` first is not met). `Tom` is the fourth sentence starter although Tatoeba's weight was halved:
-the corpus mix is not a user's. Both are in R19.8.
+Things to read off it honestly. `how a` offers `about` before `are` (the training mix has more "how about" than "how are"; `are` is
+second, and the brief's example of `are` first is NOT met; `NgramModelTest` pins the real order). The sentence starters are the web's and
+the books': `Thanks` is the 40th sentence starter and `Hey`, `Hi`, `Hello`, `Ok`, `Sorry`, `Sure` are beyond the 300th, so a chat reply
+does not start with them (the brief named `thanks` and `hey`; this is not met, see R19.8). `good night ` still pads with `and, in, to, of` after `sleep, sweet`, because `night and / in / of` are real bigrams and the
+context is sparse. `thank ` offers `God, goodness, heaven`: Gutenberg. R19.8 has the rest.
 
 ### R19.2 Method and the overfitting guard
 
@@ -987,118 +1017,134 @@ the corpus mix is not a user's. Both are in R19.8.
   for this document and are in neither list.
 - **Dictionary order.** `dict_full_en.txt` is untouched, so `Autocorrect`'s ranking (another agent's file) is exactly as before;
   the new unigram order lives in `ngram_en.bin`.
+- **The review fix-up (R19.10) kept the same guard.** Every decision in it (the unstored-word guard and its two thresholds, the repeat
+  threshold, the name test, the cleaning rules) was made on DEV, looking at the conv and formal slices and at the failing
+  contexts the reviewer named; the dev unseen-domain slice was printed next to them in every comparison as a control, and no choice
+  turned on it. The test split was never used to choose anything: it was run once, on the final commit, after the dev run and the
+  Kotlin/Python parity check. (The reviewer had looked at test numbers of the first build, which is why this round did not tune on
+  them.) The probe table in R19.1 is NOT independent of the fix-up: its first rows are the failures that were removed.
 - **Budget gating.** The pruning thresholds were scaled with a bisection on the estimated file size (`estimate_size`, exact for
   format 1) so that every variant compared in R19.6 had the same size, 2.6 MB.
 
 ### R19.3 Results: dev and test
 
+These are the numbers of the engine AFTER the review fix-up (R19.10), commit `4d26efa`. They replace the tables of the first build
+(`0da285c`), which are kept in the git history; the fix-up moved every headline test figure by 0.3 points or less (list at the end of this section).
+
 Headline (test split, all slices, the reported run; baseline = the frozen engine, difference = paired, with its 95 % interval):
-next word top-1 5.4 -> 18.8 %, top-3 11.6 -> 30.3 % (+18.7 [+17.7, +19.8]), top-5 14.9 -> 36.3 %, MRR@8 9.2 -> 26.0 %;
-prefix completion at one letter with one previous word, top-3 38.6 -> 54.0 % (engine list) and 31.6 -> 47.1 % (visible strip),
-two letters 53.6 -> 68.1 %, three letters 70.9 -> 80.3 %; KSR 30.3 -> 40.7 % (strict) and 30.7 -> 41.2 % (lenient); the
-hand-written phrases 38.3 -> 47.6 % KSR. The unseen-domain slice, which nothing was trained or tuned on, improves nearly as much as the conversational one
-(next word top-3 11.3 -> 30.9 %, against 11.4 -> 32.7 % in conv, KSR 31.5 -> 41.7 %); the formal slice improves less (top-3 12.2 -> 24.9 %, KSR 30.5 -> 38.5 %), probably because the training mix leans conversational.
+next word top-1 5.4 -> 18.7 %, top-3 11.6 -> 30.2 % (+18.6 [+17.6, +19.7]), top-5 14.9 -> 36.4 %, MRR@8 9.2 -> 25.9 %;
+prefix completion at one letter with one previous word, top-3 38.6 -> 54.3 % (engine list) and 31.6 -> 47.2 % (visible strip),
+two letters 53.6 -> 68.4 %, three letters 70.9 -> 80.1 %; KSR 30.3 -> 40.6 % (strict) and 30.7 -> 41.1 % (lenient); the
+hand-written phrases 38.3 -> 47.9 % KSR. The unseen-domain slice, which nothing was trained or tuned on, improves nearly as much as the conversational one
+(next word top-3 11.3 -> 31.0 %, against 11.4 -> 32.4 % in conv, KSR 31.5 -> 41.9 %); the formal slice improves less (top-3 12.2 -> 25.0 %, KSR 30.5 -> 38.7 %), probably because the training mix leans conversational.
 
-Context length (the F1 sweep, same targets with exactly 1 / 2 / 3 words of context, top-3, test): conv 19.8 / 30.1 / 32.1 %, formal
-19.4 / 25.1 / 25.5 %, unseen 21.8 / 29.8 / 30.8 % (the old engine: 11.7 / 11.7 / 11.7 %, the same in every row). Sentence-start targets:
-top-3 21.3 % with the right capitalisation for 20.9 % (old: 5.1 % and 0 %). Dev: 22.4 % and 22.1 %.
+Context length (the F1 sweep, same targets with exactly 1 / 2 / 3 words of context, top-3, test): conv 19.6 / 29.9 / 31.8 %, formal
+19.5 / 25.2 / 25.7 %, unseen 21.9 / 30.0 / 30.9 % (the old engine: 11.7 / 11.7 / 11.7 %, the same in every row). Sentence-start targets:
+top-3 21.3 % with the right capitalisation for 21.0 % (old: 5.1 % and 0 %). Dev: 22.3 % and 22.1 %.
 
-The test split was run twice, with identical results to every printed digit in every table row, because the second run is of the commit that fixes the one
-defect the dev parity check found (the `wifi` respelling above; it changes eleven prefix lists out of 42,165). No parameter was changed between the two runs, and none was ever changed after
-looking at a test number.
+What the fix-up cost and bought on the TEST split, first build -> fix-up (the benchmark rewards some of what the review removed, see R19.10):
+next word top-1 18.8 -> 18.7, top-3 30.3 -> 30.2, top-5 36.3 -> 36.4, MRR@8 26.0 -> 25.9; prefix top-3 at 1 / 2 / 3 letters (engine list)
+54.0 -> 54.3, 68.1 -> 68.4, 80.3 -> 80.1; KSR 40.7 -> 40.6; conv top-3 32.7 -> 32.4, formal 24.9 -> 25.0, unseen 30.9 -> 31.0. On dev (Python
+reference, per source) the Tatoeba items lose 0.9 points of top-3 (a quarter of the conv targets are Tatoeba sentences, many of them about Tom) and the SMS
+items 0.8 (14 of 1,200 dev SMS targets are the entity artefacts `lt` / `gt` / `amp`): R19.10.
 
-#### Dev split (engine `0da285c`)
+The test split was run once for this commit (and twice for the first build, where the second run was of the commit that fixed the `wifi` respelling
+defect named in R19.2). No parameter was changed after looking at a test number, in either round.
+
+#### Dev split (engine `4d26efa`)
+
+split `dev`, engine `4d26efa6fe6fe18142c9fd98de937404a5ca6e7c` against `809a0e3586`; percent, 95 % interval of each level; last column = new minus old in points with a paired document-level 95 % interval; † = fewer than 30 effective documents
 
 
 ##### conv (next-word targets: 4800)
 
 | metric | current engine | Round 19 | difference (paired) |
 |---|---|---|---|
-| next word top-1 | 5.5 [4.9, 6.1] | 20.7 [19.5, 22.0] | +15.2 [+13.8, +16.5] |
-| next word top-3 | 12.2 [11.2, 13.2] | 33.1 [31.6, 34.6] | +20.9 [+19.4, +22.3] |
-| next word top-5 | 15.3 [14.3, 16.4] | 38.9 [37.3, 40.5] | +23.5 [+22.0, +25.0] |
-| next word MRR@8 | 9.5 [8.8, 10.2] | 28.3 [27.0, 29.5] | +18.8 [+17.6, +20.0] |
-| next word top-3, exact case | 11.3 [10.4, 12.3] | 32.2 [30.7, 33.7] | +20.9 [+19.4, +22.2] |
-| prefix, 1 letter(s), 1 previous word: top-3, engine list | 38.5 [36.7, 40.2] | 54.1 [52.1, 55.9] | +15.6 [+13.9, +17.1] |
-| prefix, 1 letter(s), 1 previous word: top-3, visible strip | 31.3 [29.6, 32.9] | 46.7 [44.7, 48.5] | +15.3 [+13.8, +16.9] |
-| prefix, 2 letter(s), 1 previous word: top-3, engine list | 53.6 [51.4, 55.8] | 68.3 [66.2, 70.2] | +14.7 [+13.0, +16.4] |
-| prefix, 2 letter(s), 1 previous word: top-3, visible strip | 45.4 [43.3, 47.6] | 62.3 [60.3, 64.3] | +16.8 [+15.2, +18.7] |
-| prefix, 3 letter(s), 1 previous word: top-3, engine list | 71.7 [69.5, 74.0] | 81.6 [79.7, 83.6] | +9.9 [+8.0, +11.7] |
-| prefix, 3 letter(s), 1 previous word: top-3, visible strip | 65.8 [63.5, 68.4] | 76.5 [74.3, 78.7] | +10.6 [+8.9, +12.4] |
-| KSR strict (3 visible suggestions) | 30.4 [29.5, 31.2] | 42.2 [41.1, 43.4] | +11.9 [+11.1, +12.7] |
-| KSR lenient (case-insensitive) | 31.1 [30.4, 31.9] | 43.2 [42.3, 44.4] | +12.1 [+11.4, +12.9] |
+| next word top-1 | 5.5 [4.9, 6.1] | 20.4 [19.2, 21.6] | +14.9 [+13.6, +16.2] |
+| next word top-3 | 12.2 [11.2, 13.2] | 32.7 [31.3, 34.2] | +20.5 [+19.1, +21.9] |
+| next word top-5 | 15.3 [14.3, 16.4] | 38.3 [36.7, 39.8] | +23.0 [+21.5, +24.5] |
+| next word MRR@8 | 9.5 [8.8, 10.2] | 27.8 [26.5, 29.0] | +18.3 [+17.1, +19.4] |
+| next word top-3, exact case | 11.3 [10.4, 12.3] | 31.8 [30.3, 33.3] | +20.5 [+19.1, +21.9] |
+| prefix, 1 letter(s), 1 previous word: top-3, engine list | 38.5 [36.7, 40.2] | 54.2 [52.3, 56.0] | +15.7 [+14.1, +17.2] |
+| prefix, 1 letter(s), 1 previous word: top-3, visible strip | 31.3 [29.6, 32.9] | 46.5 [44.6, 48.4] | +15.2 [+13.6, +16.7] |
+| prefix, 2 letter(s), 1 previous word: top-3, engine list | 53.6 [51.4, 55.8] | 68.3 [66.2, 70.2] | +14.6 [+13.0, +16.4] |
+| prefix, 2 letter(s), 1 previous word: top-3, visible strip | 45.4 [43.3, 47.6] | 62.0 [59.9, 64.0] | +16.6 [+14.9, +18.3] |
+| prefix, 3 letter(s), 1 previous word: top-3, engine list | 71.7 [69.5, 74.0] | 80.8 [78.8, 82.7] | +9.1 [+7.3, +10.8] |
+| prefix, 3 letter(s), 1 previous word: top-3, visible strip | 65.8 [63.5, 68.4] | 75.7 [73.6, 77.9] | +9.9 [+8.0, +11.7] |
+| KSR strict (3 visible suggestions) | 30.4 [29.5, 31.2] | 41.8 [40.7, 43.0] | +11.5 [+10.7, +12.3] |
+| KSR lenient (case-insensitive) | 31.1 [30.4, 31.9] | 42.8 [41.8, 44.0] | +11.7 [+11.0, +12.5] |
 
 ##### formal (next-word targets: 2400)
 
 | metric | current engine | Round 19 | difference (paired) |
 |---|---|---|---|
-| next word top-1 | 5.6 [3.9, 6.2] † | 15.6 [13.3, 16.7] † | +10.0 [+8.3, +11.5] |
-| next word top-3 | 12.8 [10.7, 13.7] † | 26.9 [22.8, 28.4] † | +14.0 [+10.7, +15.3] |
-| next word top-5 | 16.2 [14.0, 17.3] † | 32.1 [27.5, 33.8] † | +15.9 [+12.1, +17.2] |
-| next word MRR@8 | 9.9 [8.2, 10.6] † | 22.6 [19.7, 23.8] † | +12.8 [+10.5, +13.6] |
-| next word top-3, exact case | 11.3 [9.3, 12.3] † | 26.7 [22.4, 28.2] † | +15.4 [+11.9, +16.7] |
-| prefix, 1 letter(s), 1 previous word: top-3, engine list | 37.9 [32.1, 40.0] † | 51.0 [43.1, 53.8] † | +13.1 [+9.5, +14.3] |
-| prefix, 1 letter(s), 1 previous word: top-3, visible strip | 31.9 [27.4, 33.6] † | 45.2 [39.3, 47.4] † | +13.4 [+10.2, +14.6] |
-| prefix, 2 letter(s), 1 previous word: top-3, engine list | 52.6 [44.0, 56.4] † | 63.7 [56.4, 66.6] † | +11.1 [+9.4, +15.1] |
-| prefix, 2 letter(s), 1 previous word: top-3, visible strip | 42.0 [34.7, 45.0] † | 58.0 [51.2, 60.6] † | +16.1 [+13.6, +19.5] |
-| prefix, 3 letter(s), 1 previous word: top-3, engine list | 64.3 [59.2, 66.7] † | 74.8 [70.1, 77.1] † | +10.6 [+8.3, +13.3] |
-| prefix, 3 letter(s), 1 previous word: top-3, visible strip | 57.9 [53.8, 60.7] † | 69.1 [63.3, 71.5] † | +11.2 [+7.2, +13.0] |
-| KSR strict (3 visible suggestions) | 30.7 [29.6, 33.0] † | 39.8 [38.8, 41.8] † | +9.1 [+7.7, +9.7] |
-| KSR lenient (case-insensitive) | 31.0 [29.8, 33.2] † | 39.8 [38.9, 41.9] † | +8.9 [+7.6, +9.5] |
+| next word top-1 | 5.6 [3.9, 6.2] † | 15.7 [13.3, 16.8] † | +10.1 [+8.4, +11.7] |
+| next word top-3 | 12.8 [10.7, 13.7] † | 27.0 [22.9, 28.5] † | +14.2 [+10.9, +15.4] |
+| next word top-5 | 16.2 [14.0, 17.3] † | 32.5 [27.7, 34.2] † | +16.2 [+12.3, +17.6] |
+| next word MRR@8 | 9.9 [8.2, 10.6] † | 22.8 [19.8, 23.9] † | +12.9 [+10.7, +13.8] |
+| next word top-3, exact case | 11.3 [9.3, 12.3] † | 26.8 [22.5, 28.3] † | +15.5 [+11.9, +16.8] |
+| prefix, 1 letter(s), 1 previous word: top-3, engine list | 37.9 [32.1, 40.0] † | 51.1 [43.2, 53.9] † | +13.2 [+9.6, +14.5] |
+| prefix, 1 letter(s), 1 previous word: top-3, visible strip | 31.9 [27.4, 33.6] † | 45.6 [39.7, 47.7] † | +13.7 [+10.4, +14.9] |
+| prefix, 2 letter(s), 1 previous word: top-3, engine list | 52.6 [44.0, 56.4] † | 64.6 [58.0, 67.2] † | +12.0 [+10.2, +16.5] |
+| prefix, 2 letter(s), 1 previous word: top-3, visible strip | 42.0 [34.7, 45.0] † | 58.6 [51.7, 61.3] † | +16.6 [+14.3, +19.9] |
+| prefix, 3 letter(s), 1 previous word: top-3, engine list | 64.3 [59.2, 66.7] † | 74.6 [69.9, 76.8] † | +10.3 [+8.0, +13.1] |
+| prefix, 3 letter(s), 1 previous word: top-3, visible strip | 57.9 [53.8, 60.7] † | 69.0 [63.3, 71.4] † | +11.1 [+7.2, +12.9] |
+| KSR strict (3 visible suggestions) | 30.7 [29.6, 33.0] † | 39.9 [39.0, 42.0] † | +9.2 [+7.8, +9.8] |
+| KSR lenient (case-insensitive) | 31.0 [29.8, 33.2] † | 40.0 [39.0, 42.1] † | +9.0 [+7.7, +9.6] |
 
 ##### unseen (next-word targets: 2400)
 
 | metric | current engine | Round 19 | difference (paired) |
 |---|---|---|---|
-| next word top-1 | 5.7 [4.7, 6.7] | 18.0 [16.5, 19.7] | +12.3 [+10.8, +13.9] |
-| next word top-3 | 11.6 [10.3, 13.0] | 29.6 [27.8, 31.5] | +18.0 [+16.2, +19.9] |
-| next word top-5 | 15.4 [13.9, 17.0] | 35.5 [33.6, 37.5] | +20.1 [+18.2, +22.0] |
-| next word MRR@8 | 9.5 [8.4, 10.5] | 25.2 [23.7, 27.0] | +15.7 [+14.3, +17.3] |
-| next word top-3, exact case | 10.9 [9.6, 12.2] | 29.4 [27.6, 31.3] | +18.5 [+16.7, +20.4] |
-| prefix, 1 letter(s), 1 previous word: top-3, engine list | 41.8 [39.4, 44.5] | 57.6 [55.0, 60.0] | +15.7 [+13.3, +18.3] |
-| prefix, 1 letter(s), 1 previous word: top-3, visible strip | 34.2 [31.7, 36.8] | 49.4 [47.0, 52.1] | +15.3 [+12.9, +17.9] |
-| prefix, 2 letter(s), 1 previous word: top-3, engine list | 59.2 [56.5, 61.9] | 72.8 [70.3, 75.4] | +13.6 [+11.4, +16.1] |
-| prefix, 2 letter(s), 1 previous word: top-3, visible strip | 49.4 [46.7, 52.1] | 66.3 [63.6, 69.1] | +16.9 [+14.3, +19.4] |
-| prefix, 3 letter(s), 1 previous word: top-3, engine list | 77.6 [74.6, 80.6] | 85.7 [83.2, 88.1] | +8.1 [+5.8, +10.5] |
-| prefix, 3 letter(s), 1 previous word: top-3, visible strip | 69.7 [66.5, 72.9] | 81.7 [79.1, 84.2] | +12.1 [+9.4, +14.6] |
-| KSR strict (3 visible suggestions) | 30.8 [30.0, 31.6] | 41.7 [40.7, 42.6] | +10.8 [+10.1, +11.5] |
-| KSR lenient (case-insensitive) | 31.2 [30.3, 31.9] | 42.1 [41.1, 43.0] | +10.9 [+10.1, +11.6] |
+| next word top-1 | 5.7 [4.7, 6.7] | 18.0 [16.5, 19.8] | +12.3 [+10.8, +13.9] |
+| next word top-3 | 11.6 [10.3, 13.0] | 29.8 [28.0, 31.7] | +18.2 [+16.4, +20.1] |
+| next word top-5 | 15.4 [13.9, 17.0] | 35.8 [33.9, 37.9] | +20.4 [+18.5, +22.4] |
+| next word MRR@8 | 9.5 [8.4, 10.5] | 25.3 [23.8, 27.1] | +15.8 [+14.4, +17.4] |
+| next word top-3, exact case | 10.9 [9.6, 12.2] | 29.6 [27.7, 31.5] | +18.7 [+16.9, +20.6] |
+| prefix, 1 letter(s), 1 previous word: top-3, engine list | 41.8 [39.4, 44.5] | 58.2 [55.7, 60.6] | +16.4 [+13.9, +18.8] |
+| prefix, 1 letter(s), 1 previous word: top-3, visible strip | 34.2 [31.7, 36.8] | 49.7 [47.4, 52.3] | +15.5 [+13.2, +18.3] |
+| prefix, 2 letter(s), 1 previous word: top-3, engine list | 59.2 [56.5, 61.9] | 73.5 [71.1, 76.1] | +14.3 [+12.0, +16.8] |
+| prefix, 2 letter(s), 1 previous word: top-3, visible strip | 49.4 [46.7, 52.1] | 66.7 [64.0, 69.5] | +17.3 [+14.7, +19.8] |
+| prefix, 3 letter(s), 1 previous word: top-3, engine list | 77.6 [74.6, 80.6] | 86.0 [83.6, 88.4] | +8.5 [+6.2, +10.9] |
+| prefix, 3 letter(s), 1 previous word: top-3, visible strip | 69.7 [66.5, 72.9] | 81.9 [79.3, 84.4] | +12.2 [+9.4, +14.8] |
+| KSR strict (3 visible suggestions) | 30.8 [30.0, 31.6] | 41.9 [40.9, 42.8] | +11.0 [+10.3, +11.7] |
+| KSR lenient (case-insensitive) | 31.2 [30.3, 31.9] | 42.3 [41.3, 43.2] | +11.1 [+10.3, +11.8] |
 
 ##### all (next-word targets: 9600)
 
 | metric | current engine | Round 19 | difference (paired) |
 |---|---|---|---|
-| next word top-1 | 5.6 [5.1, 6.0] | 18.7 [17.8, 19.7] | +13.2 [+12.2, +14.2] |
-| next word top-3 | 12.2 [11.5, 12.9] | 30.7 [29.8, 31.7] | +18.5 [+17.5, +19.7] |
-| next word top-5 | 15.6 [14.8, 16.3] | 36.3 [35.3, 37.4] | +20.8 [+19.7, +22.0] |
-| next word MRR@8 | 9.6 [9.0, 10.0] | 26.1 [25.3, 27.0] | +16.5 [+15.6, +17.6] |
-| next word top-3, exact case | 11.2 [10.6, 11.8] | 30.1 [29.3, 31.1] | +18.9 [+18.0, +20.0] |
-| prefix, 1 letter(s), 1 previous word: top-3, engine list | 39.2 [37.8, 40.4] | 54.1 [52.8, 55.4] | +15.0 [+13.9, +16.1] |
-| prefix, 1 letter(s), 1 previous word: top-3, visible strip | 32.2 [31.0, 33.3] | 47.0 [45.6, 48.2] | +14.8 [+13.7, +16.0] |
-| prefix, 2 letter(s), 1 previous word: top-3, engine list | 54.7 [52.8, 56.4] | 68.2 [66.9, 69.6] | +13.5 [+12.1, +15.0] |
-| prefix, 2 letter(s), 1 previous word: top-3, visible strip | 45.5 [44.0, 47.0] | 62.2 [60.8, 63.5] | +16.6 [+15.4, +17.9] |
-| prefix, 3 letter(s), 1 previous word: top-3, engine list | 71.2 [69.5, 73.1] | 80.8 [79.4, 82.5] | +9.6 [+8.4, +10.8] |
-| prefix, 3 letter(s), 1 previous word: top-3, visible strip | 64.7 [62.9, 66.8] | 75.8 [74.4, 77.6] | +11.1 [+9.8, +12.4] |
-| KSR strict (3 visible suggestions) | 30.6 [29.9, 31.3] | 41.3 [40.5, 42.4] | +10.7 [+10.3, +11.3] |
-| KSR lenient (case-insensitive) | 31.1 [30.4, 31.8] | 41.9 [41.0, 43.0] | +10.8 [+10.3, +11.4] |
+| next word top-1 | 5.6 [5.1, 6.0] | 18.6 [17.8, 19.6] | +13.1 [+12.1, +14.1] |
+| next word top-3 | 12.2 [11.5, 12.9] | 30.6 [29.6, 31.6] | +18.3 [+17.4, +19.5] |
+| next word top-5 | 15.6 [14.8, 16.3] | 36.2 [35.3, 37.3] | +20.6 [+19.6, +21.8] |
+| next word MRR@8 | 9.6 [9.0, 10.0] | 25.9 [25.1, 26.8] | +16.3 [+15.5, +17.3] |
+| next word top-3, exact case | 11.2 [10.6, 11.8] | 30.0 [29.1, 30.9] | +18.8 [+17.9, +19.8] |
+| prefix, 1 letter(s), 1 previous word: top-3, engine list | 39.2 [37.8, 40.4] | 54.4 [53.0, 55.6] | +15.2 [+14.1, +16.4] |
+| prefix, 1 letter(s), 1 previous word: top-3, visible strip | 32.2 [31.0, 33.3] | 47.1 [45.7, 48.2] | +14.9 [+13.8, +16.0] |
+| prefix, 2 letter(s), 1 previous word: top-3, engine list | 54.7 [52.8, 56.4] | 68.6 [67.4, 70.0] | +13.9 [+12.5, +15.4] |
+| prefix, 2 letter(s), 1 previous word: top-3, visible strip | 45.5 [44.0, 47.0] | 62.3 [61.0, 63.7] | +16.8 [+15.6, +18.0] |
+| prefix, 3 letter(s), 1 previous word: top-3, engine list | 71.2 [69.5, 73.1] | 80.5 [79.0, 82.1] | +9.2 [+8.0, +10.4] |
+| prefix, 3 letter(s), 1 previous word: top-3, visible strip | 64.7 [62.9, 66.8] | 75.5 [74.0, 77.2] | +10.8 [+9.3, +12.0] |
+| KSR strict (3 visible suggestions) | 30.6 [29.9, 31.3] | 41.2 [40.4, 42.3] | +10.7 [+10.2, +11.2] |
+| KSR lenient (case-insensitive) | 31.1 [30.4, 31.8] | 41.8 [40.9, 42.9] | +10.7 [+10.3, +11.3] |
 
 ##### kinds of next-word target (conv + formal pooled by slice)
 
 | target kind | slice | current engine top-3 | Round 19 top-3 | exact-case top-3 now |
 |---|---|---|---|---|
-| kind:pronoun_I | conv (n=155) | 3.9 [1.3, 7.3] | 88.4 [83.3, 93.0] | 88.4 [83.3, 93.0] |
+| kind:pronoun_I | conv (n=155) | 3.9 [1.3, 7.3] | 89.0 [84.1, 93.5] | 89.0 [84.1, 93.5] |
 | kind:pronoun_I | formal (n=49) | 0.0 [0.0, 7.3] † | 77.6 [50.0, 85.7] † | 77.6 [50.0, 85.7] † |
 | kind:pronoun_I | unseen (n=87) | 2.3 [0.0, 5.9] | 82.8 [74.1, 90.1] | 82.8 [74.1, 90.1] |
 | kind:contraction | conv (n=112) | 0.0 [0.0, 3.3] | 8.9 [4.4, 14.3] | 8.9 [4.4, 14.3] |
 | kind:contraction | formal (n=33) | 0.0 [0.0, 10.4] † | 6.1 [0.0, 12.5] † | 6.1 [0.0, 12.5] † |
 | kind:contraction | unseen (n=88) | 0.0 [0.0, 4.2] | 3.4 [0.0, 7.0] | 3.4 [0.0, 7.0] |
-| kind:cap_mid | conv (n=191) | 4.7 [1.6, 8.1] | 20.9 [14.9, 27.5] | 8.9 [4.7, 13.6] |
-| kind:cap_mid | formal (n=126) | 4.0 [1.0, 7.4] † | 5.6 [2.2, 10.1] † | 1.6 [0.0, 4.6] † |
+| kind:cap_mid | conv (n=191) | 4.7 [1.6, 8.1] | 13.6 [8.0, 19.5] | 1.6 [0.0, 3.6] |
+| kind:cap_mid | formal (n=126) | 4.0 [1.0, 7.4] † | 6.3 [2.6, 11.0] † | 1.6 [0.0, 4.6] † |
 | kind:cap_mid | unseen (n=29) | 0.0 [0.0, 11.7] † | 0.0 [0.0, 11.7] † | 0.0 [0.0, 11.7] † |
-| sentence_start:true | conv (n=611) | 4.6 [2.9, 6.4] | 22.9 [19.5, 26.3] | 22.7 [19.4, 26.2] |
+| sentence_start:true | conv (n=611) | 4.6 [2.9, 6.4] | 22.7 [19.4, 26.2] | 22.7 [19.4, 26.2] |
 | sentence_start:true | formal (n=219) | 14.6 [7.6, 17.9] † | 23.7 [13.5, 27.4] † | 23.7 [13.5, 27.4] † |
 | sentence_start:true | unseen (n=320) | 4.7 [2.5, 7.4] | 20.6 [16.6, 24.8] | 19.7 [15.7, 23.8] |
-| in_dict:false | conv (n=393) | 17.0 [13.4, 20.8] | 61.3 [56.0, 66.8] | 56.0 [51.0, 61.5] |
+| in_dict:false | conv (n=393) | 17.0 [13.4, 20.8] | 61.3 [55.8, 66.7] | 56.2 [51.0, 61.7] |
 | in_dict:false | formal (n=121) | 22.3 [16.1, 32.8] † | 60.3 [36.7, 68.9] † | 60.3 [36.7, 68.9] † |
 | in_dict:false | unseen (n=161) | 19.9 [14.2, 26.2] | 75.2 [68.3, 82.0] | 72.7 [65.6, 79.8] |
 
@@ -1106,143 +1152,145 @@ looking at a test number.
 
 | list | current engine KSR | Round 19 KSR | difference (paired) |
 |---|---|---|---|
-| top-1,000 phrases from the TRAIN split (in-sample for the n-gram model) | 36.7 [35.8, 37.5] | 54.2 [53.1, 55.2] | +17.5 [+16.5, +18.4] |
-| 202 hand-written everyday phrases (never used for tuning) | 38.3 [36.4, 40.3] | 47.6 [45.6, 49.5] | +9.3 [+7.3, +11.2] |
+| top-1,000 phrases from the TRAIN split (in-sample for the n-gram model) | 36.7 [35.8, 37.5] | 54.3 [53.2, 55.3] | +17.6 [+16.7, +18.5] |
+| 202 hand-written everyday phrases (never used for tuning) | 38.3 [36.4, 40.3] | 47.9 [45.8, 49.8] | +9.6 [+7.7, +11.5] |
 
 ##### cost (JVM, not a device)
 
 | | current engine | Round 19 |
 |---|---|---|
-| letter key p50 / p95 / p99 ms | 0.061 / 1.010 / 1.271 | 0.062 / 0.356 / 0.493 |
-| word boundary key p50 / p95 / p99 ms | 0.013 / 0.059 / 0.151 | 0.021 / 0.056 / 0.173 |
-| all keys p50 / p95 / p99 ms | 0.027 / 0.948 / 1.267 | 0.046 / 0.333 / 0.491 |
+| letter key p50 / p95 / p99 ms | 0.061 / 1.010 / 1.271 | 0.062 / 0.385 / 0.550 |
+| word boundary key p50 / p95 / p99 ms | 0.013 / 0.059 / 0.151 | 0.021 / 0.057 / 0.165 |
+| all keys p50 / p95 / p99 ms | 0.027 / 0.948 / 1.267 | 0.046 / 0.357 / 0.547 |
 | retained heap of the loaded tables, MB | 23.3 | 29.1 |
-| cold load, first engine in the JVM / warm JIT, ms | 2561 / 57 | 2754 / 97 |
-| asset bytes | 1,172,055 | 3,687,170 |
+| cold load, first engine in the JVM / warm JIT, ms | 2561 / 57 | 2629 / 155 |
+| asset bytes | 1,172,055 | 3,667,537 |
 
 
-#### Test split (engine `0da285c`)
+#### Test split (engine `4d26efa`)
+
+split `test`, engine `4d26efa6fe6fe18142c9fd98de937404a5ca6e7c` against `809a0e3586`; percent, 95 % interval of each level; last column = new minus old in points with a paired document-level 95 % interval; † = fewer than 30 effective documents
 
 
 ##### conv (next-word targets: 4800)
 
 | metric | current engine | Round 19 | difference (paired) |
 |---|---|---|---|
-| next word top-1 | 5.2 [4.6, 5.9] | 21.0 [19.8, 22.2] | +15.8 [+14.6, +17.0] |
-| next word top-3 | 11.4 [10.6, 12.3] | 32.7 [31.3, 34.1] | +21.3 [+20.0, +22.7] |
-| next word top-5 | 14.8 [13.8, 15.8] | 38.8 [37.2, 40.2] | +24.0 [+22.6, +25.3] |
-| next word MRR@8 | 9.1 [8.4, 9.8] | 28.2 [27.1, 29.4] | +19.2 [+18.1, +20.3] |
-| next word top-3, exact case | 10.6 [9.8, 11.5] | 31.8 [30.5, 33.2] | +21.2 [+20.0, +22.7] |
-| prefix, 1 letter(s), 1 previous word: top-3, engine list | 38.1 [36.3, 39.9] | 53.3 [51.6, 55.3] | +15.2 [+13.6, +16.7] |
-| prefix, 1 letter(s), 1 previous word: top-3, visible strip | 31.0 [29.2, 32.5] | 46.7 [45.0, 48.5] | +15.7 [+14.1, +17.2] |
-| prefix, 2 letter(s), 1 previous word: top-3, engine list | 52.9 [50.8, 54.9] | 68.5 [66.6, 70.4] | +15.7 [+13.9, +17.4] |
-| prefix, 2 letter(s), 1 previous word: top-3, visible strip | 44.3 [41.9, 46.4] | 62.3 [60.1, 64.4] | +18.0 [+16.1, +19.9] |
-| prefix, 3 letter(s), 1 previous word: top-3, engine list | 70.6 [68.6, 72.8] | 81.3 [79.4, 83.2] | +10.6 [+8.9, +12.5] |
-| prefix, 3 letter(s), 1 previous word: top-3, visible strip | 63.9 [61.8, 66.3] | 76.6 [74.6, 78.9] | +12.7 [+11.0, +14.7] |
-| KSR strict (3 visible suggestions) | 29.5 [28.6, 30.3] | 41.8 [40.5, 42.9] | +12.2 [+11.5, +13.0] |
-| KSR lenient (case-insensitive) | 30.2 [29.4, 30.9] | 42.7 [41.5, 43.7] | +12.5 [+11.7, +13.2] |
+| next word top-1 | 5.2 [4.6, 5.9] | 20.7 [19.5, 21.9] | +15.5 [+14.3, +16.8] |
+| next word top-3 | 11.4 [10.6, 12.3] | 32.4 [31.0, 33.8] | +21.0 [+19.7, +22.4] |
+| next word top-5 | 14.8 [13.8, 15.8] | 38.7 [37.2, 40.2] | +23.9 [+22.6, +25.3] |
+| next word MRR@8 | 9.1 [8.4, 9.8] | 27.9 [26.7, 29.1] | +18.8 [+17.8, +20.0] |
+| next word top-3, exact case | 10.6 [9.8, 11.5] | 31.6 [30.2, 33.0] | +21.0 [+19.7, +22.4] |
+| prefix, 1 letter(s), 1 previous word: top-3, engine list | 38.1 [36.3, 39.9] | 53.7 [51.9, 55.5] | +15.5 [+13.8, +17.0] |
+| prefix, 1 letter(s), 1 previous word: top-3, visible strip | 31.0 [29.2, 32.5] | 46.9 [45.2, 48.6] | +15.9 [+14.2, +17.5] |
+| prefix, 2 letter(s), 1 previous word: top-3, engine list | 52.9 [50.8, 54.9] | 68.5 [66.5, 70.4] | +15.6 [+13.8, +17.4] |
+| prefix, 2 letter(s), 1 previous word: top-3, visible strip | 44.3 [41.9, 46.4] | 61.8 [59.7, 63.8] | +17.5 [+15.7, +19.5] |
+| prefix, 3 letter(s), 1 previous word: top-3, engine list | 70.6 [68.6, 72.8] | 80.9 [79.0, 82.8] | +10.2 [+8.5, +12.1] |
+| prefix, 3 letter(s), 1 previous word: top-3, visible strip | 63.9 [61.8, 66.3] | 76.4 [74.5, 78.5] | +12.5 [+10.7, +14.4] |
+| KSR strict (3 visible suggestions) | 29.5 [28.6, 30.3] | 41.5 [40.2, 42.6] | +11.9 [+11.2, +12.6] |
+| KSR lenient (case-insensitive) | 30.2 [29.4, 30.9] | 42.3 [41.2, 43.4] | +12.1 [+11.5, +12.8] |
 
 ##### formal (next-word targets: 2400)
 
 | metric | current engine | Round 19 | difference (paired) |
 |---|---|---|---|
-| next word top-1 | 5.2 [4.4, 6.1] † | 14.2 [13.0, 15.4] † | +9.0 [+7.8, +10.3] |
-| next word top-3 | 12.2 [11.0, 13.4] † | 24.9 [22.8, 26.3] † | +12.7 [+10.9, +14.0] |
-| next word top-5 | 14.8 [13.4, 15.9] † | 30.8 [26.8, 32.9] † | +16.0 [+12.8, +17.8] |
-| next word MRR@8 | 9.3 [8.3, 10.1] † | 21.0 [19.2, 22.1] † | +11.8 [+10.3, +12.7] |
-| next word top-3, exact case | 11.2 [10.1, 12.4] † | 24.5 [22.1, 26.0] † | +13.3 [+11.1, +14.6] |
-| prefix, 1 letter(s), 1 previous word: top-3, engine list | 36.3 [31.8, 38.5] † | 51.0 [45.9, 54.0] † | +14.7 [+11.8, +16.8] |
-| prefix, 1 letter(s), 1 previous word: top-3, visible strip | 30.3 [26.7, 32.5] † | 44.4 [40.6, 46.7] † | +14.1 [+11.5, +16.2] |
-| prefix, 2 letter(s), 1 previous word: top-3, engine list | 48.2 [42.6, 50.9] † | 61.1 [54.9, 64.1] † | +12.9 [+10.9, +14.9] |
-| prefix, 2 letter(s), 1 previous word: top-3, visible strip | 38.0 [31.9, 41.2] † | 55.7 [50.1, 58.6] † | +17.7 [+15.8, +20.5] |
-| prefix, 3 letter(s), 1 previous word: top-3, engine list | 63.8 [58.9, 67.3] † | 72.8 [67.4, 76.0] † | +9.0 [+6.2, +10.9] |
-| prefix, 3 letter(s), 1 previous word: top-3, visible strip | 56.3 [50.4, 60.1] † | 67.1 [60.7, 70.8] † | +10.7 [+8.5, +13.1] |
-| KSR strict (3 visible suggestions) | 30.5 [29.3, 32.6] † | 38.5 [37.7, 40.0] † | +8.0 [+7.0, +8.8] |
-| KSR lenient (case-insensitive) | 30.8 [29.6, 32.9] † | 38.7 [37.8, 40.1] † | +7.9 [+6.8, +8.6] |
+| next word top-1 | 5.2 [4.4, 6.1] † | 14.3 [13.0, 15.4] † | +9.1 [+7.8, +10.3] |
+| next word top-3 | 12.2 [11.0, 13.4] † | 25.0 [22.7, 26.4] † | +12.8 [+11.0, +14.1] |
+| next word top-5 | 14.8 [13.4, 15.9] † | 31.0 [26.9, 33.2] † | +16.2 [+13.0, +18.1] |
+| next word MRR@8 | 9.3 [8.3, 10.1] † | 21.2 [19.3, 22.2] † | +11.9 [+10.4, +12.9] |
+| next word top-3, exact case | 11.2 [10.1, 12.4] † | 24.7 [22.1, 26.1] † | +13.4 [+11.2, +14.8] |
+| prefix, 1 letter(s), 1 previous word: top-3, engine list | 36.3 [31.8, 38.5] † | 50.9 [45.8, 53.8] † | +14.6 [+11.7, +16.7] |
+| prefix, 1 letter(s), 1 previous word: top-3, visible strip | 30.3 [26.7, 32.5] † | 44.4 [40.3, 46.9] † | +14.1 [+11.5, +16.2] |
+| prefix, 2 letter(s), 1 previous word: top-3, engine list | 48.2 [42.6, 50.9] † | 61.4 [55.6, 64.4] † | +13.2 [+11.3, +15.5] |
+| prefix, 2 letter(s), 1 previous word: top-3, visible strip | 38.0 [31.9, 41.2] † | 56.0 [50.5, 58.8] † | +18.1 [+16.1, +20.8] |
+| prefix, 3 letter(s), 1 previous word: top-3, engine list | 63.8 [58.9, 67.3] † | 72.7 [67.1, 76.0] † | +8.9 [+5.9, +10.7] |
+| prefix, 3 letter(s), 1 previous word: top-3, visible strip | 56.3 [50.4, 60.1] † | 67.3 [60.9, 71.0] † | +10.9 [+8.6, +13.2] |
+| KSR strict (3 visible suggestions) | 30.5 [29.3, 32.6] † | 38.7 [37.9, 40.1] † | +8.2 [+7.1, +8.9] |
+| KSR lenient (case-insensitive) | 30.8 [29.6, 32.9] † | 38.9 [38.0, 40.3] † | +8.0 [+7.0, +8.8] |
 
 ##### unseen (next-word targets: 2400)
 
 | metric | current engine | Round 19 | difference (paired) |
 |---|---|---|---|
-| next word top-1 | 6.0 [5.0, 7.0] | 19.2 [17.7, 20.7] | +13.2 [+11.6, +14.8] |
-| next word top-3 | 11.3 [10.1, 12.6] | 30.9 [29.1, 32.7] | +19.6 [+17.9, +21.4] |
-| next word top-5 | 15.2 [13.7, 16.6] | 37.0 [35.2, 38.8] | +21.8 [+20.0, +23.7] |
-| next word MRR@8 | 9.6 [8.5, 10.6] | 26.7 [25.2, 28.2] | +17.1 [+15.8, +18.5] |
-| next word top-3, exact case | 10.8 [9.6, 12.1] | 30.5 [28.7, 32.3] | +19.8 [+18.2, +21.5] |
-| prefix, 1 letter(s), 1 previous word: top-3, engine list | 41.7 [39.3, 44.2] | 58.3 [55.7, 60.8] | +16.6 [+14.2, +19.0] |
-| prefix, 1 letter(s), 1 previous word: top-3, visible strip | 34.2 [31.7, 36.6] | 50.5 [47.7, 53.2] | +16.3 [+13.9, +18.8] |
-| prefix, 2 letter(s), 1 previous word: top-3, engine list | 60.8 [57.8, 63.8] | 74.6 [72.2, 77.2] | +13.9 [+11.4, +16.4] |
-| prefix, 2 letter(s), 1 previous word: top-3, visible strip | 52.3 [49.2, 55.3] | 68.5 [65.9, 71.3] | +16.2 [+13.5, +19.0] |
-| prefix, 3 letter(s), 1 previous word: top-3, engine list | 79.3 [76.4, 82.0] | 86.6 [84.2, 88.9] | +7.3 [+5.2, +9.6] |
-| prefix, 3 letter(s), 1 previous word: top-3, visible strip | 69.7 [66.4, 72.8] | 82.4 [79.6, 85.1] | +12.8 [+10.2, +15.4] |
-| KSR strict (3 visible suggestions) | 31.5 [30.6, 32.3] | 41.7 [40.7, 42.6] | +10.2 [+9.5, +10.9] |
-| KSR lenient (case-insensitive) | 31.7 [30.8, 32.5] | 41.9 [41.0, 42.8] | +10.3 [+9.6, +11.0] |
+| next word top-1 | 6.0 [5.0, 7.0] | 19.2 [17.7, 20.7] | +13.3 [+11.8, +14.8] |
+| next word top-3 | 11.3 [10.1, 12.6] | 31.0 [29.2, 32.8] | +19.7 [+18.0, +21.5] |
+| next word top-5 | 15.2 [13.7, 16.6] | 37.1 [35.2, 38.9] | +21.9 [+20.1, +23.8] |
+| next word MRR@8 | 9.6 [8.5, 10.6] | 26.8 [25.4, 28.3] | +17.3 [+15.9, +18.7] |
+| next word top-3, exact case | 10.8 [9.6, 12.1] | 30.6 [28.7, 32.4] | +19.9 [+18.2, +21.6] |
+| prefix, 1 letter(s), 1 previous word: top-3, engine list | 41.7 [39.3, 44.2] | 59.2 [56.7, 61.5] | +17.5 [+15.1, +19.8] |
+| prefix, 1 letter(s), 1 previous word: top-3, visible strip | 34.2 [31.7, 36.6] | 50.5 [47.8, 53.3] | +16.4 [+13.9, +18.8] |
+| prefix, 2 letter(s), 1 previous word: top-3, engine list | 60.8 [57.8, 63.8] | 75.3 [72.9, 77.9] | +14.6 [+12.1, +17.0] |
+| prefix, 2 letter(s), 1 previous word: top-3, visible strip | 52.3 [49.2, 55.3] | 68.8 [66.2, 71.6] | +16.5 [+13.7, +19.3] |
+| prefix, 3 letter(s), 1 previous word: top-3, engine list | 79.3 [76.4, 82.0] | 86.8 [84.2, 89.0] | +7.5 [+5.3, +9.9] |
+| prefix, 3 letter(s), 1 previous word: top-3, visible strip | 69.7 [66.4, 72.8] | 82.7 [79.8, 85.3] | +13.0 [+10.6, +15.6] |
+| KSR strict (3 visible suggestions) | 31.5 [30.6, 32.3] | 41.9 [40.9, 42.8] | +10.4 [+9.7, +11.2] |
+| KSR lenient (case-insensitive) | 31.7 [30.8, 32.5] | 42.2 [41.2, 43.1] | +10.5 [+9.8, +11.2] |
 
 ##### all (next-word targets: 9600)
 
 | metric | current engine | Round 19 | difference (paired) |
 |---|---|---|---|
-| next word top-1 | 5.4 [5.0, 5.9] | 18.8 [17.9, 19.9] | +13.4 [+12.5, +14.5] |
-| next word top-3 | 11.6 [11.0, 12.2] | 30.3 [29.3, 31.4] | +18.7 [+17.7, +19.8] |
-| next word top-5 | 14.9 [14.2, 15.5] | 36.3 [35.3, 37.3] | +21.4 [+20.5, +22.4] |
-| next word MRR@8 | 9.2 [8.8, 9.7] | 26.0 [25.1, 27.0] | +16.8 [+16.0, +17.7] |
-| next word top-3, exact case | 10.8 [10.2, 11.4] | 29.7 [28.7, 30.7] | +18.9 [+17.9, +19.9] |
-| prefix, 1 letter(s), 1 previous word: top-3, engine list | 38.6 [37.3, 39.7] | 54.0 [52.7, 55.2] | +15.4 [+14.2, +16.5] |
-| prefix, 1 letter(s), 1 previous word: top-3, visible strip | 31.6 [30.4, 32.8] | 47.1 [45.8, 48.3] | +15.5 [+14.3, +16.5] |
-| prefix, 2 letter(s), 1 previous word: top-3, engine list | 53.6 [52.1, 55.1] | 68.1 [66.7, 69.5] | +14.5 [+13.4, +15.7] |
-| prefix, 2 letter(s), 1 previous word: top-3, visible strip | 44.6 [43.1, 46.3] | 62.1 [60.6, 63.6] | +17.5 [+16.3, +18.8] |
-| prefix, 3 letter(s), 1 previous word: top-3, engine list | 70.9 [69.3, 72.5] | 80.3 [78.8, 81.8] | +9.4 [+8.2, +10.4] |
-| prefix, 3 letter(s), 1 previous word: top-3, visible strip | 63.3 [61.6, 64.9] | 75.5 [73.8, 77.2] | +12.2 [+11.0, +13.4] |
-| KSR strict (3 visible suggestions) | 30.3 [29.7, 30.9] | 40.7 [39.9, 41.5] | +10.4 [+9.9, +10.9] |
-| KSR lenient (case-insensitive) | 30.7 [30.1, 31.4] | 41.2 [40.4, 42.1] | +10.5 [+10.0, +11.0] |
+| next word top-1 | 5.4 [5.0, 5.9] | 18.7 [17.8, 19.8] | +13.3 [+12.4, +14.3] |
+| next word top-3 | 11.6 [11.0, 12.2] | 30.2 [29.2, 31.2] | +18.6 [+17.6, +19.7] |
+| next word top-5 | 14.9 [14.2, 15.5] | 36.4 [35.4, 37.3] | +21.5 [+20.6, +22.4] |
+| next word MRR@8 | 9.2 [8.8, 9.7] | 25.9 [25.1, 26.9] | +16.7 [+15.9, +17.6] |
+| next word top-3, exact case | 10.8 [10.2, 11.4] | 29.6 [28.7, 30.7] | +18.8 [+17.9, +19.8] |
+| prefix, 1 letter(s), 1 previous word: top-3, engine list | 38.6 [37.3, 39.7] | 54.3 [53.1, 55.6] | +15.8 [+14.6, +16.9] |
+| prefix, 1 letter(s), 1 previous word: top-3, visible strip | 31.6 [30.4, 32.8] | 47.2 [45.8, 48.4] | +15.6 [+14.4, +16.6] |
+| prefix, 2 letter(s), 1 previous word: top-3, engine list | 53.6 [52.1, 55.1] | 68.4 [66.9, 69.7] | +14.7 [+13.7, +15.9] |
+| prefix, 2 letter(s), 1 previous word: top-3, visible strip | 44.6 [43.1, 46.3] | 62.0 [60.6, 63.5] | +17.4 [+16.2, +18.7] |
+| prefix, 3 letter(s), 1 previous word: top-3, engine list | 70.9 [69.3, 72.5] | 80.1 [78.6, 81.6] | +9.2 [+7.9, +10.2] |
+| prefix, 3 letter(s), 1 previous word: top-3, visible strip | 63.3 [61.6, 64.9] | 75.5 [73.8, 77.1] | +12.2 [+10.9, +13.4] |
+| KSR strict (3 visible suggestions) | 30.3 [29.7, 30.9] | 40.6 [39.9, 41.5] | +10.4 [+9.9, +10.8] |
+| KSR lenient (case-insensitive) | 30.7 [30.1, 31.4] | 41.1 [40.3, 42.0] | +10.4 [+10.0, +10.9] |
 
 ##### kinds of next-word target (conv + formal pooled by slice)
 
 | target kind | slice | current engine top-3 | Round 19 top-3 | exact-case top-3 now |
 |---|---|---|---|---|
 | kind:pronoun_I | conv (n=140) | 5.0 [2.1, 8.6] | 92.9 [88.2, 97.1] | 92.9 [88.2, 97.1] |
-| kind:pronoun_I | formal (n=38) | 0.0 [0.0, 9.2] † | 57.9 [41.2, 75.0] † | 57.9 [41.2, 75.0] † |
-| kind:pronoun_I | unseen (n=116) | 1.7 [0.0, 4.3] | 88.8 [82.6, 94.0] | 88.8 [82.6, 94.0] |
-| kind:contraction | conv (n=126) | 0.0 [0.0, 3.0] | 15.1 [8.9, 21.6] | 15.1 [8.9, 21.6] |
+| kind:pronoun_I | formal (n=38) | 0.0 [0.0, 9.2] † | 60.5 [41.2, 80.0] † | 60.5 [41.2, 80.0] † |
+| kind:pronoun_I | unseen (n=116) | 1.7 [0.0, 4.3] | 87.9 [81.7, 93.9] | 87.9 [81.7, 93.9] |
+| kind:contraction | conv (n=126) | 0.0 [0.0, 3.0] | 14.3 [8.1, 20.6] | 14.3 [8.1, 20.6] |
 | kind:contraction | formal (n=26) | 0.0 [0.0, 12.9] † | 0.0 [0.0, 12.9] † | 0.0 [0.0, 12.9] † |
 | kind:contraction | unseen (n=95) | 0.0 [0.0, 3.9] | 4.2 [1.0, 8.6] | 4.2 [1.0, 8.6] |
-| kind:cap_mid | conv (n=187) | 4.3 [1.6, 7.1] | 18.7 [12.7, 25.6] | 6.4 [3.1, 10.2] |
+| kind:cap_mid | conv (n=187) | 4.3 [1.6, 7.1] | 12.8 [7.6, 19.0] | 2.1 [0.5, 4.5] |
 | kind:cap_mid | formal (n=136) | 1.5 [0.0, 3.9] | 7.4 [3.1, 13.0] | 1.5 [0.0, 4.1] |
-| kind:cap_mid | unseen (n=37) | 2.7 [0.0, 8.8] † | 13.5 [2.9, 25.0] † | 5.4 [0.0, 13.9] † |
-| sentence_start:true | conv (n=582) | 4.1 [2.6, 5.9] | 20.1 [16.9, 23.5] | 19.9 [16.7, 23.2] |
+| kind:cap_mid | unseen (n=37) | 2.7 [0.0, 8.8] † | 10.8 [2.6, 21.1] † | 2.7 [0.0, 8.8] † |
+| sentence_start:true | conv (n=582) | 4.1 [2.6, 5.9] | 20.3 [17.0, 23.7] | 20.1 [16.8, 23.5] |
 | sentence_start:true | formal (n=182) | 11.5 [6.5, 14.8] † | 15.9 [10.9, 21.3] † | 15.9 [10.9, 21.3] † |
 | sentence_start:true | unseen (n=323) | 3.1 [1.5, 5.1] | 26.3 [21.5, 30.9] | 25.4 [20.8, 30.0] |
 | in_dict:false | conv (n=392) | 14.8 [11.4, 18.3] | 59.2 [54.2, 64.3] | 55.1 [50.1, 60.3] |
-| in_dict:false | formal (n=111) | 15.3 [9.0, 22.2] † | 45.9 [35.9, 57.7] † | 45.0 [34.5, 56.6] † |
-| in_dict:false | unseen (n=192) | 16.7 [11.6, 21.6] | 80.7 [74.9, 86.2] | 78.1 [72.0, 83.9] |
+| in_dict:false | formal (n=111) | 15.3 [9.0, 22.2] † | 46.8 [36.1, 60.5] † | 45.9 [34.5, 59.4] † |
+| in_dict:false | unseen (n=192) | 16.7 [11.6, 21.6] | 80.2 [74.5, 85.6] | 77.6 [71.5, 83.5] |
 
 ##### phrases typed with the suggestions
 
 | list | current engine KSR | Round 19 KSR | difference (paired) |
 |---|---|---|---|
-| top-1,000 phrases from the TRAIN split (in-sample for the n-gram model) | 36.7 [35.8, 37.5] | 54.2 [53.1, 55.2] | +17.5 [+16.5, +18.4] |
-| 202 hand-written everyday phrases (never used for tuning) | 38.3 [36.4, 40.3] | 47.6 [45.6, 49.5] | +9.3 [+7.3, +11.2] |
+| top-1,000 phrases from the TRAIN split (in-sample for the n-gram model) | 36.7 [35.8, 37.5] | 54.3 [53.2, 55.3] | +17.6 [+16.7, +18.5] |
+| 202 hand-written everyday phrases (never used for tuning) | 38.3 [36.4, 40.3] | 47.9 [45.8, 49.8] | +9.6 [+7.7, +11.5] |
 
 ##### cost (JVM, not a device)
 
 | | current engine | Round 19 |
 |---|---|---|
-| letter key p50 / p95 / p99 ms | 0.065 / 1.038 / 1.281 | 0.066 / 0.382 / 0.533 |
-| word boundary key p50 / p95 / p99 ms | 0.013 / 0.060 / 3.057 | 0.023 / 0.064 / 3.325 |
-| all keys p50 / p95 / p99 ms | 0.028 / 0.974 / 1.289 | 0.049 / 0.360 / 0.540 |
+| letter key p50 / p95 / p99 ms | 0.065 / 1.038 / 1.281 | 0.060 / 0.375 / 0.527 |
+| word boundary key p50 / p95 / p99 ms | 0.013 / 0.060 / 3.057 | 0.020 / 0.056 / 3.970 |
+| all keys p50 / p95 / p99 ms | 0.028 / 0.974 / 1.289 | 0.045 / 0.352 / 0.534 |
 | retained heap of the loaded tables, MB | 23.3 | 29.1 |
-| cold load, first engine in the JVM / warm JIT, ms | 2657 / 95 | 2655 / 110 |
-| asset bytes | 1,172,055 | 3,687,170 |
+| cold load, first engine in the JVM / warm JIT, ms | 2657 / 95 | 2687 / 157 |
+| asset bytes | 1,172,055 | 3,667,537 |
 
 
 ### R19.4 Budgets
 
 | budget | limit | Round 19 | verdict |
 |---|---|---|---|
-| added APK assets | <= 3 MB | `ngram_en.bin` 2,638,249 bytes added, `bigrams_en.txt` (123,134 bytes) removed: net +2,515,115; total shipped data assets 3,687,170 bytes (was 1,172,055) | within |
+| added APK assets | <= 3 MB | `ngram_en.bin` 2,618,616 bytes added, `bigrams_en.txt` (123,134 bytes) removed: net +2,495,482; total shipped data assets 3,667,537 bytes (was 1,172,055) | within |
 | added lazily loaded heap | <= 12 MB | retained heap of the tables 29.1 MB against 23.3 MB: +5.8 MB (the old bigram map is gone, the model's arrays and indexes are in) | within |
-| per-key p95 latency | <= 1.5 x baseline (letter key 1.56 ms) | letter key p95 0.382 ms (baseline 1.038); word-boundary key p95 0.064 ms (baseline 0.060, limit 0.090); all keys p95 0.360 ms (baseline 0.974) | within (faster: the dictionary scan is gone for most prefixes) |
-| cold load | off the main thread as today | the model is loaded by `NativeSuggest.ngramModel` on the suggest executor at the first candidate request, together with the dictionary's other lazy tables; JVM cold load 2655 ms (first engine, JIT-cold; baseline 2657) and 110 ms warm (baseline 95), the extra 14 ms being the model's read and index build | as today |
+| per-key p95 latency | <= 1.5 x baseline (letter key 1.56 ms) | letter key p95 0.375 ms (baseline 1.038); word-boundary key p95 0.056 ms (baseline 0.060, limit 0.090); all keys p95 0.352 ms (baseline 0.974) | within (faster: the dictionary scan is gone for most prefixes) |
+| cold load | off the main thread as today | the model is loaded by `NativeSuggest.ngramModel` on the suggest executor at the first candidate request, together with the dictionary's other lazy tables; JVM cold load 2687 ms (first engine, JIT-cold; baseline 2657) and 157 ms warm (baseline 95; the first build measured 110 ms with the same loading code, and this run shared the machine with another agent's builds, so read it as noisy). The model is now also loaded in the same background call as the dictionary when the keyboard is built (`HorizKeebService`), so the first strip does not wait for it | as today |
 | network | none | the app code gains none; `scripts/audit_network_calls.sh` passes (25 allowlisted sites, none new) | within |
 | reproducible build | deterministic | `build_ngrams.py --verify` rebuilds twice and compares bytes; the sha256 is recorded | within |
 
@@ -1252,7 +1300,7 @@ baseline; they rank the two engines on one machine and are not device figures.
 ### R19.5 What happened to findings F1 to F10
 
 - **F1 (no context beyond one word, no trigram): fixed.** With the same targets and 1, 2, 3 words of context the conversational
-  top-3 is 20.6 / 30.1 / 32.4 % (dev, conv; it was 12.7 / 12.7 / 12.7 %): the second and third word are used.
+  top-3 is 20.6 / 29.8 / 32.2 % (dev, conv; it was 12.7 / 12.7 / 12.7 %): the second and third word are used.
 - **F2 (the bigram looked up under the half-typed word): fixed** in `NativeTypingEngine` for both the model and the learned pairs.
 - **F3 (the typed word takes a visible slot): not touched**, it is strip building in `NativeKeyboardView`; the gap between the engine
   list and the visible strip is still 6 to 7 points at one letter (test, conv: 53.3 against 46.7 %).
@@ -1276,13 +1324,16 @@ by bisection); the rows about the unigram, the vocabulary and the run-time knobs
 | **More bytes** for the same design | 1.8 MB 41.60, 2.6 MB 42.15, 3.4 MB 42.32, 4.5 MB 42.39, 5.5 MB 42.47. Size is not the lever, list depth is: a 10.5 MB model with shallow bigram lists (K=120, trigrams down to 3 nats) scored 41.17, below the 2.6 MB model with K=1000. |
 | **4-grams** | at equal size KSR is the same (42.16 against 42.15 without), top-3 for the next word is +1.1 points in conv. Kept for the next word and for phrases (25,956 entries, 217 KB). |
 | **Smoothing constant** | absolute discount 0.9 against 1.0 at equal size: KSR 40.37 against 40.65 (pooled sources); 1.2 against 1.0 with the conv-heavy weights 41.09 against 41.13. A discount of 1 also removes the singletons of the pooled sources, which is what keeps the model small. |
-| **Source weights** | pooling equally 40.65; conv sources up (SMS 3, OASST 2, HH 2) 41.1; conv sources up much more and C4, Gutenberg, Tatoeba down 40.7 (formal slice 37.9 against 39.5). Tatoeba 0.5 costs 0.01, 0.3 costs 0.14: Tatoeba's placeholder names ("Tom", "Mary") were the 3rd word offered at a sentence start at weight 1. |
+| **Source weights** | pooling equally 40.65; conv sources up (SMS 3, OASST 2, HH 2) 41.1; conv sources up much more and C4, Gutenberg, Tatoeba down 40.7 (formal slice 37.9 against 39.5). Tatoeba 0.5 costs 0.01, 0.3 costs 0.14: Tatoeba's placeholder names ("Tom", "Mary") were the 3rd word offered at a sentence start at weight 1; at 0.5 `Tom` was still 4th, which is why R19.10 stops Tatoeba and Gutenberg teaching names at all. |
 | **Comma and number as context tokens** | commas +0.3 point top-3 in conv, numbers no change; kept (cheap, and `see you at 5` -> `pm`). |
 | **Unigram = continuation, frequency or a mix** (0 / 0.5 / 1), **vocabulary 40k / 50k / 60k words** | KSR within 0.1 point of each other. |
 | **Run-time knobs**: 16 / 32 / 64 prefix matches taken from the unigram order, 24 / 32 / 100 words scored for an empty prefix | identical to 0.1 point. |
 | **Pruning shape**: context-level minimum gain 0 / 6 / 20, trigram-to-bigram threshold ratio 2 / 5 / 10 | within 0.1 point of each other. |
 | **Ranking by expected keystrokes saved** (a bonus `lambda * ln(characters saved)`, lambda 0.15 / 0.3 / 0.6) | KSR -0.01 / -0.04 / -0.12; conv next-word top-1 0.0 / -0.2 / -1.8. Not adopted. |
 | **A recency cache** (words already in the last 100 characters get a bonus 6 / 12 / 20 units = 0.5 / 1 / 1.7 nat) | KSR +0.03 / +0.02 / -0.10, nothing on the 3-word contexts of the next-word task. Not adopted. |
+| **Unstored-word guard (R19.10), dev conv+formal+unseen, Python reference, the first build's asset** | No guard: next word top-3 conv 33.1 / formal 26.9 / unseen 29.6, prefix top-3 after one previous word and 2 letters formal 65.5, KSR 42.16. Cap at the weakest stored follower of a bigram head with >= 8 / 16 / 32 followers: 33.1 / 27.0 / 29.7, 67.0 (all three), KSR 42.24 / 42.23 / 42.24: a free improvement, and the head-size threshold does not matter. A flat penalty on unstored words instead (12 / 24 / 36 units = 1 / 2 / 3 nats): 66.4 / 66.8 / 66.8, KSR 42.21 / 42.23 / 42.23, a little worse than the cap and one more constant. Adopted: the cap with 8. |
+| **Repeat threshold (R19.10)**: a word may follow itself when its stored `q` is at most 72 / 60 / 48 / 36 | identical on dev to 0.01 KSR (benchmark items rarely repeat a word); chosen by the failure case (`the the` is stored at q = 70, `bye bye` at 15, `ha ha` 15, `hey hey` 39, `yeah yeah` 57): 60. |
+| **Cleaning and names (R19.10)**, dev, per source top-3 next word | HTML entities, placeholders, URLs, tags, `Open Assistant`: SMS 26.7 -> 25.9 (14 of 1,200 dev SMS targets are `lt` / `gt` / `amp`, which the first build predicted and nobody types), every other source within 0.1. Names left out of Tatoeba and Gutenberg: Tatoeba 33.0 -> 32.0, Gutenberg 29.3 -> 29.3, C4 24.7 -> 24.7; dev unseen 29.7 -> 29.8. The benchmark rewards the cast of characters (a quarter of the conv targets are Tatoeba sentences); the product does not. |
 | **The unigram order alone** (no context), against the dictionary order, top-3 on dev conv | 1 letter 37.6 against 37.6, 2 letters 56.0 against 54.2, 3 letters 75.6 against 72.3; formal 37.6 / 52.1 / 67.1 against 37.9 / 52.5 / 65.2. The existing dictionary order was already a good unigram order: almost all of the gain is context. |
 
 ### R19.7 Tests that changed on purpose
@@ -1300,9 +1351,18 @@ Tests that pinned the old bigram data or the old empty-prefix list, and why they
 - `PredictionBenchKeyboardTest`: `a new field starts with autocap on and the starter list showing` (now: sentence starters) and
   `engine list after a word starts with that word's bigram followers from the shipped table` (now: the ranking for both words of
   `thank you `).
+- The review fix-up (R19.10): `NgramModelTest` `how a` now pins `about` first and `are` in the top three (it asserted only the latter and a test comment
+  claimed "must now lead"); the engine test of the same example says the same. A vacuous assertion (`contextOf("it costs 5.") ... .let { listOf(...) }` compared a list
+  with a copy of itself) now tests the dangling-stop rule. `the context reaches back two and three words and across a comma` never tested a comma and
+  three words that a one-word read would also get right: it is now `the context reaches back three words, whatever their length`
+  (`attention deficit hyperactivity ` -> `disorder`, 32 characters) plus a real comma test. Mutation check of the engine tests: the five mutants
+  that had survived (`CONTEXT_READ` 100 -> 24, `modelComplete` always false, the repeat exclusion deleted, the apostrophe split in the previous
+  word, the learned-pair lead removed from the prefix path) are all killed now, and so are the four new rules (unstored guard, repeat strength,
+  dangling stop, sentence-start agreement): 9 of 9. `NativeSuggest.dictionaryScans` is a test hook that makes "no frequency scan when the model is complete" observable.
 - New: `NgramModelTest` (18 plain-JUnit tests against the shipped asset: file checks incl. refusing another dictionary, tokens,
-  contexts, ranking, completion, casing, ASCII guard) and `tests/test_ngrams.py` (18 Python tests: tokens, licence gate, windows,
-  Kneser-Ney normalisation, format round trip, pruning limits, determinism, capital forms). `PredictionBenchmarkTest` measures
+  contexts, ranking, completion, casing, ASCII guard; 25 after the fix-up) and `tests/test_ngrams.py` (18 Python tests: tokens, licence gate, windows,
+  Kneser-Ney normalisation, format round trip, pruning limits, determinism, capital forms; 33 after the fix-up: cleaning, names, and seven properties of
+  the shipped asset incl. its sha256 against the provenance file). `PredictionBenchmarkTest` measures
   `ngram_en.bin` in the asset bytes.
 
 ### R19.8 Caveats
@@ -1311,13 +1371,18 @@ Tests that pinned the old bigram data or the old empty-prefix list, and why they
   to an assistant ("can you give me", "write a"), Tatoeba is translation exercises, C4 and Gutenberg are not chat. `on my` is
   followed by `own` before `way`, and the 8th slot of a landscape list can be an odd word (`how are` ends in `these, things, those, frequent`). Absolute numbers on real chat will differ; this
   is a first honest model, not Gboard's. The unseen-domain slice (dialogue corpora that are not trained on) is the control, and it moves the same way.
+  What the fix-up (R19.10) removed: entity artefacts, the novels' and exercises' cast of names, `the -> and to of`. What is still there and
+  not fixed: Singapore SMS words (`lor`, `da`, `plz`, `sir` after `call me`), `hello` -> `world` (code prompts in OASST), `thank` -> `God, goodness,
+  heaven` and `good morning` -> `princess` (Gutenberg), and the sentence-start list has `Thanks` 40th and no `Hey`, `Hi`, `Ok`, `Sure`, `Sorry` in
+  its first 300 (the brief named `thanks` and `hey`; an extra weight for chat openers was considered and not built).
+- **`how a` -> `are` first (the brief's example) is not met**: `about` leads, `are` is second (R19.1). Not tuned, because the only way to
+  make it lead is to override what the corpora say about "how about" against "how are".
 - **Weights were tuned on dev, and the dev conv slice contains the same four sources the weights favour** (the splits are
   disjoint documents of the same distributions). The unseen slice and the test split say how much of that transfers.
 - **Phrase KSR**: the top-1,000 list is built from the TRAIN split the model was trained on, so its gain is partly memorisation (in
   sample); the 202 hand-written phrases are out of sample but few (intervals are wide).
 - **The formal slice is 5 books and a few thousand web pages** (†: fewer than 30 effective documents; its intervals are too narrow).
-- **The in-app "Licenses & Attribution" screen is not updated** (`SettingsActivity.kt` is outside this change); `NOTICE.md` has the
-  new section and the screen should mirror it.
+- **The in-app "Licenses & Attribution" screen now lists the six corpora** (links, no licence texts; added by the fix-up, R19.10, with `NOTICE.md` as the full list).
 - **JVM cost numbers** (see R19.4), not device numbers. The JVM retained +5.8 MB for the 2.6 MB file: the file bytes plus about 3 MB of
   indexes (id-to-dictionary map, context offsets, first-letter buckets, the word hash table, scratch). ART's sizes will differ; every array is primitive.
 - **Not done**: multi-word chips (the strip stays one word per slot, which keeps the benchmark's user model valid), an on-device
@@ -1328,14 +1393,58 @@ Tests that pinned the old bigram data or the old empty-prefix list, and why they
 ```sh
 # data as in section 2, then
 python3 scripts/build_ngrams.py --cache $BENCH_CACHE --verify          # ~1 min; writes assets/ngram_en.bin and scripts/ngram_en.provenance.json
-python3 -m unittest discover -s scripts/prediction_bench/tests         # 88 tests
+python3 -m unittest discover -s scripts/prediction_bench/tests         # 103 tests
 cd clackpad && ./gradlew :app:testDebugUnitTest --tests xyz.mdhv.clackpad.NgramModelTest --tests xyz.mdhv.clackpad.NativeSuggestTest \
     --tests xyz.mdhv.clackpad.NativeTypingEngineTest --tests xyz.mdhv.clackpad.PredictionBenchKeyboardTest
 ./gradlew :app:testDebugUnitTest --tests xyz.mdhv.clackpad.PredictionBenchmarkTest -Dbench=1 -Dbench.data=$BENCH_CACHE/derived/sets \
     -Dbench.split=dev -Dbench.dump=1 -Dbench.out=/tmp/r19dev -Dbench.commit=$(git rev-parse HEAD)
 python3 scripts/prediction_bench/check_ngram_port.py --dump /tmp/r19dev --data $BENCH_CACHE/derived/sets --split dev
 python3 scripts/prediction_bench/round19_tables.py /tmp/r19dev/metrics.json        # the tables above
+# the strip as the user sees it, at two densities (writes app/build/device-parity/r19_*.png, lowdpi_r19_*.png and r19_lists.txt)
+./gradlew :app:testDebugUnitTest --tests xyz.mdhv.clackpad.PredictionStripRenderTest -Dskinparity=1
 ```
+
+### R19.10 The adversarial review and its fix-up
+
+After the first build a skeptical reviewer reproduced the headline numbers (they held) and then looked at what the strip actually shows. Three
+defects were user-visible and invisible to the benchmark; five more were smaller. All eight were confirmed by re-running them; none was
+disputed. What changed, and what it did, measured on the DEV dump of the real Kotlin engine (30,348 next-word lists, 42,165 prefix lists, all
+eight sources; the first build's dump was produced by the reviewer from commit `eb6af16`, the new one from `4d26efa`):
+
+| finding | cause | change | effect |
+|---|---|---|---|
+| **major** `the ` -> `and, to, of, is` (centre chip `and`) | in the backoff a word the bigram head does not store scores `bow + unigram`, and the unigram order (the top 32 words are always in the pool) beat every real follower of a head that spreads its mass over thousands of words (`the`, bow -3/12) | the guard of R19.1 (cap at the weakest stored follower for heads with >= 8 followers) | lists with `and`, `to` or `of` in the top 3: after `the` 779 of 1,233 -> 0, `their` 35 of 44 -> 0, `our` 12 of 38 -> 0, `your` 36 of 192 -> 0, `my` 26 of 231 -> 0; `her` stays at 41 of 86 because `told her to` is real. `I saw the t` no longer offers `to` and `the`. Dev, guard alone (Python reference): next word top-3 unchanged, prefix completion up to +1.5 points (formal, two letters), KSR +0.06 |
+| **major** `Tom`, `Darcy`, `Zarathustra` lead short prefixes and the empty strip | Tatoeba's `Tom` and the casts of 40 novels are the most frequent capitalised words of the corpus mix | Tatoeba and Gutenberg no longer teach names (R19.1); titles keep the name in the sentence; a looser name test (3 uses) because names that start sentences are rarely seen in the middle of one | `Tom` in the top 3 of next-word lists 119 -> 0; any of 11 corpus names 150 -> 0; of the 170 `to` prefix lists `Tom` was in the top 3 in 143, now 0; prefix lists with a corpus name in the top 3 although the gold word is not one: 1,642 -> 7. `Da` -> `Dan, Day, David`; `Z` -> `Zone, Zero, Zip`; the empty strip `I, The, What, He, How, It, You, This` |
+| **major** `amp`, `lt`, `gt` after `i love you` and `good night` | the SMS text is HTML-escaped (`&amp;`, `&lt;#&gt;`) and was tokenised as it stood (also `&apos;` in C4, which cut `don&apos;t` into `don`, `apos`, `t`) | the cleaning of R19.1; `tests/test_ngrams.py` fails if one of seven artefact tokens is a top follower of any context with enough followers to fill a strip | artefact tokens in the top 3 of a list: 27 -> 0 |
+| minor `how a` -> `are` first; chat openers; assistant artefacts | the corpus mix | `Open Assistant` / `Assistant` removed from the two assistant corpora (`hey ` no longer offers `assistant`); the other two are **not met** and now said so (R19.1, R19.8, test names) | `how a`: `about, are, am`; `Thanks` is the 40th sentence starter |
+| minor tests blind to five mutants, a test that never tested a comma, a vacuous assertion | | R19.7 | 9 of 9 mutants killed |
+| minor a stop with nothing after it (`www.`, `It works.`) gave the sentence-start list in mixed case | `contextOf` read a stop as a sentence end at once, the board only when whitespace follows | R19.1 (tokens), `isSentenceStart` mirrors the model | `It works.` -> `for, in, of, with`; `It works. ` -> `I, The, What` |
+| minor licences not in the app | | `SettingsActivity`: the six corpora on the Licenses & Attribution screen | |
+| minor first strip waits for the model | only the dictionary was pre-warmed | `HorizKeebService` loads the model in the same background call | |
+
+**What it cost, and what the benchmark cannot see.** On dev, in the Python reference and per source (top-3 next word): SMS 26.7 -> 25.9
+(14 of its 1,200 targets are the entity artefacts), Tatoeba 33.0 -> 32.0, the other six sources within 0.1; the dev unseen slice moves from 29.6 to 29.8
+(top-3), formal from 26.9 to 27.0, conv from 33.1 to 32.7. All of the cost is in items whose gold word the review says nobody should be
+offered; the aggregate benchmark rewards them (a quarter of the conv targets are Tatoeba sentences), the product does not. The test split is within 0.3 points of the first
+build everywhere (R19.3). This is the ablation (Python reference, dev, 600 KSR units; the first column is the first build's asset
+with no guard):
+
+| variant | next word top-1/3/5 conv | formal | unseen | prefix top-3, 1/2/3 letters conv | formal | KSR (all) |
+|---|---|---|---|---|---|---|
+| first build | 20.7 / 33.1 / 38.8 | 15.6 / 26.9 / 32.1 | 18.0 / 29.6 / 35.5 | 54.3 / 68.7 / 82.4 | 50.4 / 65.5 / 77.1 | 42.16 |
+| + guards (unstored cap, repeat) | 20.7 / 33.1 / 38.9 | 15.6 / 27.0 / 32.1 | 18.0 / 29.7 / 35.5 | 54.8 / 69.3 / 82.6 | 50.4 / 67.0 / 77.1 | 42.22 |
+| + cleaning (no name rule) | 20.6 / 32.9 / 38.7 | 15.6 / 27.0 / 32.1 | 18.0 / 29.7 / 35.5 | 54.6 / 69.4 / 82.6 | 50.4 / 67.0 / 77.1 | 42.15 |
+| + names left out (final) | 20.4 / 32.7 / 38.3 | 15.7 / 27.0 / 32.5 | 18.0 / 29.8 / 35.8 | 54.6 / 69.0 / 82.1 | 50.0 / 67.0 / 76.8 | 41.98 |
+
+**Verification.** The Kotlin engine and the Python reference agree on every list of the new dev dump (30,348 of 30,348 next-word lists, 42,165 of
+42,165 prefix lists, `check_ngram_port.py`). Renders of the strip for the reviewer's contexts at 405 dp xxhdpi and at 288 dpi
+(`PredictionStripRenderTest`): `I saw the ` -> `white, same, first, most, best, other`; `i love you ` -> `I, so, too, and, more, both`; `I need to` ->
+`today, too, together, told, took, top`; a bare field -> `I, The, What, He, How, It, You`; `how a` -> `about, are, am, and, an, all`; `I saw the t` ->
+`time, two, top, truth, table, three`. (The harness sets the typed word by reflection: `setWordState` makes the service ask its own,
+empty, engine and would replace the list.)
+
+**Still open.** `how a` -> `are`; the chat openers; the Singapore SMS words; a model of the user's own register (the vernacular layer, which this
+benchmark switches off, is the only personalisation); nothing was measured on a device.
 
 ## Appendix A: full output of the frozen test run
 
