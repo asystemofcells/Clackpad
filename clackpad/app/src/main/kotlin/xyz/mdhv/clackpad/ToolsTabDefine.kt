@@ -143,6 +143,9 @@ class DefineTabView(
         // now a pale violet and the whole field is dimmed to well under half.
         matrixHeadColor = 0xFFCFC8F0.toInt()
         matrixAlphaScale = GHOST_ALPHA
+        // The head word is 2.6x the trail's size, so the evenly spaced trail used to print its
+        // first word straight through the head's ascenders; the trail now starts above the head.
+        matrixClearHead = true
         // wordSource is left at WORD_POOL (item1-x3): the keyboard's Define
         // tab must never rain the user's saved Wordbook lookups over
         // whatever app they're typing in -- only DictionaryActivity may do
@@ -275,16 +278,28 @@ internal class DefineContentView(
         const val NOTE_PAD_TOP = 12f
 
         // ── language picker: a row of LangTiles tiles ──
-        // Each tile is LangTiles.TILE_H_DP (48dp) tall, so its touch box clears the
-        // 48dp floor by itself; the boxes tile the row edge to edge (the outer two
-        // run to the board's edges) and span from just under the search box (the
-        // first LANGS_PAD_TOP / 2 still belongs to the search box) to the entry.
+        // Each tile is LangTiles.TILE_H_DP (48dp) tall where the body has room, so its touch
+        // box clears the 48dp floor by itself; on a short body (a landscape board) the tiles
+        // are drawn shorter (see MIN_OUT_DU) but the boxes still tile the row edge to edge
+        // (the outer two run to the board's edges) and span from just under the search box
+        // (the first LANGS_PAD_TOP / 2 still belongs to the search box) to the entry.
         // Nine tiles share the row's width evenly -- ~42dp each on a 405dp phone and
-        // still ~32dp on a 320dp one; under LangTiles.MIN_TILE_W_DP the row wraps
-        // to 5 + 4 instead of shrinking (see the constant for why it is 32, not 36).
+        // ~32dp on a 320dp one; a second row only when the body can give both 40dp
+        // (LangTiles.WRAP_MIN_ROW_H_DP), which no phone width does: narrower boards keep
+        // one row of narrower tiles.
         const val LANGS_PAD_TOP = 12f
         const val LANGS_PAD_H = 24f
         const val LANGS_PAD_B = 10f
+        /**
+         * The least height (design units) the entry area keeps under the tile row: the row is drawn
+         * shorter than 48dp, or kept to one row, rather than eat into it. 205 du is what the old
+         * (108 du) row left on a landscape board, and what a headword plus a line or two of sense
+         * needs; the portrait tab (650 du) clears it with 48dp tiles to spare, so this only ever
+         * bites on the short landscape tab (455 du) and in a small Float window. Before this limit a
+         * 316dp board wrapped to two 48dp rows that filled the whole tab and a lookup threw while
+         * drawing its scroll hint.
+         */
+        const val MIN_OUT_DU = 205f
 
         // ── result body ──
         const val OUT_PAD_TOP = 16f
@@ -399,15 +414,23 @@ internal class DefineContentView(
         if (handoffRefused) y += NOTE_PAD_TOP + NOTE_FONT * 1.4f
         // (before the first layout the view has no width: lay the row out on the full board)
         val duW = if (width > 0) toDuX(width.toFloat()) else PortraitLayout.KBW.toFloat()
-        y += LANGS_PAD_TOP + langsLayout(duW).height + LANGS_PAD_B
+        val duH = if (height > 0) toDuY(height.toFloat()) else Float.POSITIVE_INFINITY
+        y += LANGS_PAD_TOP + langsLayout(duW, duH).height + LANGS_PAD_B
         return y
     }
 
-    /** The tile row's layout for a board [duW] design units wide, from the block's own top (0). */
-    private fun langsLayout(duW: Float): LangTiles.Layout = LangTiles.layout(
-        width = duW, count = MultiLangDict.LANGS.size, unit = duPerDp, padX = LANGS_PAD_H,
-        hitPadTop = LANGS_PAD_TOP / 2f, hitPadBottom = LANGS_PAD_B,
-    )
+    /** The tile row's layout for a board [duW] x [duH] design units, from the block's own top (0).
+     *  The row gets what the body has left after the search box, the paddings, the note (when there
+     *  is one) and [MIN_OUT_DU] for the entry; see [LangTiles.layout] for what happens when that is
+     *  not 48dp a row. */
+    private fun langsLayout(duW: Float, duH: Float): LangTiles.Layout {
+        val fixed = SEARCH_H + (if (handoffRefused) NOTE_PAD_TOP + NOTE_FONT * 1.4f else 0f) + LANGS_PAD_TOP + LANGS_PAD_B
+        val budget = if (duH.isFinite() && duH > 0f) (duH - fixed - MIN_OUT_DU).coerceAtLeast(0f) else Float.POSITIVE_INFINITY
+        return LangTiles.layout(
+            width = duW, count = MultiLangDict.LANGS.size, unit = duPerDp, padX = LANGS_PAD_H,
+            hitPadTop = LANGS_PAD_TOP / 2f, hitPadBottom = LANGS_PAD_B, maxHeight = budget,
+        )
+    }
 
     /** round-5/item1 — the honest line under the field when the board cannot
      *  host query mode. Deliberately NOT a fallback mini keyboard: bringing
@@ -485,7 +508,7 @@ internal class DefineContentView(
             y += NOTE_PAD_TOP + h
         }
         y += LANGS_PAD_TOP
-        val block = langsLayout(duW)
+        val block = langsLayout(duW, duH)
         val blockTop = y
         val hitTop = y - LANGS_PAD_TOP / 2f
         var hitBottom = y

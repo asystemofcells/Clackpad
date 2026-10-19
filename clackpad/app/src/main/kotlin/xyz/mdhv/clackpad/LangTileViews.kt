@@ -18,8 +18,8 @@ import kotlin.math.min
  * own [isSelected], so TalkBack hears it without any extra plumbing; [contentDescription] is
  * the language's full name.
  *
- * [badge] is the little pack-state mark the Inline Translation row shows in the tile's top
- * right corner (the row used to spell it out as a line of small print under every tile, which
+ * [badge] is the little pack-state mark the Inline Translation row shows in the tile's bottom
+ * right corner, beside the label (the row used to spell it out as a line of small print under every tile, which
  * a tile this size has no room for).
  */
 internal class LangTileView(context: Context, val tile: LangTiles.Tile, private val colors: LangTilePainter.Colors) : View(context) {
@@ -55,10 +55,25 @@ internal class LangTileView(context: Context, val tile: LangTiles.Tile, private 
         if (badge != Badge.NONE) drawBadge(canvas)
     }
 
+    /**
+     * Where the pack-state badge sits: the tile's BOTTOM right corner, in the label's row. The glyph
+     * zone above is free of it by construction (it ends [LangTilePainter.GLYPH_LABEL_GAP_DP] above the
+     * label's cap line, and the badge starts below that line), and the two-letter label, centred, is
+     * ~17dp wide at most, so even a 48dp tile leaves it a clear 1.5dp. (The corner mark used to sit in
+     * the TOP right, where the wide digraph glyphs -- Indonesian "Ny" -- ran straight into it.)
+     */
+    internal fun badgeBounds(): RectF {
+        val r = BADGE_R_DP * density
+        val cx = width - BADGE_MARGIN_DP * density - r
+        val cy = height - BADGE_MARGIN_DP * density - r
+        return RectF(cx - r, cy - r, cx + r, cy + r)
+    }
+
     private fun drawBadge(canvas: Canvas) {
-        val r = 5.5f * density
-        val cx = width - 3f * density - r
-        val cy = 3f * density + r
+        val bb = badgeBounds()
+        val r = bb.width() / 2f
+        val cx = bb.centerX()
+        val cy = bb.centerY()
         // against an accent-filled (selected) tile the badge flips to the tile's ink colour
         val ink = if (isSelected) colors.selectedInk else colors.glyphInk
         val face = if (isSelected) colors.accent else colors.tileFill
@@ -108,6 +123,11 @@ internal class LangTileView(context: Context, val tile: LangTiles.Tile, private 
         super.onInitializeAccessibilityNodeInfo(info)
         info.className = Button::class.java.name
         info.isSelected = isSelected
+    }
+
+    internal companion object {
+        const val BADGE_R_DP = 5.5f
+        const val BADGE_MARGIN_DP = 3f
     }
 }
 

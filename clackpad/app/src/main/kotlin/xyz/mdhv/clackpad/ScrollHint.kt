@@ -30,6 +30,8 @@ internal class ScrollHint {
         const val THUMB_W = 7f
         const val THUMB_INSET = 10f
         const val THUMB_MIN_H = 70f
+        /** Under this much track a thumb is not drawn at all (it would be a speck). */
+        const val THUMB_MIN_VISIBLE_H = 24f
         const val COL_THUMB = 0x66FFFFFF
         const val COL_CHEVRON = 0xFFB7B3CC.toInt()
 
@@ -56,14 +58,22 @@ internal class ScrollHint {
     fun draw(canvas: Canvas, w: Float, top: Float, bottom: Float, contentH: Float, scrollY: Float, max: Float, fadeColor: Int?) {
         if (max <= 0.5f) return
         val viewport = bottom - top
-        val thumbH = (viewport * viewport / contentH).coerceIn(THUMB_MIN_H, viewport - 2 * THUMB_INSET)
-        val travel = (viewport - 2 * THUMB_INSET - thumbH).coerceAtLeast(0f)
-        val thumbTop = top + THUMB_INSET + travel * (scrollY / max).coerceIn(0f, 1f)
-        fill.color = COL_THUMB
-        canvas.drawRoundRect(w - THUMB_INSET - THUMB_W, thumbTop, w - THUMB_INSET, thumbTop + thumbH, THUMB_W / 2f, THUMB_W / 2f, fill)
+        // A viewport squeezed under a thumb's worth of room (a short landscape board, a Float-mode
+        // window) must not crash the draw: the thumb is skipped, the fade shrinks to the viewport
+        // and the chevron, which lives in the gutter below it, still says more waits.
+        if (viewport > 0f) {
+            val room = viewport - 2 * THUMB_INSET
+            if (room >= THUMB_MIN_VISIBLE_H) {
+                val thumbH = (viewport * viewport / contentH).coerceIn(minOf(THUMB_MIN_H, room), room)
+                val travel = (room - thumbH).coerceAtLeast(0f)
+                val thumbTop = top + THUMB_INSET + travel * (scrollY / max).coerceIn(0f, 1f)
+                fill.color = COL_THUMB
+                canvas.drawRoundRect(w - THUMB_INSET - THUMB_W, thumbTop, w - THUMB_INSET, thumbTop + thumbH, THUMB_W / 2f, THUMB_W / 2f, fill)
+            }
+        }
         if (scrollY >= max - 1f) return
-        if (fadeColor != null) {
-            val fadeTop = bottom - FADE_H
+        if (fadeColor != null && viewport > 0f) {
+            val fadeTop = maxOf(top, bottom - FADE_H)
             if (fadeShader == null || fadeKey != fadeTop || this.fadeColor != fadeColor) {
                 fadeShader = LinearGradient(0f, fadeTop, 0f, bottom, fadeColor and 0x00FFFFFF, fadeColor, Shader.TileMode.CLAMP)
                 fadeKey = fadeTop

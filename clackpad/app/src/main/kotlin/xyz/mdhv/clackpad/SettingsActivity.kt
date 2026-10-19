@@ -3687,6 +3687,16 @@ class SettingsActivity : Activity() {
         accent = ACCENT, tileFill = SEG, tileStroke = Color.parseColor("#2A2738"),
     )
 
+    /** The line under a language grid that names the chosen language IN FULL. A tile is a glyph and
+     *  two letters (Tl, Ml, Id, Ro ... say little to someone who has not met them), so the name the
+     *  tile hides is spelled out for the selected one; the other tiles' names stay a tap away and
+     *  TalkBack reads them from the tile itself (hence not an accessibility node of its own). */
+    private fun langCaption(d: Float): TextView = TextView(this).apply {
+        textSize = 12.5f; setTextColor(FG)
+        setPadding((4*d).toInt(), (2*d).toInt(), (2*d).toInt(), (6*d).toInt())
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
     /** Second-language picker: a wrapping grid of [LangTiles] tiles -- a big glyph of the
      *  language's script over a two-letter name (あ Jp, Ñ Es) -- filling the row's width;
      *  the selected one is accent-filled. The pref values ("off" = English, es, ja, ...) are
@@ -3704,6 +3714,7 @@ class SettingsActivity : Activity() {
             setPadding((2*d).toInt(), (10*d).toInt(), (2*d).toInt(), (4*d).toInt())
         }
         val colors = langTileColors()
+        val caption = langCaption(d)
         fun rebuild() {
             grid.removeAllViews()
             val cur = prefs.getString("lang2", "off") ?: "off"
@@ -3716,9 +3727,15 @@ class SettingsActivity : Activity() {
                     }
                 })
             }
+            caption.text = langs.firstOrNull { it.first == cur }?.let { (value, _, name) ->
+                if (value == "off") "English (no second language)" else name
+            } ?: ""
         }
         rebuild()
-        return grid
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(grid); addView(caption)
+        }
     }
 
     /** Same language tiles as langChips(), for the inline-translation target
@@ -3736,6 +3753,8 @@ class SettingsActivity : Activity() {
             setPadding((2*d).toInt(), (10*d).toInt(), (2*d).toInt(), (4*d).toInt())
         }
         wrap.addView(grid)
+        val caption = langCaption(d)
+        wrap.addView(caption)
         // The pack state the tiles used to spell out under every language (no room for that now):
         // a corner mark on each tile, and this one line saying what the marks mean.
         wrap.addView(TextView(this).apply {
@@ -3802,7 +3821,11 @@ class SettingsActivity : Activity() {
                 }
             }
         }
-        rebuild = { grid.removeAllViews(); langs.forEach { (v, n) -> grid.addView(tile(v, n)) } }
+        rebuild = {
+            grid.removeAllViews(); langs.forEach { (v, n) -> grid.addView(tile(v, n)) }
+            val cur = prefs.getString("translate_lang", "es") ?: "es"
+            caption.text = langs.firstOrNull { it.first == cur }?.second ?: ""
+        }
         rebuild()
         refreshDownloadedSet()
         return wrap

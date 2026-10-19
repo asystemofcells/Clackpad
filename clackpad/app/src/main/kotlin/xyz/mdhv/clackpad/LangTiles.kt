@@ -1,6 +1,7 @@
 package xyz.mdhv.clackpad
 
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -138,21 +139,28 @@ internal object LangTiles {
     // Layout
     // ─────────────────────────────────────────────────────────────────────
 
-    /** Every tile is this tall wherever it is drawn: the 48dp touch floor, exactly (the Dictionary
-     *  tab has ~160dp of body to share with the search box and the entry, so no more than that). */
+    /** A tile is this tall wherever there is room: the 48dp touch floor, exactly (the Dictionary tab's
+     *  body is only ~125-160dp tall, so no more than that). Where the body is shorter than the search
+     *  box, the entry and a 48dp row can share (a landscape board), [layout] is given a height budget and
+     *  draws the tiles shorter, down to [MIN_TILE_H_DP]; their touch boxes still run edge to edge. */
     const val TILE_H_DP = 48f
+    /** The shortest a tile is ever drawn, however little height the caller offers. */
+    const val MIN_TILE_H_DP = 28f
     /**
-     * The Dictionary row keeps its nine tiles in ONE row down to ~313dp of board width; narrower
-     * and it wraps to 5 + 4. The brief asked for tiles of at least 36dp, wrapping below that:
-     * nine 36dp tiles need 324dp+ and a 320dp phone has 320, so by that rule a 320dp phone wraps.
-     * But the Dictionary tab is only ~127dp tall at 320dp wide, and a second tile row then meets
-     * the nav bar and leaves the entry NO room at all (measured in the 320dp render), so the floor
-     * here is 32dp: at 320dp the row is one row of ~32.3dp tiles (slot 34.8dp); from 360dp up the
-     * tiles are 36dp or more (36.6dp at 360dp, ~42dp at 405dp). Glyph and label sizes come from
-     * the tile's HEIGHT, not its width, so a 32dp-wide tile is as legible as a 42dp one. Setting
-     * this to 36f restores the brief's wrap.
+     * The Dictionary row wraps to a second row when its nine tiles would each be narrower than this
+     * (the brief's 36dp): a 316dp board is 31.6dp per tile, so by width alone it would wrap. But the
+     * Dictionary tab is only ~125dp tall at that width, and a second row of 48dp tiles leaves the entry
+     * NO room at all (that wrap used to push the landing hint off the panel and made a lookup throw in
+     * the scroll hint). So a second row has to EARN its height: it is used only when each row can still
+     * be [WRAP_MIN_ROW_H_DP] tall inside the budget the caller gives [layout], otherwise the tiles stay
+     * ONE row of narrower tiles, down to [ONE_ROW_FLOOR_DP]. Glyph and label sizes come from the
+     * tile's HEIGHT, not its width, so a 32dp-wide tile is as legible as a 42dp one.
      */
-    const val MIN_TILE_W_DP = 32f
+    const val MIN_TILE_W_DP = 36f
+    /** The narrowest a one-row tile shrinks to before a second row is allowed regardless of height. */
+    const val ONE_ROW_FLOOR_DP = 22f
+    /** A second row is worth having only if each row can be this tall within the height budget. */
+    const val WRAP_MIN_ROW_H_DP = 40f
     /** Settings grids (12 and 18 tiles) wrap at this width: a row must not squeeze them. */
     const val SETTINGS_MIN_TILE_W_DP = 48f
     const val GAP_DP = 2.5f
@@ -181,9 +189,15 @@ internal object LangTiles {
      * passes density), so every dp figure here holds on every surface.
      *
      * The row count is the least that keeps each tile at least [minTileDp] wide, then
-     * the tiles are shared out evenly over those rows (nine at 320dp is 5 + 4, never
+     * the tiles are shared out evenly over those rows (nine at 280dp is 5 + 4, never
      * 8 + 1). A short last row is centred. Tile width is whatever the row allows, so the
      * row fills its width.
+     *
+     * [maxHeight] is the height the caller can spare for the whole block, in its own units
+     * (infinite = no limit, what Settings passes). When the block would not fit it, two things
+     * happen, in this order: a wrap into a second row is dropped unless each row could still be
+     * [WRAP_MIN_ROW_H_DP] tall (the tiles go on shrinking sideways, to [ONE_ROW_FLOOR_DP]), and the
+     * tiles are drawn shorter, never under [minTileHeightDp].
      */
     fun layout(
         width: Float, count: Int, unit: Float,
@@ -193,16 +207,28 @@ internal object LangTiles {
         gapDp: Float = GAP_DP,
         hitPadTop: Float = 0f,
         hitPadBottom: Float = 0f,
+        maxHeight: Float = Float.POSITIVE_INFINITY,
+        minTileHeightDp: Float = MIN_TILE_H_DP,
     ): Layout {
         val n = max(count, 0)
         if (n == 0) return Layout(0, 0, emptyList(), emptyList(), 0f)
         val gap = gapDp * unit
-        val tileH = tileHeightDp * unit
         val avail = (width - 2 * padX).coerceAtLeast(1f)
         val fit = floor((avail + gap) / (minTileDp * unit + gap)).toInt().coerceIn(1, n)
-        val rows = ceil(n / fit.toFloat()).toInt()
+        var rows = ceil(n / fit.toFloat()).toInt()
+        val budgeted = maxHeight < Float.POSITIVE_INFINITY
+        if (budgeted && rows > 1) {
+            val rowH = (maxHeight - (rows - 1) * gap) / rows
+            val oneRowW = (avail - gap * (n - 1)) / n
+            if (rowH < WRAP_MIN_ROW_H_DP * unit && oneRowW >= ONE_ROW_FLOOR_DP * unit) rows = 1
+        }
         val cols = ceil(n / rows.toFloat()).toInt()
         val tileW = (avail - gap * (cols - 1)) / cols
+        var tileH = tileHeightDp * unit
+        if (budgeted) {
+            val fitH = (maxHeight - (rows - 1) * gap) / rows
+            tileH = min(tileH, max(fitH, min(minTileHeightDp, tileHeightDp) * unit))
+        }
         val tiles = ArrayList<RectF>(n)
         val hits = ArrayList<RectF>(n)
         for (i in 0 until n) {
@@ -233,8 +259,17 @@ internal object LangTiles {
  * and in a Settings [LangTileView]. All proportions come from the tile's own height, so a
  * taller tile draws a bigger glyph; only the label has a dp floor.
  *
- * Selected = accent fill with [AccentInk.onAccent] ink (white on the default violet,
- * near-black on a light accent), so the chosen language reads from across the row.
+ * Two arrangements, chosen by the tile's own shape:
+ *  - STACKED (every tile of 40dp or more): the glyph on top, the label under it.
+ *  - SIDE BY SIDE (a tile under 40dp tall and at least 1.5x as wide as it is tall -- the Dictionary
+ *    row on a short landscape board, where the entry needs the height): the glyph, then the label to
+ *    its right, the pair centred. Stacking them in 30dp would put the label's letters on the glyph's
+ *    feet; side by side both keep their size.
+ *
+ * Selected = accent fill with [AccentInk.onAccent] ink on the glyph (white on the default violet,
+ * near-black on a light accent), so the chosen language reads from across the row. The small label
+ * has a stricter floor ([Colors.selectedLabelInk]): on the default violet white is 3.27:1, enough for a
+ * big glyph but not for 11.5dp text, so the label goes near-black there (6.0:1).
  */
 internal class LangTilePainter {
 
@@ -248,14 +283,18 @@ internal class LangTilePainter {
         val labelInk: Int = 0xFF8A8A94.toInt(),
         val pressedWash: Int = 0x1FFFFFFF,
     ) {
+        /** The big glyph on the accent: white where it reads as a graphic (>= 3:1), else near-black. */
         val selectedInk: Int get() = AccentInk.onAccent(accent)
+        /** The small label on the accent: white only where it clears the 4.5:1 small-text floor. */
+        val selectedLabelInk: Int
+            get() = if (AccentInk.contrast(Color.WHITE, accent) >= SMALL_TEXT_CONTRAST) Color.WHITE else AccentInk.NEAR_BLACK
     }
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
+        textAlign = Paint.Align.LEFT
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
     private val big = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -263,27 +302,90 @@ internal class LangTilePainter {
         typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
     }
 
-    /** Where [tile]'s glyph lands inside [r] (the same rule [draw] uses), as a box in the
-     *  caller's coordinates: for tests that check the glyph is big and stays inside. */
-    fun glyphBox(tile: LangTiles.Tile, r: RectF): RectF? {
-        val g = tile.glyph ?: return null
+    /** Where everything of one tile lands (the same numbers [draw] paints and the tests measure). */
+    private class Geo {
+        var side = false
+        var scale = 0f
+        var glyphCx = 0f
+        var glyphCy = 0f
+        var labelLeft = 0f
+        var labelBaseline = 0f
+        var labelSize = 0f
+        var labelW = 0f
+    }
+    private val geo = Geo()
+
+    private fun place(tile: LangTiles.Tile, r: RectF, unit: Float): Geo {
+        val g = geo
         val h = r.height()
-        val ink = g.bounds
-        val s = glyphScale(ink, r)
-        val cx = r.centerX()
-        val cy = r.top + h * GLYPH_CENTER_Y
-        val w = ink.width() * s
-        val ht = ink.height() * s
-        return RectF(cx - w / 2f, cy - ht / 2f, cx + w / 2f, cy + ht / 2f)
+        val w = r.width()
+        val ink = tile.glyph?.bounds
+        g.side = h < SIDE_BY_SIDE_BELOW_DP * unit && w >= SIDE_MIN_ASPECT * h
+        if (!g.side) {
+            // label: 11.5dp, kept within [10.5dp, 0.24 of the tile] so a bigger tile never
+            // shrinks it and a small one never crowds the glyph
+            g.labelSize = (LABEL_DP * unit).coerceIn(10.5f * unit, max(10.5f * unit, h * 0.24f))
+            labelPaint.textSize = g.labelSize
+            g.labelW = labelPaint.measureText(tile.label)
+            g.labelBaseline = r.top + h * LABEL_BASELINE_Y
+            g.labelLeft = r.centerX() - g.labelW / 2f
+            // the glyph zone: from just under the tile's top to a clear gap above the label's cap line
+            val zoneTop = r.top + h * GLYPH_PAD_TOP
+            val zoneBottom = g.labelBaseline - LABEL_CAP * g.labelSize - GLYPH_LABEL_GAP_DP * unit
+            val zoneH = max(zoneBottom - zoneTop, h * 0.3f)
+            g.glyphCx = r.centerX()
+            g.glyphCy = zoneTop + zoneH / 2f
+            g.scale = if (ink == null) 0f else min(
+                GLYPH_EM_FRAC * h / 1000f,   // canvas units per glyph unit at the 60% em
+                min(w * (1f - 2f * GLYPH_SIDE_PAD) / ink.width(), zoneH / ink.height()),
+            )
+        } else {
+            g.labelSize = (h * 0.34f).coerceIn(10.5f * unit, 13f * unit)
+            labelPaint.textSize = g.labelSize
+            g.labelW = labelPaint.measureText(tile.label)
+            val fm = labelPaint.fontMetrics
+            g.labelBaseline = r.centerY() - (fm.ascent + fm.descent) / 2f
+            val gap = h * SIDE_GAP_FRAC
+            val avail = w * (1f - 2f * SIDE_PAD)
+            if (ink == null) {
+                g.scale = 0f
+                g.glyphCx = r.centerX()
+                g.glyphCy = r.centerY()
+                g.labelLeft = r.centerX() - g.labelW / 2f
+            } else {
+                g.scale = min(
+                    SIDE_EM_FRAC * h / 1000f,
+                    min(SIDE_ZONE_H * h / ink.height(), (avail - gap - g.labelW) / ink.width()),
+                )
+                val gw = ink.width() * g.scale
+                val left = r.centerX() - (gw + gap + g.labelW) / 2f
+                g.glyphCx = left + gw / 2f
+                g.glyphCy = r.centerY()
+                g.labelLeft = left + gw + gap
+            }
+        }
+        return g
     }
 
-    private fun glyphScale(ink: RectF, r: RectF): Float {
-        val h = r.height()
-        val em = GLYPH_EM_FRAC * h / 1000f   // canvas units per glyph unit at the 60% em
-        val maxW = r.width() * (1f - 2f * GLYPH_SIDE_PAD)
-        val maxH = h * GLYPH_ZONE_H
-        return min(em, min(maxW / ink.width(), maxH / ink.height()))
+    /** Where [tile]'s glyph lands inside [r] (the same rule [draw] uses), as a box in the
+     *  caller's coordinates: for tests that check the glyph is big and stays inside. [unit] is the
+     *  canvas units per dp, as for [draw]. */
+    fun glyphBox(tile: LangTiles.Tile, r: RectF, unit: Float): RectF? {
+        val ink = tile.glyph?.bounds ?: return null
+        val g = place(tile, r, unit)
+        val w = ink.width() * g.scale
+        val ht = ink.height() * g.scale
+        return RectF(g.glyphCx - w / 2f, g.glyphCy - ht / 2f, g.glyphCx + w / 2f, g.glyphCy + ht / 2f)
     }
+
+    /** The label's ink box (cap line to descender line, the text's own width), same coordinates. */
+    fun labelBox(tile: LangTiles.Tile, r: RectF, unit: Float): RectF {
+        val g = place(tile, r, unit)
+        return RectF(g.labelLeft, g.labelBaseline - LABEL_CAP * g.labelSize, g.labelLeft + g.labelW, g.labelBaseline + LABEL_DESCENT * g.labelSize)
+    }
+
+    /** True when [r] is drawn glyph-beside-label rather than glyph-over-label. */
+    fun isSideBySide(tile: LangTiles.Tile, r: RectF, unit: Float): Boolean = place(tile, r, unit).side
 
     fun draw(canvas: Canvas, tile: LangTiles.Tile, r: RectF, selected: Boolean, pressed: Boolean, c: Colors, unit: Float) {
         val h = r.height()
@@ -301,44 +403,55 @@ internal class LangTilePainter {
             canvas.drawRoundRect(r, radius, radius, fill)
         }
         val glyphInk = if (selected) c.selectedInk else c.glyphInk
-        val labelInk = if (selected) c.selectedInk else c.labelInk
+        val labelInk = if (selected) c.selectedLabelInk else c.labelInk
 
-        val g = tile.glyph
-        if (g != null) {
-            val s = glyphScale(g.bounds, r)
+        val g = place(tile, r, unit)
+        val glyph = tile.glyph
+        if (glyph != null) {
             glyphPaint.color = glyphInk
             canvas.save()
             // centre the ink box (not the advance) on the glyph zone's centre
-            canvas.translate(r.centerX(), r.top + h * GLYPH_CENTER_Y)
-            canvas.scale(s, s)
-            canvas.translate(-(g.bounds.left + g.bounds.right) / 2f, -(g.bounds.top + g.bounds.bottom) / 2f)
-            canvas.drawPath(g.path, glyphPaint)
+            canvas.translate(g.glyphCx, g.glyphCy)
+            canvas.scale(g.scale, g.scale)
+            canvas.translate(-(glyph.bounds.left + glyph.bounds.right) / 2f, -(glyph.bounds.top + glyph.bounds.bottom) / 2f)
+            canvas.drawPath(glyph.path, glyphPaint)
             canvas.restore()
-        } else {
+        } else if (!g.side) {
             // a code with no outline yet: its label, big, in the glyph's place
             big.color = glyphInk
             big.textSize = h * 0.36f
             val fm = big.fontMetrics
-            canvas.drawText(tile.label, r.centerX(), r.top + h * GLYPH_CENTER_Y - (fm.ascent + fm.descent) / 2f, big)
+            canvas.drawText(tile.label, g.glyphCx, g.glyphCy - (fm.ascent + fm.descent) / 2f, big)
         }
-
-        // label: 11.5dp, kept within [10.5dp, 0.24 of the tile] so a bigger tile never
-        // shrinks it and a small one never crowds the glyph
+        labelPaint.textSize = g.labelSize
         labelPaint.color = labelInk
-        labelPaint.textSize = (LABEL_DP * unit).coerceIn(10.5f * unit, max(10.5f * unit, h * 0.24f))
-        canvas.drawText(tile.label, r.centerX(), r.top + h * LABEL_BASELINE_Y, labelPaint)
+        canvas.drawText(tile.label, g.labelLeft, g.labelBaseline, labelPaint)
     }
 
     companion object {
         /** Glyph em size as a fraction of the tile height (the brief: about 60%). */
         const val GLYPH_EM_FRAC = 0.60f
-        /** Fraction of the tile's width a glyph may use. */
+        /** Fraction of the tile's width a glyph may use, either side. */
         const val GLYPH_SIDE_PAD = 0.07f
-        const val GLYPH_ZONE_H = 0.62f
-        /** Vertical centre of the glyph zone, as a fraction of the tile height. */
-        const val GLYPH_CENTER_Y = 0.385f
-        const val LABEL_BASELINE_Y = 0.875f
+        /** Top of the glyph zone, as a fraction of the tile height. */
+        const val GLYPH_PAD_TOP = 0.06f
+        /** Air kept between the glyph zone's foot and the label's cap line. */
+        const val GLYPH_LABEL_GAP_DP = 2.5f
+        const val LABEL_BASELINE_Y = 0.89f
         const val LABEL_DP = 11.5f
+        /** A Latin capital's height / a descender's depth, as fractions of the font size. */
+        const val LABEL_CAP = 0.72f
+        const val LABEL_DESCENT = 0.22f
         const val RADIUS_FRAC = 0.24f
+        /** The WCAG small-text contrast floor, for the selected tile's label. */
+        const val SMALL_TEXT_CONTRAST = 4.5
+
+        /** Tiles shorter than this (dp) and at least [SIDE_MIN_ASPECT] times as wide as tall go side by side. */
+        const val SIDE_BY_SIDE_BELOW_DP = 40f
+        const val SIDE_MIN_ASPECT = 1.5f
+        const val SIDE_EM_FRAC = 0.64f
+        const val SIDE_ZONE_H = 0.74f
+        const val SIDE_GAP_FRAC = 0.16f
+        const val SIDE_PAD = 0.06f
     }
 }

@@ -83,19 +83,20 @@ class DeviceParityLangTilesRenderTest {
             val activity = settingsActivity(prefs)
             snapRow(activity, listOf(build(activity, "langChips"), build(activity, "translateLangChips")), "langtiles_${prefix}_settings_$sel.png")
         }
-        // the translate row with every pack state on show (what TranslateEngine's batched query fills in)
-        prefs.edit().clear().putString("translate_lang", "fr").commit()
-        val activity = settingsActivity(prefs)
-        val grid = LangTileGrid(activity)
+        // the translate row with every pack state on show (what TranslateEngine's batched query fills in):
+        // all twelve tiles, the three states cycling, once with French chosen and once with Indonesian
+        // (the widest glyph, "Ny") and Hindi chosen
         val colors = LangTilePainter.Colors(accent = Color.parseColor("#8E7BFF"), tileFill = Color.parseColor("#15131D"), tileStroke = Color.parseColor("#2A2738"))
-        val badges = listOf(
-            LangTileView.Badge.READY, LangTileView.Badge.DOWNLOADABLE, LangTileView.Badge.BUSY,
-            LangTileView.Badge.READY, LangTileView.Badge.DOWNLOADABLE, LangTileView.Badge.DOWNLOADABLE,
-        )
-        for ((i, code) in listOf("en", "hi", "es", "fr", "de", "it").withIndex()) {
-            grid.addView(LangTileView(activity, LangTiles.of(code), colors).apply { badge = badges[i]; isSelected = code == "fr" })
+        val states = listOf(LangTileView.Badge.READY, LangTileView.Badge.DOWNLOADABLE, LangTileView.Badge.BUSY)
+        for ((suffix, chosen) in listOf("badges" to "fr", "badges_id" to "id")) {
+            prefs.edit().clear().putString("translate_lang", chosen).commit()
+            val activity = settingsActivity(prefs)
+            val grid = LangTileGrid(activity)
+            for ((i, code) in listOf("en", "hi", "es", "fr", "de", "it", "pt", "nl", "pl", "tr", "id", "ro").withIndex()) {
+                grid.addView(LangTileView(activity, LangTiles.of(code), colors).apply { badge = states[(i + (if (chosen == "id") 1 else 0)) % 3]; isSelected = code == chosen })
+            }
+            snapRow(activity, listOf(grid), "langtiles_${prefix}_settings_$suffix.png")
         }
-        snapRow(activity, listOf(grid), "langtiles_${prefix}_settings_badges.png")
     }
 
     @Test

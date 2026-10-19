@@ -172,4 +172,90 @@ class SettingsLangTilesTest {
         assertFalse(en.isSelected)
         assertNotNull(tiles[1].contentDescription)
     }
+
+    // ── the full name under the tiles ────────────────────────────────────
+
+    private fun captions(v: View): List<String> {
+        val out = ArrayList<String>()
+        fun walk(x: View) {
+            if (x is LangTileGrid) return
+            if (x is android.widget.TextView) out.add(x.text.toString())
+            if (x is ViewGroup) for (i in 0 until x.childCount) walk(x.getChildAt(i))
+        }
+        walk(v)
+        return out
+    }
+
+    @Test
+    fun `each row names the chosen language in full under its tiles, and follows a tap`() {
+        val p = prefs("lang2" to "tl", "translate_lang" to "id")
+        val a = activityWith(p)
+        val second = build(a, "langChips")
+        assertEquals(listOf("Tagalog"), captions(second))
+        (gridOf(second).getChildAt(0) as LangTileView).performClick()
+        assertEquals(listOf("English (no second language)"), captions(second))
+        (gridOf(second).getChildAt(14) as LangTileView).performClick() // Malayalam
+        assertEquals(listOf("Malayalam"), captions(second))
+
+        val translate = build(a, "translateLangChips")
+        assertEquals("Indonesian", captions(translate).first())
+        tilesOf(translate)[0].performClick()
+        assertEquals("English", captions(translate).first())
+        // the pack-state note is still there, after the name
+        assertTrue(captions(translate).last().startsWith("A tick marks a language pack"))
+    }
+
+    // ── the pack-state badge keeps clear of the glyph and the label ──────
+
+    private val tileColors = LangTilePainter.Colors(accent = 0xFF8E7BFF.toInt(), tileFill = 0xFF15131D.toInt(), tileStroke = 0xFF2A2738.toInt())
+
+    private fun laidOut(a: SettingsActivity, tile: LangTiles.Tile, wDp: Float, badge: LangTileView.Badge, selected: Boolean = false): LangTileView {
+        val d = a.resources.displayMetrics.density
+        return LangTileView(a, tile, tileColors).apply {
+            this.badge = badge; isSelected = selected
+            measure(View.MeasureSpec.makeMeasureSpec((wDp * d).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((48f * d).toInt(), View.MeasureSpec.EXACTLY))
+            layout(0, 0, measuredWidth, measuredHeight)
+        }
+    }
+
+    @Test
+    fun `the badge never touches a glyph or a label, for all nineteen tiles at every grid tile width`() {
+        val a = activityWith(prefs())
+        val d = a.resources.displayMetrics.density
+        val painter = LangTilePainter()
+        for (wDp in listOf(48f, 50f, 52.4f, 54.7f, 60f, 70f)) for (tile in LangTiles.TILES) {
+            val v = laidOut(a, tile, wDp, LangTileView.Badge.READY)
+            val rect = android.graphics.RectF(0f, 0f, v.width.toFloat(), v.height.toFloat())
+            val bb = v.badgeBounds()
+            val g = painter.glyphBox(tile, rect, d)!!
+            val l = painter.labelBox(tile, rect, d)
+            assertFalse("${tile.code} at ${wDp}dp: badge $bb touches glyph $g", android.graphics.RectF.intersects(bb, g))
+            assertTrue("${tile.code} at ${wDp}dp: badge $bb is only ${(l.right.let { bb.left - it }) / d}dp from the label $l", bb.left - l.right >= 1.2f * d)
+            assertTrue("the badge stays inside the tile", bb.left >= 0f && bb.right <= rect.right && bb.top >= 0f && bb.bottom <= rect.bottom)
+        }
+    }
+
+    @Test
+    fun `no glyph or label ink is ever painted inside the badge circle, whatever the pack state or selection`() {
+        val a = activityWith(prefs())
+        val translateCodes = listOf("en", "hi", "es", "fr", "de", "it", "pt", "nl", "pl", "tr", "id", "ro")
+        var checked = 0
+        for (wDp in listOf(48f, 52.4f)) for (code in translateCodes) for (selected in listOf(false, true)) {
+            val tile = LangTiles.of(code)
+            val v = laidOut(a, tile, wDp, LangTileView.Badge.NONE, selected)   // the tile alone
+            val bmp = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888)
+            v.draw(android.graphics.Canvas(bmp))
+            val bb = v.badgeBounds()
+            val face = if (selected) tileColors.accent else tileColors.tileFill
+            var ink = 0
+            for (y in bb.top.toInt() until bb.bottom.toInt()) for (x in bb.left.toInt() until bb.right.toInt()) {
+                val dx = x + 0.5f - bb.centerX(); val dy = y + 0.5f - bb.centerY()
+                if (dx * dx + dy * dy > (bb.width() / 2f) * (bb.width() / 2f)) continue
+                if (bmp.getPixel(x, y) != face) ink++
+            }
+            assertEquals("$code at ${wDp}dp (selected=$selected): $ink ink pixels under the badge", 0, ink)
+            checked++
+        }
+        assertEquals(48, checked)
+    }
 }
