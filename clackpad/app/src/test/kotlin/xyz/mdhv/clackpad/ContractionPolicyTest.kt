@@ -41,13 +41,15 @@ class ContractionPolicyTest {
         assertNull(ContractionPolicy.fixFor("cant", "the"))
     }
 
+    // Changed in round 19 (second pass): `ill` used to need a trigger word before it; it is now the contraction after
+    // everything except the contexts that announce the adjective (TRAIN counts: 93 % of "ill" tokens are I'll).
     @Test
-    fun `ill is I'll only where the contraction is the likely reading`() {
-        for (prev in listOf("and", "that", "think", "okay", "but", "so", "guess", "maybe", "if")) {
+    fun `ill is I'll except where the word before it announces the adjective`() {
+        for (prev in listOf("and", "that", "think", "okay", "but", "so", "guess", "maybe", "if", "me", "later", "sure", "tom", "you")) {
             assertEquals(prev, "I${A}ll", ContractionPolicy.fixFor("ill", prev))
         }
         assertEquals("I${A}ll", ContractionPolicy.fixFor("ill", "", sentenceStart = true))
-        for (prev in listOf("feel", "was", "is", "been", "very", "too", "get", "fell", "the", "an", "treats")) {
+        for (prev in listOf("feel", "was", "is", "been", "very", "too", "get", "fell", "the", "an", "mentally", "seriously", "tom${A}s", "tom's", "or")) {
             assertNull(prev, ContractionPolicy.fixFor("ill", prev))
         }
         assertNull("no context at all: leave it", ContractionPolicy.fixFor("ill"))

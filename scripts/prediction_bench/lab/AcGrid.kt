@@ -242,6 +242,7 @@ fun main(args: Array<String>) {
         var fpN = 0; var fpSp = 0; var apo = 0
         val byCat = java.util.TreeMap<String, IntArray>()
         val offenders = HashMap<String, Int>()
+        val apoOffenders = HashMap<String, Int>()
         val tf = System.nanoTime()
         for (e in evs) {
             var fix: String? = if (e.eligible && e.ctx != null) ac.fixFor(e.w, e.ctx) else null
@@ -258,7 +259,7 @@ fun main(args: Array<String>) {
             fpN++
             val sp = kind == "spelling"
             if (sp) fpSp++
-            if (kind == "contraction") apo++
+            if (kind == "contraction") { apo++; if (verbose) apoOffenders.merge("${e.orig}>$out after '${e.ctx?.prev ?: ""}'", 1, Int::plus) }
             val a = byCat.getOrPut(e.cat) { IntArray(2) }; a[0]++; if (sp) a[1]++
             if (sp && verbose) offenders.merge("${e.orig}>$out (${e.cat})", 1, Int::plus)
         }
@@ -279,6 +280,7 @@ fun main(args: Array<String>) {
         print(sb)
         if (verbose) {
             offenders.entries.sortedByDescending { it.value }.take(40).forEach { println("      FP ${it.key} x${it.value}") }
+            apoOffenders.entries.sortedByDescending { it.value }.take(60).forEach { println("      APO ${it.key} x${it.value}") }
             wrongs.take(40).forEach { println("      WRONG $it") }
         }
     }

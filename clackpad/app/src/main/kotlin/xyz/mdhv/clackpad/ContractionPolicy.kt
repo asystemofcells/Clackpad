@@ -13,7 +13,9 @@ package xyz.mdhv.clackpad
  *  - [ALWAYS]: the apostrophe-less spelling is not an English word, or is so rare
  *    next to the contraction that rewriting it is right at least 98 % of the time
  *    (`dont`, `im`, `thats`; `cant` 4,264 contractions to 51 plain words in edited text, `wont` 2,658 to 46).
- *  - [CONTEXTUAL]: the stem is also a real word (`ill`, `lets`, `its`, `hell`, `id`,
+ *  - `ill`: the contraction in 93 % of edited text, so it is rewritten unless the word before it announces the
+ *    adjective (see [illIsTheAdjectiveAfter]).
+ *  - [CONTEXTUAL]: the stem is also a real word (`lets`, `its`, `hell`, `id`,
  *    `shed`, `wed`). It is rewritten ONLY when the word before it (or the start of
  *    the sentence) is one after which the contraction is the reading in at least
  *    88 % of edited text. The trigger lists below were picked from counts in the
@@ -66,13 +68,6 @@ object ContractionPolicy {
     private class Ctx(val fix: String, val after: Set<String>)
 
     private val CONTEXTUAL: Map<String, Ctx> = mapOf(
-        "ill" to Ctx(
-            "I${A}ll",
-            setOf(
-                "^", "and", "that", "think", "okay", "ok", "but", "so", "guess", "maybe", "thanks", "then", "right", "time",
-                "if", "you", "know", "promise", "now", "sure", "me", "tomorrow", "whether", "hope", "today", "yeah", "again", "what",
-            ),
-        ),
         "lets" to Ctx("let${A}s", setOf("^", "so", "now", "but", "ok", "on")),
         "its" to Ctx(
             "it${A}s",
@@ -104,10 +99,29 @@ object ContractionPolicy {
             return fix
         }
         if (lowerWord == "wont") return if (prev in WONT_NOT_AFTER) null else "won${A}t"
-        val c = CONTEXTUAL[lowerWord] ?: return null
         val key = if (sentenceStart) "^" else prev
+        if (lowerWord == "ill") return if (key.isNotEmpty() && !illIsTheAdjectiveAfter(key)) "I${A}ll" else null
+        val c = CONTEXTUAL[lowerWord] ?: return null
         return if (key.isNotEmpty() && key in c.after) c.fix else null
     }
+
+    /**
+     * `ill` is the contraction in 93 % of edited text (TRAIN: 3,153 "I'll" to 234 "ill"), and the adjective announces itself
+     * in the word before it: a form of "be" / a linking verb ("was ill", "fell ill", "feel ill", "seems ill"), a degree word
+     * ("very ill"), an -ly adverb ("mentally ill", "seriously ill"), a determiner or possessive ("the ill", "his ill"). So this
+     * stem is rewritten after everything EXCEPT those (97.9 % of the TRAIN cases it then fires on are the contraction,
+     * 99.1 % of the contractions are reached), where the other look-alikes need a whitelist.
+     */
+    private fun illIsTheAdjectiveAfter(prev: String): Boolean =
+        prev in ILL_ADJECTIVE_AFTER || (prev.length > 4 && prev.endsWith("ly")) || prev.endsWith("'s") || prev.endsWith("${A}s")
+
+    private val ILL_ADJECTIVE_AFTER = setOf(
+        "was", "were", "is", "are", "am", "be", "been", "being", "become", "became", "becomes", "get", "gets", "got", "getting",
+        "fell", "fall", "falls", "fallen", "falling", "felt", "feel", "feels", "feeling", "look", "looks", "looked", "looking",
+        "seem", "seems", "seemed", "very", "too", "quite", "rather", "fairly", "somewhat", "a", "an", "the", "no", "any",
+        "his", "her", "their", "my", "our", "your", "these", "those", "of", "to", "with", "for", "from", "by", "at", "in", "into",
+        "out", "make", "makes", "made", "keep", "speak", "or",
+    )
 
     /**
      * A token typed in ALL CAPS ("DONT", shouting) gets the unambiguous forms only: no context rule, and not `IM`
