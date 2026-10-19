@@ -351,6 +351,13 @@ class HorizKeebService : InputMethodService() {
      * clipboard-capture listener.
      */
     private var currentPrivateMode = false
+    /** Round 20 — the focused field takes an e-mail address, a web address or a search filter
+     *  ([isRawTextInputType]): the typing engine leaves what is typed there exactly as typed, so the "Fix typos"
+     *  chip is never offered there (and a tap would not capitalise a search box's lower-case query). */
+    private var currentRawTextField = false
+    /** Round 20 — what the focused field asks to auto-capitalise ([computeFieldCapsRequest]; 0 = none, a search
+     *  box or any field whose app set no cap flag). Gates the sentence-capital rule of the "Fix typos" pass. */
+    private var currentCapsRequest = FieldCaps.DEFAULT
     /** item5-x1's learning gate for the FOCUSED field, refreshed once per
      *  field start alongside [currentPrivateMode] — see [isNeverLearnField]. */
     private var currentNeverLearnField = false
@@ -1458,17 +1465,7 @@ class HorizKeebService : InputMethodService() {
     }
 
     /**
-     * item5-x2 — recomputes whether the native suggestion strip's ✓
-     * "Local proofreading" chip should show: `proofread_on` is on, the
-     * field actually HAS TEXT, and it is not gated private/sensitive.
-     * Mirrors keyboard.html's own chip, which additionally hides once ML
-     * Kit GenAI grammar is available for the field ([doAiSupported] — the
-     * same predicate [refreshToolsCapabilities] uses for `aiAvailable`) —
-     * once a real AI rewrite exists there is no reason to also offer the
-     * deterministic, punctuation-only pass.
-     */
-    /**
-     * item5-x2 — the native ✓ chip's actual effect: reads the text BEFORE
+     * item5-x2 — the native "Fix typos" chip's actual effect (round 20: it was a bare ✓): reads the text BEFORE
      * the cursor, runs [VernacularGuard.deterministicProofread] (repeated-
      * word collapse, double-space/space-before-punct tightening, sentence
      * capitalisation), and — only if it actually changed anything — swaps
@@ -1485,6 +1482,8 @@ class HorizKeebService : InputMethodService() {
      */
     private fun doProofread() {
         val ic = currentInputConnection ?: return
+        // Round 20 — an address / search / filter field is left exactly as typed (the engine's own rule).
+        if (currentRawTextField) return
         val before = ic.getTextBeforeCursor(4000, 0)?.toString() ?: return
         if (before.isEmpty()) return
         val store = VernacularStore.load(prefs())
@@ -1492,6 +1491,7 @@ class HorizKeebService : InputMethodService() {
             before,
             isAttestedPair = { w -> VernacularStore.isAttestedReduplication(store, w) },
             codeMode = currentCodeMode,
+            capitalise = proofreadCapitalises(),
         )
         if (fixed == before) return
         lastSelfEditMs = System.currentTimeMillis()
@@ -1500,15 +1500,71 @@ class HorizKeebService : InputMethodService() {
         ic.commitText(fixed, 1)
         ic.endBatchEdit()
         clearAuthored()
+        // Round 20 — what the chip offered to fix is fixed now: withdraw it at once rather than
+        // leave it up until the next keystroke's probe (a second tap would find nothing to do).
+        proofreadWouldChange = false
+        refreshProofreadChip()
     }
 
+    /**
+     * Round 20 — whether [VernacularGuard.proofreadWouldChange] last said "yes, the text just typed has
+     * something the Fix typos chip would fix". Fed by [engineHost]'s [EngineHost.onProofreadProbe], i.e. by the
+     * read [NativeTypingEngine.candidates] already makes on every keystroke — the chip costs no InputConnection
+     * round trip of its own (the old gate did one `getTextBeforeCursor(1)` per keystroke just to learn "has
+     * any text"). Cleared on a new field and when the proofread itself runs.
+     */
+    private var proofreadWouldChange = false
+
+    /** [EngineHost.onProofreadProbe]'s body, split out so a test can drive it without an engine. The attested-pair
+     *  predicate is the same [VernacularStore.isAttestedReduplication] [doProofread] runs (so a user's own
+     *  "different different" never raises the chip), over a store parsed once per change
+     *  ([VernacularStore.loadCached]), and only consulted if the text even contains a repeated pair. */
+    private fun probeProofread(recent: String, atFieldStart: Boolean) {
+        val would = proofreadAllowedHere() &&
+            VernacularGuard.proofreadWouldChange(
+                recent, atFieldStart,
+                isAttestedPair = { w -> VernacularStore.isAttestedReduplication(VernacularStore.loadCached(prefs()), w) },
+                codeMode = false,
+                capitalise = proofreadCapitalises(),
+            )
+        if (would == proofreadWouldChange) return
+        proofreadWouldChange = would
+        refreshProofreadChip()
+    }
+
+    /** Round 20 — what THIS field asks of the "Fix typos" pass (see [proofreadAllowedHere] /
+     *  [proofreadCapitalises]), read once per field start from its [EditorInfo]. */
+    private fun noteProofreadField(info: EditorInfo?) {
+        currentRawTextField = isRawTextInputType(info?.inputType ?: 0)
+        currentCapsRequest = fieldCapsRequest(info)
+    }
+
+    /** Round 20 — the "Fix typos" pass is only ever offered in a prose field: never in Private Mode, a code app,
+     *  or an address / search / filter field ([currentRawTextField]) that the engine leaves exactly as typed. */
+    private fun proofreadAllowedHere(): Boolean = !currentPrivateMode && !currentCodeMode && !currentRawTextField
+
+    /** Round 20 — whether the pass may capitalise sentences HERE: only where the focused field asked for capitals
+     *  ([currentCapsRequest] != 0; a search box or a field whose app set no cap flag asks for none) and the user's
+     *  own Auto-capitalise setting is on (it can only ever switch capitals off, [FieldCaps.wants]). */
+    private fun proofreadCapitalises(): Boolean = currentCapsRequest != 0 && prefBool(prefs(), "autocap_on", true)
+
+    /**
+     * item5-x2 — recomputes whether the native suggestion strip's "Fix typos" chip should show: `proofread_on`
+     * is on, [proofreadWouldChange] says tapping it WOULD fix something in the text just typed, it is not a
+     * private/code field, no whole-strip chip is up, and ML Kit GenAI grammar is NOT available for the field
+     * ([doAiSupported] — the same predicate [refreshToolsCapabilities] uses for `aiAvailable`; once a real AI
+     * "Fix grammar" exists in the Tools Panel's AI tab there is no reason to also offer the deterministic pass).
+     * Mirrors keyboard.html's own chip on that last point. Round 20: it used to be a bare ✓ shown whenever the
+     * field had any text at all.
+     */
     private fun refreshProofreadChip() {
         val on = prefBool(prefs(), "proofread_on", true)
-        val hasText = !currentPrivateMode &&
-            (currentInputConnection?.getTextBeforeCursor(1, 0)?.isNotEmpty() == true)
-        // item6-h — never offer both trailing-strip chips at once (they'd
-        // physically overlap: the Complete chip fills the whole strip,
-        // [drawProofreadChip] draws unconditionally over whatever's there).
+        // Round 20 — "would tapping it fix anything?" ([proofreadWouldChange]), not "does the field have
+        // any text?". Private mode and code fields never offer it (collapsing runs of spaces would eat a
+        // code indentation).
+        val hasText = proofreadAllowedHere() && proofreadWouldChange
+        // item6-h — never offer both chips at once: the Complete chip owns the whole strip, and the board
+        // draws "Fix typos" only in ordinary-candidate mode anyway.
         // gap4/8-landscape-chips — drives BOTH boards now, same "one host
         // decision, both views told" pattern as [doSetLang2]'s glow refresh:
         // [refreshCompleteChip] is always called immediately before this at
@@ -4879,6 +4935,8 @@ class HorizKeebService : InputMethodService() {
             return currentInputConnection?.getTextAfterCursor(n, 0)?.toString() ?: ""
         }
         override fun apply(ops: List<EditOp>) = applyEngineOps(ops)
+        // Round 20 — the "Fix typos" chip's gate, fed by the engine's own per-keystroke context read.
+        override fun onProofreadProbe(recent: String, atFieldStart: Boolean) = probeProofread(recent, atFieldStart)
         override fun setPendingChoice(c: NativeKeyboardView.PendingChoice?) {
             // RISK 3 — a shown choice must not sit under a stale inline-
             // autofill offer; a hidden one restores nothing on its own (the
@@ -9150,6 +9208,7 @@ class HorizKeebService : InputMethodService() {
         currentAdaptiveMode = computeAdaptiveInputMode(info?.inputType ?: 0, currentCodeMode)
         // P2.1 — recompute the privacy gate on every field focus change.
         currentPrivateMode = computePrivateMode(info)
+        noteProofreadField(info)
         // item5-x1 — recompute the (broader) learning gate once per field
         // start too, rather than calling AppPrivacyRules.isNeverLearnApp
         // (which re-parses JSON from prefs on every call — see its own
@@ -9161,7 +9220,7 @@ class HorizKeebService : InputMethodService() {
         // runs inline, only lazily at the next word boundary (RISK 5).
         runCatching {
             engine().applyPrefs(prefs())
-            engine().onFieldStart(pkg, currentNeverLearnField, currentPrivateMode, fieldCapsRequest(info), currentCodeMode, isRawTextInputType(info?.inputType ?: 0))
+            engine().onFieldStart(pkg, currentNeverLearnField, currentPrivateMode, currentCapsRequest, currentCodeMode, currentRawTextField)
         }
         // typing-6/item — a dismissal is scoped to the field/app it happened
         // in, same as [smartChipDismissed]'s own JS reset points never
@@ -9175,11 +9234,13 @@ class HorizKeebService : InputMethodService() {
         // item5-e — the etched ✱ must reflect THIS field's app from the very
         // first keystroke, same re-push discipline as everything else here.
         refreshSpaceStatusGlyphs()
-        // item5-x2 — likewise the ✓ proofread chip: a field that already has
-        // text when focus lands on it (autofilled, previously typed) should
-        // show the chip immediately, not only after the next keystroke.
+        // item5-x2 — likewise the proofread chip. Round 20: it is offered only when the text JUST TYPED
+        // has something to fix, which a field that merely has text when focus lands on it (autofilled,
+        // previously typed) does not tell us — the probe runs with the first keystroke, so the previous
+        // field's answer is dropped here rather than carried into this one.
         // item6-h — same reasoning for the Complete chip; must run FIRST so
         // refreshProofreadChip's own mutual-exclusion check sees it.
+        proofreadWouldChange = false
         refreshCompleteChip()
         refreshProofreadChip()
         // WAVE E — the native tools panel's own capabilities cache (canRecover/

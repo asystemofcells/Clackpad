@@ -689,8 +689,13 @@ class NativeKeyboardView @JvmOverloads constructor(
          *  centres where the owner's reference has them (~68/~202 du). */
         const val STRIP_ACTION_W = 135f
         /** The pinned book icons' drawn height (scaled by `sugg_size`) —
-         *  ~74% of the default 106-du strip, per the owner's reference. */
-        const val STRIP_ACTION_ICON_H = 78f
+         *  ~66% of the default 106-du strip. Round 20: the owner asked for the
+         *  dictionary and thesaurus icons to be "about 10% smaller"; this was
+         *  78 du (~74% of the strip, the owner's original reference), now
+         *  [StripChipMath.ACTION_ICON_H_WAS] x [StripChipMath.ACTION_ICON_SHRINK]. Only
+         *  the DRAWN size shrank: [STRIP_ACTION_W] (the hit box) and the icon centres
+         *  are untouched. */
+        const val STRIP_ACTION_ICON_H = StripChipMath.ACTION_ICON_H
         /** A pressed action's icon alpha (out of 255) — dimmed under the finger. */
         const val STRIP_ACTION_PRESSED_ALPHA = 120
         /** The ink of the letters printed on the solid Similar book. */
@@ -721,9 +726,8 @@ class NativeKeyboardView @JvmOverloads constructor(
         /** How far the divider is inset from the ribbon's top/bottom edges —
          *  same 10 design units `.cprbn-sep{margin:10px 0}` uses. */
         const val STRIP_DIVIDER_INSET = 10f
-        /** item5-x2 — the ✓ proofread glyph's own drawn width (design units),
-         *  used only to size [NativeKeyboardView.proofreadRect]'s hit/draw box. */
-        const val PROOFREAD_GLYPH_W = 40f
+        /** Round 20 — the proofread chip's label, see [StripChipMath.PROOFREAD_LABEL]. */
+        const val PROOFREAD_LABEL = StripChipMath.PROOFREAD_LABEL
 
         // ── round-5/item1 — the in-keyboard query mode's own metrics. The
         // BANDS are not new geometry: the query readout fills the existing
@@ -761,31 +765,19 @@ class NativeKeyboardView @JvmOverloads constructor(
         const val SEARCH_EMOJI_FONT_FRAC = 0.62f
         /** The "type to search"/"no matches" line in the results band. */
         const val SEARCH_HINT_FONT = 30f
-        /** typing-1/item G — `.cprbn.nomag.punctrow{padding:0 18px}`, read off
-         *  the live `renderPendingChoice()` DOM via acchoice_ref.mjs (see the
-         *  stage's own verify step) rather than guessed from the brief's CSS
-         *  line reference. */
-        const val PENDING_CHOICE_PAD = 18f
-        /** `.cprbn-sc.fixed.ac-choice{margin:0 10px}` — same source as above. */
-        const val PENDING_CHOICE_MARGIN = 10f
-        /** `.cprbn-sc{font-size:calc(44px*var(--sugg,1))}` for the pending
-         *  choice pair specifically (NOT [SUGG_FONT_PX] — the ordinary
-         *  suggestion items are 50px; the acchoice pair measured 44px). */
-        const val PENDING_CHOICE_FONT_PX = 44f
-        /** `.cprbn-sc.fixed{min-width:calc(60px*var(--sugg,1))}` — the smart-
-         *  action row's items (`renderSmartActionChips`, keyboard.html
-         *  ~5199-5222) reuse this exact class, unlike the ac-choice pills. */
-        const val FIXED_CHIP_MIN_W = 60f
-        /** `.cprbn-sc.fixed{padding:0 6px}`. */
-        const val FIXED_CHIP_PAD_X = 6f
-        /** `.cprbn-sc.fixed{font-size:calc(44px*var(--sugg,1))}` — happens to
-         *  equal [PENDING_CHOICE_FONT_PX] (both measured 44px live), kept as
-         *  its own named constant since the two rows are visually distinct
-         *  CSS classes (`.fixed` vs `.ac-choice`) that could diverge later. */
-        const val FIXED_CHIP_FONT_PX = 44f
-        /** The phone row's "Yes" pill: horizontal padding either side of its
-         *  label, so the pill reads as a button rather than a tinted word. */
-        const val SMART_YES_PAD_X = 34f
+        /** Round 20 — every chip on the strip (the pending-choice pair, the glide
+         *  alternatives, the smart-chip row, the Complete chip, "Fix typos") is
+         *  sized by [StripChipMath] and set in the strip's ORDINARY suggestion type
+         *  ([SUGG_FONT_PX] x sugg_size). The old per-row constants this replaced
+         *  (`PENDING_CHOICE_PAD` 18, `PENDING_CHOICE_MARGIN` 10, a 44 du font a
+         *  notch BELOW the 50 du suggestions, `FIXED_CHIP_PAD_X` 6,
+         *  `SMART_YES_PAD_X` 34) are exactly why the boxes hugged their text. */
+        /** The flash message's alpha (out of 255). Was 115 (`opacity:.45`) at 28 du;
+         *  the line is now set at the ordinary suggestion size, where a whisper
+         *  would just read as disabled. */
+        const val FLASH_ALPHA = 217
+        /** See [drawChip]'s ellipsize call: float-ulp slack on the room a chip's label gets. */
+        const val CHIP_TEXT_SLACK = 0.5f
         /** The phone row's "Act on <number>?" prompt — the strip's `#cfcdda`
          *  legend grey at ~80%, a step back from the tappable items. */
         val SMART_QUESTION_COLOR = Color.argb(204, 207, 205, 218)
@@ -1239,6 +1231,10 @@ class NativeKeyboardView @JvmOverloads constructor(
         }
     /** Test seam only — the scrolling candidate viewport (design units). */
     internal fun stripViewportForTest(): RectF = RectF(stripViewport())
+    /** Test seam only — the chip-less viewport the strip is laid out and clamped against ([stripLayoutViewport]). */
+    internal fun stripLayoutViewportForTest(): RectF = RectF(stripLayoutViewport())
+    /** Test seam only — true while candidate [i] is withheld because the "Fix typos" chip would cut it. */
+    internal fun suggBehindChipForTest(i: Int): Boolean = suggBehindChip(i)
     /** Test seam only — the dock-magnify focal x the strip and its background
      *  lens both use. See [stripMagFocusX]. */
     internal val stripMagFocusXForTest: Float get() = stripMagFocusX()
@@ -1307,13 +1303,20 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  concept of its own. Dims the ✱ only; never affects the pull-well
      *  glyph (see that function's own doc). */
     private var vernacularPausedHere = false
-    // ── item5-x2: the "Local proofreading" ✓ chip ──────────────────────────
-    /** Whether the host currently wants the ✓ chip shown — it decides
-     *  `proofread_on` AND "does the field have text" AND "is ML Kit GenAI
-     *  grammar NOT already available" (the JS hides its own chip once
-     *  `CFG.aiAvailable`, mirrored here — see [setProofreadAvailable]). This
-     *  view tracks none of those inputs itself. */
+    // ── item5-x2: the "Local proofreading" chip (round 20: a labelled "Fix typos" chip) ──
+    /** Whether the host currently wants the "Fix typos" chip shown — it
+     *  decides `proofread_on` AND "would [VernacularGuard.deterministicProofread]
+     *  actually change the text just typed" ([VernacularGuard.proofreadWouldChange],
+     *  fed from the read [NativeTypingEngine.candidates] already makes on every
+     *  keystroke) AND "is ML Kit GenAI grammar NOT already available" (the JS
+     *  hides its own chip once `CFG.aiAvailable`, mirrored here — see
+     *  [setProofreadAvailable]). This view tracks none of those inputs itself. */
     private var showProofreadChip = false
+    /** [onStripDown] landed on the "Fix typos" chip — the same "was the DOWN
+     *  over this target" bookkeeping [pressedPrimaryChip] does, needed because
+     *  [pressedSugg] alone never goes `>= 0` over the chip and the ACTION_UP
+     *  branch would never reach [onStripUp] for it. */
+    private var pressedProofread = false
     /** item6-h — the "Complete" chip: when non-null, REPLACES the entire
      *  suggestion strip (see [drawSuggestionStrip]'s own early-return chain)
      *  with one full-width accent chip reading this text, exactly like
@@ -1502,12 +1505,6 @@ class NativeKeyboardView @JvmOverloads constructor(
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
     }
-    /** typing-1/item G — the pending typed-vs-fixed chip pair's text paint;
-     *  see [drawPendingChoice]. */
-    private val pendingChoicePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        typeface = Typeface.create("sans-serif", Typeface.BOLD)
-    }
     /** item5-d's flash line — `.cprbn-swipe-hint{font-size:24px;color:var(--dim);
      *  opacity:.45}` as overridden inline by `flashMsg()` itself
      *  (`font-size:28px`, left-aligned instead of centred) — see [flash]. */
@@ -1529,15 +1526,6 @@ class NativeKeyboardView @JvmOverloads constructor(
     private val spaceStatusStarPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.LEFT
         textSize = 34f
-    }
-    /** item5-x2's ✓ proofread chip — same legend colour/weight as the
-     *  suggestion strip's own non-primary items so it reads as PART of the
-     *  strip rather than a foreign control. */
-    private val proofreadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        textSize = 34f
-        typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        color = Color.parseColor("#cfcdda")
     }
     private val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
@@ -2073,11 +2061,17 @@ class NativeKeyboardView @JvmOverloads constructor(
         invalidate()
     }
 
-    /** item5-x2 — show or hide the trailing-end ✓ proofread chip. See
-     *  [showProofreadChip]'s own doc for what decides this on the host side. */
+    /** item5-x2 — offer (or withdraw) the trailing-end "Fix typos" chip. See
+     *  [showProofreadChip]'s own doc for what decides this on the host side.
+     *  Round 20: only the VISIBLE candidate area gives up the chip's width
+     *  while it shows ([stripViewport]); the layout the candidates are
+     *  anchored and clamped against ([stripLayoutViewport]) does not, so the
+     *  chip coming and going — it now does so per keystroke — never moves a
+     *  candidate or the typed-word divider. */
     fun setProofreadAvailable(show: Boolean) {
         if (showProofreadChip == show) return
         showProofreadChip = show
+        if (!show) pressedProofread = false
         invalidate()
     }
 
@@ -2247,19 +2241,86 @@ class NativeKeyboardView @JvmOverloads constructor(
     internal fun glideTrailForTest(): List<PointF>? = glideTrail
     internal fun glidePathSizeForTest(): Int = glidePath.size
 
-    /** The ✓ chip's hit/draw box — a fixed-width zone at the trailing
-     *  (right) end of the suggestion band, deliberately NOT part of
-     *  [suggRects]/[updateSuggestionLayout]'s dock-magnify centring (that
-     *  layout is keyed off the PRIMARY suggestion's centre; folding a 4th,
-     *  always-present item into it would shift every suggestion's position
-     *  whenever the chip toggles on/off). Same band metrics
-     *  ([suggAt]/[onStripUp]) otherwise — width chosen to match a single
-     *  suggestion item's typical padding ([SUGG_PAD_X] each side around one
-     *  glyph). */
+    /** The "Fix typos" chip's draw box — a labelled chip ([PROOFREAD_LABEL],
+     *  sized by [StripChipMath.trailing]) at the trailing (right) end of the
+     *  reachable band. Round 20: it was a bare 84 du zone holding an
+     *  unlabelled "✓", always drawn over the last candidate; it is now
+     *  offered only while [showProofreadChip] says tapping it WOULD fix
+     *  something, only while ordinary candidates own the band
+     *  ([stripCandidateMode]: every other mode has its own whole-band chips),
+     *  and never in Trackpad-Row mode ([stripSilent]). While it shows,
+     *  [stripViewport] stops short of it, so the candidates are clipped to
+     *  the room left and can never run underneath it, and a candidate that
+     *  would be cut by that edge is not drawn at all ([suggBehindChip]).
+     *  Nothing is re-laid out: the strip is anchored and clamped against
+     *  [stripLayoutViewport], which ignores the chip, so the chip appearing
+     *  or leaving moves neither a candidate nor the divider. */
     private fun proofreadRect(): RectF? {
-        if (!showProofreadChip || geometry.suggH <= 0) return null
-        val w = 2 * SUGG_PAD_X + PROOFREAD_GLYPH_W
-        return RectF(geometry.kbw - w, 0f, geometry.kbw.toFloat(), geometry.suggH.toFloat())
+        if (!showProofreadChip || geometry.suggH <= 0 || stripSilent() || !stripCandidateMode()) return null
+        val natural = measureChipText(PROOFREAD_LABEL) + 2f * chipPadX()
+        return StripChipMath.trailing(natural, stripBandRight(), chipBandH())
+    }
+
+    /** TEST-ONLY: the "Fix typos" chip's box in design units, `null` when it is not showing. */
+    internal fun proofreadChipRectForTest(): RectF? = proofreadRect()?.let { RectF(it) }
+
+    /** TEST-ONLY: the touch target [onStripDown] hit-tests the chip against. */
+    internal fun proofreadChipHitRectForTest(): RectF? = proofreadRect()?.let { StripChipMath.hitBox(it, chipBandH()) }
+
+    /** TEST-ONLY: the pending-choice chips' boxes (design units), `null` entries when absent. */
+    internal fun pendingChoiceRectsForTest(): List<RectF?> = pendingChoiceRects.map { it?.let { r -> RectF(r) } }
+
+    /** TEST-ONLY: the glide-alternative chips' boxes, design units. */
+    internal fun glideAltRectsForTest(): List<RectF> = glideAltRects.map { RectF(it) }
+
+    /** TEST-ONLY: the Complete chip's drawn box, design units. */
+    internal fun primaryChipDrawRectForTest(): RectF? =
+        if (primaryChip == null || geometry.suggH <= 0 || stripSilent()) null
+        else StripChipMath.full(stripBandLeft(), stripBandRight(), chipBandH())
+
+    /** TEST-ONLY: the horizontal padding every chip uses, design units. */
+    internal fun chipPadXForTest(): Float = chipPadX()
+
+    /** TEST-ONLY: the type size chips are set in, design units. */
+    internal fun chipFontPxForTest(): Float = chipFontPx()
+
+    /** TEST-ONLY: the ordinary suggestion text size, design units — what no chip may undercut. */
+    internal fun suggestionFontPxForTest(): Float = SUGG_FONT_PX * suggSizeVal
+
+    /** TEST-ONLY: the strip band's height, design units. */
+    internal fun stripBandHForTest(): Float = geometry.suggH.toFloat()
+
+    /** TEST-ONLY: the function row's top, design units (what chips must stay above in ordinary mode). */
+    internal fun funcYForTest(): Float = geometry.funcY.toFloat()
+
+    /** TEST-ONLY: every hit-testable rect the strip owns right now, design units. Empty in Trackpad-Row mode. */
+    internal fun stripHitRectsForTest(): List<RectF> = buildList {
+        addAll(stripActionRects)
+        addAll(suggRects)
+        pendingChoiceRects.forEach { if (it != null) add(it) }
+        addAll(glideAltRects)
+        addAll(smartChipRects)
+        primaryChipRect()?.let { add(it) }
+        proofreadRect()?.let { add(it) }
+    }
+
+    /** TEST-ONLY: a design-unit point in the real touch space, for a test
+     *  that wants to hit-test through [onTouchEvent]. Mirrors [toDesignX]'s inverse. */
+    internal fun designToViewXForTest(xd: Float): Float = xd * scale + xOffset
+
+    /** TEST-ONLY: the matching Y. */
+    internal fun designToViewYForTest(yd: Float): Float = yd * scale
+
+    /** TEST-ONLY: [scale], px per design unit. */
+    internal fun scaleForTest(): Float = scale
+
+    /** TEST-ONLY: whether Define/Similar's icon drawing box (design units) for [index]. */
+    internal fun stripActionIconBoundsForTest(index: Int): RectF? {
+        val box = stripActionRects.getOrNull(index) ?: return null
+        val k = STRIP_ACTION_ICON_H * suggSizeVal / StripBookIcons.GRID_H
+        val w = (if (index == 1) StripBookIcons.SIMILAR_W else StripBookIcons.DEFINE_W) * k
+        val h = StripBookIcons.GRID_H * k
+        return RectF(box.centerX() - w / 2f, box.centerY() - h / 2f, box.centerX() + w / 2f, box.centerY() + h / 2f)
     }
 
     fun flash(text: String, ms: Long = 1800) {
@@ -2554,6 +2615,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         pressedSmartChip = -1
         pressedStripAction = -1
         stripActionSwipeIndex = -1
+        pressedProofread = false
         stripDragging = false
         popupKey = null
 
@@ -2589,6 +2651,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         }
         updateSuggestionLayout()
         updatePendingChoiceLayout()
+        updateGlideAltLayout()
         updateSmartChipLayout()
         updateSearchLayout()
         notifyA11yKeysChanged()
@@ -2716,6 +2779,19 @@ class NativeKeyboardView @JvmOverloads constructor(
     fun setToolsRowModeActive(active: Boolean) {
         if (toolsRowModeActive == active) return
         toolsRowModeActive = active
+        // Round 20 — the strip is silent while the row sits in its band ([stripSilent]), so
+        // every strip layout (and any in-flight press) is dropped on entry and rebuilt on
+        // exit from the state the host already pushed, rather than left to draw or hit-test
+        // from rects laid out for a strip that is no longer there.
+        if (active) {
+            pressedSugg = -1; pressedPendingChoice = -1; pressedGlideAlt = -1; pressedSmartChip = -1
+            pressedStripAction = -1; stripActionSwipeIndex = -1; pressedPrimaryChip = false
+            pressedProofread = false; stripDragging = false
+        }
+        updateSuggestionLayout()
+        updatePendingChoiceLayout()
+        updateGlideAltLayout()
+        updateSmartChipLayout()
         requestLayout()
         invalidate()
     }
@@ -2963,10 +3039,14 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     /**
      * The scrolling candidate area, design units — the reachable band minus
-     * the pinned action block on the left. The trailing ✓ chip ([proofreadRect])
-     * is deliberately NOT subtracted, exactly as before: it toggles with the
-     * field's text rather than with the word being typed, and folding it in
-     * would re-anchor the divider every time it appeared.
+     * the pinned action block on the left. This is the viewport the strip is
+     * LAID OUT, anchored, clamped and dragged against, and it deliberately
+     * does NOT depend on the "Fix typos" chip: the chip is contextual (it
+     * comes and goes per keystroke), and a viewport that shrank with it
+     * changed [updateSuggestionLayout]'s `padHalf` and scroll clamp, so every
+     * candidate and the typed-word divider jumped each time it toggled (the
+     * round-20 review measured -11 px at rest and -100 px in one-hand mode).
+     * What the chip takes is applied only where it is seen: see [stripViewport].
      *
      * Derived from the LAID-OUT [stripActionRects] rather than re-measuring
      * [stripActionLabels] on the spot, so the viewport and the pinned block
@@ -2975,9 +3055,33 @@ class NativeKeyboardView @JvmOverloads constructor(
      * be both wasted work and a second source of truth able to drift from the
      * rects actually drawn.
      */
-    private fun stripViewport(): RectF {
+    private fun stripLayoutViewport(): RectF {
         val left = if (stripActionRects.isEmpty()) stripBandLeft() else stripActionRects.last().right + STRIP_ACTION_EDGE
         return RectF(left, 0f, stripBandRight(), geometry.suggH.toFloat())
+    }
+
+    /**
+     * The part of [stripLayoutViewport] the candidates are actually visible
+     * (clipped, drawn, hit-tested) in: it stops [StripChipMath.GAP] short of
+     * the "Fix typos" chip while that shows, so a candidate can never run
+     * underneath it. A candidate the edge would cut in half is not drawn at
+     * all ([suggBehindChip]) rather than left as a stray fragment of a glyph
+     * beside the chip. Layout space is untouched, so nothing moves when the
+     * chip toggles.
+     */
+    private fun stripViewport(): RectF {
+        val full = stripLayoutViewport()
+        val chip = proofreadRect() ?: return full
+        return RectF(full.left, full.top, minOf(full.right, chip.left - StripChipMath.GAP), full.bottom)
+    }
+
+    /** True while candidate [i] would be cut by, or run under, the "Fix typos" chip: its text would not fit
+     *  whole inside [stripViewport]. Such a candidate is neither drawn nor hit-testable (a tap on the sliver of it
+     *  that is still on screen would pick a word nobody can see). Always false without the chip. */
+    private fun suggBehindChip(i: Int): Boolean {
+        val chip = proofreadRect() ?: return false
+        val box = suggRects.getOrNull(i) ?: return false
+        return box.right - SUGG_PAD_X + stripScrollX > chip.left - StripChipMath.GAP
     }
 
     /**
@@ -2998,7 +3102,7 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  — against the VIEWPORT's width, for the same reason as
      *  [stripMagFocusX]. */
     private fun stripMagRadius(): Float =
-        maxOf(SUGG_MAG_R_FLOOR, SUGG_MAG_R_FRAC * stripViewport().width())
+        maxOf(SUGG_MAG_R_FLOOR, SUGG_MAG_R_FRAC * stripLayoutViewport().width())
 
     /**
      * R10-1 — [drawSuggestionStrip]'s magnify-scale pivot for candidate [i]
@@ -3101,7 +3205,9 @@ class NativeKeyboardView @JvmOverloads constructor(
         stripActionRects.clear()
         stripDividerX = null
         stripTotalWidth = 0f
-        if (geometry.suggH <= 0) { stripScrollX = 0f; return }
+        // Round 20 — silent in Trackpad-Row mode: no pinned actions, no candidate rects, so
+        // nothing can be hit-tested (or drawn from a stale rect) under the function row.
+        if (geometry.suggH <= 0 || stripSilent()) { stripScrollX = 0f; return }
 
         // ── the pinned block first: it decides the viewport everything else
         //    is measured against. ──
@@ -3116,7 +3222,9 @@ class NativeKeyboardView @JvmOverloads constructor(
         }
 
         if (symLayer || suggestions.isEmpty()) { stripScrollX = 0f; return }
-        val viewport = stripViewport()
+        // Round 20 — the CHIP-LESS viewport: see [stripLayoutViewport] for why the anchor and the clamp must not
+        // depend on whether "Fix typos" happens to be showing.
+        val viewport = stripLayoutViewport()
         val vw = viewport.width().coerceAtLeast(1f)
 
         ribbonPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
@@ -3175,85 +3283,68 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  layout space's origin is the board's left edge, but the strip starts
      *  where the pinned actions end. */
     private fun stripDragRange(): ClosedFloatingPointRange<Float> {
-        val viewport = stripViewport()
+        val viewport = stripLayoutViewport()
         val vw = viewport.width().coerceAtLeast(1f)
         return if (stripTotalWidth > vw) (viewport.left + vw - stripTotalWidth)..viewport.left
         else stripScrollX..stripScrollX
     }
 
+    // ─────────────────────────────────────────────────────────────────────
+    // Round 20 / A — ONE chip treatment for everything the strip draws as a
+    // button. See [StripChipMath]'s own doc for the rule, and for why the old
+    // boxes were cramped (every row sized its chip from the TEXT ALONE).
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** Design units per real dp on this board — what turns "14dp of padding"
+     *  into board units (a phone's dp is ~4 du wide at 1215 px, so the dp
+     *  floor, not the du floor, is what binds there). */
+    private fun duPerDp(): Float = resources.displayMetrics.density / scale.coerceAtLeast(0.0001f)
+
+    /** Horizontal padding inside a chip, design units. */
+    private fun chipPadX(): Float = StripChipMath.padX(duPerDp())
+
+    /** The type every chip is set in: the strip's ORDINARY suggestion size
+     *  ([SUGG_FONT_PX] x sugg_size), never smaller. */
+    private fun chipFontPx(): Float = SUGG_FONT_PX * suggSizeVal
+
+    private fun chipBandH(): Float = geometry.suggH.toFloat()
+
+    /** Trackpad-Row mode ([toolsRowModeActive]): the Tools Panel owns the
+     *  board and the function row sits at y=0, exactly where this strip's
+     *  band is. The strip must neither draw nor hit-test there. */
+    private fun stripSilent(): Boolean = toolsRowModeActive
+
+    /** A chip-measuring paint of its own, so measuring never disturbs
+     *  [ribbonPaint]'s face/size mid-layout. */
+    private val chipMeasurePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val chipBoldFace: Typeface = Typeface.create("sans-serif", Typeface.BOLD)
+    private val chipRegularFace: Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+
+    private fun measureChipText(text: String, bold: Boolean = true): Float {
+        chipMeasurePaint.typeface = if (bold) chipBoldFace else chipRegularFace
+        chipMeasurePaint.textSize = chipFontPx()
+        return chipMeasurePaint.measureText(text)
+    }
+
     /**
-     * typing-1/item G — lays out the two pending-choice pills exactly like
-     * `.cprbn.nomag.punctrow{padding:0 18px;justify-content:space-evenly}`
-     * (measured live via acchoice_ref.mjs — see [PENDING_CHOICE_PAD]/
-     * [PENDING_CHOICE_MARGIN]'s own docs): each chip is a flex item whose
-     * margin box (content + [PENDING_CHOICE_MARGIN] each side) participates
-     * in the 3-way even split of the space the container's own padding
-     * leaves. Verified against the harness's own measured rects
-     * (x=491/w=82 "teh", x=1055/w=91 "The" at kbw=1637) to within a few px.
+     * The autocorrect "as typed / fixed" pair: two chips of EQUAL width that
+     * share the reachable band with a visible gap ([StripChipMath.shared]) —
+     * never two shrink-wrapped pills around their words. [0] is the grey "as
+     * typed" chip, [1] the accent "fix" chip (the one that IS in the text).
      */
     private fun updatePendingChoiceLayout() {
         pendingChoiceRects[0] = null
         pendingChoiceRects[1] = null
-        val c = pendingChoice ?: return
-        if (geometry.suggH <= 0) return
-        ribbonPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        ribbonPaint.textSize = PENDING_CHOICE_FONT_PX * suggSizeVal
-        val w1 = ribbonPaint.measureText(c.from)
-        val w2 = ribbonPaint.measureText(c.to)
-        val m = PENDING_CHOICE_MARGIN
-        val pad = PENDING_CHOICE_PAD
-        val contentW = geometry.kbw - 2 * pad
-        val gap = ((contentW - (w1 + w2 + 4 * m)) / 3f).coerceAtLeast(0f)
-        val x1 = pad + gap + m
-        val x2 = pad + 2 * gap + w1 + 3 * m
-        val h = geometry.suggH.toFloat()
-        pendingChoiceRects[0] = RectF(x1, 0f, x1 + w1, h)
-        pendingChoiceRects[1] = RectF(x2, 0f, x2 + w2, h)
-    }
-
-    /**
-     * Shared `justify-content:space-evenly` row math, generalized from
-     * [updatePendingChoiceLayout]'s own verified 2-item case (`.cprbn.nomag.
-     * punctrow` — every one of these three rows, pendingChoice/glide-
-     * alternatives/smart-chip, renders through that exact CSS class in
-     * keyboard.html) to N items whose own widths vary: each item's margin
-     * box (content + [marginEach] each side, content floored at [minW] then
-     * padded [padX] each side) participates in the (n+1)-way even split of
-     * the space [PENDING_CHOICE_PAD] on either edge leaves.
-     */
-    private fun layoutEvenRow(labels: List<String>, marginEach: Float, minW: Float, padX: Float, fontPx: Float): List<RectF> {
-        if (geometry.suggH <= 0 || labels.isEmpty()) return emptyList()
-        ribbonPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        ribbonPaint.textSize = fontPx * suggSizeVal
-        return layoutEvenWidths(labels.map { (ribbonPaint.measureText(it) + 2 * padX).coerceAtLeast(minW) }, marginEach)
-    }
-
-    /** [layoutEvenRow]'s positioning half, for a row whose items are each
-     *  measured with their own paint/padding ([updateSmartChipLayout]). */
-    private fun layoutEvenWidths(widths: List<Float>, marginEach: Float): List<RectF> {
-        if (geometry.suggH <= 0 || widths.isEmpty()) return emptyList()
-        val n = widths.size
-        val pad = PENDING_CHOICE_PAD
-        val contentW = geometry.kbw - 2 * pad
-        val totalW = widths.sum() + 2f * marginEach * n
-        val gap = ((contentW - totalW) / (n + 1)).coerceAtLeast(0f)
-        val h = geometry.suggH.toFloat()
-        val rects = ArrayList<RectF>(n)
-        var x = pad + gap
-        for (i in 0 until n) {
-            x += marginEach
-            rects.add(RectF(x, 0f, x + widths[i], h))
-            x += widths[i] + marginEach + gap
-        }
-        return rects
+        if (pendingChoice == null || geometry.suggH <= 0 || stripSilent()) return
+        val rects = StripChipMath.shared(2, stripBandLeft(), stripBandRight(), chipBandH())
+        pendingChoiceRects[0] = rects[0]
+        pendingChoiceRects[1] = rects[1]
     }
 
     /** typing-1/item G glide twin of [updatePendingChoiceLayout] — see
      *  [glideAltOrder]'s own doc for why only ever up to 3 of
-     *  [GlideAlternatives.cands] actually get a rect, and [drawGlideAlternatives]
-     *  for the pill styling (`.ac-choice`/`.ac-choice.pri`, the SAME classes
-     *  [drawPendingChoice] already paints — the top pick is always ordered
-     *  index 1 for 2+ candidates, index 0 for exactly 1). */
+     *  [GlideAlternatives.cands] actually get a rect. Same shared-width rule:
+     *  the 1-3 alternatives split the band evenly. */
     private fun updateGlideAltLayout() {
         glideAltRects.clear()
         val alts = glideAlternatives
@@ -3265,28 +3356,31 @@ class NativeKeyboardView @JvmOverloads constructor(
             cands.size == 1 -> listOf(cands[0])
             else -> emptyList()
         }
-        val disp = glideAltOrder.map { w -> if (alts.cap) w.replaceFirstChar { c -> c.uppercase() } else w }
-        glideAltRects.addAll(layoutEvenRow(disp, PENDING_CHOICE_MARGIN, 0f, 0f, PENDING_CHOICE_FONT_PX))
+        if (geometry.suggH <= 0 || stripSilent()) return
+        glideAltRects.addAll(StripChipMath.shared(glideAltOrder.size, stripBandLeft(), stripBandRight(), chipBandH()))
     }
 
-    /** typing-6/item — lays out [smartChipItems] for [smartChip] as one
-     *  space-evenly row, each item measured with the paint [drawSmartChip]
-     *  draws it with. */
+    /**
+     * typing-6/item — lays out [smartChipItems] for [smartChip] as one row.
+     * Buttons ("Yes", "Copy", "✕", the open chip) are real chips: their text
+     * plus [chipPadX] each side, never under [StripChipMath.MIN_W]. The phone
+     * row's "Act on <number>?" prompt is plain text (no box) and, like the
+     * open chip's long match text, is the part that gives way when the row is
+     * too wide ([StripChipMath.flexRow]).
+     */
     private fun updateSmartChipLayout() {
         smartChipItemList = smartChip?.let { smartChipItems(it) } ?: emptyList()
-        smartChipRects = layoutEvenWidths(smartChipItemList.map { item ->
-            setSmartChipTextStyle(item)
-            val padX = if (item.action == SmartChipAction.ACT_ON) SMART_YES_PAD_X else FIXED_CHIP_PAD_X
-            val minW = if (item.action == null) 0f else FIXED_CHIP_MIN_W
-            (ribbonPaint.measureText(item.label) + 2 * padX).coerceAtLeast(minW)
-        }, 0f)
-    }
-
-    /** [ribbonPaint]'s face/size for [item] — the question label is regular
-     *  weight so it reads as a prompt, not as one more button. */
-    private fun setSmartChipTextStyle(item: SmartChipItem) {
-        ribbonPaint.typeface = Typeface.create("sans-serif", if (item.action == null) Typeface.NORMAL else Typeface.BOLD)
-        ribbonPaint.textSize = FIXED_CHIP_FONT_PX * suggSizeVal
+        smartChipRects = emptyList()
+        if (smartChipItemList.isEmpty() || geometry.suggH <= 0 || stripSilent()) return
+        val pad = chipPadX()
+        val natural = smartChipItemList.map { item ->
+            val w = measureChipText(item.label, bold = item.action != null)
+            if (item.action == null) w else maxOf(StripChipMath.MIN_W, w + 2f * pad)
+        }
+        val flexible = smartChipItemList.map { it.action == null || it.action == SmartChipAction.OPEN }
+        smartChipRects = StripChipMath.flexRow(
+            natural, flexible, stripBandLeft(), stripBandRight(), chipBandH(), minFlex = 2f * pad + 80f,
+        )
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -3397,8 +3491,17 @@ class NativeKeyboardView @JvmOverloads constructor(
         // suggestion list does, so it takes the same lit backdrop rather than
         // the empty-strip one; without this the query readout would sit on
         // the "nothing here" background and read as disabled.
-        if (!symLayer && (searchActive || suggestions.isNotEmpty() || flashText != null) && g.suggH > 0) drawSuggestionRibbonBg(canvas, g) else casePainter.drawRibbonBg(canvas, g)
-        casePainter.drawFunctionStripBg(canvas, g)
+        //
+        // Round 20 — Trackpad-Row mode ([toolsRowModeActive]): the function row has moved up to
+        // y=0, which is the strip's own band. The strip does not exist there (no ribbon, no
+        // candidates, no chips — "the panel owns the board"), and the row gets its ordinary
+        // backdrop in the band it now occupies instead of the lens/ribbon gradient, so nothing
+        // the strip draws can show through behind (or over) the row's icons.
+        if (stripSilent()) casePainter.drawFunctionStripBg(canvas, g, topOverride = 0)
+        else {
+            if (!symLayer && (searchActive || suggestions.isNotEmpty() || flashText != null) && g.suggH > 0) drawSuggestionRibbonBg(canvas, g) else casePainter.drawRibbonBg(canvas, g)
+            casePainter.drawFunctionStripBg(canvas, g)
+        }
         casePainter.drawFrets(canvas, g)
         // A dot-matrix chin mode replaces the engraved-text chin outright (and,
         // per its own doc, there is never a tip-ticker string to show alongside
@@ -3423,18 +3526,18 @@ class NativeKeyboardView @JvmOverloads constructor(
             casePainter.drawChinStickers(canvas, g)
         }
 
-        if (g.suggH > 0) {
+        if (g.suggH > 0 && !stripSilent()) {
             // round-5/item1 — the query readout outranks BOTH ordinary
             // candidates and the sym layer's number strip: while a search is
             // running there is nothing else this band could honestly show
             // (the suggestions belong to a word nobody is typing, and the
             // digits type into the query through the key rows anyway).
+            // The "Fix typos" chip is drawn by [drawSuggestionStrip] itself.
             when {
                 searchActive -> drawSearchStrip(canvas, g)
                 symLayer -> drawNumberStrip(canvas, g)
                 else -> drawSuggestionStrip(canvas, g)
             }
-            if (!symLayer && !searchActive) drawProofreadChip(canvas)
         }
         // round-5/item1 — the results row, in the band the function/trackpad
         // row occupies when there is no search (that child is GONE for the
@@ -3467,7 +3570,9 @@ class NativeKeyboardView @JvmOverloads constructor(
         }
         if (deferredSpaceIndex >= 0) drawKey(canvas, keys[deferredSpaceIndex], isKeyPressed(deferredSpaceIndex), nowMs)
         popupKey?.let { drawPopup(canvas, it) }
-        drawCtrlPopup(canvas, g)
+        // The CTRL pill sits at y=10 — right in the function row's band in Trackpad-Row mode,
+        // where the row has its own lit ctrl tile; nothing else may draw into that band.
+        if (!stripSilent()) drawCtrlPopup(canvas, g)
         drawGlideTrail(canvas)
 
         // Whole-deck key-light overlay (gradient/swirl) + per-key splash rings —
@@ -3706,6 +3811,9 @@ class NativeKeyboardView @JvmOverloads constructor(
         // scrolled/clipped candidate group below, so it never moves, never
         // magnifies, and can never be covered by a dragged candidate.
         drawStripActions(canvas)
+        // Round 20 — the "Fix typos" chip belongs to ordinary-candidate mode only (every
+        // other mode above returned already), so it is drawn here, not from [onDraw].
+        drawProofreadChip(canvas)
 
         if (suggestions.isEmpty() || suggRects.isEmpty()) return
         val viewport = stripViewport()
@@ -3752,6 +3860,9 @@ class NativeKeyboardView @JvmOverloads constructor(
         ribbonPaint.textSize = SUGG_FONT_PX * suggSizeVal
         for (i in suggRects.indices) {
             val word = suggestions.getOrNull(i) ?: continue
+            // Round 20 — not a half-cut word beside the "Fix typos" chip: a candidate that does not fit whole in
+            // the visible viewport is not drawn (and is not hit-testable either, see [suggAt]).
+            if (suggBehindChip(i)) continue
             val box = suggRects[i]
             // round-5/item5 — THE TRUTHFUL HIGHLIGHT. The accent marks the
             // word that is actually IN THE FIELD ([selectedWord]), not the
@@ -4064,192 +4175,152 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     /** item5-d — one left-aligned line replacing the whole strip, per
      *  keyboard.html's `flashMsg()` (see [flash]'s own doc for the exact
-     *  source lines). [ellipsize] reuses the same suggestion-strip padding
-     *  ([SUGG_PAD_X]) so a long message truncates the same way an
-     *  overlong suggestion word already does. */
+     *  source lines). Round 20: set in the strip's ORDINARY suggestion type
+     *  ([chipFontPx], it was a 28 du whisper next to 50 du suggestions) with
+     *  the same horizontal padding a chip has ([chipPadX]), and no box: it is
+     *  a message, not a button, so boxing it would promise a tap that does
+     *  nothing. A long message ellipsizes to the room that padding leaves. */
     private fun drawFlashLine(canvas: Canvas, g: PortraitGeometry, msg: String) {
         canvas.save()
         canvas.scale(scale, scale)
+        flashPaint.textSize = chipFontPx()
+        flashPaint.alpha = FLASH_ALPHA
+        val pad = chipPadX()
+        val left = stripBandLeft() + pad
         val fm = flashPaint.fontMetrics
         val y = g.suggH / 2f - (fm.ascent + fm.descent) / 2f
-        canvas.drawText(ellipsize(msg, g.kbw - 2 * SUGG_PAD_X, flashPaint), SUGG_PAD_X, y, flashPaint)
+        canvas.drawText(ellipsize(msg, (stripBandRight() - pad - left).coerceAtLeast(1f), flashPaint), left, y, flashPaint)
         canvas.restore()
+    }
+
+    /** Fills [r] with [style]'s chip fill and prints [text] centred in it in
+     *  that style's ink — the ONE chip painter every strip row goes through
+     *  ([StripChipMath] has the geometry rule). Emphasis is carried by fill
+     *  and ink contrast, never by only one of a row's choices owning a box:
+     *  [StripChipStyle.PRIMARY] is the accent fill with [AccentInk.onAccent]
+     *  text (legible on every accent preset, not just the default violet),
+     *  the rest are quiet tinted boxes of the SAME size. Text is the strip's
+     *  ordinary suggestion size, ellipsized to the room the padding leaves. */
+    private fun drawChip(canvas: Canvas, r: RectF, text: String, style: StripChipStyle, pressed: Boolean, bold: Boolean = true) {
+        val accent = theme.glowColor or (0xFF shl 24)
+        val light = theme.keyStyle in KbConfig.LIGHT_BOARD_STYLES
+        val (fill, ink) = StripChipMath.colors(style, accent, light, pressed)
+        ribbonFillPaint.shader = null
+        ribbonFillPaint.color = fill
+        val rad = StripChipMath.radius(r.height())
+        canvas.drawRoundRect(r, rad, rad, ribbonFillPaint)
+        ribbonPaint.typeface = if (bold) chipBoldFace else chipRegularFace
+        ribbonPaint.textSize = chipFontPx()
+        ribbonPaint.clearShadowLayer()
+        ribbonPaint.color = ink
+        ribbonPaint.alpha = 255
+        // + CHIP_TEXT_SLACK: a chip sized to its own text ([measureChipText] + 2 x padding, the "Fix typos" case)
+        // comes back from RectF subtraction a float ulp narrower than that, which would otherwise ellipsize a
+        // label that fits exactly ("Fix typ…").
+        drawCenteredDesign(canvas, ellipsize(text, (r.width() - 2f * chipPadX()).coerceAtLeast(1f) + CHIP_TEXT_SLACK, ribbonPaint), r, ribbonPaint)
     }
 
     /** item6-h — `.cpai-cmpl`/`.cprbn-item.primary` (keyboard.html's
-     *  `maybeCompleteChip()`, ~7755-7767): a full-width accent chip
-     *  replacing every ordinary suggestion, same theme colour the primary
-     *  suggestion item itself takes ([drawSuggestionStrip]'s own
-     *  `theme.glowColor` use). [primaryChipRect] gives [onStripUp] the
-     *  identical box to hit-test against. */
+     *  `maybeCompleteChip()`, ~7755-7767): replaces every ordinary
+     *  suggestion. Round 20: no longer a full-bleed accent slab edge to edge
+     *  with white text; one [StripChipStyle.PRIMARY] chip, inset like every
+     *  other chip on the strip ([StripChipMath.full]). [primaryChipRect]
+     *  still gives [onStripUp] the whole band as the TOUCH target. */
     private fun drawPrimaryChip(canvas: Canvas, g: PortraitGeometry, text: String) {
         canvas.save()
         canvas.scale(scale, scale)
-        ribbonFillPaint.color = theme.glowColor or (0xFF shl 24)
-        canvas.drawRect(0f, 0f, g.kbw.toFloat(), g.suggH.toFloat(), ribbonFillPaint)
-        ribbonPaint.clearShadowLayer()
-        ribbonPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        ribbonPaint.textSize = SUGG_FONT_PX * suggSizeVal
-        ribbonPaint.color = Color.WHITE
-        ribbonPaint.alpha = 255
-        val prevAlign = ribbonPaint.textAlign
-        ribbonPaint.textAlign = Paint.Align.CENTER
-        val fm = ribbonPaint.fontMetrics
-        canvas.drawText(text, g.kbw / 2f, g.suggH / 2f - (fm.ascent + fm.descent) / 2f, ribbonPaint)
-        ribbonPaint.textAlign = prevAlign
+        drawChip(canvas, StripChipMath.full(stripBandLeft(), stripBandRight(), chipBandH()), text, StripChipStyle.PRIMARY, pressedPrimaryChip)
         canvas.restore()
     }
 
-    /** The Complete chip's hit/draw box — the WHOLE strip, unlike
-     *  [proofreadRect]'s small trailing zone, since [drawPrimaryChip] fills
-     *  it entirely. `null` when [primaryChip] isn't set. Same no-arg
-     *  convention as [proofreadRect] (reads [geometry] directly) so
-     *  [onStripUp] can call it exactly the same way. */
+    /** The Complete chip's hit box — the WHOLE strip band (the drawn chip is
+     *  inset from it; a touch in that inset is still the chip, and the band
+     *  has nothing else to offer while this shows). `null` when [primaryChip]
+     *  isn't set, or in Trackpad-Row mode ([stripSilent]). */
     private fun primaryChipRect(): RectF? {
-        if (primaryChip == null || geometry.suggH <= 0) return null
+        if (primaryChip == null || geometry.suggH <= 0 || stripSilent()) return null
         return RectF(0f, 0f, geometry.kbw.toFloat(), geometry.suggH.toFloat())
     }
 
     /**
-     * typing-1/item G — `.cprbn-sc.fixed.ac-choice`/`.cprbn-sc.fixed.pri.ac-choice`
-     * (keyboard.html:7217-7238, exact computed style measured live by
-     * acchoice_ref.mjs). [pendingChoiceRects] are already positioned/sized by
-     * [updatePendingChoiceLayout]; this only paints the two pills and their
-     * text. Android's `Paint.setShadowLayer` carries a single shadow, so
-     * where the CSS spec has two (a dark drop-shadow plus a colour glow) this
-     * keeps the more visually distinctive one — the colour glow on the
-     * violet/noted chips, the plain drop-shadow on the ungassed grey chip.
+     * typing-1/item G — the autocorrect "as typed / fixed" pair, as two
+     * equal-width chips ([updatePendingChoiceLayout]): the grey "as typed"
+     * one, and the accent "fix" one — the one that IS in the text — in
+     * [StripChipStyle.PRIMARY]. After the user taps the as-typed chip the
+     * brief green "noted" state ([PendingChoice.picked]) tints that chip.
+     * Both chips are the same size; only fill and ink say which is which.
      */
     private fun drawPendingChoice(canvas: Canvas, c: PendingChoice) {
         val r0 = pendingChoiceRects[0] ?: return
         val r1 = pendingChoiceRects[1] ?: return
         canvas.save()
         canvas.scale(scale, scale)
-        pendingChoicePaint.textSize = PENDING_CHOICE_FONT_PX * suggSizeVal
-
-        ribbonFillPaint.shader = null
-        if (c.picked) {
-            // .ac-choice.ac-noted — bg rgba(84,224,176,.16), color #54E0B0,
-            // shadow 0 0 14px rgba(84,224,176,.5).
-            ribbonFillPaint.color = Color.argb(41, 84, 224, 176)
-            pendingChoicePaint.color = Color.rgb(84, 224, 176)
-            pendingChoicePaint.setShadowLayer(14f, 0f, 0f, Color.argb(128, 84, 224, 176))
-        } else {
-            // .ac-choice (grey) — bg rgba(255,255,255,.06), color #d8d6e0,
-            // shadow 0 2px 6px rgba(0,0,0,.7).
-            ribbonFillPaint.color = Color.argb(15, 255, 255, 255)
-            pendingChoicePaint.color = Color.rgb(216, 214, 224)
-            pendingChoicePaint.setShadowLayer(6f, 0f, 2f, Color.argb(179, 0, 0, 0))
-        }
-        canvas.drawRoundRect(r0, r0.height() / 2f, r0.height() / 2f, ribbonFillPaint)
-        drawCenteredDesign(canvas, c.from, r0, pendingChoicePaint)
-
-        // .pri.ac-choice (violet) — bg rgba(142,123,255,.14), color #d8d6e0,
-        // glow 0 0 14px rgba(142,123,255,.22). Always this style — the "fix"
-        // chip never carries the noted state (only the typed/orig one does).
-        // Uses [theme.glowColor] (the `--v` accent), same as
-        // [drawSuggestionStrip]'s own primary-item accent, rather than a
-        // hardcoded rgb(142,123,255) — the measured spec's default just
-        // happens to equal the default glow_color, but a user-customised
-        // accent must recolour this chip too.
-        val v = theme.glowColor
-        val vr = (v shr 16) and 0xFF; val vg = (v shr 8) and 0xFF; val vb = v and 0xFF
-        ribbonFillPaint.color = Color.argb(36, vr, vg, vb)
-        canvas.drawRoundRect(r1, r1.height() / 2f, r1.height() / 2f, ribbonFillPaint)
-        pendingChoicePaint.color = Color.rgb(216, 214, 224)
-        pendingChoicePaint.setShadowLayer(14f, 0f, 0f, Color.argb(56, vr, vg, vb))
-        drawCenteredDesign(canvas, c.to, r1, pendingChoicePaint)
-
-        pendingChoicePaint.clearShadowLayer()
+        drawChip(canvas, r0, c.from, if (c.picked) StripChipStyle.NOTED else StripChipStyle.NEUTRAL, pressedPendingChoice == 0)
+        drawChip(canvas, r1, c.to, StripChipStyle.PRIMARY, pressedPendingChoice == 1)
         canvas.restore()
     }
 
+    /** True when ([xd],[yd]) lands on [chip]'s touch target
+     *  ([StripChipMath.hitBox]: the chip widened by half a gap and run the full
+     *  band height, so the visible inset never shrinks the target). */
+    private fun chipHit(chip: RectF?, xd: Float, yd: Float): Boolean =
+        chip != null && StripChipMath.hitBox(chip, chipBandH()).contains(xd, yd)
+
     /** [pendingChoiceRects]' hit-test — same convention as [suggAt]/[numAt]. */
     private fun pendingChoiceAt(xd: Float, yd: Float): Int {
-        for (i in pendingChoiceRects.indices) if (pendingChoiceRects[i]?.contains(xd, yd) == true) return i
+        for (i in pendingChoiceRects.indices) if (chipHit(pendingChoiceRects[i], xd, yd)) return i
         return -1
     }
 
-    /** typing-1/item G glide twin of [drawPendingChoice] — the SAME
-     *  `.ac-choice`/`.ac-choice.pri` pill styling (keyboard.html:2505-2513),
-     *  since both rows render through that one CSS class; only the "which
-     *  index is the primary pill" rule differs ([glideAltOrder]'s top pick
-     *  sits at index 1 for 2+ candidates, not always index 1 like
-     *  pendingChoice's fixed 2-item pair). */
+    /** typing-1/item G glide twin of [drawPendingChoice] — the same chips,
+     *  generalized to the 1-3 alternatives [glideAltOrder] lists; its top
+     *  pick (index 1 for 2+ candidates, 0 for exactly one) is the
+     *  [StripChipStyle.PRIMARY] one. */
     private fun drawGlideAlternatives(canvas: Canvas) {
         val alts = glideAlternatives ?: return
         if (glideAltRects.isEmpty()) return
         canvas.save()
         canvas.scale(scale, scale)
-        pendingChoicePaint.textSize = PENDING_CHOICE_FONT_PX * suggSizeVal
-        ribbonFillPaint.shader = null
         val primaryIdx = if (alts.cands.size >= 2) 1 else 0
-        val v = theme.glowColor
-        val vr = (v shr 16) and 0xFF; val vg = (v shr 8) and 0xFF; val vb = v and 0xFF
         for (i in glideAltRects.indices) {
-            val r = glideAltRects[i]
             val w = glideAltOrder.getOrNull(i) ?: continue
             val text = if (alts.cap) w.replaceFirstChar { c -> c.uppercase() } else w
-            if (i == primaryIdx) {
-                // .ac-choice.pri — bg rgba(142,123,255,.14), glow via --v.
-                ribbonFillPaint.color = Color.argb(36, vr, vg, vb)
-                canvas.drawRoundRect(r, r.height() / 2f, r.height() / 2f, ribbonFillPaint)
-                pendingChoicePaint.color = Color.rgb(216, 214, 224)
-                pendingChoicePaint.setShadowLayer(14f, 0f, 0f, Color.argb(56, vr, vg, vb))
-            } else {
-                // .ac-choice (grey) — bg rgba(255,255,255,.06).
-                ribbonFillPaint.color = Color.argb(15, 255, 255, 255)
-                canvas.drawRoundRect(r, r.height() / 2f, r.height() / 2f, ribbonFillPaint)
-                pendingChoicePaint.color = Color.rgb(216, 214, 224)
-                pendingChoicePaint.setShadowLayer(6f, 0f, 2f, Color.argb(179, 0, 0, 0))
-            }
-            drawCenteredDesign(canvas, text, r, pendingChoicePaint)
+            drawChip(canvas, glideAltRects[i], text, if (i == primaryIdx) StripChipStyle.PRIMARY else StripChipStyle.NEUTRAL, pressedGlideAlt == i)
         }
-        pendingChoicePaint.clearShadowLayer()
         canvas.restore()
     }
 
     /** [glideAltRects]' hit-test — same convention as [pendingChoiceAt]. */
     private fun glideAltAt(xd: Float, yd: Float): Int {
-        for (i in glideAltRects.indices) if (glideAltRects[i].contains(xd, yd)) return i
+        for (i in glideAltRects.indices) if (chipHit(glideAltRects[i], xd, yd)) return i
         return -1
     }
 
-    /** typing-6/item — `.cprbn-sc.fixed`/`.cprbn-sc.fixed.smartchip`
-     *  (keyboard.html:2497-2501): plain colour `#cfcdda` for "Copy"/"✕",
-     *  the theme accent + glow for the open chip — same accent
-     *  [drawSuggestionStrip]'s own primary item and [drawPendingChoice]'s
-     *  "fix" chip already use, not a hardcoded violet. The phone row's
-     *  "Yes" is [drawPendingChoice]'s `.ac-choice.pri` pill (stronger fill
-     *  while pressed); its question label is a dimmer, regular-weight
-     *  prompt. */
+    /** typing-6/item — the smart-action row (`.cprbn-sc.fixed`/
+     *  `.fixed.smartchip`, keyboard.html:2497-2501). Round 20: each button is
+     *  a chip — the row's main action (the phone row's "Yes", the open chip)
+     *  [StripChipStyle.PRIMARY], "Copy"/"✕" [StripChipStyle.NEUTRAL] — and the
+     *  phone row's "Act on <number>?" is plain dimmer text, the one thing on
+     *  the row that is not a button. */
     private fun drawSmartChip(canvas: Canvas) {
         if (smartChip == null) return
         canvas.save()
         canvas.scale(scale, scale)
-        ribbonFillPaint.shader = null
-        val v = theme.glowColor
-        val vr = (v shr 16) and 0xFF; val vg = (v shr 8) and 0xFF; val vb = v and 0xFF
         for (i in smartChipRects.indices) {
             val r = smartChipRects[i]
             val item = smartChipItemList.getOrNull(i) ?: continue
-            setSmartChipTextStyle(item)
-            ribbonPaint.clearShadowLayer()
             when (item.action) {
-                null -> ribbonPaint.color = SMART_QUESTION_COLOR
-                SmartChipAction.ACT_ON -> {
-                    ribbonFillPaint.color = Color.argb(if (pressedSmartChip == i) 72 else 36, vr, vg, vb)
-                    canvas.drawRoundRect(r, r.height() / 2f, r.height() / 2f, ribbonFillPaint)
-                    ribbonPaint.color = Color.rgb(216, 214, 224)
-                    ribbonPaint.setShadowLayer(14f, 0f, 0f, Color.argb(56, vr, vg, vb))
+                null -> {
+                    ribbonPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+                    ribbonPaint.textSize = chipFontPx()
+                    ribbonPaint.clearShadowLayer()
+                    ribbonPaint.color = SMART_QUESTION_COLOR
+                    drawCenteredDesign(canvas, ellipsize(item.label, r.width(), ribbonPaint), r, ribbonPaint)
                 }
-                SmartChipAction.OPEN -> {
-                    ribbonPaint.color = v or (0xFF shl 24)
-                    ribbonPaint.setShadowLayer(14f, 0f, 0f, v and 0x00FFFFFF or (0x38 shl 24))
-                }
-                else -> ribbonPaint.color = Color.parseColor("#cfcdda")
+                SmartChipAction.ACT_ON, SmartChipAction.OPEN ->
+                    drawChip(canvas, r, item.label, StripChipStyle.PRIMARY, pressedSmartChip == i)
+                else -> drawChip(canvas, r, item.label, StripChipStyle.NEUTRAL, pressedSmartChip == i)
             }
-            drawCenteredDesign(canvas, ellipsize(item.label, r.width(), ribbonPaint), r, ribbonPaint)
         }
         ribbonPaint.clearShadowLayer()
         canvas.restore()
@@ -4259,7 +4330,7 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  except a label item (null [SmartChipItem.action]) is never hit. */
     private fun smartChipAt(xd: Float, yd: Float): Int {
         for (i in smartChipRects.indices) {
-            if (smartChipItemList.getOrNull(i)?.action != null && smartChipRects[i].contains(xd, yd)) return i
+            if (smartChipItemList.getOrNull(i)?.action != null && chipHit(smartChipRects[i], xd, yd)) return i
         }
         return -1
     }
@@ -4356,16 +4427,16 @@ class NativeKeyboardView @JvmOverloads constructor(
         canvas.restore()
     }
 
-    /** item5-x2 — draws the ✓ into [proofreadRect]'s box, when present.
-     *  Called unconditionally from [onDraw] regardless of the sym layer or
-     *  suggestion state — [proofreadRect] itself returns null when there is
-     *  nothing to draw. */
+    /** item5-x2 — draws the labelled "Fix typos" chip ([StripChipStyle.SOFT])
+     *  into [proofreadRect]'s box, when present. Called from
+     *  [drawSuggestionStrip] once the whole-band modes have been ruled out;
+     *  [proofreadRect] itself returns null when there is nothing to draw
+     *  (not offered, sym layer, search, Trackpad-Row mode). */
     private fun drawProofreadChip(canvas: Canvas) {
         val box = proofreadRect() ?: return
         canvas.save()
         canvas.scale(scale, scale)
-        val fm = proofreadPaint.fontMetrics
-        canvas.drawText("✓", box.centerX(), box.centerY() - (fm.ascent + fm.descent) / 2f, proofreadPaint)
+        drawChip(canvas, box, PROOFREAD_LABEL, StripChipStyle.SOFT, pressedProofread)
         canvas.restore()
     }
 
@@ -4654,7 +4725,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         // the band's own, which every caller has already hit-tested.
         if (xd < stripViewport().left) return -1
         val txd = xd - stripScrollX
-        for (i in suggRects.indices) if (suggRects[i].contains(txd, yd)) return i
+        for (i in suggRects.indices) if (suggRects[i].contains(txd, yd) && !suggBehindChip(i)) return i
         return -1
     }
 
@@ -4835,7 +4906,9 @@ class NativeKeyboardView @JvmOverloads constructor(
                     if (yd < geometry.suggH) { onSearchStripDown(id, xd, yd); return true }
                     if (searchResultsBand().contains(xd, yd)) { onSearchResultsDown(id, xd, yd); return true }
                 }
-                if (yd < geometry.suggH) { onStripDown(xd, yd); return true }
+                // Round 20 — in Trackpad-Row mode that band is the function row's, not the strip's:
+                // swallow the touch, never route it to the (silent) strip.
+                if (yd < geometry.suggH) { if (!stripSilent()) onStripDown(xd, yd); return true }
                 val ki = keyAt(xd, yd)
                 // glide-capture-robust — a touch-down that lands in a column
                 // gap or on a fret hits no key rect, so the branch below never
@@ -4979,6 +5052,10 @@ class NativeKeyboardView @JvmOverloads constructor(
                     val xd = toDesignX(event.getX(0)); val yd = toDesignY(event.getY(0))
                     if (smartChipAt(xd, yd) != pressedSmartChip) { pressedSmartChip = -1; changed = true }
                 }
+                if (pressedProofread && event.pointerCount > 0) {
+                    val xd = toDesignX(event.getX(0)); val yd = toDesignY(event.getY(0))
+                    if (!chipHit(proofreadRect(), xd, yd)) { pressedProofread = false; changed = true }
+                }
                 if (changed) invalidate()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
@@ -4989,7 +5066,7 @@ class NativeKeyboardView @JvmOverloads constructor(
                 // round-5/item1 — same "this pointer belongs to query mode"
                 // early-out as the ACTION_MOVE branch above.
                 if (id == searchPointerId) { onSearchUp(uxd, uyd); return true }
-                if ((pressedSugg >= 0 || pressedPrimaryChip || pressedPendingChoice >= 0 ||
+                if ((pressedSugg >= 0 || pressedPrimaryChip || pressedProofread || pressedPendingChoice >= 0 ||
                         pressedGlideAlt >= 0 || pressedSmartChip >= 0 || pressedStripAction >= 0 ||
                         // round-10/item4 — a swipe off the pinned action rect
                         // already zeroes [pressedStripAction] up in the
@@ -5077,6 +5154,7 @@ class NativeKeyboardView @JvmOverloads constructor(
                 setGlideTrail(null)
                 pressedSugg = -1
                 pressedPrimaryChip = false
+                pressedProofread = false
                 pressedPendingChoice = -1
                 pressedGlideAlt = -1
                 pressedSmartChip = -1
@@ -5179,6 +5257,7 @@ class NativeKeyboardView @JvmOverloads constructor(
     }
 
     private fun onStripDown(xd: Float, yd: Float) {
+        if (stripSilent()) return
         if (symLayer) {
             val ni = numAt(xd, yd)
             if (ni >= 0) { listener?.onFeedback("key"); commit(NUM_STRIP[ni], breaksWord = false, digit = true) }
@@ -5207,6 +5286,8 @@ class NativeKeyboardView @JvmOverloads constructor(
             return
         }
         if (primaryChipRect()?.contains(xd, yd) == true) { pressedPrimaryChip = true; return }
+        // Round 20 — the "Fix typos" chip: a real press target now (see [pressedProofread]).
+        if (chipHit(proofreadRect(), xd, yd)) { pressedProofread = true; invalidate(); return }
         // round-5/item5 — the pinned actions are checked BEFORE candidates
         // and never arm a scroll: they do not move, so a drag starting on
         // one is a mis-press to cancel, not a fling — round-10/item4 is the
@@ -5295,6 +5376,15 @@ class NativeKeyboardView @JvmOverloads constructor(
                 if (box.contains(xd, yd)) { listener?.onFeedback("suggest"); listener?.onPrimaryChipTap(); return }
             }
         }
+        // Round 20 — the "Fix typos" chip, same "was the DOWN over this exact target"
+        // discipline as every chip above (it used to be hit-tested here without ever being
+        // pressed, so a tap only reached this method when it happened to overlap a candidate).
+        if (pressedProofread) {
+            pressedProofread = false
+            if (chipHit(proofreadRect(), xd, yd)) { listener?.onFeedback("suggest"); listener?.onProofread() }
+            invalidate()
+            return
+        }
         // round-5/item5 — the pinned Define/Similar actions, same
         // "was the DOWN over this exact target" discipline as every other
         // strip chip above. The word is resolved HERE, at release, so a
@@ -5341,9 +5431,6 @@ class NativeKeyboardView @JvmOverloads constructor(
             }
             invalidate()
             return
-        }
-        proofreadRect()?.let { box ->
-            if (box.contains(xd, yd)) { listener?.onFeedback("suggest"); listener?.onProofread(); return }
         }
         val si = suggAt(xd, yd)
         val word = if (si >= 0 && si == pressedSugg) suggestions.getOrNull(si) else null

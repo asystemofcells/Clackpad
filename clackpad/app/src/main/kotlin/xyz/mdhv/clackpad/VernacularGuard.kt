@@ -220,8 +220,11 @@ object VernacularGuard {
      * collapses an immediately-repeated word ("the the" → "the") UNLESS
      * [isAttestedPair] says the repetition is the user's own attested
      * vernacular (reduplication, e.g. "different different"), tightens space
-     * before punctuation, and — unless [codeMode] is set — capitalizes the
-     * first letter of the string and of each sentence. Mirrors
+     * before punctuation, and — unless [codeMode] is set or [capitalise] is
+     * false — capitalizes the first letter of the string and of each sentence.
+     * ([capitalise] is round 20's: a search box, an address bar or any field
+     * whose app asked for no capitals must not have its lower-case text
+     * "fixed" into capitals — see `HorizKeebService.proofreadCapitalises`.) Mirrors
      * `deterministicProofread(text,isAttestedPair)`; `CFG.codeMode` in the JS
      * becomes the explicit [codeMode] parameter here (see this file's header
      * note on why no CFG global is read).
@@ -234,6 +237,7 @@ object VernacularGuard {
         text: String,
         isAttestedPair: (String) -> Boolean,
         codeMode: Boolean = false,
+        capitalise: Boolean = true,
     ): String {
         if (text.isEmpty()) return text
         var out = text
@@ -247,9 +251,56 @@ object VernacularGuard {
             }
         } while (out != prev)
         out = SPACE_BEFORE_PUNCT_RE.replace(out) { it.groupValues[1] }
-        if (!codeMode) {
+        if (!codeMode && capitalise) {
             out = SENTENCE_START_RE.replace(out) { m -> m.groupValues[1] + m.groupValues[2].uppercase() }
         }
         return out
     }
+
+    /**
+     * Round 20 — "would the Fix typos chip actually fix anything in what was just typed?" The question the
+     * strip asks to decide whether to offer the chip AT ALL, instead of showing a bare ✓ whenever the field
+     * had any text. Kotlin-only (the JS has no such gate), and deliberately the SAME [deterministicProofread] the
+     * chip's tap runs, so the chip is offered exactly when tapping it changes something.
+     *
+     * [recent] is the tail of the field the typing engine ALREADY holds (its per-keystroke context read — see
+     * `NativeTypingEngine.candidates`), minus the half-typed word, so asking costs no extra InputConnection
+     * round trip and does not flicker while a word is being typed. When [atFieldStart] is false that window begins
+     * somewhere in the middle of the text, so its first (possibly cut) word is dropped and an "A" is put in front
+     * of what is left: the window's first word must not read as the start of a sentence and be reported as
+     * "needs a capital".
+     *
+     * [PROBE_TAIL] — only the last [PROBE_TAIL] characters are judged, so the chip answers for what was JUST typed
+     * and withdraws a few words after the fault instead of lingering for the whole 100-character read window.
+     * [capitalise] false (a field that asked for no capitals, an address / search box) takes the sentence-capital
+     * rule out of the question, exactly as the tap itself does.
+     *
+     * Superset property (why the chip never lies): anything this reports is a fault the full-field pass the tap
+     * runs finds too, because every rule is local (a repeated pair, a doubled space, a space before punctuation,
+     * a sentence start) and the window is cut at a word boundary.
+     */
+    fun proofreadWouldChange(
+        recent: String,
+        atFieldStart: Boolean,
+        isAttestedPair: (String) -> Boolean,
+        codeMode: Boolean = false,
+        capitalise: Boolean = true,
+    ): Boolean {
+        if (recent.isBlank()) return false
+        var text = recent
+        var fromStart = atFieldStart
+        if (text.length > PROBE_TAIL) {
+            text = text.substring(text.length - PROBE_TAIL)
+            fromStart = false
+        }
+        if (!fromStart) {
+            val cut = text.indexOfFirst { it.isWhitespace() }
+            if (cut < 0) return false
+            text = "A" + text.substring(cut)
+        }
+        return deterministicProofread(text, isAttestedPair, codeMode, capitalise) != text
+    }
+
+    /** How much of the field's tail [proofreadWouldChange] judges: about the last ten words. */
+    const val PROBE_TAIL = 60
 }

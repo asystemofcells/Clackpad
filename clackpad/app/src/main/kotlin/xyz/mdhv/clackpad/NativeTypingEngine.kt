@@ -1412,6 +1412,10 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         val before = host.textBeforeCursor(CONTEXT_READ)
         val atFieldStart = before.length < CONTEXT_READ
         val ctxText = stripTypedPrefix(before, prefix)
+        // round 20 — the "Fix typos" chip's gate rides on THIS read: the host asks
+        // VernacularGuard.proofreadWouldChange about the text just typed, so the chip is offered
+        // only when tapping it would change something, with no InputConnection round trip of its own.
+        host.onProofreadProbe(ctxText, atFieldStart)
         val prevWord = prevWordFromField(ctxText)
         val sentenceStart = prefix.isEmpty() && isSentenceStart(ctxText, atFieldStart)
         host.background {
@@ -1854,6 +1858,15 @@ interface EngineHost {
      * compiled before this method existed keeps working unchanged.
      */
     fun aiPredict(prefix: String, onResult: (String?) -> Unit) { onResult(null) }
+    /**
+     * round 20 — the tail of the field the engine just read for prediction ([recent], the half-typed word
+     * already removed; [atFieldStart] true when the field is shorter than the read window), offered to the host
+     * so it can decide whether the strip's "Fix typos" chip has anything to fix
+     * ([VernacularGuard.proofreadWouldChange]) WITHOUT a second InputConnection read per keystroke. Main thread,
+     * called once per [NativeTypingEngine.candidates]. Default no-op so a host/fake compiled before this existed
+     * keeps working unchanged.
+     */
+    fun onProofreadProbe(recent: String, atFieldStart: Boolean) {}
     /** Runs [block] on the engine's background executor
      *  (`nativeSuggestExecutor()`). */
     fun background(block: () -> Unit)

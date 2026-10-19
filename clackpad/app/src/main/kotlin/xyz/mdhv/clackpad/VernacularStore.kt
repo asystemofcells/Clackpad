@@ -123,6 +123,25 @@ object VernacularStore {
     fun load(prefs: SharedPreferences): JSONObject =
         runCatching { JSONObject(prefs.getString(PREF_KEY, "{}") ?: "{}") }.getOrDefault(JSONObject())
 
+    @Volatile private var cachedRaw: String? = null
+    @Volatile private var cachedStore: JSONObject? = null
+
+    /**
+     * Round 20 — [load] for a READ-ONLY caller that asks on every keystroke (the "Fix typos" chip's
+     * attested-pair predicate): the parsed store is reused for as long as the stored string is the very same
+     * instance (SharedPreferences hands back the same String until the key is rewritten), so the JSON is parsed
+     * once per change instead of once per keystroke. The returned object is SHARED — never mutate it.
+     */
+    fun loadCached(prefs: SharedPreferences): JSONObject {
+        val raw = prefs.getString(PREF_KEY, "{}") ?: "{}"
+        val hit = cachedStore
+        if (hit != null && raw === cachedRaw) return hit
+        val parsed = runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
+        cachedStore = parsed
+        cachedRaw = raw
+        return parsed
+    }
+
     fun save(prefs: SharedPreferences, store: JSONObject) {
         prefs.edit().putString(PREF_KEY, store.toString()).apply()
     }
