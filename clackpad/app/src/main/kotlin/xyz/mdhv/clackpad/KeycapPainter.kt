@@ -27,8 +27,13 @@ import kotlin.math.roundToInt
  * (`letterkey` / `cpbksp` / `cpenter` / `cpspace` / `.cpnk` / `cppunc` / a bare
  * function key) hang off. Drives which of keyboard.html's per-style CSS
  * selectors is in scope for a given key (see [KeycapPainter.effectiveStyle]).
+ *
+ * SHIFT (round 20) is a shift KEY in a custom grid: the cap of a modifier key like
+ * backspace/enter (same per-style look, so it sits in the board like them rather than as the
+ * flat "soft" function-key cap), but its face is only ever an icon the CALLER hands in
+ * (the arrow), never a built-in drawable and never a legend.
  */
-enum class CapKind { LETTER, BKSP, ENTER, SPACE, NUMBER, PUNC, FN, SYM }
+enum class CapKind { LETTER, BKSP, ENTER, SPACE, NUMBER, PUNC, FN, SYM, SHIFT }
 
 /**
  * CLACKPAD SKIN — everything drawn ON a key, ported number-for-number from
@@ -214,7 +219,7 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
             CapKind.NUMBER -> "numpad"
             CapKind.SPACE -> if (ks == "holo" || ks == "candy" || ks == "jelly" || ks == "stone" || ks == "chalk" || ks == "slate") ks else "space-generic"
             CapKind.LETTER -> ks
-            CapKind.BKSP, CapKind.ENTER ->
+            CapKind.BKSP, CapKind.ENTER, CapKind.SHIFT ->
                 if (ks == "holo" || ks == "candy" || ks == "jelly" || ks == "stone" || ks == "chalk" || ks == "slate") ks else "soft"
             // isSym keys (mkCPkey's adaptive/sym-row callers) get neither the
             // `.letterkey` nor the `.cppunc` class — same untagged bare `.cpk`
@@ -376,7 +381,7 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         style == "stone" -> .85f
         style == "chalk" -> .90f // R8-10: same single element-level dim as the cap art — no divergent pseudo-element like candy/jelly.
         style == "holo" -> 1.35f
-        style == "jelly" && (kind == CapKind.LETTER || kind == CapKind.BKSP || kind == CapKind.ENTER) -> .86f
+        style == "jelly" && (kind == CapKind.LETTER || kind == CapKind.BKSP || kind == CapKind.ENTER || kind == CapKind.SHIFT) -> .86f
         else -> .72f // generic (618) — includes candy (all kinds) and jelly SPACE.
     }
 
@@ -834,7 +839,7 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         if (dimLayer != -1) c.restore()
 
         // modTint (647): FN/BKSP/ENTER (never letterkey/space) get a brightness/contrast lift.
-        if (theme.modTint && (kind == CapKind.FN || kind == CapKind.BKSP || kind == CapKind.ENTER)) {
+        if (theme.modTint && (kind == CapKind.FN || kind == CapKind.BKSP || kind == CapKind.ENTER || kind == CapKind.SHIFT)) {
             val overlay = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
             val oc = Canvas(overlay)
             val p2 = Paint(Paint.ANTI_ALIAS_FLAG).apply { colorFilter = modTintFilter }
@@ -1576,6 +1581,11 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         val braille = theme.legendStyle == "braille"
         val stealth = theme.legendStyle == "stealth"
 
+        // A shift KEY: only the icon its caller passes (none while armed — the caller paints that state).
+        if (kind == CapKind.SHIFT) {
+            if (iconRes != null) drawIconRes(canvas, iconRes, w, h, style, right)
+            return
+        }
         // BKSP/ENTER: icon, not text — except candy/jelly which still show their own icon,
         // just recoloured (776-777 / 863-864).
         if (kind == CapKind.BKSP || kind == CapKind.ENTER) {

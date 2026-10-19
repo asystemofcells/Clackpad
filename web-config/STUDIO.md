@@ -280,12 +280,18 @@ by-design limitation of the browser context, not a missing Studio tab.
   structure. Portrait renders the custom grid's actual shape faithfully;
   landscape approximates it. This is called out directly in the Phase 4
   commit message as an accepted tradeoff, not an oversight.
-- The **visual, drag-free click-to-hold/click-to-drop Grid Editor exists
-  only in Studio**. The native Android Settings screen only has a raw JSON
-  paste field for `custom_grid` (see the new "Custom Grid (JSON)"
-  `EditText` in `SettingsActivity.kt`, whose own hint text says "edit
-  visually in the Web Studio") — building a custom grid without Studio
-  means hand-writing the row-string JSON array.
+- The visual, drag-free click-to-hold/click-to-drop Grid Editor exists in
+  Studio **and, since round 20, natively**: Settings > Keys & Layout >
+  Custom Grid draws the grid as keycaps (letters AND the special keys —
+  Space, Enter, Backspace, Shift — as real cells; tap a key then a cell to
+  swap, a "Special keys" palette lists every key and which are unplaced).
+  The raw JSON field is still there under "Advanced". The special keys are a
+  **native-only token grammar** (`space`/`bksp`/`enter`/`shift` cells in a
+  pipe-separated row, e.g. `"A|B|space|space|enter"`; side-by-side `space`
+  cells are one wide spacebar) that Studio and `keyboard.html` do not know:
+  the WebView fallback engine is handed the letters-only grid instead
+  (token cells become blanks, see `KbConfig.customGridJson`) and keeps its
+  own fixed backspace/space/enter. See `docs/ARCHITECTURE_NOTES.md` §17.
 - An invalid/incomplete grid (not all 26 letters exactly once) is rejected
   back to `"[]"` at read time by `KbConfig.customGridJson()` on-device, and
   Studio's own Save button is gated on the same "N letters unplaced"

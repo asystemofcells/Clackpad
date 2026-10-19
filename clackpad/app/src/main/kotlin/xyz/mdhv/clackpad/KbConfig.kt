@@ -195,11 +195,17 @@ object KbConfig {
     /**
      * NATIVE-ONLY, PORTRAIT-ONLY token vocabulary a custom-grid cell can hold
      * instead of a letter (see [customGridCells]/[validateCustomGrid] below) —
-     * deliberately just the three keys explicitly asked for (space/backspace/
-     * enter) rather than the whole function-row catalog ([rowItems]'s
-     * shift/sym/clip/etc.): the grid is a small, fixed 10x3-ish physical key
-     * bed, not a general token surface, and growing this set is a follow-up,
-     * not this change. Exactly like the three new R8-10 key-shape boards,
+     * every non-letter key the portrait board lays out as a grid cell:
+     * space/backspace/enter, and (round 20) shift. Shift is the same key the
+     * Trackpad Row's "shift" tile is — a cell holding it runs the identical
+     * caps state machine in [NativeKeyboardView] (tap = one-shot, quick double
+     * tap = lock, tap on a lock = release, hold-and-type chords) — so it is
+     * safe to place as a second shift (e.g. one on each side) or to take the
+     * only one off the function row's side of the board. The punctuation row,
+     * number row and adaptive row are NOT tokens: each is a whole optional
+     * ROW anchored under/above the letter block (see [PortraitKeyPlan.plan])
+     * toggled by its own pref, not something a grid cell can hold.
+     * Exactly like the three new R8-10 key-shape boards,
      * the ctrl-combo dimming, the joystick stalk, visible rails, the numeric
      * keypad and the phone-number app-suggestion overlay, this grammar has NO
      * `keyboard.html`/`web-config/shared/field-map.js` counterpart at all —
@@ -208,8 +214,59 @@ object KbConfig {
      * is that same grammar, byte-for-byte) and never learns about tokens.
      * [PortraitKeyPlan.plan]'s custom-grid branch is the only renderer that
      * ever interprets one of these.
+     *
+     * SPACE SPANS: a run of horizontally adjacent "space" cells in ONE row is
+     * a single spacebar as wide as the run (see [PortraitKeyPlan.plan]) — no
+     * extra grammar ("space:4" etc.), so every saved grid still parses and the
+     * editor's one-string-per-cell model needs no span bookkeeping.
      */
-    val CUSTOM_GRID_TOKENS = setOf("space", "bksp", "enter")
+    val CUSTOM_GRID_TOKENS = setOf("space", "bksp", "enter", "shift")
+
+    /**
+     * The three tokens [PortraitKeyPlan.plan] APPENDS at their fixed, anchored
+     * board positions whenever a grid places none of them (every grid saved
+     * before tokens existed) — in the order the board adds them. Shift is not
+     * in this list: an absent shift cell simply means "no shift key in the
+     * grid" (the Trackpad Row's shift tile is always there).
+     */
+    val CUSTOM_GRID_FIXED_TOKENS = listOf("bksp", "enter", "space")
+
+    /**
+     * The STARTER grid — what "Custom Grid" opens with when no grid has been
+     * saved yet, and what the editor's "Reset to default" restores: the real
+     * default board, key for key. Rows 1-3 are the active character layout's
+     * letter rows ([layoutName], QWERTY unless the user picked another) on the
+     * ten physical columns; backspace sits after the 9th letter of row 2
+     * (after L on QWERTY, row 2 col 10), enter closes row 3 (after M, col 10),
+     * and the spacebar is two cells wide exactly where the board's own space
+     * bar is ([PortraitGeometry]'s SP_X/SP_W): between the 4th and 5th letter
+     * of row 3 on the staggered board (cols 5-6, under T-G/Y-H), under cols
+     * 8-9 on the ortholinear one ([ortho]). Shift is deliberately NOT in it:
+     * on the default board it lives on the Trackpad Row, so the starter shows
+     * what the user already has; placing a shift cell in the grid is an opt-in
+     * extra. Switching to Custom therefore changes nothing on screen until the
+     * user rearranges something. Token (pipe) grammar, so [validateCustomGrid]
+     * accepts it as is.
+     */
+    fun defaultCustomGrid(layoutName: String = KeyLayouts.DEFAULT_LAYOUT, ortho: Boolean = false): List<String> {
+        val l = KeyLayouts.forName(layoutName)
+        val r1 = l.r1.map { it.toString() }
+        val r2 = l.r2.map { it.toString() } + "bksp"
+        val r3 = l.r3.map { it.toString() }
+        val row3 = if (ortho) r3 + listOf("space", "space", "enter")
+        else r3.take(4) + listOf("space", "space") + r3.drop(4) + "enter"
+        return listOf(r1.joinToString("|"), r2.joinToString("|"), row3.joinToString("|"))
+    }
+
+    /** [defaultCustomGrid] for the user's CURRENT character layout and key
+     *  style's own row-3 shape (the stored `layout_geometry` is "custom" by the
+     *  time anyone sees the editor, so only an ortho-forcing style / an ortho
+     *  pref left over from before reads as ortho; everything else is the
+     *  staggered default). */
+    fun defaultCustomGrid(p: SharedPreferences): List<String> = defaultCustomGrid(
+        p.getString(KeyLayouts.PREF_KEY, KeyLayouts.DEFAULT_LAYOUT) ?: KeyLayouts.DEFAULT_LAYOUT,
+        PortraitLayout.isOrtho(keyStyle(p), layoutGeometry(p)),
+    )
 
     /**
      * Splits one custom-grid row-string into its cells. A row containing a
@@ -296,9 +353,22 @@ object KbConfig {
      * validation itself is delegated to validateCustomGrid() above.
      */
     fun customGridJson(p: SharedPreferences): String {
-        val rows = customGridRows(p)
+        val rows = customGridRows(p).map(::webViewGridRow)
         return org.json.JSONArray(rows as List<Any>).toString()
     }
+
+    /**
+     * One saved row as the WebView fallback engine can read it. keyboard.html's `validateCustomGrid()`
+     * only knows the letters-and-blanks grammar and would reject a pipe/token row — and with it the
+     * WHOLE grid, silently falling back to Staggered. Since the Custom Grid editor now saves the
+     * special keys (space/bksp/enter/shift) as cells for anyone who edits the grid, a token cell is
+     * handed over as a blank here instead: the WebView engine keeps the user's letter arrangement and,
+     * as it always has, adds its own fixed backspace/space/enter. A plain (legacy) row passes through
+     * untouched, byte for byte.
+     */
+    private fun webViewGridRow(row: String): String =
+        if ('|' !in row) row
+        else customGridCells(row).joinToString("") { if (it.length == 1 && it[0] in 'A'..'Z') it else " " }.trimEnd()
 
     /**
      * The Kotlin-native twin of [customGridJson] — the SAME validated rows,

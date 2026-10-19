@@ -899,6 +899,20 @@ class NativeKeyboardView @JvmOverloads constructor(
     private var lastTapReleasedLock = false
     /** The current press is such a swallowed follow-up tap: it does nothing. */
     private var shiftPressSwallowed = false
+    /** Round 20 — the pointer currently holding a SHIFT KEY in a custom grid
+     *  ([PortraitKeyPlan.Kind.SHIFT]), or -1. Pinned like [spacePointerId] (never retargeted
+     *  by a slide) so its [shiftUp] always runs; [shiftKeyDownX]/[shiftKeyDownY] are its press
+     *  point in design units, the "did it move less than 16dp" yardstick for a clean tap. */
+    private var shiftKeyPointerId = -1
+    private var shiftKeyDownX = 0f
+    private var shiftKeyDownY = 0f
+    /** Ends a grid shift key's press without counting it as a tap: the gesture was taken away
+     *  (ACTION_CANCEL) or the key list it indexed into was replaced ([rebuildKeys]). */
+    private fun releaseShiftKeyPress() {
+        if (shiftKeyPointerId < 0) return
+        shiftKeyPointerId = -1
+        shiftUp(cancelled = true)
+    }
     private var suggestions: List<String> = emptyList()
     /** item14 — index into [suggestions] of "the best suggestion". Usually 0
      *  (also 0 in the REST/empty-prefix state, which has no typed word to
@@ -2390,6 +2404,11 @@ class NativeKeyboardView @JvmOverloads constructor(
     internal fun keyRectOfKindForTest(kind: PortraitKeyPlan.Kind): RectF? =
         keys.firstOrNull { it.kind == kind }?.let { RectF(it.x, it.y, it.x + it.w, it.y + it.h) }
 
+    /** TEST-ONLY: [keyRectOfKindForTest] in this view's own PIXELS (scale and xOffset applied) — what a
+     *  real [MotionEvent] must be aimed at on a board that is not 1:1 with its design units (a phone). */
+    internal fun keyRectPxOfKindForTest(kind: PortraitKeyPlan.Kind): RectF? =
+        keys.firstOrNull { it.kind == kind }?.let { keyRectPx(it) }
+
     /** TEST-ONLY (R5-12) — whichever key's press-preview popup is currently
      *  armed, or `null` if none is. A space pull dragging onto a neighbouring
      *  key must never arm THAT key's own popup (see the ACTION_MOVE
@@ -2534,6 +2553,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         // switch or a settings change with a second finger down).
         cancelAllHolds()
         pointerKeys.clear()
+        releaseShiftKeyPress()
         pressedSugg = -1
         pressedPendingChoice = -1
         pressedGlideAlt = -1
@@ -3351,6 +3371,10 @@ class NativeKeyboardView @JvmOverloads constructor(
         // cases; only [popupSize] could theoretically reach this for one of
         // them, and none of the three ever arm a popup (see [armHolds]'s gate).
         PortraitKeyPlan.Kind.TOOLS, PortraitKeyPlan.Kind.CURSOR_LEFT, PortraitKeyPlan.Kind.WORD_LEFT -> CapKind.FN
+        // A shift KEY (custom-grid "shift" token) is a modifier cap: it takes the same per-style
+        // cap as backspace/enter (a flat "soft" function-key cap would look out of place among
+        // candy/jelly blobs), with the arrow as its face — see [CapKind.SHIFT].
+        PortraitKeyPlan.Kind.SHIFT -> CapKind.SHIFT
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -3567,7 +3591,16 @@ class NativeKeyboardView @JvmOverloads constructor(
             else -> null
         }
         val alt = if (showAltGlyphs) altFor(k) else null
-        val iconRes = if (k.kind == PortraitKeyPlan.Kind.ENTER) ENTER_ICONS[enterLabel] else null
+        // A shift KEY (custom-grid "shift" cell) wears the SAME arrow the Trackpad Row's tile does
+        // ([NativeFunctionRow.ICON_RES]); only while shift is armed/locked is the arrow drawn by
+        // [drawShiftKeyState] instead, because the painter's own icon ink is a fixed per-style
+        // colour and cannot show the state.
+        val shiftArmed = k.kind == PortraitKeyPlan.Kind.SHIFT && shiftState != SHIFT_OFF
+        val iconRes = when {
+            k.kind == PortraitKeyPlan.Kind.ENTER -> ENTER_ICONS[enterLabel]
+            k.kind == PortraitKeyPlan.Kind.SHIFT && !shiftArmed -> R.drawable.ic_fn_shift
+            else -> null
+        }
         // `html.kl-modtint .cpk:not(.letterkey):not(.cpspace)` — every key except
         // letters and the space bar.
         var extraFilter = if (kind != CapKind.LETTER && kind != CapKind.SPACE) keyLightFx.modTintFilter else null
@@ -3610,7 +3643,36 @@ class NativeKeyboardView @JvmOverloads constructor(
             return
         }
         keycapPainter.draw(canvas, r, kind, k.col, k.right, pressed, legend, alt, iconRes, shiftState != SHIFT_OFF, extraFilter, nowMs, ctrlHi)
+        if (shiftArmed) drawShiftKeyState(canvas, r, pressed)
     }
+
+    /** Lazily built: only a board whose custom grid holds a shift cell ever draws with it. */
+    private val shiftKeyInk by lazy { FunctionTileInk(context) }
+
+    /**
+     * The state half of a shift KEY's face, drawn over the bare cap ([drawKey] passes no icon for
+     * an armed shift): one-shot ON is the arrow in the accent colour, LOCKED (caps lock) is the
+     * arrow in near-white/near-black ink on a solid accent chip — the very pair the Trackpad Row's
+     * shift tile uses ([NativeFunctionRow.drawTile]'s `lockChip`), so the two read as one key. The
+     * keycaps always print uppercase (`caps_on_keys`), so this arrow is the only visible cue of the
+     * state on the grid. [r] is in design units; [canvas] only carries the [xOffset] translate.
+     */
+    private fun drawShiftKeyState(canvas: Canvas, r: RectF, pressed: Boolean) {
+        val accent = theme.glowColor
+        val locked = shiftState == SHIFT_LOCKED
+        val cx = (r.centerX()) * scale
+        // The press dip the painter applies to a cap's own face (~3 design units).
+        val cy = (r.centerY() + if (pressed) 3f else 0f) * scale
+        val icon = 62f * scale
+        if (locked) {
+            val side = minOf(icon * 1.45f, r.height() * scale * 0.84f, r.width() * scale * 0.9f)
+            lockChipPaint.color = accent
+            canvas.drawRoundRect(RectF(cx - side / 2f, cy - side / 2f, cx + side / 2f, cy + side / 2f), side * 0.24f, side * 0.24f, lockChipPaint)
+        }
+        shiftKeyInk.drawIcon(canvas, R.drawable.ic_fn_shift, cx, cy, icon, if (locked) AccentInk.onAccent(accent) else accent)
+    }
+
+    private val lockChipPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     /** The press preview bubble above a key (popup_on) — keyboard.html's
      *  `showKeyPopup` (~10022-10036): per-style size from [KeycapPainter.popupSize],
@@ -4886,7 +4948,9 @@ class NativeKeyboardView @JvmOverloads constructor(
                     // never fired. [SpacebarPullDetector] only ever needs the true
                     // down/up points (its own class doc), so pinning pointerKeys to
                     // the space slot for the whole gesture loses nothing.
-                    if (id != spacePointerId && ki != cur) {
+                    // Same for the pointer holding a grid SHIFT key: it must stay pinned so its
+                    // release ([shiftUp]) always runs — retargeting it would leave shift "held".
+                    if (id != spacePointerId && id != shiftKeyPointerId && ki != cur) {
                         // Slid off: cancel anything that key had armed, and adopt
                         // the new one so sliding between letters still types.
                         cancelHolds(id)
@@ -5030,7 +5094,22 @@ class NativeKeyboardView @JvmOverloads constructor(
                         (k.kind == PortraitKeyPlan.Kind.BKSP && delRepeated)
                     cancelHolds(id)
                     pointerKeys.delete(id)
-                    if (!consumed) fireKey(k, uxd, uyd)
+                    if (id == shiftKeyPointerId) {
+                        // The release half of a grid shift key's press ([onKeyDown]) — the Trackpad
+                        // Row tile's own rule ([NativeFunctionRow]'s ACTION_UP): only a CLEAN
+                        // release (still on the same cell, moved less than 16dp) counts as a tap
+                        // and may release a lock; a drag-off is reported as a cancel.
+                        shiftKeyPointerId = -1
+                        val slop = 16f * resources.displayMetrics.density / scale
+                        val clean = abs(uxd - shiftKeyDownX) < slop && abs(uyd - shiftKeyDownY) < slop &&
+                            keyAt(uxd, uyd) == ki
+                        shiftUp(cancelled = !clean)
+                    } else if (!consumed) fireKey(k, uxd, uyd)
+                } else if (id == shiftKeyPointerId) {
+                    // Defensive: a grid shift press whose key entry is gone (nothing in this class
+                    // removes it, but a stuck "held" shift is the worst failure) ends as a cancel.
+                    shiftKeyPointerId = -1
+                    shiftUp(cancelled = true)
                 } else if (altGestureFired) {
                     cancelHolds(id)
                 }
@@ -5040,6 +5119,7 @@ class NativeKeyboardView @JvmOverloads constructor(
             MotionEvent.ACTION_CANCEL -> {
                 cancelAllHolds()
                 pointerKeys.clear()
+                releaseShiftKeyPress()
                 // stage3/item C — keyboard.html's own hard-won touchcancel
                 // note (~14866-14874): a cancelled touch must drop the
                 // path/visited-keys/trail outright, or they silently prefix
@@ -5382,6 +5462,20 @@ class NativeKeyboardView @JvmOverloads constructor(
                 spaceBarFx.onPress(RectF(k.x, k.y, k.x + k.w, k.y + k.h))
             }
             PortraitKeyPlan.Kind.ENTER -> listener?.onFeedback("enter")
+            // A shift KEY (custom-grid cell) is pressed exactly like the Trackpad Row's shift tile
+            // ([functionRowListener]'s onTokenDown): the real finger-down half of the caps state
+            // machine, so tap / quick double-tap lock / tap-to-release / hold-and-chord all behave
+            // identically. Released in the ACTION_UP/CANCEL branches of [onTouchEvent]
+            // ([shiftKeyPointerId]); one grid shift is tracked at a time — a second finger on a
+            // second shift cell just falls through to [fireKey]'s plain-tap path.
+            PortraitKeyPlan.Kind.SHIFT -> {
+                listener?.onFeedback("key")
+                if (shiftKeyPointerId < 0) {
+                    shiftKeyPointerId = pointerId
+                    shiftKeyDownX = x; shiftKeyDownY = y
+                    shiftDown()
+                }
+            }
             else -> listener?.onFeedback("key")
         }
         // `chinKeyActivityPing`/`setPress(true)`'s splash — fired for EVERY key,
@@ -5819,6 +5913,12 @@ class NativeKeyboardView @JvmOverloads constructor(
             PortraitKeyPlan.Kind.TOOLS -> handleFunctionToken("tools")
             PortraitKeyPlan.Kind.CURSOR_LEFT -> listener?.onEditCursor(-1, 0, false, "char")
             PortraitKeyPlan.Kind.WORD_LEFT -> listener?.onEditCursor(-1, 0, false, "word")
+            // A real finger on a grid shift key never reaches here: its press/release run
+            // [shiftDown]/[shiftUp] (see [onKeyDown] and the ACTION_UP branch). What does reach
+            // here is a click with no press/release pair (TalkBack's ACTION_CLICK) or a finger that
+            // slid onto the cell from another key — both the plain-tap path, the same one the
+            // Trackpad Row's shift token takes for an accessibility click.
+            PortraitKeyPlan.Kind.SHIFT -> tapShift()
         }
     }
 
@@ -6859,6 +6959,9 @@ class NativeKeyboardView @JvmOverloads constructor(
         PortraitKeyPlan.Kind.TOOLS -> "Tools"
         PortraitKeyPlan.Kind.CURSOR_LEFT -> "Cursor left"
         PortraitKeyPlan.Kind.WORD_LEFT -> "Word left"
+        // A shift KEY in a custom grid (see [PortraitKeyPlan.Kind.SHIFT]) speaks the
+        // same state-bearing label the Trackpad Row's shift node does.
+        PortraitKeyPlan.Kind.SHIFT -> shiftA11yLabel()
     }
 
     /** [k]'s own design-unit rect converted to this view's px space — the
@@ -7046,6 +7149,15 @@ class NativeKeyboardView @JvmOverloads constructor(
             info.isClickable = true
             info.isEnabled = true
             info.isVisibleToUser = true
+            if (k.kind == PortraitKeyPlan.Kind.SHIFT) {
+                // Same contract as the Trackpad Row's shift node ([createShiftNodeInfo]).
+                info.isCheckable = true
+                info.isChecked = shiftState != SHIFT_OFF
+                info.addAction(
+                    if (shiftState == SHIFT_LOCKED) AccessibilityNodeInfo.AccessibilityAction(R.id.action_unlock_caps, "Unlock caps")
+                    else AccessibilityNodeInfo.AccessibilityAction(R.id.action_lock_caps, "Lock caps"),
+                )
+            }
             val boundsInParent = Rect(
                 rectPx.left.roundToInt(), rectPx.top.roundToInt(),
                 rectPx.right.roundToInt(), rectPx.bottom.roundToInt(),
@@ -7066,6 +7178,12 @@ class NativeKeyboardView @JvmOverloads constructor(
         override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
             if (virtualViewId == shiftNodeId() && shiftTileRectPx() != null &&
                 (action == R.id.action_lock_caps || action == R.id.action_unlock_caps)
+            ) {
+                setCapsLock(action == R.id.action_lock_caps)
+                return true
+            }
+            if ((action == R.id.action_lock_caps || action == R.id.action_unlock_caps) &&
+                keys.getOrNull(virtualViewId)?.kind == PortraitKeyPlan.Kind.SHIFT
             ) {
                 setCapsLock(action == R.id.action_lock_caps)
                 return true

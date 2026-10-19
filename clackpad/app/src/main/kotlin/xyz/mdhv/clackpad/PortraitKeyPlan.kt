@@ -102,8 +102,13 @@ object PortraitKeyPlan {
      * ("◀" — see [planDiamond]'s own doc for why word-left was picked over
      * shift). Never produced by [plan]/[planDiamond]'s letters/PUNC/SYM
      * branches — only [planDiamond] ever emits these three.
+     *
+     * SHIFT (round 20) — a shift KEY as a grid cell: only [plan]'s custom-grid
+     * branch (a `"shift"` token cell) ever emits it. It runs the same caps
+     * state machine the Trackpad Row's shift tile does (see
+     * [NativeKeyboardView.onKeyDown]/[NativeKeyboardView.shiftDown]).
      */
-    enum class Kind { LETTER, BKSP, ENTER, SPACE, PUNC, SYM, ADAPTIVE, TOOLS, CURSOR_LEFT, WORD_LEFT }
+    enum class Kind { LETTER, BKSP, ENTER, SPACE, PUNC, SYM, ADAPTIVE, TOOLS, CURSOR_LEFT, WORD_LEFT, SHIFT }
 
     /**
      * One laid-out key, design units, `right` mirrors `mkCPkey({right:...})`.
@@ -176,6 +181,18 @@ object PortraitKeyPlan {
      * up with two — a grid using none of the three tokens (every grid saved
      * before this feature existed, among others) still gets all three
      * appended exactly as before, unchanged.
+     *
+     * SPACE SPANS: horizontally ADJACENT `"space"` cells in one row merge into
+     * ONE [Kind.SPACE] slot as wide as the run (`n * colW`) — the spacebar of
+     * the default board is two columns wide, so a one-cell bar would be a
+     * regression, and merging needs no new grammar (see
+     * [KbConfig.CUSTOM_GRID_TOKENS]). Non-adjacent space cells stay separate
+     * keys; a run never wraps across rows.
+     *
+     * SHIFT AS A GRID CELL: a `"shift"` cell emits a [Kind.SHIFT] slot (any
+     * number of them; there is no fixed fallback — the Trackpad Row's own
+     * shift tile is always there regardless). [NativeKeyboardView] drives it
+     * through the very same press/release state machine as that tile.
      */
     fun plan(
         g: PortraitGeometry,
@@ -228,32 +245,41 @@ object PortraitKeyPlan {
                 val colW = (areaX1 - areaX0) / colCount
                 val rowH = (areaY1 - areaY0) / rowCount
                 parsedRows.forEachIndexed { ri, cells ->
-                    for (col in cells.indices) {
+                    var col = 0
+                    while (col < cells.size) {
                         val cell = cells[col]
-                        if (cell.isEmpty()) continue
-                        val right = col >= colCount / 2.0
+                        if (cell.isEmpty()) { col++; continue }
+                        // How many cells this key covers: a run of adjacent
+                        // "space" cells is ONE spacebar; every other cell is one key.
+                        var span = 1
+                        if (cell == "space") while (col + span < cells.size && cells[col + span] == "space") span++
+                        val right = (col + (span - 1) / 2.0) >= colCount / 2.0
                         val x = areaX0 + col * colW
                         val y = areaY0 + ri * rowH
+                        val w = colW * span
                         when {
                             cell.length == 1 && cell[0] in 'A'..'Z' ->
-                                out += KeySlot(Kind.LETTER, ri, col, col, right, x, y, colW, rowH, cell)
+                                out += KeySlot(Kind.LETTER, ri, col, col, right, x, y, w, rowH, cell)
                             cell == "space" -> {
-                                out += KeySlot(Kind.SPACE, ri, col, col, right, x, y, colW, rowH, "")
+                                out += KeySlot(Kind.SPACE, ri, col, col, right, x, y, w, rowH, "")
                                 gridPlacedKinds += Kind.SPACE
                             }
                             cell == "bksp" -> {
-                                out += KeySlot(Kind.BKSP, ri, col, col, right, x, y, colW, rowH, "")
+                                out += KeySlot(Kind.BKSP, ri, col, col, right, x, y, w, rowH, "")
                                 gridPlacedKinds += Kind.BKSP
                             }
                             cell == "enter" -> {
-                                out += KeySlot(Kind.ENTER, ri, col, col, right, x, y, colW, rowH, "")
+                                out += KeySlot(Kind.ENTER, ri, col, col, right, x, y, w, rowH, "")
                                 gridPlacedKinds += Kind.ENTER
                             }
+                            cell == "shift" ->
+                                out += KeySlot(Kind.SHIFT, ri, col, col, right, x, y, w, rowH, "")
                             // Anything else is not a value validateCustomGrid()
                             // would ever let through — defensively ignored
                             // rather than crashing, same posture as the rest
                             // of this file toward an already-validated input.
                         }
+                        col += span
                     }
                 }
             }

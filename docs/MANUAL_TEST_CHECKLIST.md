@@ -2560,3 +2560,33 @@ checks) and what that leaves open.
         entry whose license isn't Apache 2.0/MIT — currently every Gemma/
         Llama 3 entry) renders legibly and doesn't visually overflow the
         tile at any device font-scale setting.
+
+## 16. Custom Grid editor — every key visible (round 20, item D)
+
+Robolectric covers the logic and layout (`CustomGridModelTest`,
+`CustomGridPlanTest`, `SettingsCustomGridEditorTest`,
+`NativeKeyboardViewCustomGridShiftTest`); these need a real device.
+
+1. [ ] Settings > Keys & Layout > Grid Geometry > Custom, with nothing saved:
+       the editor shows the default board — Q..P / A..L + backspace / Z X C V,
+       a wide space, B N M + enter — and the "Special keys" palette lists
+       Space, Enter, Backspace and Shift. Nothing on the live keyboard changes.
+2. [ ] Select a key, tap another cell: they swap. Select the spacebar and
+       press Wider/Narrower: it grows/shrinks one cell. Tap an empty cell then
+       "Shift": a shift key appears there. Every control is comfortably tappable.
+3. [ ] Rearrange (move Enter, put Shift bottom-left) and type in a real field:
+       the keys sit and work where the editor put them. On the grid Shift: tap =
+       one capital, two quick taps = caps lock (the key and the Trackpad Row
+       tile both show the lock), a tap on the lock releases it, hold Shift and
+       type with a second finger.
+4. [ ] An existing letters-only custom grid (saved before this update) still
+       loads: Backspace/Enter/Space read "unplaced — default spot" and the board
+       still has them; opening the editor changes nothing until you edit.
+5. [ ] Turn the Punctuation row switch (editor) on: the row appears under the
+       keys; Shift's "Trackpad Row ›" link scrolls to that editor.
+6. [ ] With the WebView keyboard (Settings > Advanced > "Native keyboard" off) and a
+       custom grid that has special keys: the letters keep the custom
+       arrangement (backspace/space/enter at the WebView's own fixed spots).
+7. [ ] Landscape with a custom grid: unchanged (letters in the grid's reading
+       order on landscape's own fixed keys; no shift key from the grid).
+
