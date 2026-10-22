@@ -962,7 +962,11 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  for whichever alternative is tapped, never re-derived from live text
      *  (keyboard.html:7256-7257's `commitGlideWord(word,cap)` reuses the
      *  closure's own `cap`, not a fresh read). */
-    data class GlideAlternatives(val cands: List<String>, val cap: Boolean)
+    data class GlideAlternatives(val cands: List<String>, val cap: Boolean, val allCaps: Boolean = false) {
+        /** [word] as this row types and shows it: its first letter capital for [cap], every letter for [allCaps]
+         *  (a CAP_CHARACTERS field, [FieldCaps.glideCase]). */
+        fun cased(word: String): String = FieldCaps.glideCase(word, cap, allCaps)
+    }
     private var glideAlternatives: GlideAlternatives? = null
     private val glideAltRects = ArrayList<RectF>(3)
     /** keyboard.html's `ordered` array (renderPendingChoice ~7259): for 3+
@@ -4379,7 +4383,7 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  that style's ink — the ONE chip painter every strip row goes through
      *  ([StripChipMath] has the geometry rule). Emphasis is carried by fill
      *  and ink contrast, never by only one of a row's choices owning a box:
-     *  [StripChipStyle.PRIMARY] is the accent fill with [AccentInk.onAccent]
+     *  [StripChipStyle.PRIMARY] is the accent fill with [AccentInk.onAccentSmallText]
      *  text (legible on every accent preset, not just the default violet),
      *  the rest are quiet tinted boxes of the SAME size. Text is the strip's
      *  ordinary suggestion size, ellipsized to the room the padding leaves. */
@@ -4466,7 +4470,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         val primaryIdx = if (alts.cands.size >= 2) 1 else 0
         for (i in glideAltRects.indices) {
             val w = glideAltOrder.getOrNull(i) ?: continue
-            val text = if (alts.cap) w.replaceFirstChar { c -> c.uppercase() } else w
+            val text = alts.cased(w)
             drawChip(canvas, glideAltRects[i], text, if (i == primaryIdx) StripChipStyle.PRIMARY else StripChipStyle.NEUTRAL, pressedGlideAlt == i)
         }
         canvas.restore()

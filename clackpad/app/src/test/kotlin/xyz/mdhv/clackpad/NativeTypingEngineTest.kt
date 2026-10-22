@@ -786,6 +786,96 @@ class NativeTypingEngineTest {
         assertTrue(host.appliedOps.isEmpty())
     }
 
+    // ── round 22 — "i'm" typed with the apostrophe the board itself splits the word at ────────────────────────────────
+    // The long press and the symbols layer report "i" and then "m" as two words, so the single-token `i'm` rule never
+    // saw them and, in a field that asked for no capitals (where the lone "i" is left as typed), "i'm" stayed "i'm"
+    // while "im" became "I'm". The suffix is read as the token it closes. The field's own capitals request is not asked:
+    // a contraction fix is not a capitalisation of the field.
+
+    private fun noCapsField() = engine.onFieldStart("com.example", neverLearn = false, priv = false, capsRequest = 0)
+
+    @Test
+    fun `a split i'm is restored in a field that asked for no capitals - and so is im`() {
+        noCapsField()
+        for ((typed, suffix, fixed) in listOf(
+            Triple("so i'm ", "m", "so I'm "), Triple("so i'll ", "ll", "so I'll "), Triple("so i've ", "ve", "so I've "),
+            Triple("so i'd ", "d", "so I'd "), Triple("so i’m ", "m", "so I’m "),
+        )) {
+            type(typed, suffix)
+            assertEquals("'$typed' in a field with no cap request", fixed, host.field.toString())
+            assertEquals(1, host.appliedOps.size)
+        }
+        type("so im ", "im")
+        assertEquals("the apostrophe-less spelling too", "so I’m ", host.field.toString())
+    }
+
+    @Test
+    fun `a split i'm is also restored in a field that asked for capitals, where the board's lone-i fix has not run yet`() {
+        engine.onFieldStart("com.example", neverLearn = false, priv = false, capsRequest = android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+        type("so i'm ", "m")
+        assertEquals("so I'm ", host.field.toString())
+    }
+
+    @Test
+    fun `the split i'm needs a lone lower-case i before the apostrophe`() {
+        noCapsField()
+        for (typed in listOf("so I'm ", "so bi'm ", "so 3i'm ", "so hi'm ", "so i''m ", "so @i'm ", "so a/i'm ", "so #i'm ", "so i'M ")) {
+            type(typed, "m")
+            assertTrue("'$typed' must stay as typed", host.appliedOps.isEmpty())
+        }
+        // a different suffix is not a contraction of "i"
+        type("so i'x ", "x")
+        assertTrue(host.appliedOps.isEmpty())
+        // the first word of the field
+        type("i'm ", "m")
+        assertEquals("I'm ", host.field.toString())
+    }
+
+    @Test
+    fun `the split i'm follows the Auto-capitalise switch, the never-correct list, and is left alone in code and address fields`() {
+        noCapsField()
+        val off = RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs_r22i", 0)
+        off.edit().putBoolean("autocap_on", false).apply()
+        engine.applyPrefs(off)
+        type("so i'm ", "m")
+        assertTrue("Auto-capitalise off: the apostrophe form is a capital, left alone", host.appliedOps.isEmpty())
+        val on = RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs_r22i2", 0)
+        on.edit().putString("no_correct", "i'm").apply()
+        engine.applyPrefs(on)
+        type("so i'm ", "m")
+        assertTrue("never-correct list", host.appliedOps.isEmpty())
+        engine.applyPrefs(RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs_r22i3", 0))
+        engine.onFieldStart("com.example", neverLearn = false, priv = false, capsRequest = 0, code = true)
+        type("so i'm ", "m")
+        assertTrue("code app", host.appliedOps.isEmpty())
+        engine.onFieldStart("com.example", neverLearn = false, priv = false, capsRequest = 0, rawText = true)
+        type("so i'm ", "m")
+        assertTrue("e-mail / URL / filter field", host.appliedOps.isEmpty())
+        engine.onFieldStart("com.example", neverLearn = true, priv = false, capsRequest = 0)
+        type("so i'm ", "m")
+        assertTrue("a no-suggestions / never-learn field gets no rewrites at all", host.appliedOps.isEmpty())
+    }
+
+    @Test
+    fun `the split i'm offers the as-typed chip like any other fix, and reverting it sticks`() {
+        noCapsField()
+        type("so i'm ", "m")
+        assertEquals(NativeKeyboardView.PendingChoice("i'm", "I'm"), engine.pendingChoice)
+        engine.onPendingChoiceTap(keepTyped = true)
+        assertEquals("so i'm ", host.field.toString())
+        type("so i'm ", "m")
+        assertTrue("a reverted fix is not made again", host.appliedOps.isEmpty())
+    }
+
+    @Test
+    fun `the split i'm before a comma and a full stop`() {
+        noCapsField()
+        type("so i'm, ", "m", ",")
+        assertEquals("so I'm, ", host.field.toString())
+        type("so i'm.", "m", ".")
+        assertEquals("so I'm.", host.field.toString())
+    }
+
     @Test
     fun `mined proper nouns are capitalised and ordinary words that are also names are not`() {
         engine.applyPrefs(prefsOff("r19_names"))
@@ -1807,6 +1897,69 @@ class NativeTypingEngineTest {
         val committedWord = host.field.toString().removePrefix("hello ").trim()
         assertTrue("expected a capitalised committed word, got '$committedWord'",
             committedWord.isNotEmpty() && committedWord[0].isUpperCase())
+    }
+
+    // ── round 22 — a glided word in a field that wants EVERY letter a capital (CAP_CHARACTERS) ────────────────────────
+
+    private fun glideOk() {
+        val centers = LinkedHashMap<Char, GlidePoint>().apply {
+            for (i in 0 until 26) put('a' + i, GlidePoint(i * 100.0, 0.0))
+        }
+        val ox = centers['o']!!.x; val kx = centers['k']!!.x
+        val path = (0..8).map { s -> GlidePoint(ox + (kx - ox) * (s / 8.0), 0.0) }
+        engine.onGlide(listOf("o", "k"), path, centers, 100.0)
+    }
+
+    @Test
+    fun `a glided word in a CAP_CHARACTERS field is all capitals, like the keys`() {
+        engine.onFieldStart("com.example", neverLearn = false, priv = false, capsRequest = android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+        host.field.append("hello ")
+        glideOk()
+        val word = host.field.toString().removePrefix("hello ").trim()
+        assertTrue("expected a committed word, got '$word'", word.length >= 2)
+        assertEquals("every letter a capital, not just the first", word.uppercase(), word)
+        // the alternatives row shows and types the same casing
+        val alts = engine.glideAlternatives
+        if (alts != null) {
+            assertTrue(alts.allCaps)
+            assertTrue(alts.cands.all { alts.cased(it) == it.uppercase() })
+        }
+    }
+
+    @Test
+    fun `a glided word in a sentence or word field keeps its first-letter capital only`() {
+        for (request in listOf(android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS)) {
+            engine.onFieldStart("com.example", neverLearn = false, priv = false, capsRequest = request)
+            host.field.setLength(0); host.field.append("Hello ")
+            glideOk()
+            val word = host.field.toString().removePrefix("Hello ").trim()
+            if (request == android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS) {
+                assertTrue("CAP_WORDS capitalises the word start: '$word'", word.first().isUpperCase())
+            } else {
+                assertEquals("mid-sentence in a CAP_SENTENCES field the word stays as decoded", word.lowercase(), word)
+            }
+            assertTrue("'$word' is not all capitals", word.length < 2 || word != word.uppercase())
+        }
+    }
+
+    @Test
+    fun `a CAP_CHARACTERS glide is lower-case when the user's Auto-capitalise switch is off`() {
+        engine.onFieldStart("com.example", neverLearn = false, priv = false, capsRequest = android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+        val off = RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs_r22g", 0)
+        off.edit().putBoolean("autocap_on", false).apply()
+        engine.applyPrefs(off)
+        host.field.append("hello ")
+        glideOk()
+        val word = host.field.toString().removePrefix("hello ").trim()
+        assertEquals(word.lowercase(), word)
+    }
+
+    @Test
+    fun `tapping a glide alternative in a CAP_CHARACTERS field types it in capitals`() {
+        host.field.append("COOK ")
+        engine.primeGlideAlternativesForTest(NativeKeyboardView.GlideAlternatives(listOf("cook", "book", "look"), cap = true, allCaps = true), "COOK")
+        engine.onGlideAlternativeTap("book")
+        assertEquals("BOOK ", host.field.toString())
     }
 
     // ── typing-1/item G glide twin — glide-decode alternatives row ──────────

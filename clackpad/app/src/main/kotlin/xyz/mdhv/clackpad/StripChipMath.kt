@@ -24,7 +24,7 @@ import android.graphics.RectF
  *  - a chip is never narrower than [MIN_W];
  *  - two or more choices SHARE the strip width evenly with a visible [GAP] between them ([shared]) rather than
  *    each wrapping its own text;
- *  - emphasis is carried by fill and ink contrast (an accent fill with [AccentInk.onAccent] text for the
+ *  - emphasis is carried by fill and ink contrast (an accent fill with [AccentInk.onAccentSmallText] text for the
  *    primary choice, a quiet neutral fill for the others), never by only one of the choices owning a box.
  *
  * The landscape ("landport") console strip is the same rule on a different shape: a small, tall block in the
@@ -85,6 +85,18 @@ internal object StripChipMath {
     fun padX(duPerDp: Float): Float = maxOf(PAD_X_DU, MIN_PAD_DP * duPerDp)
 
     fun radius(chipH: Float): Float = minOf(RADIUS, chipH / 2f)
+
+    /** How much darker the accent fill gets under a finger ([shade]). */
+    const val PRESSED_SHADE = 0.78f
+
+    /** The accent as it looks under a finger: [PRESSED_SHADE] darker, or as much darker as [ink] still reads on at
+     *  [AccentInk.SMALL_TEXT_CONTRAST] (a light ink only gains from darkening; a dark ink on the default violet runs out of room
+     *  at about 0.88). */
+    fun pressedFill(accent: Int, ink: Int): Int {
+        var k = PRESSED_SHADE
+        while (k < 1f && AccentInk.contrast(ink, shade(accent, k)) < AccentInk.SMALL_TEXT_CONTRAST) k += 0.01f
+        return shade(accent, minOf(k, 1f))
+    }
 
     /** [color] with each channel scaled by [k] (alpha kept) — the pressed state of an accent fill. */
     fun shade(color: Int, k: Float): Int = android.graphics.Color.argb(
@@ -247,18 +259,24 @@ internal object StripChipMath {
     }
 
     /** The fill and ink a chip of [style] is painted in — one rule for both boards. Emphasis is carried by fill and
-     *  ink contrast: [StripChipStyle.PRIMARY] is the accent with [AccentInk.onAccent] text (legible on every accent
-     *  preset, not just the default violet); the others are quiet tints of the same size. [light] selects the ink for a
+     *  ink contrast: [StripChipStyle.PRIMARY] is the accent with [AccentInk.onAccentSmallText] text (4.5:1 on every accent
+     *  preset, pressed or not, not just the default violet); the others are quiet tints of the same size. [light] selects the ink for a
      *  light board. */
     fun colors(style: StripChipStyle, accent: Int, light: Boolean, pressed: Boolean): Pair<Int, Int> {
         return when (style) {
-            StripChipStyle.PRIMARY ->
-                (if (pressed) shade(accent, 0.78f) else accent) to AccentInk.onAccent(accent)
+            // Round 22: the label is SMALL text, so it gets the 4.5:1 ink ([AccentInk.onAccentSmallText]), not the 3:1 one an
+            // icon on the same fill gets. The ink is chosen on the chip at rest and kept under a finger (a press never flips it
+            // between light and dark); the pressed fill darkens by [PRESSED_SHADE], but not past the point where a dark ink
+            // would drop under 4.5:1 on it ([pressedFill]).
+            StripChipStyle.PRIMARY -> {
+                val ink = AccentInk.onAccentSmallText(accent)
+                (if (pressed) pressedFill(accent, ink) else accent) to ink
+            }
             StripChipStyle.SOFT ->
                 Color.argb(if (pressed) 0x66 else 0x3A, Color.red(accent), Color.green(accent), Color.blue(accent)) to
                     (if (light) Color.rgb(38, 36, 52) else Color.rgb(236, 234, 246))
             StripChipStyle.NOTED ->
-                Color.argb(if (pressed) 0x5C else 0x38, 84, 224, 176) to
+                Color.argb(if (pressed) 0x40 else 0x38, 84, 224, 176) to
                     (if (light) Color.rgb(8, 110, 76) else Color.rgb(84, 224, 176))
             StripChipStyle.NEUTRAL ->
                 (if (light) Color.argb(if (pressed) 0x30 else 0x1C, 0, 0, 0)
@@ -276,7 +294,7 @@ internal object StripChipMath {
 /** The four looks a strip chip can have — see [NativeKeyboardView.drawChip]. Same size and shape for all of them;
  *  only fill and ink differ. */
 internal enum class StripChipStyle {
-    /** The row's main action: accent fill, [AccentInk.onAccent] ink. */
+    /** The row's main action: accent fill, [AccentInk.onAccentSmallText] ink. */
     PRIMARY,
     /** A standalone action that should not shout: accent-tinted fill, light ink ("Fix typos"). */
     SOFT,

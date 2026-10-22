@@ -39,4 +39,23 @@ internal object AccentInk {
     /** White, unless white does not reach [MIN_CONTRAST] on [accent]; then [NEAR_BLACK]. */
     fun onAccent(accent: Int): Int =
         if (contrast(Color.WHITE, accent) >= MIN_CONTRAST) Color.WHITE else NEAR_BLACK
+
+    /** The WCAG floor for SMALL text (a chip's label at the strip's suggestion size): 4.5:1. [onAccent] answers for glyphs and
+     *  icons (3:1); text needs more, and on the default violet white is 3.27:1. */
+    const val SMALL_TEXT_CONTRAST = 4.5
+
+    /** Pure black: only the narrow band of mid-light accents where [NEAR_BLACK] falls a hair short (4.44:1 at worst) needs it. */
+    const val BLACK = 0xFF000000.toInt()
+
+    /**
+     * The ink for SMALL text on a chip filled with [accent]: the first of white, [NEAR_BLACK] and [BLACK] that reaches
+     * [SMALL_TEXT_CONTRAST] on it. On any fill one of the three does (white or black clears 4.5:1 at every colour, 4.58:1 at
+     * the worst). White is tried first so dark accents keep their look; the default violet (white is 3.27:1) gets
+     * [NEAR_BLACK], like the selected language tile's label ([LangTilePainter.Colors.selectedLabelInk]); pure black is
+     * reached only in the narrow band of mid-light fills where near-black falls a hair short (4.44:1 at worst).
+     */
+    fun onAccentSmallText(accent: Int): Int {
+        for (ink in intArrayOf(Color.WHITE, NEAR_BLACK, BLACK)) if (contrast(ink, accent) >= SMALL_TEXT_CONTRAST) return ink
+        return BLACK
+    }
 }

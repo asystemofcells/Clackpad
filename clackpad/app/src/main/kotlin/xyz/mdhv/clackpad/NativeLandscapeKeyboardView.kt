@@ -1892,7 +1892,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             else -> emptyList()
         }
         val strip = geometry.stripRect
-        val disp = glideAltOrder.map { w -> if (alts.cap) w.replaceFirstChar { c -> c.uppercase() } else w }
+        val disp = glideAltOrder.map { w -> alts.cased(w) }
         val naturals = disp.map { chipNaturalW(it) }
         var k = disp.size
         while (k > 1) {
@@ -3190,7 +3190,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         val primaryIdx = if (alts.cands.size >= 2) 1 else 0
         for (i in glideAltRects.indices) {
             val w = glideAltOrder.getOrNull(i) ?: continue
-            val text = if (alts.cap) w.replaceFirstChar { c -> c.uppercase() } else w
+            val text = alts.cased(w)
             drawChip(canvas, glideAltRects[i], text, if (i == primaryIdx) StripChipStyle.PRIMARY else StripChipStyle.NEUTRAL, pressedGlideAlt == i)
         }
     }

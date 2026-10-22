@@ -377,6 +377,123 @@ class HorizKeebServiceFieldStartTest {
         )
     }
 
+    @Test
+    fun `a glided word in a field that wants every letter capital comes out in capitals`() {
+        assertBoth(
+            Case("cap characters", capChars, "", "HELLO ", glide = "hello"),
+            Case("cap characters, the pref off", capChars, "", "hello ", autocap = false, glide = "hello"),
+            Case("cap words", capWords, "", "Hello ", glide = "hello"),
+            Case("cap sentences, mid sentence", capSentences, "", "see you hello ", before = "see you ", glide = "hello"),
+            Case("cap sentences, a sentence start", capSentences, "", "Done. Hello ", before = "Done. ", glide = "hello"),
+        )
+    }
+
+    // ── a contraction fix is not a capitalisation of the field ───────────────
+
+    @Test
+    fun `a contraction is restored in a field that asked for no capitals, typed with or without its apostrophe`() {
+        val email = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        assertBoth(
+            // the apostrophe-less spellings: a contraction fix, wherever
+            Case("im, no cap flag", plain, "so im ", "so I’m "),
+            Case("ive, no cap flag", plain, "so ive ", "so I’ve "),
+            Case("dont, no cap flag", plain, "so dont ", "so don’t "),
+            Case("im with the pref off", plain, "so im ", "so I’m ", autocap = false),
+            // the apostrophe typed: the board splits the word there, the engine reads the suffix as the token it closes
+            Case("i'm, no cap flag", plain, "so i'm ", "so I'm "),
+            Case("i'll, no cap flag", plain, "so i'll ", "so I'll "),
+            Case("i'm in a field that asked for sentences", capSentences, "so i'm ", "So I'm "),
+            Case("i'm at the start of the field", plain, "i'm ", "I'm "),
+            // what stays: a lone i is a capitalisation, the user's switch, a no-suggestions field, an address field
+            Case("a lone i keeps its case", plain, "so i ", "so i "),
+            Case("i'm with the pref off", plain, "so i'm ", "so i'm ", autocap = false),
+            Case("a search box with no suggestions is left as typed", searchBox, "so im ", "so im "),
+            Case("an address field is left as typed", email, "so i'm ", "so i'm "),
+        )
+    }
+
+    // ── the portrait board rebuilt by populateInputView ──────────────────────
+    //
+    // `onStartInputView` re-seeds the board through ONE of two paths: the reuse branch (same orientation, same keypad:
+    // `nv.onFieldStart(...)`) or, when the board has to be rebuilt, `populateInputView()` -> `activateNativeKeyboard()`,
+    // which seeds the portrait board with its own `onFieldStart(realFieldBefore(), fieldCapsRequest(...))` and never takes
+    // the reuse branch. Every test above only ever reaches the first path (the rig's second `startField`), so the second
+    // path's seed had no test at all. A number field swaps the QWERTY board for the numeric keypad; the next text field
+    // swaps it back by rebuilding.
+
+    private val number = InputType.TYPE_CLASS_NUMBER
+
+    private fun usingNumericKeypad(r: TypingRig) = DeviceParityHarness.field(r.service, "usingNumericKeypad") as Boolean
+
+    /** A text field of [inputType] reached THROUGH a number field, so the portrait board is rebuilt, not reused. */
+    private fun TypingRig.rebuildInto(inputType: Int, before: String = "") {
+        startField(TypingRig.Field(number))
+        check(usingNumericKeypad(this)) { "a number field must dock the numeric keypad" }
+        startField(TypingRig.Field(inputType), before)
+        check(!usingNumericKeypad(this)) { "the next text field must rebuild the QWERTY board" }
+    }
+
+    @Test
+    fun `portrait - a board rebuilt by populateInputView is seeded from the field's request`() {
+        val r = port(plain)
+        rigs.add(r)
+        r.rebuildInto(searchBox)
+        assertFalse("a search box asks for no capital; the rebuild must not arm one", r.shiftArmed)
+        r.typeKeys("weff")
+        assertEquals("weff", r.text)
+
+        r.rebuildInto(capSentences)
+        assertTrue("a sentence field arms the first letter", r.shiftArmed)
+        r.typeKeys("weff")
+        assertEquals("Weff", r.text)
+
+        r.rebuildInto(capChars)
+        r.typeKeys("weff")
+        assertEquals("WEFF", r.text)
+
+        r.rebuildInto(capWords)
+        r.typeKeys("big car")
+        assertEquals("Big Car", r.text)
+    }
+
+    @Test
+    fun `portrait - a rebuilt board reads the text already before the caret, and a lock never survives the rebuild`() {
+        val r = port(plain)
+        rigs.add(r)
+        r.rebuildInto(capSentences, before = "see you")
+        assertFalse("mid sentence", r.shiftArmed)
+        r.rebuildInto(capSentences, before = "Done. ")
+        assertTrue("a sentence start", r.shiftArmed)
+        r.rebuildInto(plain, before = "Done. ")
+        assertFalse("no flag: not even after a full stop", r.shiftArmed)
+
+        r.rebuildInto(capSentences)
+        r.tapAt(r.shiftPx()); r.tapAt(r.shiftPx())
+        r.typeKeys("ab")
+        assertEquals("the lock is on", "AB", r.text)
+        r.rebuildInto(searchBox)
+        r.typeKeys("ab")
+        assertEquals("a rebuilt board for a field that asked for none has no lock", "ab", r.text)
+    }
+
+    @Test
+    fun `portrait - the rebuilt board and the reused board seed alike for every field type`() {
+        val types = listOf(
+            "no flag" to plain, "search box" to searchBox, "sentences" to capSentences, "words" to capWords, "characters" to capChars,
+            "e-mail" to (InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES),
+            "password" to (InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES),
+        )
+        val befores = listOf("", "see you", "Done. ", "big ")
+        val r = port(plain)
+        rigs.add(r)
+        for ((name, type) in types) for (b in befores) {
+            r.startField(TypingRig.Field(type), b)
+            val reused = r.shiftArmed
+            r.rebuildInto(type, b)
+            assertEquals("$name before \"$b\": the rebuild seeds differently from the reuse path", reused, r.shiftArmed)
+        }
+    }
+
     // ── the table behind it ──────────────────────────────────────────────────
 
     @Test
