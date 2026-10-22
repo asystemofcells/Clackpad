@@ -1,5 +1,6 @@
 package xyz.mdhv.clackpad
 
+import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
@@ -14,8 +15,11 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.os.SystemClock
 import kotlin.math.PI
+import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.math.max
 
 /**
  * SPACE-BAR ANIMATIONS — native port of keyboard.html's `CFG.spaceAnim` cap
@@ -34,7 +38,11 @@ import kotlin.math.hypot
  * outline is the silhouette for the whole gesture and the snap-back: the cap
  * slides INSIDE it, clipped to it, over the well that fills what the cap has
  * uncovered — [drawSliding], with [SpaceSlideGeometry] for where. The fx
- * overlay ([drawOver]) is not part of the key's body and is left alone.
+ * overlay is not part of the key's body, but it rides the cap, so it is confined
+ * to the same outline while the cap is displaced ([drawOverSliding]): flames and
+ * stars never cross onto a neighbouring key or the caps tab, and the glow / pulse
+ * halo, which is meant to light up beyond the key, only by [HALO_ALLOWANCE_DU] (one
+ * key gap). At rest the overlay is drawn exactly as before ([drawOver]).
  *
  * CALL SHAPE mirrors the JS's own event split: [onPress] on `touchstart`
  * (captures the cap's rect and, for `burst`/`scene`, stamps the one-shot's start
@@ -163,6 +171,19 @@ class SpaceBarFx {
      *  test turns it off to show what the inset prevents — an accent hairline along a bowed outline). */
     internal var wellEdgeInsetForTest = SpaceSlideGeometry.EDGE_INSET_PX
 
+    /** [outline] as the mask the confine steps use: itself, or (only when a test turns [confineInflationForTest] on)
+     *  grown about its centre. Leaves the mask's bounds in [outlineBounds]. */
+    private fun maskFor(outline: Path): Path {
+        outline.computeBounds(outlineBounds, true)
+        val inflate = confineInflationForTest
+        if (inflate == 0f) return outline
+        maskMatrix.setScale(1f + inflate, 1f + inflate, outlineBounds.centerX(), outlineBounds.centerY())
+        maskPath.set(outline)
+        maskPath.transform(maskMatrix)
+        maskPath.computeBounds(outlineBounds, true)
+        return maskPath
+    }
+
     /**
      * Runs [draw] with everything it paints confined to [outline] — the single
      * "clip to the key's resting outline" step every part of a sliding space
@@ -171,16 +192,7 @@ class SpaceBarFx {
      * clip edges); the offscreen layer is only live while the key is sliding.
      */
     fun confine(canvas: Canvas, outline: Path, draw: () -> Unit) {
-        outline.computeBounds(outlineBounds, true)
-        var mask = outline
-        val inflate = confineInflationForTest
-        if (inflate != 0f) {
-            maskMatrix.setScale(1f + inflate, 1f + inflate, outlineBounds.centerX(), outlineBounds.centerY())
-            maskPath.set(outline)
-            maskPath.transform(maskMatrix)
-            mask = maskPath
-            mask.computeBounds(outlineBounds, true)
-        }
+        val mask = maskFor(outline)
         val layer = canvas.saveLayer(outlineBounds, null)
         // [draw] may move the canvas (the slide's own translate): the mask below
         // must land on the outline where it stands, so undo whatever it leaves.
@@ -293,6 +305,79 @@ class SpaceBarFx {
     }
 
     private val fxPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    private val softPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL_AND_STROKE
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val softApplyPaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+    private val softMaskCanvas = Canvas()
+    private var softMask: Bitmap? = null
+    private var softBlurPx = -1f
+
+    /** How far past the key's resting outline the current effect may paint while the cap is displaced, in
+     *  design units: a glow / pulse halo is the one effect that is MEANT to light up beyond the key, by one key
+     *  gap; flames, the burst's dots and the scene's star stay inside the key. */
+    internal fun overlayReachDu(): Float = if (anim == "glow" || anim == "pulse") HALO_ALLOWANCE_DU else 0f
+
+    /**
+     * Like [confine], but the mask is SOFT: whatever [draw] paints is kept whole inside [outline], fades out over the
+     * [reachPx] beyond it, and is gone past that. A halo cut off by a hard edge one key gap out reads as a pink / violet
+     * rectangle hugging the key; fading over the same distance reads as a halo that is simply not as wide. The mask
+     * is the outline grown by half the reach, blurred by a quarter of it (so ~98% at the outline, ~2% at the reach) —
+     * [softMask], drawn once per frame while the cap is displaced, never at rest.
+     */
+    private fun confineSoft(canvas: Canvas, outline: Path, reachPx: Float, draw: () -> Unit) {
+        val region = maskFor(outline)
+        outlineBounds.inset(-(reachPx + 2f), -(reachPx + 2f))
+        val left = floor(outlineBounds.left).toInt()
+        val top = floor(outlineBounds.top).toInt()
+        val w = max(1, ceil(outlineBounds.right).toInt() - left)
+        val h = max(1, ceil(outlineBounds.bottom).toInt() - top)
+        outlineBounds.set(left.toFloat(), top.toFloat(), (left + w).toFloat(), (top + h).toFloat())
+        val layer = canvas.saveLayer(outlineBounds, null)
+        val inner = canvas.save()
+        draw()
+        canvas.restoreToCount(inner)
+        // ARGB, not ALPHA_8: an alpha-only image is a COVERAGE mask, under which DST_IN keeps the layer whole.
+        var bmp = softMask
+        if (bmp == null || bmp.width != w || bmp.height != h) {
+            bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            softMask = bmp
+        } else {
+            bmp.eraseColor(Color.TRANSPARENT)
+        }
+        if (softBlurPx != reachPx) {
+            softBlurPx = reachPx
+            // BlurMaskFilter's radius -> sigma is 0.57735 * radius + 0.5; the sigma wanted is reach / 4
+            softPaint.maskFilter = BlurMaskFilter(max(0.5f, (reachPx / 4f - 0.5f) / 0.57735f), BlurMaskFilter.Blur.NORMAL)
+        }
+        softPaint.strokeWidth = reachPx
+        softMaskCanvas.setBitmap(bmp)
+        softMaskCanvas.translate(-left.toFloat(), -top.toFloat())
+        softMaskCanvas.drawPath(region, softPaint)
+        softMaskCanvas.setBitmap(null)
+        canvas.drawBitmap(bmp, left.toFloat(), top.toFloat(), softApplyPaint)
+        canvas.restoreToCount(layer)
+    }
+
+    /**
+     * The fx overlay while the cap is displaced by [offset] (the value of [capOffset], DESIGN units). It rides the
+     * cap exactly as before — the key's own body is clipped to [outline], the key's RESTING outline (view px), and an
+     * overlay that slid with the cap unclipped carried flames and halos off the key, onto the neighbouring keys and
+     * the caps tab. Now it is confined: to the outline itself for flames / burst / scene, and to the outline plus one
+     * key gap (fading out over it, [confineSoft]) for a glow / pulse halo. At rest [drawOver] draws it unclipped, as
+     * it always did.
+     */
+    fun drawOverSliding(canvas: Canvas, capRect: RectF, scale: Float, offset: PointF, outline: Path, nowMs: Long) {
+        if (reducedMotion || anim == "none") return
+        val draw = {
+            canvas.translate(offset.x * scale, offset.y * scale)
+            drawOver(canvas, capRect, scale, nowMs)
+        }
+        val reach = overlayReachDu() * scale
+        if (reach > 0f) confineSoft(canvas, outline, reach, draw) else confine(canvas, outline, draw)
+    }
 
     /** The continuous/one-shot cap overlay effects — `glow`/`pulse`/`fire` render
      *  every frame while [anim] is set to them; `burst`/`scene` render only for
@@ -541,10 +626,14 @@ class SpaceBarFx {
                 oneShotKind != null || releasing
             )
 
-    private companion object {
-        val PULSE_C0 = SkinTokens.hex("#8E7BFF")
-        val PULSE_C33 = SkinTokens.hex("#FF5CA2")
-        val PULSE_C66 = SkinTokens.hex("#3DA5FF")
+    companion object {
+        /** How far (design units) a glow / pulse halo may reach past the key's resting outline while the cap is
+         *  displaced: one key gap ([PortraitLayout.COL_GAP]). */
+        const val HALO_ALLOWANCE_DU = PortraitLayout.COL_GAP.toFloat()
+
+        private val PULSE_C0 = SkinTokens.hex("#8E7BFF")
+        private val PULSE_C33 = SkinTokens.hex("#FF5CA2")
+        private val PULSE_C66 = SkinTokens.hex("#3DA5FF")
     }
 }
 

@@ -171,6 +171,12 @@ internal object SpaceSilhouette {
         return n
     }
 
+    /** Saves a failing frame under `build/device-parity/silhouette-failures` for a look. */
+    fun saveFailure(label: String, got: Bitmap) {
+        val dir = java.io.File("build/device-parity/silhouette-failures").apply { mkdirs() }
+        java.io.File(dir, label.replace(Regex("[^A-Za-z0-9]+"), "_") + ".png").outputStream().use { got.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     /** The silhouette check both boards' tests make of one [got] frame against the reference
      *  [refImg] / [refFp] (see the class doc); on failure the frame is saved under
      *  `build/device-parity/silhouette-failures` for a look. [shapeToo] false skips the
@@ -186,10 +192,7 @@ internal object SpaceSilhouette {
         val shape = if (shapeToo) silhouetteViolations(refFp, gotFp) else emptyList()
         val spill = spill(refImg, got, refFp)
         val beyond = if (outline != null) outsideOutline(refImg, got, outline, roi) else emptyList()
-        if (shape.isNotEmpty() || spill.isNotEmpty() || beyond.isNotEmpty()) {
-            val dir = java.io.File("build/device-parity/silhouette-failures").apply { mkdirs() }
-            java.io.File(dir, label.replace(Regex("[^A-Za-z0-9]+"), "_") + ".png").outputStream().use { got.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        }
+        if (shape.isNotEmpty() || spill.isNotEmpty() || beyond.isNotEmpty()) saveFailure(label, got)
         org.junit.Assert.assertTrue(
             "$label: the key's footprint changed beyond 1px of anti-aliasing at its outline in ${shape.size} px " +
                 "(rest area ${refFp.area}, now ${gotFp.area}; first ${shape.take(6)})",

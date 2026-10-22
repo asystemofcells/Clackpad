@@ -3849,7 +3849,10 @@ class NativeKeyboardView @JvmOverloads constructor(
      * silhouette is the same trapezoid/pill/oval/bow it is at rest for the whole
      * pull and the snap-back. The caps tab hangs below that outline and so is
      * never crossed. The fx overlay (glow/pulse/fire/burst/scene) is not part of
-     * the key's body and slides with the cap exactly as before, unclipped.
+     * the key's body and still rides the cap, but it is confined to that same
+     * outline ([SpaceBarFx.drawOverSliding]): flames, the burst's dots and the
+     * scene's star stay inside the key, a glow / pulse halo may reach one key gap
+     * past it, and none of them lands on a neighbouring key or the caps tab.
      */
     private fun drawSpaceKey(
         canvas: Canvas, r: RectF, kind: CapKind, col: Int, right: Boolean, pressed: Boolean,
@@ -3866,10 +3869,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         val outline = keycapPainter.spaceSlideOutline(r, pressed)
         val drawCap = { keycapPainter.draw(canvas, r, kind, col, right, pressed, legend, alt, iconRes, shiftState != SHIFT_OFF, extraFilter, nowMs, ctrlHi) }
         spaceBarFx.drawSliding(canvas, scale, offset, outline, keycapPainter.spaceHasCapArt(), drawCap)
-        canvas.save()
-        canvas.translate(offset.x * scale, offset.y * scale)
-        spaceBarFx.drawOver(canvas, r, scale, nowMs)
-        canvas.restore()
+        spaceBarFx.drawOverSliding(canvas, r, scale, offset, outline, nowMs)
         if (stateGlyphsOn) {
             spaceBarFx.confine(canvas, outline) {
                 canvas.translate(offset.x * scale, offset.y * scale)

@@ -113,25 +113,78 @@ class DeviceParitySpaceSlideRenderTest {
         for (style in listOf("soft", "candy", "jelly")) renderAll("space_silver_$style", style, "silver")
     }
 
-    /** The fx overlay (glow/fire) is not part of the key's body and slides with the cap unclipped,
-     *  exactly as before; this is the one place to look at that. */
+    /** Crops [view] to the space key and what sits around it: the row above, the caps tab below, the keys either
+     *  side — the region an fx overlay that leaves the key's resting outline would be seen painting over. */
+    private fun captureAround(view: View, sp: android.graphics.RectF, name: String) {
+        val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bmp))
+        val padX = (sp.width() * 0.22f).toInt()
+        val padY = (sp.height() * 1.0f).toInt()
+        val l = (sp.left - padX).toInt().coerceAtLeast(0)
+        val t = (sp.top - padY).toInt().coerceAtLeast(0)
+        val r = (sp.right + padX).toInt().coerceAtMost(bmp.width)
+        val b = (sp.bottom + padY * 1.4f).toInt().coerceAtMost(bmp.height)
+        val crop = Bitmap.createBitmap(bmp, l, t, r - l, b - t)
+        File(DeviceParityHarness.outDir, name).outputStream().use { crop.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** The space animation ([anim]: glow / pulse / fire / burst / scene) at rest, through every direction of a pull and
+     *  the snap-back. The overlay is confined to the key's resting outline (plus the glow/pulse halo's allowance) —
+     *  [SpaceFxBoundsTest] checks that pixel by pixel; these are for looking at (`_around` crops to the key and its
+     *  neighbours). The burst and scene are one-shots fired by the press itself, so their frames are taken ~150ms in. */
+    private fun fxFrames(prefix: String, anim: String) {
+        val f = DeviceParityHarness.build { it.putString("space_anim", anim) }
+        DeviceParityHarness.settle(f)
+        val v = f.view
+        val sp = v.spaceKeyRectPxForTest()!!
+        val du = sp.width() / v.spaceKeyRectForTest()!!.width()
+        val oneShot = anim == "burst" || anim == "scene"
+        fun shoot(name: String) {
+            capture(f.container, "${prefix}_$name.png")
+            captureAround(f.container, sp, "${prefix}_${name}_around.png")
+        }
+        fun move(t0: Long, dt: Long, dx: Float, dy: Float) {
+            v.dispatchTouchEvent(MotionEvent.obtain(t0, t0 + dt, MotionEvent.ACTION_MOVE, sp.centerX() + dx * du, sp.centerY() + dy * du, 0))
+        }
+        // the halo at its strongest (glow peaks at 1.7s of its 3.4s cycle; pulse's pink keyframe is at 0.66s)
+        val clock = when (anim) { "glow" -> 1_700L; "pulse" -> 660L; else -> 700L }
+        v.setNowMsForTest(clock)
+        shoot("rest")
+        val t0 = 1_000L
+        v.dispatchTouchEvent(MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, sp.centerX(), sp.centerY(), 0))
+        val pressedAt = SystemClock.uptimeMillis()
+        // a one-shot's clock is the press's: 150ms in is mid-burst / mid-pop
+        v.setNowMsForTest(if (oneShot) pressedAt + 150L else clock)
+        shoot("held")
+        for ((name, dx, dy) in listOf(
+            Triple("right", 54f, 0f), Triple("right_max", 400f, 0f), Triple("left", -80f, 0f), Triple("left_max", -400f, 0f),
+            Triple("down", 0f, 70f), Triple("up", 0f, -70f),
+        )) {
+            move(t0, 10, dx, dy)
+            shoot(name)
+        }
+        v.dispatchTouchEvent(MotionEvent.obtain(t0, t0 + 60, MotionEvent.ACTION_CANCEL, sp.centerX(), sp.centerY(), 0))
+        val g0 = 9_000L
+        v.dispatchTouchEvent(MotionEvent.obtain(g0, g0, MotionEvent.ACTION_DOWN, sp.centerX(), sp.centerY(), 0))
+        move(g0, 10, 400f, 0f)
+        v.dispatchTouchEvent(MotionEvent.obtain(g0, g0 + 20, MotionEvent.ACTION_CANCEL, sp.centerX() + 400f * du, sp.centerY(), 0))
+        val releasedAt = SystemClock.uptimeMillis()
+        // the snap-back and a one-shot both run on the press / release's own clock: 60ms in
+        v.setNowMsForTest(releasedAt + 60L)
+        shoot("snap_mid")
+    }
+
     @Test
     fun `space slide with the fx overlay on`() {
         Assume.assumeTrue(System.getProperty("skinparity") != null)
-        for (anim in listOf("glow", "fire")) {
-            val f = DeviceParityHarness.build { it.putString("space_anim", anim) }
-            DeviceParityHarness.settle(f)
-            val v = f.view
-            v.setNowMsForTest(700L)
-            val sp = v.spaceKeyRectPxForTest()!!
-            val du = sp.width() / v.spaceKeyRectForTest()!!.width()
-            capture(f.container, "space_fx_${anim}_rest.png")
-            val t0 = 1_000L
-            v.dispatchTouchEvent(MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, sp.centerX(), sp.centerY(), 0))
-            v.dispatchTouchEvent(MotionEvent.obtain(t0, t0 + 10, MotionEvent.ACTION_MOVE, sp.centerX() + 54f * du, sp.centerY(), 0))
-            capture(f.container, "space_fx_${anim}_right.png")
-            v.dispatchTouchEvent(MotionEvent.obtain(t0, t0 + 20, MotionEvent.ACTION_CANCEL, sp.centerX(), sp.centerY(), 0))
-        }
+        for (anim in listOf("glow", "pulse", "fire", "burst", "scene")) fxFrames("space_fx_$anim", anim)
+    }
+
+    @Test
+    @Config(qualifiers = "w675dp-h1400dp-288dpi")
+    fun `space slide with the fx overlay on at a second density`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        for (anim in listOf("glow", "pulse", "fire", "burst", "scene")) fxFrames("space_fx288_$anim", anim)
     }
 
     // ── landscape ───────────────────────────────────────────────────────────
