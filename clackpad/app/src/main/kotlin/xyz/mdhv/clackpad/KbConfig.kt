@@ -204,7 +204,9 @@ object KbConfig {
      * only one off the function row's side of the board. The punctuation row,
      * number row and adaptive row are NOT tokens: each is a whole optional
      * ROW anchored under/above the letter block (see [PortraitKeyPlan.plan])
-     * toggled by its own pref, not something a grid cell can hold.
+     * toggled by its own pref, not something a grid cell can hold. (Round 22:
+     * the punctuation row's ten KEYS can additionally be placed as cells, see
+     * [CUSTOM_GRID_PUNC_TOKENS]; the row itself is still its own fixed row.)
      * Exactly like the three new R8-10 key-shape boards,
      * the ctrl-combo dimming, the joystick stalk, visible rails, the numeric
      * keypad and the phone-number app-suggestion overlay, this grammar has NO
@@ -221,6 +223,49 @@ object KbConfig {
      * editor's one-string-per-cell model needs no span bookkeeping.
      */
     val CUSTOM_GRID_TOKENS = setOf("space", "bksp", "enter", "shift")
+
+    /**
+     * Round 22 — PUNCTUATION AS GRID CELLS. Each of the board's ten punctuation keys
+     * ([PortraitKeyPlan.PUNC_CHARS]: `, . ? ! ' : ; - @ #`) can sit in a grid cell, so it moves like
+     * any other key. The token is a WORD (not the character itself) so it can never be confused with
+     * a legacy character row, where a bare `,` is invalid, and so the saved JSON stays readable:
+     * `"A|S|comma|period|enter"`. A pipe row is the only place one can appear (the legacy grammar is
+     * letters and blanks, unchanged), so every grid saved before this existed parses exactly as it
+     * did. They are deliberately NOT in [CUSTOM_GRID_TOKENS]: that set is "the keys a grid may place
+     * (or the board appends) besides letters" and its callers assume four members.
+     *
+     * Like the special keys, a punctuation key may sit in the grid any number of times (only a
+     * letter must appear exactly once). The optional punctuation ROW (`punc_row`) is separate and
+     * keeps drawing all ten keys under the grid; a key placed in the grid is an extra copy, so a
+     * user who wants a custom arrangement switches the row off. A cell draws and types exactly like
+     * the row's key ([PortraitKeyPlan.Kind.PUNC]: the character itself, the same popup, no alt) and
+     * wears the letter cap of the board's key style. Insertion order is the row's order.
+     */
+    val CUSTOM_GRID_PUNC_TOKENS: Map<String, String> = linkedMapOf(
+        "comma" to ",", "period" to ".", "question" to "?", "exclaim" to "!", "apostrophe" to "'",
+        "colon" to ":", "semicolon" to ";", "hyphen" to "-", "at" to "@", "hash" to "#",
+    )
+
+    /** True for any cell value that is a key token rather than a letter or a blank. */
+    fun isCustomGridToken(cell: String): Boolean = cell in CUSTOM_GRID_TOKENS || cell in CUSTOM_GRID_PUNC_TOKENS
+
+    /** The stored geometry the user was on when they tapped Custom (`layout_geometry_before_custom`),
+     *  or null when unknown / not a geometry with its own board ("custom" itself never counts). */
+    fun geometryBeforeCustom(p: SharedPreferences): String? =
+        p.getString("layout_geometry_before_custom", null)?.takeIf { it == "staggered" || it == "ortho" }
+
+    /**
+     * The geometry the BOARD should be drawn with. "custom" only when there is a valid grid to draw;
+     * "custom" with no saved (or an invalid) grid used to fall through to the staggered board, so
+     * someone who was on Ortho and tapped Custom saw the board jump to staggered before they had
+     * touched a key. It now stays on the geometry they came from ([geometryBeforeCustom], staggered
+     * when unknown — i.e. byte for byte the old behaviour for everyone without that pref).
+     */
+    fun boardGeometry(p: SharedPreferences): String {
+        val g = layoutGeometry(p)
+        if (g != "custom" || customGridRows(p).isNotEmpty()) return g
+        return geometryBeforeCustom(p) ?: g
+    }
 
     /**
      * The three tokens [PortraitKeyPlan.plan] APPENDS at their fixed, anchored
@@ -259,13 +304,15 @@ object KbConfig {
     }
 
     /** [defaultCustomGrid] for the user's CURRENT character layout and key
-     *  style's own row-3 shape (the stored `layout_geometry` is "custom" by the
-     *  time anyone sees the editor, so only an ortho-forcing style / an ortho
-     *  pref left over from before reads as ortho; everything else is the
-     *  staggered default). */
+     *  style's own row-3 shape. The stored `layout_geometry` is "custom" by the
+     *  time anyone sees the editor, so the geometry they were on BEFORE tapping
+     *  Custom (`layout_geometry_before_custom`, see [geometryBeforeCustom]) is
+     *  what decides: an ex-Ortho user starts from the ortho arrangement. Without
+     *  that pref (older installs) an ortho-forcing style or a stored ortho pref
+     *  reads as ortho; everything else is the staggered default. */
     fun defaultCustomGrid(p: SharedPreferences): List<String> = defaultCustomGrid(
         p.getString(KeyLayouts.PREF_KEY, KeyLayouts.DEFAULT_LAYOUT) ?: KeyLayouts.DEFAULT_LAYOUT,
-        PortraitLayout.isOrtho(keyStyle(p), layoutGeometry(p)),
+        PortraitLayout.isOrtho(keyStyle(p), layoutGeometry(p).let { if (it == "custom") geometryBeforeCustom(p) ?: it else it }),
     )
 
     /**
@@ -320,7 +367,7 @@ object KbConfig {
                     if (cell.isEmpty()) continue
                     if (cell.length == 1 && cell[0] in 'A'..'Z') {
                         if (!seen.add(cell[0])) return false to "letter ${cell[0]} appears more than once"
-                    } else if (cell !in CUSTOM_GRID_TOKENS) {
+                    } else if (!isCustomGridToken(cell)) {
                         return false to "invalid cell \"$cell\""
                     }
                 }

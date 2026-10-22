@@ -8,9 +8,10 @@ package xyz.mdhv.clackpad
  * Bold weight, which is licensed under the SIL Open Font License 1.1
  * (https://openfontlicense.org): Noto Sans, Noto Sans Arabic, Noto Sans Devanagari,
  * Noto Sans Tamil and Noto Sans Malayalam (Copyright 2022 The Noto Project Authors,
- * github.com/notofonts) and Noto Sans CJK JP / KR / SC (Copyright 2014-2021 Adobe,
- * github.com/notofonts/noto-cjk). Only these outlines are shipped, as text; no font
- * file is bundled. The notices and the licence text are in NOTICE.md.
+ * github.com/notofonts) and Noto Sans JP / KR / SC, the SubsetOTF builds of Noto Sans
+ * CJK (Copyright 2014-2021 Adobe, github.com/notofonts/noto-cjk). Only these outlines
+ * are shipped, as text; no font file is bundled. The notices and the licence text are
+ * in NOTICE.md; the exact font versions and checksums are in the script.
  *
  * Why outlines and not text: the system font stack decides whether a phone can draw
  * a Hangul or Arabic letter at all, and a missing glyph is a tofu box. A path cannot

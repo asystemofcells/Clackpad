@@ -179,3 +179,113 @@ internal class LangTileGrid(context: Context) : ViewGroup(context) {
         }
     }
 }
+
+/**
+ * The sideways scroll of a [LangTiles] row that does not fit its width (`LangTiles.layout(scrollable = true)`):
+ * the offset, the drag, the fling, and bringing a tile into view. One per row, owned by the view that draws it
+ * (the Dictionary tab draws its tiles on a design-unit canvas), in the SAME units as that view's layout:
+ * [duPerPx] converts a touch's pixels into them (`1 / env.scale` there).
+ *
+ * Wiring, in the host view:
+ *  - lay the row out with `scrollable = true, scrollX = row.scrollX`, then tell the row: [onLayout];
+ *  - draw the tiles through [LangTiles.drawRow] so the sides that have more fade and show a chevron;
+ *  - `onTouchEvent`: `if (row.onTouchEvent(event, y is inside the row's band)) return true` BEFORE the view's own
+ *    handling. It never takes a plain tap (a DOWN that did not catch a coasting row returns false, and so does
+ *    the UP of a touch that never dragged), so the host's own tap-on-a-tile code runs unchanged; it takes the
+ *    gesture once a horizontal drag passes the platform's touch slop, and a DOWN that CATCHES a coasting row.
+ *  - bring the selected tile into view with [reveal] when the row first appears and when the selection changes.
+ */
+internal class LangTileRowScroller(private val view: View, private val duPerPx: () -> Float) {
+
+    var scrollX = 0f
+        private set
+    var maxScrollX = 0f
+        private set
+
+    private val fling = FlingScroller(view, duPerPx)
+    private val slop = android.view.ViewConfiguration.get(view.context).scaledTouchSlop.toFloat()
+
+    private var downX = 0f
+    private var downY = 0f
+    private var lastX = 0f
+    private var inBand = false
+    private var dragging = false
+    private var caught = false
+    private var pointerId = 0
+
+    /** TEST SEAM: the coast's clock and frame hooks. */
+    internal val flingForTest: FlingScroller get() = fling
+
+    /** Record the layout the host just computed (its offset is already clamped and applied). */
+    fun onLayout(layout: LangTiles.Layout) {
+        maxScrollX = layout.maxScrollX
+        scrollX = layout.scrollX
+    }
+
+    /** Jump to [x] (clamped), stopping any coast. */
+    fun scrollTo(x: Float) {
+        fling.stop()
+        val c = x.coerceIn(0f, maxScrollX)
+        if (c != scrollX) { scrollX = c; view.invalidate() }
+    }
+
+    /** Scroll tile [index] of [layout] into view (see [LangTiles.scrollToReveal]; [contextTiles] 0 = only if it is cut off). */
+    fun reveal(layout: LangTiles.Layout, index: Int, contextTiles: Float = 0.5f) {
+        maxScrollX = layout.maxScrollX
+        scrollTo(LangTiles.scrollToReveal(layout, index, contextTiles))
+    }
+
+    /** True while a drag or a coast is moving the row. */
+    val isMoving: Boolean get() = dragging || fling.isRolling
+
+    /**
+     * Feed every touch event of the host. [onRow] says whether this event's pointer is in the row's band (the
+     * host decides: it knows its own coordinates). Returns true when the row owns the gesture: the host must then
+     * skip its own handling of this event.
+     */
+    fun onTouchEvent(e: android.view.MotionEvent, onRow: Boolean): Boolean {
+        fling.track(e)
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                downX = e.x; downY = e.y; lastX = e.x
+                inBand = onRow; dragging = false
+                pointerId = e.getPointerId(0)
+                // a touch that lands on a coasting row stops it and is NOT a tap on whatever is under the finger
+                caught = onRow && maxScrollX > 0f && fling.catchRoll(true)
+                return caught
+            }
+            android.view.MotionEvent.ACTION_MOVE -> {
+                if (!inBand) return false
+                val dx = e.x - downX
+                val dy = e.y - downY
+                if (!dragging && maxScrollX > 0f && Math.abs(dx) > slop && (Math.abs(dx) > Math.abs(dy) || caught)) dragging = true
+                if (dragging) {
+                    scrollX = (scrollX - (e.x - lastX) * duPerPx()).coerceIn(0f, maxScrollX)
+                    view.invalidate()
+                }
+                lastX = e.x
+                return dragging || caught
+            }
+            android.view.MotionEvent.ACTION_UP -> {
+                val owned = dragging || caught
+                if (dragging) {
+                    val v = fling.scrollVelocityDu(horizontal = true, pointerId = pointerId)
+                    fling.rollFree(scrollX, v, 0f, maxScrollX) { scrollX = it; view.invalidate() }
+                }
+                reset()
+                return owned
+            }
+            android.view.MotionEvent.ACTION_CANCEL -> {
+                val owned = dragging || caught
+                reset()
+                return owned
+            }
+        }
+        return dragging || caught
+    }
+
+    private fun reset() {
+        dragging = false; caught = false; inBand = false
+        fling.endTracking()
+    }
+}
