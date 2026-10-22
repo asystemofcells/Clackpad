@@ -349,7 +349,7 @@ function _resetVernState() {
 module.exports = {
   CFG, TYPO, KEY_ADJ, DICT_PACKS, CODE_SYMS, CODE_VARS, WORDS, PAIRS, CLOSERS,
   editDistCap, bestCorrection, applyDict, wordRank, wordSet, isAdjSub,
-  fatFingerFix, correctionFor, autoPairHandle, resamplePoly, decodeGlide,
+  fatFingerFix, correctionFor, contractionCtxFix, wordCtxBefore, autoPairHandle, resamplePoly, decodeGlide,
   parseRecoveryPayload, recoveryCardState, recoveryEmptyText, recoveryEnabled,
   VERN_PROMOTE, PAIR_PROMOTE, PAIR_MAX, PAIR_APP_MAX,
   vernObserve, vernObservePair, vernPromoted, vernPairPromoted, vernAttested,
