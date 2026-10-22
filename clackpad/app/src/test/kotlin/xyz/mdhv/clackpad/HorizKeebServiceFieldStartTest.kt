@@ -9,6 +9,7 @@ import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
@@ -388,6 +389,81 @@ class HorizKeebServiceFieldStartTest {
         )
     }
 
+    @Test
+    fun `a glided word under the caps lock comes out in capitals, like the keys`() {
+        for (landscape in listOf(false, true)) {
+            val name = if (landscape) "landscape" else "portrait"
+            val r = board(landscape, capSentences)
+            rigs.add(r)
+            r.fieldStart("see you ")
+            r.lockCaps()
+            r.typeKeys("hello")
+            assertEquals("$name: the keys under the lock", "see you HELLO", r.text)
+            r.fieldStart("see you ")
+            r.lockCaps()
+            r.glide("hello")
+            assertEquals("$name: a glide under the lock", "see you HELLO ", r.text)
+            // a one-shot shift is the first letter only, as before
+            // and the lock on a field that asked for no capitals is still the user's own choice
+            r.startField(TypingRig.Field(searchBox), "see you ")
+            r.lockCaps()
+            r.glide("hello")
+            assertEquals("$name: the lock in a search box", "see you HELLO ", r.text)
+            // a one-shot shift is the first letter only, as before
+            r.fieldStart("see you ")
+            r.advance(1000)
+            r.tapAt(r.shiftPx())
+            r.glide("hello")
+            assertEquals("$name: a glide under a one-shot shift", "see you Hello ", r.text)
+        }
+    }
+
+    /** Two quick real taps on the shift key (clear of any earlier tap's double-tap window): the caps lock. */
+    private fun TypingRig.lockCaps() { advance(1000); tapAt(shiftPx()); tapAt(shiftPx()) }
+
+    // ── completions are cased like the keys: every letter a capital where the field or the lock wants that ─────────
+
+    @Test
+    fun `the completions of a CAP_CHARACTERS field are capitals, and a tapped one reads like the keys did`() {
+        for (landscape in listOf(false, true)) {
+            val name = if (landscape) "landscape" else "portrait"
+            val r = board(landscape, capChars)
+            rigs.add(r)
+            r.typeKeys("hel")
+            assertEquals("$name: the keys", "HEL", r.text)
+            assertTrue("$name: every entry of the strip is capitals: ${r.strip}", r.strip.isNotEmpty() && r.strip.all { it == it.uppercase() })
+            assertTrue("$name: HELLO is offered: ${r.strip}", "HELLO" in r.strip)
+            r.tapSuggestion(r.strip.indexOf("HELLO"))
+            assertEquals("$name: the tapped completion", "HELLO ", r.text)
+        }
+    }
+
+    @Test
+    fun `the completions follow the caps lock, and are mixed case again without it`() {
+        for (landscape in listOf(false, true)) {
+            val name = if (landscape) "landscape" else "portrait"
+            val r = board(landscape, capSentences)
+            rigs.add(r)
+            r.fieldStart("see you ")
+            r.lockCaps()
+            r.typeKeys("hel")
+            assertEquals("$name: the keys under the lock", "see you HEL", r.text)
+            assertTrue("$name: HELLO under the lock: ${r.strip}", "HELLO" in r.strip && r.strip.all { it == it.uppercase() })
+            // no lock, no flag: the ordinary lower-case strip
+            r.startField(TypingRig.Field(plain), "see you ")
+            r.typeKeys("hel")
+            assertEquals("$name: the keys", "see you hel", r.text)
+            assertTrue("$name: hello without it: ${r.strip}", "hello" in r.strip && r.strip.none { it.length > 1 && it == it.uppercase() })
+            // CAP_CHARACTERS with the pref off is lower case too
+            r.prefs.edit().putBoolean("autocap_on", false).commit()
+            r.startField(TypingRig.Field(capChars), "see you ")
+            r.typeKeys("hel")
+            assertEquals("$name: the keys, pref off", "see you hel", r.text)
+            assertTrue("$name: hello with the pref off: ${r.strip}", "hello" in r.strip)
+            r.prefs.edit().putBoolean("autocap_on", true).commit()
+        }
+    }
+
     // ── a contraction fix is not a capitalisation of the field ───────────────
 
     @Test
@@ -404,12 +480,77 @@ class HorizKeebServiceFieldStartTest {
             Case("i'll, no cap flag", plain, "so i'll ", "so I'll "),
             Case("i'm in a field that asked for sentences", capSentences, "so i'm ", "So I'm "),
             Case("i'm at the start of the field", plain, "i'm ", "I'm "),
-            // what stays: a lone i is a capitalisation, the user's switch, a no-suggestions field, an address field
+            // what stays: a lone i is a capitalisation (the user's switch), an address field
             Case("a lone i keeps its case", plain, "so i ", "so i "),
-            Case("i'm with the pref off", plain, "so i'm ", "so i'm ", autocap = false),
-            Case("a search box with no suggestions is left as typed", searchBox, "so im ", "so im "),
+            Case("a lone i with the pref off", capSentences, "so i ", "so i ", autocap = false),
             Case("an address field is left as typed", email, "so i'm ", "so i'm "),
+            // round 22 fix-up: the apostrophe form is the same contraction fix, so the pref does not hold it back either
+            Case("i'm with the pref off", plain, "so i'm ", "so I'm ", autocap = false),
         )
+    }
+
+    // ── a field that asked for NO SUGGESTIONS: the launcher "Search apps" box of the user's recording ─────────────
+    // It is the one field the report was about (text, no cap flag, TYPE_TEXT_FLAG_NO_SUGGESTIONS), and it is never-learn,
+    // so the typing engine used to return at once for every word typed in it: `im` stayed `im`. A contraction is the
+    // spelling of a word, not a suggestion, so it is restored there; nothing is looked up or learned.
+
+    @Test
+    fun `a search box that asked for no suggestions still gets its contractions, typed with or without the apostrophe`() {
+        assertBoth(
+            Case("im", searchBox, "so im ", "so I’m "),
+            Case("ive", searchBox, "so ive ", "so I’ve "),
+            Case("dont", searchBox, "so dont ", "so don’t "),
+            Case("thats", searchBox, "so thats ", "so that’s "),
+            Case("ill after and", searchBox, "and ill ", "and I’ll "),
+            Case("i'm, the apostrophe typed", searchBox, "so i'm ", "so I'm "),
+            Case("i'll, the apostrophe typed", searchBox, "so i'll ", "so I'll "),
+            Case("i'm at the start of the box", searchBox, "i'm ", "I'm "),
+            Case("im at the start of the box", searchBox, "im ", "I’m "),
+            Case("the pref off changes nothing", searchBox, "so im ", "so I’m ", autocap = false),
+        )
+    }
+
+    @Test
+    fun `a search box that asked for no suggestions is otherwise left exactly as typed`() {
+        assertBoth(
+            Case("a typo", searchBox, "so teh ", "so teh "),
+            Case("a slip the noisy channel would fix", searchBox, "so recieve ", "so recieve "),
+            Case("an acronym", searchBox, "so usa ", "so usa "),
+            Case("a company", searchBox, "so microsoft ", "so microsoft "),
+            Case("a name", searchBox, "ask tom ", "ask tom "),
+            Case("a lone i", searchBox, "so i ", "so i "),
+            Case("a sentence start", searchBox, "hello. world ", "hello. world "),
+            Case("a look-alike word the context does not make a contraction", searchBox, "the lets ", "the lets "),
+        )
+    }
+
+    @Test
+    fun `the no-suggestions exemption stops at a password, an incognito field and an app the user marked never-learn`() {
+        val noSugg = InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        val password = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or noSugg
+        val ctx = RuntimeEnvironment.getApplication()
+        for (landscape in listOf(false, true)) {
+            val name = if (landscape) "landscape" else "portrait"
+            val r = board(landscape, plain)
+            rigs.add(r)
+            r.startField(TypingRig.Field(password))
+            r.typeKeys("so im ")
+            assertEquals("$name: a password field that also set the flag", "so im ", r.text)
+            r.startField(TypingRig.Field(searchBox, EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING))
+            r.typeKeys("so im ")
+            assertEquals("$name: an incognito tab's box", "so im ", r.text)
+            AppPrivacyRules.addOrUpdateRule(ctx, AppPrivacyRule("com.example.private", neverLearn = true, forceIncognito = false))
+            try {
+                r.startField(TypingRig.Field(searchBox, packageName = "com.example.private"))
+                r.typeKeys("so im ")
+                assertEquals("$name: an app the user marked never-learn", "so im ", r.text)
+                r.startField(TypingRig.Field(searchBox, packageName = "com.example.other"))
+                r.typeKeys("so im ")
+                assertEquals("$name: the same box in another app", "so I’m ", r.text)
+            } finally {
+                AppPrivacyRules.saveRules(ctx, emptyList())
+            }
+        }
     }
 
     // ── the portrait board rebuilt by populateInputView ──────────────────────

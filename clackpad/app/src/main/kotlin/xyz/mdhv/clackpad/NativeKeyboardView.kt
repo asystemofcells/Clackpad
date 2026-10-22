@@ -414,6 +414,12 @@ interface NativeKeyboardListener {
      *  cleared its own trail. */
     fun onGlide(visited: List<String>, path: List<GlidePoint>, centers: Map<Char, GlidePoint>, keyWidth: Double, capsOn: Boolean = false) {}
 
+    /** Round 22 fix-up — [onGlide] told whether the shift is a LOCK ([capsLocked], a subset of [capsOn]): with the caps lock on
+     *  the keys type every letter as a capital, so a glided word must too, not only its first letter. The boards call this one;
+     *  the default hands the five-argument form on, so a listener that only knows [capsOn] keeps working. */
+    fun onGlide(visited: List<String>, path: List<GlidePoint>, centers: Map<Char, GlidePoint>, keyWidth: Double, capsOn: Boolean, capsLocked: Boolean) =
+        onGlide(visited, path, centers, keyWidth, capsOn)
+
     /** typing-1/item G glide twin of [onPendingChoiceTap] — a chip in the
      *  up-to-4-candidate glide-alternatives row was tapped; [word] is the
      *  candidate the view showed on that chip (already resolved through
@@ -1506,6 +1512,8 @@ class NativeKeyboardView @JvmOverloads constructor(
         textAlign = Paint.Align.CENTER
     }
     private val ribbonFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    /** The outline a pressed NOTED chip wears ([StripChipMath.pressRing]). */
+    private val chipRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     /** The pinned Define/Similar book icons' white strokes and fills — see
      *  [drawStripActionIcon]. */
     private val stripActionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -2053,8 +2061,7 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  between the tap and the host's next push — see [acceptSuggestion]. */
     fun setSuggestions(words: List<String>, echoTyped: Boolean = true) {
         val capped = words.take(MAX_CANDIDATES)
-        val verbatim = if (!echoTyped || prefix.isEmpty()) null
-            else if (prefixLeadCap) prefix.replaceFirstChar { it.uppercaseChar() } else prefix
+        val verbatim = if (!echoTyped || prefix.isEmpty()) null else FieldCaps.glideCase(prefix, prefixLeadCap, typesAllCaps())
         val prepend = verbatim != null && capped.firstOrNull()?.equals(verbatim, ignoreCase = true) != true
         suggestions = if (prepend) (listOf(verbatim!!) + capped).take(MAX_CANDIDATES) else capped
         primarySuggIndex = if (prepend && suggestions.size > 1) 1 else 0
@@ -4384,7 +4391,7 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  ([StripChipMath] has the geometry rule). Emphasis is carried by fill
      *  and ink contrast, never by only one of a row's choices owning a box:
      *  [StripChipStyle.PRIMARY] is the accent fill with [AccentInk.onAccentSmallText]
-     *  text (legible on every accent preset, not just the default violet),
+     *  text (4.5:1 on every accent preset, not just the default violet),
      *  the rest are quiet tinted boxes of the SAME size. Text is the strip's
      *  ordinary suggestion size, ellipsized to the room the padding leaves. */
     private fun drawChip(canvas: Canvas, r: RectF, text: String, style: StripChipStyle, pressed: Boolean, bold: Boolean = true) {
@@ -4395,6 +4402,13 @@ class NativeKeyboardView @JvmOverloads constructor(
         ribbonFillPaint.color = fill
         val rad = StripChipMath.radius(r.height())
         canvas.drawRoundRect(r, rad, rad, ribbonFillPaint)
+        val ring = StripChipMath.pressRing(style, pressed, ink)
+        if (ring != 0) {
+            val w = StripChipMath.PRESS_RING_W
+            chipRingPaint.color = ring
+            chipRingPaint.strokeWidth = w
+            canvas.drawRoundRect(r.left + w / 2f, r.top + w / 2f, r.right - w / 2f, r.bottom - w / 2f, rad - w / 2f, rad - w / 2f, chipRingPaint)
+        }
         ribbonPaint.typeface = if (bold) chipBoldFace else chipRegularFace
         ribbonPaint.textSize = chipFontPx()
         ribbonPaint.clearShadowLayer()
@@ -4408,8 +4422,8 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     /** item6-h — `.cpai-cmpl`/`.cprbn-item.primary` (keyboard.html's
      *  `maybeCompleteChip()`, ~7755-7767): replaces every ordinary
-     *  suggestion. Round 20: no longer a full-bleed accent slab edge to edge
-     *  with white text; one [StripChipStyle.PRIMARY] chip, inset like every
+     *  suggestion. Round 20: no longer a full-bleed accent slab edge to edge;
+     *  one [StripChipStyle.PRIMARY] chip, inset like every
      *  other chip on the strip ([StripChipMath.full]). [primaryChipRect]
      *  still gives [onStripUp] the whole band as the TOUCH target. */
     private fun drawPrimaryChip(canvas: Canvas, g: PortraitGeometry, text: String) {
@@ -6210,7 +6224,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         // view's equivalents of those two, so this is the live half of that
         // OR the engine has no shift state of its own to read.
         val capsOn = shiftState != SHIFT_OFF
-        listener?.onGlide(visited, path, letterKeyCenters(), keyW, capsOn)
+        listener?.onGlide(visited, path, letterKeyCenters(), keyW, capsOn, shiftState == SHIFT_LOCKED)
         // A one-shot shift is spent by a glide commit exactly like any other
         // character commit (see [commit]'s own "A one-shot shift is spent by
         // ANY character this produces" note, just above its own identical
@@ -6576,6 +6590,11 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  off to the background suggest executor, then re-cases the returned
      *  list — never read from a background thread. */
     fun prefixLeadCap(): Boolean = prefixLeadCap
+
+    /** Round 22 fix-up — whether every letter this board types is a capital right now: the caps lock is on, or the field is
+     *  a CAP_CHARACTERS one with Auto-capitalise on ([FieldCaps.capitalisesEveryLetter]). The host cases the completions it
+     *  hands [setSuggestions] to match, and the typed-word entry of the strip is shown the same way. */
+    fun typesAllCaps(): Boolean = shiftState == SHIFT_LOCKED || FieldCaps.capitalisesEveryLetter(autocap, capsRequest)
 
     private fun noteBackspace() {
         if (prefix.isNotEmpty()) {

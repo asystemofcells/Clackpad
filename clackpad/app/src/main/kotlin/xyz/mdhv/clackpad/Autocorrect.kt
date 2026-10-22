@@ -499,7 +499,7 @@ class Autocorrect(
     fun fixFor(w: String, ctx: WordCtx = WordCtx.NONE, allowEdit: Boolean = true): String? {
         if (isProtected(w)) return null
         if (ctx.joined || ctx.shape == WordCtx.MIXED) return null
-        (if (ctx.shape == WordCtx.ALL_CAPS) ContractionPolicy.fixForAllCaps(w) else ContractionPolicy.fixFor(w, ctx.prev, ctx.sentenceStart, ctx.prev2))?.let { return it }
+        contractionOf(w, ctx)?.let { return it }
         // Names and acronyms: a capitalised word in the middle of a sentence, or ALL CAPS, is not a typo. The exact maps obey
         // that too, for the short keys they hold (CNA, NAD, Nad, NTO are an acronym and names before they are `cna`, `nad`,
         // `nto` slips); a longer shouted or capitalised key (RECIEVE, Seperate) is still the slip it looks like.
@@ -517,6 +517,23 @@ class Autocorrect(
         if (w.length < params.minLen || wordSet().contains(w) || protectedWords.contains(w) || hasElongation(w)) return null
         if (nameOrAcronym) return null
         return channel(w, ctx, strength == "aggressive")
+    }
+
+    /** The apostrophe restoration alone ([ContractionPolicy]), for a token the shields have already passed. */
+    private fun contractionOf(w: String, ctx: WordCtx): String? =
+        if (ctx.shape == WordCtx.ALL_CAPS) ContractionPolicy.fixForAllCaps(w) else ContractionPolicy.fixFor(w, ctx.prev, ctx.sentenceStart, ctx.prev2)
+
+    /**
+     * Round 22 fix-up — just the contraction half of [fixFor], for a field that asked the keyboard for no suggestions: `im`
+     * -> `I’m`, `dont` -> `don’t`, `ill` -> `I’ll` where the word before it says so. It honours the same shields (the
+     * never-correct list, a reverted fix, the second language, a token glued to a handle / path / number, a mixed-case
+     * token) but never the typo maps, the names-and-acronyms table or the noisy channel: nothing is looked up in the
+     * dictionary, which is what such a field asked for.
+     */
+    fun contractionFor(w: String, ctx: WordCtx = WordCtx.NONE): String? {
+        if (isProtected(w)) return null
+        if (ctx.joined || ctx.shape == WordCtx.MIXED) return null
+        return contractionOf(w, ctx)
     }
 
     /** Three or more of the same letter in a row ("soooo", "yesss", "haaappy"): emphasis, not a slip. */

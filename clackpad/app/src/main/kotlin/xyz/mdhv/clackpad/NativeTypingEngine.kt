@@ -222,6 +222,12 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
     var lang2: String = "off"; private set
     var privateMode: Boolean = false; private set
     var neverLearnField: Boolean = false; private set
+    /** round 22 fix-up — the app asked for no suggestions (`TYPE_TEXT_FLAG_NO_SUGGESTIONS`: a launcher's "Search apps" box, a
+     *  username or code box) and NOTHING ELSE makes the field private (not a password, not incognito, not an app the user
+     *  marked never-learn). It is still a [neverLearnField] (nothing is learned there), and no word is looked up in the
+     *  dictionary or re-cased, but a CONTRACTION is still restored: `im` -> `I’m`, `dont` -> `don’t`, a split `i'm` -> `I'm`
+     *  is not a suggestion, it is the spelling of a word the writer typed. */
+    var contractionsOnlyField: Boolean = false; private set
     /** round 19 — the focused field belongs to a code app (terminal, IDE): nothing is corrected, re-cased or capitalised
      *  there. An identifier is not a typo (`usa`, `teh`, `im`), and a keyboard that "fixes" source code is worse than none. */
     var codeField: Boolean = false; private set
@@ -434,12 +440,19 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
 
     /** A new field (or a restart of the same one) got focus. [capsRequest] is what the field asks to
      *  auto-capitalise ([FieldCaps.requestFor]); [code] marks a code/terminal app and [rawText] an e-mail / web
-     *  address / filter field, where nothing is corrected or re-cased. */
-    fun onFieldStart(pkg: String, neverLearn: Boolean, priv: Boolean, capsRequest: Int = FieldCaps.DEFAULT, code: Boolean = false, rawText: Boolean = false) {
+     *  address / filter field, where nothing is corrected or re-cased. [noSuggestionsOnly] marks a field that is
+     *  never-learn only because the app set `TYPE_TEXT_FLAG_NO_SUGGESTIONS` (see [contractionsOnlyField]): nothing is
+     *  learned there and no dictionary correction is made, but a contraction is still restored. */
+    fun onFieldStart(
+        pkg: String, neverLearn: Boolean, priv: Boolean, capsRequest: Int = FieldCaps.DEFAULT, code: Boolean = false,
+        rawText: Boolean = false, noSuggestionsOnly: Boolean = false,
+    ) {
         fieldCapsRequest = capsRequest and FieldCaps.MASK
         currentPkg = pkg
         neverLearnField = neverLearn
         privateMode = priv
+        // only meaningful for a field that is never-learn BECAUSE of the flag: a private field never gets the exemption
+        contractionsOnlyField = noSuggestionsOnly && neverLearn && !priv
         codeField = code
         rawTextField = rawText
         lastAc = null
@@ -787,7 +800,10 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         // CORRECTION path on privateMode, which is at least as strict as the
         // JS ever requires (never LESS strict), so both flags gating entry
         // here together is deliberate, not a privacy shortcut.
-        if (privateMode || neverLearnField) return
+        // round 22 fix-up — a field that asked for NO SUGGESTIONS (and is not private for any other reason) is the one
+        // never-learn field that gets past this gate, for the contraction rules alone: [contractionsOnly] below.
+        if (privateMode || (neverLearnField && !contractionsOnlyField)) return
+        val contractionsOnly = neverLearnField
         // item E's gate is for the CORRECTION attempt only — unlike stage 1,
         // vernObserve must still run when the word survives for ANY reason,
         // including autocorrect being off entirely (autocorrectWord's own
@@ -805,16 +821,19 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         // has run (RISK: without it, reverting "USA" once would do nothing
         // — the chip-revert path adds the ORIGINAL typed text to these exact
         // sets, see [revertChoice]).
-        val eligibleForCasing = !verbatimField && word.length >= 2 && SIMPLE_LOWER.matches(word)
-        // round 19 — `i'm` typed in lower case: the pronoun is always a capital. Same switch as the lone "i".
-        val lowerIContraction = autocap && !verbatimField && LOWER_I_CONTRACTION.matches(word)
+        val eligibleForCasing = !verbatimField && !contractionsOnly && word.length >= 2 && SIMPLE_LOWER.matches(word)
+        // round 19 — `i'm` typed in lower case: the pronoun is always a capital. Round 22 fix-up: a contraction fix, so it
+        // does not ask the Auto-capitalise switch either (that switch decides the lone "i" and the sentence capital; `im` has
+        // always become `I’m` with it off, and `i'm` is the same word with its apostrophe typed).
+        val lowerIContraction = !verbatimField && LOWER_I_CONTRACTION.matches(word)
         // round 22 — the board splits a word at the apostrophe it types (the long press, the symbols layer), so a typed "i'm"
         // reaches this method as "i" and then "m". In a field that asked for no capitals the lone "i" was left as typed (a
         // capitalisation, [FieldCaps.fixesLoneI]) and nothing ever looked at the suffix, so "im" became "I'm" and "i'm" stayed
         // "i'm". The suffix closes a contraction: it is read as the token it completes, "i'm", when the field shows a lower-case
         // "i" and an apostrophe right before it. A contraction fix is not a capitalisation of the field, so the field's own
-        // request is not asked; the user's Auto-capitalise switch, the never-correct list and glued tokens still are.
-        val iSuffixMayFire = autocap && !verbatimField && word in I_CONTRACTION_SUFFIX
+        // request is not asked, and neither is the Auto-capitalise switch ([lowerIContraction]); the never-correct list and
+        // glued tokens still are.
+        val iSuffixMayFire = !verbatimField && word in I_CONTRACTION_SUFFIX
         val myEpoch = epoch
         // round 19 — how the word was typed (case), whether it opens a sentence, the word before it and whether it
         // is glued to a URL / e-mail / handle / path / number. ONE read of the text before the caret, at word-boundary
@@ -872,16 +891,21 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
                 // the context-aware apostrophe rules ([ContractionPolicy]: `dont` always, `ill` only after "and",
                 // "think" or at a sentence start ...), then the typo maps, then the noisy channel. It replaces the
                 // context-free [ContractionRules] table, which ignored the never-correct list altogether.
+                //
+                // round 22 fix-up — in a field that asked for no suggestions only the contraction half of it runs
+                // ([Autocorrect.contractionFor]: same shields, no typo map, no noisy channel).
                 fix = runCatching {
-                    if (wordCtx != null) autocorrect.fixFor(word, wordCtx)
+                    if (contractionsOnly) autocorrect.contractionFor(word, wordCtx ?: WordCtx.NONE)
+                    else if (wordCtx != null) autocorrect.fixFor(word, wordCtx)
                     else autocorrect.fixFor(word, WordCtx.NONE, allowEdit = false)
                 }.getOrNull()
                 if (fix == word) fix = null
             }
             if (fix.isNullOrEmpty()) {
                 // acObserveBoundary(vw) (~6847): the word survived untouched
-                // — a confirmed non-typo, the ONLY case vernObserve ever runs.
-                applyVernPromotion(vern.observe(word))
+                // — a confirmed non-typo, the ONLY case vernObserve ever runs. Never in a no-suggestions field: that is
+                // still a never-learn one.
+                if (!contractionsOnly) applyVernPromotion(vern.observe(word))
                 return@background
             }
             host.main { applyCorrection(myEpoch, word, tail, expectSuffix, fix!!, kind) }
@@ -1404,13 +1428,15 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
     /**
      * Up to 12 candidates for [prefix] (empty means the REST-state branch —
      * item F step 2), best first; [leadCap] re-cases the WHOLE list the same
-     * way [HorizKeebService.onPrefixChanged] always has (item8-d). Dispatches
+     * way [HorizKeebService.onPrefixChanged] always has (item8-d), and [allCaps] (round 22 fix-up: a CAP_CHARACTERS field or the
+     * caps lock, where the keys type every letter as a capital) makes every letter of every entry one, so a tapped completion
+     * reads like the keys did ("HEL" -> "HELLO", not "Hello"). Dispatches
      * to the background executor and posts the result back via [onResult] on
      * the main thread — callers do not need their own generation guard for
      * dictionary work, only for which prefix the reply still matches (see
      * that call site's own `nativeSuggestGen`).
      */
-    fun candidates(prefix: String, leadCap: Boolean, onResult: (List<String>) -> Unit) {
+    fun candidates(prefix: String, leadCap: Boolean, allCaps: Boolean = false, onResult: (List<String>) -> Unit) {
         val p = prefsRef
         // 5a — CFG.aiPredict (keyboard.html:4457) is defined in the JS but
         // never actually consumed anywhere in keyboard.html (grepped: the
@@ -1451,7 +1477,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         host.background {
             ensureEngine()
             val out = runCatching { buildCandidates(prefix.lowercase(), p, prevWord, ctxText, atFieldStart) }.getOrDefault(emptyList())
-            val cased = recase(out, leadCap)
+            val cased = recase(out, leadCap, allCaps)
             // The base list is ALWAYS posted first and immediately — an AI
             // lookup (on-device inference, or a network round trip through
             // RemoteAi) must never hold up or replace the strip the user is
@@ -1469,7 +1495,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
                         ?: return@aiPredict
                     if (cased.any { it.equals(word, ignoreCase = true) }) return@aiPredict
                     // a sentence start capitalises the whole REST list (see buildCandidates), the AI word too
-                    val lead = if (leadCap || sentenceStart) word.replaceFirstChar { c -> c.uppercaseChar() } else word
+                    val lead = FieldCaps.glideCase(word, leadCap || sentenceStart, allCaps)
                     // Prepend only — never re-shrink a list the strip already
                     // showed. The base `cased` list here is always the
                     // REST-branch one (aiOn only fires when prefix.isEmpty(),
@@ -1487,8 +1513,11 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         }
     }
 
-    private fun recase(out: List<String>, leadCap: Boolean): List<String> =
-        if (leadCap) out.map { it.replaceFirstChar { c -> c.uppercaseChar() } } else out
+    private fun recase(out: List<String>, leadCap: Boolean, allCaps: Boolean = false): List<String> = when {
+        allCaps -> out.map { it.uppercase() }
+        leadCap -> out.map { it.replaceFirstChar { c -> c.uppercaseChar() } }
+        else -> out
+    }
 
     private fun buildCandidates(w: String, p: SharedPreferences?, prevWord: String, ctxText: String, atFieldStart: Boolean): List<String> {
         val model = NativeSuggest.ngramModel(ctx)
@@ -1643,7 +1672,10 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
      * glide alternative was never "wrong" the way a reverted autocorrect
      * chip was, so it must never poison the dictionary shield).
      */
-    fun onGlide(visited: List<String>, path: List<GlidePoint>, centers: Map<Char, GlidePoint>, keyWidth: Double, capsOn: Boolean = false) {
+    fun onGlide(
+        visited: List<String>, path: List<GlidePoint>, centers: Map<Char, GlidePoint>, keyWidth: Double, capsOn: Boolean = false,
+        capsLocked: Boolean = false,
+    ) {
         val myEpoch = epoch
         host.background {
             ensureEngine()
@@ -1657,7 +1689,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
             decoder.wordRank = tables.rank
             val cands = runCatching { decoder.decode(visited, path) }.getOrDefault(emptyList())
             val best = cands.firstOrNull() ?: return@background
-            host.main { commitGlide(myEpoch, best, capsOn, cands) }
+            host.main { commitGlide(myEpoch, best, capsOn, cands, capsLocked) }
         }
     }
 
@@ -1713,13 +1745,14 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
      *  [onGlideAlternativeTap] later — matches keyboard.html storing `cap`
      *  once into `glideChoice` and commitGlideWord reusing that same closure
      *  value on either call site. */
-    private fun commitGlide(myEpoch: Int, word: String, capsOn: Boolean, allCands: List<String> = listOf(word)) {
+    private fun commitGlide(myEpoch: Int, word: String, capsOn: Boolean, allCands: List<String> = listOf(word), capsLocked: Boolean = false) {
         if (myEpoch != epoch) return
         val before = host.textBeforeCursor(POST_EDIT_TAIL_READ)
         val cap = capsOn || FieldCaps.wants(autocap, fieldCapsRequest, before)
         // Round 22 — a CAP_CHARACTERS field wants EVERY letter a capital (the keys re-arm the one-shot mid-word,
-        // [FieldCaps.rearmsMidWord], so typing "hello" there gives "HELLO"); a glided word used to come out "Hello".
-        val allCaps = FieldCaps.capitalisesEveryLetter(autocap, fieldCapsRequest)
+        // [FieldCaps.rearmsMidWord], so typing "hello" there gives "HELLO"); a glided word used to come out "Hello". So does
+        // a caps LOCK (round 22 fix-up): the keys type "HELLO" under it, a one-shot shift only the "H".
+        val allCaps = capsLocked || FieldCaps.capitalisesEveryLetter(autocap, fieldCapsRequest)
         val out = FieldCaps.glideCase(word, cap, allCaps)
         // glide-wipes-recovery-ledger — a glide-typed word is
         // keyboard-authored; see EditOp.Commit's own doc.

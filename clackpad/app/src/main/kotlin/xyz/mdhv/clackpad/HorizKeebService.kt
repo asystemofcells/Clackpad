@@ -361,6 +361,10 @@ class HorizKeebService : InputMethodService() {
     /** item5-x1's learning gate for the FOCUSED field, refreshed once per
      *  field start alongside [currentPrivateMode] — see [isNeverLearnField]. */
     private var currentNeverLearnField = false
+    /** Round 22 fix-up — the focused field is never-learn ONLY because its app set `TYPE_TEXT_FLAG_NO_SUGGESTIONS` (a launcher's
+     *  "Search apps" box): not a password, not incognito, not an app the user marked never-learn ([isNoSuggestionsOnlyField]).
+     *  The typing engine learns nothing and looks nothing up there, but still restores a contraction (`im` -> `I’m`). */
+    private var currentNoSuggestionsOnlyField = false
 
     /**
      * P4.1 — true while a screen reader / touch-exploration service (TalkBack or
@@ -1442,6 +1446,14 @@ class HorizKeebService : InputMethodService() {
     private fun activeBoardPrefixLeadCap(): Boolean = when (val v = activeBoardView()) {
         is NativeKeyboardView -> v.prefixLeadCap()
         is NativeLandscapeKeyboardView -> v.prefixLeadCap()
+        else -> false
+    }
+
+    /** Round 22 fix-up — whether every letter the LIVE board types comes out a capital (a CAP_CHARACTERS field with
+     *  Auto-capitalise on, or the caps lock), so the completions it is offered are cased to match. */
+    private fun activeBoardTypesAllCaps(): Boolean = when (val v = activeBoardView()) {
+        is NativeKeyboardView -> v.typesAllCaps()
+        is NativeLandscapeKeyboardView -> v.typesAllCaps()
         else -> false
     }
 
@@ -5402,6 +5414,9 @@ class HorizKeebService : InputMethodService() {
         override fun onGlide(visited: List<String>, path: List<GlidePoint>, centers: Map<Char, GlidePoint>, keyWidth: Double, capsOn: Boolean) {
             engine().onGlide(visited, path, centers, keyWidth, capsOn)
         }
+        override fun onGlide(visited: List<String>, path: List<GlidePoint>, centers: Map<Char, GlidePoint>, keyWidth: Double, capsOn: Boolean, capsLocked: Boolean) {
+            engine().onGlide(visited, path, centers, keyWidth, capsOn, capsLocked)
+        }
         // typing-1/item G glide twin of onPendingChoiceTap.
         override fun onGlideAlternativeTap(word: String) {
             engine().onGlideAlternativeTap(word)
@@ -5505,7 +5520,9 @@ class HorizKeebService : InputMethodService() {
             // Captured on the MAIN thread, before handing off to the
             // background executor — never read view state off it.
             val leadCap = activeBoardPrefixLeadCap()
-            engine().candidates(prefix, leadCap) { out ->
+            // round 22 fix-up — a field that wants every letter a capital, or the caps lock: the completions read that way
+            val allCaps = activeBoardTypesAllCaps()
+            engine().candidates(prefix, leadCap, allCaps) { out ->
                 if (gen == nativeSuggestGen) {
                     nativeView?.setSuggestions(out)
                     nativeLandscapeView?.setSuggestions(out)
@@ -8887,6 +8904,19 @@ class HorizKeebService : InputMethodService() {
     private fun isNeverLearnField(ei: EditorInfo?): Boolean =
         isSensitiveField(ei) || AppPrivacyRules.isNeverLearnApp(this, ei?.packageName ?: "")
 
+    /**
+     * Round 22 fix-up — [isNeverLearnField] for the one reason that is only a request about SUGGESTIONS: the app set
+     * [android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS] and neither [computePrivateMode] (password, incognito, a
+     * force-incognito app) nor the user's per-app "never learn" rule applies. The flag is what a launcher's search box, a
+     * username or a code box sets; it says "show no word suggestions here", not "this is a secret", so the keyboard keeps
+     * nothing and looks nothing up there but still spells a contraction (`im` -> `I’m`). Called once per field start
+     * (the per-app rule parses JSON).
+     */
+    private fun isNoSuggestionsOnlyField(ei: EditorInfo?): Boolean {
+        val noSugg = ((ei?.inputType ?: 0) and android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
+        return noSugg && !computePrivateMode(ei) && !AppPrivacyRules.isNeverLearnApp(this, ei?.packageName ?: "")
+    }
+
     /** Push the focused field's action to JS so the Enter key shows the right glyph. */
     private fun pushFieldAction(info: EditorInfo?) {
         val fa = fieldActionName(info)
@@ -9261,12 +9291,16 @@ class HorizKeebService : InputMethodService() {
         // kdoc) per word. See isNeverLearnField's doc for why this is a
         // separate predicate from currentPrivateMode.
         currentNeverLearnField = isNeverLearnField(info)
+        currentNoSuggestionsOnlyField = currentNeverLearnField && isNoSuggestionsOnlyField(info)
         // typing-1/item J — config lands at field focus, same discipline as
         // every other native-path setting here; applyDict() itself never
         // runs inline, only lazily at the next word boundary (RISK 5).
         runCatching {
             engine().applyPrefs(prefs())
-            engine().onFieldStart(pkg, currentNeverLearnField, currentPrivateMode, currentCapsRequest, currentCodeMode, currentRawTextField)
+            engine().onFieldStart(
+                pkg, currentNeverLearnField, currentPrivateMode, currentCapsRequest, currentCodeMode, currentRawTextField,
+                noSuggestionsOnly = currentNoSuggestionsOnlyField,
+            )
         }
         // typing-6/item — a dismissal is scoped to the field/app it happened
         // in, same as [smartChipDismissed]'s own JS reset points never

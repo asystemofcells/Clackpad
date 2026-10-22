@@ -773,12 +773,18 @@ class NativeTypingEngineTest {
     }
 
     @Test
-    fun `i'm capitalisation follows the auto-capitalisation switch and the never-correct list`() {
+    fun `i'm is a contraction fix - the auto-capitalisation switch does not hold it back, the never-correct list does`() {
+        // Round 22 fix-up: with Auto-capitalise off `im` has always become `I’m`; the same word with its apostrophe typed is
+        // treated alike (only the lone "i" and the sentence capital are the switch's).
         val p = RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs_ai19", 0)
         p.edit().putBoolean("autocap_on", false).apply()
         engine.applyPrefs(p)
         type("well i'm ", "i'm")
-        assertTrue(host.appliedOps.isEmpty())
+        assertEquals("well I'm ", host.field.toString())
+        type("well im ", "im")
+        assertEquals("well I’m ", host.field.toString())
+        type("well i ", "i")
+        assertTrue("the lone i is the switch's: left alone with it off", host.appliedOps.isEmpty())
         val q = RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs_ai19b", 0)
         q.edit().putString("no_correct", "i'm").apply()
         engine.applyPrefs(q)
@@ -832,13 +838,13 @@ class NativeTypingEngineTest {
     }
 
     @Test
-    fun `the split i'm follows the Auto-capitalise switch, the never-correct list, and is left alone in code and address fields`() {
+    fun `the split i'm ignores the Auto-capitalise switch, follows the never-correct list, and is left alone in code and address fields`() {
         noCapsField()
         val off = RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs_r22i", 0)
         off.edit().putBoolean("autocap_on", false).apply()
         engine.applyPrefs(off)
         type("so i'm ", "m")
-        assertTrue("Auto-capitalise off: the apostrophe form is a capital, left alone", host.appliedOps.isEmpty())
+        assertEquals("a contraction fix, like `im` -> `I’m` with the switch off", "so I'm ", host.field.toString())
         val on = RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs_r22i2", 0)
         on.edit().putString("no_correct", "i'm").apply()
         engine.applyPrefs(on)
@@ -853,7 +859,83 @@ class NativeTypingEngineTest {
         assertTrue("e-mail / URL / filter field", host.appliedOps.isEmpty())
         engine.onFieldStart("com.example", neverLearn = true, priv = false, capsRequest = 0)
         type("so i'm ", "m")
-        assertTrue("a no-suggestions / never-learn field gets no rewrites at all", host.appliedOps.isEmpty())
+        assertTrue("a never-learn field (an app the user marked, say) gets no rewrites at all", host.appliedOps.isEmpty())
+    }
+
+    // ── round 22 fix-up — a field that asked for NO SUGGESTIONS still gets its contractions ─────────────────────────────
+    // The launcher "Search apps" box of the user's recording is `TYPE_TEXT_FLAG_NO_SUGGESTIONS` with no cap flag: it is
+    // never-learn (nothing is learned there), and `onWordFinalised` used to return at once for every never-learn field, so
+    // `im` stayed `im` and `i'm` stayed `i'm` in the one field the report was about. Only the contraction rules run there.
+
+    private fun noSuggestionsField() =
+        engine.onFieldStart("com.example", neverLearn = true, priv = false, capsRequest = 0, noSuggestionsOnly = true)
+
+    @Test
+    fun `a field that asked for no suggestions gets its contractions restored, split or not`() {
+        noSuggestionsField()
+        for ((typed, word, fixed) in listOf(
+            Triple("so im ", "im", "so I’m "), Triple("so ive ", "ive", "so I’ve "), Triple("so dont ", "dont", "so don’t "),
+            Triple("so thats ", "thats", "so that’s "), Triple("so cant ", "cant", "so can’t "),
+            Triple("so i'm ", "m", "so I'm "), Triple("so i'll ", "ll", "so I'll "), Triple("so i’m ", "m", "so I’m "),
+            Triple("i'm ", "m", "I'm "), Triple("im ", "im", "I’m "),
+            // the context rules of ContractionPolicy apply as everywhere
+            Triple("and ill ", "ill", "and I’ll "), Triple("let me know if its ok ", "its", "let me know if its ok "),
+        )) {
+            type(typed, word)
+            assertEquals("'$typed'", fixed, host.field.toString())
+        }
+    }
+
+    @Test
+    fun `a field that asked for no suggestions gets no dictionary correction, no re-casing and learns nothing`() {
+        noSuggestionsField()
+        for (typed in listOf("so teh ", "so recieve ", "so usa ", "so microsoft ", "so hwllo ", "so tom ")) {
+            val word = typed.trim().substringAfterLast(' ')
+            type(typed, word)
+            assertTrue("'$typed' is left as typed in a field that asked for no suggestions", host.appliedOps.isEmpty())
+        }
+        assertNull(engine.pendingChoice)
+    }
+
+    @Test
+    fun `a field that asked for no suggestions learns nothing, not even a word that survives untouched`() {
+        noSuggestionsField()
+        host.field.append("zibblequonk ")
+        repeat(NativeVernacular.VERN_PROMOTE + 2) { engine.onWordFinalised("zibblequonk", " ") }
+        assertTrue(host.flashes.none { it.contains("Learned") })
+        assertFalse(engine.vern.promoted().contains("zibblequonk"))
+        // the control: the same sightings in an ordinary field do promote it
+        engine.onFieldStart("com.example", neverLearn = false, priv = false)
+        repeat(NativeVernacular.VERN_PROMOTE) { engine.onWordFinalised("zibblequonk", " ") }
+        assertTrue(engine.vern.promoted().contains("zibblequonk"))
+    }
+
+    @Test
+    fun `the no-suggestions exemption is only for a field that is nothing else - not a private one, not a code app, not an address`() {
+        // incognito / password: private, whatever the flag says
+        engine.onFieldStart("com.example", neverLearn = true, priv = true, capsRequest = 0, noSuggestionsOnly = true)
+        type("so im ", "im")
+        assertTrue("a private field gets nothing", host.appliedOps.isEmpty())
+        // the service passes noSuggestionsOnly only when the flag is the sole reason; the engine does not trust it alone
+        engine.onFieldStart("com.example", neverLearn = false, priv = false, capsRequest = 0, noSuggestionsOnly = true)
+        assertFalse("a field that is not never-learn needs no exemption", engine.contractionsOnlyField)
+        engine.onFieldStart("com.example", neverLearn = true, priv = false, capsRequest = 0, code = true, noSuggestionsOnly = true)
+        type("so im ", "im")
+        assertTrue("a code app is verbatim", host.appliedOps.isEmpty())
+        engine.onFieldStart("com.example", neverLearn = true, priv = false, capsRequest = 0, rawText = true, noSuggestionsOnly = true)
+        type("so i'm ", "m")
+        assertTrue("an address field is verbatim", host.appliedOps.isEmpty())
+    }
+
+    @Test
+    fun `a contraction fixed in a no-suggestions field offers the as-typed chip and keeps the revert`() {
+        noSuggestionsField()
+        type("so im ", "im")
+        assertEquals(NativeKeyboardView.PendingChoice("im", "I’m"), engine.pendingChoice)
+        engine.onPendingChoiceTap(keepTyped = true)
+        assertEquals("so im ", host.field.toString())
+        type("so im ", "im")
+        assertTrue("a reverted fix is not made again", host.appliedOps.isEmpty())
     }
 
     @Test
@@ -1168,6 +1250,17 @@ class NativeTypingEngineTest {
         var result: List<String>? = null
         engine.candidates("th", leadCap = true) { result = it }
         assertTrue(result!!.all { it.isEmpty() || it[0].isUpperCase() })
+    }
+
+    @Test
+    fun `candidates are all capitals when the field or the caps lock wants every letter one`() {
+        var result: List<String>? = null
+        engine.candidates("hel", leadCap = true, allCaps = true) { result = it }
+        assertTrue("$result", result!!.isNotEmpty() && result!!.all { it == it.uppercase() })
+        assertTrue("HELLO should be offered: $result", "HELLO" in result!!)
+        var plain: List<String>? = null
+        engine.candidates("hel", leadCap = true) { plain = it }
+        assertTrue("without it only the first letter: $plain", "Hello" in plain!!)
     }
 
     @Test

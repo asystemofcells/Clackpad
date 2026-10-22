@@ -98,6 +98,19 @@ internal object StripChipMath {
         return shade(accent, minOf(k, 1f))
     }
 
+    /** What a PRIMARY chip is painted with for one accent: the ink and the fill under a finger. Both come from a search
+     *  (a few contrast evaluations, each with three `pow` calls) that only the accent can change, so the last answer is kept
+     *  and a draw pass does not redo it for every chip. */
+    private class PrimaryPaint(val accent: Int, val ink: Int, val pressedFill: Int)
+    @Volatile private var primaryPaint: PrimaryPaint? = null
+
+    private fun primaryPaintFor(accent: Int): PrimaryPaint {
+        val kept = primaryPaint
+        if (kept != null && kept.accent == accent) return kept
+        val ink = AccentInk.onAccentSmallText(accent)
+        return PrimaryPaint(accent, ink, pressedFill(accent, ink)).also { primaryPaint = it }
+    }
+
     /** [color] with each channel scaled by [k] (alpha kept) — the pressed state of an accent fill. */
     fun shade(color: Int, k: Float): Int = android.graphics.Color.argb(
         android.graphics.Color.alpha(color),
@@ -269,12 +282,15 @@ internal object StripChipMath {
             // between light and dark); the pressed fill darkens by [PRESSED_SHADE], but not past the point where a dark ink
             // would drop under 4.5:1 on it ([pressedFill]).
             StripChipStyle.PRIMARY -> {
-                val ink = AccentInk.onAccentSmallText(accent)
-                (if (pressed) pressedFill(accent, ink) else accent) to ink
+                val p = primaryPaintFor(accent)
+                (if (pressed) p.pressedFill else accent) to p.ink
             }
             StripChipStyle.SOFT ->
                 Color.argb(if (pressed) 0x66 else 0x3A, Color.red(accent), Color.green(accent), Color.blue(accent)) to
                     (if (light) Color.rgb(38, 36, 52) else Color.rgb(236, 234, 246))
+            // The press cannot be shown by a stronger tint here: this fill sits under a label of the same hue, so the more of it
+            // there is the less the label reads (0x5C dropped the light boards' label under 4.5:1; 0x40 is as far as it goes).
+            // A press is shown by the outline instead ([pressRing]), which touches neither fill nor label.
             StripChipStyle.NOTED ->
                 Color.argb(if (pressed) 0x40 else 0x38, 84, 224, 176) to
                     (if (light) Color.rgb(8, 110, 76) else Color.rgb(84, 224, 176))
@@ -284,6 +300,21 @@ internal object StripChipMath {
                     (if (light) Color.rgb(46, 44, 58) else Color.rgb(228, 226, 236))
         }
     }
+
+    /** Width of the outline a pressed [StripChipStyle.NOTED] chip wears, in the design units the chip is drawn in. */
+    const val PRESS_RING_W = 2f
+
+    /** How opaque that outline is (it is the label's own ink). */
+    const val PRESS_RING_ALPHA = 0xC8
+
+    /**
+     * The outline colour a chip of [style] wears while [pressed], or 0 for none. Only the [StripChipStyle.NOTED] chip
+     * needs one: its fill is a faint tint behind a label of the same hue, so the fill can move only 8 of 255 alpha steps
+     * under a finger before the label stops reading (see [colors]); the other styles darken, tint or lighten far more than
+     * that. The ring is the label's [ink] at [PRESS_RING_ALPHA].
+     */
+    fun pressRing(style: StripChipStyle, pressed: Boolean, ink: Int): Int =
+        if (pressed && style == StripChipStyle.NOTED) (ink and 0x00FFFFFF) or (PRESS_RING_ALPHA shl 24) else 0
 
     /** Hit box for a chip: the chip widened by half a gap each side and run the whole band height, so the
      *  visible inset never shrinks the touch target and neighbouring targets tile without a dead strip. */

@@ -54,8 +54,9 @@ internal object AccentInk {
      * [NEAR_BLACK], like the selected language tile's label ([LangTilePainter.Colors.selectedLabelInk]); pure black is
      * reached only in the narrow band of mid-light fills where near-black falls a hair short (4.44:1 at worst).
      */
-    fun onAccentSmallText(accent: Int): Int {
-        for (ink in intArrayOf(Color.WHITE, NEAR_BLACK, BLACK)) if (contrast(ink, accent) >= SMALL_TEXT_CONTRAST) return ink
-        return BLACK
+    fun onAccentSmallText(accent: Int): Int = when {
+        contrast(Color.WHITE, accent) >= SMALL_TEXT_CONTRAST -> Color.WHITE
+        contrast(NEAR_BLACK, accent) >= SMALL_TEXT_CONTRAST -> NEAR_BLACK
+        else -> BLACK
     }
 }

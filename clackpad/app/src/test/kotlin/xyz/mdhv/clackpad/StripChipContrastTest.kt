@@ -143,4 +143,67 @@ class StripChipContrastTest {
         val bad = quietChipFailures(pressed = true)
         assertTrue(bad.joinToString("\n"), bad.isEmpty())
     }
+
+    // ── a press has to be SEEN: the noted chip cannot get there with its fill ────
+
+    @Test
+    fun `every chip style shows a press, on every preset and both board tones`() {
+        for ((name, accent) in presets) for (light in listOf(false, true)) for (style in StripChipStyle.values()) {
+            val (restFill, restInk) = StripChipMath.colors(style, accent, light, false)
+            val (downFill, downInk) = StripChipMath.colors(style, accent, light, true)
+            val ring = StripChipMath.pressRing(style, true, downInk)
+            assertTrue("$style $name light=$light: nothing changes under a finger", restFill != downFill || ring != 0)
+            assertEquals("$style $name light=$light: a press keeps the ink", restInk, downInk)
+            assertEquals("$style $name light=$light: no ring at rest", 0, StripChipMath.pressRing(style, false, restInk))
+        }
+    }
+
+    @Test
+    fun `the noted chip's fill moves by 8 steps only - the press is the outline`() {
+        for (light in listOf(false, true)) {
+            val rest = StripChipMath.colors(StripChipStyle.NOTED, presets[0].second, light, false)
+            val down = StripChipMath.colors(StripChipStyle.NOTED, presets[0].second, light, true)
+            assertEquals(0x38, Color.alpha(rest.first))
+            assertEquals("any more tint and the label stops reading at 4.5:1 on the light boards", 0x40, Color.alpha(down.first))
+            val ring = StripChipMath.pressRing(StripChipStyle.NOTED, true, down.second)
+            assertEquals(StripChipMath.PRESS_RING_ALPHA, Color.alpha(ring))
+            assertEquals("the ring is the label's own ink", down.second and 0xFFFFFF, ring and 0xFFFFFF)
+        }
+        for (style in listOf(StripChipStyle.PRIMARY, StripChipStyle.SOFT, StripChipStyle.NEUTRAL)) {
+            assertEquals("$style darkens, tints or lightens enough on its own", 0, StripChipMath.pressRing(style, true, Color.WHITE))
+        }
+    }
+
+    @Test
+    fun `the press ring stands out from the board by 3 to 1 on both tones`() {
+        // WCAG 1.4.11: the visible part of a control's state against what is next to it
+        for ((light, backdrops) in listOf(false to darkBackdrops, true to lightBackdrops)) {
+            val (fill, ink) = StripChipMath.colors(StripChipStyle.NOTED, presets[0].second, light, true)
+            val ring = StripChipMath.pressRing(StripChipStyle.NOTED, true, ink)
+            for (bd in backdrops) {
+                val chip = over(fill, bd)
+                val ringShown = over(ring, chip)
+                val ratio = AccentInk.contrast(ringShown, bd)
+                assertTrue("light=$light on ${hex(bd)}: the ring ${hex(ringShown)} is only ${"%.2f".format(ratio)}:1 against the board", ratio >= 3.0)
+            }
+        }
+    }
+
+    // ── the primary chip's paint is remembered per accent, never stale ───────────
+
+    @Test
+    fun `the primary chip's colours are right when the accent changes back and forth`() {
+        val expected = presets.map { (_, accent) ->
+            val ink = AccentInk.onAccentSmallText(accent)
+            Triple(accent, ink, StripChipMath.pressedFill(accent, ink))
+        }
+        repeat(3) {
+            for ((accent, ink, pressedFill) in expected + expected.reversed()) {
+                val rest = StripChipMath.colors(StripChipStyle.PRIMARY, accent, false, false)
+                val down = StripChipMath.colors(StripChipStyle.PRIMARY, accent, true, true)
+                assertEquals(accent to ink, rest)
+                assertEquals(pressedFill to ink, down)
+            }
+        }
+    }
 }
