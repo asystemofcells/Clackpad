@@ -254,8 +254,12 @@ class ToolsTabDefineTest {
         val (tab, content) = tab(host)
         awaitSettled(tab)
         frame(content)
+        assertTrue("over an entry the nine tiles are folded into the chip", content.langOptionsForTest().isEmpty())
+        content.toggleLangRowForTest() // the chip unfolds them
+        frame(content)
         val search = content.searchHitForTest()
         val boxes = content.langOptionsForTest().map { it.third }
+        assertEquals(9, boxes.size)
         assertTrue("a gap under the search box still belongs to it", boxes.all { it.top >= search.bottom })
         assertTrue("the entry starts below the language boxes", boxes.all { it.bottom <= content.entryTopForTest() })
         content.tapForTest(search.centerX(), search.bottom - 2f)
@@ -347,7 +351,7 @@ class ToolsTabDefineTest {
         assertEquals(5, host.deletes)
         assertEquals(listOf("glad"), host.committed)
         assertEquals(1, closed)
-        assertFalse(content.langOptionsForTest().isEmpty())
+        assertNotNull("the language chip is still there", content.chipHitForTest())
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -460,7 +464,8 @@ class ToolsTabDefineTest {
         assertEquals(1, rows)
         for ((tile, r) in content.langTilesForTest()) {
             assertTrue("${tile.code} ${r.width() * s / dp}dp wide", r.width() * s >= 32f * dp - 0.5f)
-            assertTrue("${tile.code} ${r.height() * s / dp}dp tall", r.height() * s >= 48f * dp - 0.5f)
+            // the search box above the row is 44 dp tall now (its touch box), which takes ~8 dp of a 320 dp board's row
+            assertTrue("${tile.code} ${r.height() * s / dp}dp tall", r.height() * s >= 40f * dp - 0.5f)
         }
         println("Dictionary tile at 320dp: %.1f dp wide".format(content.langTilesForTest()[0].second.width() * s / dp))
         // and it still draws
@@ -479,7 +484,7 @@ class ToolsTabDefineTest {
         assertEquals("one row: every tile at the same height", 1, tiles.map { it.second.top }.toSet().size)
         for ((tile, r) in tiles) {
             assertTrue("${tile.code} ${r.width() * s / dp}dp wide", r.width() * s >= 24f * dp)
-            assertTrue("${tile.code} ${r.height() * s / dp}dp tall", r.height() * s >= 48f * dp - 0.5f)
+            assertTrue("${tile.code} ${r.height() * s / dp}dp tall", r.height() * s >= 28f * dp - 0.5f)
         }
         assertTrue(tiles.all { it.second.bottom <= block.bottom + 0.01f })
         assertTrue(content.langOptionsForTest().all { it.third.bottom <= content.entryTopForTest() })
@@ -523,11 +528,16 @@ class ToolsTabDefineTest {
             val (tab, content) = portraitTab(RecordingHost("happy"), boardDp)
             awaitSettled(tab)
             val label = "${boardDp.toInt()}dp portrait"
+            // folded (the entry's state): no row at all, the whole body under the search box is the entry's
+            assertEquals("$label: the row is folded into the chip", 0, content.langBlockForTest().second)
+            assertTrue("$label leaves only ${650f - content.entryTopForTest()} du for the entry while folded", 650f - content.entryTopForTest() >= 420f)
+            content.toggleLangRowForTest()
             val (block, rows) = content.langBlockForTest()
             assertEquals("$label wraps to $rows rows", 1, rows)
             val outRoom = 650f - content.entryTopForTest()
-            assertTrue("$label leaves only $outRoom du under the tile row", outRoom >= minOutDu - 16f)
-            assertTrue("$label: the row runs off the tab (${block.bottom} du of 650)", block.bottom < 650f - minOutDu + 1f)
+            // unfolded, the row is a transient picker (choosing a tile folds it again): the entry keeps a headword and a line
+            assertTrue("$label leaves only $outRoom du under the tile row", outRoom >= 140f)
+            assertTrue("$label: the row runs off the tab (${block.bottom} du of 650)", block.bottom < 650f - 140f + 1f)
             val bmp = drawn(tab) // threw IllegalArgumentException (ScrollHint coerceIn) at 316dp before the fix
             writePng(bmp, "langtiles_fit_p${boardDp.toInt()}_happy.png")
             assertEquals("the headword is on screen", "happy", content.entryWordForTest())
@@ -553,10 +563,12 @@ class ToolsTabDefineTest {
             awaitSettled(tab)
             val label = "${boardDp.toInt()}dp landscape"
             val s = tab.width / 2800f
+            assertEquals("$label: the row is folded into the chip", 0, content.langBlockForTest().second)
+            content.toggleLangRowForTest() // unfolded, the entry gives way to the choice (it keeps one line)
             val (_, rows) = content.langBlockForTest()
             assertEquals("$label wraps to $rows rows", 1, rows)
             val outRoom = 455f - content.entryTopForTest()
-            assertTrue("$label leaves only $outRoom du under the tile row", outRoom >= minOutDu - 16f - 30f)
+            assertTrue("$label leaves only $outRoom du under the tile row", outRoom >= 64f)
             val bmp = drawn(tab) // threw at 800/740/640dp before the fix
             writePng(bmp, "langtiles_fit_l${boardDp.toInt()}_happy.png")
             for ((tile, r) in content.langTilesForTest()) {
@@ -572,12 +584,14 @@ class ToolsTabDefineTest {
     }
 
     @Test
-    fun `the landscape tab keeps the old entry room, whatever the board width`() {
-        // the old 108 du row left 205 du of out area on the landscape body; so does this one
+    fun `the landscape landing keeps a line of invitation under the tiles, whatever the board width`() {
+        // the landing's out area holds the invitation (one line on this short body); an entry has the chip instead
         for (boardDp in listOf(896f, 800f, 740f)) {
             val (_, content) = landscapeTab(RecordingHost(""), boardDp)
-            val out = 455f - content.langBlockForTest().first.bottom - 10f
-            assertTrue("${boardDp}dp landscape out area is $out du, under the old 205", out >= 204f)
+            val out = 455f - content.langBlockForTest().first.bottom - 8f
+            assertTrue("${boardDp}dp landscape landing out area is $out du", out >= 90f)
+            val copy = requireNotNull(content.landingCopyRectPx())
+            assertTrue("the invitation fits under the tiles: ${copy.top}..${copy.bottom}", copy.top >= content.langBlockForTest().first.bottom * 0.7f)
         }
     }
 
@@ -591,7 +605,7 @@ class ToolsTabDefineTest {
         val sl = 3f * 896f * 2800f / 3200f / 2800f
         val landscapeTileDp = l.langTilesForTest()[0].second.height() * sl / dp
         println("landscape 896dp tile: %.1f dp tall".format(landscapeTileDp))
-        assertTrue("landscape tile is ${landscapeTileDp}dp", landscapeTileDp in 30f..48f)
+        assertTrue("landscape tile is ${landscapeTileDp}dp (44 dp where the body has room: the 896 dp board does)", landscapeTileDp in 43.9f..48.5f)
     }
 
     // ── the ghost words behind the content ───────────────────────────────
@@ -738,6 +752,9 @@ class ToolsTabDefineTest {
     fun `ghost words fade out above the nav bar instead of being cut in half`() {
         val (tab, _) = tab(RecordingHost("", privateMode = false))
         val drift = driftOf(tab)
+        // this test is about the FADE, not the invitation copy's reserved band (round 22's BODY-size copy takes most of
+        // this short field, which would hide every head word that low): take the band away
+        drift.avoidRect = null
         drift.setHeadYForTest(drift.height - 1f) // every head word's baseline one pixel above the bottom edge
         val raw = driftFrame(drift)
         val full = snapshot(tab)

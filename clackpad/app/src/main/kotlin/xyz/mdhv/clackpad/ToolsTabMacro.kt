@@ -141,39 +141,48 @@ class MacroTabView(
         const val WRAP_PAD_BOTTOM = 30f
         const val SECTION_GAP = 38f
 
-        // ── Section headers: letter-spaced caps ──
-        const val HDR_FONT = 30f
+        // ── Section headers: letter-spaced caps — a LABEL on [ToolsType]'s scale, under the body it heads ──
+        const val HDR_FONT = ToolsType.LABEL
         const val HDR_TRACKING = 0.12f
-        const val HDR_MARGIN_BOTTOM = 18f
+        const val HDR_MARGIN_BOTTOM = 24f
         const val COL_HDR = 0xFF8B8796.toInt()
 
         // ── Hero: the crater key, flush with the content's left edge, its
         // label centred underneath ──
         const val CRATER_CELL_W = 320f
+        /** The least the record key is drawn at when a short body squeezes it (see [computeLayout]). */
+        const val CRATER_MIN_W = 220f
         /** Below this inner width the column stacks under the hero instead
          *  of sitting beside it. */
         const val TWO_COL_MIN_W = 1000f
         const val COL_GAP = 60f
         const val HERO_LABEL_GAP = 22f
-        /** The record button's caption: the same 36 du as the macro rows / steps it sits beside
-         *  ([NAME_FONT], [STEP_FONT]) — it was 38, a caption bigger than the body text
-         *  ([ToolsType]'s audit). Bold keeps it the caption. */
-        const val HERO_LABEL_FONT = 36f
+        /** The record button's caption: the same [ToolsType.BODY] as the macro rows / steps it sits beside
+         *  ([NAME_FONT], [STEP_FONT]); bold keeps it the caption. */
+        const val HERO_LABEL_FONT = ToolsType.BODY
         const val HERO_SUB_GAP = 4f
-        const val HERO_SUB_FONT = 32f
+        /** The record key's label wraps ("Record new / macro") over the key's own width plus this, centred under it,
+         *  rather than make the hero wider than the key. */
+        const val HERO_LABEL_SLACK = 40f
+        /** The "N steps recorded" status under the key (and over the name field): body text too. */
+        const val HERO_SUB_FONT = ToolsType.BODY
         const val LINE_MULT = 1.25f
         const val LABEL_RECORD = "Record new macro"
         const val LABEL_STOP = "Stop & name"
 
         // ── Naming: caption, then name field | Save | Discard across the
         // full width (.cpmacro-nameinput, .cpxform-pill, CSS ~1740-1743) ──
-        const val FIELD_H = 88f
+        /** The name field and Save / Discard: at least this tall, and [minHitDu] (44 dp) when that is more. */
+        const val FIELD_H = 140f
         const val FIELD_GAP = 14f
         const val FIELD_PAD_H = 24f
         const val FIELD_RADIUS = 18f
-        const val FIELD_FONT = 36f
-        const val PILL_W = 200f
-        const val NOTE_FONT = 30f
+        const val FIELD_FONT = ToolsType.BODY
+        /** Wide enough for "Discard" in [FIELD_FONT] bold, with its padding. */
+        const val PILL_W = 270f
+        const val NOTE_FONT = ToolsType.BODY
+        /** What a finger needs: 44 dp, the least any control here is hit on. */
+        const val MIN_HIT_DP = 44f
         const val COL_PILL_BG = 0xFF1C1C22.toInt()
         const val COL_PILL_BORDER = 0xFF2A2738.toInt()
         const val COL_PILL_TEXT = 0xFFE8E6F5.toInt()
@@ -181,12 +190,13 @@ class MacroTabView(
 
         // ── .cpmacro-howto* (CSS ~1747-1751) — empty state only ──
         const val STEP_GAP_Y = 14f
-        const val BADGE_SIZE = 50f
-        const val BADGE_FONT = 28f
+        const val BADGE_SIZE = 84f
+        /** The step numerals: a LABEL under the [STEP_FONT] they number. */
+        const val BADGE_FONT = ToolsType.LABEL
         const val BADGE_TEXT_GAP = 20f
         const val COL_BADGE_BG = 0xFF26242F.toInt()
         const val COL_BADGE_TEXT = 0xFFB8B4D0.toInt()
-        const val STEP_FONT = 36f
+        const val STEP_FONT = ToolsType.BODY
         const val STEP_LINE_MULT = 1.25f
         const val COL_STEP_TEXT = 0xFFA8A4BC.toInt()
 
@@ -199,26 +209,27 @@ class MacroTabView(
         // ── .cpmacro-list / .cpmacro-row / .cpmacro-name / .cpmacro-act
         // (CSS ~1752-1755) ──
         const val LIST_GAP = 12f
-        const val ROW_H = 96f
+        /** A saved row, drawn: the rows keep a [minHitDu] pitch, so the ▶ / ✕ targets are 44 dp tall. */
+        const val ROW_H = 140f
         const val ROW_PAD_H = 30f
         const val ROW_RADIUS = 20f
         /** Between the name text and the ▶ target. */
         const val ROW_GAP = 24f
         const val COL_ROW_BG = 0xFF1C1C22.toInt()
         const val COL_ROW_BORDER = 0xFF2A2738.toInt()
-        const val NAME_FONT = 36f
+        const val NAME_FONT = ToolsType.BODY
         /** The drawn ▶/✕ circle. */
-        const val ACT_SIZE = 72f
-        /** Each of ▶/✕'s tap targets: this wide and the full row tall, so a
-         *  slightly-off tap still lands on the button it was aimed at. */
-        const val ACT_HIT_W = 120f
-        const val ACT_FONT = 32f
+        const val ACT_SIZE = 104f
+        /** Each of ▶/✕'s tap targets: at least this wide ([minHitDu] when that is more) and the full row
+         *  pitch tall, so a slightly-off tap still lands on the button it was aimed at. */
+        const val ACT_HIT_W = 178f
+        const val ACT_FONT = ToolsType.BODY
         const val COL_ACT_BG = 0xFF26242F.toInt()
         const val COL_PLAY = 0xFF54E0B0.toInt()
         const val COL_DEL = 0xFFFF6B6B.toInt()
         /** A first tap on ✕ only arms it; a second within this window deletes. */
         const val DELETE_CONFIRM_MS = 2500L
-        const val EMPTY_FONT = 32f
+        const val EMPTY_FONT = ToolsType.BODY
         const val COL_EMPTY = 0xFF6B6878.toInt()
         const val HINT_GAP = 20f
 
@@ -281,6 +292,8 @@ class MacroTabView(
     private fun dp(v: Float): Float = v * d
     private fun toDuX(px: Float): Float = px / env.scale
     private fun toDuY(px: Float): Float = px / env.scale
+    /** [MIN_HIT_DP] in design units: 178 du on the 405 dp phone, whatever the board's scale. */
+    private fun minHitDu(): Float = dp(MIN_HIT_DP) / env.scale
 
     private val crater = HyleRecordCrater()
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -313,8 +326,25 @@ class MacroTabView(
         color = COL_HDR
     }
     private val wrapCache = HashMap<Pair<String, Int>, StaticLayout>()
-    /** Both labels share one width so the key does not shift between states. */
-    private val heroLabelW = max(heroPaint.measureText(LABEL_RECORD), heroPaint.measureText(LABEL_STOP))
+    private val heroSubPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.SANS_SERIF
+        textSize = HERO_SUB_FONT
+        color = HyleRecordCrater.ACC_HI
+    }
+
+    /** [text] wrapped centred over [width] du (cached). */
+    private fun wrapCentered(text: String, paint: TextPaint, width: Float): StaticLayout {
+        val w = width.coerceAtLeast(1f).roundToInt()
+        return wrapCache.getOrPut("$text|centre" to w) {
+            StaticLayout.Builder.obtain(text, 0, text.length, paint, w)
+                .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER).setLineSpacing(0f, LINE_MULT).setIncludePad(false).build()
+        }
+    }
+
+    /** The record / stop key's label and (while recording) the step count, both wrapped under the key. */
+    private fun heroLabel(): StaticLayout =
+        wrapCentered(if (craterOn) LABEL_STOP else LABEL_RECORD, heroPaint, CRATER_CELL_W + HERO_LABEL_SLACK)
+    private fun heroSub(n: Int): StaticLayout = wrapCentered(stepsLabel(n), heroSubPaint, CRATER_CELL_W + HERO_LABEL_SLACK)
 
     private val blinkTick = Runnable { invalidate() }
     // The main looper rather than [postDelayed]: a detached view's run queue
@@ -386,6 +416,14 @@ class MacroTabView(
         val noteY: Float,
     )
 
+    /** Test seam: every control's touch box as the view has it right now, px in this view's coordinates (scroll applied). */
+    internal fun hitTargetsForTest(): List<Pair<String, RectF>> {
+        val s = env.scale
+        return targets().map { t ->
+            t.id to RectF((t.rect.left + WRAP_PAD_SIDE) * s, (t.rect.top - scrollY) * s, (t.rect.right + WRAP_PAD_SIDE) * s, (t.rect.bottom - scrollY) * s)
+        }
+    }
+
     /** Everything a tap (or TalkBack) can activate, in wrap-local content coordinates. */
     internal data class Target(val id: String, val rect: RectF, val label: String)
 
@@ -426,10 +464,11 @@ class MacroTabView(
             y = top + HERO_SUB_FONT * LINE_MULT + FIELD_GAP
             val pillW = min(PILL_W, innerW / 4f)
             val fieldRight = innerW - 2 * (pillW + FIELD_GAP)
-            nameInputRect = RectF(0f, y, fieldRight, y + FIELD_H)
-            recRects += Rect2("save", RectF(fieldRight + FIELD_GAP, y, fieldRight + FIELD_GAP + pillW, y + FIELD_H))
-            recRects += Rect2("discard", RectF(innerW - pillW, y, innerW, y + FIELD_H))
-            y += FIELD_H
+            val fieldH = max(FIELD_H, minHitDu())
+            nameInputRect = RectF(0f, y, fieldRight, y + fieldH)
+            recRects += Rect2("save", RectF(fieldRight + FIELD_GAP, y, fieldRight + FIELD_GAP + pillW, y + fieldH))
+            recRects += Rect2("discard", RectF(innerW - pillW, y, innerW, y + fieldH))
+            y += fieldH
             // round-7/item4 — the naming mini-keyboard that used to grow out
             // of this row is GONE (see the class doc's own "NAMING INPUT IS
             // NOT AN ON-CANVAS MINI KEYBOARD ANY MORE"); a refused handoff
@@ -444,13 +483,20 @@ class MacroTabView(
             colX = 0f
             y += SECTION_GAP
         } else {
-            val cellW = min(CRATER_CELL_W, innerW)
-            heroW = min(innerW, max(cellW, heroLabelW))
+            val colW0 = min(CRATER_CELL_W, innerW)
+            heroW = colW0
+            // On a SHORT body (the landscape panel: ~455 du) the key and its wrapped label would not both fit, and
+            // the label's second line was cut off by the bottom edge: the label comes first, the key gets the
+            // height that is left (never under CRATER_MIN_W, so it stays the hero) and sits centred over it.
+            val labelBlock = heroLabel().height +
+                if (uiState == UiState.RECORDING) HERO_SUB_GAP + heroSub(recordedStepsLive().size).height else 0f
+            val avail = toDuY(height.toFloat()) - top - HERO_LABEL_GAP - labelBlock - WRAP_PAD_BOTTOM
+            val cellW = if (height <= 0) colW0 else min(colW0, (avail / HyleRecordCrater.CELL_ASPECT).coerceAtLeast(min(CRATER_MIN_W, colW0)))
             val cell = RectF((heroW - cellW) / 2f, top, (heroW + cellW) / 2f, top + cellW * HyleRecordCrater.CELL_ASPECT)
             craterCell = cell
             heroLabelY = cell.bottom + HERO_LABEL_GAP
-            var bottom = heroLabelY + HERO_LABEL_FONT * LINE_MULT
-            if (uiState == UiState.RECORDING) bottom += HERO_SUB_GAP + HERO_SUB_FONT * LINE_MULT
+            var bottom = heroLabelY + heroLabel().height
+            if (uiState == UiState.RECORDING) bottom += HERO_SUB_GAP + heroSub(recordedStepsLive().size).height
             recRects += Rect2(if (uiState == UiState.RECORDING) "stop" else "record", RectF(0f, top, heroW, bottom))
             heroBottom = bottom
             val twoCol = innerW >= TWO_COL_MIN_W
@@ -484,12 +530,16 @@ class MacroTabView(
             y += wrap(EMPTY_TEXT, emptyPaint, colW).height
         } else {
             val right = colX + colW
+            // Rows keep a pitch of at least 44 dp: each row's ▶ / ✕ targets run the whole pitch, so the
+            // slack between two drawn rows belongs to the targets (neighbours meet halfway across it).
+            val slack = max(LIST_GAP, minHitDu() - ROW_H)
+            val actW = max(ACT_HIT_W, minHitDu())
             for ((i, macro) in macros.withIndex()) {
-                val delRect = RectF(right - ACT_HIT_W, y, right, y + ROW_H)
-                val playRect = RectF(delRect.left - ACT_HIT_W, y, delRect.left, y + ROW_H)
+                val delRect = RectF(right - actW, y - slack / 2f, right, y + ROW_H + slack / 2f)
+                val playRect = RectF(delRect.left - actW, delRect.top, delRect.left, delRect.bottom)
                 rows += RowRects(macro, RectF(colX, y, right, y + ROW_H), playRect, delRect)
                 y += ROW_H
-                if (i != macros.lastIndex) y += LIST_GAP
+                if (i != macros.lastIndex) y += slack
             }
             if (uiState != UiState.NAMING) {
                 y += HINT_GAP
@@ -583,15 +633,17 @@ class MacroTabView(
             crater.draw(canvas, cell, craterPressed, on, dotAlpha)
 
             heroPaint.color = if (craterPressed) COL_STEP_TEXT else COL_PILL_TEXT
-            val label = if (on) LABEL_STOP else LABEL_RECORD
-            val fitted = TextUtils.ellipsize(label, heroPaint, l.heroW, TextUtils.TruncateAt.END).toString()
-            val labelMid = l.heroLabelY + HERO_LABEL_FONT * LINE_MULT / 2f
-            drawBaselineCentered(canvas, fitted, cell.centerX(), labelMid, heroPaint, Paint.Align.CENTER)
+            val label = heroLabel()
+            canvas.save()
+            canvas.translate(cell.centerX() - label.width / 2f, l.heroLabelY)
+            label.draw(canvas)
+            canvas.restore()
             if (on) {
-                textPaint.color = HyleRecordCrater.ACC_HI
-                textPaint.textSize = HERO_SUB_FONT
-                val subMid = l.heroLabelY + HERO_LABEL_FONT * LINE_MULT + HERO_SUB_GAP + HERO_SUB_FONT * LINE_MULT / 2f
-                drawBaselineCentered(canvas, stepsLabel(recordedStepsLive().size), cell.centerX(), subMid, textPaint, Paint.Align.CENTER)
+                val sub = heroSub(recordedStepsLive().size)
+                canvas.save()
+                canvas.translate(cell.centerX() - sub.width / 2f, l.heroLabelY + label.height + HERO_SUB_GAP)
+                sub.draw(canvas)
+                canvas.restore()
             }
             return
         }

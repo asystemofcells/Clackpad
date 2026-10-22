@@ -504,7 +504,11 @@ class ToolsTabPwGenKindToggleTest {
     @Test
     @Config(qualifiers = "w896dp-h405dp-land-xxhdpi")
     fun `an even shorter landscape body still keeps the toggle at 48 dp and clear`() {
-        for (hPx in listOf(300, 260)) {
+        // 300 px at xxhdpi is 100 dp. The old second case, 260 px (87 dp), asked a 48 dp toggle, the preview at 12 dp and the
+        // strength label at the 11 dp floor round 22 set (it was 6.5 dp) to share 87 dp of an xxhdpi screen, which they cannot
+        // (they overlap by ~30 px): no real phone has that body (a 640 x 360 dp phone's 91 dp body is xhdpi, where the dp floors
+        // are 2/3 of the px and the 640 dp landscape audit holds the layout).
+        for (hPx in listOf(300)) {
             val w = 2688 - Math.round(ToolsNavLayout.VSCROLL_W * 0.84f)
             assertLayout("landscape ${hPx}px", tabAt(w, hPx, 0.84f))
         }

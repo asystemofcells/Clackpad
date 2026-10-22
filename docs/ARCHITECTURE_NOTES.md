@@ -3185,10 +3185,60 @@ foreground's.
 
 **17.3 Type scale (`ToolsType`).** A label, sub-tab title, row label or heading is never larger than the
 text it labels. BODY 58 / LABEL 48 / CAPTION 45 du (14.3 / 11.9 / 11.1 sp on the 405 dp phone), LABEL =
-0.83 x BODY. Transform is on the scale; the tabs that pre-date it keep their reference sizes and only had
-their label capped at their body (`ToolsType.title`). `TextCensus` records every string a view tree draws
+0.83 x BODY. Transform was on the scale; the tabs that pre-dated it kept their reference sizes and only had
+their label capped at their body (`ToolsType.title`) until round 22 moved them on as well (17.4). `TextCensus` records every string a view tree draws
 with its on-screen px size and cap height, and `ToolsTypeScaleTest` asserts the rule on that, not on
 constants. The audit table is in `ToolsTypeScale.kt`.
+
+**17.4 Round 22 / item B: every tab on the scale, a Dictionary that folds, a landscape audit.**
+
+*Type scale.* Every tab's body text (list rows, buttons, hints, status lines, the generated text, the sign hint)
+is now `ToolsType.BODY` (58 du, 14.3 sp on the 405 dp phone); labels are `LABEL` (48 du, 0.83 x body) and the
+annotations `CAPTION` (45 du). The Dictionary entry's gloss is `BODY_DENSE` (49 du, 12.1 sp), the one stated
+exception: it is a dense reading surface that has to show ~3 senses of `key` in a 1215 x 530 body, and 12 sp is
+the floor a body may go to. Tabs were re-flowed rather than shrunk: Macros wraps its hero label under the record
+key, Recovery lets its control block scroll and skips meta lines that have no room, Vernacular puts its header
+in the one scroller and lays words in 2-4 columns, Float stacks or (short body) puts the toggle and chips on one
+row, Hand/Sign/Voice use scrolling or wrapped blocks, the Generator wraps its preview to two lines before it
+narrows it. `ToolsTabAudit` (cases in `ToolsTabAuditCases`) draws every tab state through `TextCensus` and asserts,
+per text role, that labels <= body, body >= the floor, nothing is clipped (a clip that cuts text, an overlap, a
+run off the panel) and every hit target is >= 44 dp in its short dimension, at 1215 px xxhdpi, at 288 dpi, and on
+the two landscape boards. Hit-target exceptions are named in the cases with the reason (the Generator's side
+button stacks at a 39 dp pitch, the Emoji / Symbols / Stickers / Clipboard reference-matched strips and grids,
+inline dictionary links in running text). The AI tab (`ToolsTabAi.kt`, `AiCardMath.kt`) was not touched by this
+item: its card labels are 34.1 px (11.4 sp), the Pro hint 25.2 px (8.4 sp) and the CHANGE affordance 22.3 px
+(7.4 sp) at 1215 px, so it still needs BODY / LABEL / CAPTION there.
+
+Body text as drawn at 1215 px (font size px / sp on the 405 dp phone, measured by `TextCensus` before on ee9937b,
+now by `ToolsTabAudit`; the 288 dpi render is the same board and gives the same numbers):
+
+| tab | before | now |
+|---|---|---|
+| Transform | 43.0 / 14.3 | 43.0 / 14.3 (already on the scale) |
+| Macros | 26.7 / 8.9 | 43.0 / 14.3 |
+| Recovery | 31.2 / 10.4 (cards 26.7-27.6 / 8.9-9.2) | 43.0 / 14.3 (card meta 33.4 / 11.1) |
+| Vernacular | 23.8-29.7 / 7.9-9.9 | 43.0 / 14.3 (counts 33.4 / 11.1) |
+| Float | 25.2-29.7 / 8.4-9.9 | 43.0 / 14.3 |
+| Hand | 22.3-29.7 / 7.4-9.9 | 43.0 / 14.3 |
+| Sign | 23.8 / 7.9 | 43.0 / 14.3 |
+| Voice | 25.2 status, 33.4 buttons (from the constants: the text is on a software layer) | 43.0 / 14.3 |
+| GIFs | 25.2 / 8.4 (search, from the constants) | 43.0 / 14.3 (the "online" tag 33.4 / 11.1) |
+| Clipboard | 31.6 / 10.5 | 43.0 / 14.3 |
+| Generator | 37.1 / 12.4 | 43.0 / 14.3 (labels 35.6 / 11.9) |
+| Dictionary | gloss 32.6 / 10.9 | gloss 36.4 / 12.1 (BODY_DENSE), search / chip / landing copy 43.0 / 14.3 |
+| Symbols, Emoji, Stickers | 60.9, 45-75, 41.9 | unchanged: reference glyph grids and the strip chips |
+| AI | 22.3-34.1 / 7.4-11.4 | unchanged (not part of this item) |
+
+*Dictionary density.* While an entry or a lookup shows, the nine 48 dp tiles fold into a one-tile chip (the
+current language, in the accent) beside the search box; a tap on the chip unfolds the row (and choosing a tile
+folds it again). The landing and Settings keep the big tiles. The headword and its first part of speech share a
+line. Entry viewport on the 1215 px board, measured on the round-21 head (ee9937b) and now: 482 px body 207 ->
+372 px, 530 px body 255 -> 420 px; "key" shows 1 sense and a sliver before, 3 senses now (`ToolsTabDefineDensityTest`).
+
+*Landscape.* `ToolsTabLandscapeAuditTest` runs the same audit at `w896dp-h405dp-land-xxhdpi` (the phone's 16 sp
+BODY) and `w640dp-h360dp-land-xhdpi`, where the du are 0.71 of that board's: BODY lands at 11.6 sp (the Dictionary
+gloss 9.8 sp) and Transform rows at 32.7 dp, which is physically what a 91 dp tall body allows with a 48 dp toggle
+and a 14 sp text; that board is held to its own floors (9.5 / 9 / 30 dp) and the audit says so.
 
 ## 18. Custom Grid: every key is a cell (round 20, item D)
 

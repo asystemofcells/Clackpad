@@ -164,8 +164,10 @@ class ToolsTypeScaleTest {
             }
             openTab(f, ToolsTabMacro.ID)
             val c = censusOf(f)
-            assertTrue("Macros caption ${c.px("Record new macro")}px over its rows ${c.px("Sign-off (1)")}px",
-                c.px("Record new macro") <= c.px("Sign-off (1)") + 0.05f)
+            // round 22: the record key's caption wraps under the key ("Record new" / "macro"), so look it up by its first word
+            val caption = c.first { it.text.startsWith("Record") }.sizePx
+            val row = c.first { it.text.startsWith("Sign-off") }.sizePx
+            assertTrue("Macros caption ${caption}px over its rows ${row}px", caption <= row + 0.05f)
         }
         // Vernacular: the header is no larger than the link and Pause button it sits with
         run {
@@ -178,7 +180,7 @@ class ToolsTypeScaleTest {
             val c = censusOf(f)
             assertTrue("Vernacular header ${c.px("Vernacular ON in this app")}px over Pause ${c.px("Pause")}px",
                 c.px("Vernacular ON in this app") <= c.px("Pause") + 0.05f)
-            assertTrue("header over the words", c.px("Vernacular ON in this app") < c.px("trackpad"))
+            assertTrue("header over the words", c.px("Vernacular ON in this app") <= c.px("trackpad") + 0.05f)
         }
         // One-handed: pill > chips > hint (the hint is a caption of the chips, not bigger than them)
         run {
@@ -186,9 +188,9 @@ class ToolsTypeScaleTest {
             DeviceParityHarness.token(f, "hand")
             val c = censusOf(f)
             val hint = c.first { it.text.startsWith("Narrows the keyboard") }.sizePx
-            assertTrue("One-handed hint ${hint}px over its chips ${c.px("Right hand")}px", hint < c.px("Right hand"))
-            assertTrue("One-handed chips over the status pill", c.px("Right hand") <= c.px("One-handed: off"))
-            assertTrue("hint is ${hint / c.px("Right hand")} of the chips", hint / c.px("Right hand") in 0.78f..0.88f)
+            // round 22: the hint is text to read, the pill and the chips are controls - all of them ToolsType.BODY
+            assertTrue("One-handed hint ${hint}px over its chips ${c.px("Right hand")}px", hint <= c.px("Right hand") + 0.05f)
+            assertTrue("One-handed chips over the status pill", c.px("Right hand") <= c.px("One-handed: off") + 0.05f)
         }
     }
 
@@ -201,5 +203,42 @@ class ToolsTypeScaleTest {
     @Config(qualifiers = "w675dp-h1400dp-288dpi")
     fun `no tab draws a heading, caption or label over the controls and text it labels - 288 dpi`() {
         checkOtherTabs()
+    }
+
+    // ── round 22: the rule, for EVERY tab, on what is drawn ──────────────
+
+    /**
+     * Every Tools Panel tab in its states ([ToolsTabAuditCases]) at the 1215 px phone board: body text at least
+     * 14 sp on the 405 dp phone (the Dictionary's gloss 12 sp, said so in its case), labels at most 0.83 x the body and at
+     * least 11 sp, captions under the label, nothing clipped or printed over, every control 44 dp (the exceptions are
+     * named in their cases, with why). The table goes to `build/device-parity/census/tabscale_<prefix>.tsv` first.
+     */
+    private fun auditEveryTab(prefix: String) {
+        val env = PortraitAuditEnv()
+        val rows = ArrayList<ToolsTabAudit.Row>()
+        val failures = ArrayList<String>()
+        val dump = StringBuilder()
+        for ((name, build) in ToolsTabAuditCases(env).cases()) {
+            MacroRecorder.discard(); resetMacroNamingStateForTest()
+            val built = build()
+            val r = ToolsTabAudit.audit(built.fixture, built.case, env)
+            rows += r.rows
+            failures += r.failures
+            dump.append("== ").append(name).append('\n').append(r.dump.joinToString("\n")).append('\n')
+        }
+        ToolsTabAudit.write("tabscale_$prefix.tsv", ToolsTabAudit.tsv(rows, 3f))
+        ToolsTabAudit.write("tabscale_${prefix}_runs.txt", dump.toString())
+        assertTrue("${failures.size} findings:\n" + failures.joinToString("\n"), failures.isEmpty())
+    }
+
+    @Test
+    fun `every tab obeys the scale on what it draws - phone density`() {
+        auditEveryTab("phone")
+    }
+
+    @Test
+    @Config(qualifiers = "w675dp-h1400dp-288dpi")
+    fun `every tab obeys the scale on what it draws - 288 dpi`() {
+        auditEveryTab("lowdpi")
     }
 }

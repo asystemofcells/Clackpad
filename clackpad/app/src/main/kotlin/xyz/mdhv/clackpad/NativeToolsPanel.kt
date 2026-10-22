@@ -1149,6 +1149,9 @@ class NativeToolsPanel(
      *  exactly as [onMeasure]/[onLayout] compute it right now. */
     internal fun bodyBoundsForTest(): ToolsNavLayout.NavRect = bodyBounds()
 
+    /** Test seam: px per design unit the panel (and every tab in it) is laid out at right now. */
+    internal fun scaleForTest(): Float = scale
+
     private fun drawIconRes(canvas: Canvas, resId: Int, cx: Float, cy: Float, sizePx: Float, color: Int) {
         val dw = iconCache.getOrPut(resId) { ContextCompat.getDrawable(context, resId) } ?: return
         val half = sizePx / 2f

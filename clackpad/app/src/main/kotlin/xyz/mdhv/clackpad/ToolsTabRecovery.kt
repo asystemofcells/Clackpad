@@ -113,22 +113,22 @@ class RecoveryTabView @JvmOverloads constructor(
         // ── the control block (design units) ──
         private const val SIDE_PAD = 60f
         private const val EDGE_PAD = 36f
-        /** The heading ("Text recovery is on") is a title: never larger than the controls under it
-         *  ([SEG_FONT], [CTEXT_FONT] — 42 du). It was 48 du, so it read bigger than the text it heads
-         *  ([ToolsType]'s audit); bold keeps it the heading. */
-        private val HEAD_FONT = ToolsType.title(48f, SEG_FONT)
-        private const val HEAD_MIN_FONT = 36f
+        /** The heading ("Text recovery is on") is [ToolsType.BODY] bold, the size of the controls under it
+         *  (never larger); a long one wraps to a second line rather than shrinking. */
+        private const val HEAD_FONT = ToolsType.BODY
+        private const val HEAD_LINE_MULT = 1.15f
         private const val HEAD_ICON = 62f
         private const val HEAD_ICON_GAP = 24f
         private const val INFO_ICON = 58f
         private const val INFO_GAP = 28f
         private const val ROW_GAP = 70f
-        private const val LABEL_FONT = 40f
+        /** "Keep deleted text": the row's label, a [ToolsType.LABEL] under the [SEG_FONT] controls it names. */
+        private const val LABEL_FONT = ToolsType.LABEL
         private const val LABEL_GAP = 36f
         private const val LABEL_STACK_GAP = 22f
-        private const val SEG_W = 224f
-        private const val SEG_H = 108f
-        private const val SEG_FONT = 42f
+        private const val SEG_W = 250f
+        private const val SEG_H = 140f
+        private const val SEG_FONT = ToolsType.BODY
         // The Voice tab's Hold/Tap track: same radii and inset.
         private const val SEG_INSET = 4f
         private const val TRACK_RADIUS = 19f
@@ -136,21 +136,21 @@ class RecoveryTabView @JvmOverloads constructor(
         private const val ACTION_GAP = 28f
         private const val ACTION_PAD_H = 36f
         private const val NOTE_GAP = 44f
-        private const val NOTE_FONT = 34f
-        private const val NOTE_LINE_MULT = 1.42f
+        private const val NOTE_FONT = ToolsType.BODY
+        private const val NOTE_LINE_MULT = 1.3f
         private const val NOTE_MAX_W = 1380f
 
         // ── the settings chip over the coverflow ──
         private const val CHIP_X = ToolsNavLayout.BACK_MARGIN_LEFT
-        private const val CHIP_Y = 10f
-        private const val CHIP_H = 72f
+        private const val CHIP_Y = 8f
+        private const val CHIP_H = 82f
         private const val CHIP_PAD_H = 22f
-        private const val CHIP_ICON = 44f
-        private const val CHIP_ICON_GAP = 12f
-        private const val CHIP_FONT = 36f
+        private const val CHIP_ICON = 48f
+        private const val CHIP_ICON_GAP = 14f
+        private const val CHIP_FONT = ToolsType.BODY
         private const val CHIP_RADIUS = 19f
         /** Clear space between the chip and the top of a resting side card. */
-        private const val CHIP_FLOW_GAP = 10f
+        private const val CHIP_FLOW_GAP = 8f
         /** The least the flow keeps below its centred card when it drops to clear the chip. */
         private const val FLOW_MIN_BOTTOM = 8f
 
@@ -159,14 +159,18 @@ class RecoveryTabView @JvmOverloads constructor(
         private const val CARD_PAD_H = 50f
         private const val CARD_PAD_TOP = 54f
         private const val CARD_STRIPE_W = 5f
-        private const val CTEXT_FONT = 42f
-        private const val CTEXT_LINE_MULT = 1.4f
-        private const val FOOT_FONT = 32f
+        /** The centred card is drawn at scale 1 ([ClipFlowMath.CARD_W] is its width in design units), so a
+         *  LOCAL size is the design-unit size the reader sees on it; its neighbours shrink by the flow's falloff. */
+        private const val CTEXT_FONT = ToolsType.BODY
+        private const val CTEXT_LINE_MULT = 1.3f
+        /** "Tap to reveal" and "↑ restore": the card's affordances — a LABEL under its text. */
+        private const val FOOT_FONT = ToolsType.LABEL
         private const val REVEAL_HINT_GAP = 14f
-        private const val EYE_ICON = 40f
+        private const val EYE_ICON = 44f
         private const val EYE_GAP = 12f
-        private const val META_GAP = 34f
-        private const val META_FONT = 34f
+        private const val META_GAP = 30f
+        /** "Deleted 2 min ago" / "42 characters": the card's captions. */
+        private const val META_FONT = ToolsType.CAPTION
         private const val META_LINE_MULT = 1.35f
         private const val DEL_SIZE = 84f
         private const val DEL_INSET = 38f
@@ -230,6 +234,8 @@ class RecoveryTabView @JvmOverloads constructor(
     /** The control block opened over a non-empty list via the corner chip. */
     private var controlsOpen = false
     private var infoOpen = false
+    /** How far the control block is scrolled (design units): only the open privacy note makes it taller than the body. */
+    private var ctlScroll = 0f
 
     init {
         if (enabled) refresh(resetScroll = true)
@@ -292,11 +298,12 @@ class RecoveryTabView @JvmOverloads constructor(
         when (id) {
             TARGET_INFO -> {
                 infoOpen = !infoOpen
+                ctlScroll = 0f
                 host.vibrate("action")
                 if (infoOpen) announce(PRIVACY_NOTE)
             }
-            TARGET_DONE -> { controlsOpen = false; infoOpen = false; host.vibrate("action") }
-            TARGET_CHIP -> { controlsOpen = true; infoOpen = false; host.vibrate("action") }
+            TARGET_DONE -> { controlsOpen = false; infoOpen = false; ctlScroll = 0f; host.vibrate("action") }
+            TARGET_CHIP -> { controlsOpen = true; infoOpen = false; ctlScroll = 0f; host.vibrate("action") }
             TARGET_CLEAR -> {
                 host.recoveryClear()
                 host.vibrate("del")
@@ -321,7 +328,8 @@ class RecoveryTabView @JvmOverloads constructor(
 
     private class Controls(
         val headline: String,
-        val headFont: Float,
+        /** The heading, laid out (one line, or two when [headline] is too long for one at its size). */
+        val headLayout: StaticLayout,
         val headIcon: RectF,
         val headTextX: Float,
         val headCenterY: Float,
@@ -333,6 +341,8 @@ class RecoveryTabView @JvmOverloads constructor(
         val noteLeft: Float,
         val noteTop: Float,
         val targets: List<Target>,
+        /** How far the block can scroll (design units): the open privacy note can run past the body. */
+        val maxScroll: Float,
     )
 
     private fun duW(): Float = if (scale > 0f) width / scale else 0f
@@ -376,13 +386,17 @@ class RecoveryTabView @JvmOverloads constructor(
         val headline = headlineText()
         headPaint.textSize = HEAD_FONT
         val fixedW = HEAD_ICON + HEAD_ICON_GAP + INFO_GAP + INFO_ICON
-        var headFont = HEAD_FONT
-        val textW0 = headPaint.measureText(headline)
-        if (fixedW + textW0 > avail) headFont = max(HEAD_MIN_FONT, HEAD_FONT * (avail - fixedW) / textW0)
-        headPaint.textSize = headFont
-        val headTextW = headPaint.measureText(headline)
+        // One line when it fits at the body size, else wrapped (centred) over the room beside the icons.
+        val oneLineW = headPaint.measureText(headline)
+        val headBoxW = min(oneLineW, (avail - fixedW).coerceAtLeast(1f)).roundToInt().coerceAtLeast(1) + 1
+        val headLayout = StaticLayout.Builder.obtain(headline, 0, headline.length, headPaint, headBoxW)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setLineSpacing(0f, HEAD_LINE_MULT)
+            .setIncludePad(false)
+            .build()
+        val headTextW = (0 until headLayout.lineCount).maxOf { headLayout.getLineWidth(it) }
         val headRowW = fixedW + headTextW
-        val headH = max(HEAD_ICON, headFont * 1.25f)
+        val headH = max(HEAD_ICON, headLayout.height.toFloat())
 
         labelPaint.textSize = LABEL_FONT
         val labelW = labelPaint.measureText(CONTROL_LABEL)
@@ -408,9 +422,13 @@ class RecoveryTabView @JvmOverloads constructor(
         // Centre the block as if the note were shut, so opening it only
         // pushes things up when it wouldn't otherwise fit below.
         var top = max(EDGE_PAD, (h - closedH) / 2f)
+        var maxScroll = 0f
         if (note != null) {
             val overflow = top + closedH + NOTE_GAP + note.height - (h - EDGE_PAD)
             if (overflow > 0f) top = max(EDGE_PAD, top - overflow)
+            // Still taller than the body (the note at body size is several lines): the block scrolls.
+            maxScroll = (top + closedH + NOTE_GAP + note.height + EDGE_PAD - h).coerceAtLeast(0f)
+            top -= ctlScroll.coerceIn(0f, maxScroll)
         }
 
         val headCenterY = top + headH / 2f
@@ -454,8 +472,8 @@ class RecoveryTabView @JvmOverloads constructor(
         val noteTop = track.bottom + NOTE_GAP
 
         return Controls(
-            headline, headFont, headIcon, headTextX, headCenterY,
-            labelX, labelCenterY, labelAlign, track, note, noteLeft, noteTop, targets,
+            headline, headLayout, headIcon, headTextX, headCenterY,
+            labelX, labelCenterY, labelAlign, track, note, noteLeft, noteTop, targets, maxScroll,
         )
     }
 
@@ -486,6 +504,10 @@ class RecoveryTabView @JvmOverloads constructor(
         visibleTargets().firstOrNull { it.id == id }?.hit?.let { RectF(it.left * scale, it.top * scale, it.right * scale, it.bottom * scale) }
 
     internal fun targetDrawnRectDuForTest(id: String): RectF? = visibleTargets().firstOrNull { it.id == id }?.drawn
+
+    /** Test seam: every control's touch box on screen right now, px (the controls, or the corner chip over the cards). */
+    internal fun hitTargetsForTest(): List<Pair<String, RectF>> =
+        visibleTargets().map { it.id to RectF(it.hit.left * scale, it.hit.top * scale, it.hit.right * scale, it.hit.bottom * scale) }
 
     /** The open privacy note's text block, design units; null while shut. */
     private fun noteRectDu(): RectF? {
@@ -737,19 +759,40 @@ class RecoveryTabView @JvmOverloads constructor(
         }
     }
 
+    private var ctlDragged = false
+    private var ctlLastY = 0f
+
     private fun handleControlsTouch(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downTarget = targetAt(event.x / scale, event.y / scale)?.id
                 pressedTarget = downTarget
+                downY = event.y; ctlLastY = event.y; ctlDragged = false
                 invalidate()
+            }
+            MotionEvent.ACTION_MOVE -> {
+                // The open privacy note can run past the body: a vertical drag scrolls the block.
+                val max = computeControls().maxScroll
+                if (max > 0f) {
+                    if (!ctlDragged && abs(event.y - downY) > DIRECTION_LATCH_DU * scale) {
+                        ctlDragged = true
+                        pressedTarget = null
+                    }
+                    if (ctlDragged) {
+                        ctlScroll = (ctlScroll - (event.y - ctlLastY) / scale).coerceIn(0f, max)
+                        invalidate()
+                    }
+                }
+                ctlLastY = event.y
             }
             MotionEvent.ACTION_UP -> {
                 val target = downTarget
+                val dragged = ctlDragged
                 resetTouch()
-                if (target != null && targetAt(event.x / scale, event.y / scale)?.id == target) performTarget(target)
+                ctlDragged = false
+                if (!dragged && target != null && targetAt(event.x / scale, event.y / scale)?.id == target) performTarget(target)
             }
-            MotionEvent.ACTION_CANCEL -> resetTouch()
+            MotionEvent.ACTION_CANCEL -> { resetTouch(); ctlDragged = false }
         }
         return true
     }
@@ -833,8 +876,10 @@ class RecoveryTabView @JvmOverloads constructor(
 
     private fun drawControls(canvas: Canvas, c: Controls) {
         drawIconRes(canvas, R.drawable.ic_tools_recents, c.headIcon.centerX(), c.headIcon.centerY(), c.headIcon.width(), env.theme.glowColor)
-        headPaint.textSize = c.headFont
-        drawBaselineCentered(canvas, c.headline, c.headTextX, c.headCenterY, headPaint, Paint.Align.LEFT)
+        canvas.save()
+        canvas.translate(c.headTextX, c.headCenterY - c.headLayout.height / 2f)
+        c.headLayout.draw(canvas)
+        canvas.restore()
 
         c.targets.firstOrNull { it.id == TARGET_INFO }?.let { t ->
             val tint = if (infoOpen || pressedTarget == TARGET_INFO) env.theme.glowColor else COLOR_LABEL
@@ -993,7 +1038,7 @@ class RecoveryTabView @JvmOverloads constructor(
         canvas.translate(textLeft, CARD_PAD_TOP + add / 2f)
         textLayout.draw(canvas)
         canvas.restore()
-        if (!revealed) drawMaskedExtras(canvas, frame, item, textLeft, CARD_PAD_TOP + textLayout.height + REVEAL_HINT_GAP)
+        if (!revealed) drawMaskedExtras(canvas, frame, item, textLeft, CARD_PAD_TOP + textLayout.height + REVEAL_HINT_GAP, textBottom)
 
         // Short enough to clear the centred card when this card is its
         // neighbour, as the Clipboard's "↑ paste" does.
@@ -1018,7 +1063,7 @@ class RecoveryTabView @JvmOverloads constructor(
      *  Both fade out with distance from the centre — the meta by the first
      *  neighbour, the hint by the second — so a neighbour half-covered by the
      *  card in front never shows a word cut in two. */
-    private fun drawMaskedExtras(canvas: Canvas, frame: ClipFlowMath.CardFrame, item: RecoveryHelpers.RecoveryItem, left: Float, top: Float) {
+    private fun drawMaskedExtras(canvas: Canvas, frame: ClipFlowMath.CardFrame, item: RecoveryHelpers.RecoveryItem, left: Float, top: Float, bottomLimit: Float) {
         val hintA = fadeOut(frame.distance, 1.2f, 1.6f)
         val rowCy = top + EYE_ICON / 2f
         if (hintA > 0f) {
@@ -1033,6 +1078,9 @@ class RecoveryTabView @JvmOverloads constructor(
         val lineH = META_FONT * META_LINE_MULT
         var y = top + EYE_ICON + META_GAP
         maskedMeta(item, System.currentTimeMillis()).forEachIndexed { i, line ->
+            // A short (landscape) card has no room left under the dots for the captions: they are left out rather
+            // than printed over the "↑ restore" row.
+            if (y + lineH > bottomLimit) return@forEachIndexed
             metaPaint.color = if (i == 0) COLOR_META else COLOR_FOOT
             metaPaint.alpha = (255 * metaA).roundToInt()
             drawBaselineCentered(canvas, line, left, y + lineH / 2f, metaPaint, Paint.Align.LEFT)

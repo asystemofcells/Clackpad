@@ -393,6 +393,14 @@ class TransformTabView(
      *  category isn't showing. */
     internal fun optionBounds(key: String): RectF? = shownOptions().firstOrNull { it.key == key }?.inView()
 
+    /** Test seam: where a finger picks option [key] — its column across its row's whole band (the track plus the
+     *  share of the gap each side), not just the drawn segment. Px in this view's coordinates. */
+    internal fun optionHitBounds(key: String): RectF? {
+        val row = rows.firstOrNull { r -> r.options.any { it.key == key } } ?: return null
+        val o = row.options.first { it.key == key }
+        return RectF(o.rect.left, row.bandTop, o.rect.right, row.bandBottom).apply { offset(0f, -scrollYPos) }
+    }
+
     /** Row [i]'s full touch band, top to bottom, in view coordinates. */
     internal fun rowBand(i: Int): Pair<Float, Float> = rows[i].let { (it.bandTop - scrollYPos) to (it.bandBottom - scrollYPos) }
 

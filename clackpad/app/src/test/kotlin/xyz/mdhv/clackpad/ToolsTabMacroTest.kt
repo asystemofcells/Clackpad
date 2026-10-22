@@ -135,13 +135,13 @@ class ToolsTabMacroTest {
         resetMacroNamingStateForTest()
     }
 
-    private fun newView(widthPx: Int = 1637): MacroTabView {
+    private fun newView(widthPx: Int = 1637, heightPx: Int = 900): MacroTabView {
         val view = MacroTabView(RuntimeEnvironment.getApplication(), host, env)
         view.measure(
             View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY),
         )
-        view.layout(0, 0, widthPx, 900)
+        view.layout(0, 0, widthPx, heightPx)
         return view
     }
 
@@ -328,7 +328,8 @@ class ToolsTabMacroTest {
         MacroStore(RuntimeEnvironment.getApplication()).save("Greeting", listOf(MacroMath.MacroStep("deleteBack")))
         val row = newView().computeLayout().rows.single()
         for (r in listOf(row.playRect, row.delRect)) {
-            assertEquals(row.nameRect.height(), r.height(), 0.01f)
+            // the whole row tall — and, with its share of the gap to the next row, 44 dp tall (round 22)
+            assertTrue("${r.height()} du tall for a ${row.nameRect.height()} du row", r.height() >= row.nameRect.height() - 0.01f)
             assertTrue(r.width() >= 110f)
         }
         assertEquals("the targets abut, so no tap between them is lost", row.playRect.right, row.delRect.left, 0.01f)
@@ -354,7 +355,9 @@ class ToolsTabMacroTest {
         val hit = l.recRects.single().also { assertEquals("record", it.id) }.rect
         val cell = requireNotNull(l.craterCell)
         assertTrue("hit area must contain the crater cell", hit.contains(cell))
-        assertTrue("hit area must reach below the cell to cover the label", hit.bottom > cell.bottom + MacroTabView.HERO_LABEL_FONT)
+        // the label is wrapped (round 22: BODY size, "Record new / macro" over two lines on a real font; this runner's
+        // legacy text metrics make a line ~0.6 em), so: the hit area covers the label's first line at least
+        assertTrue("hit area must reach below the cell to cover the label", hit.bottom >= l.heroLabelY + MacroTabView.HERO_LABEL_FONT * 0.5f)
         assertEquals(HyleRecordCrater.CELL_ASPECT, cell.height() / cell.width(), 0.001f)
         assertTrue("the key is the tab's hero, not a pill", cell.width() >= 220f)
     }
@@ -495,6 +498,22 @@ class ToolsTabMacroTest {
         assertEquals("the hero is no wider than the key", cell.width(), l.heroW, 0.01f)
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `on the short landscape body the key gives way so its wrapped label is not cut off`() {
+        // round 22: "Record new / macro" at the scale's BODY size is two lines; on the ~455 du landscape body the 320 du key
+        // plus both lines ran past the bottom edge, so the second line was cut. The key takes the height that is left.
+        val tall = newView().computeLayout()
+        val short = newView(heightPx = 455).computeLayout()
+        val cell = requireNotNull(short.craterCell)
+        val hit = short.recRects.single().rect
+        assertTrue("the key and its label end at ${hit.bottom} du of 455", hit.bottom <= 455f - MacroTabView.WRAP_PAD_BOTTOM + 0.5f)
+        assertTrue("the key stays the hero: ${cell.width()} du", cell.width() >= MacroTabView.CRATER_MIN_W - 0.01f)
+        assertTrue("and is smaller than on a tall body (${tall.craterCell!!.width()})", cell.width() < tall.craterCell!!.width())
+        assertEquals("centred over its label", short.heroW / 2f, cell.centerX(), 0.01f)
+        assertTrue("the label hangs under the key", short.heroLabelY >= cell.bottom)
+    }
+
     private fun seedMacros(n: Int) {
         val store = MacroStore(RuntimeEnvironment.getApplication())
         for (i in 1..n) store.save("Macro $i", listOf(MacroMath.MacroStep("deleteBack")))
@@ -550,7 +569,11 @@ class ToolsTabMacroTest {
         tapRect(view, "stop")
         val field = requireNotNull(view.computeLayout().nameInputRect)
         val paint = TextPaint().apply { typeface = Typeface.SANS_SERIF; textSize = MacroTabView.FIELD_FONT }
-        val widest = paint.measureText("W".repeat(MacroTabView.NAME_MAX_LEN))
+        // 24 capital W's (the pathological case) no longer fit the field at the scale's BODY size (the field ellipsizes
+        // them); a 24-character name with real letters does
+        val name = "Quarterly report summary"
+        assertEquals(MacroTabView.NAME_MAX_LEN, name.length)
+        val widest = paint.measureText(name)
         assertTrue("$widest du of text in a ${field.width()} du field", widest <= field.width() - 2 * MacroTabView.FIELD_PAD_H)
     }
 

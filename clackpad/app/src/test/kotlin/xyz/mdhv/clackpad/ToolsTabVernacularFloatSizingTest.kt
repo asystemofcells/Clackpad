@@ -208,11 +208,12 @@ class ToolsTabVernacularFloatSizingTest {
         assertVernacularTargets(vernacular(s = pausedStore))
 
         val tvs = textViews(view)
-        assertEquals(40f, du(tvs.withText("trackpad")), 0.01f)
-        assertEquals(30f, du(tvs.withText("9")), 0.01f)
-        assertTrue(du(tvs.withText("Vernacular ON in this app")) >= 32f)
-        assertTrue(du(tvs.withText("Pause")) >= 32f)
-        assertTrue(du(tvs.withText(link)) >= 32f)
+        // round 22: the words, the status line, Pause and the link are the scale's BODY; only the count is a caption
+        assertEquals(ToolsType.BODY, du(tvs.withText("trackpad")), 0.01f)
+        assertEquals(ToolsType.CAPTION, du(tvs.withText("9")), 0.01f)
+        assertEquals(ToolsType.BODY, du(tvs.withText("Vernacular ON in this app")), 0.01f)
+        assertEquals(ToolsType.BODY, du(tvs.withText("Pause")), 0.01f)
+        assertEquals(ToolsType.BODY, du(tvs.withText(link)), 0.01f)
     }
 
     @Test
@@ -242,23 +243,34 @@ class ToolsTabVernacularFloatSizingTest {
     }
 
     @Test
-    fun `the full-list link sits in the header beside Pause, clear of every ✕`() {
+    fun `the full-list link sits in the header over the words, clear of every ✕`() {
         val view = vernacular()
         val tvs = textViews(view)
         val linkRect = rectIn(view, tvs.withText(link))
-        val pauseRect = rectIn(view, tvs.withText("Pause"))
-        assertEquals(pauseRect.centerY().toFloat(), linkRect.centerY().toFloat(), 2f)
+        val statusRect = rectIn(view, tvs.withText("Vernacular ON in this app"))
         val scroller = find(view, ScrollView::class.java)!!
-        assertTrue("link ends at ${linkRect.bottom}, list starts at ${scroller.top}", linkRect.bottom <= scroller.top)
+        // round 22: the header is the first thing IN the single scroller (it scrolls away with the words, so the list
+        // gets the whole body); on the phone the status line and Pause share a row and the link has the next one
+        val col = scroller.getChildAt(0) as ViewGroup
+        val header = col.getChildAt(0)
+        assertTrue("the link is in the header: ${header.top}..${header.bottom} vs $linkRect", linkRect.top >= header.top && linkRect.bottom <= header.bottom)
+        assertTrue("the link is under the status line", linkRect.top >= statusRect.bottom - 1)
+        val firstWord = rectIn(view, tvs.withText("trackpad"))
+        assertTrue("link ends at ${linkRect.bottom}, the first word starts at ${firstWord.top}", linkRect.bottom <= firstWord.top)
         assertEquals("nothing below the list", view.bottom, rectIn(view, scroller).bottom)
+        assertEquals("the header is the scroller's first child", 0, header.top - col.top)
     }
 
     @Test
-    fun `two whole rows of words show, with a slice of the third`() {
+    fun `three whole rows of words show once the header has scrolled away`() {
         val view = vernacular(s = longStore)
         val scroller = find(view, ScrollView::class.java)!!
-        val row = (scroller.getChildAt(0) as ViewGroup).getChildAt(0)
-        assertTrue("list is ${scroller.height}px, rows ${row.height}px", scroller.height >= 2 * row.height + row.height / 5)
+        val col = scroller.getChildAt(0) as ViewGroup
+        val row = col.getChildAt(1)
+        assertTrue("the header scrolls with the words", col.getChildAt(0).height > 0 && scroller.height > col.getChildAt(0).height)
+        assertTrue("list is ${scroller.height}px, rows ${row.height}px", scroller.height >= 3 * row.height)
+        scroller.scrollTo(0, col.getChildAt(0).height)
+        assertEquals("the header is gone", col.getChildAt(0).height, scroller.scrollY)
     }
 
     @Test
@@ -266,7 +278,7 @@ class ToolsTabVernacularFloatSizingTest {
         val calls = Calls()
         val view = vernacular(calls, s = longStore)
         val scroller = find(view, ScrollView::class.java)!!
-        val rowH = (scroller.getChildAt(0) as ViewGroup).getChildAt(0).height
+        val rowH = (scroller.getChildAt(0) as ViewGroup).getChildAt(1).height
         scroller.scrollTo(0, 3 * rowH)
         val y = scroller.scrollY
         assertTrue("scrolled to $y", y > 2 * rowH)
@@ -394,19 +406,22 @@ class ToolsTabVernacularFloatSizingTest {
     @Config(qualifiers = "w900dp-h405dp-xxhdpi")
     fun `the short landscape body still shows the list, the link and every Float control`() {
         val scale = widthPx / LandportLayout.LW.toFloat()
-        val bodyH = ((LandportLayout.LKH - ToolsNavLayout.BAR_H) * scale).toInt()
+        // the panel body beside the console's side column: ~455 design units tall (item B's landscape audit measured it)
+        val bodyH = (455f * scale).toInt()
 
         val h = host(longStore, Calls())
         val vern = laidOut(VernacularTabView(context, h, env(h, scale)), widthPx, bodyH)
         val scroller = find(vern, ScrollView::class.java)!!
-        val firstCell = rectIn(vern, (((scroller.getChildAt(0) as ViewGroup).getChildAt(0)) as ViewGroup).getChildAt(0))
-        assertTrue("list is ${scroller.width}x${scroller.height}px", scroller.height >= firstCell.height() * 3 / 4 && scroller.width > widthPx / 2)
+        val firstCell = rectIn(vern, (((scroller.getChildAt(0) as ViewGroup).getChildAt(1)) as ViewGroup).getChildAt(0))
+        assertTrue("list is ${scroller.width}x${scroller.height}px", scroller.height >= firstCell.height() * 2 && scroller.width > widthPx / 2)
         val tvs = textViews(vern)
         for (v in listOf(tvs.withText(link), tvs.withText("Pause"), tvs.withText("w0"))) {
             val r = rectIn(vern, v)
             assertTrue("${v.text} at $r in ${widthPx}x$bodyH", r.left >= 0 && r.right <= widthPx && r.centerY() in 0..bodyH)
         }
-        assertEquals("header and first row share a centre", rectIn(vern, tvs.withText("Pause")).centerY(), rectIn(vern, tvs.withText("w0")).centerY())
+        // the status line, the link and Pause share ONE header row on the wide panel; the first words are under it
+        assertEquals("the link and Pause share a row", rectIn(vern, tvs.withText("Pause")).centerY(), rectIn(vern, tvs.withText(link)).centerY())
+        assertTrue("the first word is under the header", rectIn(vern, tvs.withText("w0")).top >= rectIn(vern, tvs.withText("Pause")).bottom - 1)
         for (v in listOf(tvs.withText(link), tvs.withText("Pause"), tvs.first { it.text.toString() == "✕" })) {
             val hit = hitRect(vern, v)
             assertTrue("${v.text} takes touches over $hit", hit.width() >= minTargetPx && hit.height() >= minTargetPx)
@@ -433,6 +448,6 @@ class ToolsTabVernacularFloatSizingTest {
         // The pill is drawn as tall as the chips, not squeezed.
         val pill = rectIn(float, ftv.withText("Floating keyboard: off")).height() -
             Rect().also { ftv.withText("Floating keyboard: off").background.getPadding(it) }.let { it.top + it.bottom }
-        assertEquals(124f * scale, pill.toFloat(), 2f)
+        assertEquals(132f * scale, pill.toFloat(), 2f) // 132 du since round 22 (the toggle's text is the scale's BODY)
     }
 }

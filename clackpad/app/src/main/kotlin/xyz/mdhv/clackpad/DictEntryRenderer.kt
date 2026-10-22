@@ -229,6 +229,21 @@ internal class DictEntryRenderer {
         /** Most synonym chips Similar prints under a sense. */
         const val SIMILAR_SYN_MAX = 6
 
+        /** The definition sheet's sizes. */
+        val SHEET = TextSizes(
+            gloss = GLOSS_FONT, num = NUM_FONT, pos = POS_FONT, aux = AUX_FONT, heading = HEADING_FONT, chip = CHIP_FONT,
+            message = MESSAGE_FONT, note = NOTE_FONT, attrib = ATTRIB_FONT, secondary = SECONDARY_FONT,
+        )
+
+        /** The Tools Panel Dictionary tab's sizes (see [TextSizes]). The sense gap and the line height are
+         *  tightened a little with the bigger type so that ~3 senses of `key` still show in 1215 x 530. */
+        val TAB = TextSizes(
+            gloss = ToolsType.BODY_DENSE, num = ToolsType.CAPTION, pos = ToolsType.CAPTION, aux = ToolsType.CAPTION,
+            heading = ToolsType.CAPTION, chip = ToolsType.BODY_DENSE, message = ToolsType.BODY, note = ToolsType.BODY_DENSE,
+            attrib = ToolsType.CAPTION, secondary = ToolsType.LABEL,
+            glossLineMult = 1.22f, senseGap = 14f,
+        )
+
         /** The gloss without its usage example, for the thesaurus's short
          *  sense headings. */
         fun plainGloss(gloss: String): String = EXAMPLE.replace(gloss, "")
@@ -244,6 +259,22 @@ internal class DictEntryRenderer {
             else -> "Clackpad · ${MultiLangDict.sourceLine(lang)}"
         }
     }
+
+    /**
+     * Every type size the entry draws, design units. [SHEET] is the definition sheet's own (the companion's
+     * constants); [TAB] is the Tools Panel Dictionary tab's, on [ToolsType]'s scale: the gloss — the text
+     * being read — is [ToolsType.BODY_DENSE] (the 12 sp floor: a dense reading surface that must show ~3
+     * senses at 1215 x 530), everything that labels or annotates it (part of speech, sense numbers, the
+     * synonym lines, the credit) a [ToolsType.CAPTION], and a message is [ToolsType.BODY].
+     */
+    class TextSizes(
+        val gloss: Float, val num: Float, val pos: Float, val aux: Float, val heading: Float, val chip: Float,
+        val message: Float, val note: Float, val attrib: Float, val secondary: Float,
+        val glossLineMult: Float = GLOSS_LINE_MULT, val senseGap: Float = SENSE_GAP,
+    )
+
+    /** The sizes in force; the definition sheet keeps [SHEET], the Dictionary tab sets [TAB]. */
+    var sizes: TextSizes = SHEET
 
     var accent: Int = DEFAULT_ACCENT
     /** Index into [hits] of the word under the finger, drawn pressed. */
@@ -285,7 +316,7 @@ internal class DictEntryRenderer {
             secondaryAt(canvas, reading, serifPaint, x, baseline, limit)?.let { right = it; drewReading = true }
         }
         if (from.isNotEmpty()) {
-            serifPaint.textSize = SECONDARY_FONT
+            serifPaint.textSize = sizes.secondary
             val sepW = serifPaint.measureText(SECONDARY_SEP)
             val x = if (drewReading) right + sepW else right + SECONDARY_GAP
             val end = secondaryAt(canvas, from, italicPaint, x, baseline, limit)
@@ -304,8 +335,8 @@ internal class DictEntryRenderer {
      *  [limit]; null (nothing drawn) when there is no real room for it. */
     private fun secondaryAt(canvas: Canvas, text: String, paint: TextPaint, x: Float, baseline: Float, limit: Float): Float? {
         val room = limit - x
-        if (room <= SECONDARY_FONT * 2) return null
-        paint.textSize = SECONDARY_FONT
+        if (room <= sizes.secondary * 2) return null
+        paint.textSize = sizes.secondary
         paint.color = COL_SECONDARY
         val t = TextUtils.ellipsize(text, paint, room, TextUtils.TruncateAt.END).toString()
         canvas.drawText(t, x, baseline, paint)
@@ -327,12 +358,39 @@ internal class DictEntryRenderer {
         return (fm.descent - fm.ascent) + HEADWORD_PAD_B
     }
 
+    /**
+     * The compact head: the headword with the entry's first part of speech ([pos], and its rule running on to
+     * the right edge) on the SAME baseline — a whole POS row saved. Returns the block's height, or null (nothing
+     * drawn) when [pos] does not fit beside the headword, when the caller draws the ordinary block instead.
+     * The caller then calls [drawEntry] with `skipFirstPos = true`.
+     */
+    fun drawHeadwordInline(canvas: Canvas, headword: String, pos: String, left: Float, top: Float, maxW: Float): Float? {
+        headPaint.textSize = HEADWORD_FONT
+        val fm = headPaint.fontMetrics
+        val baseline = top - fm.ascent
+        italicPaint.textSize = sizes.pos
+        val shown = TextUtils.ellipsize(displayHeadword(headword), headPaint, maxW.coerceAtLeast(1f), TextUtils.TruncateAt.END).toString()
+        val headW = headPaint.measureText(shown)
+        val posX = left + headW + SECONDARY_GAP
+        val posW = italicPaint.measureText(pos)
+        if (posX + posW + RULE_GAP + 2 * sizes.pos > left + maxW) return null
+        drawHeadwordAt(canvas, headword, "", "", left, baseline, maxW)
+        italicPaint.textSize = sizes.pos
+        italicPaint.color = accent or (0xFF shl 24)
+        canvas.drawText(pos, posX, baseline, italicPaint)
+        fill.color = COL_RULE
+        val ruleY = baseline - sizes.pos * 0.3f
+        canvas.drawRect(posX + posW + RULE_GAP, ruleY - RULE_H / 2f, left + maxW, ruleY + RULE_H / 2f, fill)
+        return (fm.descent - fm.ascent) + HEADWORD_PAD_B / 2f
+    }
+
     // ─────────────────────────────────────────────────────────────────────
     // Entry
     // ─────────────────────────────────────────────────────────────────────
 
     /**
      * The body of an entry in [mode], starting at [top]. Returns the height drawn.
+     * [skipFirstPos]: the first part-of-speech heading was already drawn beside the headword ([drawHeadwordInline]).
      *
      * SIMILAR is a thesaurus, never a dead end: a sense with synonyms, opposites or
      * related words is drawn, one with none of those is skipped. A word whose senses
@@ -340,8 +398,9 @@ internal class DictEntryRenderer {
      * the related words instead; only a word with nothing whatever to compare says so
      * in one short line.
      */
-    fun drawEntry(canvas: Canvas, entry: DictEntry, mode: Mode, left: Float, top: Float, width: Float): Float {
+    fun drawEntry(canvas: Canvas, entry: DictEntry, mode: Mode, left: Float, top: Float, width: Float, skipFirstPos: Boolean = false): Float {
         var y = top
+        var skipPos = skipFirstPos
         var first = true
         var drewAny = false
         val similar = mode == Mode.SIMILAR
@@ -357,14 +416,16 @@ internal class DictEntryRenderer {
             drewAny = true
             if (!first) y += POS_PAD_T
             first = false
-            if (pos.isNotEmpty()) y += drawPosHeading(canvas, pos, left, y, width)
+            if (pos.isNotEmpty()) {
+                if (skipPos) skipPos = false else y += drawPosHeading(canvas, pos, left, y, width)
+            }
             // Numbered by what is on the page: a thesaurus group that skips a
             // sense with no synonyms still reads 1, 2, never 2, 3.
             val numbered = shown.size > 1
             shown.forEachIndexed { i, sense ->
                 y += if (!similar) drawDefineSense(canvas, sense, if (numbered) i + 1 else 0, left, y, width)
                 else drawSimilarSense(canvas, sense, if (numbered) i + 1 else 0, left, y, width)
-                y += SENSE_GAP
+                y += sizes.senseGap
             }
         }
         if (!drewAny) y += drawNote(canvas, "No definitions on file for this entry.", left, y, width)
@@ -372,7 +433,7 @@ internal class DictEntryRenderer {
     }
 
     private fun drawPosHeading(canvas: Canvas, pos: String, left: Float, top: Float, width: Float): Float {
-        italicPaint.textSize = POS_FONT
+        italicPaint.textSize = sizes.pos
         italicPaint.color = accent or (0xFF shl 24)
         val fm = italicPaint.fontMetrics
         val baseline = top - fm.ascent
@@ -380,7 +441,7 @@ internal class DictEntryRenderer {
         val ruleL = left + italicPaint.measureText(pos) + RULE_GAP
         if (ruleL < left + width) {
             fill.color = COL_RULE
-            val ruleY = baseline - POS_FONT * 0.3f
+            val ruleY = baseline - sizes.pos * 0.3f
             canvas.drawRect(ruleL, ruleY - RULE_H / 2f, left + width, ruleY + RULE_H / 2f, fill)
         }
         return (fm.descent - fm.ascent) + POS_PAD_B
@@ -390,18 +451,18 @@ internal class DictEntryRenderer {
      *  returns the x where the sense's text starts. */
     private fun drawNumber(canvas: Canvas, n: Int, left: Float, firstBaseline: Float): Float {
         if (n <= 0) return left
-        numPaint.textSize = NUM_FONT
+        numPaint.textSize = sizes.num
         numPaint.color = withAlpha(accent, 0xE6)
         canvas.drawText(n.toString(), left, firstBaseline, numPaint)
         return left + NUM_COL
     }
 
     private fun drawDefineSense(canvas: Canvas, sense: DictSense, n: Int, left: Float, top: Float, width: Float): Float {
-        serifPaint.textSize = GLOSS_FONT
+        serifPaint.textSize = sizes.gloss
         serifPaint.color = COL_GLOSS
         val textL = if (n > 0) left + NUM_COL else left
         val textW = (left + width - textL).coerceAtLeast(1f)
-        val layout = layout(styledGloss(sense.gloss, sense.examples), serifPaint, textW, GLOSS_LINE_MULT)
+        val layout = layout(styledGloss(sense.gloss, sense.examples), serifPaint, textW, sizes.glossLineMult)
         drawNumber(canvas, n, left, top + layout.getLineBaseline(0))
         canvas.save(); canvas.translate(textL, top); layout.draw(canvas); canvas.restore()
         var y = top + layout.height
@@ -414,7 +475,7 @@ internal class DictEntryRenderer {
     }
 
     private fun drawSimilarSense(canvas: Canvas, sense: DictSense, n: Int, left: Float, top: Float, width: Float): Float {
-        italicPaint.textSize = HEADING_FONT
+        italicPaint.textSize = sizes.heading
         italicPaint.color = COL_HEADING
         val textL = if (n > 0) left + NUM_COL else left
         val textW = (left + width - textL).coerceAtLeast(1f)
@@ -442,15 +503,15 @@ internal class DictEntryRenderer {
      * to the whole line box; non-tappable ones stay plain. Returns height.
      */
     private fun drawWordLine(canvas: Canvas, label: String, words: List<String>, tappable: Boolean, left: Float, top: Float, width: Float, kind: HitKind = HitKind.SYNONYM): Float {
-        val lineH = AUX_FONT * AUX_LINE_MULT
-        italicPaint.textSize = AUX_FONT
+        val lineH = sizes.aux * AUX_LINE_MULT
+        italicPaint.textSize = sizes.aux
         italicPaint.color = COL_AUX_LABEL
-        serifPaint.textSize = AUX_FONT
+        serifPaint.textSize = sizes.aux
         val fm = serifPaint.fontMetrics
         fun baselineOf(lineTop: Float) = lineTop + (lineH - (fm.descent - fm.ascent)) / 2f - fm.ascent
         var lineTop = top
         canvas.drawText(label, left, baselineOf(lineTop), italicPaint)
-        var x = left + italicPaint.measureText(label) + AUX_FONT * 0.35f
+        var x = left + italicPaint.measureText(label) + sizes.aux * 0.35f
         val comma = ","
         val commaW = serifPaint.measureText(comma)
         val spaceW = serifPaint.measureText(" ")
@@ -469,7 +530,7 @@ internal class DictEntryRenderer {
                 serifPaint.color = synColor
                 canvas.drawText(w, x, base, serifPaint)
                 fill.color = withAlpha(synColor, 0x66)
-                canvas.drawRect(x, base + AUX_FONT * 0.14f, x + ww, base + AUX_FONT * 0.14f + 2f, fill)
+                canvas.drawRect(x, base + sizes.aux * 0.14f, x + ww, base + sizes.aux * 0.14f + 2f, fill)
                 hits.add(Hit(w, rect, kind))
             } else {
                 serifPaint.color = COL_ANT
@@ -487,7 +548,7 @@ internal class DictEntryRenderer {
 
     /** A wrapped flow of tappable word chips; returns height. */
     fun drawChips(canvas: Canvas, words: List<String>, kind: HitKind, left: Float, top: Float, width: Float): Float {
-        serifPaint.textSize = CHIP_FONT
+        serifPaint.textSize = sizes.chip
         val fm = serifPaint.fontMetrics
         val chipH = (fm.descent - fm.ascent) + CHIP_PAD_V * 2
         var x = left
@@ -523,14 +584,14 @@ internal class DictEntryRenderer {
      */
     fun drawNotFound(canvas: Canvas, asked: String, suggestions: List<String>, langName: String?, left: Float, top: Float, width: Float): Float {
         var y = top
-        serifPaint.textSize = MESSAGE_FONT
+        serifPaint.textSize = sizes.message
         serifPaint.color = COL_GLOSS
         val msg = if (langName == null) "No entry for “$asked”" else "No entry for “$asked” in $langName"
         val l = layout(msg, serifPaint, width, 1.25f)
         canvas.save(); canvas.translate(left, y); l.draw(canvas); canvas.restore()
         y += l.height + 18f
         if (suggestions.isNotEmpty()) {
-            italicPaint.textSize = NOTE_FONT
+            italicPaint.textSize = sizes.note
             italicPaint.color = COL_NOTE
             val fm = italicPaint.fontMetrics
             canvas.drawText("Did you mean", left, y - fm.ascent, italicPaint)
@@ -546,7 +607,7 @@ internal class DictEntryRenderer {
 
     /** A legible line of explanatory copy (loading, "English-only", …). */
     fun drawNote(canvas: Canvas, text: String, left: Float, top: Float, width: Float, align: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL): Float {
-        sansPaint.textSize = NOTE_FONT
+        sansPaint.textSize = sizes.note
         sansPaint.color = COL_NOTE
         val l = layout(text, sansPaint, width, NOTE_LINE_MULT, align = align)
         canvas.save(); canvas.translate(left, top); l.draw(canvas); canvas.restore()
@@ -555,7 +616,7 @@ internal class DictEntryRenderer {
 
     /** The corpus credit (required on every dictionary screen for JMdict). */
     fun drawAttribution(canvas: Canvas, lang: String, left: Float, top: Float, width: Float, ownSenses: Int = 0, senseCount: Int = 0): Float {
-        sansPaint.textSize = ATTRIB_FONT
+        sansPaint.textSize = sizes.attrib
         sansPaint.color = COL_ATTRIB
         val line = creditLine(lang, ownSenses, senseCount)
         val l = layout(line, sansPaint, width, 1.4f)

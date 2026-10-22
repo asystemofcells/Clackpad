@@ -70,18 +70,19 @@ class FloatTabView(context: Context, private val host: ToolsHost, private val en
         /** Side of every hit target: 48dp on the ~405dp-wide xxhdpi phone
          *  the user tests on, and never less than 48dp on a narrower screen. */
         private const val TARGET = 196f
-        private const val TOGGLE_FONT = 40f
-        private const val TOGGLE_H = 124f
+        // Everything here is [ToolsType.BODY]: the toggle and the chips are controls, the hint is text to read.
+        private const val TOGGLE_FONT = ToolsType.BODY
+        private const val TOGGLE_H = 132f
         private const val TOGGLE_PAD_H = 56f
-        private const val CHIP_FONT = 36f
-        private const val CHIP_W = 140f
-        private const val CHIP_H = 108f
-        private const val HINT_FONT = 34f
+        private const val CHIP_FONT = ToolsType.BODY
+        private const val CHIP_W = 150f
+        private const val CHIP_H = 116f
+        private const val HINT_FONT = ToolsType.BODY
         /** From the top of the hint's first line to the top of its capitals. */
         private const val HINT_CAP_OFFSET = 8f
         /** A body shorter than this and at least [COMPACT_MIN_W] wide (the
-         *  landscape panel, ~176-241du tall) gets toggle, chips and hint in
-         *  one row instead of a stack that would not fit. */
+         *  landscape panel, ~176-241du tall) gets the toggle and the chips in
+         *  one row, the hint under them, instead of a stack that would not fit. */
         private const val COMPACT_MAX_H = 520f
         private const val COMPACT_MIN_W = 2400f
     }
@@ -94,6 +95,9 @@ class FloatTabView(context: Context, private val host: ToolsHost, private val en
 
     private var floatOn: Boolean
     private var floatPreset: Int
+    private var toggleView: TextView? = null
+    private var chipsView: LinearLayout? = null
+    private var hintView: TextView? = null
     private var flashMessage: String? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private val clearFlash = Runnable { flashMessage = null; rebuild() }
@@ -156,7 +160,7 @@ class FloatTabView(context: Context, private val host: ToolsHost, private val en
                 }
             }
         }
-        addView(toggle)
+        toggleView = toggle
 
         val chips = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER }
         PRESETS.forEach { (i, letter, word) ->
@@ -172,46 +176,56 @@ class FloatTabView(context: Context, private val host: ToolsHost, private val en
             // Hit areas tile edge to edge; the gaps are inside each view's inset.
             chips.addView(chip, LinearLayout.LayoutParams(target, target))
         }
-        addView(chips)
+        chipsView = chips
 
         val hintText = flashMessage ?: if (floatOn)
             "Drag the top bar to move it; tap its chevron to dock. One-handed mode pauses while floating."
         else
             "Shows the vertical keyboard in a small window you can drag anywhere, in portrait and landscape."
-        addView(buildHintText(hintText))
+        hintView = buildHintText(hintText)
         arrange()
     }
 
-    /** Stacked (toggle, chips, hint) or, when [compact], one row. Can run
-     *  inside [onMeasure], which measures the children right after. */
+    /** Stacked (toggle, chips, hint) or, when [compact], the toggle and chips in one row over the hint.
+     *  Can run inside [onMeasure], which measures the children right after. */
     private fun arrange() {
-        // Compact drops the vertical padding: the body is barely one target tall.
-        val padV = if (compact) 0 else u(20f).roundToInt()
+        val toggle = toggleView ?: return
+        val chips = chipsView ?: return
+        val hint = hintView ?: return
+        // Compact drops the vertical padding: the body is barely two targets tall.
+        val padV = if (compact) u(10f).roundToInt() else u(20f).roundToInt()
         setPadding(u(60f).roundToInt(), padV, u(60f).roundToInt(), padV)
-        if (childCount < 3) return
-        orientation = if (compact) HORIZONTAL else VERTICAL
+        // The views may still sit in the previous arrangement's row.
+        (toggle.parent as? ViewGroup)?.removeView(toggle)
+        (chips.parent as? ViewGroup)?.removeView(chips)
+        (hint.parent as? ViewGroup)?.removeView(hint)
+        removeAllViews()
+        orientation = VERTICAL
         val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
         // Exactly one target tall, as the chips are, so a short body clips
         // the hit area rather than squeezing the inset pill.
-        getChildAt(0).layoutParams = LinearLayout.LayoutParams(wrap, target)
-        getChildAt(1).layoutParams = LinearLayout.LayoutParams(wrap, wrap)
-        val hint = getChildAt(2) as TextView
-        hint.layoutParams = if (compact) {
-            LinearLayout.LayoutParams(wrap, wrap).apply { leftMargin = u(40f).roundToInt() }
+        val toggleLp = LinearLayout.LayoutParams(wrap, target)
+        if (compact) {
+            val row = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER }
+            row.addView(toggle, toggleLp.apply { rightMargin = u(40f).roundToInt() })
+            row.addView(chips, LinearLayout.LayoutParams(wrap, wrap))
+            addView(row, LinearLayout.LayoutParams(wrap, wrap))
         } else {
-            // Same visible gap below the chips as between toggle and chips.
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wrap).apply {
-                topMargin = (insetFor(TOGGLE_H) - u(HINT_CAP_OFFSET)).roundToInt().coerceAtLeast(0)
-            }
+            addView(toggle, toggleLp)
+            addView(chips, LinearLayout.LayoutParams(wrap, wrap))
         }
-        hint.gravity = if (compact) Gravity.START or Gravity.CENTER_VERTICAL else Gravity.CENTER
-        hint.maxLines = if (compact) 2 else Int.MAX_VALUE
+        // Same visible gap below the chips as between toggle and chips.
+        addView(hint, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wrap).apply {
+            topMargin = (insetFor(TOGGLE_H) - u(HINT_CAP_OFFSET)).roundToInt().coerceAtLeast(0)
+        })
+        hint.gravity = Gravity.CENTER
+        hint.maxLines = Int.MAX_VALUE
     }
-
-    // ── shared atoms (.cpclip-btn / .cpclip-chip / .cpempty-msg) ────────────
 
     /** Vertical inset that draws a [visibleDu]-tall shape centred in a [target]-tall view. */
     private fun insetFor(visibleDu: Float): Int = ((target - u(visibleDu)) / 2f).roundToInt().coerceAtLeast(0)
+
+    // ── shared atoms (.cpclip-btn / .cpclip-chip / .cpempty-msg) ────────────
 
     private fun buildPillButton(label: String, primary: Boolean): TextView = TextView(context).apply {
         text = label
@@ -270,7 +284,6 @@ class FloatTabView(context: Context, private val host: ToolsHost, private val en
         includeFontPadding = false
         setTextColor(Color.parseColor("#A8A8B2")) // .cpempty-msg{color:#a8a8b2}
         setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, u(HINT_FONT))
-        setLineSpacing(0f, 1.3f)
-        ellipsize = android.text.TextUtils.TruncateAt.END
+        setLineSpacing(0f, 1.25f)
     }
 }

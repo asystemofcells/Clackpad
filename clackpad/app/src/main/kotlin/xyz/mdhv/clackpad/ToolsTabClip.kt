@@ -12,6 +12,7 @@ import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.text.TextUtils
 import android.view.MotionEvent
 import android.view.View
 import android.view.animation.AnimationUtils
@@ -208,9 +209,11 @@ class ClipTabView(
         /** ic_search's glyph is ~78% of its box: ~46 du (34 px) of violet
          *  magnifier, as in the reference. */
         const val SEARCH_ICON_SIZE = 58f
-        const val SEARCH_TEXT_SIZE = 28f
+        /** The refused-search note: a status line, [ToolsType.BODY]. */
+        const val SEARCH_TEXT_SIZE = ToolsType.BODY
         const val NOTE_GAP = 10f
-        const val CHIP_FONT = 46f
+        /** The rail's filter tabs (ALL / 123 / @ / Abc): [ToolsType.LABEL] — they name the cards beside them. */
+        const val CHIP_FONT = ToolsType.LABEL
         /** ic_clip_link's glyph is ~90% of its box: ~48 du (36 px). */
         const val CHIP_ICON_SIZE = 54f
         const val SEPARATOR_W = 133f
@@ -226,13 +229,20 @@ class ClipTabView(
         const val CARD_RADIUS = 28.5f // 32 du (24 px) on the centred card
         const val CARD_PAD_V = 56f
         const val CARD_PAD_H = 48f
-        const val CTEXT_FONT = 38f
-        const val CTEXT_LINE_MULT = 1.5f
-        const val SHDR_FONT = 26f
+        /** The centred card is drawn magnified by this ([ClipFlowMath.CARD_W] over [CARD_CONTENT_W]): a LOCAL size of
+         *  `du / CARD_MAG` reads as that many design units on the card the reader is looking at; the cards beside it
+         *  are smaller by the flow's falloff (the coverflow's own perspective, not a smaller type size). */
+        const val CARD_MAG = ClipFlowMath.CARD_W / CARD_CONTENT_W
+        /** The clip's own text: [ToolsType.BODY] on the centred card. */
+        const val CTEXT_FONT = ToolsType.BODY / CARD_MAG
+        const val CTEXT_LINE_MULT = 1.3f
+        /** A help card's header ("HOW IT WORKS"): a [ToolsType.LABEL] over its [STIP_FONT] tip. */
+        const val SHDR_FONT = ToolsType.LABEL / CARD_MAG
         const val SHDR_MARGIN_B = 18f
-        const val STIP_FONT = 35f
-        const val STIP_LINE_MULT = 1.4f
-        const val AFF_FONT = 26f
+        const val STIP_FONT = ToolsType.BODY / CARD_MAG
+        const val STIP_LINE_MULT = 1.3f
+        /** "↑ paste" / "↓ remove": the card's affordance captions. */
+        const val AFF_FONT = ToolsType.CAPTION / CARD_MAG
         const val AFF_BOTTOM = 20f
         const val AFF_PAD_H = 40f
         const val PIN_SIZE = 57.6f // calc(48px*var(--keyh,1)) at CFG.keyH's default 1.2
@@ -249,10 +259,11 @@ class ClipTabView(
         // caption saying what the next swipe/tap does. All in screen design
         // units (not scaled with the card), so the text is the same legible
         // size whichever card is armed.
-        const val ARMED_PAD_H = 56f
+        const val ARMED_PAD_H = 40f
         const val ARMED_PLATE_PAD = 16f
         const val ARMED_GAP = 24f
-        const val ARMED_FONT = 36f
+        /** What the next tap does: [ToolsType.CAPTION] (it was 36 du, 8.9 sp). */
+        const val ARMED_FONT = ToolsType.CAPTION
         const val ARMED_LINE_MULT = 1.25f
         /** Broken by hand so a lone "delete" never wraps onto its own line. */
         const val ARMED_CAPTION = "Tap or swipe down\nagain to delete"
@@ -262,7 +273,7 @@ class ClipTabView(
         const val CARD_SHADOW_W = 32f
 
         // ── empty / no-match message (.cpclip-empty, ~1576) ──
-        const val EMPTY_FONT = 36f
+        const val EMPTY_FONT = ToolsType.BODY
         const val EMPTY_LINE_MULT = 1.42f
         const val EMPTY_PAD_V = 40f
         const val EMPTY_PAD_H = 70f
@@ -838,10 +849,13 @@ class ClipTabView(
         val tp = TextPaint(textPaint)
         val availW = (box.width() - 2 * CARD_PAD_H).coerceAtLeast(1f).roundToInt()
         val add = cssLeading(tp, STIP_LINE_MULT)
+        val tipLines = ((box.bottom - CARD_PAD_V - y) / (tp.textSize * STIP_LINE_MULT)).toInt().coerceAtLeast(1)
         val layout = StaticLayout.Builder.obtain(tip, 0, tip.length, tp, availW)
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
             .setLineSpacing(add, 1f)
             .setIncludePad(false)
+            .setMaxLines(tipLines)
+            .setEllipsize(TextUtils.TruncateAt.END)
             .build()
         canvas.save()
         canvas.translate(box.left + CARD_PAD_H, y + add / 2f)
@@ -859,10 +873,15 @@ class ClipTabView(
         }
         val availW = (box.width() - 2 * CARD_PAD_H).coerceAtLeast(1f).roundToInt()
         val add = cssLeading(tp, CTEXT_LINE_MULT)
+        // Whole lines only, above the "↑ paste" row: a long clip ends on an ellipsis instead of running under it.
+        val room = box.height() - CARD_PAD_V - (AFF_BOTTOM + AFF_FONT * 1.6f)
+        val maxLines = (room / (tp.textSize * CTEXT_LINE_MULT)).toInt().coerceAtLeast(1)
         val layout = StaticLayout.Builder.obtain(text, 0, text.length, tp, availW)
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
             .setLineSpacing(add, 1f)
             .setIncludePad(false)
+            .setMaxLines(maxLines)
+            .setEllipsize(TextUtils.TruncateAt.END)
             .build()
         canvas.save()
         canvas.translate(box.left + CARD_PAD_H, box.top + CARD_PAD_V + add / 2f)

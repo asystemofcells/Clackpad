@@ -86,22 +86,29 @@ class VoiceTabView(
         // Hold/Tap segmented control, pixel-measured from the user's round-16
         // "Updated" reference: one black track holding both options, with the
         // active option's half inset as a lighter rounded segment.
-        const val MODEBTN_TOP = 60f
-        const val MODEBTN_RIGHT = 69f
-        const val MODEBTN_TRACK_W = 357f
-        const val MODEBTN_TRACK_H = 95f
-        const val MODEBTN_TRACK_RADIUS = 19f
-        const val MODEBTN_SEG_INSET = 4f
-        const val MODEBTN_SEG_RADIUS = 15f
-        const val MODEBTN_FONT = 45f
+        const val MODEBTN_TOP = 40f
+        const val MODEBTN_RIGHT = 60f
+        /** Hold / Tap in [ToolsType.BODY]: each half is wide enough for its word and 44 dp. */
+        const val MODEBTN_TRACK_W = 440f
+        const val MODEBTN_TRACK_H = 130f
+        const val MODEBTN_TRACK_RADIUS = 24f
+        const val MODEBTN_SEG_INSET = 5f
+        const val MODEBTN_SEG_RADIUS = 19f
+        const val MODEBTN_FONT = ToolsType.BODY
 
-        const val STATUS_BOTTOM = 34f
-        const val STATUS_FONT = 34f
+        const val STATUS_BOTTOM = 30f
+        /** "Tap the mic to speak": the status line is body text. */
+        const val STATUS_FONT = ToolsType.BODY
+        const val STATUS_LINE_MULT = 1.2f
+        const val STATUS_PAD_H = 60f
 
         const val PARTIAL_TOP = 38f
-        const val PARTIAL_PAD_H = 70f
-        const val PARTIAL_FONT = 34f
-        const val PARTIAL_LINE_MULT = 1.3f
+        const val PARTIAL_PAD_H = 60f
+        /** The words being heard: [ToolsType.BODY], over at most [PARTIAL_MAX_LINES] lines left of the Hold/Tap control. */
+        const val PARTIAL_FONT = ToolsType.BODY
+        const val PARTIAL_LINE_MULT = 1.2f
+        const val PARTIAL_MAX_LINES = 2
+        const val PARTIAL_GAP = 30f
 
         const val COL_MIC = Color.WHITE
         const val COL_RING_BASE_R = 12
@@ -385,9 +392,23 @@ class VoiceTabView(
     }
 
     private fun drawStatus(canvas: Canvas, panelW: Float, panelH: Float) {
-        textPaint.color = COL_STATUS
-        textPaint.textSize = STATUS_FONT
-        drawBaselineCentered(canvas, statusText(), panelW / 2f, panelH - STATUS_BOTTOM - STATUS_FONT / 2f, textPaint, Paint.Align.CENTER)
+        val text = statusText()
+        val tp = android.text.TextPaint(textPaint).apply { color = COL_STATUS; textSize = STATUS_FONT }
+        val availW = (panelW - 2 * STATUS_PAD_H).coerceAtLeast(1f)
+        if (tp.measureText(text) <= availW) {
+            drawBaselineCentered(canvas, text, panelW / 2f, panelH - STATUS_BOTTOM - STATUS_FONT / 2f, textPaint.apply { color = COL_STATUS; textSize = STATUS_FONT }, Paint.Align.CENTER)
+            return
+        }
+        // Too long for one line at the body size (a narrow board): wrap, anchored to the bottom, never shrunk.
+        val layout = android.text.StaticLayout.Builder.obtain(text, 0, text.length, tp, availW.roundToInt())
+            .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+            .setLineSpacing(0f, STATUS_LINE_MULT)
+            .setIncludePad(false)
+            .build()
+        canvas.save()
+        canvas.translate(panelW / 2f - availW.roundToInt() / 2f, panelH - STATUS_BOTTOM - layout.height)
+        layout.draw(canvas)
+        canvas.restore()
     }
 
     private fun drawPartial(canvas: Canvas, panelW: Float) {
@@ -400,13 +421,18 @@ class VoiceTabView(
             // double-applies the centering (ALIGN_CENTER below already does
             // it) and shifts the whole line left by half its own width.
         }
-        val availW = (panelW - 2 * PARTIAL_PAD_H).coerceAtLeast(1f).roundToInt()
+        // Left of the Hold/Tap control, so the words never run under it.
+        val right = panelW - MODEBTN_RIGHT - MODEBTN_TRACK_W - PARTIAL_GAP
+        val availW = (right - PARTIAL_PAD_H).coerceAtLeast(1f).roundToInt()
         val layout = android.text.StaticLayout.Builder.obtain(partialText, 0, partialText.length, tp, availW)
-            .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+            .setAlignment(android.text.Layout.Alignment.ALIGN_NORMAL)
             .setLineSpacing(0f, PARTIAL_LINE_MULT)
+            .setIncludePad(false)
+            .setMaxLines(PARTIAL_MAX_LINES)
+            .setEllipsize(android.text.TextUtils.TruncateAt.END)
             .build()
         canvas.save()
-        canvas.translate(panelW / 2f - availW / 2f, PARTIAL_TOP)
+        canvas.translate(PARTIAL_PAD_H, PARTIAL_TOP)
         layout.draw(canvas)
         canvas.restore()
     }

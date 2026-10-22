@@ -160,7 +160,7 @@ class ToolsTabPwGenShortBodyTest {
         assertTrue("fits: ${textW}px of $maxW", textW <= maxW + 0.5f || px <= 27f * fit + 0.01f)
         assertTrue("never under the plain size: $px", px >= 27f * fit - 0.01f)
         // a short label keeps the full held-up size
-        assertEquals(6.5f * RuntimeEnvironment.getApplication().resources.displayMetrics.density, v.sideLabelForTest("ABC").first, 0.01f)
+        assertEquals(11f * RuntimeEnvironment.getApplication().resources.displayMetrics.density, v.sideLabelForTest("ABC").first, 0.01f)
     }
 
     @Test
@@ -168,8 +168,8 @@ class ToolsTabPwGenShortBodyTest {
     fun `a body as tall as the layout keeps the design's own type sizes`() {
         val v = tabAt(1637, 900, 1f)
         val (stack, strength, title) = v.typeSizesForTest()
-        assertEquals(27f, stack, 0.001f)
-        assertEquals(28f, strength, 0.001f)
-        assertEquals(34f, title, 0.001f) // 34 du at scale 1 is above the 11 dp (33 px) floor
+        assertEquals(ToolsType.LABEL, stack, 0.001f)
+        assertEquals(ToolsType.CAPTION, strength, 0.001f)
+        assertEquals(ToolsType.LABEL, title, 0.001f) // 48 du at scale 1 is above the 11 dp (33 px) floor
     }
 }
