@@ -53,6 +53,14 @@ class DeviceParityAiRenderTest {
         val noModel = DeviceParityHarness.build { it.putBoolean("pro_unlocked", true) }
         DeviceParityHarness.openTab(noModel, "ai")
         DeviceParityHarness.snap(noModel, "phone_ai_pro_nomodel.png")
+        // ... and in the other two bodies (a taller one with room for full-size chips, a shorter one): AiCarouselChipTest checks their pixels
+        for ((name, seed) in listOf<Pair<String, (SharedPreferences.Editor) -> Unit>>(
+            "vscroll" to { it.putString("nav_bar_layout", "vscroll") }, "compact" to { it.putFloat("key_h", 0.9f) },
+        )) {
+            val f = DeviceParityHarness.build { it.putBoolean("pro_unlocked", true); seed(it) }
+            DeviceParityHarness.openTab(f, "ai")
+            DeviceParityHarness.snap(f, "phone_ai_${name}_pro_nomodel.png")
+        }
     }
 
     @Test
