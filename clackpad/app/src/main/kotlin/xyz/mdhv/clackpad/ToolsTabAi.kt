@@ -104,7 +104,15 @@ object AiModelsJson {
  * [ClipTabView] — [onDraw] wraps its body in one
  * `canvas.scale(env.scale, env.scale)`; every constant is the literal CSS
  * pixel value; touch is converted back to design units before hit-testing.
- * Flex-row card geometry lives in [AiCardMath] (Android-free, unit tested).
+ * Card geometry lives in [AiCardMath] (Android-free, unit tested).
+ *
+ * ROUND 22 / ITEM A — THE TONE CARDS ARE THE USER'S FIGMA DESIGN, not the CSS port above: gradient
+ * cards, a 5 % ghost watermark clipped by each card, path icons and an Inter Light label, all from one
+ * scale (card height / 396), painted by [AiToneCardPainter] with the glyph paths of [AiToneArt]; the
+ * Translate row is a compact one-line chip above them. [AiCardMath]'s class doc and
+ * `docs/ARCHITECTURE_NOTES.md` 17.2a have the numbers and the reasons (the ghost is a `Paint`-filled
+ * `Path`, never a VectorDrawable, so a phone's shared vector alpha cannot touch it). `keyboard.html`'s
+ * `.cpai-card` is the old look and is left alone.
  *
  * ONE DELIBERATE DEPARTURE FROM THE REAL RENDER — WHERE THE PREVIEW SHEET
  * LIVES: in `keyboard.html`, tapping a Translate/tone card calls
@@ -158,7 +166,7 @@ class AiTabView(
     private val env: ToolsTabEnv,
 ) : View(context), ToolsHostCallbacks {
 
-    private companion object {
+    internal companion object {
         // ── shared empty-message style (.cpclip-empty, CSS ~1576-1577) —
         // used verbatim for the Private Mode message. ──
         const val EMPTY_FONT = 36f
@@ -166,35 +174,23 @@ class AiTabView(
         const val EMPTY_PAD_V = 40f
         const val EMPTY_PAD_H = 70f
 
-        // ── .cpai-card content (CSS ~1701-1708) ──
-        const val CARD_RADIUS = 30f
-        // Icon / gap / label placement is AiCardMath.cardParts' — one icon per card, sized from the
-        // card (never past 45 % of its height), the label under it, nothing overlapping. There is
-        // no watermark copy of the icon any more: see the note above AiCardMath.cardParts.
-        const val CARD_CONTENT_GAP = AiCardMath.CONTENT_GAP // flex column gap between icon and label
-        const val ICON_SIZE = AiCardMath.ICON_MAX
-        const val LABEL_FONT = 46f
-        const val LABEL_LINE_MULT = 1.15f
-        const val COL_CARD_BG = 0xFF1B1B1F.toInt()
-        /** item6-x4 — how much a pressed card's [COL_CARD_BG] lightens
-         *  toward white, the same "pressed" idiom [ToolsTabStickers]/
-         *  [ToolsTabSymbols] use for their own cards. */
-        const val CARD_PRESS_LIGHTEN = 0.06f
-        /** A card with room for a full-size icon, the closed-up gap and the label,
-         *  with [CARD_PAD_MIN_V] above and below ([cardMinH]). Shorter cards still work —
-         *  [AiCardMath.cardParts] shrinks the icon — but the Pro hint gives way first. */
-        const val CARD_GAP_MIN = AiCardMath.CONTENT_GAP_MIN
-        const val CARD_PAD_MIN_V = AiCardMath.CONTENT_PAD_V
+        // ── the TONE CARDS are the user's Figma design (round 22 / item A): geometry in AiCardMath,
+        // painted by AiToneCardPainter (gradient, 5 % ghost, path icon, Inter Light label), one
+        // uniform scale = card height / 396. Nothing about a card is sized here. ──
+
+        // ── the compact Translate chip above the cards (a one-line row, was a full card) ──
+        const val TRANS_RADIUS = 22f
+        const val TRANS_ICON = 46f
+        const val TRANS_ICON_GAP = 18f
+        const val TRANS_FONT = 36f
+        const val COL_TRANS_BG = 0xFF1B1B1F.toInt()
+        /** item6-x4 — how much a pressed chip lightens toward white, the "pressed" idiom the other tabs use. */
+        const val PRESS_LIGHTEN = AiToneCardPainter.PRESS_LIGHTEN
 
         // ── Free (non-Pro) users: the tone cards still show, dimmed, with a
         // padlock top-right; tapping one opens Settings at the Pro card
         // instead of firing the tone. A one-line hint sits under the row
         // when there is room for it without squeezing the cards. ──
-        const val LOCKED_CONTENT_ALPHA = 0.7f
-        const val CARD_LOCK_SIZE = AiCardMath.LOCK_SIZE
-        const val CARD_LOCK_INSET = AiCardMath.LOCK_INSET
-        const val COL_CARD_LOCK = 0xFF8A8A8A.toInt()
-        const val PRO_HINT_H = 36f
         const val PRO_HINT_FONT = 34f
         const val PRO_HINT_LOCK = 30f
         const val PRO_HINT_LOCK_GAP = 12f
@@ -210,7 +206,8 @@ class AiTabView(
         // [drawChangeAffordance]/[hitTranslateChange]. ──
         const val CHANGE_FONT = 30f
         const val CHANGE_PAD_RIGHT = 34f
-        const val CHANGE_HIT_W = 240f
+        const val CHANGE_HIT_W = 280f
+        const val CHANGE_TEXT = "CHANGE ›"
         const val COL_CHANGE = 0xFFB9B5D6.toInt()
 
         // ── .cpai-empty* (no model, CSS ~1766-1783) ──
@@ -273,15 +270,15 @@ class AiTabView(
          *  content taller than the box it was given, and the badge/name
          *  would then be clipped by [drawCarousel]'s own clipRect instead of
          *  shrinking to fit — worse than small-but-whole text. */
-        const val CHIP_MIN_SCALE = 0.2f
-        const val CHIP_PAD = 28f
+        const val CHIP_MIN_SCALE = AiCardMath.CHIP_MIN_SCALE
+        const val CHIP_PAD = AiCardMath.CHIP_PAD
         const val CHIP_RADIUS = 26f
-        const val CHIP_GAP_INNER = 16f
-        const val BADGE_SIZE = 112f
+        const val CHIP_GAP_INNER = AiCardMath.CHIP_GAP_INNER
+        const val BADGE_SIZE = AiCardMath.CHIP_BADGE
         const val BADGE_RADIUS = 28f
         const val BADGE_FONT = 54f
-        const val CHIP_NAME_FONT = 30f
-        const val CHIP_TAG_FONT = 22f
+        const val CHIP_NAME_FONT = AiCardMath.CHIP_NAME_FONT
+        const val CHIP_TAG_FONT = AiCardMath.CHIP_TAG_FONT
         const val LOCK_SIZE = 32f
         const val COL_CHIP_BG = 0xFF141418.toInt()
         const val COL_CHIP_BORDER = 0x14FFFFFF
@@ -366,14 +363,19 @@ class AiTabView(
          *  uses whenever the live [ToolsHost.aiModels] feed is empty. */
         val FALLBACK_MODELS: List<AiModelChip> = MODELS.map { (mono, name, tag) -> AiModelChip(mono, name, tag) }
 
-        /** `AI_TONES` (keyboard.html ~7302): key, label, icon drawable — in
-         *  card draw order. */
-        val TONES: List<Triple<String, String, Int>> = listOf(
-            Triple("rephrase", "Rephrase", R.drawable.ic_tools_ai_rephrase),
-            Triple("shorten", "Shorten", R.drawable.ic_tools_ai_shorten),
-            Triple("formal", "Formal", R.drawable.ic_tools_ai_formal),
-            Triple("casual", "Casual", R.drawable.ic_tools_ai_casual),
-            Triple("grammar", "Fix grammar", R.drawable.ic_tools_ai_grammar),
+        /** `AI_TONES` (keyboard.html ~7302): key, label, glyph — in card draw order.
+         *
+         *  THE GLYPH COLUMN IS A GUESS from the card order in the user's design render (their four
+         *  icons carry no names there): ring-with-T-and-undo-arrow = Rephrase, a circle dissolving
+         *  into dashes = Shorten, a terminal = Formal, a squiggle over a wave over a line = Casual;
+         *  Fix grammar keeps the app's own A-with-tick mark, redrawn in the same weight. To put a
+         *  different glyph on a tone, change that tone's third value (one line). */
+        val TONES: List<Triple<String, String, AiGlyph>> = listOf(
+            Triple("rephrase", "Rephrase", AiGlyph.REPHRASE),
+            Triple("shorten", "Shorten", AiGlyph.SHORTEN),
+            Triple("formal", "Formal", AiGlyph.FORMAL),
+            Triple("casual", "Casual", AiGlyph.CASUAL),
+            Triple("grammar", "Fix grammar", AiGlyph.GRAMMAR),
         )
 
         // Layer 2 — same thresholds as VernacularGuard's JS counterpart
@@ -398,7 +400,8 @@ class AiTabView(
 
     private var sheetVisible = false
     private var sheetTitle = "AI REWRITE"
-    private var sheetTitleIcon: Int = R.drawable.ic_tools_ai_rephrase
+    /** The sheet title's icon: a tone's [AiGlyph], or (a translation) the translate drawable. */
+    private var sheetTitleGlyph: AiGlyph? = AiGlyph.REPHRASE
     private var sheetWaiting = true
     private var sheetIsError = false // item6-i — RED body text + "Try again" on the redo cell, instead of the DIM waiting colour.
     private var sheetBodyText = ""
@@ -417,7 +420,7 @@ class AiTabView(
     /** Test seams: the coast's clock/frame hooks, and the tone row's scroll (design units). */
     internal val flingForTest: FlingScroller get() = fling
     internal fun tonesScrollForTest(): Float = tonesScroll
-    internal fun maxTonesScrollForTest(): Float = maxTonesScroll(toDuX(width.toFloat()))
+    internal fun maxTonesScrollForTest(): Float = maxTonesScroll(toDuX(width.toFloat()), toDuY(height.toFloat()))
 
     // item6-b — parsed ONCE per identity change of [ToolsHost.aiModels]'s
     // string (never per-frame/per-drag — see [currentModels]'s own doc for
@@ -455,7 +458,13 @@ class AiTabView(
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.SANS_SERIF }
     private val boldPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) }
+    /** Only the translate icon (a drawable) is cached here: the tone glyphs are [AiToneArt] paths. */
     private val iconCache = HashMap<Long, android.graphics.drawable.Drawable?>()
+    /** Test seam: how a drawable resource is loaded ([AiCardGhostTest] swaps in an emulation of a phone's shared vector alpha). */
+    internal var drawableLoader: (Int) -> android.graphics.drawable.Drawable? = { ContextCompat.getDrawable(context, it) }
+    private val cardPainter = AiToneCardPainter(context)
+    private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val chipTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = AiCardFonts.label(context) }
 
     init {
         isClickable = true
@@ -468,63 +477,38 @@ class AiTabView(
         info.contentDescription = if (locked) "AI tools. $PRO_HINT_TEXT" else contentDescription
     }
 
-    /** One label line's real [StaticLayout] height: font padding included,
-     *  so ~1.33× [LABEL_FONT] in Roboto rather than [LABEL_LINE_MULT]'s
-     *  1.15× (which a single, last line never gets). A card sized from it
-     *  doesn't clip its label's descenders. */
-    private val labelLineH: Float by lazy {
-        max(LABEL_FONT * LABEL_LINE_MULT, buildLabelLayout("Ag", 1000f).height.toFloat())
-    }
-
-    /** icon + gap + one label line, at the gap's natural size. */
-    private val cardContentH: Float get() = ICON_SIZE + CARD_CONTENT_GAP + labelLineH
-
-    /** The shortest card that still holds its icon and label unclipped
-     *  (gap closed to [CARD_GAP_MIN]) — see [drawCard]. */
-    private val cardMinH: Float get() = ICON_SIZE + CARD_GAP_MIN + labelLineH + 2 * CARD_PAD_MIN_V
-
     // ─────────────────────────────────────────────────────────────────────
     // Layout regions (design units)
     // ─────────────────────────────────────────────────────────────────────
 
     /** `internal`, not `private` — [ToolsTabAiTest] (same module/package,
      *  associated test compilation) derives exact tap coordinates from this
-     *  rather than re-deriving the row-split arithmetic a second time; same
+     *  rather than re-deriving the layout arithmetic a second time; same
      *  reasoning as [MacroTabView]'s own `internal` seams. */
     internal sealed class Content {
         object Private : Content()
-        /** Translate row over the tone-card row. [locked] (not Pro): the
-         *  tone cards show padlocked and route taps to the Pro card in
-         *  Settings; [hintH] is the "part of Clackpad Pro" strip reserved at
-         *  the bottom of the tone row (0 when it doesn't fit, and always for
-         *  Pro). */
-        data class Cards(val translateRowH: Float, val toneRowH: Float, val locked: Boolean, val hintH: Float = 0f) : Content()
-        /** No model: Translate over the carousel/get-models block. */
-        data class Empty(val rowH: Float) : Content()
+        /** The Translate chip over one row of tone cards ([AiCardMath.layoutPanel]). [locked] (not
+         *  Pro): the tone cards show padlocked and route taps to the Pro card in Settings; the
+         *  layout's `hint` is the "part of Clackpad Pro" strip under the cards (null when it does
+         *  not fit, and always for Pro). */
+        data class Cards(val locked: Boolean, val layout: AiCardMath.PanelLayout) : Content()
+        /** No model: the Translate chip over the carousel/get-models block, which starts at [belowChip]. */
+        data class Empty(val chip: AiCardMath.Box, val belowChip: Float) : Content()
     }
 
-    internal fun resolveContent(bodyH: Float): Content {
+    internal fun resolveContent(duW: Float, duH: Float): Content {
         val caps = host.capabilities
         if (caps.privateMode) return Content.Private
-        val rowPadV = AiCardMath.ROW_PAD_TOP + AiCardMath.ROW_PAD_BOTTOM
         if (!host.proUnlocked) {
-            // keyboard.html swaps the whole tone row for one upsell card
-            // here; natively the cards stay, locked. Pro's even split, but
-            // of the CARD heights: the hint strip comes out of the body
-            // first, then both rows get equally tall cards. The hint is
-            // dropped when keeping it would squeeze the cards below
-            // [cardMinH].
-            val withHint = (bodyH - 2 * rowPadV - PRO_HINT_H) / 2f
-            val hintH = if (withHint >= cardMinH) PRO_HINT_H else 0f
-            val cardH = max(0f, (bodyH - 2 * rowPadV - hintH) / 2f)
-            val translateH = rowPadV + cardH
-            return Content.Cards(translateRowH = translateH, toneRowH = max(0f, bodyH - translateH), locked = true, hintH = hintH)
+            // keyboard.html swaps the whole tone row for one upsell card here; natively the cards
+            // stay, locked, with a hint line under them when there is room for it.
+            return Content.Cards(locked = true, layout = AiCardMath.layoutPanel(duW, duH, TONES.size, wantHint = true))
         }
-        // transCards flex:'0 0 auto' — natural height (icon+gap+label+pad).
-        if (!caps.aiAvailable) return Content.Empty(rowH = rowPadV + cardContentH)
-        // Both rows default flex:1 — split the body evenly.
-        val half = bodyH / 2f
-        return Content.Cards(translateRowH = half, toneRowH = bodyH - half, locked = false)
+        if (!caps.aiAvailable) {
+            val chip = AiCardMath.chipOnly(duW)
+            return Content.Empty(chip, chip.bottom + AiCardMath.CHIP_GAP)
+        }
+        return Content.Cards(locked = false, layout = AiCardMath.layoutPanel(duW, duH, TONES.size, wantHint = false))
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -537,15 +521,15 @@ class AiTabView(
         canvas.scale(env.scale, env.scale)
         val duW = toDuX(width.toFloat())
         val duH = toDuY(height.toFloat())
-        when (val c = resolveContent(duH)) {
+        when (val c = resolveContent(duW, duH)) {
             is Content.Private -> drawPrivateMessage(canvas, duW, duH)
             is Content.Cards -> {
-                drawTranslateRow(canvas, duW, 0f, c.translateRowH)
-                drawToneRow(canvas, duW, c.translateRowH, c.toneRowH, c.locked, c.hintH)
+                drawTranslateChip(canvas, c.layout.chip)
+                drawToneRow(canvas, duW, c)
             }
             is Content.Empty -> {
-                drawTranslateRow(canvas, duW, 0f, c.rowH)
-                drawEmptyState(canvas, duW, c.rowH, duH - c.rowH)
+                drawTranslateChip(canvas, c.chip)
+                drawEmptyState(canvas, duW, c.belowChip, duH - c.belowChip)
             }
         }
         if (sheetVisible) drawSheet(canvas, duW, duH)
@@ -559,78 +543,84 @@ class AiTabView(
         )
     }
 
-    /** The cards of one row, unscrolled, in the tab's design units. */
-    private fun cardBoxes(duW: Float, top: Float, rowH: Float, count: Int): List<RectF> {
-        val availW = duW - 2 * AiCardMath.ROW_PAD_SIDE
-        return AiCardMath.cardRects(count, availW).map { r ->
-            RectF(
-                AiCardMath.ROW_PAD_SIDE + r.x, top + AiCardMath.ROW_PAD_TOP,
-                AiCardMath.ROW_PAD_SIDE + r.x + r.width, top + rowH - AiCardMath.ROW_PAD_BOTTOM,
-            )
-        }
-    }
+    /** One card as drawn: which row, which card, its box (the tab's design units, tone row
+     *  unscrolled), and where its parts went (in the card's own coordinates). */
+    internal class CardProbe(val row: String, val index: Int, val label: String, val box: RectF, val parts: AiCardMath.CardParts?, val glyph: AiGlyph?)
 
-    private fun cardRow(canvas: Canvas, duW: Float, top: Float, rowH: Float, count: Int, draw: (index: Int, box: RectF) -> Unit) {
-        for ((i, box) in cardBoxes(duW, top, rowH, count).withIndex()) draw(i, box)
-    }
-
-    /** One card as drawn: which row, which card, its box, and where its parts went. */
-    internal class CardProbe(val row: String, val index: Int, val label: String, val box: RectF, val layout: CardLayout)
-
-    /** Every card the current content shows, laid out exactly as [onDraw] lays it out (design
-     *  units, the tone row unscrolled) — what the card-layout guard test checks. */
+    /** Every card the current content shows, laid out exactly as [onDraw] lays it out — what the
+     *  card-layout guard test checks. The Translate chip has no [CardProbe.parts] (it is a row, not a card). */
     internal fun cardProbesForTest(): List<CardProbe> {
         val duW = toDuX(width.toFloat())
-        val content = resolveContent(toDuY(height.toFloat()))
-        val c = content as? Content.Cards
-        val translateRowH = when (content) {
-            is Content.Cards -> content.translateRowH
-            is Content.Empty -> content.rowH
-            else -> return emptyList()
-        }
+        val duH = toDuY(height.toFloat())
+        val content = resolveContent(duW, duH)
         val out = ArrayList<CardProbe>()
         val tLabel = "Translate → " + host.translateTargetLabel()
-        cardBoxes(duW, 0f, translateRowH, 1).forEachIndexed { i, box ->
-            out += CardProbe("translate", i, tLabel, box, layoutCard(box, tLabel, locked = false))
-        }
-        if (c != null) {
-            cardBoxes(duW, c.translateRowH, c.toneRowH - c.hintH, TONES.size).forEachIndexed { i, box ->
-                val label = TONES[i].second
-                out += CardProbe("tone", i, label, box, layoutCard(box, label, c.locked))
+        when (content) {
+            is Content.Cards -> {
+                out += CardProbe("translate", 0, tLabel, content.layout.chip.toRectF(), null, null)
+                content.layout.cards.forEachIndexed { i, b ->
+                    val (_, label, glyph) = TONES[i]
+                    out += CardProbe("tone", i, label, b.toRectF(), partsOf(b, label, glyph, content.locked), glyph)
+                }
             }
+            is Content.Empty -> out += CardProbe("translate", 0, tLabel, content.chip.toRectF(), null, null)
+            Content.Private -> Unit
         }
         return out
     }
 
-    private fun drawTranslateRow(canvas: Canvas, duW: Float, top: Float, rowH: Float) {
-        canvas.save()
-        canvas.clipRect(0f, top, duW, top + rowH)
-        cardRow(canvas, duW, top, rowH, 1) { i, box ->
-            drawCard(
-                canvas, box, R.drawable.ic_tools_ai_translate, "Translate → " + host.translateTargetLabel(),
-                pressed = pressedRow == CardRow.TRANSLATE && pressedCardIndex == i,
-            )
-            drawChangeAffordance(canvas, box)
-        }
-        canvas.restore()
+    private fun AiCardMath.Box.toRectF() = RectF(left, top, right, bottom)
+
+    /** [AiCardMath.cardParts] for [box] with [label] as the painter will fit and measure it. */
+    private fun partsOf(box: AiCardMath.Box, label: String, glyph: AiGlyph, locked: Boolean): AiCardMath.CardParts {
+        val text = cardPainter.fitLabel(label, box.height)
+        return AiCardMath.cardParts(box.width, box.height, glyph, cardPainter.labelWidth(text, box.height), locked)
     }
 
-    private fun maxTonesScroll(duW: Float): Float =
-        AiCardMath.maxScroll(TONES.size, duW - 2 * AiCardMath.ROW_PAD_SIDE)
+    /** The Translate row: a compact one-line chip, `[icon] Translate → Spanish` centred with
+     *  `CHANGE ›` at its right edge. Tapping the row translates; tapping CHANGE opens the picker
+     *  (Settings ▸ AI). */
+    private fun drawTranslateChip(canvas: Canvas, box: AiCardMath.Box) {
+        val rect = box.toRectF()
+        val pressed = pressedRow == CardRow.TRANSLATE
+        fillPaint.color = if (pressed) AiToneCardPainter.lighten(COL_TRANS_BG, PRESS_LIGHTEN) else COL_TRANS_BG
+        canvas.drawRoundRect(rect, TRANS_RADIUS, TRANS_RADIUS, fillPaint)
 
-    private fun drawToneRow(canvas: Canvas, duW: Float, top: Float, rowH: Float, locked: Boolean, hintH: Float) {
+        // the CHANGE › affordance claims the right edge; the centred label never reaches under it
+        val changeW = changeAffordanceWidth()
+        val label = "Translate → " + host.translateTargetLabel()
+        chipTextPaint.textSize = TRANS_FONT
+        chipTextPaint.color = Color.WHITE
+        val maxLabelW = (rect.width() - 2 * (changeW + CHANGE_PAD_RIGHT)).coerceAtLeast(0f) - TRANS_ICON - TRANS_ICON_GAP
+        val text = TextUtils.ellipsize(label, chipTextPaint, maxLabelW.coerceAtLeast(0f), TextUtils.TruncateAt.END).toString()
+        val groupW = TRANS_ICON + TRANS_ICON_GAP + chipTextPaint.measureText(text)
+        val left = rect.centerX() - groupW / 2f
+        drawIconRes(canvas, R.drawable.ic_tools_ai_translate, left + TRANS_ICON / 2f, rect.centerY(), TRANS_ICON, Color.WHITE)
+        chipTextPaint.textAlign = Paint.Align.LEFT
+        drawBaselineCentered(canvas, text, left + TRANS_ICON + TRANS_ICON_GAP, rect.centerY(), chipTextPaint, Paint.Align.LEFT)
+        drawChangeAffordance(canvas, rect)
+    }
+
+    private fun maxTonesScroll(duW: Float, duH: Float): Float =
+        (resolveContent(duW, duH) as? Content.Cards)?.layout?.maxScroll ?: 0f
+
+    private fun drawToneRow(canvas: Canvas, duW: Float, c: Content.Cards) {
+        val l = c.layout
         canvas.save()
-        canvas.clipRect(0f, top, duW, top + rowH)
-        tonesScroll = tonesScroll.coerceIn(0f, maxTonesScroll(duW))
-        canvas.save()
+        canvas.clipRect(0f, l.rowTop, duW, l.rowBottom)
+        tonesScroll = tonesScroll.coerceIn(0f, l.maxScroll)
         canvas.translate(-tonesScroll, 0f)
-        cardRow(canvas, duW, top, rowH - hintH, TONES.size) { i, box ->
-            val (_, label, iconRes) = TONES[i]
-            drawCard(canvas, box, iconRes, label, pressed = pressedRow == CardRow.TONE && pressedCardIndex == i, locked = locked)
+        for ((i, b) in l.cards.withIndex()) {
+            // off screen: not worth a gradient and a ghost
+            if (b.right - tonesScroll < 0f || b.left - tonesScroll > duW) continue
+            val (_, label, glyph) = TONES[i]
+            cardPainter.draw(
+                canvas, b.left, b.top, b.width, b.height, glyph, label,
+                pressed = pressedRow == CardRow.TONE && pressedCardIndex == i, locked = c.locked,
+            )
         }
         canvas.restore()
-        if (hintH > 0f) drawProHint(canvas, duW, proHintBounds(duW, top, rowH, hintH))
-        canvas.restore()
+        l.hint?.let { drawProHint(canvas, duW, proHintBounds(duW, it)) }
     }
 
     private fun proHintText(duW: Float): String {
@@ -639,126 +629,41 @@ class AiTabView(
         return TextUtils.ellipsize(PRO_HINT_TEXT, textPaint, maxW.coerceAtLeast(0f), TextUtils.TruncateAt.END).toString()
     }
 
-    /** The hint's padlock+text group, centred in the strip between the
-     *  cards' bottom edge and the row's bottom — drawn there and tappable
-     *  there (not across the whole strip, so a stray tap beside it is
-     *  inert). */
-    private fun proHintBounds(duW: Float, rowTop: Float, rowH: Float, hintH: Float): RectF {
+    /** The hint's padlock+text group, centred in the strip under the cards — drawn there and
+     *  tappable there (not across the whole strip, so a stray tap beside it is inert). */
+    private fun proHintBounds(duW: Float, strip: AiCardMath.Box): RectF {
         val groupW = PRO_HINT_LOCK + PRO_HINT_LOCK_GAP + textPaint.measureText(proHintText(duW))
         val left = duW / 2f - groupW / 2f
-        return RectF(left, rowTop + rowH - hintH - AiCardMath.ROW_PAD_BOTTOM, left + groupW, rowTop + rowH)
+        return RectF(left, strip.top, left + groupW, strip.bottom)
     }
 
     private fun drawProHint(canvas: Canvas, duW: Float, bounds: RectF) {
         val text = proHintText(duW)
         textPaint.color = COL_PRO_HINT
         val cy = bounds.centerY()
-        drawPadlock(canvas, bounds.left + PRO_HINT_LOCK / 2f, cy, PRO_HINT_LOCK, COL_PRO_HINT)
+        cardPainter.drawPadlock(canvas, bounds.left + PRO_HINT_LOCK / 2f, cy, PRO_HINT_LOCK, COL_PRO_HINT)
         drawBaselineCentered(canvas, text, bounds.left + PRO_HINT_LOCK + PRO_HINT_LOCK_GAP, cy, textPaint, Paint.Align.LEFT)
     }
 
-    /** One card's parts as [AiCardMath.cardParts] placed them (in the card's own coordinates, design
-     *  units) and the one-line label layout they were placed for. [drawCard] paints exactly
-     *  these, and [cardLayoutsForTest] hands them to the guard test. */
-    internal class CardLayout(val parts: AiCardMath.CardParts, val label: StaticLayout)
-
-    private fun layoutCard(box: RectF, label: String, locked: Boolean, color: Int = Color.WHITE): CardLayout {
-        val layout = buildLabelLayout(label, box.width() - 2 * AiCardMath.LABEL_PAD_H, color)
-        val parts = AiCardMath.cardParts(box.width(), box.height(), layout.getLineWidth(0), layout.height.toFloat(), locked)
-        return CardLayout(parts, layout)
-    }
-
-    /** ONE icon per card — sized from the card (at most 98 du and 45 % of its height), centred in
-     *  the upper part — with the label under it, and the padlock badge top-right when locked.
-     *  Nothing else is drawn on the card: there used to be a second, card-wide copy of the icon
-     *  behind the label (keyboard.html's 5.5 %-opacity `.wm`); on a phone it came out opaque and
-     *  taller than the card — see the note above [AiCardMath.cardParts]. */
-    private fun drawCard(
-        canvas: Canvas, box: RectF, iconRes: Int, label: String,
-        pressed: Boolean = false, locked: Boolean = false,
-    ) {
-        fillPaint.color = if (pressed) blendWhite(COL_CARD_BG, CARD_PRESS_LIGHTEN) else COL_CARD_BG
-        canvas.drawRoundRect(box, CARD_RADIUS, CARD_RADIUS, fillPaint)
-        canvas.save()
-        canvas.clipRect(box)
-        val contentAlpha = if (locked) LOCKED_CONTENT_ALPHA else 1f
-        val card = layoutCard(box, label, locked, withAlpha(Color.WHITE, contentAlpha))
-        card.parts.icon?.let { ic ->
-            drawIconRes(canvas, iconRes, box.left + (ic.left + ic.right) / 2f, box.top + (ic.top + ic.bottom) / 2f, ic.width, withAlpha(Color.WHITE, contentAlpha))
-        }
-        canvas.save()
-        canvas.translate(box.left + AiCardMath.LABEL_PAD_H, box.top + card.parts.label.top)
-        card.label.draw(canvas)
-        canvas.restore()
-        card.parts.lock?.let { lk ->
-            drawPadlock(canvas, box.left + (lk.left + lk.right) / 2f, box.top + (lk.top + lk.bottom) / 2f, lk.width, COL_CARD_LOCK)
-        }
-        canvas.restore()
-    }
-
-    /** A solid padlock (Material `lock` proportions on a 24-unit grid:
-     *  body 14×11 at y=10, shackle r=4 stroked at 2) centred on [cx],[cy]. */
-    private fun drawPadlock(canvas: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
-        val s = size / 24f
-        val left = cx - size / 2f
-        val top = cy - size / 2f
-        fillPaint.color = color
-        canvas.drawRoundRect(RectF(left + 5 * s, top + 10 * s, left + 19 * s, top + 21 * s), 2.2f * s, 2.2f * s, fillPaint)
-        strokePaint.color = color
-        strokePaint.strokeWidth = 2.2f * s
-        strokePaint.strokeCap = Paint.Cap.BUTT
-        val shackle = android.graphics.Path().apply {
-            moveTo(left + 8 * s, top + 10.5f * s)
-            lineTo(left + 8 * s, top + 7 * s)
-            arcTo(RectF(left + 8 * s, top + 3 * s, left + 16 * s, top + 11 * s), 180f, 180f, false)
-            lineTo(left + 16 * s, top + 10.5f * s)
-        }
-        canvas.drawPath(shackle, strokePaint)
-    }
-
-    /** item6-x5 — a small "CHANGE ›" affordance at [box]'s right edge,
-     *  vertically centred, drawn AFTER (so on top of) the card's own
-     *  centred icon/label block — [CHANGE_HIT_W] is comfortably narrower
-     *  than half the card, so it never overlaps that centred content on any
-     *  card width [AiCardMath] produces. [hitTranslateChange] hit-tests the
-     *  SAME right-hand strip. */
+    /** item6-x5 — a small "CHANGE ›" affordance at the chip's right edge, vertically centred.
+     *  [hitTranslateChange] hit-tests the SAME right-hand strip. */
     private fun drawChangeAffordance(canvas: Canvas, box: RectF) {
         boldPaint.color = COL_CHANGE
         boldPaint.textSize = CHANGE_FONT
         boldPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        val text = "CHANGE ›"
-        drawBaselineCentered(canvas, text, box.right - CHANGE_PAD_RIGHT, box.top + 44f, boldPaint, Paint.Align.RIGHT)
+        drawBaselineCentered(canvas, CHANGE_TEXT, box.right - CHANGE_PAD_RIGHT, box.centerY(), boldPaint, Paint.Align.RIGHT)
     }
 
-    /** [box]'s right-hand [CHANGE_HIT_W]-wide strip, the same region
-     *  [drawChangeAffordance] draws its label into — kept a full-height
-     *  strip (not just the label's own small glyph box) so the tap target
-     *  is comfortably bigger than the text itself. */
-    private fun changeAffordanceHitBox(box: RectF): RectF =
-        RectF(box.right - CHANGE_HIT_W, box.top, box.right, box.top + 88f)
-
-    private fun buildLabelLayout(label: String, boxW: Float, color: Int = Color.WHITE): StaticLayout {
-        // NOTE: no `textAlign = CENTER` on this Paint — StaticLayout's own
-        // `Alignment.ALIGN_CENTER` below already centres each line; pairing
-        // BOTH double-centres (StaticLayout computes a left-edge x assuming
-        // a left-aligned draw, then a CENTER-aligned Paint centres AROUND
-        // that x too, shifting the whole line left by half its own width).
-        val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.color = color
-            textSize = LABEL_FONT
-        }
-        val w = boxW.coerceAtLeast(1f).roundToInt()
-        // ONE line, cut with an ellipsis rather than wrapped: a second line would make the label
-        // taller than the room AiCardMath.cardParts left for it ("Translate → <a long language
-        // name>" is the one label that can be that long).
-        return StaticLayout.Builder.obtain(label, 0, label.length, tp, w)
-            .setAlignment(Layout.Alignment.ALIGN_CENTER)
-            .setLineSpacing(0f, LABEL_LINE_MULT)
-            .setMaxLines(1)
-            .setEllipsize(TextUtils.TruncateAt.END)
-            .setEllipsizedWidth(w)
-            .build()
+    private fun changeAffordanceWidth(): Float {
+        boldPaint.textSize = CHANGE_FONT
+        boldPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        return boldPaint.measureText(CHANGE_TEXT)
     }
+
+    /** The chip's right-hand [CHANGE_HIT_W]-wide, full-height strip: comfortably bigger than the
+     *  text itself, and the one place a tap on the chip does not translate. */
+    private fun changeAffordanceHitBox(chip: AiCardMath.Box): RectF =
+        RectF(chip.right - CHANGE_HIT_W, chip.top, chip.right, chip.bottom)
 
     private fun drawEmptyState(canvas: Canvas, duW: Float, top: Float, rowH: Float) {
         canvas.save()
@@ -822,10 +727,11 @@ class AiTabView(
     }
 
     private fun centeredLayout(text: String, w: Float, fontSize: Float, lineMult: Float, style: Int): StaticLayout {
-        // No Paint `textAlign` here either — see [buildLabelLayout]'s doc on
-        // why pairing it with StaticLayout's own ALIGN_CENTER double-centres
-        // (this exact bug shifted the ai-empty subtitle a full half-width
-        // off its own left edge).
+        // No Paint `textAlign` here: StaticLayout's own ALIGN_CENTER already
+        // centres each line, and pairing BOTH double-centres (StaticLayout
+        // computes a left-edge x assuming a left-aligned draw, then a
+        // CENTER-aligned Paint centres AROUND that x too). This exact bug
+        // shifted the ai-empty subtitle a full half-width off its own left edge.
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textSize = fontSize
@@ -845,12 +751,25 @@ class AiTabView(
         val models = currentModels()
         carouselScroll = carouselScroll.coerceIn(0f, AiCardMath.chipMaxScroll(models.size, duW - 2 * CAROUSEL_PAD_H))
         var x = CAROUSEL_PAD_H - carouselScroll
+        drawnChips.clear()
+        drawnCarouselClip.set(CAROUSEL_PAD_H, top, duW - CAROUSEL_PAD_H, top + h)
         for (chip in models) {
-            drawChip(canvas, RectF(x, top + CAROUSEL_PAD_V, x + chipW, top + h - CAROUSEL_PAD_V), chip)
-            x += chipW + AiCardMath.CHIP_GAP
+            val box = RectF(x, top + CAROUSEL_PAD_V, x + chipW, top + h - CAROUSEL_PAD_V)
+            drawnChips += box
+            drawChip(canvas, box, chip)
+            x += chipW + AiCardMath.CHIP_GAP_X
         }
         canvas.restore()
     }
+
+    /** What the last frame's carousel drew, in design units: each chip's tile and the carousel's clip. */
+    private val drawnChips = ArrayList<RectF>()
+    private val drawnCarouselClip = RectF()
+    internal class CarouselProbe(val tiles: List<RectF>, val clip: RectF, val scale: Float)
+    /** Test seam: the chip tiles and clip the last [onDraw] used (pixels = design units x [scale]). */
+    internal fun carouselProbeForTest(): CarouselProbe = CarouselProbe(drawnChips.map { RectF(it) }, RectF(drawnCarouselClip), env.scale)
+    /** Test seam: the tab's size in design units (the `KBW` canvas), as [onDraw] sees it. */
+    internal fun designSizeForTest(): Pair<Float, Float> = toDuX(width.toFloat()) to toDuY(height.toFloat())
 
     /** item6-b — the four LIVE states [AiModelChip.state] can carry, each
      *  with its own label/colour/lock rule (see [AiModelChip]'s own doc for
@@ -867,19 +786,15 @@ class AiTabView(
     }
 
     /**
-     * SIZE-ADAPTIVE — see [CAROUSEL_MIN_H]'s class-doc note. When [box] is
-     * tall enough for the full natural chip ([BADGE_SIZE]/[CHIP_NAME_FONT]
-     * at scale 1), this renders byte-for-byte what the old fixed-size
-     * version did (badge, name, tag, lock, all at their constant sizes) —
-     * the non-tight (room-to-spare) empty-state layout never sees anything
-     * else. When [box] is shorter than that (the shipped tight branch),
-     * [CHIP_PAD]/[BADGE_SIZE]/[CHIP_GAP_INNER]/[CHIP_NAME_FONT] scale down
-     * TOGETHER (one factor, so the badge and its monogram stay
-     * proportionate) to whatever the box can hold — floored at
-     * [CHIP_MIN_SCALE] so the monogram stays legible rather than shrinking
-     * to nothing; tag and lock are drawn ONLY when they still fit at their
-     * OWN full (unscaled) size afterward — the first detail dropped, never
-     * the badge/name themselves.
+     * SIZE-ADAPTIVE — see [CAROUSEL_MIN_H]'s class-doc note; the geometry is [AiCardMath.chipLayout]
+     * (android-free, unit tested). A [box] at least [AiCardMath.CHIP_NAME_H] tall draws the badge and
+     * name at their constant sizes; a shorter one scales [CHIP_PAD]/[BADGE_SIZE]/[CHIP_GAP_INNER]/
+     * [CHIP_NAME_FONT] down TOGETHER (one factor, floored at [CHIP_MIN_SCALE]) to what it can hold,
+     * with a bottom padding equal to the top one inside the scaled content. The name is CENTRED in
+     * its own slot (an earlier version put its centre on the slot's bottom edge, so at a short box
+     * half of every model name hung out of its tile and under the get-models button); the tag and
+     * the lock are drawn ONLY when they still fit at their OWN full (unscaled) size — the first
+     * detail dropped, never the badge/name themselves.
      *
      * item6-b — [chipOverride] swaps the bottom line's text/colour and the
      * lock's visibility for a live [AiModelChip.state]; a `"locked"` chip
@@ -899,42 +814,36 @@ class AiTabView(
         strokePaint.color = withAlpha(COL_CHIP_BORDER, alphaMul)
         canvas.drawRoundRect(box, CHIP_RADIUS, CHIP_RADIUS, strokePaint)
 
-        val naturalContent = CHIP_PAD + BADGE_SIZE + CHIP_GAP_INNER + CHIP_NAME_FONT
-        val scale = (box.height() / naturalContent).coerceIn(CHIP_MIN_SCALE, 1f)
-        val pad = CHIP_PAD * scale
-        val badgeSize = BADGE_SIZE * scale
-        val gapInner = CHIP_GAP_INNER * scale
-        val nameFont = CHIP_NAME_FONT * scale
-
-        var y = box.top + pad
-        val badge = RectF(box.centerX() - badgeSize / 2f, y, box.centerX() + badgeSize / 2f, y + badgeSize)
+        // Every part's position comes from AiCardMath.chipLayout (name and tag centred in their own
+        // slots, bottom padding part of the scaled content), so nothing is hung off the box's edge.
+        val lay = AiCardMath.chipLayout(box.width(), box.height())
+        val scale = lay.scale
+        val badge = RectF(box.left + lay.badge.left, box.top + lay.badge.top, box.left + lay.badge.right, box.top + lay.badge.bottom)
         fillPaint.color = withAlpha(COL_BADGE_BG, alphaMul)
         canvas.drawRoundRect(badge, BADGE_RADIUS * scale, BADGE_RADIUS * scale, fillPaint)
         boldPaint.color = withAlpha(COL_BADGE_TEXT, alphaMul)
         boldPaint.textSize = BADGE_FONT * scale
         drawBaselineCentered(canvas, chip.mono, badge.centerX(), badge.centerY(), boldPaint, Paint.Align.CENTER)
-        y += badgeSize + gapInner
 
         boldPaint.color = withAlpha(COL_CHIP_NAME, alphaMul)
-        boldPaint.textSize = nameFont
+        boldPaint.textSize = lay.nameFont
         val nm = TextUtils.ellipsize(chip.name, boldPaint, box.width(), TextUtils.TruncateAt.END)
-        drawBaselineCentered(canvas, nm.toString(), box.centerX(), y + nameFont, boldPaint, Paint.Align.CENTER)
-        y += nameFont
+        drawBaselineCentered(canvas, nm.toString(), box.centerX(), box.top + lay.nameCy, boldPaint, Paint.Align.CENTER)
 
         // Tag/state-label + lock are the sacrificial detail below badge/name
         // — drawn only when the box has room for them at their OWN full
         // size, never scaled themselves (a scaled-down label reads as noise
         // at these sizes rather than as a legible detail).
-        if (box.bottom - y >= 10f + CHIP_TAG_FONT) {
-            y += 10f
+        val tagCy = lay.tagCy
+        if (tagCy != null) {
             val labelText = override?.label ?: chip.tag.uppercase()
             boldPaint.color = withAlpha(override?.color ?: COL_CHIP_TAG, alphaMul)
             boldPaint.textSize = CHIP_TAG_FONT
             val lbl = TextUtils.ellipsize(labelText, boldPaint, box.width(), TextUtils.TruncateAt.END)
-            drawBaselineCentered(canvas, lbl.toString(), box.centerX(), y + CHIP_TAG_FONT, boldPaint, Paint.Align.CENTER)
+            drawBaselineCentered(canvas, lbl.toString(), box.centerX(), box.top + tagCy, boldPaint, Paint.Align.CENTER)
         }
         val showLock = override?.showLock ?: true
-        if (scale >= 1f && showLock) {
+        if (lay.lock && showLock) {
             // Lock badge, top-right (CSS ~1778: top:14,right:16).
             val lockCx = box.right - 16f - LOCK_SIZE / 2f
             val lockCy = box.top + 14f + LOCK_SIZE / 2f
@@ -1021,7 +930,17 @@ class AiTabView(
         // item6-i — tone/translate icon + gap, left of the title.
         val ttlY = SHEET_PAD
         val ttlBaselineY = ttlY + SHEET_TTL_FONT
-        drawIconRes(canvas, sheetTitleIcon, SHEET_PAD + SHEET_TTL_ICON / 2f, ttlBaselineY - SHEET_TTL_FONT / 2f, SHEET_TTL_ICON, env.theme.glowColor)
+        val iconCx = SHEET_PAD + SHEET_TTL_ICON / 2f
+        val iconCy = ttlBaselineY - SHEET_TTL_FONT / 2f
+        val glyph = sheetTitleGlyph
+        if (glyph == null) {
+            drawIconRes(canvas, R.drawable.ic_tools_ai_translate, iconCx, iconCy, SHEET_TTL_ICON, env.theme.glowColor)
+        } else {
+            // a tone's own glyph: its 73.84 ring box (+ stroke) fitted to the 34-du icon slot
+            val sc = SHEET_TTL_ICON / (AiCardMath.ICON_BOX + AiCardMath.STROKE)
+            glyphPaint.color = env.theme.glowColor
+            AiToneArt.draw(canvas, glyph, iconCx - AiCardMath.ICON_BOX / 2f * sc, iconCy - AiCardMath.ICON_BOX / 2f * sc, sc, glyphPaint)
+        }
         boldPaint.color = env.theme.glowColor
         boldPaint.textSize = SHEET_TTL_FONT
         boldPaint.textAlign = Paint.Align.LEFT
@@ -1103,7 +1022,7 @@ class AiTabView(
     }
 
     private fun drawWrappedCentered(canvas: Canvas, message: String, rect: RectF, color: Int, font: Float, lineMult: Float, padH: Float, padV: Float) {
-        // No Paint `textAlign` — see [buildLabelLayout]'s doc on why pairing
+        // No Paint `textAlign` — see [centeredLayout]'s note on why pairing
         // it with StaticLayout's own ALIGN_CENTER double-centres.
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color; textSize = font }
         val availW = (rect.width() - 2 * padH).coerceAtLeast(1f).roundToInt()
@@ -1129,7 +1048,7 @@ class AiTabView(
     private fun drawIconRes(canvas: Canvas, resId: Int, cx: Float, cy: Float, sizeDu: Float, color: Int) {
         val key = (resId.toLong() shl 32) or (color.toLong() and 0xFFFFFFFFL)
         val dw = iconCache.getOrPut(key) {
-            ContextCompat.getDrawable(context, resId)?.mutate()?.also {
+            drawableLoader(resId)?.mutate()?.also {
                 it.setTint(color or (0xFF shl 24))
                 it.alpha = (color ushr 24) and 0xFF
             }
@@ -1191,7 +1110,7 @@ class AiTabView(
                     val dxDu = toDuX(x) - toDuX(lastXpx)
                     when (dragRow) {
                         DragRow.TONES -> {
-                            tonesScroll = (tonesScroll - dxDu).coerceIn(0f, maxTonesScroll(toDuX(width.toFloat())))
+                            tonesScroll = (tonesScroll - dxDu).coerceIn(0f, maxTonesScroll(toDuX(width.toFloat()), toDuY(height.toFloat())))
                             invalidate()
                         }
                         DragRow.CAROUSEL -> { carouselScroll -= dxDu; invalidate() }
@@ -1207,9 +1126,10 @@ class AiTabView(
                     // Released with speed: the row keeps scrolling, stopping at its ends.
                     val v = fling.scrollVelocityDu(horizontal = true, pointerId = trackingPointerId)
                     val duW = toDuX(width.toFloat())
+                    val duH = toDuY(height.toFloat())
                     rollingRow = null
                     when (dragRow) {
-                        DragRow.TONES -> if (fling.rollFree(tonesScroll, v, 0f, maxTonesScroll(duW)) { tonesScroll = it; invalidate() }) rollingRow = DragRow.TONES
+                        DragRow.TONES -> if (fling.rollFree(tonesScroll, v, 0f, maxTonesScroll(duW, duH)) { tonesScroll = it; invalidate() }) rollingRow = DragRow.TONES
                         DragRow.CAROUSEL -> {
                             val max = AiCardMath.chipMaxScroll(currentModels().size, duW - 2 * CAROUSEL_PAD_H)
                             if (fling.rollFree(carouselScroll.coerceIn(0f, max), v, 0f, max) { carouselScroll = it; invalidate() }) rollingRow = DragRow.CAROUSEL
@@ -1241,31 +1161,31 @@ class AiTabView(
      *  state highlight only — [handleTap] keeps its own separate dispatch
      *  logic (Empty-state/locked semantics differ enough that sharing one
      *  function would obscure both), but the two agree on what counts as
-     *  "over a card" by construction (same [AiCardMath]/[hitCard] calls). */
+     *  "over a card" by construction (same layout, same hit helpers). */
     private fun locateCard(duX: Float, duY: Float): Pair<CardRow, Int>? {
         if (width <= 0 || height <= 0 || sheetVisible) return null
-        val duW = toDuX(width.toFloat())
-        val duH = toDuY(height.toFloat())
-        val c = resolveContent(duH) as? Content.Cards ?: return null
-        return if (duY < c.translateRowH) {
-            hitCard(duW, 0f, c.translateRowH, 1, duX, duY)?.let { CardRow.TRANSLATE to it }
-        } else {
-            toneCardAt(duW, c, duX, duY)?.let { CardRow.TONE to it }
-        }
+        val c = resolveContent(toDuX(width.toFloat()), toDuY(height.toFloat())) as? Content.Cards ?: return null
+        if (c.layout.chip.contains(duX, duY)) return CardRow.TRANSLATE to 0
+        return toneCardAt(c, duX, duY)?.let { CardRow.TONE to it }
     }
 
-    /** Index into [TONES] under ([duX],[duY]), accounting for [tonesScroll]
-     *  and leaving out [Content.Cards.hintH]'s strip below the cards. */
-    private fun toneCardAt(duW: Float, c: Content.Cards, duX: Float, duY: Float): Int? =
-        hitCard(duW, c.translateRowH, c.toneRowH - c.hintH, TONES.size, duX + tonesScroll, duY)
+    private fun AiCardMath.Box.contains(x: Float, y: Float): Boolean = x >= left && x <= right && y >= top && y <= bottom
+
+    /** Index into [TONES] under ([duX],[duY]), accounting for [tonesScroll]; the strip under the cards is not a card. */
+    private fun toneCardAt(c: Content.Cards, duX: Float, duY: Float): Int? {
+        val l = c.layout
+        if (duY < l.rowTop || duY > l.rowBottom) return null
+        val x = duX + tonesScroll
+        return l.cards.indexOfFirst { x >= it.left && x <= it.right }.takeIf { it >= 0 }
+    }
 
     private fun resolveDragRow(duX: Float, duY: Float): DragRow? {
         if (width <= 0 || height <= 0) return null
+        val duW = toDuX(width.toFloat())
         val duH = toDuY(height.toFloat())
-        val c = resolveContent(duH)
-        return when (c) {
-            is Content.Cards -> if (duY in c.translateRowH..duH) DragRow.TONES else null
-            is Content.Empty -> if (duY in c.rowH..duH) DragRow.CAROUSEL else null
+        return when (val c = resolveContent(duW, duH)) {
+            is Content.Cards -> if (duY in c.layout.chip.bottom..duH) DragRow.TONES else null
+            is Content.Empty -> if (duY in c.belowChip..duH) DragRow.CAROUSEL else null
             else -> null
         }
     }
@@ -1281,18 +1201,14 @@ class AiTabView(
             if (sheet.insBox.contains(duX, duY)) { insertResult(); return }
             return
         }
-        val c = resolveContent(duH)
-        when (c) {
+        when (val c = resolveContent(duW, duH)) {
             is Content.Private -> Unit
             is Content.Cards -> {
-                if (duY < c.translateRowH) {
-                    if (hitCard(duW, 0f, c.translateRowH, 1, duX, duY) == 0) {
-                        if (hitTranslateChange(duW, 0f, c.translateRowH, duX, duY)) host.openSettingsSection("ai")
-                        else onTranslateTapped()
-                    }
+                if (c.layout.chip.contains(duX, duY)) {
+                    onTranslateChipTapped(c.layout.chip, duX, duY)
                 } else {
-                    val i = toneCardAt(duW, c, duX, duY)
-                    val onHint = c.hintH > 0f && proHintBounds(duW, c.translateRowH, c.toneRowH, c.hintH).contains(duX, duY)
+                    val i = toneCardAt(c, duX, duY)
+                    val onHint = c.layout.hint?.let { proHintBounds(duW, it).contains(duX, duY) } ?: false
                     when {
                         c.locked && (i != null || onHint) -> host.openProSettings(PRO_FEATURE)
                         i != null -> onToneTapped(TONES[i].first)
@@ -1300,14 +1216,11 @@ class AiTabView(
                 }
             }
             is Content.Empty -> {
-                if (duY < c.rowH) {
-                    if (hitCard(duW, 0f, c.rowH, 1, duX, duY) == 0) {
-                        if (hitTranslateChange(duW, 0f, c.rowH, duX, duY)) host.openSettingsSection("ai")
-                        else onTranslateTapped()
-                    }
-                } else {
+                if (c.chip.contains(duX, duY)) {
+                    onTranslateChipTapped(c.chip, duX, duY)
+                } else if (duY >= c.belowChip) {
                     // Only the CTA button is interactive in the empty state today —
-                    // every tap below the Translate card (chips included) routes to
+                    // every tap below the Translate chip (chips included) routes to
                     // Settings ▸ AI, same destination the CTA itself opens, so no tap
                     // here is dead even though the chips aren't yet their own targets.
                     // This is deliberate, not an oversight: item6-b is where real
@@ -1319,30 +1232,12 @@ class AiTabView(
         }
     }
 
-    private fun hitCard(duW: Float, top: Float, rowH: Float, count: Int, duX: Float, duY: Float): Int? {
-        if (duY < top || duY > top + rowH) return null
-        val availW = duW - 2 * AiCardMath.ROW_PAD_SIDE
-        val rects = AiCardMath.cardRects(count, availW)
-        val localX = duX - AiCardMath.ROW_PAD_SIDE
-        for ((i, r) in rects.withIndex()) if (localX in r.x..(r.x + r.width)) return i
-        return null
-    }
-
-    /** item6-x5 — true when ([duX],[duY]) (already known, by the caller, to
-     *  be somewhere inside the single translate card spanning [top]..[top]+
-     *  [rowH]) falls within that card's [changeAffordanceHitBox] specifically
-     *  — i.e. its right-edge "CHANGE ›" strip rather than the rest of the
-     *  card. Re-derives the card's own box with the SAME [AiCardMath] call
-     *  [cardRow] draws it with, so the hit target always matches what's
-     *  actually drawn. */
-    private fun hitTranslateChange(duW: Float, top: Float, rowH: Float, duX: Float, duY: Float): Boolean {
-        val availW = duW - 2 * AiCardMath.ROW_PAD_SIDE
-        val r = AiCardMath.cardRects(1, availW).firstOrNull() ?: return false
-        val box = RectF(
-            AiCardMath.ROW_PAD_SIDE + r.x, top + AiCardMath.ROW_PAD_TOP,
-            AiCardMath.ROW_PAD_SIDE + r.x + r.width, top + rowH - AiCardMath.ROW_PAD_BOTTOM,
-        )
-        return changeAffordanceHitBox(box).contains(duX, duY)
+    /** item6-x5 — a tap on the Translate chip: its right-hand CHANGE › strip ([changeAffordanceHitBox])
+     *  opens Settings ▸ AI, the rest of the chip translates. The strip is derived from the SAME chip
+     *  box [drawTranslateChip] draws, so the target always matches what is drawn. */
+    private fun onTranslateChipTapped(chip: AiCardMath.Box, duX: Float, duY: Float) {
+        if (changeAffordanceHitBox(chip).contains(duX, duY)) host.openSettingsSection("ai")
+        else onTranslateTapped()
     }
 
     private fun onGetModelsTapped() {
@@ -1388,7 +1283,7 @@ class AiTabView(
         requestTone = null
         requestIsTranslate = true
         host.vibrate("action") // item6-x4 — keyboard.html's own Translate-card listener does this too (~12628).
-        showThinking("TRANSLATE → " + host.translateTargetLabel().uppercase(), R.drawable.ic_tools_ai_translate, isTranslate = true)
+        showThinking("TRANSLATE → " + host.translateTargetLabel().uppercase(), null, isTranslate = true)
         host.translateText(text)
     }
 
@@ -1397,8 +1292,8 @@ class AiTabView(
         requestTone = tone
         requestIsTranslate = false
         host.vibrate("action") // item6-x4 — keyboard.html's own AI_TONES loop does this too (~12664).
-        val (_, label, iconRes) = TONES.firstOrNull { it.first == tone } ?: Triple(tone, "AI Rewrite", R.drawable.ic_tools_ai_rephrase)
-        showThinking(label.uppercase(), iconRes, isTranslate = false)
+        val (_, label, glyph) = TONES.firstOrNull { it.first == tone } ?: Triple(tone, "AI Rewrite", AiGlyph.REPHRASE)
+        showThinking(label.uppercase(), glyph, isTranslate = false)
         host.aiRewrite(text, tone)
     }
 
@@ -1417,10 +1312,10 @@ class AiTabView(
      *  exact text over HTTPS — so THIS state says so, instead of "on-
      *  device", which every other state in this app is scrupulous about
      *  (NetworkAudit, NetworkIndicator, Settings' own BYO copy). */
-    private fun showThinking(title: String, icon: Int, isTranslate: Boolean) {
+    private fun showThinking(title: String, glyph: AiGlyph?, isTranslate: Boolean) {
         sheetVisible = true
         sheetTitle = title
-        sheetTitleIcon = icon
+        sheetTitleGlyph = glyph
         sheetWaiting = true
         sheetIsError = false
         sheetBodyText = when {

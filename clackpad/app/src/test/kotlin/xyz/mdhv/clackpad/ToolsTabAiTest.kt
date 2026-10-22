@@ -7,6 +7,8 @@ import android.view.MotionEvent
 import android.view.View
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -118,11 +120,15 @@ class ToolsTabAiTest {
         down.recycle(); up.recycle()
     }
 
+    /** The panel's layout as the view computes it, at [W] wide and body height [h]. */
+    private fun cards(view: AiTabView, h: Float = H.toFloat(), w: Float = W.toFloat()): AiTabView.Content.Cards =
+        view.resolveContent(w, h) as AiTabView.Content.Cards
+
     @Test
     fun `Private Mode shows no cards and every tap is a no-op`() {
         val host = FakeHost(privateMode = true)
         val view = newView(host)
-        assertTrue(view.resolveContent(H.toFloat()) is AiTabView.Content.Private)
+        assertTrue(view.resolveContent(W.toFloat(), H.toFloat()) is AiTabView.Content.Private)
         tap(view, 200f, 200f)
         assertTrue(host.calls.isEmpty())
     }
@@ -131,58 +137,49 @@ class ToolsTabAiTest {
     fun `non-Pro users get the five tone cards, locked, with a Pro hint under them`() {
         val host = FakeHost(proUnlocked = false)
         val view = newView(host)
-        val content = view.resolveContent(H.toFloat()) as AiTabView.Content.Cards
+        val content = cards(view)
         assertTrue(content.locked)
-        assertTrue("hint strip should fit at this height", content.hintH > 0f)
-        assertEquals(H.toFloat(), content.translateRowH + content.toneRowH, 0.01f)
-        assertEqualCardHeights(content)
-    }
-
-    /** Pro's even split, applied to the cards: the Translate card and the
-     *  tone cards come out equally tall, the hint strip on top of the tone
-     *  row's share. */
-    private fun assertEqualCardHeights(c: AiTabView.Content.Cards) {
-        val pads = AiCardMath.ROW_PAD_TOP + AiCardMath.ROW_PAD_BOTTOM
-        assertEquals(c.translateRowH - pads, c.toneRowH - c.hintH - pads, 0.01f)
+        assertNotNull("hint strip should fit at this height", content.layout.hint)
+        assertEquals(5, content.layout.cards.size)
+        // chip over the cards over the hint, all inside the body
+        val l = content.layout
+        assertTrue(l.chip.bottom <= l.rowTop && l.rowBottom <= l.hint!!.top + 0.01f && l.hint!!.bottom <= H)
     }
 
     @Test
-    fun `a tall body (vertical nav) keeps the free cards level with Translate, not tall portrait tiles`() {
+    fun `a tall body (vertical nav) caps the cards at the design's size instead of stretching them`() {
         val view = newView(FakeHost(proUnlocked = false))
-        val content = view.resolveContent(864f) as AiTabView.Content.Cards
-        assertTrue(content.hintH > 0f)
-        assertEqualCardHeights(content)
-        // Tone cards scroll at their 340-unit basis; they stay roughly square.
-        val cardH = content.toneRowH - content.hintH - AiCardMath.ROW_PAD_TOP - AiCardMath.ROW_PAD_BOTTOM
-        assertTrue("cardH=$cardH", cardH < AiCardMath.CARD_BASIS * 1.1f)
+        val content = cards(view, 864f, 1637f - ToolsNavLayout.VSCROLL_W)
+        assertNotNull(content.layout.hint)
+        assertEquals(AiCardMath.CARD_H_MAX, content.layout.cardH, 0.01f)
+        // and keeps the design's aspect
+        assertEquals(AiCardMath.ASPECT, content.layout.cardW / content.layout.cardH, 0.001f)
     }
 
     @Test
-    fun `the Compact key size keeps the Pro hint, and Translate still holds its label`() {
+    fun `the Compact key size keeps the Pro hint, and the cards stay at least 300 units tall`() {
         // key_h 0.9's tab body at phone width.
         val view = newView(FakeHost(proUnlocked = false))
-        val content = view.resolveContent(551f) as AiTabView.Content.Cards
-        assertTrue("hint dropped at Compact: $content", content.hintH > 0f)
-        assertEqualCardHeights(content)
-        // icon + the narrowest icon/label gap + Roboto's ~62-unit label line.
-        val cardH = content.translateRowH - AiCardMath.ROW_PAD_TOP - AiCardMath.ROW_PAD_BOTTOM
-        assertTrue("cardH=$cardH", cardH >= 98f + 16f + 62f + 2 * 10f)
+        val content = cards(view, 551f)
+        assertNotNull("hint dropped at Compact", content.layout.hint)
+        assertTrue("cardH=${content.layout.cardH}", content.layout.cardH >= 300f)
     }
 
     @Test
     fun `a short body drops the Pro hint rather than squeezing the locked cards`() {
         val view = newView(FakeHost(proUnlocked = false))
-        val content = view.resolveContent(500f) as AiTabView.Content.Cards
+        val content = cards(view, 420f)
         assertTrue(content.locked)
-        assertEquals(0f, content.hintH, 0f)
-        assertEquals(250f, content.translateRowH, 0.01f)
+        assertNull(content.layout.hint)
+        // chip + gap + padding come off the top and bottom, the cards take the rest
+        assertEquals(420f - AiCardMath.PAD_TOP - AiCardMath.CHIP_H - AiCardMath.CHIP_GAP - AiCardMath.PAD_BOTTOM, content.layout.cardH, 0.01f)
     }
 
     @Test
     fun `non-Pro tone cards show even with no AI model available`() {
         val host = FakeHost(proUnlocked = false, aiAvailable = false)
         val view = newView(host)
-        val content = view.resolveContent(H.toFloat()) as AiTabView.Content.Cards
+        val content = cards(view)
         assertTrue(content.locked)
     }
 
@@ -201,48 +198,46 @@ class ToolsTabAiTest {
     fun `tapping the Pro hint under the locked cards opens the Pro settings`() {
         val host = FakeHost(proUnlocked = false)
         val view = newView(host)
-        val content = view.resolveContent(H.toFloat()) as AiTabView.Content.Cards
-        assertTrue(content.hintH > 0f)
+        val hint = cards(view).layout.hint!!
         // Blank strip beside the centred hint is inert.
-        tap(view, 40f, H - AiCardMath.ROW_PAD_BOTTOM / 2f)
+        tap(view, 40f, hint.centerY)
         assertTrue(host.calls.isEmpty())
-        tap(view, W / 2f, H - AiCardMath.ROW_PAD_BOTTOM / 2f)
+        tap(view, W / 2f, hint.centerY)
         assertEquals(listOf("openProSettings(AI rewriting)"), host.calls)
     }
 
     @Test
-    fun `Pro layout is unchanged — even split, unlocked, no hint`() {
+    fun `Pro layout - unlocked, no hint, the chip over five cards`() {
         val host = FakeHost(proUnlocked = true)
         val view = newView(host)
-        val content = view.resolveContent(H.toFloat()) as AiTabView.Content.Cards
+        val content = cards(view)
         assertFalse(content.locked)
-        assertEquals(0f, content.hintH, 0f)
-        assertEquals(H / 2f, content.translateRowH, 0.01f)
-        assertEquals(H / 2f, content.toneRowH, 0.01f)
+        assertNull(content.layout.hint)
+        assertEquals(5, content.layout.cards.size)
+        assertTrue(content.layout.chip.bottom <= content.layout.rowTop)
     }
 
     @Test
-    fun `scrolling the tone row to its end keeps every card at basis width`() {
+    fun `scrolling the tone row to its end keeps every card at its width`() {
         val host = FakeHost()
         val view = newView(host)
-        val content = view.resolveContent(H.toFloat()) as AiTabView.Content.Cards
-        val y = content.translateRowH + content.toneRowH / 2f
+        val l = cards(view).layout
+        val y = (l.rowTop + l.rowBottom) / 2f
         val down = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 800f, y, 0)
         val move1 = MotionEvent.obtain(0, 10, MotionEvent.ACTION_MOVE, 790f, y, 0)
-        val move2 = MotionEvent.obtain(0, 20, MotionEvent.ACTION_MOVE, -200f, y, 0)
-        val up = MotionEvent.obtain(0, 30, MotionEvent.ACTION_UP, -200f, y, 0)
+        val move2 = MotionEvent.obtain(0, 20, MotionEvent.ACTION_MOVE, -1200f, y, 0)
+        val up = MotionEvent.obtain(0, 30, MotionEvent.ACTION_UP, -1200f, y, 0)
         listOf(down, move1, move2, up).forEach { view.onTouchEvent(it); it.recycle() }
         assertTrue("a drag is not a tap", host.calls.isEmpty())
+        assertEquals("scrolled to the end", l.maxScroll, view.tonesScrollForTest(), 0.01f)
+        assertTrue("there is something to scroll at this size", l.maxScroll > 0f)
 
-        // Fully scrolled, the last card sits flush with the row's right
-        // edge at its basis width, so 40 units past its left edge is "Fix
-        // grammar" — not a widened "Casual" (the row used to re-run the flex
-        // math on a scroll-inflated width, growing every card mid-scroll).
-        val availW = W - 2 * AiCardMath.ROW_PAD_SIDE
-        val maxScroll = AiCardMath.maxScroll(5, availW)
-        val last = AiCardMath.cardRects(5, availW)[4]
-        val screenX = AiCardMath.ROW_PAD_SIDE + last.x - maxScroll + 40f
-        tap(view, screenX, y)
+        // Fully scrolled, the last card sits flush with the row's right edge at its own width, so
+        // 40 units past its left edge is "Fix grammar" — not a widened "Casual".
+        val last = l.cards[4]
+        assertEquals(l.cards[0].width, last.width, 0.001f)
+        assertEquals(W - AiCardMath.ROW_PAD_SIDE, last.right - l.maxScroll, 0.01f)
+        tap(view, last.left - l.maxScroll + 40f, y)
         assertEquals(listOf("textBeforeCursor(500)", "vibrate(action)", "aiRewrite(The quick brown fox jumps over the lazy dog.,grammar)"), host.calls)
     }
 
@@ -250,44 +245,42 @@ class ToolsTabAiTest {
     fun `tapping Translate reads context and calls translateText, showing the thinking sheet`() {
         val host = FakeHost()
         val view = newView(host)
-        val content = view.resolveContent(H.toFloat()) as AiTabView.Content.Cards
-        val availW = W - 2 * AiCardMath.ROW_PAD_SIDE
-        val r = AiCardMath.cardRects(1, availW)[0]
-        val cx = AiCardMath.ROW_PAD_SIDE + r.x + r.width / 2f
-        val cy = content.translateRowH / 2f
-        tap(view, cx, cy)
+        val chip = cards(view).layout.chip
+        tap(view, chip.centerX, chip.centerY)
         // item6-x4 — a "action" vibrate now fires right before the request,
         // matching keyboard.html's own Translate-card listener.
         assertEquals(listOf("textBeforeCursor(500)", "vibrate(action)", "translateText(The quick brown fox jumps over the lazy dog.)"), host.calls)
     }
 
     @Test
-    fun `item6-x5 tapping the Translate card's change affordance opens Settings, not a translation`() {
+    fun `item6-x5 tapping the Translate chip's change affordance opens Settings, not a translation`() {
         val host = FakeHost()
         val view = newView(host)
-        val content = view.resolveContent(H.toFloat()) as AiTabView.Content.Cards
-        val availW = W - 2 * AiCardMath.ROW_PAD_SIDE
-        val r = AiCardMath.cardRects(1, availW)[0]
-        val box = android.graphics.RectF(
-            AiCardMath.ROW_PAD_SIDE + r.x, AiCardMath.ROW_PAD_TOP,
-            AiCardMath.ROW_PAD_SIDE + r.x + r.width, content.translateRowH - AiCardMath.ROW_PAD_BOTTOM,
-        )
-        tap(view, box.right - 50f, box.top + 40f)
+        val chip = cards(view).layout.chip
+        tap(view, chip.right - 50f, chip.centerY)
         assertEquals(listOf("openSettingsSection(ai)"), host.calls)
     }
 
     @Test
-    fun `item6-x5 tapping the Translate card body (away from the affordance) still translates`() {
+    fun `item6-x5 tapping the Translate chip body (away from the affordance) still translates`() {
         val host = FakeHost()
         val view = newView(host)
-        val content = view.resolveContent(H.toFloat()) as AiTabView.Content.Cards
-        val availW = W - 2 * AiCardMath.ROW_PAD_SIDE
-        val r = AiCardMath.cardRects(1, availW)[0]
-        val cx = AiCardMath.ROW_PAD_SIDE + r.x + r.width / 2f
-        val cy = content.translateRowH / 2f
-        tap(view, cx, cy)
+        val chip = cards(view).layout.chip
+        tap(view, chip.left + 60f, chip.centerY)
         assertTrue(host.calls.contains("translateText(The quick brown fox jumps over the lazy dog.)"))
         assertFalse(host.calls.contains("openSettingsSection(ai)"))
+    }
+
+    @Test
+    fun `the strip between the chip and the cards, and the gaps between cards, are inert`() {
+        val host = FakeHost()
+        val view = newView(host)
+        val l = cards(view).layout
+        // the gap between the chip and the card row
+        tap(view, W / 2f, (l.chip.bottom + l.rowTop) / 2f)
+        // the gap between the first two cards
+        tap(view, (l.cards[0].right + l.cards[1].left) / 2f, (l.rowTop + l.rowBottom) / 2f)
+        assertTrue(host.calls.isEmpty())
     }
 
     @Test
@@ -310,18 +303,17 @@ class ToolsTabAiTest {
     private fun toneCardCenterFor(view: AiTabView, host: FakeHost, tone: String): Pair<Float, Float> {
         val order = listOf("rephrase", "shorten", "formal", "casual", "grammar")
         val index = order.indexOf(tone)
-        val content = view.resolveContent(H.toFloat()) as AiTabView.Content.Cards
-        val availW = W - 2 * AiCardMath.ROW_PAD_SIDE
-        val r = AiCardMath.cardRects(5, availW)[index]
-        val cy = content.translateRowH + (content.toneRowH - content.hintH) / 2f
+        val l = cards(view).layout
+        val r = l.cards[index]
+        val cy = (l.rowTop + l.rowBottom) / 2f
         // A card past the row's right edge is only reachable by scrolling
         // the row to its end first, as a finger would.
         var scroll = 0f
-        if (AiCardMath.ROW_PAD_SIDE + r.x + r.width > W - AiCardMath.ROW_PAD_SIDE) {
+        if (r.right > W - AiCardMath.ROW_PAD_SIDE) {
             dragTonesToEnd(view, cy)
-            scroll = AiCardMath.maxScroll(5, availW)
+            scroll = l.maxScroll
         }
-        val cx = AiCardMath.ROW_PAD_SIDE + r.x - scroll + r.width / 2f
+        val cx = r.centerX - scroll
         assertTrue("card centre x=$cx is off-screen", cx in 0f..W.toFloat())
         return cx to cy
     }
@@ -349,29 +341,27 @@ class ToolsTabAiTest {
         return m
     }
 
-    /** The first tone card's box at [W]×[H] (scale 1, unscrolled). */
+    /** The first tone card's box at [W]×[H] (scale 1, unscrolled), in whole pixels. */
     private fun firstToneBox(c: AiTabView.Content.Cards): android.graphics.Rect {
-        val r = AiCardMath.cardRects(5, W - 2 * AiCardMath.ROW_PAD_SIDE)[0]
-        val left = (AiCardMath.ROW_PAD_SIDE + r.x).toInt()
-        val top = (c.translateRowH + AiCardMath.ROW_PAD_TOP).toInt()
-        val bottom = (c.translateRowH + c.toneRowH - c.hintH - AiCardMath.ROW_PAD_BOTTOM).toInt()
-        return android.graphics.Rect(left, top, left + r.width.toInt(), bottom)
+        val b = c.layout.cards[0]
+        return android.graphics.Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
     }
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun `free tone cards are drawn padlocked and dimmed, with the hint under them`() {
         val view = newView(FakeHost(proUnlocked = false))
-        val c = view.resolveContent(H.toFloat()) as AiTabView.Content.Cards
+        val c = cards(view)
         val bmp = drawn(view)
         val box = firstToneBox(c)
-        // Padlock body: 44-unit badge inset 24 from the top-right corner;
-        // its solid body sits a little below the badge's centre.
-        val lock = bmp.getPixel(box.right - 24 - 22, box.top + 24 + 22 + 8)
+        val s = c.layout.scale
+        // Padlock: a 32-spec-px badge inset 20 from the top-right corner; its solid body
+        // (rows 10..21 of the 24 grid) sits below the badge's centre.
+        val lock = bmp.getPixel((box.right - 36 * s).toInt(), (box.top + 40 * s).toInt())
         assertEquals(0x8A.toFloat(), Color.red(lock).toFloat(), 6f)
         assertEquals(0x8A.toFloat(), Color.blue(lock).toFloat(), 6f)
         // Icon and label at 70% white over the card: nothing reaches full white.
-        val bright = maxChannel(bmp, android.graphics.Rect(box.left, box.top + 80, box.right, box.bottom))
+        val bright = maxChannel(bmp, android.graphics.Rect(box.left, (box.top + 70 * s).toInt(), box.right, box.bottom))
         assertTrue("locked content max=$bright", bright in 150..210)
         val hint = maxChannel(bmp, android.graphics.Rect(0, box.bottom + 4, W, H))
         assertTrue("hint strip max=$hint", hint > 0x60)
@@ -381,12 +371,13 @@ class ToolsTabAiTest {
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun `Pro tone cards are drawn with no padlock, full-white, and no hint`() {
         val view = newView(FakeHost(proUnlocked = true))
-        val c = view.resolveContent(H.toFloat()) as AiTabView.Content.Cards
+        val c = cards(view)
         val bmp = drawn(view)
         val box = firstToneBox(c)
-        val lockSpot = bmp.getPixel(box.right - 24 - 22, box.top + 24 + 22 + 8)
+        val s = c.layout.scale
+        val lockSpot = bmp.getPixel((box.right - 36 * s).toInt(), (box.top + 40 * s).toInt())
         assertTrue("no padlock on a Pro card", Color.red(lockSpot) < 0x50)
-        val bright = maxChannel(bmp, android.graphics.Rect(box.left, box.top + 80, box.right, box.bottom))
+        val bright = maxChannel(bmp, android.graphics.Rect(box.left, (box.top + 70 * s).toInt(), box.right, box.bottom))
         assertTrue("Pro content max=$bright", bright > 240)
         assertEquals(0, maxChannel(bmp, android.graphics.Rect(0, box.bottom + 2, W, H)))
     }
@@ -465,12 +456,8 @@ class ToolsTabAiTest {
     fun `item6-i Redo after Translate re-fires translateText, not aiRewrite`() {
         val host = FakeHost()
         val view = newView(host)
-        val content = view.resolveContent(H.toFloat()) as AiTabView.Content.Cards
-        val availW = W - 2 * AiCardMath.ROW_PAD_SIDE
-        val r = AiCardMath.cardRects(1, availW)[0]
-        val cx = AiCardMath.ROW_PAD_SIDE + r.x + r.width / 2f
-        val cy = content.translateRowH / 2f
-        tap(view, cx, cy)
+        val chip = cards(view).layout.chip
+        tap(view, chip.centerX, chip.centerY)
         view.onAiRewrite("El zorro...")
         host.calls.clear()
 
@@ -530,7 +517,7 @@ class ToolsTabAiTest {
     fun `empty AI availability shows the empty-state row, not the tone cards`() {
         val host = FakeHost(aiAvailable = false)
         val view = newView(host)
-        val content = view.resolveContent(H.toFloat())
+        val content = view.resolveContent(W.toFloat(), H.toFloat())
         assertTrue(content is AiTabView.Content.Empty)
     }
 
@@ -538,7 +525,7 @@ class ToolsTabAiTest {
     fun `tapping Get models for your phone opens Settings' ai section`() {
         val host = FakeHost(aiAvailable = false)
         val view = newView(host)
-        val content = view.resolveContent(H.toFloat()) as AiTabView.Content.Empty
+        val content = view.resolveContent(W.toFloat(), H.toFloat()) as AiTabView.Content.Empty
         // The CTA sits somewhere in the lower portion of the vertically-
         // centred empty-state block (heading/sub/carousel/button stacked,
         // justify-content:center) — its exact Y depends on StaticLayout's
@@ -546,8 +533,8 @@ class ToolsTabAiTest {
         // test deliberately does not re-derive (that's [AiTabView]'s own
         // layout code, not something worth duplicating here). Sweep a
         // handful of Y fractions of the empty row instead of pinning one.
-        val emptyRowTop = content.rowH
-        val emptyRowH = H - content.rowH
+        val emptyRowTop = content.belowChip
+        val emptyRowH = H - content.belowChip
         var fired = false
         for (frac in listOf(0.7f, 0.75f, 0.8f, 0.85f, 0.9f, 0.95f)) {
             if (fired) break
