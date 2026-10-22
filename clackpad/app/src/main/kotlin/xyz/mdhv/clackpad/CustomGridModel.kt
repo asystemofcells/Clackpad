@@ -5,8 +5,9 @@ package xyz.mdhv.clackpad
  * (no Context/View/prefs) so every rule of the editor is a plain-JVM unit test, and the screen is a
  * thin view over it.
  *
- * One STRING per cell — `""` blank, `"A"`..`"Z"` a letter, or one of [KbConfig.CUSTOM_GRID_TOKENS]
- * (`space`, `bksp`, `enter`, `shift`). [serialize] writes the exact saved format [KbConfig] reads:
+ * One STRING per cell — `""` blank, `"A"`..`"Z"` a letter, one of [KbConfig.CUSTOM_GRID_TOKENS]
+ * (`space`, `bksp`, `enter`, `shift`) or one of [KbConfig.CUSTOM_GRID_PUNC_TOKENS] (`comma`,
+ * `period`, ... — a punctuation key as a cell, round 22). [serialize] writes the exact saved format [KbConfig] reads:
  * a row holding no token stays the plain character string it always was (so a grid nobody has put
  * a special key on round-trips byte for byte and merely OPENING the editor never rewrites the
  * pref), a row holding any token switches to the pipe-joined token grammar
@@ -123,8 +124,13 @@ class CustomGridModel private constructor(
      * the grid also moves the whole bar ([moveKey]'s rule for a bar target). Only a NEW spacebar
      * (an unplaced Space, or a [fresh] copy) is created here, and it comes out two cells wide when
      * a blank neighbour allows it — the board's own spacebar is two columns wide, so a one-cell bar
-     * would be a regression ([growNewSpace]). Placing a letter that is NOT in the grid yet, or a
-     * fresh copy, directly onto a bar cell replaces just that one cell.
+     * would be a regression ([growNewSpace]).
+     *
+     * A key that is NOT in the grid yet (an unplaced letter, a fresh copy) landing on a spacebar has
+     * no cell to hand the bar in exchange, so it takes the one cell and the bar stays ONE bar: a hit
+     * on an end cell narrows it by one; a hit on a middle cell keeps the longer side (the left one
+     * on a tie) and blanks the other side's cells ([cutBar]) — never two bars. (It used to replace
+     * just the cell and leave a bar torn in two, which the palette reported as "placed · 2 bars".)
      */
     fun put(key: String, r: Int, c: Int, fresh: Boolean = false): String {
         if (!inBounds(r, c)) return ""
@@ -138,9 +144,25 @@ class CustomGridModel private constructor(
             grid[r][c] = key
             return ""
         }
+        if (occupant == "space" && key != "space") cutBar(r, c)
         grid[r][c] = key
         if (key == "space") growNewSpace(r, c)
         return occupant
+    }
+
+    /**
+     * Makes room for another key at ([r],[c]), a cell of a spacebar, WITHOUT leaving two bars: the
+     * cell itself is left for the caller to overwrite. On an end cell nothing else changes (the bar
+     * is one cell narrower afterwards); on a middle cell the shorter side's cells go blank so the
+     * longer side stays one bar (the left side when both are as long).
+     */
+    private fun cutBar(r: Int, c: Int) {
+        val run = spaceRun(r, c) ?: return
+        val before = c - run.first
+        val after = run.last - c
+        if (before == 0 || after == 0) return
+        if (before >= after) for (i in c + 1..run.last) grid[r][i] = ""
+        else for (i in run.first until c) grid[r][i] = ""
     }
 
     /** A freshly placed one-cell spacebar at ([r],[c]) takes the blank cell on its right, else on its left. */
@@ -269,6 +291,9 @@ class CustomGridModel private constructor(
             if (cell.length == 1 && cell[0] in 'a'..'z') cell.uppercase() else cell
 
         fun isLetter(cell: String): Boolean = cell.length == 1 && cell[0] in 'A'..'Z'
+
+        /** A punctuation key token (`comma`, `period`, ... — [KbConfig.CUSTOM_GRID_PUNC_TOKENS]). */
+        fun isPunc(cell: String): Boolean = cell in KbConfig.CUSTOM_GRID_PUNC_TOKENS
 
         /** Builds the model from saved row strings (either grammar; mixed grids are fine). An empty
          *  list yields one blank 1x1 grid; rows/columns beyond the editor's bounds are cut. */

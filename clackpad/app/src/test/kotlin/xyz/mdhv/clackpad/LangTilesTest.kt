@@ -165,8 +165,11 @@ class LangTilesTest {
     private fun dictionaryRow(widthDp: Float, padDp: Float = widthDp * 24f / 1637f) =
         LangTiles.layout(width = widthDp, count = 9, unit = 1f, padX = padDp, hitPadTop = 8f, hitPadBottom = 16f)
 
-    /** The row exactly as [DefineContentView] asks for it, in dp: a tab [tabDp] wide whose body is
-     *  [bodyDu] design units high on a [tabWDu]-wide board, less the search box, paddings and the least entry room. */
+    /** A MODEL of the row as [DefineContentView] asks for it, in dp: a tab [tabDp] wide whose body is
+     *  [bodyDu] design units high on a [tabWDu]-wide board, less the search box, paddings and the least entry room.
+     *  It keeps the round-21 constants (a 104 du search box, 205 du of entry) so the arithmetic these tests pin does not
+     *  move with the tab's: the real numbers (a 140 du+ search box, the two-tier room rule, the 28dp last resort) are
+     *  pinned against the live view in [ToolsTabDefineTest] and [ToolsTabDefineRowScrollTest]. */
     private fun fittedRow(tabDp: Float, bodyDu: Float = 650f, tabWDu: Float = 1637f): LangTiles.Layout {
         val duPerDp = tabWDu / tabDp
         val budgetDu = (bodyDu - (104f + 12f + 10f) - 205f).coerceAtLeast(0f)
@@ -226,21 +229,24 @@ class LangTilesTest {
     }
 
     @Test
-    fun `a short landscape body draws the tiles shorter, never under 28dp, and never wraps`() {
+    fun `a short landscape body draws the tiles shorter than 48dp, but never under the 44dp touch floor, and never wraps`() {
         // tab 7/8 of the board, 2800 x 455 design units
         for (boardDp in listOf(960f, 896f, 840f, 800f, 740f, 700f, 640f, 600f)) {
             val tabDp = boardDp * 0.875f
             val lay = fittedRow(tabDp, bodyDu = 455f, tabWDu = 2800f)
             assertEquals("${boardDp}dp wraps", 1, lay.rows)
             val h = lay.tiles[0].height()
-            assertTrue("${boardDp}dp: tiles are ${h}dp tall", h >= 28f - 0.01f && h <= 48f + 0.01f)
+            // round 22: the floor was 28dp (a 35dp tile on the user's 896dp phone); it is the 44dp touch floor now
+            assertTrue("${boardDp}dp: tiles are ${h}dp tall", h >= 44f - 0.01f && h <= 48f + 0.01f)
             val duPerDp = 2800f / tabDp
             val outDu = 455f - 104f - 12f - lay.height * duPerDp - 10f
-            if (h > 28.01f) assertTrue("${boardDp}dp leaves ${outDu} du", outDu >= 204.5f)
             println("landscape %4.0fdp: tile %.1f x %.1f dp, entry area %.0f du".format(boardDp, lay.tiles[0].width(), h, outDu))
         }
-        // the user's own phone: 896dp lands at ~35dp tall, a bigger tile than the old 108 du (30dp) row
-        assertEquals(34.7f, fittedRow(896f * 0.875f, 455f, 2800f).tiles[0].height(), 0.3f)
+        // the user's own phone: 896dp is a 44dp tile now (it was ~35dp, and 30dp before that)
+        assertEquals(44f, fittedRow(896f * 0.875f, 455f, 2800f).tiles[0].height(), 0.01f)
+        // a caller that asks for a lower floor still gets it (the painter's side-by-side form exists for it)
+        val low = LangTiles.layout(width = 784f, count = 9, unit = 1f, padX = 8f, maxHeight = 30f, minTileHeightDp = 28f)
+        assertEquals(30f, low.tiles[0].height(), 0.01f)
     }
 
     @Test
@@ -250,7 +256,7 @@ class LangTilesTest {
             for ((tabDp, body, tabW) in listOf(Triple(w, 650f, 1637f), Triple(w * 0.875f, 455f, 2800f))) {
                 val lay = fittedRow(tabDp, body, tabW)
                 assertEquals(9, lay.tiles.size)
-                assertTrue(lay.tiles.all { it.height() >= 28f - 0.01f && it.width() > 0f })
+                assertTrue(lay.tiles.all { it.height() >= 44f - 0.01f && it.width() > 0f })
                 assertTrue(lay.tiles.all { it.left >= 0f && it.right <= tabDp + 0.01f })
                 assertTrue(lay.height.isFinite() && lay.height > 0f)
             }

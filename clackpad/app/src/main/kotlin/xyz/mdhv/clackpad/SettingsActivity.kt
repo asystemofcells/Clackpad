@@ -1427,13 +1427,22 @@ class SettingsActivity : Activity() {
             Opt("colemak","Colemak", seg = "CM")
         ), d, "QWERTZ (German) swaps Y and Z; AZERTY (French) uses the A-Z-E-R-T-Y row; Dvorak and Colemak are alternate layouts built for typing speed. On this keyboard's compact grid they're a close match to the full desktop layout, not a perfect one."))
 
+        // Round 22: tapping Custom remembers the geometry it was chosen from (layout_geometry_before_custom), so
+        // someone who was on Ortholinear starts the grid editor — and the board, until a grid is saved — from the
+        // ortho arrangement instead of the staggered one. Choosing Staggered/Ortho forgets it.
+        var geometryNow = KbConfig.layoutGeometry(prefs)
         add(carSelect("Grid Geometry", "layout_geometry", "staggered", listOf(
             Opt("staggered","Staggered", seg = "Stag"),
             Opt("ortho","Ortholinear", seg = "Ortho"),
             Opt("custom","Custom Grid", seg = "Custom")
-        ), d, "Staggered is the classic offset-row typewriter grid. Ortholinear lines the same letters up in straight, unstaggered columns (Planck-style). Custom Grid uses your own row/column layout below instead, ignoring the letter layout above."))
+        ), d, "Staggered is the classic offset-row typewriter grid. Ortholinear lines the same letters up in straight, unstaggered columns (Planck-style). Custom Grid uses your own row/column layout below instead, ignoring the letter layout above.") { picked ->
+            if (picked == "custom" && geometryNow != "custom") prefs.edit().putString("layout_geometry_before_custom", geometryNow).apply()
+            else if (picked != "custom") prefs.edit().remove("layout_geometry_before_custom").apply()
+            geometryNow = picked
+            customGridStarterRefresh?.invoke()
+        })
 
-        add(sectionHeader("Custom Grid", d, "This is the whole keyboard: the 26 letters AND Space, Enter, Backspace and Shift are keys you can move. Tap a key, then tap another cell to swap them; tap an empty cell, then a key in Special keys, to place it. Use the row/column steppers to reshape the grid — every one of the 26 letters must be placed exactly once before Grid Geometry's Custom option will actually render this instead of Staggered. Portrait only: landscape keeps its own key shapes and uses just your letters' order."))
+        add(sectionHeader("Custom Grid", d, "This is the whole keyboard: the 26 letters AND Space, Enter, Backspace, Shift and the punctuation keys are keys you can move. Tap a key, then tap another cell to swap them; tap an empty cell, then a key below, to place it. The grid scrolls sideways when its columns would be narrower than a fingertip. Use the row/column steppers to reshape the grid — every one of the 26 letters must be placed exactly once before Grid Geometry's Custom option will actually render this instead of Staggered. Portrait only: landscape keeps its own key shapes and uses just your letters' order."))
         add(customGridEditor(d))
 
         add(boolCar("Uppercase keycaps", "caps_on_keys", true, d,
@@ -1556,6 +1565,18 @@ class SettingsActivity : Activity() {
         GridSpecialKey("shift", "Shift", R.drawable.ic_fn_shift),
     )
 
+    /** What TalkBack and the editor's own sentences call each punctuation key
+     *  ([KbConfig.CUSTOM_GRID_PUNC_TOKENS], in the board's punctuation-row order). */
+    private val CUSTOM_GRID_PUNC_NAMES: Map<String, String> = linkedMapOf(
+        "comma" to "Comma", "period" to "Full stop", "question" to "Question mark", "exclaim" to "Exclamation mark",
+        "apostrophe" to "Apostrophe", "colon" to "Colon", "semicolon" to "Semicolon", "hyphen" to "Hyphen",
+        "at" to "At sign", "hash" to "Hash",
+    )
+
+    /** Set by [customGridEditor]: re-reads the starter grid (the real default board for the geometry the user
+     *  is on / came from) while nothing has been saved yet, so tapping Ortholinear or Custom above updates it. */
+    private var customGridStarterRefresh: (() -> Unit)? = null
+
     private fun customGridEditor(d: Float): View {
         fun parseRows(text: String): List<String>? = runCatching {
             val arr = org.json.JSONArray(text)
@@ -1576,25 +1597,55 @@ class SettingsActivity : Activity() {
         fun specialOf(token: String) = CUSTOM_GRID_SPECIALS.firstOrNull { it.token == token }
         fun keyName(cell: String): String = when {
             CustomGridModel.isLetter(cell) -> "letter $cell"
+            CustomGridModel.isPunc(cell) -> CUSTOM_GRID_PUNC_NAMES[cell]?.lowercase() ?: cell
             else -> specialOf(cell)?.name ?: cell
         }
 
         val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        // The grid: rows of keycaps (gridBox) inside a sideways scroller inside the dark rounded box
+        // (gridFrame). A cell is never narrower than 44dp (CustomGridScrollMath.MIN_CELL_DP): ten
+        // columns do not share a phone's width at that size, so the area scrolls, with a fade and a
+        // chevron on each side that has more, and the overview strip below shows where the window is.
+        val gridPadPx = 4 * d
         val gridBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                cornerRadius = 14*d; setColor(Color.parseColor("#0C0B12"))
-                setStroke((1*d).toInt().coerceAtLeast(1), Color.parseColor("#242231"))
-            }
-            setPadding((4*d).toInt(), (6*d).toInt(), (4*d).toInt(), (6*d).toInt())
+            setPadding(gridPadPx.toInt(), (6*d).toInt(), gridPadPx.toInt(), (6*d).toInt())
+        }
+        val gridScroll = CustomGridScrollView(this).apply {
+            cols = model.cols; minCellPx = CustomGridScrollMath.MIN_CELL_DP * d; padPx = gridPadPx
+            edgeColor = Color.parseColor("#0C0B12")
+            addView(gridBox, android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        // The box draws its own fill and outline (CustomGridFrame): the outline stays above the scroller's edge fades.
+        val gridFrame = CustomGridFrame(this).apply {
+            fillColor = Color.parseColor("#0C0B12"); strokeColor = Color.parseColor("#242231")
+            radiusPx = 14*d; strokePx = (1*d).coerceAtLeast(1f)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = (8*d).toInt() }
             contentDescription = "Custom key grid"
+            addView(gridScroll, android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        val overview = CustomGridOverviewView(this).apply {
+            accent = ACCENT
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (44*d).toInt())
+                .apply { topMargin = (6*d).toInt() }
+            visibility = View.GONE
         }
         val dimsLabel = TextView(this).apply {
             textSize = 12f; setTextColor(SUB)
             setPadding(0, (10*d).toInt(), 0, 0)
+        }
+        // Shown only while the grid is wider than the screen (the overview strip's caption).
+        val scrollHint = TextView(this).apply {
+            textSize = 11.5f; setTextColor(SUB)
+            text = "Swipe the grid sideways, or drag in the strip above, to reach every column."
+            // The strip above is a pointer aid and hidden from TalkBack; what a TalkBack user can do is scroll the grid itself.
+            contentDescription = "The key grid is wider than the screen. Scroll it sideways with TalkBack's scroll actions or a two-finger swipe to reach every column."
+            setPadding((2*d).toInt(), (2*d).toInt(), 0, 0)
+            visibility = View.GONE
         }
         val statusText = TextView(this).apply {
             textSize = 12.5f
@@ -1631,7 +1682,7 @@ class SettingsActivity : Activity() {
             }
             statusNote.setTextColor(if (covers.isNotEmpty()) AMBER else SUB)
             dimsLabel.text = "${model.rowCount} row${if (model.rowCount == 1) "" else "s"} × ${model.cols} column${if (model.cols == 1) "" else "s"}" +
-                if (usingDefault) " · your current layout (edit to customise)" else ""
+                if (usingDefault) " · your current layout" else ""
         }
         fun pushJsonFromGrid() {
             syncingJson = true
@@ -1714,6 +1765,34 @@ class SettingsActivity : Activity() {
                 })
             }
             dv.addView(tokenGrid)
+            // The punctuation keys: five to a line, each a further copy in THIS cell.
+            val puncGrid = android.widget.GridLayout(this).apply {
+                columnCount = 5; setPadding(0, (4*d).toInt(), 0, 0)
+            }
+            KbConfig.CUSTOM_GRID_PUNC_TOKENS.forEach { (token, ch) ->
+                val isHere = cur == token
+                puncGrid.addView(TextView(this).apply {
+                    text = ch; gravity = Gravity.CENTER; textSize = 17f
+                    setTypeface(null, Typeface.BOLD)
+                    contentDescription = CUSTOM_GRID_PUNC_NAMES[token] ?: ch
+                    setTextColor(if (isHere) Color.parseColor("#0A0910") else FG)
+                    background = GradientDrawable().apply {
+                        cornerRadius = 10*d
+                        if (isHere) setColor(ACCENT)
+                        else { setColor(CARD); setStroke((1*d).toInt().coerceAtLeast(1), Color.parseColor("#2A2738")) }
+                    }
+                    layoutParams = android.widget.GridLayout.LayoutParams().apply {
+                        width = (44*d).toInt(); height = (44*d).toInt()
+                        setMargins((3*d).toInt(), (3*d).toInt(), (3*d).toInt(), (3*d).toInt())
+                    }
+                    isClickable = true
+                    setOnClickListener {
+                        if (!isHere) { model.put(token, r, c, fresh = true); selCell = null; commit() }
+                        dlg.dismiss()
+                    }
+                })
+            }
+            dv.addView(puncGrid)
             dv.addView(TextView(this).apply {
                 text = "Clear this key"; gravity = Gravity.CENTER; textSize = 14f
                 setTextColor(if (cur.isEmpty()) Color.parseColor("#4A4658") else Color.parseColor("#FF6B6B"))
@@ -1723,20 +1802,34 @@ class SettingsActivity : Activity() {
                 isClickable = cur.isNotEmpty()
                 if (cur.isNotEmpty()) setOnClickListener { model.clear(r, c); selCell = null; commit(); dlg.dismiss() }
             })
+            // The picker is 520dp tall in all (letters, specials, punctuation, Clear): on a short window or a landscape
+            // phone the dialog is shorter than that, so the content scrolls instead of being cut off.
+            val dvScroll = android.widget.ScrollView(this).apply {
+                isFillViewport = false
+                addView(dv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
             dlg = android.app.AlertDialog.Builder(this)
                 .setTitle("Row ${r + 1}, Column ${c + 1}")
-                .setView(dv)
+                .setView(dvScroll)
                 .setNegativeButton("Cancel", null)
                 .create()
             dlg.show()
         }
 
         // ── taps ─────────────────────────────────────────────────────────────────────────────────
+        /** Scrolls the grid so the key at ([r],[c]) — a spacebar's whole run — is on screen once the rows
+         *  have been rebuilt and laid out (a no-op while the whole grid fits). */
+        fun revealKey(r: Int, c: Int) {
+            val run = if (model.cell(r, c) == "space") model.spaceRun(r, c) else null
+            gridScroll.revealColumns(run?.first ?: c, run?.last ?: c)
+        }
+
         fun onCellTap(r: Int, c: Int) {
             val armed = armedKey
             if (armed != null) {
                 model.put(armed, r, c, fresh = armedFresh)
                 armedKey = null; selCell = null
+                revealKey(r, c)
                 commit(); return
             }
             val sc = selCell
@@ -1746,24 +1839,25 @@ class SettingsActivity : Activity() {
                 model.cell(sc.first, sc.second).isEmpty() -> selCell = r to c
                 else -> {
                     // Select-then-tap: the two swap (a spacebar moves as one key).
-                    if (model.moveKey(sc.first, sc.second, r, c)) { selCell = null; commit(); return }
+                    if (model.moveKey(sc.first, sc.second, r, c)) { selCell = null; revealKey(r, c); commit(); return }
                     selCell = r to c      // refused (a spacebar onto another spacebar): just move the selection
                 }
             }
+            selCell?.let { (sr, scl) -> revealKey(sr, scl) }
             refreshUi()
         }
 
-        /** A palette key (a special key, or an unplaced letter) was tapped. */
+        /** A palette key (a special key, a punctuation key, or an unplaced letter) was tapped. */
         fun onChipTap(key: String) {
             if (armedKey == key) { armedKey = null; refreshUi(); return }
             val sc = selCell
             if (sc != null) {
                 // "A cell, then the key": it goes into that cell (a placed key swaps places with it).
                 model.put(key, sc.first, sc.second)
-                selCell = null; commit(); return
+                selCell = null; revealKey(sc.first, sc.second); commit(); return
             }
             val at = model.firstOf(key)
-            if (at != null) { selCell = at; armedKey = null }      // already placed: select it to move it
+            if (at != null) { selCell = at; armedKey = null; revealKey(at.first, at.second) }   // already placed: select it to move it
             else { armedKey = key; armedFresh = true }              // unplaced: tap a cell to place it
             refreshUi()
         }
@@ -1772,6 +1866,7 @@ class SettingsActivity : Activity() {
         val rowH = (48*d).toInt()
         fun rebuildGrid() {
             gridBox.removeAllViews()
+            gridScroll.cols = model.cols
             for (r in 0 until model.rowCount) {
                 val rowView = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -1792,6 +1887,7 @@ class SettingsActivity : Activity() {
                         when {
                             cell.isEmpty() -> look = CustomGridKeyCapView.Look.BLANK
                             CustomGridModel.isLetter(cell) -> { look = CustomGridKeyCapView.Look.LETTER; label = cell }
+                            CustomGridModel.isPunc(cell) -> { look = CustomGridKeyCapView.Look.LETTER; label = KbConfig.CUSTOM_GRID_PUNC_TOKENS.getValue(cell) }
                             special != null -> {
                                 look = CustomGridKeyCapView.Look.SPECIAL
                                 spaceBar = special.isSpace
@@ -1887,7 +1983,7 @@ class SettingsActivity : Activity() {
                     ))
                 }
                 val actions = ArrayList<View>(3)
-                if (!cellKey.isNullOrEmpty() && cellKey in KbConfig.CUSTOM_GRID_TOKENS) {
+                if (!cellKey.isNullOrEmpty() && KbConfig.isCustomGridToken(cellKey)) {
                     actions += barButton("Copy", FG) { armedKey = cellKey; armedFresh = true; selCell = null; refreshUi() }
                 }
                 if (cellKey.isNullOrEmpty()) {
@@ -1904,7 +2000,7 @@ class SettingsActivity : Activity() {
         }
 
         // ── the "Special keys" palette ───────────────────────────────────────────────────────────
-        fun paletteChip(key: String, name: String, status: String, statusColor: Int, special: GridSpecialKey?, lit: Boolean): View {
+        fun paletteChip(key: String, name: String, status: String, statusColor: Int, special: GridSpecialKey?, lit: Boolean, spoken: String = status): View {
             val chip = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding((8*d).toInt(), (6*d).toInt(), (10*d).toInt(), (6*d).toInt())
@@ -1914,7 +2010,7 @@ class SettingsActivity : Activity() {
                     setStroke(((if (lit) 2f else 1f)*d).toInt().coerceAtLeast(1), if (lit) ACCENT else Color.parseColor("#2A2738"))
                 }
                 isClickable = true
-                contentDescription = "$name, $status"
+                contentDescription = "$name, $spoken"
                 setOnClickListener { onChipTap(key) }
             }
             chip.addView(CustomGridKeyCapView(this, d).apply {
@@ -1931,7 +2027,14 @@ class SettingsActivity : Activity() {
                 maxLines = 1; ellipsize = null      // "Backspace" shrinks (down to 10sp) rather than break mid-word
                 setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
             })
-            col.addView(TextView(this).apply { text = status; textSize = 11.5f; setTextColor(statusColor); maxLines = 3 })
+            // The state is ONE short line (it shrinks, down to 9sp, before it would wrap): at 360dp a chip's text
+            // column is ~90dp, and a three-line "placed · 2 cells wide" made the four chips uneven.
+            col.addView(TextView(this).apply {
+                text = status; textSize = 11.5f; setTextColor(statusColor)
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                setAutoSizeTextTypeUniformWithConfiguration(9, 11, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                tag = "chipStatus"
+            })
             chip.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             return chip
         }
@@ -1959,17 +2062,28 @@ class SettingsActivity : Activity() {
                 pair.forEachIndexed { i, sp ->
                     val cells = model.count(sp.token)
                     val fixed = sp.token in KbConfig.CUSTOM_GRID_FIXED_TOKENS
+                    // The state is ONE short line of at most 12 characters, so all four chips draw it at the same size even in a
+                    // 72dp text column (320dp): the long form is the chip's spoken description, below.
                     val (status, color) = when {
                         sp.isSpace && cells > 0 -> {
                             val bars = model.spaceBars()
-                            (if (bars == 1) "placed · $cells cell${if (cells == 1) "" else "s"} wide" else "placed · $bars bars") to FG
+                            (if (bars == 1) "$cells wide" else "$bars bars") to FG
                         }
-                        cells > 0 -> (if (cells == 1) "placed" else "placed · ×$cells") to FG
-                        fixed -> "unplaced — default spot" to AMBER
-                        shiftOnRow -> "not in grid · on the Trackpad Row" to SUB
-                        else -> "not in grid · no Shift on your board" to AMBER
+                        cells > 0 -> (if (cells == 1) "placed" else "placed ×$cells") to FG
+                        fixed -> "default spot" to AMBER
+                        shiftOnRow -> "Trackpad Row" to SUB
+                        else -> "not on board" to AMBER
                     }
-                    line.addView(paletteChip(sp.token, sp.name, status, color, sp, litToken == sp.token),
+                    // TalkBack gets the long form of the short line above.
+                    val spoken = when {
+                        sp.isSpace && cells > 0 && model.spaceBars() == 1 -> "placed, $cells cell${if (cells == 1) "" else "s"} wide"
+                        sp.isSpace && cells > 0 -> "placed as ${model.spaceBars()} separate bars"
+                        cells > 0 -> if (cells == 1) "placed" else "placed $cells times"
+                        fixed -> "not in the grid; the board puts it at its default spot"
+                        shiftOnRow -> "not in the grid; Shift is on the Trackpad Row"
+                        else -> "not in the grid, and your board has no Shift key"
+                    }
+                    line.addView(paletteChip(sp.token, sp.name, status, color, sp, litToken == sp.token, spoken),
                         LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = (8*d).toInt() })
                 }
                 paletteBox.addView(line)
@@ -2004,18 +2118,60 @@ class SettingsActivity : Activity() {
                 }
                 paletteBox.addView(tray)
             }
-            // The punctuation row: a whole optional ROW under the grid (its own pref), not a grid cell.
+            // PUNCTUATION: the board's ten punctuation keys are cells like any other (round 22): tap one,
+            // then a cell. The optional punctuation ROW under the grid is a separate fixed row.
             paletteBox.addView(TextView(this).apply {
-                text = "PUNCTUATION ROW"; textSize = 11.5f; setTextColor(SUB)
+                text = "PUNCTUATION"; textSize = 11.5f; setTextColor(SUB)
                 setTypeface(null, Typeface.BOLD); letterSpacing = 0.12f
                 setPadding(0, (18*d).toInt(), 0, (2*d).toInt())
             })
+            paletteBox.addView(TextView(this).apply {
+                text = "Move any of these like the other keys: tap one, then a cell. A key placed here is an extra copy next to the fixed punctuation row below. Comma and full stop are also on the spacebar: pull it right for , and left for ."
+                textSize = 12f; setTextColor(SUB)
+                setPadding(0, 0, 0, (6*d).toInt())
+            })
+            PortraitKeyPlan.PUNC_CHARS.chunked(5).forEach { chars ->
+                val prow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                        .apply { topMargin = (6*d).toInt() }
+                }
+                chars.forEachIndexed { i, ch ->
+                    val token = KbConfig.CUSTOM_GRID_PUNC_TOKENS.entries.first { it.value == ch }.key
+                    val name = CUSTOM_GRID_PUNC_NAMES[token] ?: ch
+                    val n = model.count(token)
+                    val lit = litToken == token
+                    val chip = android.widget.FrameLayout(this).apply {
+                        minimumHeight = (44*d).toInt()
+                        background = GradientDrawable().apply {
+                            cornerRadius = 12*d; setColor(if (lit) Color.parseColor("#241F45") else CARD)
+                            setStroke(((if (lit) 2f else 1f)*d).toInt().coerceAtLeast(1),
+                                if (lit) ACCENT else if (n > 0) Color.parseColor("#668E7BFF") else Color.parseColor("#2A2738"))
+                        }
+                        isClickable = true
+                        contentDescription = "$name, " + when { n == 0 -> "not in the grid"; n == 1 -> "placed"; else -> "placed $n times" }
+                        setOnClickListener { onChipTap(token) }
+                    }
+                    chip.addView(CustomGridKeyCapView(this, d).apply {
+                        look = CustomGridKeyCapView.Look.LETTER; label = ch; mini = true; accent = ACCENT; inset = 1*d
+                    }, android.widget.FrameLayout.LayoutParams((40*d).toInt(), (34*d).toInt(), Gravity.CENTER))
+                    if (n > 0) chip.addView(TextView(this).apply {
+                        text = if (n == 1) "✓" else "×$n"; textSize = 9.5f; setTextColor(ACCENT)
+                        setTypeface(null, Typeface.BOLD)
+                    }, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END)
+                        .apply { topMargin = (3*d).toInt(); marginEnd = (6*d).toInt() })
+                    prow.addView(chip, LinearLayout.LayoutParams(0, (44*d).toInt(), 1f).apply { if (i > 0) marginStart = (6*d).toInt() })
+                }
+                paletteBox.addView(prow)
+            }
+            // The fixed punctuation ROW: all ten keys in one row under the grid (its own pref).
             val puncOn = prefs.getBoolean("punc_row", false)
             val puncHead = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, (10*d).toInt(), 0, 0)
             }
             puncHead.addView(TextView(this).apply {
-                text = "A fixed row under the grid — it stays where it is. Comma and full stop are also on the spacebar: pull it right for , and left for ."
+                text = "Fixed punctuation row — all ten keys in one row under the grid; it stays where it is."
                 textSize = 12f; setTextColor(SUB)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = (10*d).toInt() })
             puncHead.addView(TextView(this).apply {
@@ -2034,19 +2190,6 @@ class SettingsActivity : Activity() {
                 }
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (44*d).toInt()))
             paletteBox.addView(puncHead)
-            val puncStrip = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                alpha = if (puncOn) 1f else 0.4f
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (34*d).toInt()).apply { topMargin = (8*d).toInt() }
-                contentDescription = "Punctuation row keys: " + PortraitKeyPlan.PUNC_CHARS.joinToString(" ")
-            }
-            PortraitKeyPlan.PUNC_CHARS.forEach { ch ->
-                puncStrip.addView(CustomGridKeyCapView(this, d).apply {
-                    look = CustomGridKeyCapView.Look.LETTER; label = ch; mini = true; accent = ACCENT; inset = 1.5f*d
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-                })
-            }
-            paletteBox.addView(puncStrip)
             paletteBox.addView(TextView(this).apply {
                 text = "The number row and adaptive row (Extra Rows & Rails, below) are fixed rows too."
                 textSize = 12f; setTextColor(SUB)
@@ -2082,20 +2225,42 @@ class SettingsActivity : Activity() {
             })
         }
 
+        // The overview strip + its caption exist only while the grid is wider than the screen; the strip's
+        // frame is the part the scroller shows, and a tap or drag on it moves that window.
+        fun syncOverview() {
+            val scrolls = gridScroll.scrolls()
+            val vis = if (scrolls) View.VISIBLE else View.GONE
+            if (overview.visibility != vis) overview.visibility = vis
+            if (scrollHint.visibility != vis) scrollHint.visibility = vis
+            if (!scrolls) return
+            val (a, b) = CustomGridScrollMath.viewportFractions(gridScroll.scrollX, gridScroll.viewportWidthPx(), gridScroll.contentWidthPx())
+            overview.setWindow(a, b)
+        }
+        gridScroll.onWindowChanged = { syncOverview() }
+        gridScroll.onScrollableChanged = { syncOverview() }
+        overview.onSeek = { centre ->
+            gridScroll.scrollTo(CustomGridScrollMath.scrollForCentre(centre, gridScroll.viewportWidthPx(), gridScroll.contentWidthPx()), 0)
+        }
         refreshUi = {
             rebuildGrid(); rebuildBar(); rebuildPalette(); updateStatus()
+            overview.setGrid(model.snapshot(), selCell)
+            val h = overview.heightFor(model.rowCount)
+            if (overview.layoutParams.height != h) { overview.layoutParams.height = h; overview.requestLayout() }
+            syncOverview()
         }
 
         // ── rows / columns ───────────────────────────────────────────────────────────────────────
         fun keyNames(cells: List<String>): String = cells.joinToString(", ") { if (CustomGridModel.isLetter(it)) it else keyName(it) }
         lateinit var rebuildControls: () -> Unit
-        fun reshape(change: () -> Boolean, limitMsg: String) {
+        fun reshape(change: () -> Boolean, limitMsg: String, after: () -> Unit = {}) {
             if (!change()) { toast(limitMsg); return }
             selCell = null; armedKey = null
+            after()
             commit(); rebuildControls()
         }
         fun addRow() = reshape({ model.addRow() }, "Up to ${CustomGridModel.MAX_ROWS} rows")
-        fun addCol() = reshape({ model.addCol() }, "Up to ${CustomGridModel.MAX_COLS} columns")
+        // a new column is added at the far end, off screen on a phone: scroll it into view so the tap visibly did something
+        fun addCol() = reshape({ model.addCol() }, "Up to ${CustomGridModel.MAX_COLS} columns") { gridScroll.revealColumns(model.cols - 1, model.cols - 1) }
         fun removeRow() {
             if (model.rowCount <= CustomGridModel.MIN_ROWS) return
             val lost = model.keysInRow(model.rowCount - 1)
@@ -2161,7 +2326,9 @@ class SettingsActivity : Activity() {
 
         wrap.addView(controlsRow)
         wrap.addView(dimsLabel)
-        wrap.addView(gridBox)
+        wrap.addView(gridFrame)
+        wrap.addView(overview)
+        wrap.addView(scrollHint)
         wrap.addView(statusText)
         wrap.addView(statusNote)
         wrap.addView(barBox)
@@ -2209,11 +2376,19 @@ class SettingsActivity : Activity() {
             fixMultilineCaret(this)
         }
         advancedBody.addView(hintRow("Advanced: define your own key grid as JSON.", d,
-            more = "A JSON array of row strings — uppercase A-Z for a letter, space for a blank. All 26 letters must appear exactly once across every row combined, or the grid is ignored and the keyboard falls back to Staggered. A row can instead hold special keys: write that row as pipe-separated cells, e.g. \"A|B|space|space|enter\" — the cells are letters, blank (nothing between the pipes), or space, bksp, enter, shift. Side-by-side space cells make one wide spacebar."))
+            more = "A JSON array of row strings — uppercase A-Z for a letter, space for a blank. All 26 letters must appear exactly once across every row combined, or the grid is ignored and the keyboard falls back to Staggered. A row can instead hold special keys: write that row as pipe-separated cells, e.g. \"A|B|space|space|enter\" — the cells are letters, blank (nothing between the pipes), or space, bksp, enter, shift, or one of the punctuation keys: comma, period, question, exclaim, apostrophe, colon, semicolon, hyphen, at, hash. Side-by-side space cells make one wide spacebar."))
         advancedBody.addView(jsonField)
         wrap.addView(advancedToggle)
         wrap.addView(advancedBody)
 
+        customGridStarterRefresh = {
+            // Nothing saved yet: the grid shown is the default board for the geometry in effect, which just changed.
+            if (usingDefault) {
+                model = CustomGridModel.parse(KbConfig.defaultCustomGrid(prefs))
+                selCell = null; armedKey = null
+                refreshUi(); rebuildControls(); pushJsonFromGrid()
+            }
+        }
         rebuildControls()
         refreshUi()
         pushJsonFromGrid()

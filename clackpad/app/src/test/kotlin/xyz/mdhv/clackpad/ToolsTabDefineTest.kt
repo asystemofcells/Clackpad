@@ -382,11 +382,17 @@ class ToolsTabDefineTest {
         println("Dictionary tile at 405dp: " + tiles.map { "%.1f x %.1f dp".format(it.second.width() * s / dp, it.second.height() * s / dp) }.first())
         val (block, rows) = content.langBlockForTest()
         assertEquals("nine tiles fit one row at 405dp", 1, rows)
-        // the row fills the width evenly, side padding either side
-        assertEquals(block.left, tiles.first().second.left, 0.5f)
-        assertEquals(block.right, tiles.last().second.right, 0.5f)
+        // the row fills the width evenly; round 22: the side padding gives way (down to nothing) so every touch box
+        // reaches the 44dp floor, so the tiles start inside the padding the block asks for, never outside it
+        assertTrue(tiles.first().second.left <= block.left + 0.5f && tiles.first().second.left >= 0f)
+        assertTrue(tiles.last().second.right >= block.right - 0.5f)
         val widths = tiles.map { it.second.width() }
         assertEquals(widths.min(), widths.max(), 0.01f)
+        // every language's touch box is at least 44dp x 44dp (the drawn tile is the box less half a gap each side)
+        for ((code, _, box) in content.langOptionsForTest()) {
+            assertTrue("$code box is ${box.width() * s / dp}dp wide", box.width() * s >= 44f * dp - 0.5f)
+            assertTrue("$code box is ${box.height() * s / dp}dp tall", box.height() * s >= 44f * dp - 0.5f)
+        }
     }
 
     @Test
@@ -457,15 +463,16 @@ class ToolsTabDefineTest {
 
     @Test
     @Config(qualifiers = "w320dp-h640dp-xhdpi")
-    fun `on a 320dp phone the row stays one row and the tiles are still 32dp wide, 48dp tall`() {
+    fun `on a 320dp phone the row stays one row of 44dp tiles (it scrolls), not nine squeezed to 32dp`() {
         val (_, content) = tab(RecordingHost(""))
         val s = scaleOf(); val dp = dpOf()
         val (_, rows) = content.langBlockForTest()
         assertEquals(1, rows)
         for ((tile, r) in content.langTilesForTest()) {
-            assertTrue("${tile.code} ${r.width() * s / dp}dp wide", r.width() * s >= 32f * dp - 0.5f)
-            // the search box above the row is 44 dp tall now (its touch box), which takes ~8 dp of a 320 dp board's row
-            assertTrue("${tile.code} ${r.height() * s / dp}dp tall", r.height() * s >= 40f * dp - 0.5f)
+            assertTrue("${tile.code} ${r.width() * s / dp}dp wide", r.width() * s >= 44f * dp - 0.5f)
+            // (HEAD's tab-text side had relaxed this to 40: the 44 dp search box takes ~8 dp of a 320 dp board's row. The 44 dp
+            // floor wins now while the body keeps TIGHT_OUT_DU under the row.)
+            assertTrue("${tile.code} ${r.height() * s / dp}dp tall", r.height() * s >= 44f * dp - 0.5f)
         }
         println("Dictionary tile at 320dp: %.1f dp wide".format(content.langTilesForTest()[0].second.width() * s / dp))
         // and it still draws
@@ -492,7 +499,9 @@ class ToolsTabDefineTest {
         assertTrue("entry starts at ${content.entryTopForTest()}", 650f - content.entryTopForTest() >= 200f - 16f)
         for (code in listOf("ko", "zh", "ar", "ja")) {
             val i = MultiLangDict.LANGS.indexOfFirst { it.code == code }
-            content.tapForTest(tiles[i].second.centerX(), tiles[i].second.centerY())
+            // (round 22: a row that scrolls moves when a cut-off tile is picked, so ask for the tile's place afresh)
+            val now = content.langTilesForTest()[i].second
+            content.tapForTest(now.centerX(), now.centerY())
             assertEquals(code, content.currentLangForTest())
         }
         frame(content)
@@ -568,6 +577,9 @@ class ToolsTabDefineTest {
             val (_, rows) = content.langBlockForTest()
             assertEquals("$label wraps to $rows rows", 1, rows)
             val outRoom = 455f - content.entryTopForTest()
+            // Unfolded the row is a transient picker and the entry gives way to the choice: it keeps a headword and a line
+            // (SHORT_OUT_DU). The room an open lookup "always had" (205 du, the grid side's rule) is the folded state's now:
+            // see `a lookup open on the landscape tab folds the row away`.
             assertTrue("$label leaves only $outRoom du under the tile row", outRoom >= 64f)
             val bmp = drawn(tab) // threw at 800/740/640dp before the fix
             writePng(bmp, "langtiles_fit_l${boardDp.toInt()}_happy.png")
@@ -589,23 +601,91 @@ class ToolsTabDefineTest {
         for (boardDp in listOf(896f, 800f, 740f)) {
             val (_, content) = landscapeTab(RecordingHost(""), boardDp)
             val out = 455f - content.langBlockForTest().first.bottom - 8f
-            assertTrue("${boardDp}dp landscape landing out area is $out du", out >= 90f)
+            // (90 du on the tab-text side, which kept 96 du for a line; the invitation's first line is 78 du and needs no more)
+            assertTrue("${boardDp}dp landscape landing out area is $out du", out >= 78f)
             val copy = requireNotNull(content.landingCopyRectPx())
             assertTrue("the invitation fits under the tiles: ${copy.top}..${copy.bottom}", copy.top >= content.langBlockForTest().first.bottom * 0.7f)
         }
     }
 
     @Test
-    fun `at the user's own phones the row keeps 48dp tiles in portrait and about 35dp in landscape`() {
+    fun `a lookup open on the landscape tab folds the row away, so the entry has more than the old 205 du`() {
+        // Round 22 (grid side): "the landscape tab keeps the old entry room with a lookup open" -- 205 du under a SHORTENED tile row.
+        // The row now folds over an entry (tab-text side), which supersedes that rule: no row at all, the entry starts right
+        // under the 140 du search box, and the tiles never have to give up their 44dp for it.
+        for (boardDp in listOf(896f, 800f, 740f, 640f)) {
+            val (tab, content) = landscapeTab(RecordingHost("happy"), boardDp)
+            awaitSettled(tab)
+            assertEquals("${boardDp}dp: no tile row over an entry", 0, content.langBlockForTest().second)
+            assertTrue(content.langTilesForTest().isEmpty())
+            val out = 455f - content.entryTopForTest()
+            assertTrue("${boardDp}dp landscape: the entry has $out du, over the old 205", out >= 280f)
+            assertNotNull("the chip carries the language", content.chipHitForTest())
+        }
+    }
+
+    @Test
+    fun `landscape with nothing to look up - 44dp tiles from 800dp up, and the hint always whole on the panel`() {
+        // (Was "from 760dp up" on the grid side, whose search box was 108 du tall. The search box is a 44 dp touch box now, which takes
+        // 7 dp more of a 127 dp body: a 44 dp row plus the invitation's one line fits an 800 dp board by a hair and a 760 dp one not.)
+        val dp = dpOf()
+        for (boardDp in listOf(960f, 896f, 840f, 800f)) {
+            val (tab, content) = landscapeTab(RecordingHost(""), boardDp)
+            val s = tab.width / 2800f
+            for ((tile, r) in content.langTilesForTest()) {
+                assertTrue("${boardDp}dp ${tile.code} is ${r.height() * s / dp}dp tall", r.height() * s >= 44f * dp - 0.5f)
+            }
+            for ((code, _, box) in content.langOptionsForTest()) {
+                assertTrue("${boardDp}dp $code box ${box.height() * s / dp}dp tall", box.height() * s >= 44f * dp - 0.5f)
+            }
+        }
+        // at every landscape width the hint (its first line, descenders and all) is inside the panel, with the tiles above it
+        // (600dp, a 270 dp tall board no phone has, left out: its search box and a 28 dp row take all but 57 du of the body)
+        for (boardDp in listOf(960f, 896f, 800f, 760f, 740f, 700f, 640f)) {
+            val (tab, content) = landscapeTab(RecordingHost(""), boardDp)
+            val copy = requireNotNull(content.landingCopyRectPx())
+            val tileBottom = content.langBlockForTest().first.bottom * (tab.width / 2800f)
+            assertTrue("${boardDp}dp: the hint (${copy.top}..${copy.bottom}px) is cut by the ${tab.height}px panel", copy.top >= tileBottom - 1f && copy.bottom <= tab.height + 0.5f)
+            writePng(drawn(tab), "langtiles_fit_l${boardDp.toInt()}_landing.png")
+        }
+    }
+
+    /** Review renders (gated by -Dskinparity): the landscape Dictionary tab with the landing hint and with "key" looked up. */
+    @Test
+    fun `render the landscape tab - the landing hint and a lookup open - at 896dp and 640dp`() {
+        if (System.getProperty("skinparity") == null) return
+        for (boardDp in listOf(896f, 640f)) {
+            val (landTab, _) = landscapeTab(RecordingHost(""), boardDp)
+            writePng(drawn(landTab), "gl_land${boardDp.toInt()}_dict_landing.png")
+            val (entryTab, _) = landscapeTab(RecordingHost("I am key"), boardDp)
+            awaitSettled(entryTab)
+            writePng(drawn(entryTab), "gl_land${boardDp.toInt()}_dict_entry_key.png")
+            val (happyTab, _) = landscapeTab(RecordingHost("so happy"), boardDp)
+            awaitSettled(happyTab)
+            writePng(drawn(happyTab), "gl_land${boardDp.toInt()}_dict_entry_happy.png")
+        }
+    }
+
+    @Test
+    fun `at the user's own phones the row keeps 48dp tiles in portrait, 44dp or more in landscape, and folds away over a lookup`() {
         val dp = dpOf()
         val (_, p) = portraitTab(RecordingHost(""), 405f)
         val sp = 3f * 405f / PortraitLayout.KBW
         assertEquals(48f, p.langTilesForTest()[0].second.height() * sp / dp, 0.1f)
-        val (_, l) = landscapeTab(RecordingHost(""), 896f)
         val sl = 3f * 896f * 2800f / 3200f / 2800f
-        val landscapeTileDp = l.langTilesForTest()[0].second.height() * sl / dp
-        println("landscape 896dp tile: %.1f dp tall".format(landscapeTileDp))
-        assertTrue("landscape tile is ${landscapeTileDp}dp (44 dp where the body has room: the 896 dp board does)", landscapeTileDp in 43.9f..48.5f)
+        val (_, landing) = landscapeTab(RecordingHost(""), 896f)
+        val landingDp = landing.langTilesForTest()[0].second.height() * sl / dp
+        println("landscape 896dp tile on the landing: %.1f dp tall".format(landingDp))
+        assertTrue("landscape landing tile is ${landingDp}dp (44 dp where the body has room: the 896 dp board does)", landingDp in 43.9f..48.5f)
+        // with a lookup open the row is folded into the chip: no tiles at all, and unfolded (a tap on the chip) they are the same
+        // 44dp-plus tiles, no longer the ~35dp the grid side's stop-gap drew under an open entry
+        val (entryTab, entry) = landscapeTab(RecordingHost("happy"), 896f)
+        awaitSettled(entryTab)
+        assertTrue("folded over an entry", entry.langTilesForTest().isEmpty())
+        entry.toggleLangRowForTest()
+        val unfoldedDp = entry.langTilesForTest()[0].second.height() * sl / dp
+        println("landscape 896dp tile unfolded over a lookup: %.1f dp tall".format(unfoldedDp))
+        assertTrue("landscape unfolded tile is ${unfoldedDp}dp", unfoldedDp in 43.9f..48.5f)
     }
 
     // ── the ghost words behind the content ───────────────────────────────
