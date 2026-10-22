@@ -3328,3 +3328,46 @@ Android-free `CustomGridModel`, key faces in `CustomGridKeyCapView`):
 - *Not verified on a device:* the fade/chevron/overview drawing and the scroll physics are Robolectric software
   canvas renders and unit-tested arithmetic; `clipToOutline` rounding of the scrolled rows is not visible in
   Robolectric. The `layout_geometry_before_custom` board hand-off is tested at the NativeKeyboardView level only.
+
+## 19. Language tile rows: the 44dp touch floor (round 22, item C)
+
+**The complaint.** Round 21's tiles were ~42dp wide on a 405dp phone, ~35dp tall on an 896dp landscape board (a 28dp
+floor under 700dp) and ~32dp wide on a 320dp phone: the Dictionary tab squeezed nine tiles into the width and the
+height it was given.
+
+**What `LangTiles.layout` does now** (all new parameters default to the old behaviour, so every existing call
+compiles and behaves as before apart from the two floors below):
+- *Height floor 28dp -> 44dp* (`MIN_TILE_H_DP`). A landscape board that cannot spare 48dp draws 44dp tiles.
+- *Pitch floor 44dp* (`MIN_PITCH_DP`). A one-row layout trims its side padding, down to half a gap, until each
+  tile's touch box (tile + gap) is 44dp wide: nine tiles fit unscrolled, every box >= 44dp, from `9 x 44 = 396dp` up
+  (a 405dp phone gets a 44.0dp pitch where it had 43.97, a 400dp phone 44.0 where it had 43.4). The drawn tile is the
+  box less the gap (41.5dp); the 44dp promise is the touch box, which is what accessibility measures.
+- *`scrollable = true, scrollX = ...`* (opt-in). Below 396dp the row stays ONE row of 44dp-wide tiles (46.5dp pitch)
+  wider than the tab, shifted by `scrollX` (clamped); `Layout.maxScrollX/contentWidth/viewportWidth` say how far it
+  goes, tiles and touch boxes come back already shifted, the first/last boxes run to the block's edges. A caller that
+  does not opt in gets the squeezed row it always got (a caller that cannot scroll must not be handed tiles it
+  cannot reach).
+- `LangTiles.drawRow` clips a scrolling row to the viewport and fades the sides that have more (a DST_OUT gradient in a
+  layer, plus a chevron), and draws a row that fits exactly as before. `LangTiles.scrollToReveal` is the offset that
+  brings tile i into view (half a tile of context on open, none after a tap so a fully visible tile never moves under
+  the finger). `LangTileRowScroller` owns the offset, the drag (a horizontal drag past the platform's touch slop
+  only; a plain tap and a mostly-vertical drag fall through), the fling (`FlingScroller.rollFree`), catching a coast,
+  and `reveal`.
+
+**The Dictionary tab is NOT wired to scrolling in this branch** (the brief: `ToolsTabDefine.kt` belongs to another
+agent's change). What it gets with no edit: the 44dp tile floor in landscape, the 44dp pitch from 396dp up. What it
+needs for < 396dp is an 8-hunk wiring (field, `scrollable = true` in `langsLayout`, `Regions.langLayout`,
+`LangTiles.drawRow` around the tile loop, `tileRow.onTouchEvent(...)` first in `onTouchEvent`, a11y
+`visibleToUser`, reveal on open and on a pick), written and verified against the real `DefineTabView` (five tests:
+44dp tiles and boxes at 320dp, tap picks / drag scrolls without picking, opening on Arabic shows Arabic, 405dp
+fits, landscape >= 44dp) but kept out of the branch; the wiring's class-level recipe is on `LangTileRowScroller`.
+**Cost to know about:** raising the landscape floor takes 25-45 du back from the entry area under the row (a 640dp
+board keeps ~93 du with a lookup open, enough for the landing hint to clip its second line); the other agent's
+"collapse the row while an entry is open" is what pays for it. `ToolsTabDefineTest` had three assertions that encoded
+the old 28dp / 205 du / 24 du-padding numbers; they now say 44dp, >= 120 / 80 du and "the padding gives way".
+
+**Settings rows** (`LangTileGrid`) were already wrapping grids of >= 48dp tiles and are unchanged.
+
+**Glyph provenance** (`scripts/gen_lang_glyphs.py --check <font-dir>`): reproduces `LangGlyphData.kt` byte for byte
+from the Noto Bold files recorded in the script (versions + SHA-256); NOTICE.md carries the fonts' own family
+names, versions and copyright lines and the OFL text (compared word for word with the fonts' own OFL files).

@@ -378,11 +378,17 @@ class ToolsTabDefineTest {
         println("Dictionary tile at 405dp: " + tiles.map { "%.1f x %.1f dp".format(it.second.width() * s / dp, it.second.height() * s / dp) }.first())
         val (block, rows) = content.langBlockForTest()
         assertEquals("nine tiles fit one row at 405dp", 1, rows)
-        // the row fills the width evenly, side padding either side
-        assertEquals(block.left, tiles.first().second.left, 0.5f)
-        assertEquals(block.right, tiles.last().second.right, 0.5f)
+        // the row fills the width evenly; round 22: the side padding gives way (down to nothing) so every touch box
+        // reaches the 44dp floor, so the tiles start inside the padding the block asks for, never outside it
+        assertTrue(tiles.first().second.left <= block.left + 0.5f && tiles.first().second.left >= 0f)
+        assertTrue(tiles.last().second.right >= block.right - 0.5f)
         val widths = tiles.map { it.second.width() }
         assertEquals(widths.min(), widths.max(), 0.01f)
+        // every language's touch box is at least 44dp x 44dp (the drawn tile is the box less half a gap each side)
+        for ((code, _, box) in content.langOptionsForTest()) {
+            assertTrue("$code box is ${box.width() * s / dp}dp wide", box.width() * s >= 44f * dp - 0.5f)
+            assertTrue("$code box is ${box.height() * s / dp}dp tall", box.height() * s >= 44f * dp - 0.5f)
+        }
     }
 
     @Test
@@ -487,7 +493,9 @@ class ToolsTabDefineTest {
         assertTrue("entry starts at ${content.entryTopForTest()}", 650f - content.entryTopForTest() >= 200f - 16f)
         for (code in listOf("ko", "zh", "ar", "ja")) {
             val i = MultiLangDict.LANGS.indexOfFirst { it.code == code }
-            content.tapForTest(tiles[i].second.centerX(), tiles[i].second.centerY())
+            // (round 22: a row that scrolls moves when a cut-off tile is picked, so ask for the tile's place afresh)
+            val now = content.langTilesForTest()[i].second
+            content.tapForTest(now.centerX(), now.centerY())
             assertEquals(code, content.currentLangForTest())
         }
         frame(content)
@@ -556,11 +564,11 @@ class ToolsTabDefineTest {
             val (_, rows) = content.langBlockForTest()
             assertEquals("$label wraps to $rows rows", 1, rows)
             val outRoom = 455f - content.entryTopForTest()
-            assertTrue("$label leaves only $outRoom du under the tile row", outRoom >= minOutDu - 16f - 30f)
+            assertTrue("$label leaves only $outRoom du under the tile row", outRoom >= 80f)   // round 22: 44dp tiles (was minOutDu - 46); a 640dp board keeps ~93 du with an entry open until the row collapses
             val bmp = drawn(tab) // threw at 800/740/640dp before the fix
             writePng(bmp, "langtiles_fit_l${boardDp.toInt()}_happy.png")
             for ((tile, r) in content.langTilesForTest()) {
-                assertTrue("$label ${tile.code} is ${r.height() * s / dp}dp tall", r.height() * s >= 27.5f * dp)
+                assertTrue("$label ${tile.code} is ${r.height() * s / dp}dp tall", r.height() * s >= 43.5f * dp)
             }
             // every tile still has a thumb-sized touch box: the boxes tile the row, so a short tile does not shrink its target
             val boxes = content.langOptionsForTest().map { it.third }
@@ -572,12 +580,13 @@ class ToolsTabDefineTest {
     }
 
     @Test
-    fun `the landscape tab keeps the old entry room, whatever the board width`() {
-        // the old 108 du row left 205 du of out area on the landscape body; so does this one
+    fun `the landscape tab keeps a usable entry room under the 44dp tile row, whatever the board width`() {
+        // the old 108 du row left 205 du of out area on the landscape body. Round 22 raised the tile floor from 28dp
+        // to the 44dp touch floor, which takes 25-45 du of that back
         for (boardDp in listOf(896f, 800f, 740f)) {
             val (_, content) = landscapeTab(RecordingHost(""), boardDp)
             val out = 455f - content.langBlockForTest().first.bottom - 10f
-            assertTrue("${boardDp}dp landscape out area is $out du, under the old 205", out >= 204f)
+            assertTrue("${boardDp}dp landscape out area is $out du, under 120", out >= 120f)
         }
     }
 

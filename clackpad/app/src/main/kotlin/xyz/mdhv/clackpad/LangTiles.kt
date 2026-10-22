@@ -142,10 +142,12 @@ internal object LangTiles {
     /** A tile is this tall wherever there is room: the 48dp touch floor, exactly (the Dictionary tab's
      *  body is only ~125-160dp tall, so no more than that). Where the body is shorter than the search
      *  box, the entry and a 48dp row can share (a landscape board), [layout] is given a height budget and
-     *  draws the tiles shorter, down to [MIN_TILE_H_DP]; their touch boxes still run edge to edge. */
+     *  draws the tiles shorter, down to [MIN_TILE_H_DP] -- 44dp since round 22, the touch floor itself; it
+     *  was 28dp, which left a tile ~35dp tall on an 896dp landscape board; their touch boxes still run edge
+     *  to edge. */
     const val TILE_H_DP = 48f
-    /** The shortest a tile is ever drawn, however little height the caller offers. */
-    const val MIN_TILE_H_DP = 28f
+    /** The shortest a tile is ever drawn, however little height the caller offers (round 22: 28dp -> 44dp). */
+    const val MIN_TILE_H_DP = 44f
     /**
      * The Dictionary row wraps to a second row when its nine tiles would each be narrower than this
      * (the brief's 36dp): a 316dp board is 31.6dp per tile, so by width alone it would wrap. But the
@@ -155,6 +157,9 @@ internal object LangTiles {
      * be [WRAP_MIN_ROW_H_DP] tall inside the budget the caller gives [layout], otherwise the tiles stay
      * ONE row of narrower tiles, down to [ONE_ROW_FLOOR_DP]. Glyph and label sizes come from the
      * tile's HEIGHT, not its width, so a 32dp-wide tile is as legible as a 42dp one.
+     *
+     * (Round 22: a caller that opts in with `layout(scrollable = true)` never squeezes below the touch
+     * floor at all: it keeps one row of [SCROLL_TILE_W_DP]-wide tiles and scrolls it sideways -- see [layout].)
      */
     const val MIN_TILE_W_DP = 36f
     /** The narrowest a one-row tile shrinks to before a second row is allowed regardless of height. */
@@ -164,6 +169,12 @@ internal object LangTiles {
     /** Settings grids (12 and 18 tiles) wrap at this width: a row must not squeeze them. */
     const val SETTINGS_MIN_TILE_W_DP = 48f
     const val GAP_DP = 2.5f
+    /** The touch floor: every tile's touch box (the tile plus half a gap each side) is at least this wide and
+     *  tall (round 22). A one-row layout trims its side padding, down to half a gap, to reach it, so nine
+     *  tiles fit unscrolled from `9 x 44` = 396dp up. */
+    const val MIN_PITCH_DP = 44f
+    /** A scrolling row's tile is drawn this wide: a full touch target without the gap's help. */
+    const val SCROLL_TILE_W_DP = 44f
 
     /**
      * Where each tile goes. [tiles] are the drawn squares, [hits] the touch boxes: they
@@ -178,7 +189,18 @@ internal object LangTiles {
         val tiles: List<RectF>,
         val hits: List<RectF>,
         val height: Float,
+        /** Round 22. The row's full width when it scrolls ([maxScrollX] > 0), else the width it was given. */
+        val contentWidth: Float = 0f,
+        /** The sideways offset [tiles] and [hits] already have applied (0 for a row that does not scroll). */
+        val scrollX: Float = 0f,
+        /** How far the row can scroll; 0 when every tile fits. */
+        val maxScrollX: Float = 0f,
+        /** The width the row was laid out in (what a scrolling row is a window onto). */
+        val viewportWidth: Float = 0f,
     ) {
+        /** True when the row is wider than the space it was given and scrolls sideways. */
+        val scrolls: Boolean get() = maxScrollX > 0f
+
         /** Index of the tile whose touch box holds ([x], [y]), or -1. */
         fun hitIndex(x: Float, y: Float): Int = hits.indexOfFirst { it.contains(x, y) }
     }
@@ -197,7 +219,19 @@ internal object LangTiles {
      * (infinite = no limit, what Settings passes). When the block would not fit it, two things
      * happen, in this order: a wrap into a second row is dropped unless each row could still be
      * [WRAP_MIN_ROW_H_DP] tall (the tiles go on shrinking sideways, to [ONE_ROW_FLOOR_DP]), and the
-     * tiles are drawn shorter, never under [minTileHeightDp].
+     * tiles are drawn shorter, never under [minTileHeightDp] (44dp by default).
+     *
+     * ROUND 22 -- the 44dp touch floor ([MIN_PITCH_DP]):
+     *  - A one-row layout trims its side padding [padX], down to half a gap, until each tile's touch box
+     *    (tile + gap, the pitch) is 44dp wide, so nine tiles fit unscrolled from 396dp (9 x 44) up (they were
+     *    ~42dp each on a 405dp phone). The boxes run edge to edge, the outer ones to the block's edges.
+     *  - [scrollable] opts the row into scrolling: when nine tiles cannot reach that floor even with no
+     *    padding, the row stays ONE row of [SCROLL_TILE_W_DP] (44dp) tiles wider than [width] and
+     *    [scrollX] is its offset (clamped; [tiles] and [hits] come back already shifted, in the
+     *    caller's coordinates, with [Layout.maxScrollX] and [Layout.contentWidth] telling the caller how
+     *    far it scrolls). A scrollable row never wraps. The caller owns the offset and the gesture
+     *    ([LangTileRowScroller] does both) and must clip what it draws to the block; a caller that does
+     *    not opt in gets the squeezed row it always got, whatever the width.
      */
     fun layout(
         width: Float, count: Int, unit: Float,
@@ -209,26 +243,69 @@ internal object LangTiles {
         hitPadBottom: Float = 0f,
         maxHeight: Float = Float.POSITIVE_INFINITY,
         minTileHeightDp: Float = MIN_TILE_H_DP,
+        scrollable: Boolean = false,
+        scrollX: Float = 0f,
     ): Layout {
         val n = max(count, 0)
-        if (n == 0) return Layout(0, 0, emptyList(), emptyList(), 0f)
+        if (n == 0) return Layout(0, 0, emptyList(), emptyList(), 0f, width, 0f, 0f, width)
         val gap = gapDp * unit
-        val avail = (width - 2 * padX).coerceAtLeast(1f)
-        val fit = floor((avail + gap) / (minTileDp * unit + gap)).toInt().coerceIn(1, n)
-        var rows = ceil(n / fit.toFloat()).toInt()
+        val pitchMin = MIN_PITCH_DP * unit
         val budgeted = maxHeight < Float.POSITIVE_INFINITY
+        fun tileHeight(rows: Int): Float {
+            var h = tileHeightDp * unit
+            if (budgeted) {
+                val fitH = (maxHeight - (rows - 1) * gap) / rows
+                h = min(h, max(fitH, min(minTileHeightDp, tileHeightDp) * unit))
+            }
+            return h
+        }
+        // The padding each side has to give up for ONE row to reach the pitch floor. The outer tiles' touch boxes run
+        // from the block's edge, so they also need half a gap of padding to be a full pitch wide: nine tiles fit with
+        // every box >= 44dp exactly when width >= n x 44dp.
+        val spare = (width + gap - n * pitchMin) / 2f
+        val fitsFloor = spare >= gap / 2f
+
+        if (scrollable && !fitsFloor) {
+            // More tiles than fit at the touch floor: one row of full-size tiles, scrolled sideways.
+            val tileW = SCROLL_TILE_W_DP * unit
+            val pitch = tileW + gap
+            val contentW = 2 * padX + n * pitch - gap
+            val maxScroll = max(0f, contentW - width)
+            val sx = scrollX.coerceIn(0f, maxScroll)
+            val tileH = tileHeight(1)
+            val tiles = ArrayList<RectF>(n)
+            val hits = ArrayList<RectF>(n)
+            for (i in 0 until n) {
+                val left = padX + i * pitch - sx
+                val t = RectF(left, 0f, left + tileW, tileH)
+                tiles.add(t)
+                hits.add(
+                    RectF(
+                        if (i == 0) t.left - padX else t.left - gap / 2f,
+                        t.top - hitPadTop,
+                        if (i == n - 1) t.right + padX else t.right + gap / 2f,
+                        t.bottom + hitPadBottom,
+                    ),
+                )
+            }
+            return Layout(n, 1, tiles, hits, tileH, contentW, sx, maxScroll, width)
+        }
+
+        var pad = padX
+        val avail0 = (width - 2 * pad).coerceAtLeast(1f)
+        val fit = if (scrollable) n else floor((avail0 + gap) / (minTileDp * unit + gap)).toInt().coerceIn(1, n)
+        var rows = ceil(n / fit.toFloat()).toInt()
         if (budgeted && rows > 1) {
             val rowH = (maxHeight - (rows - 1) * gap) / rows
-            val oneRowW = (avail - gap * (n - 1)) / n
+            val oneRowW = (avail0 - gap * (n - 1)) / n
             if (rowH < WRAP_MIN_ROW_H_DP * unit && oneRowW >= ONE_ROW_FLOOR_DP * unit) rows = 1
         }
+        // One row: give up padding, never below none, to reach the 44dp pitch (when that is possible at all).
+        if (rows == 1 && fitsFloor && spare < pad) pad = spare
+        val avail = (width - 2 * pad).coerceAtLeast(1f)
         val cols = ceil(n / rows.toFloat()).toInt()
         val tileW = (avail - gap * (cols - 1)) / cols
-        var tileH = tileHeightDp * unit
-        if (budgeted) {
-            val fitH = (maxHeight - (rows - 1) * gap) / rows
-            tileH = min(tileH, max(fitH, min(minTileHeightDp, tileHeightDp) * unit))
-        }
+        val tileH = tileHeight(rows)
         val tiles = ArrayList<RectF>(n)
         val hits = ArrayList<RectF>(n)
         for (i in 0 until n) {
@@ -236,7 +313,7 @@ internal object LangTiles {
             val c = i % cols
             val inRow = min(cols, n - r * cols)
             val rowW = inRow * tileW + (inRow - 1) * gap
-            val x0 = padX + (avail - rowW) / 2f
+            val x0 = pad + (avail - rowW) / 2f
             val left = x0 + c * (tileW + gap)
             val top = r * (tileH + gap)
             val t = RectF(left, top, left + tileW, top + tileH)
@@ -250,8 +327,82 @@ internal object LangTiles {
                 ),
             )
         }
-        return Layout(cols, rows, tiles, hits, rows * tileH + (rows - 1) * gap)
+        return Layout(cols, rows, tiles, hits, rows * tileH + (rows - 1) * gap, width, 0f, 0f, width)
     }
+
+    /**
+     * The sideways offset that brings tile [index] of [layout] fully into view, with [contextTiles] of a tile
+     * (half by default) of its neighbours still showing so there is a visible hint that the row goes on, moving
+     * as little as possible from the offset [layout] already has. 0 for a row that does not scroll. A pick
+     * from a tap passes 0: a tile already fully on screen never makes the row jump under the finger.
+     */
+    fun scrollToReveal(layout: Layout, index: Int, contextTiles: Float = 0.5f): Float {
+        if (!layout.scrolls || index !in layout.tiles.indices) return 0f
+        val t = layout.tiles[index]
+        val cl = t.left + layout.scrollX            // the tile's edges in content coordinates
+        val cr = t.right + layout.scrollX
+        val margin = t.width() * contextTiles
+        val vw = layout.viewportWidth
+        val want0 = cl - margin
+        val want1 = cr + margin
+        val target = when {
+            want1 - want0 >= vw -> want0
+            want0 < layout.scrollX -> want0
+            want1 > layout.scrollX + vw -> want1 - vw
+            else -> layout.scrollX
+        }
+        return target.coerceIn(0f, layout.maxScrollX)
+    }
+
+    private val fadePaint = Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT) }
+    private val chevronPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
+    private val chevronPath = Path()
+
+    /**
+     * Draws a tile row through [drawTiles]. A row that fits is drawn as it always was (no clip, no layer). A row
+     * that scrolls is clipped to [bounds] (the viewport: the caller's full width, the tiles' height) and
+     * fades out over its outer [FADE_DP] on each side that has more to see, with a small chevron in the fade,
+     * so the half tile at the edge reads as "more this way" rather than as a cut-off tile. [unit] is the
+     * caller's units per dp.
+     */
+    fun drawRow(canvas: Canvas, bounds: RectF, layout: Layout, unit: Float, chevronInk: Int, drawTiles: () -> Unit) {
+        if (!layout.scrolls) { drawTiles(); return }
+        val fade = min(FADE_DP * unit, bounds.width() / 4f)
+        val moreLeft = layout.scrollX > 0.5f
+        val moreRight = layout.scrollX < layout.maxScrollX - 0.5f
+        val save = canvas.saveLayer(bounds, null)
+        canvas.clipRect(bounds)
+        drawTiles()
+        if (moreLeft) {
+            fadePaint.shader = android.graphics.LinearGradient(bounds.left, 0f, bounds.left + fade, 0f, Color.BLACK, 0, android.graphics.Shader.TileMode.CLAMP)
+            canvas.drawRect(bounds.left, bounds.top, bounds.left + fade, bounds.bottom, fadePaint)
+        }
+        if (moreRight) {
+            fadePaint.shader = android.graphics.LinearGradient(bounds.right - fade, 0f, bounds.right, 0f, 0, Color.BLACK, android.graphics.Shader.TileMode.CLAMP)
+            canvas.drawRect(bounds.right - fade, bounds.top, bounds.right, bounds.bottom, fadePaint)
+        }
+        fadePaint.shader = null
+        canvas.restoreToCount(save)
+        chevronPaint.color = chevronInk; chevronPaint.strokeWidth = 2f * unit
+        val ch = 7f * unit
+        val cw = 4f * unit
+        val cy = bounds.centerY()
+        if (moreLeft) {
+            val x = bounds.left + 3f * unit
+            chevronPath.reset(); chevronPath.moveTo(x + cw, cy - ch / 2f); chevronPath.lineTo(x, cy); chevronPath.lineTo(x + cw, cy + ch / 2f)
+            canvas.drawPath(chevronPath, chevronPaint)
+        }
+        if (moreRight) {
+            val x = bounds.right - 3f * unit
+            chevronPath.reset(); chevronPath.moveTo(x - cw, cy - ch / 2f); chevronPath.lineTo(x, cy); chevronPath.lineTo(x - cw, cy + ch / 2f)
+            canvas.drawPath(chevronPath, chevronPaint)
+        }
+    }
+
+    /** How wide, in dp, a scrolling row's edge fade is. */
+    const val FADE_DP = 22f
 }
 
 /**
