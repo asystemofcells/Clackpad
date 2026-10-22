@@ -6647,6 +6647,11 @@ class SettingsActivity : Activity() {
         their original licences.
     """.trimIndent()
 
+    /** Inter's copyright and the SIL OFL 1.1, from the text file that ships next to the font (assets/fonts/Inter-OFL.txt). */
+    private fun interNotice(): String = runCatching {
+        assets.open("fonts/Inter-OFL.txt").bufferedReader().use { it.readText().trim() }
+    }.getOrDefault("Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter). Licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org")
+
     private val FSRS_NOTICE = """
         MIT License
 
@@ -6770,6 +6775,8 @@ class SettingsActivity : Activity() {
         add(stepLink("WordNet — Princeton University", "https://wordnet.princeton.edu", d, WORDNET_NOTICE))
         add(hint("Wordbook review scheduling uses FSRS-6, ported from the MIT-licensed py-fsrs reference implementation.", d))
         add(stepLink("FSRS — Open Spaced Repetition", "https://github.com/open-spaced-repetition/py-fsrs", d, FSRS_NOTICE))
+        add(hint("The AI tab's tone cards are lettered in Inter Light (a Latin subset of the font is bundled).", d))
+        add(stepLink("Inter — The Inter Project Authors (SIL OFL 1.1)", "https://github.com/rsms/inter", d, interNotice()))
 
         // Multilingual dictionary + stroke order. EDRDG's licence requires the
         // acknowledgement in an About screen specifically, on top of the

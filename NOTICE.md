@@ -316,6 +316,24 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ---
 
+## Inter (label font of the AI tab's tone cards)
+
+The labels on the AI tab's tone cards (Rephrase, Shorten, Formal, Casual, Fix grammar) are set in
+**Inter Light**, the face of the user's design. A Latin-only subset of the Light weight is bundled as
+`clackpad/app/src/main/assets/fonts/Inter-Light-subset.ttf` (42 KB: Basic Latin, Latin-1 and common
+punctuation, cut with fontTools from the `@fontsource/inter` 5.3.0 build of Inter 4.001). It is a
+Modified Version of the font under the SIL Open Font License 1.1; Inter declares no Reserved Font
+Name, and the copyright and licence travel with the file: in its own name table, in
+`assets/fonts/Inter-OFL.txt` next to it, here, and in the app under Clackpad Config → About →
+Licenses & Attribution. Glyphs outside the subset fall through to the phone's own fonts.
+
+- **Inter** — Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
+
+Licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org); the full text is
+reproduced above, in the Noto Sans section, and is identical.
+
+---
+
 ## FSRS (Free Spaced Repetition Scheduler)
 
 Wordbook flashcard scheduling

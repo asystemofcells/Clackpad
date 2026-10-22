@@ -40,6 +40,8 @@ import android.graphics.Color
  * [stateColor] mirrors exactly) even without a literal shared function call.
  */
 object AiCardSpec {
+    // ROUND 22: the TONE cards of the AI tab no longer use these four (they follow the user's Figma
+    // frame: AiCardMath); they stay as the chips' / Settings cards' shared language below.
     // ── canvas (design-unit) side — the SAME values as ToolsTabAi.kt's own
     // CARD_RADIUS/ICON_SIZE/LABEL_FONT/COL_CARD_BG constants; recorded here
     // for reference/documentation only, per this file's own doc above. ──

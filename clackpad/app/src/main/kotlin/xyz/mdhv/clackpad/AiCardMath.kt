@@ -1,195 +1,238 @@
 package xyz.mdhv.clackpad
 
 import kotlin.math.max
+import kotlin.math.min
 
 /**
- * WAVE D / AI TAB — ANDROID-FREE LOGIC. Pure-JVM port of the flexbox math
- * `.cpai-cards`/`.cpai-card` (CSS ~1698-1708) produce for
- * `renderAiTab()`/`renderAiEmpty()` (keyboard.html ~12357-12666): each row
- * is `display:flex;gap:24px` of `.cpai-card{flex:1 0 340px}` children —
- * flex-grow:1, flex-shrink:0, flex-basis:340px. NO ANDROID TYPES, unit
- * tested in `ToolsTabAiTest` against hand-computed flexbox arithmetic (there
- * is no dedicated `--tab ai` JSON dump of computed rects the way
- * [ClipFlowMath] has for the coverflow — flexbox's `flex:1 0 basis` formula
- * is exact, closed-form arithmetic, not something worth re-deriving from a
- * browser measurement).
+ * AI TAB — ANDROID-FREE GEOMETRY. Two things live here, both pure arithmetic, unit tested in
+ * `ToolsTabAiMathTest` / `AiCardLayoutTest` with no Robolectric:
  *
- * FLEXBOX RULE MIRRORED EXACTLY: with N same-basis `flex:1 0 B` children and
- * a [gap] between each pair, the row's own basis total is
- * `N*B + (N-1)*gap`. When that fits within the available width, the leftover
- * space is split EVENLY across all N children (flex-grow:1 on every child —
- * an equal split, never proportional to anything else). When it does NOT
- * fit, `flex-shrink:0` means NO child shrinks below [basis] — the row's
- * total content width exceeds the viewport and the real CSS scrolls it
- * (`overflow-x:auto`); this file's [contentWidth]/[maxScroll] give a caller
- * the same "the row is wider than its box, so scroll" numbers to drive a
- * native horizontal drag.
+ *  1. **The tone card, as the user designed it** (Figma frame 298 x 396 "spec px": their
+ *     Inspect > CSS for the first card, pasted with the round-22 request, checked against their
+ *     render `ee82d7bb-image.png`): a 12 px-radius card filled with a vertical gradient
+ *     `#20202C -> #151618` computed over a 414-tall rectangle that the 396 frame clips, an
+ *     Inter Light 39 px label (line 44, +0.01 em) in a 236-wide box whose top is 326, a white
+ *     icon whose 73.84 "ring box" has its top-left at (110.16, 136), and behind it the same icon
+ *     at 5 % opacity, several times larger, clipped by the card. Everything scales by ONE factor,
+ *     [scaleFor] = cardH / 396, so a card of any height is the same picture; a card's width is
+ *     [ASPECT] x its height unless the panel says otherwise (the user's render squeezes four of
+ *     them into a 1225-px row at 276 wide, which is the same design in a narrower frame: the icon
+ *     and label are centred on the card, the ghost keeps its place relative to them).
  *
- * UNITS: every geometry value here is a DESIGN UNIT on the fixed
- * `KBW=1637` canvas (same convention as [ClipFlowMath]/[PortraitLayout]) —
- * a caller multiplies by `scale = viewWidthPx / KBW` at draw time.
+ *  2. **The panel around the cards** ([layoutPanel]): a compact Translate chip over one row of
+ *     full-height tone cards, a Pro hint under the row when the user is on the free plan and
+ *     there is room for it. The cards take all the height the body leaves, up to [CARD_H_MAX].
+ *
+ * UNITS: [layoutPanel] and [cardParts] work in the tab's DESIGN UNITS (the `KBW = 1637` canvas the
+ * tab draws on; a caller multiplies by `env.scale`). Constants named `*_SPEC` / listed under "the
+ * frame" are SPEC px: multiply by [scaleFor] to get design units.
+ *
+ * WHY THE CARD NEVER DRAWS A VectorDrawable AT TWO ALPHAS (round 20, ARCHITECTURE_NOTES 17.2): a
+ * vector drawable's alpha lives in a native tree every copy of a resource shares, and a hardware
+ * canvas reads it when the frame is rendered, so the old faint watermark copy of an icon drew as
+ * bold as the icon on a phone (taller than its card, over its label). The icons are now `Path`s
+ * filled with a `Paint` of their own alpha ([AiToneArt]); a Paint is copied into the display list
+ * when the op is recorded, so nothing is shared and nothing can be overwritten.
  */
 object AiCardMath {
-    /** `.cpai-card{flex:1 0 340px}` (CSS ~1701). */
-    const val CARD_BASIS = 340f
-
-    /** `.cpai-cards{gap:24px}` (CSS ~1699). */
-    const val CARD_GAP = 24f
-
-    /** `.cpai-cards{padding:30px 30px 26px}` (CSS ~1699): top/left/right,
-     *  bottom. */
-    const val ROW_PAD_TOP = 30f
-    const val ROW_PAD_SIDE = 30f
-    const val ROW_PAD_BOTTOM = 26f
-
-    /** One card's horizontal placement within its row, in LOCAL row
-     *  coordinates (x=0 is the row's own left content edge, i.e. already
-     *  past [ROW_PAD_SIDE] — see [ToolsTabAi]'s callers for how the row's
-     *  own left inset is added back before hit-testing/drawing). */
-    data class CardRect(val x: Float, val width: Float)
-
-    /**
-     * Every card's [CardRect] for a row of [count] same-basis flex cards in
-     * a content area [availWidth] wide (i.e. the row's own width minus
-     * `2*`[ROW_PAD_SIDE] already) — see the class doc for the exact
-     * flex-grow/flex-shrink rule this mirrors. Returns an empty list for
-     * `count<=0`. A single card (`count==1`) always grows to fill the whole
-     * [availWidth] (the Translate card, which is alone in its own row) as
-     * long as [availWidth] is at least [basis].
-     */
-    fun cardRects(count: Int, availWidth: Float, gap: Float = CARD_GAP, basis: Float = CARD_BASIS): List<CardRect> {
-        if (count <= 0) return emptyList()
-        val basisTotal = count * basis + (count - 1) * gap
-        val cardW = if (basisTotal <= availWidth) basis + (availWidth - basisTotal) / count else basis
-        val out = ArrayList<CardRect>(count)
-        var x = 0f
-        repeat(count) {
-            out += CardRect(x, cardW)
-            x += cardW + gap
-        }
-        return out
-    }
-
-    /** Total content width of the row (rightmost card's right edge) — equal
-     *  to [availWidth] whenever the cards fit (no scroll needed), or the
-     *  wider `count*basis + (count-1)*gap` when they don't. */
-    fun contentWidth(count: Int, availWidth: Float, gap: Float = CARD_GAP, basis: Float = CARD_BASIS): Float {
-        val rects = cardRects(count, availWidth, gap, basis)
-        return if (rects.isEmpty()) 0f else rects.last().x + rects.last().width
-    }
-
-    /** How far the row can scroll horizontally (`0` when the cards already
-     *  fit — nothing to scroll, matching CSS `overflow-x:auto` doing
-     *  nothing when content doesn't overflow). */
-    fun maxScroll(count: Int, availWidth: Float, gap: Float = CARD_GAP, basis: Float = CARD_BASIS): Float =
-        max(0f, contentWidth(count, availWidth, gap, basis) - availWidth)
-
     // ─────────────────────────────────────────────────────────────────────
-    // One card's CONTENT: icon, label, lock badge — where each goes INSIDE
-    // a card of a given size. Pure design-unit arithmetic shared by
-    // [ToolsTabAi]'s drawing and by the guard test that fails if any two
-    // parts ever overlap or leave the card (`AiCardLayoutTest`).
-    //
-    // WHY THIS EXISTS: the card used to paint a second, card-wide copy of
-    // its icon (keyboard.html's `.cpai-card .wm`, 84 % of the card's width,
-    // meant to be a 5.5 %-opacity watermark) from the very same cached
-    // VectorDrawable as the foreground icon. A hardware-accelerated canvas
-    // does not read a vector drawable's alpha while recording a draw but
-    // when the frame is rendered, and it is one tree shared by every draw
-    // of that instance — so on a phone the "watermark" came out at the
-    // foreground icon's alpha: a big icon taller than the card, cut off at
-    // its bottom edge, with the label printed over it (the AI-tab
-    // screenshot). Robolectric's software canvas applies the alpha at once,
-    // which is why no render here ever showed it. The card now has ONE
-    // icon, sized from the card, and this is where its size and place are
-    // decided.
+    // The Figma frame (spec px)
     // ─────────────────────────────────────────────────────────────────────
 
-    /** The icon never grows past this (`.cpai-card .ic svg{width:98px}`)… */
-    const val ICON_MAX = 98f
-    /** …nor past this share of the card's height. */
-    const val ICON_MAX_FRAC = 0.45f
-    /** Below this the icon is left out rather than drawn too small to read. */
-    const val ICON_MIN = 40f
-    /** Icon-to-label gap in a card with room to spare (`.cpai-card{gap:46px}`). */
-    const val CONTENT_GAP = 46f
-    /** The gap closes to this before the icon starts to shrink. */
-    const val CONTENT_GAP_MIN = 16f
-    /** Least clear space above the icon and below the label. */
-    const val CONTENT_PAD_V = 10f
-    /** Least clear space either side of the label line. */
-    const val LABEL_PAD_H = 24f
-    /** The padlock badge (locked state): size, and its inset from the card's top-right corner. */
-    const val LOCK_SIZE = 44f
-    const val LOCK_INSET = 24f
+    const val FRAME_W = 298f
+    const val FRAME_H = 396f
+    /** The frame's centre line: icon, label and ghost are placed relative to it. */
+    const val FRAME_CX = FRAME_W / 2f
+    /** A card's width over its height. */
+    const val ASPECT = FRAME_W / FRAME_H
+    /** Card corner radius. */
+    const val RADIUS = 12f
+    /** The gradient is computed over this height; the 396-tall frame clips it (the bottom of a card is ~#171719). */
+    const val GRADIENT_H = 414f
+    const val GRADIENT_TOP = 0xFF20202C.toInt()
+    const val GRADIENT_BOTTOM = 0xFF151618.toInt()
+
+    /** The ring box (the icon's 73.84 square, before its 6.15 stroke) has its top-left here. */
+    const val ICON_X = 110.16f
+    const val ICON_Y = 136f
+    const val ICON_BOX = 73.84f
+    const val STROKE = 6.15349f
+
+    /** The label: Inter Light 39, line height 44 in a 236-wide box (left 32) whose top is 326; +0.01 em. */
+    const val LABEL_TOP = 326f
+    const val LABEL_H = 44f
+    const val LABEL_BOX_W = 236f
+    /** Centre of that box (32 + 236 / 2), one px right of the frame's centre. */
+    const val LABEL_CX = 150f
+    const val LABEL_FONT = 39f
+    const val LABEL_TRACKING_EM = 0.01f
+    /** Inter's ascent / descent over its em (hhea 1984 / 494 of 2048): where the 44-high line box puts the baseline. */
+    const val LABEL_ASCENT_EM = 0.96875f
+    const val LABEL_DESCENT_EM = 0.2412f
+
+    /** The ghost watermark's opacity. */
+    const val GHOST_ALPHA = 0.05f
+
+    /** Padlock badge on a locked (free-plan) card: not part of the design, a corner mark kept from the old card. */
+    const val LOCK_SIZE = 32f
+    const val LOCK_INSET = 20f
+
+    /** Gap between cards in the user's render (1225 px wide, cards 396 tall). */
+    const val GAP_SPEC = 22f
+
+    /** Design units per spec px for a card [cardH] tall. */
+    fun scaleFor(cardH: Float): Float = cardH / FRAME_H
+
+    /** The card width that keeps the design's aspect. */
+    fun widthFor(cardH: Float): Float = cardH * ASPECT
 
     /** An axis-aligned box in a card's own coordinates (0,0 = the card's top-left corner). */
     data class Box(val left: Float, val top: Float, val right: Float, val bottom: Float) {
         val width: Float get() = right - left
         val height: Float get() = bottom - top
+        val centerX: Float get() = (left + right) / 2f
+        val centerY: Float get() = (top + bottom) / 2f
         fun intersects(o: Box): Boolean = left < o.right && o.left < right && top < o.bottom && o.top < bottom
-        fun inside(o: Box): Boolean = left >= o.left && top >= o.top && right <= o.right && bottom <= o.bottom
+        fun inside(o: Box, eps: Float = 0f): Boolean = left >= o.left - eps && top >= o.top - eps && right <= o.right + eps && bottom <= o.bottom + eps
+        fun offset(dx: Float, dy: Float): Box = Box(left + dx, top + dy, right + dx, bottom + dy)
     }
 
-    /** Where a card's parts go: [icon] is null when the card is too short to hold one beside its
-     *  label (the label then stands alone); [label] is the text line's whole line box; [lock] is
-     *  null unless the card is locked. */
-    data class CardParts(val icon: Box?, val label: Box, val lock: Box?)
+    /** Where something is drawn: its origin and the factor its own units are scaled by. */
+    data class Placement(val x: Float, val y: Float, val scale: Float, val turn: Float = 0f)
 
     /**
-     * The icon (at most [ICON_MAX] and [ICON_MAX_FRAC] of [cardH], centred, in the upper part), the
-     * single label line ([labelH] tall, [labelTextW] of it text, centred, under the icon with a gap
-     * of at least [CONTENT_GAP_MIN]) and, when [locked], the padlock badge at the top-right corner.
-     * The block of icon + gap + label is centred in the card, so a roomy card keeps the
-     * `.cpai-card` look (98 du icon, 46 du gap) and a short one first closes the gap to
-     * [CONTENT_GAP_MIN], then shrinks the icon, then drops it — never overlapping the label.
+     * A tone card's parts in the card's own coordinates, design units. [icon], [ghost] are INK
+     * boxes (stroke included); [ghost] is the whole unclipped ghost (the card clips it); [label] is
+     * the label's line box, as wide as the text. [lock] is null on an unlocked card.
+     *
+     * [shiftSpec] moves the centred parts (icon, label, ghost) sideways, in spec px: 0 centres them
+     * on the card; the user's 276-wide render left them where the 298-wide frame had them, which is
+     * `(298 - 276) / 2 = +11` (used only by the render test that compares against that picture).
      */
-    fun cardParts(cardW: Float, cardH: Float, labelTextW: Float, labelH: Float, locked: Boolean): CardParts {
-        val textW = labelTextW.coerceIn(0f, max(0f, cardW - 2 * LABEL_PAD_H))
-        val avail = cardH - 2 * CONTENT_PAD_V
-        var size = minOf(ICON_MAX, ICON_MAX_FRAC * cardH)
-        var gap = CONTENT_GAP
-        val over = size + gap + labelH - avail
-        if (over > 0f) {
-            val cut = minOf(over, gap - CONTENT_GAP_MIN)
-            gap -= cut
-            size -= over - cut
-        }
-        val showIcon = size >= ICON_MIN
-        val contentH = (if (showIcon) size + gap else 0f) + labelH
-        val top = (cardH - contentH) / 2f
-        val icon = if (showIcon) Box(cardW / 2f - size / 2f, top, cardW / 2f + size / 2f, top + size) else null
-        val labelTop = if (showIcon) top + size + gap else top
-        val label = Box(cardW / 2f - textW / 2f, labelTop, cardW / 2f + textW / 2f, labelTop + labelH)
-        var lock = if (locked) Box(cardW - LOCK_INSET - LOCK_SIZE, LOCK_INSET, cardW - LOCK_INSET, LOCK_INSET + LOCK_SIZE) else null
-        // A card so short that the badge would land on its icon or label (under ~150 du — the
-        // shortest card the panel hands this tab is the landscape board's 171 du) leaves the
-        // badge off: the locked state is also on the Pro hint and in the screen-reader text, and
-        // two things drawn over each other help nobody.
-        if (lock != null && ((icon != null && lock.intersects(icon)) || lock.intersects(label))) lock = null
-        return CardParts(icon, label, lock)
+    data class CardParts(val icon: Box, val label: Box, val lock: Box?, val ghost: Box)
+
+    /** The icon's ring-box origin and scale on a [cardW] x [cardH] card. */
+    fun iconPlacement(cardW: Float, cardH: Float, shiftSpec: Float = 0f): Placement {
+        val s = scaleFor(cardH)
+        return Placement(cardW / 2f + (ICON_X - FRAME_CX + shiftSpec) * s, ICON_Y * s, s)
     }
 
-    /** The shortest card (for a [labelH]-tall label) that keeps icon, label and padlock badge all
-     *  on show and clear of one another, whatever the label's width. */
-    fun minCardH(labelH: Float): Float = maxOf(LOCK_INSET + LOCK_SIZE + CONTENT_GAP_MIN / 2f + labelH + CONTENT_PAD_V, ICON_MIN + CONTENT_GAP_MIN + labelH + 2 * CONTENT_PAD_V)
+    /** The ghost's ring-box origin, scale and turn (degrees about the ring box's centre) for [glyph]. */
+    fun ghostPlacement(glyph: AiGlyph, cardW: Float, cardH: Float, shiftSpec: Float = 0f): Placement {
+        val s = scaleFor(cardH)
+        return Placement(cardW / 2f + (glyph.ghostLeft - FRAME_CX + shiftSpec) * s, glyph.ghostTop * s, glyph.ghostScale * s, glyph.ghostTurn)
+    }
+
+    /** The label line's centre x and the width its text may fill, on a [cardW] x [cardH] card. */
+    fun labelCentre(cardW: Float, cardH: Float, shiftSpec: Float = 0f): Float = cardW / 2f + (LABEL_CX - FRAME_CX + shiftSpec) * scaleFor(cardH)
+    fun labelMaxWidth(cardH: Float): Float = LABEL_BOX_W * scaleFor(cardH)
+
+    fun cardParts(cardW: Float, cardH: Float, glyph: AiGlyph, labelTextW: Float, locked: Boolean, shiftSpec: Float = 0f): CardParts {
+        val s = scaleFor(cardH)
+        val ip = iconPlacement(cardW, cardH, shiftSpec)
+        val icon = Box(ip.x + glyph.inkL * s, ip.y + glyph.inkT * s, ip.x + glyph.inkR * s, ip.y + glyph.inkB * s)
+        val textW = labelTextW.coerceIn(0f, labelMaxWidth(cardH))
+        val lc = labelCentre(cardW, cardH, shiftSpec)
+        val label = Box(lc - textW / 2f, LABEL_TOP * s, lc + textW / 2f, (LABEL_TOP + LABEL_H) * s)
+        val lock = if (locked) Box(cardW - (LOCK_INSET + LOCK_SIZE) * s, LOCK_INSET * s, cardW - LOCK_INSET * s, (LOCK_INSET + LOCK_SIZE) * s) else null
+        val gp = ghostPlacement(glyph, cardW, cardH, shiftSpec)
+        val ghost = Box(gp.x + glyph.inkL * gp.scale, gp.y + glyph.inkT * gp.scale, gp.x + glyph.inkR * gp.scale, gp.y + glyph.inkB * gp.scale)
+        return CardParts(icon, label, lock, ghost)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // The panel: Translate chip, one row of tone cards, Pro hint (design units)
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** Padding either side of the card row (and the chip). */
+    const val ROW_PAD_SIDE = 30f
+    const val PAD_TOP = 18f
+    const val PAD_BOTTOM = 18f
+    /** The compact Translate row and the gap under it. */
+    const val CHIP_H = 96f
+    const val CHIP_GAP = 16f
+    /** The chip never grows wider than the portrait content width (1637 - 2 x 30). */
+    const val CHIP_MAX_W = 1577f
+    /** The Pro hint's strip under the cards (its 34-du text and 30-du padlock sit centred in it). */
+    const val HINT_H = 44f
+    /** No card is taller than this (the design's 396 spec px at a 1215-px phone is ~533 du). */
+    const val CARD_H_MAX = 540f
+    /** The Pro hint gives way before the cards are squeezed below this height. */
+    const val HINT_MIN_CARD_H = 250f
+    /** A row that would overflow by less than this share is shrunk to fit instead of scrolling a sliver. */
+    const val FIT_TOLERANCE = 0.08f
+
+    /**
+     * The whole panel's boxes. [cards] are unscrolled, in the tab's coordinates; the row scrolls by
+     * up to [maxScroll]. [hint] is null when it is not wanted or does not fit. [scale] is design
+     * units per spec px ([cardH] / 396).
+     */
+    class PanelLayout(
+        val chip: Box,
+        val cards: List<Box>,
+        val hint: Box?,
+        val cardH: Float,
+        val scale: Float,
+        val maxScroll: Float,
+        /** The cards' row (clip rectangle): full tab width, the cards' top to bottom. */
+        val rowTop: Float,
+        val rowBottom: Float,
+    ) {
+        val cardW: Float get() = cards.firstOrNull()?.width ?: 0f
+        /** The y the stuff below the chip starts at (used by the no-model state, which has no cards). */
+        val belowChip: Float get() = chip.bottom + CHIP_GAP
+    }
+
+    private fun chipBox(duW: Float, top: Float): Box {
+        val w = min(max(0f, duW - 2 * ROW_PAD_SIDE), CHIP_MAX_W)
+        return Box((duW - w) / 2f, top, (duW + w) / 2f, top + CHIP_H)
+    }
+
+    /** The chip alone, at the top of a [duW] wide tab: the no-model state shows it above its get-models block. */
+    fun chipOnly(duW: Float): Box = chipBox(duW, PAD_TOP)
+
+    /** Does a [duH]-tall body leave room for the Pro hint under cards that are still at least [HINT_MIN_CARD_H]? */
+    fun hintFits(duH: Float): Boolean = duH - (PAD_TOP + CHIP_H + CHIP_GAP + PAD_BOTTOM + HINT_H) >= HINT_MIN_CARD_H
+
+    fun layoutPanel(duW: Float, duH: Float, count: Int, wantHint: Boolean): PanelLayout {
+        val avail = max(0f, duW - 2 * ROW_PAD_SIDE)
+        val fixed = PAD_TOP + CHIP_H + CHIP_GAP + PAD_BOTTOM
+        val hint = wantHint && hintFits(duH)
+        var cardH = min(CARD_H_MAX, max(0f, duH - fixed - (if (hint) HINT_H else 0f)))
+        fun rowW(h: Float): Float = if (count <= 0) 0f else count * widthFor(h) + (count - 1) * GAP_SPEC * scaleFor(h)
+        // a row a few per cent too wide for the tab is shrunk to fit rather than left scrolling by a sliver
+        val natural = rowW(cardH)
+        if (count > 1 && natural > avail && natural <= avail * (1f + FIT_TOLERANCE)) cardH *= avail / natural
+        val s = scaleFor(cardH)
+        val w = widthFor(cardH)
+        val gap = GAP_SPEC * s
+        val total = rowW(cardH)
+        val fits = total <= avail + 0.01f
+        val x0 = if (fits) (duW - total) / 2f else ROW_PAD_SIDE
+        val groupH = CHIP_H + CHIP_GAP + cardH + (if (hint) HINT_H else 0f)
+        val top = PAD_TOP + max(0f, duH - PAD_TOP - PAD_BOTTOM - groupH) / 2f
+        val cardsTop = top + CHIP_H + CHIP_GAP
+        val cards = List(max(0, count)) { i -> Box(x0 + i * (w + gap), cardsTop, x0 + i * (w + gap) + w, cardsTop + cardH) }
+        val hintBox = if (hint) Box(0f, cardsTop + cardH, duW, cardsTop + cardH + HINT_H) else null
+        return PanelLayout(chipBox(duW, top), cards, hintBox, cardH, s, if (fits) 0f else total - avail, cardsTop, cardsTop + cardH)
+    }
 
     // ─────────────────────────────────────────────────────────────────────
     // `.cpai-chipm` carousel (no-model empty state, CSS ~1774-1779): a
     // plain fixed-width horizontal strip (`flex:0 0 auto` per chip — no
-    // grow/shrink at all, unlike the cards above), so its own scroll range
-    // is simpler: N chips of a fixed [chipW], [gap] between them.
+    // grow/shrink at all), so its own scroll range is simple: N chips of a
+    // fixed [CHIP_W], [CHIP_GAP_X] between them.
     // ─────────────────────────────────────────────────────────────────────
 
     /** `.cpai-chipm{width:212px}` (CSS ~1775). */
     const val CHIP_W = 212f
 
     /** `.cpai-carousel{gap:20px}` (CSS ~1773). */
-    const val CHIP_GAP = 20f
+    const val CHIP_GAP_X = 20f
 
-    fun chipContentWidth(count: Int, chipW: Float = CHIP_W, gap: Float = CHIP_GAP): Float =
+    fun chipContentWidth(count: Int, chipW: Float = CHIP_W, gap: Float = CHIP_GAP_X): Float =
         if (count <= 0) 0f else count * chipW + (count - 1) * gap
 
-    fun chipMaxScroll(count: Int, availWidth: Float, chipW: Float = CHIP_W, gap: Float = CHIP_GAP): Float =
+    fun chipMaxScroll(count: Int, availWidth: Float, chipW: Float = CHIP_W, gap: Float = CHIP_GAP_X): Float =
         max(0f, chipContentWidth(count, chipW, gap) - availWidth)
 }

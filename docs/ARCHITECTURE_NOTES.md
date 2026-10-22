@@ -3178,10 +3178,31 @@ from (`toolsTabBeforeSearch`), row mode included.
 it when the frame is rendered, not when the draw is recorded. Software canvases (every Robolectric render)
 apply it at once, so no unit-test render shows the bug. The AI tab's 5.5 %-opacity watermark copy of each
 card icon (keyboard.html `.cpai-card .wm`) therefore came out as bold as the icon, taller than the card
-and over its label. The watermark is gone (`AiCardMath.cardParts`: one icon, at most 45 % of the card's
-height) and every (icon, colour+alpha) pair is its own `mutate()`d drawable. `AiCardLayoutTest` is the
-guard; reproducing the device's picture needs the old code with the watermark's alpha forced to the
-foreground's.
+and over its label, and round 20 removed it. **Round 22 brought the ghost back, immune to the bug** (17.2a).
+
+**17.2a The AI tab's tone cards are the user's Figma design (round 22, item A).** Frame 298 x 396 "spec px",
+one uniform scale `cardH / 396` (`AiCardMath`): a 12-px card filled with `#20202C -> #151618` computed over
+414 and clipped at 396, an Inter Light 39 label (line 44, +0.01 em, box top 326), the icon's 73.84 "ring
+box" at (110.16, 136) with 6.15 strokes centred on their lines (so the ink reaches 3.08 beyond the box: the
+Figma CSS lists geometry, not stroke), and behind it the same glyph at 5 % opacity, clipped by the card.
+Icon and label are centred on the card; the user's render left them where the 298 frame had them on its
+276-wide cards (+11 spec px, `shiftSpec`), and the render test compares with that shift.
+The four user glyphs were traced from their render (`AiToneArt`: arcs, a Catmull-Rom squiggle and wave, a
+chevron prompt, the T as two rectangles) and are built once per glyph as ONE filled outline
+(`Paint.getFillPath` per stroked element, united with `Path.op`), so a glyph draws with one op in one alpha
+and never darkens where strokes cross. Drawn with a `Paint`, a ghost shares nothing: a Paint is copied into
+the display list when the op is recorded. `AiCardGhostTest` emulates the phone (`StickyAlphaDevice`: a
+drawable's alpha resolves at render time to the last alpha set on any un-mutated copy of its resource; the
+view is drawn twice, record then render) and proves for all five tones, free and Pro, that the ghost's
+luminance step is <= 8 % of the icon's, nothing is painted outside the cards, and icon and label stay
+opaque; two positive controls show the old shared-drawable ghost is caught. The ghosts of cards 2-4 in the
+user's render are x 3.85 (not the CSS's x 3.2716 of card 1) and card 2's is turned half way round: all five
+placements are data on `AiGlyph`. Which glyph is on which tone is `AiTabView.TONES`' third column (a guess
+from the card order; one-line swap). Label face: Inter Light subset bundled as `assets/fonts` (OFL, `NOTICE.md`).
+Layout (`AiCardMath.layoutPanel`): a compact Translate chip over one row of design-aspect cards that take the
+body's height (capped at 540 du), 4 whole + part of the fifth on a phone, centred when all fit; the Pro hint
+goes first when it would squeeze the cards below 250 du. keyboard.html's `.cpai-card` is untouched (radius 30,
+flat `#1b1b1f`, 46-px Roboto label, a card-wide `.wm`): it differs from the spec on every point above.
 
 **17.3 Type scale (`ToolsType`).** A label, sub-tab title, row label or heading is never larger than the
 text it labels. BODY 58 / LABEL 48 / CAPTION 45 du (14.3 / 11.9 / 11.1 sp on the 405 dp phone), LABEL =
