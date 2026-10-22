@@ -1,8 +1,14 @@
 package xyz.mdhv.clackpad
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import org.robolectric.Robolectric
+import org.robolectric.RuntimeEnvironment
 import org.junit.After
 import org.junit.Assume
 import org.junit.Test
@@ -77,6 +83,78 @@ class DeviceParityDefineSheetRenderTest {
         )
         DeviceParityHarness.settle(f)
         capture(f, "${prefix}_similar.png")
+    }
+
+    /** The same sheet over the LANDSCAPE board (2688 x 1215 px, xxhdpi): at rest, and a flick up the entry. */
+    private fun renderLandscape(prefix: String) {
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear().putString("land_layout", "console").commit()
+        val service = Robolectric.buildService(HorizKeebService::class.java).create().get()
+        val container = FrameLayout(service)
+        val view = NativeLandscapeKeyboardView(service)
+        view.applyPrefs(prefs)
+        view.listener = DeviceParityHarness.field(service, "nativeListener") as NativeKeyboardListener
+        container.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        DeviceParityHarness.setField(service, "nativeLandscapeView", view)
+        DeviceParityHarness.setField(service, "usingNative", true)
+        DeviceParityHarness.setField(service, "rootContainer", container)
+        view.onFieldStart("see you")
+        ToolsTabs.registerAll()
+        DeviceParityHarness.call(service, "ensureToolsPanel", FrameLayout::class.java to container)
+        fun relayout() {
+            val w = RuntimeEnvironment.getApplication().resources.displayMetrics.widthPixels
+            view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            val h = view.measuredHeight
+            container.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+            container.layout(0, 0, w, h)
+        }
+        fun settle() {
+            val looper = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+            repeat(3) { looper.idleFor(java.time.Duration.ofMillis(400)); Thread.sleep(150) }
+            relayout()
+            looper.idleFor(java.time.Duration.ofMillis(400))
+            relayout()
+        }
+        fun snap(name: String) {
+            relayout()
+            val bmp = Bitmap.createBitmap(container.width, container.height, Bitmap.Config.ARGB_8888)
+            container.draw(Canvas(bmp))
+            File(DeviceParityHarness.outDir, name).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        relayout()
+        DeviceParityHarness.call(service, "syncToolsPanelGeometry")
+        relayout()
+        DeviceParityHarness.call(service, "doOpenDefineSheet", String::class.java to "run", Boolean::class.javaPrimitiveType!! to false)
+        settle()
+        snap("${prefix}_rest.png")
+        val sheet = DeviceParityHarness.field(service, "defineSheet") as NativeDefineSheet
+        val fling = sheet.flingForTest
+        var now = 9_000_000L
+        fling.attached = { true }
+        fling.clock = { now }
+        fling.postFrame = { }
+        fling.removeFrame = { }
+        val w = sheet.width.toFloat()
+        val h = sheet.height.toFloat()
+        val t0 = 40_000_000L
+        var ev = t0
+        fun send(action: Int, y: Float) { sheet.dispatchTouchEvent(MotionEvent.obtain(t0, ev, action, w / 2f, y, 0)) }
+        send(MotionEvent.ACTION_DOWN, h * 0.85f)
+        for (i in 1..12) { ev += 8; send(MotionEvent.ACTION_MOVE, h * 0.85f - 2000f * 0.008f * i) }
+        ev += 8
+        val liftedAt = now
+        send(MotionEvent.ACTION_UP, h * 0.85f - 2000f * 0.008f * 13)
+        now = liftedAt + 200L
+        fling.step(now)
+        snap("${prefix}_flick_mid_coast.png")
+    }
+
+    @Test
+    @Config(qualifiers = "w896dp-h405dp-land-xxhdpi")
+    fun `define sheet on the landscape board`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        renderLandscape("define_land")
     }
 
     @Test
