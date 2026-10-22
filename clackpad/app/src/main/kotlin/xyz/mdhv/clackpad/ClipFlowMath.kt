@@ -146,6 +146,19 @@ object ClipFlowMath {
         "Find fast" to "Search the box above, filter by Link / Number / Email / Text, or tap the pin to keep a card forever (once it's not hidden).",
     )
 
+    /**
+     * The same five tips, short: what a help card says where the full tip does not fit its height whole (the landscape
+     * board's short body, three lines of body text at most) — a tip that ends in an ellipsis is content lost, so the card
+     * says less rather than less of it. Keyed by the [SAMPLES] header.
+     */
+    val SAMPLES_COMPACT: Map<String, String> = mapOf(
+        "How it works" to "Copy text in any app: it lands here, newest first.",
+        "Paste" to "Tap a card, or swipe it up, to paste it.",
+        "Tidy up" to "Swipe a card down to forget it.",
+        "Stay hidden" to "Card numbers and codes show as •••• until you tap.",
+        "Find fast" to "Filter with the tabs, or pin a card to keep it.",
+    )
+
     // ─────────────────────────────────────────────────────────────────────
     // Coverflow geometry. The slot/scroll model still mirrors
     // centerFlowPad()/applyFlowMag()/wireLoopingCoverflow() (~13410-13515):

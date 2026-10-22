@@ -13,6 +13,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import kotlin.math.roundToInt
 
 /**
@@ -238,5 +239,44 @@ class ToolsTabVoiceTest {
 
         fx.view.onVoiceState("on")
         assertEquals("Listening — release to stop", fx.view.statusText())
+    }
+
+    // ── the live transcript: the newest words are the ones shown ──────────
+
+    private val longPartial = "please remind me to call the dentist tomorrow morning and then pick up the dry cleaning before lunch"
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // real font metrics: the legacy shadow paint measures every string as a speck
+    fun `a transcript longer than two lines drops its OLDEST words, never the ones being said now`() {
+        val fx = newFixture(1f)
+        fx.view.onVoiceState("on")
+        fx.view.onVoicePartial(longPartial)
+        val w = fx.view.partialAvailWidthForTest()
+        val layout = fx.view.partialLayoutFor(w)
+        val shown = fx.view.partialShownForTest()
+        assertTrue("at most 2 lines, got ${layout.lineCount}: $shown", layout.lineCount <= 2)
+        assertTrue("it starts with an ellipsis that says the start is cut: $shown", shown.startsWith("\u2026"))
+        assertTrue("the end of what is being said is on screen: $shown", shown.endsWith("pick up the dry cleaning before lunch") || shown.endsWith("before lunch"))
+        assertTrue("and no ellipsis ends it: $shown", !shown.endsWith("\u2026"))
+        // every word shown is, in order, the tail of the utterance
+        assertTrue(longPartial.endsWith(shown.removePrefix("\u2026").trim()))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `a transcript that fits is shown whole, and each new word moves the tail on`() {
+        val fx = newFixture(1f)
+        fx.view.onVoiceState("on")
+        fx.view.onVoicePartial("call me back")
+        assertEquals("call me back", fx.view.partialShownForTest())
+        var last = ""
+        for (n in 8..longPartial.split(' ').size) {
+            val said = longPartial.split(' ').take(n).joinToString(" ")
+            fx.view.onVoicePartial(said)
+            val shown = fx.view.partialShownForTest()
+            assertTrue("after \"${said.takeLast(12)}\" the screen shows: $shown", shown.endsWith(said.takeLast(6)))
+            last = shown
+        }
+        assertTrue(last.isNotEmpty())
     }
 }

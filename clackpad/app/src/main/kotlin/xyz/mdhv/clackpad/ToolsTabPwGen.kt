@@ -94,8 +94,16 @@ class PwGenTabView(
         /** The design height the stack of pieces below needs: the side column's 16 + 4 x 144 + 3 x 14
          *  + 16 (the centre column and its bottom-anchored slider block need less, ~570). */
         private const val FIT_H = 650f
-        /** The smallest type, dp, a SHRUNK layout holds its labels to — see [fontPx]. */
-        private const val MIN_LABEL_DP = 6.5f
+        /** The smallest type, dp, a SHRUNK layout holds its labels to — see [fontPx]: [ToolsType]'s 11 sp
+         *  floor for a label or caption. */
+        private const val MIN_LABEL_DP = 11f
+        /** The same for body text (the generated text, the wheel's words): the 14 sp the scale's BODY is on the 405 dp phone. */
+        private const val MIN_BODY_DP = 14f
+        /** The generated text is narrowed no further than this, du, while it still fits one line (12 sp on the
+         *  405 dp phone); a longer one wraps to two lines instead — see [previewFit]. */
+        private const val PREVIEW_MIN_DU = 49f
+        /** ...and in dp on a shrunk layout (12 sp: the one-line narrowing floor of the generated text). */
+        private const val MIN_PREVIEW_DP = 12f
         /** The smallest the Generator title is narrowed to when it must share a row with the mode toggle. */
         private const val MIN_TITLE_FIT_DP = 8f
 
@@ -108,7 +116,8 @@ class PwGenTabView(
         private const val SIDE_BTN_GAP = 14f         // .cppwgen-side{gap:14px}
         private const val SIDE_BTN_H = 144f          // measured: 4 buttons + 3 gaps fill the column
         private const val STACKBTN_RADIUS = 24f
-        private const val STACKBTN_FONT = 27f
+        /** The side buttons' labels: a [ToolsType.LABEL]. */
+        private const val STACKBTN_FONT = ToolsType.LABEL
         /** Room kept clear either side of a side button's label. */
         private const val SIDE_LABEL_PAD = 8f
         private const val STACKBTN_ICON = 36f        // .cppwgen-stackbtn svg{width:36px;height:36px}
@@ -118,7 +127,7 @@ class PwGenTabView(
         // The reference's two tiny text chips (34 du tall) are now a Password / Username TOGGLE built
         // from symbols (a key and a user) and sized in dp, not design units: a design-unit chip came
         // out at 8 dp on a phone. [recompute] lays the toggle and the title out — see [HeaderMode].
-        private const val TITLE_FONT = 34f
+        private const val TITLE_FONT = ToolsType.LABEL
         /** The title is held up to this size, dp: 34 du is 8.4 dp on a phone, a caption beside a 48 dp toggle. */
         private const val TITLE_MIN_DP = 11f
         /** Line box of the title, as a multiple of its type size. */
@@ -142,7 +151,7 @@ class PwGenTabView(
         /** The wheel needs at least this much viewport, du, for the toggle to move to its side. */
         private const val SIDE_MIN_DIAL_VIEWPORT = 700f
         /** The preview's top and bottom padding is squeezed (never below this, du) when the stack is tight. */
-        private const val PREVIEW_PAD_V_MIN = 20f
+        private const val PREVIEW_PAD_V_MIN = 14f
         private val TITLE_KINDS = listOf("password", "username")
 
         // ── mode dial (CSS ~1889-1892 + .cprbn-sc ~2484-2489) ───────────────
@@ -151,7 +160,8 @@ class PwGenTabView(
          *  (50 du of type + 26 du of padding), so the top 64 du of the reference's 140 du strip are empty
          *  — the room the 48 dp toggle needs. The words stay where they were relative to the wheel's bottom. */
         private const val DIAL_TOP_TRIM = 36f
-        private const val DIAL_FONT = 50f            // .cprbn-sc{font-size:calc(50px*var(--sugg,1))}
+        /** The wheel's words are the tab's picker: [ToolsType.BODY] (the reference's 50 du, raised to the scale). */
+        private const val DIAL_FONT = ToolsType.BODY
         private const val DIAL_PAD_H = 22f           // .cprbn-sc{padding:0 22px 26px}
         private const val DIAL_PAD_BOTTOM = 26f
         private const val DIAL_FADE_FRAC = 0.08f     // mask-image:linear-gradient(...,#000 8%,...)
@@ -161,17 +171,23 @@ class PwGenTabView(
         private const val DIAL_RADIUS_FRAC = 0.46f
 
         // ── big preview (CSS ~1893-1898) ─────────────────────────────────────
-        private const val PREVIEW_PAD_V = 44f
+        private const val PREVIEW_PAD_V = 30f
         private const val PREVIEW_PAD_H = 30f
         private const val PREVIEW_RADIUS = 26f
-        private const val PREVIEW_FONT = 40f
+        /** The generated text is what the tab is for: [ToolsType.BODY]. */
+        private const val PREVIEW_FONT = ToolsType.BODY
+        /** Two lines of the generated text sit tighter than the one line's air: line pitch (x the font's own line box)... */
+        private const val TWO_LINE_LEADING = 1.05f
+        /** ...and the box's top and bottom padding, du (a one-line text has [PREVIEW_PAD_V_MIN]). */
+        private const val TWO_LINE_PAD_V = 6f
         private const val PREVIEW_LETTER_SPACING_EM = 0.03f // CSS letter-spacing:.03em (Paint.letterSpacing is EM already)
         private const val PREVIEW_GAP = 20f          // .cppwgen-bigpreview{gap:20px}
         private const val EYE_SIZE = 48f             // .cppwgen-eye{width:48px;height:48px}
 
         // ── strength label + slider (CSS ~1899-1920) ─────────────────────────
-        private const val STRENGTH_FONT = 28f
-        private const val STRENGTH_MARGIN_BOTTOM = 44f // .cppwgen-sliderword{margin-bottom:44px}, sits ABOVE the track
+        /** "Very Strong": a [ToolsType.CAPTION] over the slider it describes. */
+        private const val STRENGTH_FONT = ToolsType.CAPTION
+        private const val STRENGTH_MARGIN_BOTTOM = 30f // .cppwgen-sliderword{margin-bottom:44px}, sits ABOVE the track (tightened for the larger label)
         private const val SLIDER_BAR_PAD_BOTTOM = 30f   // .cppwgen-sliderbar{padding:18px 30px 30px}
         private const val SLIDER_GAP = 18f              // .cppwgen-sliderbar{gap:18px}
         private const val SLIDER_END_SIZE = 34f         // .cppwgen-sliderend{width:34px;height:34px}
@@ -205,7 +221,8 @@ class PwGenTabView(
          * such reference measurement and falls back to live text metrics.
          */
         private val PASSWORD_DIAL_WIDTH: Map<String, Float> = mapOf(
-            "RANDOM" to 274f, "PASSPHRASE" to 366f, "PIN" to 141f,
+            // measured at the reference's 50 du, scaled to [DIAL_FONT]
+            "RANDOM" to 274f * ToolsType.BODY / 50f, "PASSPHRASE" to 366f * ToolsType.BODY / 50f, "PIN" to 141f * ToolsType.BODY / 50f,
         )
     }
 
@@ -249,17 +266,24 @@ class PwGenTabView(
      * and 3.3 on a portrait phone. The labels sit in boxes with room to spare (a 28 dp button for
      * a 6.5 dp word), so they are held up to a legible size while the boxes keep their shrunk one.
      * Unchanged whenever the layout is not shrunk, which is every portrait body.
+     *
+     * The floor never lifts the type above what the panel's OWN scale would draw it at ([du] x env.scale):
+     * on a 640 x 360 dp landscape phone the body is 91 dp, the other tabs' BODY comes out at 11.6 sp, and a
+     * 14 dp wheel word in a box shrunk to fit 91 dp overprinted the title above it and the preview below it.
      */
     private fun fontPx(du: Float, minDp: Float): Float =
-        if (shrunk) maxOf(du * scale, minDp * density) else du * scale
+        if (shrunk) maxOf(du * scale, minOf(minDp * density, du * env.scale)) else du * scale
 
-    /** [fontPx]'s size for [label], then narrowed (never below the plain [du] size) until the label
-     *  fits [maxW] — "Recapture text" does not fit a 31 dp button at 6.5 dp. */
+    /** [fontPx]'s size for [label], then narrowed (never below [minDp]) until its widest word fits [maxW] —
+     *  a label with a space wraps to two lines first, so only a long single word is narrowed. */
     private fun fitFontPx(paint: Paint, label: String, du: Float, minDp: Float, maxW: Float): Float {
         var px = fontPx(du, minDp)
         paint.textSize = px
-        val w = paint.measureText(label)
-        if (w > maxW && w > 0f) px = maxOf(du * scale, px * (maxW / w))
+        // (a label that fits whole stays one line; one that does not wraps per word, so the widest WORD is what must fit)
+        val whole = paint.measureText(label)
+        val w = if (whole <= maxW) whole else label.split(' ').maxOf { paint.measureText(it) }
+        val floor = if (shrunk) minOf(minDp * density, du * env.scale) else minDp * density
+        if (w > maxW && w > 0f) px = maxOf(floor, px * (maxW / w))
         return px
     }
 
@@ -428,6 +452,15 @@ class PwGenTabView(
     internal fun sideButtonRectsForTest(): List<RectF> = (leftButtons + rightButtons).map { RectF(it.rect) }
     internal fun kindForTest(): String = genKind
     internal fun currentTextForTest(): String = currentDisplayText()
+    /** Drags the slider to [pct] (0..1) of its track, as a finger would: the length (or word / digit count) follows. */
+    internal fun sliderToForTest(pct: Float) {
+        updateSliderFromTouch(sliderTrackRect.left + pct.coerceIn(0f, 1f) * sliderTrackRect.width())
+        invalidate()
+    }
+    internal fun setModeForTest(mode: PwMode) { selectDialItem(mode.name, recenter = true) }
+    internal fun previewFitIdentityForTest(): Any? = previewFitCache
+    internal fun previewLinesForTest(): List<String>? = previewFitCache?.lines
+    internal fun setShowForTest(show: Boolean) { pwShow = show; invalidate() }
     internal fun titleTextForTest(): String = titleText()
     internal fun pressedKindForTest(): String? = kindPressed
     internal fun seamForTest(): Float = kindTrack.centerX()
@@ -449,7 +482,7 @@ class PwGenTabView(
     /** The title's type size, px: [TITLE_FONT] du held up to [TITLE_MIN_DP], then narrowed (never under
      *  [MIN_TITLE_FIT_DP]) until the longer of the two titles fits [maxW]. */
     private fun fitTitlePx(maxW: Float): Float {
-        val wanted = maxOf(TITLE_FONT * scale, TITLE_MIN_DP * density)
+        val wanted = maxOf(TITLE_FONT * scale, minOf(TITLE_MIN_DP * density, TITLE_FONT * env.scale))
         titlePaint.typeface = weight700
         titlePaint.textSize = wanted
         val w = TITLE_KINDS.maxOf { titlePaint.measureText(titleText(it)) }
@@ -524,9 +557,10 @@ class PwGenTabView(
         val trackW = 2f * segW
         val gapPx = KIND_TITLE_GAP_DP * density
         val minGap = HEADER_MIN_GAP * scale
-        val dialH = (DIAL_H - DIAL_TOP_TRIM) * scale
-        val previewFullH = 2 * PREVIEW_PAD_V * scale + PREVIEW_FONT * scale * 1.3f
-        val previewMinH = 2 * PREVIEW_PAD_V_MIN * scale + PREVIEW_FONT * scale * 1.3f
+        // the wheel's box is at least as tall as its (floored) words: a 91 dp body clipped them at both edges
+        val dialH = maxOf((DIAL_H - DIAL_TOP_TRIM) * scale, fontPx(DIAL_FONT, MIN_BODY_DP) * 1.35f)
+        val previewFullH = 2 * PREVIEW_PAD_V * scale + fontPx(PREVIEW_FONT, MIN_PREVIEW_DP) * 1.3f
+        val previewMinH = 2 * PREVIEW_PAD_V_MIN * scale + fontPx(PREVIEW_FONT, MIN_PREVIEW_DP) * 1.3f
         val strengthTop = strengthTopY()
 
         // BESIDE: one row of toggle + title, the wheel under it. Taken whenever the preview still fits
@@ -632,11 +666,14 @@ class PwGenTabView(
         } else {
             listOf("anon" to "Anonymous", "name" to "From Recent Text")
         }
-        dialPaint.textSize = DIAL_FONT * scale
+        val dialPx = fontPx(DIAL_FONT, MIN_BODY_DP)
+        dialPaint.textSize = dialPx
         dialPaint.typeface = weight600
+        // The words are held up to 12 dp on a shrunk layout, so the reference's pinned widths grow with them.
+        val grow = dialPx / (DIAL_FONT * scale)
         val widths = defs.map { (id, label) ->
             val pinned = if (genKind == "password") PASSWORD_DIAL_WIDTH[id] else null
-            pinned?.let { it * scale } ?: (dialPaint.measureText(label) + 2 * DIAL_PAD_H * scale)
+            pinned?.let { it * scale * grow } ?: (dialPaint.measureText(label) + 2 * DIAL_PAD_H * scale)
         }
 
         val items = ArrayList<DialItem>(defs.size)
@@ -691,7 +728,10 @@ class PwGenTabView(
             val label = buttonLabel(btn.id)
             stackBtnText.textSize = fitFontPx(stackBtnText, label, STACKBTN_FONT, MIN_LABEL_DP, btn.rect.width() - 2 * SIDE_LABEL_PAD * scale)
             val fm = stackBtnText.fontMetrics
-            val labelH = -(fm.ascent + fm.descent)
+            // A label that does not fit its button on one line ("2 digits") wraps to a line per word rather than shrinking.
+            val lines = if (stackBtnText.measureText(label) <= btn.rect.width() - 2 * SIDE_LABEL_PAD * scale) listOf(label) else label.split(' ')
+            val lineH = fm.descent - fm.ascent
+            val labelH = (lines.size - 1) * lineH - (fm.ascent + fm.descent)
             val isPrimary = btn.id == primaryId
             val isOn = isButtonOn(btn.id)
             stackBtnFill.color = when {
@@ -716,9 +756,10 @@ class PwGenTabView(
                 val topY = btn.rect.centerY() - totalH / 2f
                 drawIcon(canvas, icon, btn.rect.centerX(), topY + iconSize / 2f, iconSize, textColor)
                 val baseline = topY + iconSize + gap - fm.ascent
-                canvas.drawText(label, btn.rect.centerX(), baseline, stackBtnText)
+                lines.forEachIndexed { i, ln -> canvas.drawText(ln, btn.rect.centerX(), baseline + i * lineH, stackBtnText) }
             } else {
-                canvas.drawText(label, btn.rect.centerX(), btn.rect.centerY() - (fm.ascent + fm.descent) / 2f, stackBtnText)
+                val top = btn.rect.centerY() - lines.size * lineH / 2f
+                lines.forEachIndexed { i, ln -> canvas.drawText(ln, btn.rect.centerX(), top + i * lineH - fm.ascent, stackBtnText) }
             }
         }
     }
@@ -748,7 +789,7 @@ class PwGenTabView(
         "dig0" -> "No #"
         "dig2" -> "2 digits"
         "dig4" -> "4 digits"
-        "recap" -> "Recapture text"
+        "recap" -> "Rescan"
         "close" -> "Close"
         "new" -> "New"
         "copy" -> "Copy"
@@ -816,7 +857,7 @@ class PwGenTabView(
         val vc = dialScrollX + viewportW / 2f
         val radius = max(DIAL_RADIUS_MIN * scale, viewportW * DIAL_RADIUS_FRAC)
         val activeId = activeDialId()
-        dialPaint.textSize = DIAL_FONT * scale
+        dialPaint.textSize = fontPx(DIAL_FONT, MIN_BODY_DP)
         val baseline = dialWrapRect.bottom - DIAL_PAD_BOTTOM * scale
         for (item in dialItems) {
             val isActive = item.id == activeId
@@ -860,21 +901,106 @@ class PwGenTabView(
         val radius = PREVIEW_RADIUS * scale
         canvas.drawRoundRect(previewRect, radius, radius, previewFill)
         val text = currentDisplayText().let { if (genKind == "password" && !pwShow) "•".repeat(it.length) else it }
-        previewText.textSize = PREVIEW_FONT * scale
         previewText.letterSpacing = PREVIEW_LETTER_SPACING_EM
         val showEye = genKind == "password"
         val eyeSize = EYE_SIZE * scale
         val padH = PREVIEW_PAD_H * scale
         val textAreaRight = if (showEye) previewRect.right - padH - eyeSize - PREVIEW_GAP * scale else previewRect.right - padH
         val textAreaLeft = previewRect.left + padH
-        val fm = previewText.fontMetrics
-        canvas.drawText(text, (textAreaLeft + textAreaRight) / 2f, previewRect.centerY() - (fm.ascent + fm.descent) / 2f, previewText)
+        val fit = previewFit(text, textAreaRight - textAreaLeft, previewRect.height())
+        previewText.textSize = fit.sizePx
+        previewText.getFontMetrics(previewFm)
+        val cx = (textAreaLeft + textAreaRight) / 2f
+        val lines = fit.lines
+        if (lines == null) {
+            canvas.drawText(text, cx, previewRect.centerY() - (previewFm.ascent + previewFm.descent) / 2f, previewText)
+        } else {
+            // Two lines, each drawn centred by the same CENTER-aligned paint as the one-line case (no layout, so no second
+            // centring to double up): the block of both is centred on the box.
+            val lineH = (previewFm.descent - previewFm.ascent) * TWO_LINE_LEADING
+            val top = previewRect.centerY() - lineH
+            for ((i, line) in lines.withIndex()) canvas.drawText(line, cx, top + lineH * i - previewFm.ascent, previewText)
+        }
         if (showEye) {
             eyeRect = RectF(previewRect.right - padH - eyeSize, previewRect.centerY() - eyeSize / 2f, previewRect.right - padH, previewRect.centerY() + eyeSize / 2f)
             drawIcon(canvas, if (pwShow) R.drawable.ic_pwgen_eye else R.drawable.ic_pwgen_eye_off, eyeRect.centerX(), eyeRect.centerY(), eyeSize, COLOR_EYE)
         } else {
             eyeRect = RectF()
         }
+    }
+
+    /** The generated text's fit: [sizePx], on one line (when [lines] is null) or on the two [lines]. */
+    private class PreviewFit(
+        val text: String, val maxW: Float, val boxH: Float, val base: Float,
+        val sizePx: Float, val lines: List<String>?,
+    )
+
+    private var previewFitCache: PreviewFit? = null
+    private val previewFm = Paint.FontMetrics()
+
+    /**
+     * How [text] sits in the [boxH]-tall preview box with [maxW] to write in, cached on what the answer depends on (the
+     * text, the box and the base size), so a draw while nothing changed costs a compare: the search measures the text up
+     * to ~30 times. One line at [ToolsType.BODY] when it fits; else narrowed down to [PREVIEW_MIN_DU] (12 sp on the 405 dp
+     * phone), never further while it still fits one line; else TWO lines at the largest size that fits both ([splitPreview]
+     * halves, drawn centred, with the leading and padding a two-line block can spare) — the passwords the slider allows past
+     * ~37 characters (it goes to 64), which come out at 12 sp on the phone. Only a text that fits at no size over 9 dp
+     * ends on an ellipsis, never losing its end without a mark.
+     */
+    private fun previewFit(text: String, maxW: Float, boxH: Float): PreviewFit {
+        // the box's own height caps the type (a very short body): a line of text is ~1.2 x its size
+        val maxH = boxH - 2 * PREVIEW_PAD_V_MIN * scale
+        val base = minOf(fontPx(PREVIEW_FONT, MIN_BODY_DP), maxH / 1.2f).coerceAtLeast(1f)
+        previewFitCache?.let { if (it.text == text && it.maxW == maxW && it.boxH == boxH && it.base == base) return it }
+        val fit = computePreviewFit(text, maxW, boxH, base)
+        previewFitCache = fit
+        return fit
+    }
+
+    private fun computePreviewFit(text: String, maxW: Float, boxH: Float, base: Float): PreviewFit {
+        val floor = minOf(base, maxOf(PREVIEW_MIN_DU * scale, MIN_PREVIEW_DP * density))
+        var px = base
+        while (true) {
+            previewText.textSize = px
+            if (previewText.measureText(text) <= maxW) return PreviewFit(text, maxW, boxH, base, px, null)
+            if (px - 1f < floor) break
+            px -= 1f
+        }
+        val split = splitPreview(text)
+        val l1 = text.substring(0, split)
+        val l2 = text.substring(split)
+        val maxH2 = boxH - 2 * TWO_LINE_PAD_V * scale
+        val hardFloor = 9f * density
+        px = base
+        while (px > hardFloor) {
+            previewText.textSize = px
+            val lineH = (previewText.fontMetrics.let { it.descent - it.ascent }) * TWO_LINE_LEADING
+            if (2f * lineH <= maxH2 && maxOf(previewText.measureText(l1), previewText.measureText(l2)) <= maxW) {
+                return PreviewFit(text, maxW, boxH, base, px, listOf(l1, l2))
+            }
+            px -= 1f
+        }
+        // not even at 9 dp: each line ends on an ellipsis rather than running off the box
+        previewText.textSize = hardFloor
+        val cut = listOf(l1, l2).map { android.text.TextUtils.ellipsize(it, android.text.TextPaint(previewText), maxW, android.text.TextUtils.TruncateAt.END).toString() }
+        return PreviewFit(text, maxW, boxH, base, hardFloor, cut)
+    }
+
+    /** Where a text too long for one line breaks in two: the middle of a random password or a PIN (every character is
+     *  as good a place as any, and halves are the biggest type both fit), else just after the separator nearest the
+     *  middle for words (a passphrase, a username) when one is near enough that neither half is short. */
+    private fun splitPreview(text: String): Int {
+        val mid = (text.length + 1) / 2
+        if (genKind == "username" || opts.mode == PwMode.PASSPHRASE) {
+            var best = -1
+            for (i in 0 until text.length - 1) {
+                if (text[i] == '-' || text[i] == ' ' || text[i] == '_' || text[i] == '.') {
+                    if (best < 0 || Math.abs(i + 1 - mid) < Math.abs(best - mid)) best = i + 1
+                }
+            }
+            if (best > 0 && Math.abs(best - mid) <= text.length / 4) return best
+        }
+        return mid
     }
 
     private fun drawStrength(canvas: Canvas) {

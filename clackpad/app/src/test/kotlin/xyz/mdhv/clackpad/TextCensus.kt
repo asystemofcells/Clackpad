@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
 import android.view.View
 import kotlin.math.hypot
 
@@ -18,7 +19,7 @@ import kotlin.math.hypot
  *
  * Used by [ToolsTypeScaleTest] (the guard) and [ToolsTextCensusRenderTest] (the before/after table).
  */
-class TextCensus(bitmap: Bitmap) : Canvas(bitmap) {
+class TextCensus(bitmap: Bitmap, private val ignoreClips: Boolean = false) : Canvas(bitmap) {
 
     class Run(
         val text: String,
@@ -32,7 +33,16 @@ class TextCensus(bitmap: Bitmap) : Canvas(bitmap) {
         val y: Float,
         /** Advance width of the string at that size, px. */
         val widthPx: Float = 0f,
+        /** The paint's text alignment: [x] is the string's left, centre or right edge accordingly. */
+        val align: Paint.Align = Paint.Align.LEFT,
+        /** The canvas's clip at that moment, px (null: unclipped) — what a scrolling strip or a wheel cuts the text to. */
+        val clip: RectF? = null,
     ) {
+        /** Left and right edge of the drawn string, px (the [align] resolved). */
+        val left: Float get() = when (align) { Paint.Align.CENTER -> x - widthPx / 2f; Paint.Align.RIGHT -> x - widthPx; else -> x }
+        val right: Float get() = left + widthPx
+        /** Top of the capitals, px: the box a reader sees is [left]..[right] x [top]..[y] (descenders excluded). */
+        val top: Float get() = y - capPx
         val alpha: Int get() = argb ushr 24
         override fun toString(): String =
             "%6.1f %5.1f %s a%3d  (%5.0f,%5.0f)  \"%s\"".format(sizePx, capPx, if (bold) "B" else "r", alpha, x, y, text)
@@ -41,6 +51,15 @@ class TextCensus(bitmap: Bitmap) : Canvas(bitmap) {
     val runs = ArrayList<Run>()
     private val tmpRect = Rect()
 
+    // With [ignoreClips] a clip never narrows the canvas: a scrolling view's text beyond its viewport is drawn (and recorded)
+    // instead of culled (a StaticLayout skips the lines a clip hides), so a test can see where the WHOLE content sits.
+    override fun clipRect(left: Float, top: Float, right: Float, bottom: Float): Boolean =
+        if (ignoreClips) true else super.clipRect(left, top, right, bottom)
+    override fun clipRect(rect: RectF): Boolean = if (ignoreClips) true else super.clipRect(rect)
+    override fun clipRect(rect: Rect): Boolean = if (ignoreClips) true else super.clipRect(rect)
+    override fun clipRect(left: Int, top: Int, right: Int, bottom: Int): Boolean =
+        if (ignoreClips) true else super.clipRect(left, top, right, bottom)
+
     private fun scaleNow(): Float {
         val m = Matrix()
         @Suppress("DEPRECATION")
@@ -48,6 +67,15 @@ class TextCensus(bitmap: Bitmap) : Canvas(bitmap) {
         val v = FloatArray(9)
         m.getValues(v)
         return hypot(v[Matrix.MSCALE_Y], v[Matrix.MSKEW_X])
+    }
+
+    private fun clipNow(): RectF {
+        val cb = Rect()
+        getClipBounds(cb)
+        val m = Matrix()
+        @Suppress("DEPRECATION")
+        getMatrix(m)
+        return RectF(cb).also { m.mapRect(it) }
     }
 
     private fun mapPoint(x: Float, y: Float): FloatArray {
@@ -66,7 +94,7 @@ class TextCensus(bitmap: Bitmap) : Canvas(bitmap) {
         runs += Run(
             s, paint.textSize * k, tmpRect.height() * k,
             paint.typeface?.isBold == true || paint.isFakeBoldText, paint.color, p[0], p[1],
-            paint.measureText(s) * k,
+            paint.measureText(s) * k, paint.textAlign, clipNow(),
         )
     }
 
@@ -103,10 +131,18 @@ class TextCensus(bitmap: Bitmap) : Canvas(bitmap) {
     }
 
     companion object {
+        /** A View that asks for a software layer (the Voice tab's blurred rings) is drawn into a private
+         *  bitmap that a [Canvas] subclass never sees, so its text would be missing from the census. */
+        private fun dropSoftwareLayers(v: View) {
+            if (v.layerType == View.LAYER_TYPE_SOFTWARE) v.setLayerType(View.LAYER_TYPE_NONE, null)
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) dropSoftwareLayers(v.getChildAt(i))
+        }
+
         /** Draws [root] (already laid out) onto a [TextCensus] and returns it. */
-        fun of(root: View): TextCensus {
+        fun of(root: View, ignoreClips: Boolean = false): TextCensus {
+            dropSoftwareLayers(root)
             val bmp = Bitmap.createBitmap(root.width.coerceAtLeast(1), root.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-            return TextCensus(bmp).also { root.draw(it) }
+            return TextCensus(bmp, ignoreClips).also { root.draw(it) }
         }
 
         /** One line per run, biggest first — the census file's body. */

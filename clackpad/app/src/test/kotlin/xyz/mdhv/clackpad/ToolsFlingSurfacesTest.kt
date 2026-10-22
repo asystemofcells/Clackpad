@@ -3,6 +3,7 @@ package xyz.mdhv.clackpad
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
 import org.junit.Assert.assertEquals
@@ -554,7 +555,10 @@ class ToolsFlingSurfacesTest {
         now = liftedAt + 200
         fling.step(now)
         assertTrue(fling.isRolling)
-        val chip = view.targetHitRectPxForTest(RecoveryTabView.TARGET_CHIP)!!
+        // the chip's drawn pill (its 44 dp touch box is taller, and where it hangs over a card the card wins): tap the pill
+        val sc = view.width / PortraitLayout.KBW.toFloat()
+        val pill = view.targetDrawnRectDuForTest(RecoveryTabView.TARGET_CHIP)!!
+        val chip = RectF(pill.left * sc, pill.top * sc, pill.right * sc, pill.bottom * sc)
         val t0 = evClock
         send(view, t0, MotionEvent.ACTION_DOWN, chip.centerX(), chip.centerY())
         assertTrue("a touch on the chip does not catch the cards", fling.isRolling)
@@ -744,15 +748,27 @@ class ToolsFlingSurfacesTest {
         fling.step(now); frame(content)
         assertTrue(fling.isRolling)
         assertFalse(fling.isSettled)
-        val before = content.currentLangForTest()
-        val box = content.langOptionsForTest().first { it.first != before }
-        val x = box.third.centerX() * s
-        val y = minOf(box.third.centerY(), content.outTopForTest() - 4f) * s
+        // over an entry the nine tiles are folded into the language chip: the chip answers on its first tap too
+        val chip = requireNotNull(content.chipHitForTest())
+        assertFalse(content.langRowShowingForTest())
+        val x = chip.centerX() * s
+        val y = minOf(chip.centerY(), content.outTopForTest() - 4f) * s
         val t0 = evClock
         send(content, t0, MotionEvent.ACTION_DOWN, x, y)
-        assertTrue("a touch on a language box does not catch the entry", fling.isRolling)
+        assertTrue("a touch on the language chip does not catch the entry", fling.isRolling)
         evClock += 30
         send(content, t0, MotionEvent.ACTION_UP, x, y)
+        evClock += 400
+        assertTrue("the first tap unfolded the language row", content.langRowShowingForTest())
+        // ... and the unfolded tiles (below the search box, above the entry) answer on their first tap as well
+        val before = content.currentLangForTest()
+        val box = content.langOptionsForTest().first { it.first != before }
+        val tx = box.third.centerX() * s
+        val ty = minOf(box.third.centerY(), content.outTopForTest() - 4f) * s
+        val t1 = evClock
+        send(content, t1, MotionEvent.ACTION_DOWN, tx, ty)
+        evClock += 30
+        send(content, t1, MotionEvent.ACTION_UP, tx, ty)
         evClock += 400
         assertEquals("the first tap switched the language", box.first, content.currentLangForTest())
     }

@@ -287,9 +287,10 @@ class GifTabView(
     private companion object {
         // ── rail (.cpmediarail, CSS ~1642-1649 — shared with Stickers) ──
         const val RAIL_W = 152f
-        const val RAIL_PAD_TOP = 46f
         const val RAIL_ICON_SIZE = 66f
-        const val RAIL_GAP = 44f
+        /** A finger's least touch box, dp, each way: the rail grows to it where the reference's 152 du is less (the
+         *  405 dp phone: 37.6 dp), and each icon owns a box that tall (so the two icons sit one box apart). */
+        const val MIN_HIT_DP = 44f
 
         // ── search — round-7/item4: the box + mini keyboard this used to
         // lay out are GONE (search hands off to the REAL keyboard now — see
@@ -297,20 +298,22 @@ class GifTabView(
         // MORE"); only the refused-handoff note's own geometry survives. ──
         const val SEARCH_MARGIN_SIDE = 24f
         const val SEARCH_MARGIN_BOTTOM = 24f
-        const val SEARCH_FONT = 34f
+        /** The refused-search note: a status line, [ToolsType.BODY]. */
+        const val SEARCH_FONT = ToolsType.BODY
         const val SEARCH_BOX_H = 84f
 
         // ── masonry (.cpgif-cell / .cpgif-onlinetag / .cpgif-nomatch) ──
         const val ONLINETAG_PAD_H = 14f
         const val ONLINETAG_RADIUS = 999f
-        const val ONLINETAG_FONT = 22f
+        /** The "Online" tag on a result: a [ToolsType.CAPTION]. */
+        const val ONLINETAG_FONT = ToolsType.CAPTION
         const val ONLINETAG_MARGIN = 10f
-        const val NOMATCH_FONT = 32f
+        const val NOMATCH_FONT = ToolsType.BODY
         const val NOMATCH_PAD_H = 60f
 
         // ── empty state (.cpempty / .cpempty-msg, CSS ~1761-1763) ──
         const val EMPTY_IMG_W = 220f
-        const val EMPTY_MSG_FONT = 30f
+        const val EMPTY_MSG_FONT = ToolsType.BODY
         const val EMPTY_MSG_LINE_MULT = 1.4f
         const val EMPTY_GAP = 22f
         const val EMPTY_PAD_V = 20f
@@ -575,7 +578,8 @@ class GifTabView(
 
     // ── layout (design units) ────────────────────────────────────────────
 
-    private data class RailIconRect(val kind: RailIconKind, val rect: RectF)
+    /** [rect] is the glyph's drawn square, [hit] the (at least 44 dp) box that takes the tap. */
+    private data class RailIconRect(val kind: RailIconKind, val rect: RectF, val hit: RectF)
     private enum class RailIconKind { SEARCH, RECENTS }
 
     private class Regions(
@@ -586,26 +590,26 @@ class GifTabView(
         val scrollRect: RectF,
     )
 
+    /** [MIN_HIT_DP] in design units. */
+    private fun minHitDu(): Float = MIN_HIT_DP * resources.displayMetrics.density / env.scale
+
     private fun computeRegions(): Regions {
         val duW = toDu(width.toFloat())
         val duH = toDu(height.toFloat())
-        val railIcons = listOf(
-            RailIconRect(
-                RailIconKind.SEARCH,
-                RectF(
-                    (RAIL_W - RAIL_ICON_SIZE) / 2f, RAIL_PAD_TOP,
-                    (RAIL_W - RAIL_ICON_SIZE) / 2f + RAIL_ICON_SIZE, RAIL_PAD_TOP + RAIL_ICON_SIZE,
-                ),
-            ),
-            RailIconRect(
-                RailIconKind.RECENTS,
-                RectF(
-                    (RAIL_W - RAIL_ICON_SIZE) / 2f, RAIL_PAD_TOP + RAIL_ICON_SIZE + RAIL_GAP,
-                    (RAIL_W - RAIL_ICON_SIZE) / 2f + RAIL_ICON_SIZE, RAIL_PAD_TOP + RAIL_ICON_SIZE + RAIL_GAP + RAIL_ICON_SIZE,
-                ),
-            ),
-        )
-        val bodyLeft = RAIL_W
+        // The rail is as wide as a finger, and each icon owns a box one finger tall (two of them still fit the 91 dp
+        // landscape body); the glyphs sit in the middle of their boxes.
+        val railW = max(RAIL_W, minHitDu())
+        val hitH = minOf(minHitDu(), duH / 2f).coerceAtLeast(RAIL_ICON_SIZE)
+        fun icon(kind: RailIconKind, i: Int): RailIconRect {
+            val cy = hitH * i + hitH / 2f
+            return RailIconRect(
+                kind,
+                RectF(railW / 2f - RAIL_ICON_SIZE / 2f, cy - RAIL_ICON_SIZE / 2f, railW / 2f + RAIL_ICON_SIZE / 2f, cy + RAIL_ICON_SIZE / 2f),
+                RectF(0f, hitH * i, railW, hitH * (i + 1)),
+            )
+        }
+        val railIcons = listOf(icon(RailIconKind.SEARCH, 0), icon(RailIconKind.RECENTS, 1))
+        val bodyLeft = railW
         val bodyW = (duW - bodyLeft).coerceAtLeast(0f)
 
         // round-7/item4 — the in-panel search box + mini keyboard that used
@@ -640,6 +644,10 @@ class GifTabView(
     internal val flingForTest: FlingScroller get() = fling
     internal fun scrollForTest(): Float = scrollXDu
     internal fun maxScrollForTest(): Float = lastMaxScrollDu
+
+    /** Test seam: the rail icons' touch boxes (design units), top to bottom: search, recents. */
+    internal fun railHitRectsForTest(): List<RectF> = computeRegions().railIcons.map { RectF(it.hit) }
+    internal fun scaleForTest(): Float = env.scale
 
     /** Test seam: the centre (design units, view coordinates) of the rail's search icon. */
     internal fun searchIconCentreDuForTest(): android.graphics.PointF =
@@ -706,7 +714,7 @@ class GifTabView(
         // — see [ensureEmptyBowlLoading]'s own doc), and fall back to a
         // simple square placeholder disc (the pre-fix behaviour) for the
         // one frame or two before that decode lands, or if it ever fails.
-        val imgH = if (bmp != null && bmp.width > 0) EMPTY_IMG_W * bmp.height / bmp.width else EMPTY_IMG_W
+        val imgH0 = if (bmp != null && bmp.width > 0) EMPTY_IMG_W * bmp.height / bmp.width else EMPTY_IMG_W
 
         val msg = "No GIFs added yet. Tap to add some from your gallery."
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -723,10 +731,16 @@ class GifTabView(
             .setLineSpacing(0f, EMPTY_MSG_LINE_MULT)
             .build()
 
+        // The message is body text and keeps its size; on a short body (landscape) the illustration gives way —
+        // down to 40% — so the two still fit.
+        val room = duH - 2 * EMPTY_PAD_V - EMPTY_GAP - layout.height
+        val k = (room / imgH0).coerceIn(0.4f, 1f)
+        val imgH = imgH0 * k
+        val imgW = EMPTY_IMG_W * k
         val contentH = imgH + EMPTY_GAP + layout.height
         val availH = (duH - 2 * EMPTY_PAD_V).coerceAtLeast(contentH)
         val y = EMPTY_PAD_V + (availH - contentH) / 2f
-        val imgRect = RectF(cx - EMPTY_IMG_W / 2f, y, cx + EMPTY_IMG_W / 2f, y + imgH)
+        val imgRect = RectF(cx - imgW / 2f, y, cx + imgW / 2f, y + imgH)
         return EmptyStateLayout(imgRect, cx - availW / 2f, y + imgH + EMPTY_GAP, layout)
     }
 
@@ -780,7 +794,7 @@ class GifTabView(
     private fun drawSearch(canvas: Canvas, r: Regions) {
         val box = r.noteRect ?: return
         textPaint.color = Color.parseColor("#B7B3CC")
-        textPaint.textSize = SEARCH_FONT * 0.7f
+        textPaint.textSize = SEARCH_FONT
         textPaint.textAlign = Paint.Align.LEFT
         drawBaselineCentered(
             canvas, "GIF search is unavailable right now.",
@@ -1009,7 +1023,7 @@ class GifTabView(
         }
         val r = computeRegions()
         for (ri in r.railIcons) {
-            if (ri.rect.contains(duX, duY)) {
+            if (ri.hit.contains(duX, duY)) {
                 when (ri.kind) {
                     // round-7/item4 — hand the search over to the REAL
                     // keyboard instead of opening an in-panel box + mini

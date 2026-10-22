@@ -16,6 +16,7 @@ import android.view.MotionEvent
 import android.view.View
 import androidx.core.content.ContextCompat
 import java.io.ByteArrayOutputStream
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
@@ -64,25 +65,29 @@ class SignTabView(
 ) : View(context) {
 
     private companion object {
-        const val HINT_TOP = 36f
-        const val HINT_LEFT = 190f
-        const val HINT_RIGHT = 80f
-        const val HINT_FONT = 32f
+        const val HINT_TOP = 30f
+        /** Room left of the hint for the tool column ([toolSize] + [TOOL_LEFT] + this gap). */
+        const val HINT_GAP = 24f
+        const val HINT_RIGHT = 60f
+        /** The hint is text to read: [ToolsType.BODY]. */
+        const val HINT_FONT = ToolsType.BODY
 
-        const val TOOL_LEFT = 44f
-        const val TOOL_SIZE = 72f
-        const val TOOL_ICON = 66f
-        const val TOOL_X_TOP = 34f
-        const val TOOL_CLEAR_TOP = 152f
+        const val TOOL_LEFT = 10f
+        /** The close and clear buttons' touch boxes are square, at least this many design units (and 44 dp):
+         *  they were 72 du — 18 dp — each. The icon is drawn [TOOL_ICON] big in the middle of its box. */
+        const val TOOL_SIZE = 180f
+        const val TOOL_MIN_DP = 44f
+        const val TOOL_ICON = 80f
 
         const val INSERT_BOTTOM = 36f
         const val INSERT_RIGHT = 44f
-        const val INSERT_PAD_V = 24f
-        const val INSERT_PAD_H = 46f
-        const val INSERT_RADIUS = 38f
-        const val INSERT_ICON = 40f
-        const val INSERT_GAP = 12f
-        const val INSERT_FONT = 32f
+        const val INSERT_PAD_V = 30f
+        const val INSERT_PAD_H = 50f
+        const val INSERT_RADIUS = 44f
+        const val INSERT_ICON = 56f
+        const val INSERT_GAP = 16f
+        /** The button's label: [ToolsType.BODY], bold. The pill is at least [TOOL_MIN_DP] tall. */
+        const val INSERT_FONT = ToolsType.BODY
 
         const val INK_WIDTH = 3.4f
         val COL_INK = Color.parseColor("#F4F4F6")
@@ -91,6 +96,9 @@ class SignTabView(
     }
 
     private fun toDu(px: Float): Float = px / env.scale
+    private val density = resources.displayMetrics.density
+    /** A tool button's touch box, a square: [TOOL_SIZE] du, or 44 dp when that is more. */
+    private fun toolSize(): Float = max(TOOL_SIZE, TOOL_MIN_DP * density / env.scale)
 
     private val strokes = ArrayList<ArrayList<PointF>>()
     private var currentStroke: ArrayList<PointF>? = null
@@ -130,8 +138,8 @@ class SignTabView(
         // real render of `scripts/tools_panel_ref_media.mjs --tab sign`'s
         // `tab_sign_stroke.png` (hint still visible over the finished stroke).
         drawHint(canvas, duW)
-        drawToolButton(canvas, R.drawable.ic_tools_x, TOOL_X_TOP)
-        drawToolButton(canvas, R.drawable.ic_tools_docpen, TOOL_CLEAR_TOP)
+        drawToolButton(canvas, R.drawable.ic_tools_x, toolTop(false))
+        drawToolButton(canvas, R.drawable.ic_tools_docpen, toolTop(true))
         if (strokes.isNotEmpty()) drawInsertPill(canvas, duW, duH)
 
         canvas.restore()
@@ -168,7 +176,7 @@ class SignTabView(
             // hint text rendered flush against the X button instead of
             // starting at HINT_LEFT).
         }
-        val left = HINT_LEFT
+        val left = TOOL_LEFT + toolSize() + HINT_GAP
         val right = duW - HINT_RIGHT
         val availW = (right - left).coerceAtLeast(1f).roundToInt()
         val layout = StaticLayout.Builder.obtain(msg, 0, msg.length, tp, availW)
@@ -180,7 +188,21 @@ class SignTabView(
         canvas.restore()
     }
 
-    private fun toolRect(top: Float): RectF = RectF(TOOL_LEFT, top, TOOL_LEFT + TOOL_SIZE, top + TOOL_SIZE)
+    /** The close button's top (0), or the clear button's (right under it). */
+    private fun toolTop(clear: Boolean): Float = if (clear) toolSize() else 0f
+
+    private fun toolRect(top: Float): RectF = RectF(TOOL_LEFT, top, TOOL_LEFT + toolSize(), top + toolSize())
+
+    /** Test seam: the close and clear buttons' and the Insert button's touch boxes in px (null while nothing is signed). */
+    internal fun hitTargetsForTest(): List<Pair<String, RectF>> {
+        val s = env.scale
+        fun px(r: RectF) = RectF(r.left * s, r.top * s, r.right * s, r.bottom * s)
+        return listOfNotNull(
+            "close" to px(toolRect(toolTop(false))),
+            "clear" to px(toolRect(toolTop(true))),
+            insertRectCache?.let { "insert" to px(it) },
+        )
+    }
 
     private fun drawToolButton(canvas: Canvas, iconRes: Int, top: Float) {
         val r = toolRect(top)
@@ -192,7 +214,7 @@ class SignTabView(
         val label = "Insert"
         val textW = boldTextPaint.measureText(label)
         val contentW = INSERT_ICON + INSERT_GAP + textW
-        val h = INSERT_ICON.coerceAtLeast(INSERT_FONT) + INSERT_PAD_V * 2f
+        val h = max(INSERT_ICON.coerceAtLeast(INSERT_FONT) + INSERT_PAD_V * 2f, TOOL_MIN_DP * density / env.scale)
         val w = contentW + INSERT_PAD_H * 2f
         val right = duW - INSERT_RIGHT
         val bottom = duH - INSERT_BOTTOM
@@ -241,8 +263,8 @@ class SignTabView(
         val duY = toDu(event.y)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                downOnX = toolRect(TOOL_X_TOP).contains(duX, duY)
-                downOnClear = !downOnX && toolRect(TOOL_CLEAR_TOP).contains(duX, duY)
+                downOnX = toolRect(toolTop(false)).contains(duX, duY)
+                downOnClear = !downOnX && toolRect(toolTop(true)).contains(duX, duY)
                 downOnInsert = !downOnX && !downOnClear && insertRectCache?.contains(duX, duY) == true
                 if (!downOnX && !downOnClear && !downOnInsert) {
                     drawingStroke = true

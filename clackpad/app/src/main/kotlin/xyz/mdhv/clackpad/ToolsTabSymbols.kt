@@ -83,6 +83,9 @@ class SymbolsTabView(
     private var stripScrollX = 0f
     private var pressedCell: Cell? = null
 
+    /** Test seam: one glyph cell's touch box (px: width, height) — the reference's 128 du column by the grid's row. */
+    internal fun cellSizeForTest(): Pair<Float, Float>? = cells.firstOrNull()?.let { (it.right - it.left) to (it.bottom - it.top) }
+
     private val catPaint = ToolsCategoryStrip.newLabelPaint()
     private val underlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

@@ -9,6 +9,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * The Generator tab on a SHORT body — the landscape board's, 455 du tall against the ~650 du its
@@ -160,7 +161,7 @@ class ToolsTabPwGenShortBodyTest {
         assertTrue("fits: ${textW}px of $maxW", textW <= maxW + 0.5f || px <= 27f * fit + 0.01f)
         assertTrue("never under the plain size: $px", px >= 27f * fit - 0.01f)
         // a short label keeps the full held-up size
-        assertEquals(6.5f * RuntimeEnvironment.getApplication().resources.displayMetrics.density, v.sideLabelForTest("ABC").first, 0.01f)
+        assertEquals(11f * RuntimeEnvironment.getApplication().resources.displayMetrics.density, v.sideLabelForTest("ABC").first, 0.01f)
     }
 
     @Test
@@ -168,8 +169,89 @@ class ToolsTabPwGenShortBodyTest {
     fun `a body as tall as the layout keeps the design's own type sizes`() {
         val v = tabAt(1637, 900, 1f)
         val (stack, strength, title) = v.typeSizesForTest()
-        assertEquals(27f, stack, 0.001f)
-        assertEquals(28f, strength, 0.001f)
-        assertEquals(34f, title, 0.001f) // 34 du at scale 1 is above the 11 dp (33 px) floor
+        assertEquals(ToolsType.LABEL, stack, 0.001f)
+        assertEquals(ToolsType.CAPTION, strength, 0.001f)
+        assertEquals(ToolsType.LABEL, title, 0.001f) // 48 du at scale 1 is above the 11 dp (33 px) floor
     }
+
+    // ── a long generated text stays in its box ────────────────────────────
+
+    /** What the Generator drew in the preview box: the runs whose middle is in the box's band and which touch it. */
+    private fun previewRuns(v: PwGenTabView): List<TextCensus.Run> {
+        val box = v.previewRectForTest()
+        return TextCensus.of(v).runs.filter { r ->
+            val mid = (r.top + r.y) / 2f
+            mid >= box.top && mid <= box.bottom && r.right >= box.left && r.left <= box.right
+        }
+    }
+
+    /** The review: the two-line preview fed a CENTER-aligned paint to a centred layout, which centres twice: every
+     *  password past ~37 characters drew half its width to the left, off the box and over the "123" button. */
+    private fun assertPreviewInsideBox(label: String, v: PwGenTabView) {
+        val box = v.previewRectForTest()
+        val text = v.currentTextForTest()
+        val runs = previewRuns(v)
+        assertTrue("$label: nothing drawn in the preview box", runs.isNotEmpty())
+        for (r in runs) {
+            assertTrue("$label: \"${r.text}\" x ${r.left}..${r.right} leaves the box ${box.left}..${box.right}", r.left >= box.left - 1.5f && r.right <= box.right + 1.5f)
+            assertTrue("$label: \"${r.text}\" y ${r.top}..${r.y} leaves the box ${box.top}..${box.bottom}", r.top >= box.top - 1.5f && r.y <= box.bottom + 1.5f)
+        }
+        // nothing lost to a wrap or a cut: the lines are the text (a wrap may swallow a space)
+        assertEquals("$label: the lines drawn are not the whole text", text.filterNot { it.isWhitespace() }, runs.sortedWith(compareBy({ it.y }, { it.x })).joinToString("") { it.text }.filterNot { it.isWhitespace() })
+        assertTrue("$label: ${runs.size} lines", runs.size <= 2)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `a 64 character password wraps to two lines inside the preview box, on every board`() {
+        for ((name, w, h, scale, lines) in listOf(
+            Quad("portrait 1215", 1215, 480, 1215f / 1637f, 2),
+            Quad("scale 1", 1637, 900, 1f, 2),
+            // the landscape board is wide enough for one line (the preview sits in the middle of 2688 px): it only has to stay inside
+            Quad("landscape", 2688 - Math.round(ToolsNavLayout.VSCROLL_W * 0.84f), Math.round(455 * 0.84f), 0.84f, 1),
+        )) {
+            val v = tabAt(w, h, scale)
+            v.sliderToForTest(1f)
+            assertEquals("$name: the slider's far end is 64 characters", 64, v.currentTextForTest().length)
+            v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+            v.layout(0, 0, w, h)
+            assertPreviewInsideBox("$name, 64 chars", v)
+            assertEquals("$name: lines", lines, previewRuns(v).size)
+            // 12 sp (49 du) is the least the generated text is set at while it is up to 64 characters: two balanced lines hold it
+            if (lines == 2) for (r in previewRuns(v)) assertTrue("$name: \"${r.text}\" is ${r.sizePx} px, under 49 du = ${49f * scale} px", r.sizePx >= 49f * scale - 0.6f)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `an eight word passphrase and a 12 digit PIN stay inside the preview box`() {
+        val v = tabAt(1215, 480, 1215f / 1637f)
+        v.setModeForTest(PwMode.PASSPHRASE)
+        v.sliderToForTest(1f)
+        assertPreviewInsideBox("8 words: ${v.currentTextForTest()}", v)
+        for (r in previewRuns(v)) assertTrue("8 words: \"${r.text}\" is ${r.sizePx} px", r.sizePx >= 49f * (1215f / 1637f) - 0.6f)
+        // a passphrase breaks after a separator, never mid-word
+        val lines = v.previewLinesForTest()
+        assertTrue("8 words on two lines: $lines", lines != null && lines.size == 2 && (lines[0].endsWith("-") || lines[0].endsWith(" ")))
+        v.setModeForTest(PwMode.PIN)
+        v.sliderToForTest(1f)
+        assertPreviewInsideBox("PIN", v)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `the preview fit is computed once per text, not on every draw`() {
+        val v = tabAt(1215, 480, 1215f / 1637f)
+        v.sliderToForTest(1f)
+        val bmp = android.graphics.Bitmap.createBitmap(1215, 480, android.graphics.Bitmap.Config.ARGB_8888)
+        v.draw(android.graphics.Canvas(bmp))
+        val first = v.previewFitIdentityForTest()
+        repeat(5) { v.draw(android.graphics.Canvas(bmp)) }
+        assertTrue("the same fit object is reused while the text, box and size do not change", first != null && first === v.previewFitIdentityForTest())
+        v.sliderToForTest(0.2f)
+        v.draw(android.graphics.Canvas(bmp))
+        assertTrue("a new text refits", first !== v.previewFitIdentityForTest())
+    }
+
+    private data class Quad(val name: String, val w: Int, val h: Int, val scale: Float, val lines: Int)
 }

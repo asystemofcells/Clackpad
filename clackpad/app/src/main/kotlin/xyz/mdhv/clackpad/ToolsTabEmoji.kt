@@ -164,7 +164,7 @@ class EmojiTabView(
         searchNote = TextView(context).apply {
             text = "Emoji search is unavailable right now."
             setTextColor(Color.parseColor("#B7B3CC"))
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, 28f * scale)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, ToolsType.BODY * scale)
             gravity = Gravity.CENTER
             visibility = GONE
             val padH = (24f * scale).roundToInt()
@@ -181,7 +181,7 @@ class EmojiTabView(
         emptyHint = TextView(context).apply {
             text = "No emoji here yet"
             setTextColor(Color.parseColor("#7e7e88"))
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, 30f * scale)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, ToolsType.BODY * scale)
             gravity = Gravity.CENTER
             visibility = GONE
         }

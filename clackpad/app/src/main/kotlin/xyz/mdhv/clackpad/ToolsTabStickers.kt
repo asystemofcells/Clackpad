@@ -765,7 +765,8 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
         searchNote = TextView(context).apply {
             text = "Sticker search is unavailable right now."
             setTextColor(Color.parseColor("#B7B3CC"))
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, 26f * scale)
+            // A status line: [ToolsType.BODY] like every Tools tab's hints.
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, ToolsType.BODY * scale)
             visibility = GONE
             val padH = (24f * scale).roundToInt()
             setPadding(padH, 0, padH, (12f * scale).roundToInt())

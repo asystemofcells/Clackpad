@@ -56,38 +56,36 @@ class VernacularTabView(
     private val env: ToolsTabEnv,
 ) : LinearLayout(context) {
 
-    /** Design units (≈0.74px each on a ~1215px-wide phone). Words sit two
-     *  to a row so 48dp rows still show several at once. */
+    /** Design units (≈0.74px each on a ~1215px-wide phone). Words sit in columns (two on a phone, up to four
+     *  on the wide landscape panel) so 48dp rows still show several at once. */
     companion object {
         /** Side of every hit target (header row, link, Pause/Resume, each
          *  ✕, each word row): 48dp on the ~405dp-wide xxhdpi phone the user
          *  tests on, and never less than 48dp on a narrower screen. */
         private const val TARGET = 196f
         private const val PAD_H = 50f
-        /** The header ("Vernacular ON in this app") labels the link and the Pause button beside it, so it
-         *  is no bigger than their [LINK_FONT]/[BTN_FONT] — it was 34 du over 32 ([ToolsType]'s audit);
-         *  bold keeps it the header. */
-        private const val HEADER_FONT = 32f
-        private const val LINK_FONT = 32f
+        // The text is [ToolsType.BODY] throughout: the status line, the link, the button and the words
+        // (the header is no larger than the link and the Pause button it sits with, and bold keeps it
+        // the header); only the usage count beside a word is a [ToolsType.CAPTION].
+        private const val HEADER_FONT = ToolsType.BODY
+        private const val LINK_FONT = ToolsType.BODY
         private const val LINK_PAD_H = 30f
-        private const val BTN_FONT = 32f
-        private const val BTN_H = 112f
+        private const val BTN_FONT = ToolsType.BODY
+        private const val BTN_H = 136f
         private const val BTN_PAD_H = 46f
-        private const val WORD_FONT = 40f
-        private const val COUNT_FONT = 30f
+        private const val WORD_FONT = ToolsType.BODY
+        private const val COUNT_FONT = ToolsType.CAPTION
         private const val COUNT_GAP = 16f
-        private const val REMOVE_FONT = 40f
-        private const val REMOVE_DISC = 100f
+        private const val REMOVE_FONT = ToolsType.BODY
+        private const val REMOVE_DISC = 110f
         private const val CARD_H = 164f
         private const val CELL_GAP = 24f
         private const val CELL_PAD_L = 34f
-        private const val EMPTY_FONT = 34f
+        private const val EMPTY_FONT = ToolsType.BODY
         private const val FADE = 56f
-        /** A body shorter than this and at least [COMPACT_MIN_W] wide (the
-         *  landscape panel, ~176-241du tall) puts the header beside the
-         *  list: stacked, the list would get no height at all. */
-        private const val COMPACT_MAX_H = 520f
-        private const val COMPACT_MIN_W = 2400f
+        /** One more word column for each this many design units of body width: two on the 1637 phone,
+         *  four on the landscape panel. */
+        private const val COL_UNIT_W = 600f
         private val DIM = Color.parseColor("#8A84A8")
     }
 
@@ -107,12 +105,15 @@ class VernacularTabView(
     private val status = TextView(context).apply {
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         sp(this, HEADER_FONT)
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
     }
 
-    /** The full list, every app, phrasing, paused apps — in the header, so
-     *  no ✕ sits next to it. */
+    /** The full list, every app, phrasing, paused apps — in the header, so no ✕ sits next to it. Short ("All apps",
+     *  against the status line's "this app") so that at the body size it shares ONE row with the status line and
+     *  Pause on the 405 dp phone: the header then costs one row of the list, not two. */
     private val link = TextView(context).apply {
-        text = "Full list & every app →"
+        text = "All apps →"
         setTextColor(glow)
         sp(this, LINK_FONT)
         gravity = Gravity.CENTER
@@ -146,15 +147,12 @@ class VernacularTabView(
         }
     }
 
-    private val header = LinearLayout(context).apply {
-        orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = target
-        addView(status)
-        addView(link, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        if (pkg.isNotEmpty()) {
-            addView(pause, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        }
-    }
+    /** The header: the status line, the link and Pause on ONE row when they fit it (the wide landscape
+     *  panel), else the status line and Pause over the link. It scrolls away with the words — the list gets
+     *  the whole body once it is scrolled. */
+    private val header = LinearLayout(context).apply { orientation = VERTICAL }
+    private val headRowA = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+    private val headRowB = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
 
     /** Kept across [refresh] so forgetting a word (or pausing) leaves the
      *  list where the user scrolled it. */
@@ -165,7 +163,9 @@ class VernacularTabView(
     }
     private val col = LinearLayout(context).apply { orientation = VERTICAL }
 
-    private var compact: Boolean? = null
+    /** How many word columns, and whether the header is one row: set from the body's size in [onMeasure]. */
+    private var cols = 0
+    private var headerOneRow: Boolean? = null
 
     init {
         orientation = VERTICAL
@@ -173,46 +173,60 @@ class VernacularTabView(
         setBackgroundColor(Color.BLACK)
         setPadding(u(PAD_H).roundToInt(), 0, u(PAD_H).roundToInt(), 0)
         scroller.addView(col, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        addView(scroller, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        arrange(false)
+        addView(scroller, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        cols = 2
         refresh()
     }
 
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val h = MeasureSpec.getSize(heightMeasureSpec) / scale
-        val w = MeasureSpec.getSize(widthMeasureSpec) / scale
-        arrange(MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED && h < COMPACT_MAX_H && w >= COMPACT_MIN_W)
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    /** The width the content gets, px: the last measured one (the full board before the first measure). */
+    private var contentW = (PortraitLayout.KBW * env.scale - 2 * PAD_H * env.scale).roundToInt()
+
+    /** Whether the status line, the link and Pause fit one row of [contentW]. */
+    private fun headerFitsOneRow(): Boolean {
+        val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        status.measure(unspecified, unspecified); link.measure(unspecified, unspecified)
+        var need = status.measuredWidth + link.measuredWidth + u(CELL_GAP * 2)
+        if (pkg.isNotEmpty()) { pause.measure(unspecified, unspecified); need += pause.measuredWidth }
+        return need <= contentW
     }
 
-    /** Header above the list, or (compact) beside it. Runs inside
-     *  [onMeasure], which measures the children right after. */
-    private fun arrange(compact: Boolean) {
-        if (this.compact == compact) return
-        this.compact = compact
-        orientation = if (compact) HORIZONTAL else VERTICAL
-        (header.layoutParams as LayoutParams).apply {
-            width = if (compact) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT
-            // One row tall, so it lines up with the list's first row.
-            height = if (compact) target else ViewGroup.LayoutParams.WRAP_CONTENT
-            rightMargin = if (compact) u(CELL_GAP * 2).roundToInt() else 0
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        contentW = w - 2 * u(PAD_H).roundToInt()
+        val newCols = ((w / scale) / COL_UNIT_W).toInt().coerceIn(2, 4)
+        if (newCols != cols || headerFitsOneRow() != headerOneRow) {
+            cols = newCols
+            refresh()
         }
-        (scroller.layoutParams as LayoutParams).apply {
-            width = if (compact) 0 else ViewGroup.LayoutParams.MATCH_PARENT
-            height = if (compact) ViewGroup.LayoutParams.MATCH_PARENT else 0
-        }
-        status.layoutParams = if (compact) {
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        } else {
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     private fun store(): org.json.JSONObject =
         runCatching { org.json.JSONObject(host.learnedWords()) }.getOrDefault(org.json.JSONObject())
 
     private fun persist(s: org.json.JSONObject) = host.saveLearnedWords(s.toString())
+
+    /** Puts the status line, link and Pause in the header: one row if [oneRow], else two. */
+    private fun arrangeHeader(oneRow: Boolean) {
+        headerOneRow = oneRow
+        val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
+        for (v in listOf(status, link, pause)) (v.parent as? ViewGroup)?.removeView(v)
+        for (r in listOf(headRowA, headRowB)) { (r.parent as? ViewGroup)?.removeView(r); r.removeAllViews() }
+        header.removeAllViews()
+        // The status line takes the room the others leave it (it ellipsizes before it ever overprints them).
+        headRowA.addView(status, LinearLayout.LayoutParams(0, wrap, 1f))
+        if (oneRow) {
+            headRowA.addView(link, LinearLayout.LayoutParams(wrap, wrap))
+            if (pkg.isNotEmpty()) headRowA.addView(pause, LinearLayout.LayoutParams(wrap, wrap))
+            header.addView(headRowA, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wrap))
+        } else {
+            if (pkg.isNotEmpty()) headRowA.addView(pause, LinearLayout.LayoutParams(wrap, wrap))
+            headRowA.minimumHeight = target
+            headRowB.addView(link, LinearLayout.LayoutParams(wrap, wrap))
+            header.addView(headRowA, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wrap))
+            header.addView(headRowB, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wrap))
+        }
+    }
 
     /** Re-reads the store into the existing header and list. */
     private fun refresh() {
@@ -228,9 +242,13 @@ class VernacularTabView(
         }
         status.setTextColor(if (paused) DIM else Color.WHITE)
         stylePause(paused)
+        // The header's own arrangement (one row / two) is decided against the TEXT just set.
+        arrangeHeader(headerFitsOneRow())
 
         // ── the strongest ~20 words THIS app has taught Clackpad ──
         col.removeAllViews()
+        (header.parent as? ViewGroup)?.removeView(header)
+        col.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val top = appWords.entries.sortedByDescending { it.value }.take(20)
         if (top.isEmpty()) {
             col.addView(TextView(context).apply {
@@ -238,14 +256,14 @@ class VernacularTabView(
                        else "Nothing learned in this app yet — just keep typing the way you talk."
                 setTextColor(DIM)
                 sp(this, EMPTY_FONT)
-                setLineSpacing(0f, 1.3f)
+                setLineSpacing(0f, 1.25f)
             })
         } else {
             // Row-major, so reading order is still strongest first.
-            top.chunked(2).forEach { pair ->
+            top.chunked(cols).forEach { group ->
                 val row = LinearLayout(context).apply { orientation = HORIZONTAL }
-                for (i in 0 until 2) {
-                    val cell = pair.getOrNull(i)?.let { (w, count) -> wordCell(w, count) } ?: View(context)
+                for (i in 0 until cols) {
+                    val cell = group.getOrNull(i)?.let { (w, count) -> wordCell(w, count) } ?: View(context)
                     row.addView(cell, LinearLayout.LayoutParams(0, target, 1f).apply {
                         if (i > 0) leftMargin = u(CELL_GAP).roundToInt()
                     })

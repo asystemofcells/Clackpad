@@ -169,6 +169,9 @@ class DefineTabView(
      *  public contract. */
     internal fun hasSettledResultForTest(): Boolean = content.hasSettledResultForTest()
 
+    /** Test seam: the content view (search box, language chip / tiles, entry) — for the type-scale census. */
+    internal fun contentViewForTest(): DefineContentView = content
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
         val cw = MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY)
@@ -267,14 +270,25 @@ internal class DefineContentView(
         /** Recording height for the body; far beyond any real entry. */
         const val BODY_RECORD_H = 20_000
         const val SEARCH_MARGIN_H = 24f
-        const val SEARCH_H = 104f
+        /** The search box, drawn: its touch box runs down to [MIN_HIT_DP] (44 dp), 178 du on the phone. */
+        const val SEARCH_H = 140f
         const val SEARCH_PAD_H = 34f
-        const val SEARCH_RADIUS = 24f
-        const val SEARCH_FONT = 38f
+        const val SEARCH_RADIUS = 28f
+        /** The word being looked up, or the "Look up a word" prompt: body text. */
+        const val SEARCH_FONT = ToolsType.BODY
+        /** What a finger needs: 44 dp. */
+        const val MIN_HIT_DP = 44f
+
+        // ── the language chip: over an entry the nine tiles fold into ONE tile (the current language,
+        // in the accent) beside the search box, with a chevron; tapping it unfolds the tile row ──
+        const val CHIP_GAP = 16f
+        const val CHEV_W = 56f
+        const val CHEV_SIZE = 26f
+        const val COL_CHEV = 0xFFB7B3CC.toInt()
 
         /** round-5/item1 — the note drawn under the search field when
          *  [ToolsHost.openKeyboardSearch] refuses the handoff. */
-        const val NOTE_FONT = 34f
+        const val NOTE_FONT = ToolsType.BODY
         const val NOTE_PAD_TOP = 12f
 
         // ── language picker: a row of LangTiles tiles ──
@@ -289,7 +303,7 @@ internal class DefineContentView(
         // one row of narrower tiles.
         const val LANGS_PAD_TOP = 12f
         const val LANGS_PAD_H = 24f
-        const val LANGS_PAD_B = 10f
+        const val LANGS_PAD_B = 8f
         /**
          * The least height (design units) the entry area keeps under the tile row: the row is drawn
          * shorter than 48dp, or kept to one row, rather than eat into it. 205 du is what the old
@@ -300,15 +314,19 @@ internal class DefineContentView(
          * drawing its scroll hint.
          */
         const val MIN_OUT_DU = 205f
+        /** A body shorter than this (design units) is the landscape tab: its landing keeps one line of invitation. */
+        const val SHORT_BODY_DU = 520f
+        const val SHORT_LANDING_OUT_DU = 96f
 
         // ── result body ──
-        const val OUT_PAD_TOP = 16f
+        const val OUT_PAD_TOP = 10f
         const val OUT_PAD_H = 40f
         const val OUT_PAD_BOTTOM = 30f
 
         // ── landing invitation copy (.cpdef-driftcopy, ~2011) ──
-        const val DRIFTCOPY_FONT = 38f
-        const val DRIFTCOPY_LINE_MULT = 1.45f
+        /** The invitation on the landing: body text. */
+        const val DRIFTCOPY_FONT = ToolsType.BODY
+        const val DRIFTCOPY_LINE_MULT = 1.3f
         const val DRIFTCOPY_PAD_H = 30f
 
         // ── colours ──
@@ -325,7 +343,8 @@ internal class DefineContentView(
 
     private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.SANS_SERIF }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val renderer = DictEntryRenderer()
+    /** The entry is drawn in the tab's own type sizes ([DictEntryRenderer.TAB]): the definition sheet keeps its. */
+    private val renderer = DictEntryRenderer().apply { sizes = DictEntryRenderer.TAB }
     private val tilePainter = LangTilePainter()
     /** Design units in one dp: every dp figure of the tile row (48dp tall, 32dp wide at least) is
      *  converted with this, so the row is the same physical size whatever the board's scale. */
@@ -345,6 +364,21 @@ internal class DefineContentView(
     // item9-c: reopen on whatever language the user left the tab on last
     // time, instead of always defaulting to English.
     private var lang: String = host.dictLang()
+    /** Whether the nine-tile language row is unfolded OVER an entry (the chip toggles it); on the landing it is
+     *  always showing and there is no chip. */
+    private var langsOpen = false
+    private val landing: Boolean get() = query.isBlank()
+    private fun showLangRow(): Boolean = landing || langsOpen
+    /** 44 dp in design units. */
+    private fun minHitDu(): Float = MIN_HIT_DP * duPerDp
+    /** The gap between the search box and the tile row: wide enough that the search box's touch box reaches 44 dp
+     *  (the tile row's own touch boxes begin [LANGS_PAD_TOP] / 2 above their tiles). */
+    private fun langsPadTop(): Float = LANGS_PAD_TOP
+    /** The search box's drawn height: [SEARCH_H] while the tile row is folded (its touch box runs on down to 44 dp over the
+     *  entry's top margin), and tall enough that its touch box reaches 44 dp with the tile row right under it. */
+    private fun searchH(): Float = if (showLangRow()) max(SEARCH_H, minHitDu() - LANGS_PAD_TOP / 2f) else SEARCH_H
+    /** Test seam: draws the body straight onto the canvas instead of into its recorded [Picture], so a text census sees it. */
+    internal var directBody = false
     /** round-5/item1 — set when [ToolsHost.openKeyboardSearch] refuses the
      *  handoff, so a tapped search field explains itself instead of doing
      *  nothing. Cleared by any other interaction with the tab. */
@@ -390,6 +424,21 @@ internal class DefineContentView(
     /** Test seam: the language tile block's bounds and how many rows it wraps to. */
     internal fun langBlockForTest(): Pair<RectF, Int> = computeRegions().let { RectF(it.langBlock) to it.langRows }
     internal fun currentLangForTest(): String = lang
+    /** Test seam: the language chip's touch box (null on the landing, where there is no chip). */
+    internal fun chipHitForTest(): RectF? = computeRegions().chipHit?.let { RectF(it) }
+    /** Test seam: the chip's drawn tile. */
+    internal fun chipTileForTest(): RectF? = computeRegions().chipRect?.let { RectF(it) }
+    /** Test seam: whether the nine-tile row is showing (the landing always; over an entry only once unfolded). */
+    internal fun langRowShowingForTest(): Boolean = showLangRow()
+    /** Test seam: unfolds / folds the tile row over an entry exactly as a tap on the chip does. */
+    internal fun toggleLangRowForTest() = toggleLangRow()
+    /** Test seam: the entry's scrolling viewport — the out area less the strip a scrolling entry keeps for its
+     *  chevron — as (top, bottom) in design units, and how tall the entry is (the last frame's). */
+    internal fun entryViewportForTest(): Triple<Float, Float, Float> {
+        val r = computeRegions()
+        return Triple(r.outRect.top, r.outRect.bottom - ScrollHint.gutterFor(contentH, r.outRect.height()), contentH)
+    }
+
     /** Test seam: tappable words from the last frame (kind, word, box), in
      *  content coordinates with no scroll folded in. */
     internal fun hitsForTest(): List<DictEntryRenderer.Hit> = renderer.hits.toList()
@@ -420,12 +469,12 @@ internal class DefineContentView(
     fun driftTopPx(): Float = computeTopY() * env.scale
 
     private fun computeTopY(): Float {
-        var y = SEARCH_H
+        var y = searchH()
         if (handoffRefused) y += NOTE_PAD_TOP + NOTE_FONT * 1.4f
         // (before the first layout the view has no width: lay the row out on the full board)
         val duW = if (width > 0) toDuX(width.toFloat()) else PortraitLayout.KBW.toFloat()
         val duH = if (height > 0) toDuY(height.toFloat()) else Float.POSITIVE_INFINITY
-        y += LANGS_PAD_TOP + langsLayout(duW, duH).height + LANGS_PAD_B
+        y += if (showLangRow()) langsPadTop() + langsLayout(duW, duH).height + LANGS_PAD_B else LANGS_PAD_B
         return y
     }
 
@@ -434,11 +483,17 @@ internal class DefineContentView(
      *  is one) and [MIN_OUT_DU] for the entry; see [LangTiles.layout] for what happens when that is
      *  not 48dp a row. */
     private fun langsLayout(duW: Float, duH: Float): LangTiles.Layout {
-        val fixed = SEARCH_H + (if (handoffRefused) NOTE_PAD_TOP + NOTE_FONT * 1.4f else 0f) + LANGS_PAD_TOP + LANGS_PAD_B
-        val budget = if (duH.isFinite() && duH > 0f) (duH - fixed - MIN_OUT_DU).coerceAtLeast(0f) else Float.POSITIVE_INFINITY
+        val fixed = searchH() + (if (handoffRefused) NOTE_PAD_TOP + NOTE_FONT * 1.4f else 0f) + langsPadTop() + LANGS_PAD_B
+        // On the short landing (the landscape tab) the invitation under the tiles is one line, and with the row unfolded
+        // over an entry the entry gives way to the choice: that is what lets the tiles be 44 dp tall there, as in portrait.
+        val minOut = if ((landing || langsOpen) && duH.isFinite() && duH < SHORT_BODY_DU) SHORT_LANDING_OUT_DU else MIN_OUT_DU
+        val budget = if (duH.isFinite() && duH > 0f) (duH - fixed - minOut).coerceAtLeast(0f) else Float.POSITIVE_INFINITY
+        // A tile is never drawn under 44 dp when the body has room for that (only a board whose 44 dp is most of the
+        // body — a 360 dp tall landscape phone — gives it up).
+        val tileMinDp = if (duH.isFinite() && duH > 0f && fixed + minHitDu() + minOut <= duH) MIN_HIT_DP else LangTiles.MIN_TILE_H_DP
         return LangTiles.layout(
             width = duW, count = MultiLangDict.LANGS.size, unit = duPerDp, padX = LANGS_PAD_H,
-            hitPadTop = LANGS_PAD_TOP / 2f, hitPadBottom = LANGS_PAD_B, maxHeight = budget,
+            hitPadTop = LANGS_PAD_TOP / 2f, hitPadBottom = LANGS_PAD_B, maxHeight = budget, minTileHeightDp = tileMinDp,
         )
     }
 
@@ -489,8 +544,12 @@ internal class DefineContentView(
     private class Regions(
         val duW: Float, val duH: Float,
         val searchRect: RectF,
-        /** [searchRect] plus the gap under it, down to the language boxes. */
+        /** [searchRect] plus the gap under it, down to 44 dp or to the language boxes. */
         val searchHit: RectF,
+        /** The language chip's tile (over an entry only) and its chevron, and the chip's touch box. */
+        val chipRect: RectF?,
+        val chevRect: RectF?,
+        val chipHit: RectF?,
         val noteRect: RectF?,
         /** Bounds of the whole tile block (every row). */
         val langBlock: RectF,
@@ -507,7 +566,12 @@ internal class DefineContentView(
     private fun computeRegions(): Regions {
         val duW = toDuX(width.toFloat())
         val duH = toDuY(height.toFloat())
-        val searchRect = RectF(SEARCH_MARGIN_H, 0f, duW - SEARCH_MARGIN_H, SEARCH_H)
+        val chipped = !landing
+        val searchH = searchH()
+        val chipBlockW = if (chipped) CHIP_GAP + searchH + CHEV_W else 0f
+        val searchRect = RectF(SEARCH_MARGIN_H, 0f, duW - SEARCH_MARGIN_H - chipBlockW, searchH)
+        val chipRect = if (chipped) RectF(searchRect.right + CHIP_GAP, 0f, searchRect.right + CHIP_GAP + searchH, searchH) else null
+        val chevRect = chipRect?.let { RectF(it.right, 0f, it.right + CHEV_W, searchH) }
         var y = searchRect.bottom
         // round-5/item1 — where the mini keyboard used to expand. Nothing is
         // reserved here unless the handoff was refused and there is a line to
@@ -518,12 +582,14 @@ internal class DefineContentView(
             noteRect = RectF(SEARCH_MARGIN_H, y + NOTE_PAD_TOP, duW - SEARCH_MARGIN_H, y + NOTE_PAD_TOP + h)
             y += NOTE_PAD_TOP + h
         }
-        y += LANGS_PAD_TOP
-        val block = langsLayout(duW, duH)
+        val showRow = showLangRow()
+        val padTop = if (showRow) langsPadTop() else 0f
+        y += padTop
+        val block = if (showRow) langsLayout(duW, duH) else LangTiles.Layout(0, 0, emptyList(), emptyList(), 0f)
         val blockTop = y
-        val hitTop = y - LANGS_PAD_TOP / 2f
+        val hitTop = if (showRow) y - LANGS_PAD_TOP / 2f else y
         var hitBottom = y
-        val langs = MultiLangDict.LANGS.mapIndexed { i, l ->
+        val langs = if (!showRow) emptyList() else MultiLangDict.LANGS.mapIndexed { i, l ->
             // Neighbouring touch boxes meet halfway; the outer two run to the board's edges.
             val slice = RectF(block.tiles[i]).apply { offset(0f, blockTop) }
             val hit = RectF(block.hits[i]).apply { offset(0f, blockTop) }
@@ -533,8 +599,12 @@ internal class DefineContentView(
         val blockRect = RectF(LANGS_PAD_H, blockTop, duW - LANGS_PAD_H, blockTop + block.height)
         y = blockRect.bottom + LANGS_PAD_B
         val outRect = RectF(0f, y, duW, max(y, duH))
-        val searchHit = RectF(searchRect.left, searchRect.top, searchRect.right, hitTop)
-        return Regions(duW, duH, searchRect, searchHit, noteRect, blockRect, block.rows, langs, outRect, max(y + OUT_PAD_TOP, hitBottom))
+        // The search box (and the chip) are hit down to 44 dp where nothing else is: over the entry, the headword
+        // block below them is not a control; over the tile row they stop where its boxes begin.
+        val hitBottomSearch = if (showRow) hitTop else max(searchRect.bottom, minHitDu())
+        val searchHit = RectF(searchRect.left, searchRect.top, searchRect.right + (if (chipped) CHIP_GAP / 2f else 0f), hitBottomSearch)
+        val chipHit = chipRect?.let { RectF(it.left - CHIP_GAP / 2f, 0f, duW, hitBottomSearch) }
+        return Regions(duW, duH, searchRect, searchHit, chipRect, chevRect, chipHit, noteRect, blockRect, block.rows, langs, outRect, max(y + OUT_PAD_TOP, hitBottom))
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -549,6 +619,7 @@ internal class DefineContentView(
         renderer.accent = env.theme.glowColor or (0xFF shl 24)
         drawSearchBox(canvas, r)
         val tileColors = LangTilePainter.Colors(accent = renderer.accent)
+        drawChip(canvas, r, tileColors)
         for (opt in r.langs) tilePainter.draw(canvas, opt.tile, opt.slice, opt.code == lang, false, tileColors, duPerDp)
         // The body is recorded first: whether the entry scrolls decides how much room it gets (an
         // entry taller than the out area scrolls above a strip that holds the chevron, see
@@ -557,8 +628,10 @@ internal class DefineContentView(
         // body shows has changed, not on every scroll frame.
         val key = listOf(
             result?.let { System.identityHashCode(it) }, epoch, lang, lookupWord, handoffRefused,
-            width, height, renderer.accent,
+            width, height, renderer.accent, langsOpen,
         )
+        // (A test that draws the body straight onto its census canvas records it too, for the height: the scroll strip
+        // under a scrolling entry is part of what the reader gets, so a census must see the same viewport.)
         if (key != bodyKey) {
             val rec = bodyPicture.beginRecording(r.duW.roundToInt().coerceAtLeast(1), BODY_RECORD_H)
             contentH = drawBody(rec, r.outRect, r.entryTop)
@@ -571,11 +644,35 @@ internal class DefineContentView(
         canvas.save()
         canvas.clipRect(r.outRect.left, r.outRect.top, r.outRect.right, r.outRect.bottom - gutter)
         canvas.translate(0f, -scrollY)
-        canvas.drawPicture(bodyPicture)
+        if (directBody) drawBody(canvas, r.outRect, r.entryTop) else canvas.drawPicture(bodyPicture)
         canvas.restore()
         scrollHint.draw(canvas, r.duW, r.outRect.top, r.outRect.bottom - gutter, contentH, scrollY, maxScrollY, null)
         canvas.restore()
     }
+
+    /** The language chip over an entry: the current language's tile in the accent, and a chevron (down while the
+     *  tile row is folded, up while it is open). */
+    private fun drawChip(canvas: Canvas, r: Regions, colors: LangTilePainter.Colors) {
+        val tile = r.chipRect ?: return
+        tilePainter.draw(canvas, LangTiles.of(lang), tile, true, false, colors, duPerDp)
+        val c = r.chevRect ?: return
+        strokePaint.color = COL_CHEV
+        strokePaint.strokeWidth = 5f
+        strokePaint.strokeCap = Paint.Cap.ROUND
+        strokePaint.strokeJoin = Paint.Join.ROUND
+        val cx = c.centerX() - 4f
+        val cy = c.centerY()
+        val h = CHEV_SIZE / 2f
+        val dir = if (langsOpen) -1f else 1f
+        chevPath.reset()
+        chevPath.moveTo(cx - CHEV_SIZE / 2f, cy - h * 0.5f * dir)
+        chevPath.lineTo(cx, cy + h * 0.5f * dir)
+        chevPath.lineTo(cx + CHEV_SIZE / 2f, cy - h * 0.5f * dir)
+        canvas.drawPath(chevPath, strokePaint)
+    }
+
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val chevPath = android.graphics.Path()
 
     private fun drawSearchBox(canvas: Canvas, r: Regions) {
         fillPaint.color = COL_SEARCH_BG
@@ -617,11 +714,17 @@ internal class DefineContentView(
             y += renderer.drawNotFound(canvas, r.asked, r.suggestions, langName, left, y, contentW)
             return y + OUT_PAD_BOTTOM - outRect.top
         }
-        y += renderer.drawHeadword(
-            canvas, DictEntryRenderer.shownHeadword(r.asked, entry.word), r.reading,
-            DictEntryRenderer.fromLine(r.asked, entry.word), left, y, contentW,
-        )
-        y += renderer.drawEntry(canvas, entry, DictEntryRenderer.Mode.DEFINE, left, y, contentW)
+        val shownWord = DictEntryRenderer.shownHeadword(r.asked, entry.word)
+        val fromLine = DictEntryRenderer.fromLine(r.asked, entry.word)
+        // The headword and its first part of speech share a line (a whole row saved) when there is no reading or
+        // "from" line to carry; that row is what lets ~3 senses show over the folded language row.
+        val firstPos = DictEntryRenderer.groupByPos(entry.senses).firstOrNull()?.first.orEmpty()
+        var inlinePos = false
+        if (r.reading.isEmpty() && fromLine.isEmpty() && firstPos.isNotEmpty()) {
+            renderer.drawHeadwordInline(canvas, shownWord, firstPos, left, y, contentW)?.let { y += it; inlinePos = true }
+        }
+        if (!inlinePos) y += renderer.drawHeadword(canvas, shownWord, r.reading, fromLine, left, y, contentW)
+        y += renderer.drawEntry(canvas, entry, DictEntryRenderer.Mode.DEFINE, left, y, contentW, skipFirstPos = inlinePos)
         if (!MultiLangDict.hasThesaurus(lang)) {
             // item9-g: the language picker implies a thesaurus for every
             // language; there isn't one outside English.
@@ -642,11 +745,14 @@ internal class DefineContentView(
         }
         // item9-g: "what you could say instead" promises a thesaurus this
         // language doesn't have.
-        val text = if (MultiLangDict.hasThesaurus(lang)) "Type a word to see what it means,\nand what you could say instead."
+        val full = if (MultiLangDict.hasThesaurus(lang)) "Type a word to see what it means,\nand what you could say instead."
             else "Type a word to see what it means."
         val availW = (outRect.width() - 2 * DRIFTCOPY_PAD_H).coerceAtLeast(1f).roundToInt()
-        return StaticLayout.Builder.obtain(text, 0, text.length, tp, availW)
+        fun build(text: String) = StaticLayout.Builder.obtain(text, 0, text.length, tp, availW)
             .setAlignment(Layout.Alignment.ALIGN_CENTER).setLineSpacing(0f, DRIFTCOPY_LINE_MULT).build()
+        // Where the two lines do not fit under the tiles (the landscape tab) the invitation keeps its first line.
+        val two = build(full)
+        return if (two.height <= outRect.height() || !full.contains('\n')) two else build("Type a word to see what it means.")
     }
 
     private fun drawLandingCopy(canvas: Canvas, outRect: RectF) {
@@ -690,18 +796,28 @@ internal class DefineContentView(
     // full name rather than a bare "de".
     // ─────────────────────────────────────────────────────────────────────
 
+    /** The virtual nodes, in order: the search box, then (over an entry) the language chip, then one per tile. */
+    private class A11yNode(val label: String, val rect: RectF, val selected: Boolean, val action: () -> Unit)
+
+    private fun a11yNodes(r: Regions): List<A11yNode> {
+        val out = ArrayList<A11yNode>()
+        out += A11yNode("Look up a word", r.searchRect, false) { openSearch() }
+        r.chipRect?.let { chip ->
+            val name = MultiLangDict.langFor(lang).english
+            out += A11yNode("Language: $name. ${if (langsOpen) "Hide" else "Show"} the other languages", RectF(chip).apply { union(r.chevRect ?: chip) }, false) { toggleLangRow() }
+        }
+        for (o in r.langs) out += A11yNode(o.description, o.slice, o.code == lang) { selectLang(o.code) }
+        return out
+    }
+
     private val a11y = DrawnControlsA11y(
         this,
         controls = {
-            val r = computeRegions()
             val s = env.scale
             fun px(b: RectF) = Rect((b.left * s).roundToInt(), (b.top * s).roundToInt(), (b.right * s).roundToInt(), (b.bottom * s).roundToInt())
-            listOf(DrawnControlsA11y.Control("Look up a word", px(r.searchRect))) +
-                r.langs.map { DrawnControlsA11y.Control(it.description, px(it.slice), it.code == lang) }
+            a11yNodes(computeRegions()).map { DrawnControlsA11y.Control(it.label, px(it.rect), it.selected) }
         },
-        onClick = { id ->
-            if (id == 0) openSearch() else MultiLangDict.LANGS.getOrNull(id - 1)?.let { selectLang(it.code) }
-        },
+        onClick = { id -> a11yNodes(computeRegions()).getOrNull(id)?.action?.invoke() },
     )
 
     override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider = a11y
@@ -786,14 +902,24 @@ internal class DefineContentView(
         host.commitText(plan.second)
     }
 
+    /** The chip: unfold the nine-tile language row over the entry, or fold it back. */
+    private fun toggleLangRow() {
+        langsOpen = !langsOpen
+        a11y.send(1, AccessibilityEvent.TYPE_VIEW_CLICKED)
+        invalidate(); requestLayout()
+    }
+
     private fun selectLang(code: String) {
-        if (code == lang) return
+        // Picking a language folds the row back over the entry (the chip then shows the new language).
+        val wasOpen = langsOpen
+        langsOpen = false
+        if (code == lang) { if (wasOpen) { invalidate(); requestLayout() }; return }
         lang = code
         lookupWord = query
         handoffRefused = false
         host.setDictLang(lang)
         runQueryImmediate()
-        a11y.send(1 + MultiLangDict.LANGS.indexOfFirst { it.code == code }, AccessibilityEvent.TYPE_VIEW_SELECTED)
+        a11y.send(a11yNodes(computeRegions()).indexOfFirst { it.label == langDescription(MultiLangDict.langFor(code)) }.coerceAtLeast(0), AccessibilityEvent.TYPE_VIEW_SELECTED)
         invalidate(); requestLayout()
     }
 
@@ -810,6 +936,11 @@ internal class DefineContentView(
         val r = computeRegions()
         if (r.searchHit.contains(duX, duY)) {
             openSearch()
+            return
+        }
+        if (r.chipHit?.contains(duX, duY) == true) {
+            host.vibrate("key")
+            toggleLangRow()
             return
         }
         // Words in the body first: unscrolled they start below the language

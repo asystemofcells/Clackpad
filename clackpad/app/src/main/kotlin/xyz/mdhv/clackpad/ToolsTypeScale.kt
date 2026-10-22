@@ -25,13 +25,23 @@ import kotlin.math.min
  * [BODY] is at least the 14 sp and [LABEL]/[CAPTION] at least the 11 sp a phone needs; [LABEL] is
  * 0.80-0.85 of [BODY] ([ToolsTypeScaleTest] pins all of that).
  *
- * TABS THAT PRE-DATE THE SCALE keep the sizes their references fixed (the Macros rows, the
- * Recovery controls, the Vernacular list are 36-42 du, under [BODY]; squeezing them up to 58 du
- * would not fit their rows). Those tabs only had to stop putting a label above its body, and say
- * so through [title]/[label]: the label is derived from the body it labels, so it can never end up
- * larger.
+ * ROUND 22 / ITEM B moved every tab that had its own smaller sizes onto the scale (re-flowing the
+ * layout rather than shrinking the type): the rows, buttons, hints, status lines and generated text
+ * of Macros, Recovery, Vernacular, Float, Hand, Sign, Voice, GIFs, the Clipboard cards and the
+ * Generator are [BODY]; their labels [LABEL]; their counts and meta lines [CAPTION]. Two tabs keep
+ * a reference size on purpose: Symbols (the glyph grid, 82 du) and Emoji (the glyphs themselves),
+ * and the Stickers strip chips (56.5 du, 14 sp). The Dictionary entry's gloss is [BODY_DENSE].
+ * The AI tab was not part of that change (its card labels are 34 du / 11.4 sp, its Pro hint 8.4 sp).
+ * `ToolsTabAudit` measures all of it from what is drawn, for every tab, at 1215 px, at 288 dpi and
+ * on the two landscape boards (see docs/ARCHITECTURE_NOTES.md section 17.4).
  *
- * THE AUDIT (what was measured on the rendered tabs at 1215 px, glyph = cap height):
+ * BEFORE ROUND 22, tabs that pre-date the scale kept the sizes their references fixed (the Macros
+ * rows, the Recovery controls, the Vernacular list were 36-42 du, under [BODY]) and only had to stop
+ * putting a label above its body, which they said through [title]/[label]: the label is derived from
+ * the body it labels, so it can never end up larger. That is still how a label is sized.
+ *
+ * THE ROUND-20 AUDIT (what was measured on the rendered tabs at 1215 px, glyph = cap height); the
+ * "now" column is that audit's remedy, not today's sizes (see above):
  *
  * ```
  *  tab         label (px)                 body (px)            before          now
@@ -46,10 +56,9 @@ import kotlin.math.min
  *                                                                          icon-like filter glyphs, reference-sized
  * ```
  *
- * Also looked at and left as they are: Float (toggle 40 / chips 36 / hint 34 du — no caption over its
- * controls), Voice, Sign, GIFs, Stickers and Emoji (a single text role each), AI (the card labels ARE
- * the content; the Pro hint and CHANGE affordance are smaller), and the Dictionary tab, whose views
- * another change is redoing.
+ * (Round 20 left Float, Voice, Sign, GIFs, Stickers, Emoji and the Dictionary alone, as "a single text
+ * role each"; round 22 put all but Stickers and Emoji on the scale as well, because their single role
+ * was still under the 14 sp a body needs.)
  *
  * Symbols' category strip stays at [ToolsCategoryStrip.FONT] (58 du): it is the user's own measured
  * reference, and over a 82 du glyph grid it is already smaller than its body.
@@ -61,6 +70,15 @@ internal object ToolsType {
     const val LABEL = 48f
     /** Hints, counts, status lines; also the least any label may be. */
     const val CAPTION = 45f
+
+    /**
+     * Body text of a DENSE READING SURFACE, where [BODY] would not leave room for what the surface is for:
+     * the Dictionary tab's entry (its gloss), which has to show ~3 senses of `key` in a 1215 x 530 body.
+     * 49 du is 12.1 sp on the 405 dp phone — the 12 sp floor a body may go down to, and no lower. A tab
+     * that uses it keeps its annotations (part of speech, sense numbers, credit) at [CAPTION], 11.1 sp: the
+     * label ratio of [LABEL_RATIO_MIN] cannot hold between a 12 sp body and an 11 sp label floor.
+     */
+    const val BODY_DENSE = 49f
 
     /** Where a label sits against its body: 0.80-0.85. */
     const val LABEL_RATIO_MIN = 0.80f

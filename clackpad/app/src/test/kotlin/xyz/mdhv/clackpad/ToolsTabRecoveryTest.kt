@@ -121,13 +121,13 @@ class ToolsTabRecoveryTest {
     /** The body's width beside a `vscroll` nav column. */
     private val vscrollDuW = 1637f - ToolsNavLayout.VSCROLL_W
 
-    private fun fixture(window: String, entries: List<Pair<String, String>> = emptyList(), duW: Float = 1637f): Fixture {
+    private fun fixture(window: String, entries: List<Pair<String, String>> = emptyList(), duW: Float = 1637f, duH: Float = bodyDuH): Fixture {
         prefs.edit().clear().putString("recovery_window", window).commit()
         val host = FakeHost(entries.toMutableList())
         val env = FakeEnv(host, scale)
         val view = RecoveryTabView(RuntimeEnvironment.getApplication(), host, env)
         val w = (duW * scale).roundToInt()
-        val h = (bodyDuH * scale).roundToInt()
+        val h = (duH * scale).roundToInt()
         view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         view.layout(0, 0, w, h)
         view.draw(Canvas(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)))
@@ -273,6 +273,30 @@ class ToolsTabRecoveryTest {
                 assertTrue(rect.left >= 0f && rect.right <= f.view.width)
             }
         }
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun `a privacy note taller than the tab scrolls above a strip that holds the scroll chevron`() {
+        // the landscape body is 455 du tall: at the body size the open note cannot fit under the controls
+        val f = fixture("5m", listOf("r1" to "first"), duH = 455f)
+        tapTarget(f, RecoveryTabView.TARGET_CHIP)
+        tapTarget(f, RecoveryTabView.TARGET_INFO)
+        val (gutter, maxScroll, contentH) = f.view.controlsScrollForTest()
+        assertTrue("the block is $contentH du tall in a 455 du body", contentH > 455f)
+        assertEquals(ScrollHint.GUTTER, gutter, 0.01f)
+        assertTrue("it scrolls $maxScroll du", maxScroll > 0f)
+        // dragged to the end, the note's last line is above the strip the chevron sits in
+        f.view.scrollControlsForTest(maxScroll)
+        f.view.draw(Canvas(Bitmap.createBitmap(f.view.width, f.view.height, Bitmap.Config.ARGB_8888)))
+        val (_, drawn) = f.view.noteForTest()!!
+        val chevron = f.view.scrollHintChevronBoxPxForTest()!!
+        assertTrue("the note ends at ${drawn.bottom} px, the chevron starts at ${chevron.top}", drawn.bottom <= chevron.top)
+        // and a tab the note fits has no strip: the strip exists exactly while the block scrolls
+        val roomy = fixture("off", duH = 1200f)
+        tapTarget(roomy, RecoveryTabView.TARGET_INFO)
+        assertEquals(0f, roomy.view.controlsScrollForTest().first, 0f)
+        assertEquals(0f, roomy.view.controlsScrollForTest().second, 0f)
     }
 
     @Test
