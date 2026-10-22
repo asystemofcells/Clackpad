@@ -69,6 +69,14 @@ import kotlin.math.roundToInt
  * frame below is deliberately mode-agnostic (see [drawBody], the one place
  * a mode decides what is drawn).
  *
+ * FLING (round 22): the body's drag-scroll used to stop dead the moment the finger lifted. It now
+ * coasts on like every other scrolling surface ([FlingScroller], the shared helper of round 21 — the
+ * platform's own fling distance and duration, stopping at the entry's ends, no overscroll). A touch
+ * that lands on the coasting body only stops it — it is never also a tap on a synonym or a "Did you
+ * mean" word under the finger, nor a header press — and a drag that follows scrolls on from where the
+ * body was caught. A touch on the header or the scrim leaves the coast alone (the control answers on
+ * its first tap); under Reduce motion no coast starts at all, so a release stops where it always did.
+ *
  * COORDINATE SYSTEM: everything below is in DESIGN UNITS (the same 1637-wide
  * portrait canvas [PortraitLayout] uses); [onDraw] applies `canvas.scale`
  * once, [onTouchEvent] divides by it once, exactly like [NativeToolsPanel].
@@ -165,6 +173,12 @@ class NativeDefineSheet(context: Context) : View(context) {
     private var pressedHit = -1
     private var pressedHeader = -1   // 0 = Define seg, 1 = Similar seg, 2 = ✕
 
+    /** Release velocity + coast for the body's vertical scroll (round 22). Design units: one px is `1 / scale`. */
+    private val fling = FlingScroller(this) { if (scale > 0f) 1f / scale else 1f }
+    /** A touch whose DOWN caught the body mid-coast: it only stops the scroll, never presses or taps anything. */
+    private var caughtRoll = false
+    private var trackingPointerId = 0
+
     private val bodyPicture = Picture()
     /** What the recorded [bodyPicture] was drawn from; see [bodyKey]. */
     private var recordedKey: List<Any?>? = null
@@ -253,6 +267,7 @@ class NativeDefineSheet(context: Context) : View(context) {
         this.lookupWord = w
         this.lang = lang
         this.mode = mode
+        fling.stop()
         this.scrollY = 0f
         this.result = null
         visibility = VISIBLE
@@ -266,6 +281,7 @@ class NativeDefineSheet(context: Context) : View(context) {
     fun setMode(mode: Mode) {
         if (this.mode == mode) return
         this.mode = mode
+        fling.stop()
         scrollY = 0f
         a11y.send(if (mode == Mode.DEFINE) 0 else 1, AccessibilityEvent.TYPE_VIEW_SELECTED)
         invalidate()
@@ -275,10 +291,13 @@ class NativeDefineSheet(context: Context) : View(context) {
     fun close() {
         if (!isOpen) return
         visibility = GONE
+        fling.stop()
+        fling.endTracking()
         pressedHit = -1
         pressedHeader = -1
         dragging = false
         downInBody = false
+        caughtRoll = false
         scrimPressed = false
         onClose?.invoke()
     }
@@ -311,6 +330,8 @@ class NativeDefineSheet(context: Context) : View(context) {
      *  board shows under a scrim below it. */
     internal fun sheetBottomForTest(): Float = sheetBottom
     internal fun scrollForTest(): Float = scrollY
+    /** The coast's clock / frame hooks and its state (round 22). */
+    internal val flingForTest: FlingScroller get() = fling
     /** The most the body can scroll in the last frame (0 when it all fits). */
     internal fun maxScrollForTest(): Float = maxScroll()
     /** Where the scrolling body ends in the last frame, design units: [sheetBottomForTest]
@@ -334,6 +355,7 @@ class NativeDefineSheet(context: Context) : View(context) {
         DefineLookup.lookup(context, lookupWord, lang, mine) { r ->
             if (r.epoch != epoch) return@lookup // superseded
             result = r
+            fling.stop()
             scrollY = 0f
             invalidate()
         }
@@ -344,6 +366,7 @@ class NativeDefineSheet(context: Context) : View(context) {
     private fun retarget(suggestion: String) {
         lookupWord = suggestion
         result = null
+        fling.stop()
         scrollY = 0f
         runLookup()
         invalidate()
@@ -587,6 +610,7 @@ class NativeDefineSheet(context: Context) : View(context) {
 
     override fun onTouchEvent(ev: MotionEvent): Boolean {
         if (!isOpen) return false
+        fling.track(ev)
         val xd = ev.x / scale
         val yd = ev.y / scale
         when (ev.actionMasked) {
@@ -594,10 +618,16 @@ class NativeDefineSheet(context: Context) : View(context) {
                 dragging = false
                 scrimPressed = yd >= sheetBottom
                 downInBody = !scrimPressed && yd >= HEADER_H
+                trackingPointerId = ev.getPointerId(0)
+                // Catch a coast where it is: this touch stops the body, it does not tap a word or press a
+                // header control. Only a touch on the body catches — the header and the scrim answer on
+                // their first tap — and a coast down to its last few dp counts as at rest (an ordinary tap).
+                // Caught BEFORE the drag's start offset is read: a settling coast jumps to its end here.
+                caughtRoll = fling.catchRoll(downInBody)
                 // A word in the body wins over a header touch box that
                 // reaches a little way below the header line.
-                pressedHit = if (downInBody) hitAt(xd, yd) else -1
-                pressedHeader = if (pressedHit >= 0 || scrimPressed) -1 else headerAt(xd, yd)
+                pressedHit = if (downInBody && !caughtRoll) hitAt(xd, yd) else -1
+                pressedHeader = if (pressedHit >= 0 || scrimPressed || caughtRoll) -1 else headerAt(xd, yd)
                 if (downInBody) {
                     dragStartY = yd
                     dragStartScrollY = scrollY
@@ -623,6 +653,7 @@ class NativeDefineSheet(context: Context) : View(context) {
             MotionEvent.ACTION_UP -> {
                 if (scrimPressed) {
                     scrimPressed = false
+                    fling.endTracking()
                     if (yd >= sheetBottom) {
                         onFeedback?.invoke("action")
                         close()
@@ -648,8 +679,15 @@ class NativeDefineSheet(context: Context) : View(context) {
                         }
                     }
                 }
+                if (dragging) {
+                    // Released with speed: the body keeps scrolling, stopping at its ends (never past them).
+                    val v = fling.scrollVelocityDu(horizontal = false, pointerId = trackingPointerId)
+                    fling.rollFree(scrollY, v, 0f, maxScroll()) { scrollY = it.coerceIn(0f, maxScroll()); invalidate() }
+                }
                 dragging = false
                 downInBody = false
+                caughtRoll = false
+                fling.endTracking()
                 invalidate()
             }
             MotionEvent.ACTION_CANCEL -> {
@@ -657,7 +695,9 @@ class NativeDefineSheet(context: Context) : View(context) {
                 pressedHit = -1
                 dragging = false
                 downInBody = false
+                caughtRoll = false
                 scrimPressed = false
+                fling.endTracking()
                 invalidate()
             }
         }
