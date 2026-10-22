@@ -210,20 +210,29 @@ downloads it (see `SettingsActivity.confirmAndDownload`).
 The big letter on each language tile (A, ß, Ç, È, Ñ, あ, 한, 中, ع, अ, Õ, Ĳ, Ł, Ğ, Ă, Ny, Ng, த, മ in
 the Dictionary tab and the Settings language pickers) is drawn from a vector outline, not from text,
 so a phone with no CJK, Arabic or Indic font can never show a missing-glyph box. The outlines are
-cut from the Bold weight of the Noto Sans family by `scripts/gen_lang_glyphs.py` and checked in as
-path text in `clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/LangGlyphData.kt`. **No font file is
-bundled.** The outlines are a Modified Version of the fonts under the SIL Open Font License 1.1, so
-the copyright notices and the licence follow, as the licence requires; Clackpad uses no Reserved
-Font Name and does not use the authors' names to promote itself.
+cut from the Bold weight of the six Noto Sans fonts below by `scripts/gen_lang_glyphs.py` and checked
+in as path text in `clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/LangGlyphData.kt`. **No font file
+is bundled.** The outlines are a Modified Version of the fonts under the SIL Open Font License 1.1,
+so the copyright notices and the licence follow, as the licence requires. None of the fonts'
+copyright notices declares a Reserved Font Name, and Clackpad does not use the authors' names to
+promote itself. Each line below is the copyright notice exactly as the font file carries it (name
+table, ID 0), with the font's own family name and version (name IDs 1-5); the licence text is the
+OFL 1.1 as shipped in the fonts' own OFL.txt / LICENSE files, which is word for word the same in
+all of them:
 
-- **Noto Sans** (Latin) — Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)
-- **Noto Sans Arabic** — Copyright 2022 The Noto Project Authors (https://github.com/notofonts/arabic)
-- **Noto Sans Devanagari** — Copyright 2022 The Noto Project Authors (https://github.com/notofonts/devanagari)
-- **Noto Sans Tamil** — Copyright 2022 The Noto Project Authors (https://github.com/notofonts/tamil)
-- **Noto Sans Malayalam** — Copyright 2022 The Noto Project Authors (https://github.com/notofonts/malayalam)
-- **Noto Sans CJK JP, KR, SC** — © 2014-2021 Adobe (http://www.adobe.com/) (https://github.com/notofonts/noto-cjk)
+- **Noto Sans Bold** 2.015 (Latin) — Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)
+- **Noto Sans Arabic Bold** 2.013 — Copyright 2022 The Noto Project Authors (https://github.com/notofonts/arabic)
+- **Noto Sans Devanagari Bold** 2.007 — Copyright 2022 The Noto Project Authors (https://github.com/notofonts/devanagari)
+- **Noto Sans Tamil Bold** 2.004 — Copyright 2022 The Noto Project Authors (https://github.com/notofonts/tamil)
+- **Noto Sans Malayalam Bold** 2.104 — Copyright 2022 The Noto Project Authors (https://github.com/notofonts/malayalam)
+- **Noto Sans JP Bold, Noto Sans KR Bold, Noto Sans SC Bold** 2.004 (the SubsetOTF builds of Noto Sans CJK, https://github.com/notofonts/noto-cjk) — © 2014-2021 Adobe (http://www.adobe.com/).
 
-All are licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org):
+Noto is a trademark of Google LLC (Google Inc. in the older font files); it is named here only to
+say which fonts the outlines come from. The exact files, their SHA-256 and where they were fetched
+from are recorded in `scripts/gen_lang_glyphs.py`, and `python3 scripts/gen_lang_glyphs.py --check
+<font-dir>` regenerates the file from them and compares it byte for byte.
+
+All six are licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org; the fonts' own files give https://scripts.sil.org/OFL, the same licence):
 
 ```
 -----------------------------------------------------------
