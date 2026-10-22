@@ -196,8 +196,9 @@ class StripChipMathTest {
         listOf(violet, amber).forEach { accent ->
             val (fill, ink) = StripChipMath.colors(StripChipStyle.PRIMARY, accent, false, false)
             assertEquals(accent, fill)
-            assertEquals("ink is chosen for contrast on the accent", AccentInk.onAccent(accent), ink)
-            assertTrue(AccentInk.contrast(accent, ink) >= AccentInk.MIN_CONTRAST)
+            // Round 22: a chip label is SMALL text, so its ink is the 4.5:1 one (the 3:1 [AccentInk.onAccent] is for icons)
+            assertEquals("ink is chosen for contrast on the accent", AccentInk.onAccentSmallText(accent), ink)
+            assertTrue(AccentInk.contrast(accent, ink) >= AccentInk.SMALL_TEXT_CONTRAST)
         }
         val (neutralFill, _) = StripChipMath.colors(StripChipStyle.NEUTRAL, violet, false, false)
         assertTrue("a quiet fill, not an opaque slab", android.graphics.Color.alpha(neutralFill) < 0x80)

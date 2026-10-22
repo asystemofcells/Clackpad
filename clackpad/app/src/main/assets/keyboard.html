@@ -5341,10 +5341,13 @@ const TYPO={teh:'the',adn:'and',hte:'the',taht:'that',wnat:'want',wiht:'with',
   recieve:'receive',seperate:'separate',definately:'definitely',occured:'occurred',
   untill:'until',becuase:'because',freind:'friend',thier:'their',alot:'a lot',
   tommorow:'tomorrow',wich:'which',youre:'you’re',dont:'don’t',cant:'can’t',
-  wont:'won’t',im:'I’m',ive:'I’ve',ill:'I’ll',doesnt:'doesn’t',didnt:'didn’t',
+  wont:'won’t',im:'I’m',ive:'I’ve',doesnt:'doesn’t',didnt:'didn’t',
   isnt:'isn’t',wasnt:'wasn’t',couldnt:'couldn’t',shouldnt:'shouldn’t',wouldnt:'wouldn’t',
-  thats:'that’s',whats:'what’s',lets:'let’s',gonna:'gonna',realy:'really',
-  becasue:'because',beleive:'believe',wierd:'weird',agian:'again',thnx:'thanks',
+  thats:'that’s',whats:'what’s',gonna:'gonna',realy:'really',
+  becasue:'because',beleive:'believe',wierd:'weird',agian:'again',
+  // Round 22: `ill` and `lets` are real words ("I feel ill", "she lets the dog out"), so they are NOT here any more: a context-free
+  // rewrite turned both into the contraction. They follow contractionCtxFix below. `thnx` left too: text-speak is the writer's
+  // register, never expanded (the native engine's rule since round 19).
   // Contractions — the apostrophe versions people expect (only forms that are NOT
   // themselves valid standalone words, so nothing common gets mangled).
   youll:'you’ll',youve:'you’ve',youd:'you’d',
@@ -5363,6 +5366,46 @@ const TYPO={teh:'the',adn:'and',hte:'the',taht:'that',wnat:'want',wiht:'with',
 // never be fixed. bestCorrection also scans these stems so a 1-edit adjacent slip
 // of one resolves to its apostrophe form ("doednt" -> "doesn't").
 const TYPO_KEYS=Object.keys(TYPO);
+/* Round 22 — the context-aware apostrophes the native engine has had since round 19 (ContractionPolicy.kt), for the two stems the
+   context-free map above used to rewrite wrongly. Counts from edited text: `ill` is the contraction 93 % of the time, so it is
+   rewritten unless the word before it announces the adjective; `lets` only after a word (or a sentence start) after which the
+   contraction is the reading at least 88 % of the time. Everything else the native engine does with context (`its`, `id`, `shed`,
+   `wed`, the noisy channel, the casing table) is native-only on purpose: see docs/PREDICTION_BENCHMARK.md R22. */
+const ILL_ADJECTIVE_AFTER=new Set(('was were is are am be been being become became becomes get gets got getting fell fall falls fallen falling '+
+  'felt feel feels feeling look looks looked looking seem seems seemed very too quite rather fairly somewhat a an the no any his her their my our '+
+  'your these those of to with for from by at in into out make makes made keep speak or not really still pretty bit mostly taken take took taking '+
+  'stay stays stayed staying remain remains remained remaining report reported').split(' '));
+const BE_WITHOUT_APOSTROPHE=new Set('im youre theyre hes shes thats whats theres heres whos isnt wasnt arent werent aint'.split(' '));
+const LETS_AFTER=new Set(['^','so','now','but','ok','on']);
+function isBeContraction(prev){
+  if(BE_WITHOUT_APOSTROPHE.has(prev)) return true;
+  return /['’](m|s|re)$/.test(prev)||/^(isn|wasn|aren|weren|ain)['’]t$/.test(prev);
+}
+/** [ctx] = {prev, prev2, sentenceStart} (lower-case words of the same sentence, "" when none): the contraction for `ill` / `lets`, or null. */
+function contractionCtxFix(w,ctx){
+  const key=ctx.sentenceStart?'^':(ctx.prev||'');
+  if(!key) return null;
+  if(w==='lets') return LETS_AFTER.has(key)?'let’s':null;
+  if(w!=='ill') return null;
+  const adj=ILL_ADJECTIVE_AFTER.has(key)||(key.length>4&&key.slice(-2)==='ly')||isBeContraction(key)||
+    (key==='so'&&!!ctx.prev2&&(ILL_ADJECTIVE_AFTER.has(ctx.prev2)||isBeContraction(ctx.prev2)));
+  return adj?null:'I’ll';
+}
+/** What surrounds the word just typed, read from the typed buffer [buf] (which ends with [w], the breaker not yet in it). */
+function wordCtxBefore(buf,w){
+  const pre=buf.slice(0,Math.max(0,buf.length-w.length)).toLowerCase();
+  const t=pre.replace(/[ \t ]+$/,'');
+  const sentenceStart=t===''||/[\n.!?]$/.test(t)||/[.!?]["'’)\]}]$/.test(t);
+  const last=function(s){                      // the word that ends at, or before, the end of s; also where it starts
+    let j=s.length, digit=false;
+    while(j>0&&!/[a-z'’]/.test(s[j-1])){ const c=s[j-1]; if(/[0-9]/.test(c)) digit=true; if(c==='.'||c==='!'||c==='?'||c==='\n') return ['',j]; j--; }
+    let i=j; while(i>0&&/[a-z'’]/.test(s[i-1])) i--;
+    return [(j>i&&!digit)?s.slice(i,j).replace(/’/g,"'"):'',i];
+  };
+  let prev='', prev2='';
+  if(!sentenceStart){ const a=last(t); prev=a[0]; if(prev) prev2=last(t.slice(0,a[1]))[0]; }
+  return {prev:prev,prev2:prev2,sentenceStart:sentenceStart};
+}
 /** Levenshtein distance between a and b, capped at maxd (returns maxd+1 if over).
    Banded DP with a per-row early-exit so most dictionary words bail in O(len). */
 function editDistCap(a,b,maxd){
@@ -7115,7 +7158,7 @@ function multiAdjFix(w){
  *   balanced    — + a single confident edit (close, common, or a fat-finger slip)
  *   aggressive  — + two-edit fixes toward reasonably common words
  */
-function correctionFor(w){
+function correctionFor(w,ctx){
   // Personal exception list: words autocorrect must never touch (names, slang,
   // project jargon the user actually types on purpose).
   if(typeof NO_CORRECT!=='undefined'&&NO_CORRECT.has(w)) return null;
@@ -7135,6 +7178,8 @@ function correctionFor(w){
   // "correction" and end up committed into the user's text via the bridge
   // (which stringifies it as e.g. "function Object() { [native code] }").
   if(Object.prototype.hasOwnProperty.call(TYPO,w)) return TYPO[w];
+  // Round 22: `ill` and `lets` are real words; with no context to read they stay as typed (see contractionCtxFix).
+  if(w==='ill'||w==='lets') return ctx?contractionCtxFix(w,ctx):null;
   const strength=CFG.acStrength||'balanced';
   if(strength==='gentle') return null;
   // Never "correct" a word that's already in the dictionary, and leave very short
@@ -7157,7 +7202,7 @@ function autocorrectWord(){
   acChoice=null; glideChoice=null;            // any fresh word finalising closes the previous choice
   if(!CFG.autocorrect) return;
   const w=curWord; if(!w||w.length<2||!/^[a-z]+$/.test(w)) return;
-  const fix=correctionFor(w);
+  const fix=correctionFor(w,wordCtxBefore(typedBuffer,w));
   if(!fix||fix===w) return;
   // Preserve the casing the user ACTUALLY typed (curWord is lower-cased, so read
   // the original from the buffer). Fixes losing the auto-capital at sentence

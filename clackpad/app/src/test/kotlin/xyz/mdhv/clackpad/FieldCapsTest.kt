@@ -100,4 +100,27 @@ class FieldCapsTest {
         assertEquals(0, FieldCaps.requestFor(InputType.TYPE_NULL))
         assertEquals("a person's name usually asks for words", w, FieldCaps.requestFor(text or InputType.TYPE_TEXT_VARIATION_PERSON_NAME or w))
     }
+
+    // ── round 22: the glide commit's casing ──────────────────────────────────
+
+    @Test
+    fun `only a CAP_CHARACTERS field with the pref on capitalises every letter`() {
+        assertTrue(FieldCaps.capitalisesEveryLetter(true, c))
+        assertTrue(FieldCaps.capitalisesEveryLetter(true, s or w or c))
+        assertFalse("pref off", FieldCaps.capitalisesEveryLetter(false, c))
+        assertFalse(FieldCaps.capitalisesEveryLetter(true, s))
+        assertFalse(FieldCaps.capitalisesEveryLetter(true, w))
+        assertFalse("a field that asked for none", FieldCaps.capitalisesEveryLetter(true, 0))
+        // the same condition [FieldCaps.wants] answers true for at any position
+        for (tail in listOf("", "Done. ", "big ", "ab")) assertEquals(FieldCaps.capitalisesEveryLetter(true, c), FieldCaps.wants(true, c, tail))
+    }
+
+    @Test
+    fun `a glided word is cased every-letter, first-letter or as decoded`() {
+        assertEquals("HELLO", FieldCaps.glideCase("hello", cap = true, allCaps = true))
+        assertEquals("HELLO", FieldCaps.glideCase("hello", cap = false, allCaps = true))
+        assertEquals("Hello", FieldCaps.glideCase("hello", cap = true, allCaps = false))
+        assertEquals("hello", FieldCaps.glideCase("hello", cap = false, allCaps = false))
+        assertEquals("I'M", FieldCaps.glideCase("i'm", cap = false, allCaps = true))
+    }
 }

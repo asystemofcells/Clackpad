@@ -773,17 +773,189 @@ class NativeTypingEngineTest {
     }
 
     @Test
-    fun `i'm capitalisation follows the auto-capitalisation switch and the never-correct list`() {
+    fun `i'm is a contraction fix - the auto-capitalisation switch does not hold it back, the never-correct list does`() {
+        // Round 22 fix-up: with Auto-capitalise off `im` has always become `I’m`; the same word with its apostrophe typed is
+        // treated alike (only the lone "i" and the sentence capital are the switch's).
         val p = RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs_ai19", 0)
         p.edit().putBoolean("autocap_on", false).apply()
         engine.applyPrefs(p)
         type("well i'm ", "i'm")
-        assertTrue(host.appliedOps.isEmpty())
+        assertEquals("well I'm ", host.field.toString())
+        type("well im ", "im")
+        assertEquals("well I’m ", host.field.toString())
+        type("well i ", "i")
+        assertTrue("the lone i is the switch's: left alone with it off", host.appliedOps.isEmpty())
         val q = RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs_ai19b", 0)
         q.edit().putString("no_correct", "i'm").apply()
         engine.applyPrefs(q)
         type("well i'm ", "i'm")
         assertTrue(host.appliedOps.isEmpty())
+    }
+
+    // ── round 22 — "i'm" typed with the apostrophe the board itself splits the word at ────────────────────────────────
+    // The long press and the symbols layer report "i" and then "m" as two words, so the single-token `i'm` rule never
+    // saw them and, in a field that asked for no capitals (where the lone "i" is left as typed), "i'm" stayed "i'm"
+    // while "im" became "I'm". The suffix is read as the token it closes. The field's own capitals request is not asked:
+    // a contraction fix is not a capitalisation of the field.
+
+    private fun noCapsField() = engine.onFieldStart("com.example", neverLearn = false, priv = false, capsRequest = 0)
+
+    @Test
+    fun `a split i'm is restored in a field that asked for no capitals - and so is im`() {
+        noCapsField()
+        for ((typed, suffix, fixed) in listOf(
+            Triple("so i'm ", "m", "so I'm "), Triple("so i'll ", "ll", "so I'll "), Triple("so i've ", "ve", "so I've "),
+            Triple("so i'd ", "d", "so I'd "), Triple("so i’m ", "m", "so I’m "),
+        )) {
+            type(typed, suffix)
+            assertEquals("'$typed' in a field with no cap request", fixed, host.field.toString())
+            assertEquals(1, host.appliedOps.size)
+        }
+        type("so im ", "im")
+        assertEquals("the apostrophe-less spelling too", "so I’m ", host.field.toString())
+    }
+
+    @Test
+    fun `a split i'm is also restored in a field that asked for capitals, where the board's lone-i fix has not run yet`() {
+        engine.onFieldStart("com.example", neverLearn = false, priv = false, capsRequest = android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+        type("so i'm ", "m")
+        assertEquals("so I'm ", host.field.toString())
+    }
+
+    @Test
+    fun `the split i'm needs a lone lower-case i before the apostrophe`() {
+        noCapsField()
+        for (typed in listOf("so I'm ", "so bi'm ", "so 3i'm ", "so hi'm ", "so i''m ", "so @i'm ", "so a/i'm ", "so #i'm ", "so i'M ")) {
+            type(typed, "m")
+            assertTrue("'$typed' must stay as typed", host.appliedOps.isEmpty())
+        }
+        // a different suffix is not a contraction of "i"
+        type("so i'x ", "x")
+        assertTrue(host.appliedOps.isEmpty())
+        // the first word of the field
+        type("i'm ", "m")
+        assertEquals("I'm ", host.field.toString())
+    }
+
+    @Test
+    fun `the split i'm ignores the Auto-capitalise switch, follows the never-correct list, and is left alone in code and address fields`() {
+        noCapsField()
+        val off = RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs_r22i", 0)
+        off.edit().putBoolean("autocap_on", false).apply()
+        engine.applyPrefs(off)
+        type("so i'm ", "m")
+        assertEquals("a contraction fix, like `im` -> `I’m` with the switch off", "so I'm ", host.field.toString())
+        val on = RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs_r22i2", 0)
+        on.edit().putString("no_correct", "i'm").apply()
+        engine.applyPrefs(on)
+        type("so i'm ", "m")
+        assertTrue("never-correct list", host.appliedOps.isEmpty())
+        engine.applyPrefs(RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs_r22i3", 0))
+        engine.onFieldStart("com.example", neverLearn = false, priv = false, capsRequest = 0, code = true)
+        type("so i'm ", "m")
+        assertTrue("code app", host.appliedOps.isEmpty())
+        engine.onFieldStart("com.example", neverLearn = false, priv = false, capsRequest = 0, rawText = true)
+        type("so i'm ", "m")
+        assertTrue("e-mail / URL / filter field", host.appliedOps.isEmpty())
+        engine.onFieldStart("com.example", neverLearn = true, priv = false, capsRequest = 0)
+        type("so i'm ", "m")
+        assertTrue("a never-learn field (an app the user marked, say) gets no rewrites at all", host.appliedOps.isEmpty())
+    }
+
+    // ── round 22 fix-up — a field that asked for NO SUGGESTIONS still gets its contractions ─────────────────────────────
+    // The launcher "Search apps" box of the user's recording is `TYPE_TEXT_FLAG_NO_SUGGESTIONS` with no cap flag: it is
+    // never-learn (nothing is learned there), and `onWordFinalised` used to return at once for every never-learn field, so
+    // `im` stayed `im` and `i'm` stayed `i'm` in the one field the report was about. Only the contraction rules run there.
+
+    private fun noSuggestionsField() =
+        engine.onFieldStart("com.example", neverLearn = true, priv = false, capsRequest = 0, noSuggestionsOnly = true)
+
+    @Test
+    fun `a field that asked for no suggestions gets its contractions restored, split or not`() {
+        noSuggestionsField()
+        for ((typed, word, fixed) in listOf(
+            Triple("so im ", "im", "so I’m "), Triple("so ive ", "ive", "so I’ve "), Triple("so dont ", "dont", "so don’t "),
+            Triple("so thats ", "thats", "so that’s "), Triple("so cant ", "cant", "so can’t "),
+            Triple("so i'm ", "m", "so I'm "), Triple("so i'll ", "ll", "so I'll "), Triple("so i’m ", "m", "so I’m "),
+            Triple("i'm ", "m", "I'm "), Triple("im ", "im", "I’m "),
+            // the context rules of ContractionPolicy apply as everywhere
+            Triple("and ill ", "ill", "and I’ll "), Triple("let me know if its ok ", "its", "let me know if its ok "),
+        )) {
+            type(typed, word)
+            assertEquals("'$typed'", fixed, host.field.toString())
+        }
+    }
+
+    @Test
+    fun `a field that asked for no suggestions gets no dictionary correction, no re-casing and learns nothing`() {
+        noSuggestionsField()
+        for (typed in listOf("so teh ", "so recieve ", "so usa ", "so microsoft ", "so hwllo ", "so tom ")) {
+            val word = typed.trim().substringAfterLast(' ')
+            type(typed, word)
+            assertTrue("'$typed' is left as typed in a field that asked for no suggestions", host.appliedOps.isEmpty())
+        }
+        assertNull(engine.pendingChoice)
+    }
+
+    @Test
+    fun `a field that asked for no suggestions learns nothing, not even a word that survives untouched`() {
+        noSuggestionsField()
+        host.field.append("zibblequonk ")
+        repeat(NativeVernacular.VERN_PROMOTE + 2) { engine.onWordFinalised("zibblequonk", " ") }
+        assertTrue(host.flashes.none { it.contains("Learned") })
+        assertFalse(engine.vern.promoted().contains("zibblequonk"))
+        // the control: the same sightings in an ordinary field do promote it
+        engine.onFieldStart("com.example", neverLearn = false, priv = false)
+        repeat(NativeVernacular.VERN_PROMOTE) { engine.onWordFinalised("zibblequonk", " ") }
+        assertTrue(engine.vern.promoted().contains("zibblequonk"))
+    }
+
+    @Test
+    fun `the no-suggestions exemption is only for a field that is nothing else - not a private one, not a code app, not an address`() {
+        // incognito / password: private, whatever the flag says
+        engine.onFieldStart("com.example", neverLearn = true, priv = true, capsRequest = 0, noSuggestionsOnly = true)
+        type("so im ", "im")
+        assertTrue("a private field gets nothing", host.appliedOps.isEmpty())
+        // the service passes noSuggestionsOnly only when the flag is the sole reason; the engine does not trust it alone
+        engine.onFieldStart("com.example", neverLearn = false, priv = false, capsRequest = 0, noSuggestionsOnly = true)
+        assertFalse("a field that is not never-learn needs no exemption", engine.contractionsOnlyField)
+        engine.onFieldStart("com.example", neverLearn = true, priv = false, capsRequest = 0, code = true, noSuggestionsOnly = true)
+        type("so im ", "im")
+        assertTrue("a code app is verbatim", host.appliedOps.isEmpty())
+        engine.onFieldStart("com.example", neverLearn = true, priv = false, capsRequest = 0, rawText = true, noSuggestionsOnly = true)
+        type("so i'm ", "m")
+        assertTrue("an address field is verbatim", host.appliedOps.isEmpty())
+    }
+
+    @Test
+    fun `a contraction fixed in a no-suggestions field offers the as-typed chip and keeps the revert`() {
+        noSuggestionsField()
+        type("so im ", "im")
+        assertEquals(NativeKeyboardView.PendingChoice("im", "I’m"), engine.pendingChoice)
+        engine.onPendingChoiceTap(keepTyped = true)
+        assertEquals("so im ", host.field.toString())
+        type("so im ", "im")
+        assertTrue("a reverted fix is not made again", host.appliedOps.isEmpty())
+    }
+
+    @Test
+    fun `the split i'm offers the as-typed chip like any other fix, and reverting it sticks`() {
+        noCapsField()
+        type("so i'm ", "m")
+        assertEquals(NativeKeyboardView.PendingChoice("i'm", "I'm"), engine.pendingChoice)
+        engine.onPendingChoiceTap(keepTyped = true)
+        assertEquals("so i'm ", host.field.toString())
+        type("so i'm ", "m")
+        assertTrue("a reverted fix is not made again", host.appliedOps.isEmpty())
+    }
+
+    @Test
+    fun `the split i'm before a comma and a full stop`() {
+        noCapsField()
+        type("so i'm, ", "m", ",")
+        assertEquals("so I'm, ", host.field.toString())
+        type("so i'm.", "m", ".")
+        assertEquals("so I'm.", host.field.toString())
     }
 
     @Test
@@ -1078,6 +1250,17 @@ class NativeTypingEngineTest {
         var result: List<String>? = null
         engine.candidates("th", leadCap = true) { result = it }
         assertTrue(result!!.all { it.isEmpty() || it[0].isUpperCase() })
+    }
+
+    @Test
+    fun `candidates are all capitals when the field or the caps lock wants every letter one`() {
+        var result: List<String>? = null
+        engine.candidates("hel", leadCap = true, allCaps = true) { result = it }
+        assertTrue("$result", result!!.isNotEmpty() && result!!.all { it == it.uppercase() })
+        assertTrue("HELLO should be offered: $result", "HELLO" in result!!)
+        var plain: List<String>? = null
+        engine.candidates("hel", leadCap = true) { plain = it }
+        assertTrue("without it only the first letter: $plain", "Hello" in plain!!)
     }
 
     @Test
@@ -1807,6 +1990,69 @@ class NativeTypingEngineTest {
         val committedWord = host.field.toString().removePrefix("hello ").trim()
         assertTrue("expected a capitalised committed word, got '$committedWord'",
             committedWord.isNotEmpty() && committedWord[0].isUpperCase())
+    }
+
+    // ── round 22 — a glided word in a field that wants EVERY letter a capital (CAP_CHARACTERS) ────────────────────────
+
+    private fun glideOk() {
+        val centers = LinkedHashMap<Char, GlidePoint>().apply {
+            for (i in 0 until 26) put('a' + i, GlidePoint(i * 100.0, 0.0))
+        }
+        val ox = centers['o']!!.x; val kx = centers['k']!!.x
+        val path = (0..8).map { s -> GlidePoint(ox + (kx - ox) * (s / 8.0), 0.0) }
+        engine.onGlide(listOf("o", "k"), path, centers, 100.0)
+    }
+
+    @Test
+    fun `a glided word in a CAP_CHARACTERS field is all capitals, like the keys`() {
+        engine.onFieldStart("com.example", neverLearn = false, priv = false, capsRequest = android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+        host.field.append("hello ")
+        glideOk()
+        val word = host.field.toString().removePrefix("hello ").trim()
+        assertTrue("expected a committed word, got '$word'", word.length >= 2)
+        assertEquals("every letter a capital, not just the first", word.uppercase(), word)
+        // the alternatives row shows and types the same casing
+        val alts = engine.glideAlternatives
+        if (alts != null) {
+            assertTrue(alts.allCaps)
+            assertTrue(alts.cands.all { alts.cased(it) == it.uppercase() })
+        }
+    }
+
+    @Test
+    fun `a glided word in a sentence or word field keeps its first-letter capital only`() {
+        for (request in listOf(android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS)) {
+            engine.onFieldStart("com.example", neverLearn = false, priv = false, capsRequest = request)
+            host.field.setLength(0); host.field.append("Hello ")
+            glideOk()
+            val word = host.field.toString().removePrefix("Hello ").trim()
+            if (request == android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS) {
+                assertTrue("CAP_WORDS capitalises the word start: '$word'", word.first().isUpperCase())
+            } else {
+                assertEquals("mid-sentence in a CAP_SENTENCES field the word stays as decoded", word.lowercase(), word)
+            }
+            assertTrue("'$word' is not all capitals", word.length < 2 || word != word.uppercase())
+        }
+    }
+
+    @Test
+    fun `a CAP_CHARACTERS glide is lower-case when the user's Auto-capitalise switch is off`() {
+        engine.onFieldStart("com.example", neverLearn = false, priv = false, capsRequest = android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+        val off = RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs_r22g", 0)
+        off.edit().putBoolean("autocap_on", false).apply()
+        engine.applyPrefs(off)
+        host.field.append("hello ")
+        glideOk()
+        val word = host.field.toString().removePrefix("hello ").trim()
+        assertEquals(word.lowercase(), word)
+    }
+
+    @Test
+    fun `tapping a glide alternative in a CAP_CHARACTERS field types it in capitals`() {
+        host.field.append("COOK ")
+        engine.primeGlideAlternativesForTest(NativeKeyboardView.GlideAlternatives(listOf("cook", "book", "look"), cap = true, allCaps = true), "COOK")
+        engine.onGlideAlternativeTap("book")
+        assertEquals("BOOK ", host.field.toString())
     }
 
     // ── typing-1/item G glide twin — glide-decode alternatives row ──────────

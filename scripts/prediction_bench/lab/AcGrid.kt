@@ -23,6 +23,15 @@ class Ev(val w: String, val orig: String, val ctx: WordCtx?, val cat: String, va
 
 val SPECIAL = Regex("[0-9@#/_=:\\\\]|\\w\\.\\w")
 
+// -Dadj=union : the board's own neighbours plus the neighbours of the standard staggered phone layout (the landscape board, other layouts)
+val EXTRA_ADJ = listOf("dz", "fx", "gb", "gc", "hn", "hv", "jm", "zd", "xf", "cg", "vb", "vh", "bg", "bv", "nh", "mj")
+fun adjTable(): Map<Char, String> {
+    if (System.getProperty("adj") != "union") return Autocorrect.DEFAULT_KEY_ADJ
+    val m = LinkedHashMap<Char, String>(Autocorrect.DEFAULT_KEY_ADJ)
+    for (p in EXTRA_ADJ) if (!(m[p[0]] ?: "").contains(p[1])) m[p[0]] = (m[p[0]] ?: "") + p[1]
+    return m
+}
+
 fun paramsFrom(over: Map<String, Float>): AcParams {
     val d = AcParams()
     fun f(n: String, def: Float) = over[n] ?: def
@@ -128,7 +137,7 @@ fun main(args: Array<String>) {
     }
 
     fun fpRate(cfg: Map<String, Float>): Double {
-        val ac = Autocorrect(Autocorrect.DEFAULT_KEY_ADJ, paramsFrom(cfg))
+        val ac = Autocorrect(adjTable(), paramsFrom(cfg))
         ac.baseWords = words
         ac.acStrength = strength
         if (typomap != null) ac.extraTypos = typomap
@@ -151,7 +160,7 @@ fun main(args: Array<String>) {
         // calibration of the posterior: for every non-word typo and every non-dictionary word event that the channel would act on
         // at theta 0, bin the posterior p of the top candidate; count typo right / typo wrong / event (correct text) per bin
         val p0 = paramsFrom(mapOf("thetaBalanced" to 0f))
-        val ac = Autocorrect(Autocorrect.DEFAULT_KEY_ADJ, p0)
+        val ac = Autocorrect(adjTable(), p0)
         ac.baseWords = words
         ac.acStrength = "balanced"
         ac.applyDict()
@@ -203,7 +212,7 @@ fun main(args: Array<String>) {
 
     for (cfg in configs) {
         val t0 = System.nanoTime()
-        val ac = Autocorrect(Autocorrect.DEFAULT_KEY_ADJ, paramsFrom(cfg))
+        val ac = Autocorrect(adjTable(), paramsFrom(cfg))
         ac.baseWords = words
         ac.acStrength = strength
         if (typomap != null) ac.extraTypos = typomap
@@ -218,6 +227,9 @@ fun main(args: Array<String>) {
         val lat = ArrayList<Long>()
         var nodesSum = 0L
         val wrongs = ArrayList<String>()
+        val missOp = System.getProperty("misses")
+        val missCap = (System.getProperty("misscap") ?: "80").toInt()
+        val missed = ArrayList<String>()
         for (t in typos) {
             val q0 = System.nanoTime()
             val fix = ac.fixFor(t.typed, ctxSo)
@@ -236,7 +248,18 @@ fun main(args: Array<String>) {
                 add(t.set + ":ed" + minOf(t.ed, 3), fixed, wrong)
                 if (t.set == "real") add("real:" + t.src, fixed, wrong)
             }
-            if (verbose && wrong && t.set == "r03") wrongs.add("${t.typed}>${t.gold} got $res")
+            if (verbose && wrong && t.set == "r03" && !t.realword) wrongs.add("${t.typed}>${t.gold} got $res")
+            // -Dwrongreal=1 : every typo whose typed form is a real word and that the corrector changed to something else
+            if (System.getProperty("wrongreal") != null && wrong && t.realword && t.set != "cur" && t.set != "real") wrongs.add("REALWORD ${t.typed}>${t.gold} got $res")
+            // -Dmisses=sub_adj : the non-word typos of that class the corrector left alone, with the top candidates and the posterior
+            if (missOp != null && !fixed && !t.realword && t.set != "cur" && t.set != "real" && t.opc == missOp && missed.size < missCap) {
+                val c = ac.candidatesFor(t.typed, AcParams().budget.toDouble(), 3, "so")
+                val kk = AcParams().kOov + (if (t.typed.length <= 4) AcParams().kShort else 0f) + (if (t.typed.length == 3) AcParams().kLen3 else 0f)
+                var den = 1.0 + (if (c.isEmpty()) 0.0 else exp(c[0].total - kk))
+                for (i in 1 until c.size) den += exp(c[0].total - c[i].total)
+                val p = if (c.isEmpty()) 0.0 else 1.0 / den
+                missed.add("${t.typed}>${t.gold} " + (if (res != t.typed) "GOT $res " else "") + "p=%.2f ".format(p) + c.joinToString(" ") { "${it.out}(e%.1f,t%.1f)".format(it.edit, it.total) })
+            }
         }
         val tTypo = (System.nanoTime() - tq) / 1e6
         var fpN = 0; var fpSp = 0; var apo = 0
@@ -281,7 +304,8 @@ fun main(args: Array<String>) {
         if (verbose) {
             offenders.entries.sortedByDescending { it.value }.take(40).forEach { println("      FP ${it.key} x${it.value}") }
             apoOffenders.entries.sortedByDescending { it.value }.take(60).forEach { println("      APO ${it.key} x${it.value}") }
-            wrongs.take(40).forEach { println("      WRONG $it") }
+            wrongs.take(if (System.getProperty("wrongreal") != null) 400 else 40).forEach { println("      WRONG $it") }
         }
+        missed.forEach { println("      MISS $it") }
     }
 }

@@ -668,6 +668,38 @@ class AutocorrectTest {
         assertEquals("don’t", ContractionPolicy.ALWAYS["dont"])
     }
 
+    // ── Round 22 fix-up: contractionFor, the contraction half of fixFor, for a field that asked for no suggestions ──
+
+    @Test
+    fun contractionForRestoresTheApostropheAndNothingElse() {
+        assertEquals("I’m", ac.contractionFor("im"))
+        assertEquals("don’t", ac.contractionFor("dont"))
+        assertEquals("I’ll", ac.contractionFor("ill", WordCtx(prev = "and")))
+        assertNull("ill after a linking verb is the adjective", ac.contractionFor("ill", WordCtx(prev = "feel")))
+        assertNull("a look-alike word with no trigger before it", ac.contractionFor("lets", WordCtx(prev = "she")))
+        // the typo map, the dictionary and the noisy channel are not part of it
+        assertNull(ac.contractionFor("teh"))
+        assertNull(ac.contractionFor("peoplr"))
+        assertEquals("the typo map still answers fixFor", "the", ac.fixFor("teh"))
+        assertEquals("people", ac.fixFor("peoplr", mid))
+    }
+
+    @Test
+    fun contractionForKeepsTheShieldsOfFixFor() {
+        assertNull("glued to a handle", ac.contractionFor("im", WordCtx(joined = true)))
+        assertNull("a brand-cased token", ac.contractionFor("im", WordCtx(WordCtx.MIXED)))
+        assertNull("shouted IM is an instant message", ac.contractionFor("im", WordCtx(WordCtx.ALL_CAPS)))
+        assertEquals("DONT is not an acronym", "don’t", ac.contractionFor("dont", WordCtx(WordCtx.ALL_CAPS)))
+        val a = withDict(fixture, "balanced")
+        a.noCorrect = "dont"
+        a.applyDict()
+        assertNull("the never-correct list", a.contractionFor("dont"))
+        a.sessionNoCorrect.add("im")
+        assertNull("a fix the user reverted", a.contractionFor("im"))
+        // and it answers exactly what fixFor does for every contraction stem
+        for (stem in ContractionPolicy.STEMS) assertEquals(stem, ContractionPolicy.fixFor(stem), ac.contractionFor(stem))
+    }
+
     @Test
     fun defaultKeyAdjacencyMatchesTheDerivedQwertyTable() {
         assertEquals(

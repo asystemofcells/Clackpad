@@ -872,6 +872,8 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private val stripBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    /** The outline a pressed NOTED chip wears ([StripChipMath.pressRing]). */
+    private val chipRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val chipTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
@@ -1192,8 +1194,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      */
     fun setSuggestions(words: List<String>, echoTyped: Boolean = true) {
         val capped = words.take(MAX_CANDIDATES)
-        val verbatim = if (!echoTyped || prefix.isEmpty()) null
-            else if (prefixLeadCap) prefix.replaceFirstChar { it.uppercaseChar() } else prefix
+        val verbatim = if (!echoTyped || prefix.isEmpty()) null else FieldCaps.glideCase(prefix, prefixLeadCap, typesAllCaps())
         val prepend = verbatim != null && capped.firstOrNull()?.equals(verbatim, ignoreCase = true) != true
         suggestions = if (prepend) (listOf(verbatim!!) + capped).take(MAX_CANDIDATES) else capped
         primarySuggIndex = if (prepend && suggestions.size > 1) 1 else 0
@@ -1205,6 +1206,9 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      *  the host reads this on the main thread before handing the (always-lower-case)
      *  prefix to the background suggest executor, then re-cases the result. */
     fun prefixLeadCap(): Boolean = prefixLeadCap
+
+    /** Twin of [NativeKeyboardView.typesAllCaps]: the caps lock is on, or the field wants every letter a capital. */
+    fun typesAllCaps(): Boolean = shiftState == SHIFT_LOCKED || FieldCaps.capitalisesEveryLetter(autocap, capsRequest)
 
     fun currentPrefix(): String = prefix
 
@@ -1892,7 +1896,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             else -> emptyList()
         }
         val strip = geometry.stripRect
-        val disp = glideAltOrder.map { w -> if (alts.cap) w.replaceFirstChar { c -> c.uppercase() } else w }
+        val disp = glideAltOrder.map { w -> alts.cased(w) }
         val naturals = disp.map { chipNaturalW(it) }
         var k = disp.size
         while (k > 1) {
@@ -3103,7 +3107,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     }
 
     /** Round 20 — the ONE chip painter every strip row goes through, twin of [NativeKeyboardView.drawChip]: the
-     *  fill and ink come from [StripChipMath.colors] (an accent fill with [AccentInk.onAccent] text for the primary
+     *  fill and ink come from [StripChipMath.colors] (an accent fill with [AccentInk.onAccentSmallText] text for the primary
      *  choice, quiet tints for the rest, all the same size), the label is set in the ordinary suggestion size and
      *  ellipsized to the room the padding leaves. The console strip is always dark, so the dark inks apply. */
     private fun drawChip(canvas: Canvas, r: RectF, text: String, style: StripChipStyle, pressed: Boolean, bold: Boolean = true) {
@@ -3113,6 +3117,13 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         fillPaint.color = fill
         val rad = StripChipMath.radius(r.height())
         canvas.drawRoundRect(r, rad, rad, fillPaint)
+        val ring = StripChipMath.pressRing(style, pressed, ink)
+        if (ring != 0) {
+            val w = StripChipMath.PRESS_RING_W
+            chipRingPaint.color = ring
+            chipRingPaint.strokeWidth = w
+            canvas.drawRoundRect(r.left + w / 2f, r.top + w / 2f, r.right - w / 2f, r.bottom - w / 2f, rad - w / 2f, rad - w / 2f, chipRingPaint)
+        }
         chipPaint.typeface = if (bold) chipBoldFace else chipRegularFace
         chipPaint.textSize = chipFontPx()
         chipPaint.color = ink
@@ -3190,7 +3201,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         val primaryIdx = if (alts.cands.size >= 2) 1 else 0
         for (i in glideAltRects.indices) {
             val w = glideAltOrder.getOrNull(i) ?: continue
-            val text = if (alts.cap) w.replaceFirstChar { c -> c.uppercase() } else w
+            val text = alts.cased(w)
             drawChip(canvas, glideAltRects[i], text, if (i == primaryIdx) StripChipStyle.PRIMARY else StripChipStyle.NEUTRAL, pressedGlideAlt == i)
         }
     }
@@ -4113,7 +4124,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         if (!(len >= keyW * 0.9 || visited.size >= 3)) return false
         // glide-commit-cap-and-feedback — keyboard.html:14856's cap decision is
         // `shiftOn||capsLock||...`; ON and LOCKED are this view's equivalents.
-        listener?.onGlide(visited, path, letterKeyCenters(), keyW, shiftState != SHIFT_OFF)
+        listener?.onGlide(visited, path, letterKeyCenters(), keyW, shiftState != SHIFT_OFF, shiftState == SHIFT_LOCKED)
         // A one-shot shift is spent by a glide commit exactly like any other character
         // commit — a glide bypasses [commit] entirely, so without this the NEXT typed
         // letter would come out capitalised.

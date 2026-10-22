@@ -73,4 +73,20 @@ internal object FieldCaps {
 
     /** The lone-"i" -> "I" fix: only where capitals are on and the field asked for some. */
     fun fixesLoneI(autocap: Boolean, request: Int): Boolean = autocap && request != 0
+
+    /** Whether EVERY letter typed here is a capital: a `CAP_CHARACTERS` field with the user's Auto-capitalise on
+     *  (the same condition [wants] answers `true` for at any position). */
+    fun capitalisesEveryLetter(autocap: Boolean, request: Int): Boolean =
+        autocap && request and InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS != 0
+
+    /**
+     * A glided [word] as it is committed: every letter a capital when the field wants them all ([allCaps], a
+     * `CAP_CHARACTERS` field: the keys give `HELLO` there, so the glide must too), otherwise its first letter when [cap]
+     * (a sentence / word start, or shift), otherwise as decoded.
+     */
+    fun glideCase(word: String, cap: Boolean, allCaps: Boolean): String = when {
+        allCaps -> word.uppercase()
+        cap -> word.replaceFirstChar { it.uppercase() }
+        else -> word
+    }
 }
