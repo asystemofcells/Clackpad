@@ -152,6 +152,34 @@ test('probe: apostrophes and non-ASCII letters belong to the half-typed word', (
   assert.equal(logic.proofProbe('We said the the café', true, never, true), true, 'the closed pair before it still counts');
 });
 
+/* ── a candidate the chip would cut is withheld whole ────────────────────────────────────────────── */
+
+test('behind the chip: an item whose TEXT would not end left of chipLeft-gap is withheld, whole', () => {
+  // viewport px: chip at 900, gap 8 -> a text edge may be at 892 at most
+  const item = (right, padR = 22) => ({ right, padR });
+  assert.deepEqual(logic.proofBehindChipFlags([item(500), item(892 + 22), item(892 + 22 + 0.5), item(1200)], 900, 8), [false, false, true, true]);
+});
+
+test('behind the chip: the padding after the text does not count - a word whose text clears the chip stays', () => {
+  // the box runs under the chip (right = 905) but the text inside it ends at 883
+  assert.deepEqual(logic.proofBehindChipFlags([{ right: 905, padR: 22 }], 900, 8), [false]);
+  // ... a bare separator has no padding: its own edge decides
+  assert.deepEqual(logic.proofBehindChipFlags([{ right: 905, padR: 0 }, { right: 891, padR: 0 }], 900, 8), [true, false]);
+});
+
+test('behind the chip: the dock magnification is in the rendered pixels the caller passes - a shrunk neighbour counts by its drawn edge', () => {
+  // a 0.62x item drawn out to 880 with 22*0.62 of padding: its text ends at 866
+  assert.deepEqual(logic.proofBehindChipFlags([{ right: 880, padR: 22 * 0.62 }], 900, 8), [false]);
+  // the same box at 1.12x reaching 912 with 22*1.12 padding: text ends at 887 - still clear
+  assert.deepEqual(logic.proofBehindChipFlags([{ right: 912, padR: 22 * 1.12 }], 900, 8), [false]);
+  assert.deepEqual(logic.proofBehindChipFlags([{ right: 925, padR: 22 * 1.12 }], 900, 8), [true]);
+});
+
+test('behind the chip: no chip (chipLeft Infinity) withholds nothing, and an empty strip is fine', () => {
+  assert.deepEqual(logic.proofBehindChipFlags([{ right: 99999, padR: 0 }, { right: 5, padR: 0 }], Infinity, 8), [false, false]);
+  assert.deepEqual(logic.proofBehindChipFlags([], 900, 8), []);
+});
+
 /* ── the wiring (DOM, so source-level) ───────────────────────────────────────────────────────────── */
 
 const html = readFileSync(path.join(__dirname, '..', 'clackpad/app/src/main/assets/keyboard.html'), 'utf8');
@@ -201,6 +229,19 @@ test('wiring: the chip follows every strip rebuild, and only the ordinary candid
     const i = build.indexOf(exit);
     assert.ok(i >= 0 && i < at, `${exit} must come before the chip is allowed`);
   }
+});
+
+test('wiring: the strip hides what the chip would cut, whenever the chip toggles or the strip scrolls', () => {
+  assert.match(fnBody('syncProofChip'), /hideBehindProofChip\(\);/);
+  const hide = fnBody('hideBehindProofChip');
+  assert.match(hide, /proofBehindChipFlags\(items,chipLeft,PROOF_CHIP_GAP\*zoom\)/);
+  assert.match(hide, /style\.visibility=flags\[i\]\?'hidden':''/);
+  // the layout is never touched: only visibility
+  assert.equal(/style\.(display|width|left|marginLeft)\s*=/.test(hide), false);
+  // the strip's own scroll listener re-runs it (the candidates move under a fixed chip)
+  assert.match(html, /ribbonEl\.addEventListener\('scroll',\(\)=>\{ applyMag\(ribbonEl\); hideBehindProofChip\(\); \}/);
+  // and the DOM function does not read the bridge either
+  assert.equal(/bridge\./.test(hide), false);
 });
 
 test('wiring: the probe reads no InputConnection (no bridge call) on the keystroke path', () => {

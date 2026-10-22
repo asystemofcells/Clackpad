@@ -14,11 +14,12 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * Round 22 / E4 — the strip's pinned book icons at real phone density ([DeviceParityHarness]), with their touch boxes
- * drawn over the strip so the 48 dp targets can be seen against the icons (which have not moved): `_plain` is the strip
- * exactly as drawn (no overlay), `_hitboxes` the same frame with the DRAWN boxes outlined in white and the TOUCH boxes
- * filled translucent (Define cyan, Similar orange, their overlap blends), and a dp ruler along the bottom edge
- * of the band. Skipped unless `-Dskinparity` is set.
+ * Round 22 / E4 — the strip's pinned book icons at real phone density ([DeviceParityHarness]), with their touch targets
+ * drawn over the strip so they can be seen against the icons (which have not moved): `_plain` is the strip exactly as
+ * drawn (no overlay), `_hitboxes` the same frame with the DRAWN boxes outlined in white, the nominal 48 dp boxes
+ * outlined in yellow, and the EFFECTIVE targets (what a touch is really resolved against once the overlap is shared
+ * out at its middle) filled translucent (Define cyan, Similar orange), plus a 48 dp ruler along the bottom edge of the
+ * band and a 37 dp one for the real width. Skipped unless `-Dskinparity` is set.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w405dp-h900dp-xxhdpi")
@@ -41,9 +42,12 @@ class DeviceParityStripHitBoxRenderTest {
         fun px(r: RectF) = RectF(v.designToViewXForTest(r.left), r.top * s, v.designToViewXForTest(r.right), r.bottom * s)
         val fill = Paint(Paint.ANTI_ALIAS_FLAG)
         val hits = v.stripActionHitBoxesForTest().map { it.second }
-        fill.color = Color.argb(70, 0, 220, 255); c.drawRect(px(hits[0]), fill)
-        fill.color = Color.argb(70, 255, 150, 0); c.drawRect(px(hits[1]), fill)
-        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f; color = Color.WHITE }
+        val eff = v.stripActionEffectiveBoxesForTest().map { it.second }
+        fill.color = Color.argb(70, 0, 220, 255); c.drawRect(px(eff[0]), fill)
+        fill.color = Color.argb(70, 255, 150, 0); c.drawRect(px(eff[1]), fill)
+        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f; color = Color.argb(255, 255, 230, 0) }
+        hits.forEach { c.drawRect(px(it), line) }
+        line.color = Color.WHITE
         v.stripActionsForTest().forEach { (_, r) -> c.drawRect(px(r), line) }
         // the viewport's left edge: where the candidates (the typed word's slot) begin
         line.color = Color.argb(255, 255, 80, 160)
@@ -56,6 +60,12 @@ class DeviceParityStripHitBoxRenderTest {
         c.drawLine(x0, y, x0 + 48f * dp, y, ruler)
         c.drawLine(x0, y - 6f, x0, y + 6f, ruler)
         c.drawLine(x0 + 48f * dp, y - 6f, x0 + 48f * dp, y + 6f, ruler)
+        // ... and the real span each icon gets (Define's effective width)
+        ruler.color = Color.argb(255, 0, 220, 255)
+        val y2 = y + 12f
+        val xe = v.designToViewXForTest(eff[0].right)
+        c.drawLine(x0, y2, xe, y2, ruler)
+        c.drawLine(xe, y2 - 6f, xe, y2 + 6f, ruler)
         File(DeviceParityHarness.outDir, "${prefix}_hitboxes.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 

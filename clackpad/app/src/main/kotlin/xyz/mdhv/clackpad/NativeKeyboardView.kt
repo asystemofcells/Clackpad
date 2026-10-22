@@ -1255,6 +1255,12 @@ class NativeKeyboardView @JvmOverloads constructor(
         val hits = stripActionHitBoxes()
         return stripActionLabels().indices.mapNotNull { i -> hits.getOrNull(i)?.let { stripActionLabels()[i] to RectF(it) } }
     }
+    /** Test seam only — the pinned actions' EFFECTIVE targets: the touch boxes with their overlap shared out
+     *  ([StripActionHit.effectiveBoxes]), label-first. These are the widths a thumb really gets. */
+    internal fun stripActionEffectiveBoxesForTest(): List<Pair<String, RectF>> {
+        val eff = StripActionHit.effectiveBoxes(stripActionHitBoxes())
+        return stripActionLabels().indices.mapNotNull { i -> eff.getOrNull(i)?.let { stripActionLabels()[i] to RectF(it) } }
+    }
     /** Test seam only — which pinned action (0 Define, 1 Similar) a design-unit point belongs to, or -1: the same
      *  hit-test a touch goes through. */
     internal fun stripActionAtForTest(xd: Float, yd: Float): Int = stripActionAt(xd, yd)
@@ -2467,6 +2473,9 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     /** TEST-ONLY: grows the slid space key's clip mask by [fraction] ([SpaceBarFx.confineInflationForTest]). */
     fun inflateSpaceConfineForTest(fraction: Float) { spaceBarFx.confineInflationForTest = fraction }
+    /** TEST-ONLY: where the space cap sits (design units from home) at [nowMs] — the same value a draw at that time uses. */
+    internal fun spaceCapOffsetForTest(nowMs: Long): PointF = spaceBarFx.capOffset(nowMs)
+    internal fun spaceBarFxForTest(): SpaceBarFx = spaceBarFx
 
     /** TEST-ONLY: the slid space key's well inset from its outline, in px ([SpaceBarFx.wellEdgeInsetForTest]). */
     fun setSpaceWellEdgeInsetForTest(px: Float) { spaceBarFx.wellEdgeInsetForTest = px }
@@ -3864,7 +3873,8 @@ class NativeKeyboardView @JvmOverloads constructor(
      * the key's body and still rides the cap, but it is confined to that same
      * outline ([SpaceBarFx.drawOverSliding]): flames, the burst's dots and the
      * scene's star stay inside the key, a glow / pulse halo may reach one key gap
-     * past it, and none of them lands on a neighbouring key or the caps tab.
+     * past it (narrowing to that over the first ~10 dp of pull), and none of them
+     * lands on a neighbouring key or the caps tab.
      */
     private fun drawSpaceKey(
         canvas: Canvas, r: RectF, kind: CapKind, col: Int, right: Boolean, pressed: Boolean,
@@ -4938,10 +4948,11 @@ class NativeKeyboardView @JvmOverloads constructor(
         )
 
     /** round-5/item5 — which pinned action contains this point, or -1. Round 22: over the widened touch boxes
-     *  ([stripActionHitBoxes]); where the two overlap the icon whose centre is nearer wins. */
+     *  ([stripActionHitBoxes]); where the two overlap the boundary is the middle of the overlap, so the pair share
+     *  their whole span evenly ([StripActionHit]). */
     private fun stripActionAt(xd: Float, yd: Float): Int =
         if (stripActionRects.isEmpty()) -1
-        else StripActionHit.actionAt(stripActionHitBoxes(), stripActionRects, xd, yd)
+        else StripActionHit.actionAt(stripActionHitBoxes(), xd, yd)
 
     private fun numAt(xd: Float, yd: Float): Int {
         for (i in numRects.indices) if (numRects[i].contains(xd, yd)) return i

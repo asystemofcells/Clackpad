@@ -157,12 +157,13 @@ class NativeKeyboardViewStripActionHitTest {
     // ── real touches at the edges ─────────────────────────────────────────
 
     @Test
-    fun `a tap anywhere in the first box left of the midpoint opens Define, right of it Similar, to the box's edge`() {
+    fun `a tap anywhere in the first box left of the boundary opens Define, right of it Similar, to the box's edge`() {
         val (view, rec) = build()
         load(view)
         val drawn = view.stripActionsForTest().map { it.second }
         val hits = view.stripActionHitBoxesForTest().map { it.second }
-        val mid = (drawn[0].centerX() + drawn[1].centerX()) / 2f
+        // the boundary is the middle of the two boxes' overlap (= the middle of the span they cover)
+        val boundary = (hits[1].left + hits[0].right) / 2f
         val band = view.stripBandHForTest()
         var t = 1_000L
         fun expect(label: String, x: Float, y: Float, similar: Boolean?) {
@@ -176,8 +177,9 @@ class NativeKeyboardViewStripActionHitTest {
         }
         expect("first box, left edge", hits[0].left + 0.3f, band / 2f, false)
         expect("first box, around the icon's own centre", drawn[0].centerX(), band / 2f, false)
-        expect("just left of the midpoint", mid - 0.5f, band / 2f, false)
-        expect("just right of the midpoint (second box)", mid + 0.5f, band / 2f, true)
+        expect("where the drawn boxes used to meet (already Define's now)", drawn[1].left + 0.5f, band / 2f, false)
+        expect("just left of the boundary", boundary - 0.5f, band / 2f, false)
+        expect("just right of the boundary (second box)", boundary + 0.5f, band / 2f, true)
         expect("the second icon's own centre", drawn[1].centerX(), band / 2f, true)
         expect("right of the drawn block, still in the second box", drawn[1].right + 6f, band / 2f, true)
         expect("second box, right edge", hits[1].right - 0.3f, band / 2f, true)
@@ -185,6 +187,70 @@ class NativeKeyboardViewStripActionHitTest {
         expect("top row of the band", drawn[0].centerX(), 0.3f, false)
         expect("bottom row of the band", drawn[1].centerX(), band - 0.3f, true)
         expect("below the band, the keys' own row", drawn[1].centerX(), band + 4f, null)
+    }
+
+    /** The widest run of design-unit x's (at mid-band) that [NativeKeyboardView.stripActionAtForTest] gives to [action]. */
+    private fun effectiveRun(view: NativeKeyboardView, action: Int): Pair<Float, Float> {
+        val y = view.stripBandHForTest() / 2f
+        var first = Float.NaN
+        var last = Float.NaN
+        var x = 0f
+        val end = view.stripViewportForTest().left + 200f
+        while (x < end) {
+            if (view.stripActionAtForTest(x, y) == action) { if (first.isNaN()) first = x; last = x }
+            x += 0.25f
+        }
+        assertTrue("action $action has a target at all", !first.isNaN())
+        return first to (last + 0.25f)
+    }
+
+    @Test
+    fun `scanned across the band each icon's EFFECTIVE target is wider than the box it is drawn in, and the pair share their span`() {
+        // Measured by touching, not by reading the nominal boxes: the two 48 dp boxes overlap, so what a thumb really
+        // gets is what is left once the overlap is shared out. Define used to get exactly its drawn width.
+        for (size in sizes) for (w in listOf(810, 1215, 1637)) {
+            val (view, _) = build(w) { it.putFloat("sugg_size", size) }
+            load(view)
+            val tag = "sugg $size, width $w"
+            val drawn = view.stripActionsForTest().map { it.second }
+            val hits = view.stripActionHitBoxesForTest().map { it.second }
+            val define = effectiveRun(view, 0)
+            val similar = effectiveRun(view, 1)
+            val scale = view.scaleForTest()
+            fun dp(du: Float) = du * scale / density()
+            val defineDp = dp(define.second - define.first)
+            val similarDp = dp(similar.second - similar.first)
+            assertEquals("$tag: they meet, no gap and no overlap", define.second, similar.first, 0.3f)
+            assertEquals("$tag: Define starts at its box", hits[0].left, define.first, 0.3f)
+            assertEquals("$tag: Similar ends at its box", hits[1].right, similar.second, 0.3f)
+            // never smaller than the box it is drawn in
+            assertTrue("$tag: Define's target ${defineDp}dp vs drawn ${dp(drawn[0].width())}dp", defineDp >= dp(drawn[0].width()) - 0.1f)
+            assertTrue("$tag: Similar's target ${similarDp}dp vs drawn ${dp(drawn[1].width())}dp", similarDp >= dp(drawn[1].width()) - 0.1f)
+            val widened = drawn[0].width() * scale / density() < 48f - 1f
+            if (widened && size == 1.0f && w <= 1215) {
+                // the default strip on a phone (at 1637 px the drawn box is already 45 dp): BOTH are wider than they were drawn, by a clear margin (>= 3 dp), and equal
+                assertTrue("$tag: Define's target is ${defineDp}dp, drawn only ${dp(drawn[0].width())}dp", defineDp >= dp(drawn[0].width()) + 3f)
+                assertTrue("$tag: Similar's target is ${similarDp}dp, drawn only ${dp(drawn[1].width())}dp", similarDp >= dp(drawn[1].width()) + 3f)
+            }
+            if (widened) {
+                assertEquals("$tag: shared evenly", defineDp, similarDp, 0.5f)
+                // the honest ceiling: two icons this close cannot both be 48 dp targets
+                assertTrue("$tag: not both 48 dp ($defineDp, $similarDp)", defineDp < 47.9f || similarDp < 47.9f)
+            }
+        }
+    }
+
+    @Test
+    fun `at the owner's phone the pair of effective targets is about 37 dp each, up from 33 and 33`() {
+        val (view, _) = build()
+        load(view)
+        val scale = view.scaleForTest()
+        val define = effectiveRun(view, 0)
+        val similar = effectiveRun(view, 1)
+        val defineDp = (define.second - define.first) * scale / density()
+        val similarDp = (similar.second - similar.first) * scale / density()
+        assertTrue("Define's target is $defineDp dp (was 33.4)", defineDp in 36f..38.5f)
+        assertTrue("Similar's target is $similarDp dp (was a drawn 33.4, an effective 40.6 in the first cut)", similarDp in 36f..38.5f)
     }
 
     @Test
@@ -208,6 +274,27 @@ class NativeKeyboardViewStripActionHitTest {
         assertTrue("past the box no action fires", rec.defines.isEmpty())
         assertEquals("past the box the typed word is picked", listOf(longWord), rec.picked)
         assertTrue(drawn[1].right <= hits[1].right)
+    }
+
+    @Test
+    fun `a press that starts on the typed word and is dragged into the spill is cancelled, not picked`() {
+        // suggAt must not hand the spill back to the typed word under it: the finger is over the book icon now.
+        val (view, rec) = build()
+        load(view, longWord, listOf("$longWord's"))
+        val hits = view.stripActionHitBoxesForTest().map { it.second }
+        val band = view.stripBandHForTest()
+        val typed = view.typedWordRectForTest()!!
+        assertTrue("sanity: the spill overlaps the typed word's slot", typed.left < hits[1].right - 4f)
+        assertEquals("the spill belongs to Similar", 1, view.stripActionAtForTest(hits[1].right - 4f, band / 2f))
+        touch(view, MotionEvent.ACTION_DOWN, hits[1].right + 3f, band / 2f, 1_000L)
+        touch(view, MotionEvent.ACTION_MOVE, hits[1].right - 4f, band / 2f, 1_030L)
+        touch(view, MotionEvent.ACTION_UP, hits[1].right - 4f, band / 2f, 1_060L)
+        assertTrue("dragged onto the book icon, the typed word is not picked (${rec.picked})", rec.picked.isEmpty())
+        assertTrue("... and the icon, never pressed, does not fire either (${rec.defines})", rec.defines.isEmpty())
+        // the same press released where it started IS the typed word
+        touch(view, MotionEvent.ACTION_DOWN, hits[1].right + 3f, band / 2f, 2_000L)
+        touch(view, MotionEvent.ACTION_UP, hits[1].right + 3f, band / 2f, 2_040L)
+        assertEquals(listOf(longWord), rec.picked)
     }
 
     @Test

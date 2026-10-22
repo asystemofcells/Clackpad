@@ -355,7 +355,7 @@ module.exports = {
   vernObserve, vernObservePair, vernPromoted, vernPairPromoted, vernAttested,
   vernBucket, pairBucket, vernFlush, vernRebind, vernLoad, vernLang, vernAppOff,
   setFieldSensitive, setFieldApp,
-  deterministicProofread, proofreadWouldChange, proofProbe, PROOF_READ, PROOF_PROBE_TAIL, aiVernacularGuard, _diffWords,
+  deterministicProofread, proofreadWouldChange, proofProbe, proofBehindChipFlags, PROOF_READ, PROOF_PROBE_TAIL, aiVernacularGuard, _diffWords,
   _setActiveWords, _setKeyWidth, _resetAutoPairState, _getBridge, _setGlidePath,
   _resetVernState,
   get VERN_STORE() { return VERN_STORE; },

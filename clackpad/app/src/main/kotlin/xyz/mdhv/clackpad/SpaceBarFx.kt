@@ -42,7 +42,9 @@ import kotlin.math.max
  * to the same outline while the cap is displaced ([drawOverSliding]): flames and
  * stars never cross onto a neighbouring key or the caps tab, and the glow / pulse
  * halo, which is meant to light up beyond the key, only by [HALO_ALLOWANCE_DU] (one
- * key gap). At rest the overlay is drawn exactly as before ([drawOver]).
+ * key gap) — reached smoothly over the first [HALO_FEATHER_DU] of pull rather than the
+ * moment the cap leaves the dead zone. At rest the overlay is drawn exactly as before
+ * ([drawOver]).
  *
  * CALL SHAPE mirrors the JS's own event split: [onPress] on `touchstart`
  * (captures the cap's rect and, for `burst`/`scene`, stamps the one-shot's start
@@ -79,6 +81,7 @@ class SpaceBarFx {
         this.anim = if (anim in KbConfig.SPACE_ANIMS) anim else "none"
         this.accent = accent
         this.reducedMotion = reducedMotion
+        dropSoftMask()
     }
 
     /** `touchstart` on the space key. [capRect] is DESIGN units (the same rect
@@ -91,6 +94,7 @@ class SpaceBarFx {
         armedGlyph = null
         armed = false
         releasing = false
+        softKeyValid = false   // a new gesture: whatever outline the cached halo mask was cut for is not trusted
         if (!reducedMotion && (anim == "burst" || anim == "scene")) {
             oneShotKind = anim
             oneShotStartMs = SystemClock.uptimeMillis()
@@ -135,6 +139,7 @@ class SpaceBarFx {
             val elapsed = (nowMs - releaseStartMs).toDouble()
             if (elapsed >= 160.0) {
                 releasing = false
+                dropSoftMask()   // the gesture is over: the halo's mask bitmap is not kept for the life of the view
                 return PointF(0f, 0f)
             }
             val p = SpaceBarFxMath.snapBackProgress(elapsed)
@@ -313,23 +318,70 @@ class SpaceBarFx {
     private val softApplyPaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
     private val softMaskCanvas = Canvas()
     private var softMask: Bitmap? = null
-    private var softBlurPx = -1f
+    private var softBlurSigma = -1f
 
-    /** How far past the key's resting outline the current effect may paint while the cap is displaced, in
-     *  design units: a glow / pulse halo is the one effect that is MEANT to light up beyond the key, by one key
-     *  gap; flames, the burst's dots and the scene's star stay inside the key. */
+    // What the cached [softMask] was built for: the resting outline's bounds and the two distances ([confineSoft]). The
+    // outline is the same for the whole pull and snap-back, and the distances stop changing once the cap is
+    // [HALO_FEATHER_DU] out, so the mask is built a few times at the start of a pull and not again until the next one.
+    private var softKeyValid = false
+    private var softKeyBounds = RectF()
+    private var softKeyInner = 0f
+    private var softKeyOuter = 0f
+
+    /** TEST-ONLY: how many times the soft halo mask has been (re)built, and whether a bitmap is still held. */
+    internal var softMaskBuildsForTest = 0
+    internal fun softMaskHeldForTest(): Boolean = softMask != null
+
+    /** Lets go of the cached halo mask and its bitmap (the gesture is over, or the effect was reconfigured). */
+    private fun dropSoftMask() {
+        softKeyValid = false
+        softMask = null
+    }
+
+    /** How far past the key's resting outline the current effect may paint once the cap is well out, in design
+     *  units: a glow / pulse halo is the one effect that is MEANT to light up beyond the key, by one key gap; flames,
+     *  the burst's dots and the scene's star stay inside the key. */
     internal fun overlayReachDu(): Float = if (anim == "glow" || anim == "pulse") HALO_ALLOWANCE_DU else 0f
 
     /**
-     * Like [confine], but the mask is SOFT: whatever [draw] paints is kept whole inside [outline], fades out over the
-     * [reachPx] beyond it, and is gone past that. A halo cut off by a hard edge one key gap out reads as a pink / violet
-     * rectangle hugging the key; fading over the same distance reads as a halo that is simply not as wide. The mask
-     * is the outline grown by half the reach, blurred by a quarter of it (so ~98% at the outline, ~2% at the reach) —
-     * [softMask], drawn once per frame while the cap is displaced, never at rest.
+     * How far along from "the halo as it is at rest" (0) to "the halo confined to one key gap" (1) a cap [offsetDu]
+     * design units from home is: linear over [HALO_FEATHER_DU] of pull, quantised to 1/[FEATHER_STEPS] so the cached
+     * mask is reused between nearby frames. A tap that drifts a few dp (or the last stretch of a snap-back) therefore
+     * narrows the halo a little, not all at once. (The curve the narrowing follows is [haloOuterDu]'s.)
      */
-    private fun confineSoft(canvas: Canvas, outline: Path, reachPx: Float, draw: () -> Unit) {
+    internal fun haloFeather(offsetDu: Float): Float {
+        val s = (offsetDu / HALO_FEATHER_DU).coerceIn(0f, 1f)
+        return Math.round(s * FEATHER_STEPS) / FEATHER_STEPS.toFloat()
+    }
+
+    /** The distance (design units) past which a halo at feather [t] is gone: [HALO_REST_OUTER_DU] at rest,
+     *  [HALO_ALLOWANCE_DU] once confined. A halo is a blur that is nearly flat close to the key and then dies away, so
+     *  the visible halo hardly changes while the mask sweeps in from the far tail: the first [FEATHER_KNEE] of the
+     *  feather brings the mask in to [HALO_KNEE_OUTER_DU] (where it starts to touch the halo) and the rest sweeps the
+     *  dense part, at a constant rate — the halo then fades out evenly over the pull instead of holding on and
+     *  collapsing in the last few dp. */
+    internal fun haloOuterDu(t: Float): Float =
+        if (t <= FEATHER_KNEE) HALO_REST_OUTER_DU + (HALO_KNEE_OUTER_DU - HALO_REST_OUTER_DU) * (t / FEATHER_KNEE)
+        else HALO_KNEE_OUTER_DU + (HALO_ALLOWANCE_DU - HALO_KNEE_OUTER_DU) * ((t - FEATHER_KNEE) / (1f - FEATHER_KNEE))
+
+    /** The distance (design units) up to which a halo at feather [t] is kept whole: [HALO_REST_INNER_DU] at rest,
+     *  the outline itself once confined — [haloOuterDu] less a soft edge that narrows from [HALO_REST_SOFT_DU] to one
+     *  key gap. */
+    internal fun haloInnerDu(t: Float): Float =
+        max(0f, haloOuterDu(t) - (HALO_REST_SOFT_DU + (HALO_ALLOWANCE_DU - HALO_REST_SOFT_DU) * t))
+
+    /**
+     * Like [confine], but the mask is SOFT: whatever [draw] paints is kept whole up to [innerPx] beyond [outline],
+     * fades out between there and [outerPx], and is gone past that. A halo cut off by a hard edge one key gap out
+     * reads as a pink / violet rectangle hugging the key; fading over the same distance reads as a halo that is simply
+     * not as wide. The mask is the outline grown by the mean of the two and blurred so that it is ~98% at [innerPx] and
+     * ~2% at [outerPx] ([softMask], cached: see [softKeyValid]).
+     */
+    private fun confineSoft(canvas: Canvas, outline: Path, innerPx: Float, outerPx: Float, draw: () -> Unit) {
         val region = maskFor(outline)
-        outlineBounds.inset(-(reachPx + 2f), -(reachPx + 2f))
+        val sameKey = softKeyValid && softKeyBounds == outlineBounds && softKeyInner == innerPx && softKeyOuter == outerPx
+        softKeyBounds.set(outlineBounds)
+        outlineBounds.inset(-(outerPx + 2f), -(outerPx + 2f))
         val left = floor(outlineBounds.left).toInt()
         val top = floor(outlineBounds.top).toInt()
         val w = max(1, ceil(outlineBounds.right).toInt() - left)
@@ -341,42 +393,63 @@ class SpaceBarFx {
         canvas.restoreToCount(inner)
         // ARGB, not ALPHA_8: an alpha-only image is a COVERAGE mask, under which DST_IN keeps the layer whole.
         var bmp = softMask
-        if (bmp == null || bmp.width != w || bmp.height != h) {
+        val resized = bmp == null || bmp.width != w || bmp.height != h
+        if (resized) {
             bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             softMask = bmp
-        } else {
-            bmp.eraseColor(Color.TRANSPARENT)
         }
-        if (softBlurPx != reachPx) {
-            softBlurPx = reachPx
-            // BlurMaskFilter's radius -> sigma is 0.57735 * radius + 0.5; the sigma wanted is reach / 4
-            softPaint.maskFilter = BlurMaskFilter(max(0.5f, (reachPx / 4f - 0.5f) / 0.57735f), BlurMaskFilter.Blur.NORMAL)
+        if (resized || !sameKey) {
+            if (!resized) bmp!!.eraseColor(Color.TRANSPARENT)
+            val sigma = max(0.5f, (outerPx - innerPx) / 4f)
+            if (softBlurSigma != sigma) {
+                softBlurSigma = sigma
+                // BlurMaskFilter's radius -> sigma is 0.57735 * radius + 0.5
+                softPaint.maskFilter = BlurMaskFilter(max(0.5f, (sigma - 0.5f) / 0.57735f), BlurMaskFilter.Blur.NORMAL)
+            }
+            softPaint.strokeWidth = innerPx + outerPx   // grown by half of it: the mean of the two distances
+            softMaskCanvas.setBitmap(bmp)
+            softMaskCanvas.translate(-left.toFloat(), -top.toFloat())
+            softMaskCanvas.drawPath(region, softPaint)
+            softMaskCanvas.setBitmap(null)
+            softKeyValid = true
+            softMaskBuildsForTest++
+            softKeyInner = innerPx
+            softKeyOuter = outerPx
         }
-        softPaint.strokeWidth = reachPx
-        softMaskCanvas.setBitmap(bmp)
-        softMaskCanvas.translate(-left.toFloat(), -top.toFloat())
-        softMaskCanvas.drawPath(region, softPaint)
-        softMaskCanvas.setBitmap(null)
-        canvas.drawBitmap(bmp, left.toFloat(), top.toFloat(), softApplyPaint)
+        canvas.drawBitmap(bmp!!, left.toFloat(), top.toFloat(), softApplyPaint)
         canvas.restoreToCount(layer)
+    }
+
+    /** Whether the overlay has anything to paint at [nowMs]: always for the continuous effects, only until the
+     *  one-shot has run out for `burst` / `scene` — afterwards [drawOver] draws nothing, and a pull or snap-back
+     *  need not pay for an offscreen layer to prove it. (The one-shot clears itself in its own draw, so the first
+     *  frame after it ends is still drawn.) */
+    private fun overlayHasWork(): Boolean = when (anim) {
+        "burst", "scene" -> oneShotKind != null
+        else -> true
     }
 
     /**
      * The fx overlay while the cap is displaced by [offset] (the value of [capOffset], DESIGN units). It rides the
      * cap exactly as before — the key's own body is clipped to [outline], the key's RESTING outline (view px), and an
      * overlay that slid with the cap unclipped carried flames and halos off the key, onto the neighbouring keys and
-     * the caps tab. Now it is confined: to the outline itself for flames / burst / scene, and to the outline plus one
-     * key gap (fading out over it, [confineSoft]) for a glow / pulse halo. At rest [drawOver] draws it unclipped, as
-     * it always did.
+     * the caps tab. Now it is confined: to the outline itself for flames / burst / scene, and for a glow / pulse
+     * halo to the outline plus one key gap, fading out over it ([confineSoft]) — the halo narrows from its resting
+     * reach to that over the first [HALO_FEATHER_DU] of pull ([haloFeather]) so a tap that drifts a hair does not
+     * flicker it away and back. At rest [drawOver] draws it unclipped, as it always did.
      */
     fun drawOverSliding(canvas: Canvas, capRect: RectF, scale: Float, offset: PointF, outline: Path, nowMs: Long) {
-        if (reducedMotion || anim == "none") return
+        if (reducedMotion || anim == "none" || !overlayHasWork()) return
         val draw = {
             canvas.translate(offset.x * scale, offset.y * scale)
             drawOver(canvas, capRect, scale, nowMs)
         }
-        val reach = overlayReachDu() * scale
-        if (reach > 0f) confineSoft(canvas, outline, reach, draw) else confine(canvas, outline, draw)
+        if (overlayReachDu() > 0f) {
+            val t = haloFeather(hypot(offset.x, offset.y))
+            confineSoft(canvas, outline, haloInnerDu(t) * scale, haloOuterDu(t) * scale, draw)
+        } else {
+            confine(canvas, outline, draw)
+        }
     }
 
     /** The continuous/one-shot cap overlay effects — `glow`/`pulse`/`fire` render
@@ -630,6 +703,20 @@ class SpaceBarFx {
         /** How far (design units) a glow / pulse halo may reach past the key's resting outline while the cap is
          *  displaced: one key gap ([PortraitLayout.COL_GAP]). */
         const val HALO_ALLOWANCE_DU = PortraitLayout.COL_GAP.toFloat()
+
+        /** The pull (design units of cap offset) over which a halo narrows from its resting reach to
+         *  [HALO_ALLOWANCE_DU]: ~10 dp at phone density, so a tap that drifts a couple of dp dims it a little. */
+        const val HALO_FEATHER_DU = 40f
+
+        /** A halo at rest (a glow / pulse is a blur of at most ~40 du, so visible to ~60 du past the key) is kept
+         *  whole to [HALO_REST_INNER_DU] and gone by [HALO_REST_OUTER_DU] — so the mask at the very start of a pull
+         *  hardly touches it. [HALO_KNEE_OUTER_DU] is where, as the cap goes out, the mask starts to reach the halo. */
+        internal const val HALO_REST_INNER_DU = 72f
+        internal const val HALO_REST_OUTER_DU = 112f
+        internal const val HALO_KNEE_OUTER_DU = 56f
+        internal const val HALO_REST_SOFT_DU = HALO_REST_OUTER_DU - HALO_REST_INNER_DU
+        private const val FEATHER_KNEE = 0.35f
+        private const val FEATHER_STEPS = 32
 
         private val PULSE_C0 = SkinTokens.hex("#8E7BFF")
         private val PULSE_C33 = SkinTokens.hex("#FF5CA2")

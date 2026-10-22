@@ -451,9 +451,20 @@ class SpaceSlideSilhouetteTest {
         else -> pressedAt + 150L
     }
 
-    /** How far past the key's resting outline the effect may paint while the cap is displaced, px: a glow / pulse halo
-     *  one key gap, flames / burst / scene none. */
-    private fun fxReachPx(anim: String, du: Float): Float = (if (anim == "glow" || anim == "pulse") SpaceBarFx.HALO_ALLOWANCE_DU else 0f) * du
+    /** How far past the key's resting outline the effect may paint while the cap is [offsetDu] design units from
+     *  home, px: flames / burst / scene none; a glow / pulse halo one key gap once the cap is [SpaceBarFx.HALO_FEATHER_DU]
+     *  out, and on the way there (the first stretch of a pull, the last of a snap-back) the step of the feather it is
+     *  at ([SpaceBarFx.haloOuterDu]). */
+    private fun fxReachPx(anim: String, du: Float, offsetDu: Float = Float.MAX_VALUE): Float {
+        if (anim != "glow" && anim != "pulse") return 0f
+        val f = SpaceBarFx()
+        return f.haloOuterDu(f.haloFeather(offsetDu)) * du
+    }
+
+    private fun offsetDu(r: Rig, nowMs: Long): Float {
+        val o = r.view.spaceCapOffsetForTest(nowMs)
+        return kotlin.math.hypot(o.x, o.y)
+    }
 
     /** The same frame with the effect on and off: the difference is the overlay alone. */
     private class FxPair(val plain: Rig, val fx: Rig)
@@ -476,8 +487,8 @@ class SpaceSlideSilhouetteTest {
 
     /**
      * One effect on one key style, through a live pull in every direction and through the snap-back: not one pixel of the
-     * overlay farther than its reach from the key's resting outline (a glow / pulse halo one key gap, flames / dots /
-     * star none) — the overlay used to ride the cap unclipped and light up the neighbouring keys and the caps tab. And
+     * overlay farther than its reach from the key's resting outline (a glow / pulse halo one key gap once the cap is out
+     * and its feather step before that, flames / dots / star none) — the overlay used to ride the cap unclipped and light up the neighbouring keys and the caps tab. And
      * the effect is still there to see inside the key. At rest the overlay is as it always was (a halo's glow reaches well
      * past a gap there), so the dead zone and the held key are not part of this.
      */
@@ -485,7 +496,6 @@ class SpaceSlideSilhouetteTest {
         val p = fxPair(style, colorway, anim) ?: return
         val r = p.fx
         val du = r.du
-        val radius = fxReachPx(anim, du) + 1.5f
         val t0 = 1_000L
         both(p) { touch(it.view, t0, t0, MotionEvent.ACTION_DOWN, it.cx, it.cy) }
         val clock = fxClock(anim, SystemClock.uptimeMillis())
@@ -498,6 +508,7 @@ class SpaceSlideSilhouetteTest {
             val a = draw(p.plain.view)
             val b = draw(p.fx.view)
             if (pull.name == "dead zone") continue // the cap has not left rest: the overlay is drawn as at rest
+            val radius = fxReachPx(anim, du, offsetDu(p.fx, clock)) + 1.5f
             val out = overlayEscapes(p, a, b, radius)
             if (out.isNotEmpty()) SpaceSilhouette.saveFailure("$tag $anim ${pull.name}", b)
             assertTrue(
@@ -522,6 +533,7 @@ class SpaceSlideSilhouetteTest {
             val releasedAt = SystemClock.uptimeMillis()
             for (dt in listOf(8L, 30L, 60L, 100L, 140L)) {
                 both(p) { it.view.setNowMsForTest(releasedAt + dt) }
+                val radius = fxReachPx(anim, du, offsetDu(p.fx, releasedAt + dt)) + 1.5f
                 val a = draw(p.plain.view)
                 val b = draw(p.fx.view)
                 val out = overlayEscapes(p, a, b, radius, held = false) // released: the key is at rest (a stone pill is bigger)

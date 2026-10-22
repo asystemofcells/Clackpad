@@ -307,6 +307,39 @@ class NativeDefineSheetFlingTest {
     }
 
     @Test
+    fun `a touch that catches the coast just below the header line presses no header control, and the next tap does`() {
+        // The header's touch boxes reach ~44 design units below the header line (48 dp at phone density); a finger
+        // that lands there while the body coasts is catching the body, not tapping the control under it.
+        val r = rig("run", NativeDefineSheet.Mode.DEFINE)
+        val fling = r.view.flingForTest
+        val hits = r.view.headerRectsForTest()
+        val yBelow = 150f + 20f // the header line is at 150 design units (NativeDefineSheet.HEADER_H)
+        for ((idx, name) in listOf(1 to "the Similar segment", 2 to "the close control")) {
+            assertTrue("sanity: $name's touch box reaches below the header line (${hits[idx]})", hits[idx].bottom > yBelow)
+            val liftedAt = flickUp(r, 3000f)
+            now = liftedAt + 60L
+            fling.step(now); frame(r.view)
+            assertTrue("$name: the body coasts", fling.isRolling && !fling.isSettled)
+            val x = hits[idx].centerX() * r.scale
+            val y = yBelow * r.scale
+            val before = r.view.scrollForTest()
+            val t0 = evClock
+            send(r.view, t0, MotionEvent.ACTION_DOWN, x, y)
+            assertFalse("$name: the touch caught the body", fling.isRolling)
+            evClock += 30
+            send(r.view, t0, MotionEvent.ACTION_UP, x, y)
+            evClock += 400
+            assertEquals("$name: the catching touch did not close the sheet", 0, r.closes)
+            assertEquals("$name: ... nor switch the mode", NativeDefineSheet.Mode.DEFINE, r.view.currentMode())
+            assertEquals("$name: the body stayed where it was caught", before, r.view.scrollForTest(), 0.01f)
+        }
+        // the same spot with nothing coasting is the control
+        val x = hits[1].centerX() * r.scale
+        tapAt(r.view, x, yBelow * r.scale)
+        assertEquals("with nothing coasting a tap there is the Similar segment", NativeDefineSheet.Mode.SIMILAR, r.view.currentMode())
+    }
+
+    @Test
     fun `a coast with only a few dp left counts as at rest, so the touch is an ordinary tap`() {
         // A flick that comes to rest part-way down the entry with a synonym on screen there (the gentler flicks do).
         var exercised = false

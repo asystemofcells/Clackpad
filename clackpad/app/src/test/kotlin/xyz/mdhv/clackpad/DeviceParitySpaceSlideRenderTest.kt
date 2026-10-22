@@ -130,7 +130,7 @@ class DeviceParitySpaceSlideRenderTest {
 
     /** The space animation ([anim]: glow / pulse / fire / burst / scene) at rest, through every direction of a pull and
      *  the snap-back. The overlay is confined to the key's resting outline (plus the glow/pulse halo's allowance) —
-     *  [SpaceFxBoundsTest] checks that pixel by pixel; these are for looking at (`_around` crops to the key and its
+     *  [SpaceSlideSilhouetteTest]'s fx tests check that pixel by pixel; these are for looking at (`_around` crops to the key and its
      *  neighbours). The burst and scene are one-shots fired by the press itself, so their frames are taken ~150ms in. */
     private fun fxFrames(prefix: String, anim: String) {
         val f = DeviceParityHarness.build { it.putString("space_anim", anim) }
@@ -157,6 +157,8 @@ class DeviceParitySpaceSlideRenderTest {
         v.setNowMsForTest(if (oneShot) pressedAt + 150L else clock)
         shoot("held")
         for ((name, dx, dy) in listOf(
+            // a tap that drifts a hair: the halo narrows over the first ~40 du of pull rather than all at once
+            Triple("drift12", 12f, 0f), Triple("drift24", 24f, 0f),
             Triple("right", 54f, 0f), Triple("right_max", 400f, 0f), Triple("left", -80f, 0f), Triple("left_max", -400f, 0f),
             Triple("down", 0f, 70f), Triple("up", 0f, -70f),
         )) {
