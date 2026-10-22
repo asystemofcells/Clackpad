@@ -1725,7 +1725,9 @@ class NativeKeyboardView @JvmOverloads constructor(
 
         layoutName = (p.getString(KeyLayouts.PREF_KEY, KeyLayouts.DEFAULT_LAYOUT) ?: KeyLayouts.DEFAULT_LAYOUT)
             .let { if (KeyLayouts.LAYOUTS.containsKey(it)) it else KeyLayouts.DEFAULT_LAYOUT }
-        val layoutGeometryName = KbConfig.layoutGeometry(p)
+        // Round 22: "custom" only with a valid grid to draw; custom with none stays on the geometry the user
+        // tapped Custom from (see [KbConfig.boardGeometry]).
+        val layoutGeometryName = KbConfig.boardGeometry(p)
         // R8-10 — chalk always uses the "space under T-G/Y-H" row-3 split
         // regardless of a stored "ortho" pref; see PortraitLayout.isOrtho's own doc.
         ortho = PortraitLayout.isOrtho(keyStyle, layoutGeometryName)
@@ -2488,6 +2490,14 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  MotionEvent at it" purpose. */
     internal fun keyRectOfKindForTest(kind: PortraitKeyPlan.Kind): RectF? =
         keys.firstOrNull { it.kind == kind }?.let { RectF(it.x, it.y, it.x + it.w, it.y + it.h) }
+
+    /** TEST-ONLY: the DESIGN-unit rect of the first live key of [kind] carrying [label] (a custom grid can hold
+     *  several punctuation keys, which [keyRectOfKindForTest] cannot tell apart). */
+    internal fun keyRectOfKindLabelForTest(kind: PortraitKeyPlan.Kind, label: String): RectF? =
+        keys.firstOrNull { it.kind == kind && it.label == label }?.let { RectF(it.x, it.y, it.x + it.w, it.y + it.h) }
+
+    /** TEST-ONLY: every live key slot, as [PortraitKeyPlan.plan] laid them out for the current layer. */
+    internal fun keySlotsForTest(): List<PortraitKeyPlan.KeySlot> = keys.toList()
 
     /** TEST-ONLY: [keyRectOfKindForTest] in this view's own PIXELS (scale and xOffset applied) — what a
      *  real [MotionEvent] must be aimed at on a board that is not 1:1 with its design units (a phone). */
@@ -3789,7 +3799,10 @@ class NativeKeyboardView @JvmOverloads constructor(
             keycapPainter.drawDiamond(canvas, r, legend, k.row % 2 == 1, pressed)
             return
         }
-        val kind = capKindOf(k.kind)
+        // A punctuation key that is a CELL of the custom grid ([PortraitKeyPlan.KeySlot.gridCell]) wears the
+        // letter cap of the key style, like the keys around it; the fixed punctuation row keeps its own
+        // untagged cap. Everything that is LETTER-only below (Ctrl dimming, case) keys off [k.kind].
+        val kind = if (k.kind == PortraitKeyPlan.Kind.PUNC && k.gridCell) CapKind.LETTER else capKindOf(k.kind)
         val legend = when (k.kind) {
             PortraitKeyPlan.Kind.LETTER -> displayChar(k)
             PortraitKeyPlan.Kind.PUNC, PortraitKeyPlan.Kind.SYM, PortraitKeyPlan.Kind.ADAPTIVE -> k.label
@@ -3823,7 +3836,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         // rest of the board stays usable while ctrl is held) — a
         // one-line widen of this guard if that scoping turns out to be wrong.
         var ctrlHi = false
-        if (ctrlOn && kind == CapKind.LETTER) {
+        if (ctrlOn && kind == CapKind.LETTER && k.kind == PortraitKeyPlan.Kind.LETTER) {
             val base = baseChar(k)
             ctrlHi = base.length == 1 && ctrlComboLetters.contains(base[0])
             extraFilter = keycapPainter.brightnessFilterForCtrl(if (ctrlHi) 1.22f else CTRL_DIM_FACTOR)

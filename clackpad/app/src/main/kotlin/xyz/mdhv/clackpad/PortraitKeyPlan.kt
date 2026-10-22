@@ -137,6 +137,11 @@ object PortraitKeyPlan {
          *  in keyboard.html's isSym branch) — empty for every other kind,
          *  which carry no such twin. */
         val alt: String = "",
+        /** True for a [Kind.PUNC] slot that is a CELL of a custom grid (round 22: `comma`, `period`, ...
+         *  tokens, [KbConfig.CUSTOM_GRID_PUNC_TOKENS]) rather than a key of the fixed punctuation row. It
+         *  types the same way (its [label]); the board draws it with the letter cap of the key style so
+         *  it matches the keys around it. False for every slot every other branch emits. */
+        val gridCell: Boolean = false,
     )
 
     /**
@@ -193,6 +198,13 @@ object PortraitKeyPlan {
      * number of them; there is no fixed fallback — the Trackpad Row's own
      * shift tile is always there regardless). [NativeKeyboardView] drives it
      * through the very same press/release state machine as that tile.
+     *
+     * PUNCTUATION AS A GRID CELL (round 22): a cell holding one of
+     * [KbConfig.CUSTOM_GRID_PUNC_TOKENS] (`comma`, `period`, ...) emits a
+     * [Kind.PUNC] slot whose [KeySlot.label] is the character and whose
+     * [KeySlot.gridCell] is true, sized to its cell. Any number of them; there
+     * is no fixed fallback (the optional punctuation ROW below is separate and
+     * still emits its own ten keys when `punc_row` is on).
      */
     fun plan(
         g: PortraitGeometry,
@@ -274,6 +286,8 @@ object PortraitKeyPlan {
                             }
                             cell == "shift" ->
                                 out += KeySlot(Kind.SHIFT, ri, col, col, right, x, y, w, rowH, "")
+                            cell in KbConfig.CUSTOM_GRID_PUNC_TOKENS ->
+                                out += KeySlot(Kind.PUNC, ri, col, col, right, x, y, w, rowH, KbConfig.CUSTOM_GRID_PUNC_TOKENS.getValue(cell), gridCell = true)
                             // Anything else is not a value validateCustomGrid()
                             // would ever let through — defensively ignored
                             // rather than crashing, same posture as the rest

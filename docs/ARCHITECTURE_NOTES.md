@@ -3281,10 +3281,50 @@ Android-free `CustomGridModel`, key faces in `CustomGridKeyCapView`):
   `keyboard.html` (kept byte-for-byte in sync); the remove-row dialog lists a
   spacebar once; the Shift chip only claims "on the Trackpad Row" when the row
   still has a shift tile (otherwise it says there is no Shift on the board).
-- *Known limits, not fixed.* Punctuation keys are drawn but cannot be moved
+- *Known limits at the end of round 20 (the movable-punctuation, ex-Ortho starter and 44dp-cell ones are fixed in
+  the round 22 follow-up below).* Punctuation keys are drawn but cannot be moved
   (they are a fixed row). The Custom board draws no alt-glyph corner hints, so
   the starter looks plainer than the staggered board after the first save. The
   starter for a user who was on Ortho before selecting Custom is the staggered
   arrangement (the stored `layout_geometry` is already "custom" by the time the
   editor opens). A 10-column grid cell is < 44dp wide on every phone.
 
+
+**Round 22 (item C) — the "known limits" above, fixed.**
+- *A cell is never under 44dp.* The grid sits in a sideways scroller (`CustomGridScrollView`, arithmetic in
+  `CustomGridScrollMath`): its rows are measured EXACTLY `max(viewport, cols x 44dp + padding)` wide (a
+  `HorizontalScrollView` measures its child UNSPECIFIED whatever it asks for, which leaves a row of weighted cells
+  nothing to share, so `measureChildWithMargins` is overridden). Ten columns need 448dp, so every phone scrolls
+  (it takes ~7.5 columns at 360dp, ~8.5 at 405dp); a tablet or a grid of <= 6 columns fits and does not scroll.
+  A fade and a chevron mark each side that has more; `CustomGridOverviewView` (shown only while scrolling,
+  decided at MEASURE time so a sibling measured later in the same pass needs no second layout) draws the whole grid
+  as bars with a frame on the part in view, and a tap or drag on it moves the window (>= 44dp tall; hidden from
+  TalkBack, which scrolls the grid itself by focus). A selected, moved or placed key (a spacebar's whole run) is
+  scrolled into view by the next layout (`revealColumns`: half a cell of the neighbours still shows).
+- *Punctuation is movable.* Ten new cell tokens, `CUSTOM_GRID_PUNC_TOKENS`: `comma period question exclaim apostrophe
+  colon semicolon hyphen at hash` (words, never the bare character, so a legacy character row cannot mean one and
+  the JSON stays readable: `"A|S|comma|period|enter"`). They are deliberately NOT in `CUSTOM_GRID_TOKENS` (four
+  members, relied on elsewhere); `KbConfig.isCustomGridToken` is the union and `validateCustomGrid` accepts it, so
+  a pre-round-22 grid parses and validates exactly as before. `PortraitKeyPlan.plan`'s custom branch emits a
+  `Kind.PUNC` slot (label = the character, `gridCell = true`) sized to its cell, so typing, the popup and the
+  one-shot-shift spending are the punctuation row's own code path; the cap is the key style's LETTER cap (the row's
+  keys keep their untagged cap), and Ctrl's dimming stays letters-only. The punctuation keys have no long-press
+  alternates on the row and have none here either (nothing to preserve). A key placed in the grid is an extra copy:
+  the optional `punc_row` row still draws its ten keys under the grid and keeps its switch. WebView fallback and
+  landscape read letters only (a punctuation cell is a blank / skipped, like every other token).
+- *The geometry the user came from.* Tapping Custom in Grid Geometry writes `layout_geometry_before_custom`
+  (the geometry it replaced; Staggered/Ortho remove it). `KbConfig.defaultCustomGrid(prefs)` uses it, so an ex-Ortho
+  user's starter is the ortho arrangement, and the unsaved starter follows the buttons live. `KbConfig.boardGeometry`
+  also keeps the BOARD on that geometry while Custom has no valid grid (it used to fall through to staggered, a
+  visible jump before a single key was touched); with no pref (every existing install) it is byte for byte the old
+  behaviour.
+- *A key on a spacebar never leaves two bars.* `CustomGridModel.put` of a key that is not in the grid (an unplaced
+  letter, a fresh copy) onto a bar cell: an end cell narrows the bar by one, a middle cell keeps the longer side
+  (the left on a tie) and blanks the other; a PLACED key still swaps / relocates the whole bar (`moveKey`). The editor
+  draws a bar as one view, so a tap always lands on its first cell; the middle is reachable through the model (raw
+  JSON edits, other callers).
+- *Chips.* The palette state is one short line (`placed · 2 wide`, `default spot`, `on Trackpad Row`, `not on board`,
+  autosized down to 9sp, never wrapped, even at 360dp / 320dp / 1.6x font); TalkBack gets the long sentence.
+- *Not verified on a device:* the fade/chevron/overview drawing and the scroll physics are Robolectric software
+  canvas renders and unit-tested arithmetic; `clipToOutline` rounding of the scrolled rows is not visible in
+  Robolectric. The `layout_geometry_before_custom` board hand-off is tested at the NativeKeyboardView level only.

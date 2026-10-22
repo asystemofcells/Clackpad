@@ -60,15 +60,21 @@ class SettingsCustomGridEditorTest {
             addView(editor)
         }
         val w = activity.resources.displayMetrics.widthPixels
-        page.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-        page.layout(0, 0, w, page.measuredHeight)
+        // twice: the first layout is what tells the scroller whether the grid is wider than the screen, and the
+        // overview strip it then shows is laid out by the second
+        repeat(2) {
+            page.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            page.layout(0, 0, w, page.measuredHeight)
+        }
         return Rig(activity, prefs, page)
     }
 
     private fun Rig.relayout() {
         val w = activity.resources.displayMetrics.widthPixels
-        editor.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-        editor.layout(0, 0, w, editor.measuredHeight)
+        repeat(2) {
+            editor.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            editor.layout(0, 0, w, editor.measuredHeight)
+        }
     }
 
     private fun all(v: View): Sequence<View> = sequence {
@@ -132,7 +138,7 @@ class SettingsCustomGridEditorTest {
         assertNotNull("says it is the current layout, not a saved custom one", r.textContaining("your current layout"))
         // the chips agree
         assertTrue(r.chip("Space").contentDescription.toString().contains("placed"))
-        assertTrue(r.chip("Shift").contentDescription.toString().contains("not in grid"))
+        assertTrue(r.chip("Shift").contentDescription.toString().contains("not in the grid"))
         assertNull("nothing is unplaced", r.textContaining("UNPLACED LETTERS"))
     }
 
@@ -157,7 +163,7 @@ class SettingsCustomGridEditorTest {
         assertEquals("Row 2, column 10: empty", r.cellDesc(1, 9))
         for (name in listOf("Backspace", "Enter", "Space")) {
             val d = r.chip(name).contentDescription.toString()
-            assertTrue("$name: $d", d.contains("unplaced — default spot"))
+            assertTrue("$name: $d", d.contains("default spot"))
         }
         assertNotNull(r.textContaining("Backspace, Enter, Space aren't in the grid"))
         // the 26/26 rule still reads the way it always did
@@ -252,13 +258,13 @@ class SettingsCustomGridEditorTest {
         assertEquals("Row 3, column 11: Shift", r.cellDesc(2, 10))
         assertEquals("Z|X|C|V|space|space|B|N|M|enter|shift", r.saved()[2])
         assertTrue(r.chip("Shift").contentDescription.toString().contains("placed"))
-        assertTrue(!r.chip("Shift").contentDescription.toString().contains("not in grid"))
+        assertTrue(!r.chip("Shift").contentDescription.toString().contains("not in the grid"))
         // Copy arms a second one
         r.tap(r.cell(2, 10)); r.tap(r.text("Copy")!!)
         assertNotNull(r.textContaining("Placing Shift"))
         r.tap(r.cell(0, 10))
         assertEquals("Q|W|E|R|T|Y|U|I|O|P|shift", r.saved()[0])
-        assertTrue(r.chip("Shift").contentDescription.toString().contains("×2"))
+        assertTrue(r.chip("Shift").contentDescription.toString().contains("placed 2 times"))
         val (ok, msg) = KbConfig.validateCustomGrid(r.saved())
         assertTrue(msg, ok)
         // and the board reads the same saved grid back
@@ -350,7 +356,7 @@ class SettingsCustomGridEditorTest {
         assertNotNull(on.textContaining("Shift also lives on the Trackpad Row"))
         val off = open { it.putString("row_items", "sym,emoji,tools,pad,clip,punct,ctrl,alt") }
         val d = off.chip("Shift").contentDescription.toString()
-        assertTrue(d, d.contains("not in grid") && !d.contains("on the Trackpad Row"))
+        assertTrue(d, d.contains("not in the grid") && d.contains("no Shift key") && !d.contains("on the Trackpad Row"))
         assertNotNull(off.textContaining("Your Trackpad Row has no Shift tile"))
     }
 
@@ -379,46 +385,45 @@ class SettingsCustomGridEditorTest {
         for (b in bar) assertEquals("$what: '${b.text}' is ${b.height / r.d}dp tall", (44 * r.d).toInt(), b.height)
     }
 
-    /** [minCellDp]: 10 columns share the board's width, so a grid cell is (screen - margins) / 10. */
-    private fun checkAllBarStates(what: String, minCellDp: Float) {
+    private fun checkAllBarStates(what: String) {
         run {   // the spacebar selected: four buttons on two lines, the bar the user saw clipped
-            val r = open(); r.tap(r.cell(2, 4)); assertOneLineBar(r, "$what / space selected"); assertLayoutFits(r, minCellDp)
+            val r = open(); r.tap(r.cell(2, 4)); assertOneLineBar(r, "$what / space selected"); assertLayoutFits(r)
         }
         run {   // a letter selected
-            val r = open(); r.tap(r.cell(0, 0)); assertOneLineBar(r, "$what / letter selected"); assertLayoutFits(r, minCellDp)
+            val r = open(); r.tap(r.cell(0, 0)); assertOneLineBar(r, "$what / letter selected"); assertLayoutFits(r)
         }
         run {   // an empty cell selected
-            val r = open(); r.tap(r.byDesc("Add a column")!!); r.tap(r.cell(0, 10)); assertOneLineBar(r, "$what / empty selected"); assertLayoutFits(r, minCellDp * 10f / 11f)   // 11 columns now
+            val r = open(); r.tap(r.byDesc("Add a column")!!); r.tap(r.cell(0, 10)); assertOneLineBar(r, "$what / empty selected"); assertLayoutFits(r)
         }
         run {   // a key armed from the palette (an unplaced one: the legacy grid has no Backspace cell)
-            val r = open(savedGrid = legacy); r.tap(r.chip("Backspace")); assertOneLineBar(r, "$what / key armed"); assertLayoutFits(r, minCellDp)
+            val r = open(savedGrid = legacy); r.tap(r.chip("Backspace")); assertOneLineBar(r, "$what / key armed"); assertLayoutFits(r)
         }
     }
 
     @Test
     @Config(qualifiers = "w360dp-h800dp-xxhdpi")
     fun `a 360dp phone - the bar buttons stay on one line in every state`() {
-        checkAllBarStates("360dp", 31f)
+        checkAllBarStates("360dp")
     }
 
     @Test
     fun `a 405dp phone with the Large font - the bar buttons stay on one line in every state`() {
         RuntimeEnvironment.setFontScale(1.15f)
-        checkAllBarStates("405dp x1.15", 34f)
+        checkAllBarStates("405dp x1.15")
     }
 
     @Test
     @Config(qualifiers = "w411dp-h900dp-xxhdpi")
     fun `a 411dp phone with a 1_3x font - the bar buttons stay on one line in every state`() {
         RuntimeEnvironment.setFontScale(1.3f)
-        checkAllBarStates("411dp x1.3", 34f)
+        checkAllBarStates("411dp x1.3")
     }
 
     @Test
     @Config(qualifiers = "w320dp-h640dp-xhdpi")
     fun `a 320dp phone with a 1_3x font - bar buttons and chip names never break mid-word`() {
         RuntimeEnvironment.setFontScale(1.3f)
-        checkAllBarStates("320dp x1.3", 27f)
+        checkAllBarStates("320dp x1.3")
     }
 
     // ── other controls ─────────────────────────────────────────────────────────────────────
@@ -436,14 +441,16 @@ class SettingsCustomGridEditorTest {
     }
 
     @Test
-    fun `the punctuation row is shown as a fixed row with its own switch`() {
+    fun `the punctuation row keeps its own switch and the ten keys are chips`() {
         val r = open()
-        assertNotNull(r.text("PUNCTUATION ROW"))
+        assertNotNull(r.text("PUNCTUATION"))
         val sw = r.byDesc("Punctuation row off")!!
         r.tap(sw)
         assertEquals(true, r.prefs.getBoolean("punc_row", false))
         assertNotNull(r.byDesc("Punctuation row on"))
-        assertNotNull(r.byDesc("Punctuation row keys: , . ? ! ' : ; - @ #"))
+        // the ten keys are chips now (movable, see CustomGridPunctuationTest); the row's own switch is unchanged
+        for (name in listOf("Comma", "Full stop", "Question mark", "Exclamation mark", "Apostrophe", "Colon", "Semicolon", "Hyphen", "At sign", "Hash"))
+            assertNotNull("$name chip", r.chip(name))
     }
 
     @Test
@@ -472,12 +479,19 @@ class SettingsCustomGridEditorTest {
 
     // ── layout: touch targets and overflow ─────────────────────────────────────────────────
 
-    private fun assertLayoutFits(r: Rig, minCellDp: Float = 34f) {
+    /** True for the grid's rows and cells: they live inside the sideways scroller, so they may be wider than the screen. */
+    private fun insideScroller(v: View, root: View): Boolean {
+        var cur: View? = v.parent as? View
+        while (cur != null && cur !== root) { if (cur is CustomGridScrollView) return true; cur = cur.parent as? View }
+        return false
+    }
+
+    private fun assertLayoutFits(r: Rig, minCellDp: Float = CustomGridScrollMath.MIN_CELL_DP) {
         r.relayout()
         val w = r.editor.width
         val d = r.d
         for (v in all(r.editor)) {
-            if (v.visibility != View.VISIBLE || v === r.editor) continue
+            if (v.visibility != View.VISIBLE || v === r.editor || insideScroller(v, r.editor)) continue
             var left = 0; var top = 0; var cur: View = v
             while (cur !== r.editor) { left += cur.left; top += cur.top; cur = cur.parent as View }
             assertTrue("${v.javaClass.simpleName} '${v.contentDescription}' overflows: right=${left + v.width} > $w", left + v.width <= w + 1)
@@ -486,8 +500,8 @@ class SettingsCustomGridEditorTest {
         // every tap target is at least 44dp tall; chips/steppers/buttons also 44dp wide
         val gridCells = all(r.editor).filterIsInstance<CustomGridKeyCapView>().filter { it.contentDescription?.startsWith("Row ") == true }.toList()
         assertTrue(gridCells.isNotEmpty())
-        // 10 columns share the board's width: ~36dp on a 405dp phone (each is a full 48dp-tall tap target)
-        for (c in gridCells) assertTrue("grid cell is ${c.width / d}dp wide", c.width >= minCellDp * d)
+        // a grid cell is a full 44dp-wide, 48dp-tall tap target whatever the phone's width: the grid scrolls instead
+        for (c in gridCells) assertTrue("grid cell is ${c.width / d}dp wide", c.width >= minCellDp * d - 1)
         for (v in all(r.editor).filter { it.isClickable && it.visibility == View.VISIBLE }) {
             assertTrue("'${v.contentDescription ?: (v as? TextView)?.text}' is ${v.height / d}dp tall", v.height >= 44 * d - 1)
             if (v !in gridCells) assertTrue("'${v.contentDescription ?: (v as? TextView)?.text}' is ${v.width / d}dp wide", v.width >= 44 * d - 1)
