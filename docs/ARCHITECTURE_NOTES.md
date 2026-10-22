@@ -3296,11 +3296,18 @@ Android-free `CustomGridModel`, key faces in `CustomGridKeyCapView`):
   `HorizontalScrollView` measures its child UNSPECIFIED whatever it asks for, which leaves a row of weighted cells
   nothing to share, so `measureChildWithMargins` is overridden). Ten columns need 448dp, so every phone scrolls
   (it takes ~7.5 columns at 360dp, ~8.5 at 405dp); a tablet or a grid of <= 6 columns fits and does not scroll.
-  A fade and a chevron mark each side that has more; `CustomGridOverviewView` (shown only while scrolling,
+  Each side that has more gets a 30dp strip: 14dp fully covered (the chevron sits there, clear of every key cap) and
+  a 16dp ramp; the two gradients are built once per size and a revealed key is brought clear of the strip. The
+  rounded box (`CustomGridFrame`) fills itself, clips its content to its shape and draws its 1dp outline ABOVE the
+  scroller, so the square fades can never wipe the outline or poke out of a corner (it does not lean on
+  `clipToOutline`). `CustomGridOverviewView` (shown only while scrolling,
   decided at MEASURE time so a sibling measured later in the same pass needs no second layout) draws the whole grid
   as bars with a frame on the part in view, and a tap or drag on it moves the window (>= 44dp tall; hidden from
   TalkBack, which scrolls the grid itself by focus). A selected, moved or placed key (a spacebar's whole run) is
-  scrolled into view by the next layout (`revealColumns`: half a cell of the neighbours still shows).
+  scrolled into view by the next layout (`revealColumns`; a glide, or a jump under reduce motion --
+  `MotionPrefs.reduced`), and so is a column added with Cols +. The caption under the strip is read to TalkBack as
+  "scroll the grid with the scroll actions" (the strip itself is a pointer aid, hidden from TalkBack). The Pick key
+  dialog (letters, specials, punctuation, Clear: 520dp) sits in a ScrollView.
 - *Punctuation is movable.* Ten new cell tokens, `CUSTOM_GRID_PUNC_TOKENS`: `comma period question exclaim apostrophe
   colon semicolon hyphen at hash` (words, never the bare character, so a legacy character row cannot mean one and
   the JSON stays readable: `"A|S|comma|period|enter"`). They are deliberately NOT in `CUSTOM_GRID_TOKENS` (four
@@ -3323,11 +3330,13 @@ Android-free `CustomGridModel`, key faces in `CustomGridKeyCapView`):
   (the left on a tie) and blanks the other; a PLACED key still swaps / relocates the whole bar (`moveKey`). The editor
   draws a bar as one view, so a tap always lands on its first cell; the middle is reachable through the model (raw
   JSON edits, other callers).
-- *Chips.* The palette state is one short line (`placed · 2 wide`, `default spot`, `on Trackpad Row`, `not on board`,
-  autosized down to 9sp, never wrapped, even at 360dp / 320dp / 1.6x font); TalkBack gets the long sentence.
+- *Chips.* The palette state is one short line of at most 12 characters (`2 wide`, `placed`, `placed ×2`,
+  `default spot`, `Trackpad Row`, `not on board`), so the four chips draw it at ONE size at 360dp and 320dp (it used to
+  autosize "on Trackpad Row" down to 9sp); never wrapped, even at 1.6x font; TalkBack gets the long sentence.
 - *Not verified on a device:* the fade/chevron/overview drawing and the scroll physics are Robolectric software
-  canvas renders and unit-tested arithmetic; `clipToOutline` rounding of the scrolled rows is not visible in
-  Robolectric. The `layout_geometry_before_custom` board hand-off is tested at the NativeKeyboardView level only.
+  canvas renders and unit-tested arithmetic (the frame's own `clipPath` and outline are rendered and pixel-tested
+  there); the Pick key dialog's real height clamping and TalkBack's use of the scroll actions are not. The
+  `layout_geometry_before_custom` board hand-off is tested at the NativeKeyboardView level only.
 
 ## 19. Language tile rows: the 44dp touch floor (round 22, item C)
 
@@ -3337,34 +3346,41 @@ height it was given.
 
 **What `LangTiles.layout` does now** (all new parameters default to the old behaviour, so every existing call
 compiles and behaves as before apart from the two floors below):
-- *Height floor 28dp -> 44dp* (`MIN_TILE_H_DP`). A landscape board that cannot spare 48dp draws 44dp tiles.
+- *Height floor 28dp -> 44dp* (`MIN_TILE_H_DP`) as the default of `minTileHeightDp`. A caller can still pass a lower one
+  (see the Dictionary tab below).
 - *Pitch floor 44dp* (`MIN_PITCH_DP`). A one-row layout trims its side padding, down to half a gap, until each
   tile's touch box (tile + gap) is 44dp wide: nine tiles fit unscrolled, every box >= 44dp, from `9 x 44 = 396dp` up
   (a 405dp phone gets a 44.0dp pitch where it had 43.97, a 400dp phone 44.0 where it had 43.4). The drawn tile is the
   box less the gap (41.5dp); the 44dp promise is the touch box, which is what accessibility measures.
-- *`scrollable = true, scrollX = ...`* (opt-in). Below 396dp the row stays ONE row of 44dp-wide tiles (46.5dp pitch)
-  wider than the tab, shifted by `scrollX` (clamped); `Layout.maxScrollX/contentWidth/viewportWidth` say how far it
-  goes, tiles and touch boxes come back already shifted, the first/last boxes run to the block's edges. A caller that
-  does not opt in gets the squeezed row it always got (a caller that cannot scroll must not be handed tiles it
-  cannot reach).
+- *`scrollable = true, scrollX = ...`* (opt-in). Below 378dp (`9 x (44 - SQUEEZE_TOLERANCE_DP)`) the row stays ONE row of
+  44dp-wide tiles (46.5dp pitch) wider than the tab, shifted by `scrollX` (clamped); `Layout.maxScrollX/contentWidth/
+  viewportWidth` say how far it goes, tiles and touch boxes come back already shifted, the first/last boxes run to the
+  block's edges. From 378dp to 396dp a scrollable row still shares the width (boxes 42-44dp): scrolling a 393dp phone's
+  row to gain 0.3dp a box would hide tiles for nothing. A caller that does not opt in gets the squeezed row it always
+  got (a caller that cannot scroll must not be handed tiles it cannot reach).
 - `LangTiles.drawRow` clips a scrolling row to the viewport and fades the sides that have more (a DST_OUT gradient in a
-  layer, plus a chevron), and draws a row that fits exactly as before. `LangTiles.scrollToReveal` is the offset that
-  brings tile i into view (half a tile of context on open, none after a tap so a fully visible tile never moves under
-  the finger). `LangTileRowScroller` owns the offset, the drag (a horizontal drag past the platform's touch slop
-  only; a plain tap and a mostly-vertical drag fall through), the fling (`FlingScroller.rollFree`), catching a coast,
-  and `reveal`.
+  layer, plus a chevron; the gradients are cached per size, nothing is allocated per frame), and draws a row that fits
+  exactly as before. `LangTiles.scrollToReveal` is the offset that brings tile i into view (half a tile of context on
+  open, none after a tap so a fully visible tile never moves under the finger). `LangTileRowScroller` owns the offset,
+  the drag (a horizontal drag past the platform's touch slop only; a plain tap and a mostly-vertical drag fall
+  through), the fling (`FlingScroller.rollFree`), catching a coast, and `reveal`.
 
-**The Dictionary tab is NOT wired to scrolling in this branch** (the brief: `ToolsTabDefine.kt` belongs to another
-agent's change). What it gets with no edit: the 44dp tile floor in landscape, the 44dp pitch from 396dp up. What it
-needs for < 396dp is an 8-hunk wiring (field, `scrollable = true` in `langsLayout`, `Regions.langLayout`,
-`LangTiles.drawRow` around the tile loop, `tileRow.onTouchEvent(...)` first in `onTouchEvent`, a11y
-`visibleToUser`, reveal on open and on a pick), written and verified against the real `DefineTabView` (five tests:
-44dp tiles and boxes at 320dp, tap picks / drag scrolls without picking, opening on Arabic shows Arabic, 405dp
-fits, landscape >= 44dp) but kept out of the branch; the wiring's class-level recipe is on `LangTileRowScroller`.
-**Cost to know about:** raising the landscape floor takes 25-45 du back from the entry area under the row (a 640dp
-board keeps ~93 du with a lookup open, enough for the landing hint to clip its second line); the other agent's
-"collapse the row while an entry is open" is what pays for it. `ToolsTabDefineTest` had three assertions that encoded
-the old 28dp / 205 du / 24 du-padding numbers; they now say 44dp, >= 120 / 80 du and "the padding gives way".
+**The Dictionary tab is wired** (`DefineContentView`; the review found the first cut of this item left it out, so
+nothing below 396dp had changed): it lays the row out with `scrollable = true`, draws it through `LangTiles.drawRow`,
+gives `LangTileRowScroller` the touches that start in the row's band, brings the chosen language into view on open
+(half a tile of context), on a pick (none) and when its size changes, and marks tiles that are scrolled out as not
+visible to the user. TalkBack: while the row scrolls the tab says it is scrollable and takes
+`ACTION_SCROLL_FORWARD/BACKWARD` (a page at a time), which is how a TalkBack user reaches the languages that are
+off screen.
+
+**The landscape floor and the entry room.** A landscape body is 455 du (~127dp at 896dp) tall: a search box, a 44dp
+row and a headword do not all fit. So the 44dp tile is the height wherever the body can spare it WITHOUT taking the
+room the body below needs: `MIN_OUT_DU` (205 du) for a lookup, `LANDING_MIN_OUT_DU` (140 du, the two-line hint and its
+halo) when there is nothing to look up. With the hint showing, an 896dp board gets 48dp tiles and a 760dp board 44dp
+(a 640dp board 37.8dp, the hint whole); with a lookup open the row gives way to the entry as it always did, down to
+`SHORT_BODY_MIN_TILE_H_DP` (28dp, the pre-round-22 floor: ~35dp at 896dp, and the headword on screen). The row is meant
+to COLLAPSE while an entry is open (another change, not in this one); when it does, the lookup state no longer needs the
+28dp and can ask for 44dp again -- change that one constant's use in `langsLayout`.
 
 **Settings rows** (`LangTileGrid`) were already wrapping grids of >= 48dp tiles and are unchanged.
 

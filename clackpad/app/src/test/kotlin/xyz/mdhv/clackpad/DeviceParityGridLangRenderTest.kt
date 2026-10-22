@@ -112,6 +112,17 @@ class DeviceParityGridLangRenderTest {
             byDesc(page, "Row 1, column 11").performClick()
         }
         renderGrid("gl_${prefix}_grid_6_legacy_default_spots.png", savedGrid = legacy)
+        // Cols + at the far end of the row: the new column is scrolled into view
+        renderGrid("gl_${prefix}_grid_7_cols_plus_revealed.png") { page ->
+            still(page)
+            byDesc(page, "Add a column").performClick()
+        }
+        // the scroller at the far end: the fade, chevron and outline on the LEFT, the overview window at the right
+        renderGrid("gl_${prefix}_grid_8_scrolled_to_end.png") { page ->
+            val sc = all(page).filterIsInstance<CustomGridScrollView>().single()
+            still(page)
+            sc.scrollTo(CustomGridScrollMath.maxScroll(sc.contentWidthPx(), sc.viewportWidthPx()), 0)
+        }
     }
 
     private val legacy = """["QWERTYUIOP","ASDFGHJKL","ZXCVBNM"]"""
@@ -149,7 +160,7 @@ class DeviceParityGridLangRenderTest {
     // ── the Dictionary tab, portrait ───────────────────────────────────────────────────────
 
     private fun dictTab(prefix: String) {
-        for (lang in listOf("en", "zh")) {
+        for (lang in listOf("en", "zh", "ar")) {
             val f = DeviceParityHarness.build { it.putString("dict_lang", lang) }
             DeviceParityHarness.openTab(f, ToolsTabDefine.ID)
             DeviceParityHarness.snap(f, "gl_${prefix}_dict_tab_$lang.png")

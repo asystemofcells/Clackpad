@@ -11,6 +11,7 @@ import android.graphics.Shader
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import kotlin.math.ceil
 import kotlin.math.max
@@ -109,6 +110,27 @@ internal class CustomGridScrollView(context: Context) : HorizontalScrollView(con
     private val chevronPath = Path()
     private val d = resources.displayMetrics.density
 
+    /** The strip at each scrolling edge that holds the chevron and fades the keys out: [SOLID_DP] fully covered (the chevron
+     *  sits there, clear of every cap), then a ramp to nothing. A revealed key is brought clear of it ([edgeStripPx]). */
+    internal val edgeStripPx: Float get() = EDGE_STRIP_DP * d
+
+    // The two edge gradients are built once per size and colour, in the strip's own coordinates, and drawn translated to
+    // the edge: scrolling a frame allocates nothing.
+    private var leftShader: LinearGradient? = null
+    private var rightShader: LinearGradient? = null
+    private var shaderStrip = -1f
+    private var shaderColor = 0
+
+    private fun ensureShaders(strip: Float) {
+        if (leftShader != null && strip == shaderStrip && edgeColor == shaderColor) return
+        shaderStrip = strip; shaderColor = edgeColor
+        val a = Color.argb(240, Color.red(edgeColor), Color.green(edgeColor), Color.blue(edgeColor))
+        val z = Color.argb(0, Color.red(edgeColor), Color.green(edgeColor), Color.blue(edgeColor))
+        val solid = (SOLID_DP * d / strip).coerceIn(0f, 0.95f)
+        leftShader = LinearGradient(0f, 0f, strip, 0f, intArrayOf(a, a, z), floatArrayOf(0f, solid, 1f), Shader.TileMode.CLAMP)
+        rightShader = LinearGradient(0f, 0f, strip, 0f, intArrayOf(z, a, a), floatArrayOf(0f, 1f - solid, 1f), Shader.TileMode.CLAMP)
+    }
+
     init {
         isHorizontalScrollBarEnabled = false
         overScrollMode = OVER_SCROLL_NEVER
@@ -179,14 +201,16 @@ internal class CustomGridScrollView(context: Context) : HorizontalScrollView(con
         super.onLayout(changed, l, t, r, b)
         if (pendingFrom >= 0) {
             val cw = cellWidthPx()
+            // the revealed key is brought clear of the fade strip (and a neighbour shows beyond it), not just onto the screen
             val target = CustomGridScrollMath.scrollToReveal(
                 scrollX, viewportWidthPx(), contentWidthPx(),
-                padPx + pendingFrom * cw, padPx + (pendingTo + 1) * cw, cw / 2f,
+                padPx + pendingFrom * cw, padPx + (pendingTo + 1) * cw, max(cw / 2f, edgeStripPx),
             )
             pendingFrom = -1; pendingTo = -1
             lastRevealTarget = target
             if (target != scrollX) {
-                if (animateReveal && isLaidOut && width > 0) smoothScrollTo(target, 0) else scrollTo(target, 0)
+                // no glide under "reduce motion" / animations off (the same signal the board and the fling honour)
+                if (animateReveal && isLaidOut && width > 0 && !MotionPrefs.reduced(context)) smoothScrollTo(target, 0) else scrollTo(target, 0)
             }
         }
         onWindowChanged?.invoke()
@@ -202,34 +226,99 @@ internal class CustomGridScrollView(context: Context) : HorizontalScrollView(con
         if (!scrolls()) return
         val w = width.toFloat()
         val h = height.toFloat()
-        val fw = min(26f * d, w / 4f)
-        val opaque = Color.argb(235, Color.red(edgeColor), Color.green(edgeColor), Color.blue(edgeColor))
-        val clear = Color.argb(0, Color.red(edgeColor), Color.green(edgeColor), Color.blue(edgeColor))
+        val strip = min(edgeStripPx, w / 4f)
+        ensureShaders(strip)
         // Inside dispatchDraw the canvas is in content coordinates: the viewport starts at scrollX.
         val x0 = scrollX.toFloat()
         chevron.color = chevronColor; chevron.strokeWidth = 2f * d
         val ch = 7f * d
         val cw = 4f * d
+        // the chevron sits in the strip's solid part, its middle SOLID_DP / 2 in from the edge
+        val inset = SOLID_DP * d / 2f - cw / 2f
         if (canScrollLeft()) {
-            fade.shader = LinearGradient(x0, 0f, x0 + fw, 0f, opaque, clear, Shader.TileMode.CLAMP)
-            canvas.drawRect(x0, 0f, x0 + fw, h, fade)
+            canvas.save(); canvas.translate(x0, 0f)
+            fade.shader = leftShader
+            canvas.drawRect(0f, 0f, strip, h, fade)
             chevronPath.reset()
-            chevronPath.moveTo(x0 + 8f * d + cw, h / 2f - ch / 2f)
-            chevronPath.lineTo(x0 + 8f * d, h / 2f)
-            chevronPath.lineTo(x0 + 8f * d + cw, h / 2f + ch / 2f)
+            chevronPath.moveTo(inset + cw, h / 2f - ch / 2f)
+            chevronPath.lineTo(inset, h / 2f)
+            chevronPath.lineTo(inset + cw, h / 2f + ch / 2f)
             canvas.drawPath(chevronPath, chevron)
+            canvas.restore()
         }
         if (canScrollRight()) {
-            val x1 = x0 + w
-            fade.shader = LinearGradient(x1 - fw, 0f, x1, 0f, clear, opaque, Shader.TileMode.CLAMP)
-            canvas.drawRect(x1 - fw, 0f, x1, h, fade)
+            canvas.save(); canvas.translate(x0 + w - strip, 0f)
+            fade.shader = rightShader
+            canvas.drawRect(0f, 0f, strip, h, fade)
             chevronPath.reset()
-            chevronPath.moveTo(x1 - 8f * d - cw, h / 2f - ch / 2f)
-            chevronPath.lineTo(x1 - 8f * d, h / 2f)
-            chevronPath.lineTo(x1 - 8f * d - cw, h / 2f + ch / 2f)
+            val right = strip - inset
+            chevronPath.moveTo(right - cw, h / 2f - ch / 2f)
+            chevronPath.lineTo(right, h / 2f)
+            chevronPath.lineTo(right - cw, h / 2f + ch / 2f)
             canvas.drawPath(chevronPath, chevron)
+            canvas.restore()
         }
         fade.shader = null
+    }
+
+    companion object {
+        /** How wide the edge strip is: the chevron's solid part, then the ramp that fades the keys out. */
+        const val EDGE_STRIP_DP = 30f
+        const val SOLID_DP = 14f
+    }
+}
+
+/**
+ * The rounded dark box the grid sits in. It fills itself, clips its content to its rounded shape and draws its 1dp outline
+ * ABOVE the content, so the scroller's edge fades (square rectangles) can never paint over the outline or poke out of a
+ * corner -- the fades used to wipe the box's right border and the ends of its top and bottom borders. (Software-safe: it
+ * does not lean on `clipToOutline`.)
+ */
+internal class CustomGridFrame(context: Context) : FrameLayout(context) {
+    var fillColor = Color.BLACK
+        set(v) { field = v; invalidate() }
+    var strokeColor = Color.GRAY
+        set(v) { field = v; invalidate() }
+    var radiusPx = 0f
+        set(v) { field = v; rebuild(); invalidate() }
+    var strokePx = 1f
+        set(v) { field = v; rebuild(); invalidate() }
+
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val outer = RectF()
+    private val ring = RectF()
+    private val clip = Path()
+
+    init { setWillNotDraw(false) }
+
+    private fun rebuild() {
+        outer.set(0f, 0f, width.toFloat(), height.toFloat())
+        val half = strokePx / 2f
+        ring.set(half, half, width - half, height - half)
+        clip.reset()
+        // clipped at the stroke's centre line: the stroke, drawn last, covers the (hard-edged) clip
+        clip.addRoundRect(ring, (radiusPx - half).coerceAtLeast(0f), (radiusPx - half).coerceAtLeast(0f), Path.Direction.CW)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        rebuild()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        fill.color = fillColor
+        canvas.drawRoundRect(outer, radiusPx, radiusPx, fill)
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        val save = canvas.save()
+        canvas.clipPath(clip)
+        super.dispatchDraw(canvas)
+        canvas.restoreToCount(save)
+        stroke.color = strokeColor; stroke.strokeWidth = strokePx
+        val r = (radiusPx - strokePx / 2f).coerceAtLeast(0f)
+        canvas.drawRoundRect(ring, r, r, stroke)
     }
 }
 
@@ -250,6 +339,7 @@ internal class CustomGridOverviewView(context: Context) : View(context) {
     private var winB = 1f
 
     var accent: Int = Color.parseColor("#8E7BFF")
+        set(v) { field = v; recolor(); invalidate() }
     /** The window was asked to centre on this fraction (0..1) of the grid's width. */
     var onSeek: ((Float) -> Unit)? = null
 
@@ -257,6 +347,15 @@ internal class CustomGridOverviewView(context: Context) : View(context) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val rect = RectF()
+    private val gridBounds = RectF()
+    // Parsed once (and again when the accent changes), not per cell per frame: this view repaints on every scroll frame.
+    private var colSpecial = 0
+    private var colWindowGlow = 0
+    private fun recolor() {
+        colSpecial = Color.argb(190, Color.red(accent), Color.green(accent), Color.blue(accent))
+        colWindowGlow = Color.argb(60, Color.red(accent), Color.green(accent), Color.blue(accent))
+    }
+    init { recolor() }
 
     init {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -284,13 +383,15 @@ internal class CustomGridOverviewView(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        val cols = cells.maxOfOrNull { it.size } ?: return
+        var cols = 0
+        for (i in cells.indices) if (cells[i].size > cols) cols = cells[i].size
         if (cols == 0) return
-        val g = gridRect(RectF())
+        val g = gridRect(gridBounds)
         val cw = g.width() / cols
         val bh = BAR_H_DP * d
         val gap = GAP_DP * d
-        for ((r, row) in cells.withIndex()) {
+        for (r in cells.indices) {
+            val row = cells[r]
             var c = 0
             while (c < row.size) {
                 val cell = row[c]
@@ -298,28 +399,25 @@ internal class CustomGridOverviewView(context: Context) : View(context) {
                 if (cell == "space") while (c + span < row.size && row[c + span] == "space") span++
                 val top = g.top + r * (bh + gap)
                 rect.set(g.left + c * cw + 1f * d, top, g.left + (c + span) * cw - 1f * d, top + bh)
-                val sel = selected?.let { (sr, sc) -> sr == r && sc in c until c + span } == true
-                when {
-                    cell.isEmpty() -> {
-                        stroke.color = Color.parseColor("#2A2738"); stroke.strokeWidth = 1f * d
-                        canvas.drawRoundRect(rect, bh / 2f, bh / 2f, stroke)
+                val sel = selected?.let { (sr, sc) -> sr == r && sc >= c && sc < c + span } == true
+                if (cell.isEmpty()) {
+                    stroke.color = COL_EMPTY; stroke.strokeWidth = 1f * d
+                    canvas.drawRoundRect(rect, bh / 2f, bh / 2f, stroke)
+                } else {
+                    fill.color = when {
+                        sel -> accent
+                        CustomGridModel.isLetter(cell) -> COL_LETTER
+                        CustomGridModel.isPunc(cell) -> COL_PUNC
+                        else -> colSpecial
                     }
-                    else -> {
-                        fill.color = when {
-                            sel -> accent
-                            CustomGridModel.isLetter(cell) -> Color.parseColor("#4A4668")
-                            CustomGridModel.isPunc(cell) -> Color.parseColor("#5A5478")
-                            else -> Color.argb(190, Color.red(accent), Color.green(accent), Color.blue(accent))
-                        }
-                        canvas.drawRoundRect(rect, bh / 2f, bh / 2f, fill)
-                    }
+                    canvas.drawRoundRect(rect, bh / 2f, bh / 2f, fill)
                 }
                 c += span
             }
         }
         // The window: the part of the grid the scroller shows.
         rect.set(g.left + winA * g.width() - 2f * d, g.top - 3f * d, g.left + winB * g.width() + 2f * d, g.bottom + 3f * d)
-        stroke.color = Color.argb(60, Color.red(accent), Color.green(accent), Color.blue(accent)); stroke.strokeWidth = 5f * d
+        stroke.color = colWindowGlow; stroke.strokeWidth = 5f * d
         canvas.drawRoundRect(rect, 6f * d, 6f * d, stroke)
         stroke.color = accent; stroke.strokeWidth = 1.6f * d
         canvas.drawRoundRect(rect, 6f * d, 6f * d, stroke)
@@ -338,7 +436,7 @@ internal class CustomGridOverviewView(context: Context) : View(context) {
     }
 
     private fun seek(x: Float) {
-        val g = gridRect(RectF())
+        val g = gridRect(gridBounds)
         if (g.width() <= 0f) return
         onSeek?.invoke(((x - g.left) / g.width()).coerceIn(0f, 1f))
     }
@@ -349,5 +447,8 @@ internal class CustomGridOverviewView(context: Context) : View(context) {
         const val GAP_DP = 2.5f
         const val PAD_V_DP = 12f
         const val PAD_H_DP = 10f
+        private val COL_EMPTY = Color.parseColor("#2A2738")
+        private val COL_LETTER = Color.parseColor("#4A4668")
+        private val COL_PUNC = Color.parseColor("#5A5478")
     }
 }

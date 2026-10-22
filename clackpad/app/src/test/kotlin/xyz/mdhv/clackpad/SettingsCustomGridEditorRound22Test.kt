@@ -3,11 +3,15 @@ package xyz.mdhv.clackpad
 import android.app.AlertDialog
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -370,7 +374,7 @@ class SettingsCustomGridEditorRound22Test {
         r.tap(r.byDesc("Unplaced letter Q")!!)
         r.tap(r.cell(2, 4))                                    // the bar is ONE key in the editor: a tap lands on its first cell
         assertEquals("Z|X|C|V|Q|space|space|B|N|M|enter", r.saved()[2])
-        assertEquals("a bar of 2 now", "placed · 2 wide", r.chipStatuses().first().text.toString())
+        assertEquals("a bar of 2 now", "2 wide", r.chipStatuses().first().text.toString())
         assertTrue(r.chip("Space").contentDescription.toString().contains("placed, 2 cells wide"))
         assertFalse(r.chip("Space").contentDescription.toString().contains("separate bars"))
         assertNotNull(r.textContaining("✓ valid — 26/26"))
@@ -441,4 +445,181 @@ class SettingsCustomGridEditorRound22Test {
         assertEquals("Row 3, column 8: empty", r.cellDesc(2, 7))
         assertEquals(legacy, r.prefs.getString("custom_grid", null))
     }
+
+    // ── review fix-ups: the frame, the strips, the picker, the new column, the chips, motion ─────────
+
+    private fun Rig.frame(): CustomGridFrame = all(editor).filterIsInstance<CustomGridFrame>().single()
+    private fun Rig.drawFrame(): Bitmap {
+        val f = frame()
+        val bmp = Bitmap.createBitmap(f.width, f.height, Bitmap.Config.ARGB_8888)
+        f.draw(Canvas(bmp))
+        return bmp
+    }
+    private fun near(argb: Int, rgb: Int, tol: Int) =
+        Math.abs(Color.red(argb) - Color.red(rgb)) <= tol && Math.abs(Color.green(argb) - Color.green(rgb)) <= tol && Math.abs(Color.blue(argb) - Color.blue(rgb)) <= tol
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xxhdpi")
+    fun `the frame's outline is drawn above the edge fades - the right border, the top and bottom ends and the corners are whole`() {
+        val r = open()
+        val sc = r.scroller()
+        assertTrue(sc.canScrollRight())
+        val bmp = r.drawFrame()
+        val stroke = Color.parseColor("#242231")
+        val d = r.d
+        val midY = bmp.height / 2
+        // the right border, on the faded side
+        assertTrue("right border ${Integer.toHexString(bmp.getPixel(bmp.width - 1, midY))}", near(bmp.getPixel(bmp.width - 1, midY), stroke, 6))
+        assertTrue("right border, a quarter of the way down", near(bmp.getPixel(bmp.width - 1, bmp.height / 4), stroke, 6))
+        // the top and bottom borders run to the corner under the fade
+        val faded = bmp.width - (24 * d).toInt()                // inside the 30dp strip, past the 14dp corner radius
+        assertTrue("top border under the fade", near(bmp.getPixel(faded, 0), stroke, 6))
+        assertTrue("bottom border under the fade", near(bmp.getPixel(faded, bmp.height - 1), stroke, 6))
+        // the left border is plain (nothing to fade yet)
+        assertTrue("left border", near(bmp.getPixel(0, midY), stroke, 6))
+        // scrolled to the end, the LEFT side is the faded one
+        sc.scrollTo(CustomGridScrollMath.maxScroll(sc.contentWidthPx(), sc.width), 0)
+        val atEnd = r.drawFrame()
+        assertTrue("left border under the fade", near(atEnd.getPixel(0, midY), stroke, 6))
+        assertTrue("top border, left end", near(atEnd.getPixel((24 * d).toInt(), 0), stroke, 6))
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun `at 320dp the chevron's strip hides the key caps under it - the arrow never sits on a letter`() {
+        val r = open()
+        val sc = r.scroller()
+        assertTrue(sc.canScrollRight())
+        val bmp = r.drawFrame()
+        val d = r.d
+        val fill = Color.parseColor("#0C0B12")
+        val frameW = bmp.width
+        val cx = frameW - (3 * d).toInt()                                    // inside the strip's solid part
+        val mid = bmp.height / 2
+        var checked = 0
+        for (yDp in listOf(14, 30, 46, 63, 93, 110, 126, 140)) {
+            val y = (yDp * d).toInt()
+            if (Math.abs(y - mid) < (6 * d).toInt()) continue                // the chevron itself
+            assertTrue("a key cap shows through the strip at y=${yDp}dp: ${Integer.toHexString(bmp.getPixel(cx, y))}", near(bmp.getPixel(cx, y), fill, 14))
+            checked++
+        }
+        assertTrue(checked >= 6)
+        // and the chevron is drawn: some light pixel in the middle of the strip
+        var light = 0
+        for (yy in (mid - (5 * d).toInt())..(mid + (5 * d).toInt())) for (xx in (frameW - (14 * d).toInt()) until frameW - 1)
+            if (Color.red(bmp.getPixel(xx, yy)) > 120) light++
+        assertTrue("chevron pixels: $light", light > 4)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xxhdpi")
+    fun `a revealed key is brought clear of the fade strip, not left half under it`() {
+        val r = open()
+        val sc = r.scroller(); sc.animateReveal = false
+        r.tap(r.cell(0, 9)); r.relayout()
+        val (l, rt) = contentSpan(r.cell(0, 9), sc)
+        // P is the last column: the grid ends under it, so it cannot go further than the end; the key before it clears the strip
+        r.tap(r.cell(0, 9)); r.tap(r.cell(0, 6)); r.relayout()
+        val (l6, r6) = contentSpan(r.cell(0, 6), sc)
+        val strip = sc.edgeStripPx
+        assertTrue("column 7 ($l6..$r6) clears the right strip (view ${sc.scrollX}..${sc.scrollX + sc.width}, strip $strip)",
+            r6 <= sc.scrollX + sc.width - strip + 1 || sc.scrollX >= CustomGridScrollMath.maxScroll(sc.contentWidthPx(), sc.width))
+        assertTrue(l >= 0 && rt > l)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xxhdpi")
+    fun `adding a column scrolls the new last column into view`() {
+        val r = open()
+        val sc = r.scroller(); sc.animateReveal = false
+        assertEquals(0, sc.scrollX)
+        r.tap(r.byDesc("Add a column")!!)
+        r.relayout()
+        val (l, rt) = contentSpan(r.cell(0, 10), sc)
+        assertTrue("scrolled to the new column: ${sc.scrollX}", sc.scrollX > 0)
+        assertTrue("the new column $l..$rt is on screen in ${sc.scrollX}..${sc.scrollX + sc.width}", l >= sc.scrollX && rt <= sc.scrollX + sc.width)
+        assertEquals("Row 1, column 11: empty", r.cellDesc(0, 10))
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xxhdpi")
+    fun `a reveal glides, unless the app or the system asks for reduced motion - then it jumps`() {
+        // (a HorizontalScrollView jumps when its last scroll was under 250 ms ago, and a fresh Robolectric clock is nearer 0 than that)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
+        val r = open()
+        val sc = r.scroller()                               // animateReveal stays on
+        r.tap(r.cell(0, 9)); r.relayout()
+        assertTrue("a glide has been started, not arrived: target ${sc.lastRevealTarget}, now ${sc.scrollX}", sc.lastRevealTarget > 0 && sc.scrollX < sc.lastRevealTarget)
+        val app = RuntimeEnvironment.getApplication()
+        app.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE).edit().putBoolean("reduced_motion", true).commit()
+        try {
+            val still = open()
+            val sc2 = still.scroller()
+            still.tap(still.cell(0, 9)); still.relayout()
+            assertTrue(sc2.lastRevealTarget > 0)
+            assertEquals("reduced motion: straight there", sc2.lastRevealTarget, sc2.scrollX)
+        } finally {
+            app.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE).edit().remove("reduced_motion").commit()
+        }
+    }
+
+    @Test
+    fun `the Pick key dialog scrolls - its content is taller than a short window`() {
+        val r = open()
+        r.tap(r.byDesc("Add a column")!!)
+        r.tap(r.cell(1, 10)); r.tap(r.text("Pick key…")!!)
+        val dlg = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog() as AlertDialog
+        val hash = allHidden(dlg.window!!.decorView).first { it.contentDescription == "Hash" }
+        var scroll: ScrollView? = null
+        var cur: View? = hash
+        while (cur != null && scroll == null) { scroll = cur as? ScrollView; cur = cur.parent as? View }
+        assertNotNull("the picker's content sits in a ScrollView", scroll)
+        // everything is still reachable and tappable inside it
+        assertTrue(allHidden(scroll!!).any { it is TextView && it.text.toString() == "Clear this key" })
+        hash.performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals("Row 2, column 11: hash", r.cellDesc(1, 10))
+    }
+
+    @Test
+    fun `the scroll caption is read to TalkBack as something it can act on, not as a strip it cannot reach`() {
+        val r = open()
+        val caption = r.textContaining("Swipe the grid sideways")!!
+        assertTrue("the printed caption keeps the strip for people who can see it", caption.text.toString().contains("strip"))
+        val spoken = caption.contentDescription.toString()
+        assertFalse("TalkBack is not pointed at the hidden strip: $spoken", spoken.contains("strip"))
+        assertTrue(spoken.contains("scroll", ignoreCase = true))
+    }
+
+    @Test
+    fun `the Advanced raw JSON help lists the punctuation tokens along with the others`() {
+        val r = open()
+        val help = allHidden(r.editor).filterIsInstance<TextView>().map { it.text.toString() }.firstOrNull { it.contains("pipe-separated") }
+        assertNotNull("the JSON help text", help)
+        for (t in KbConfig.CUSTOM_GRID_PUNC_TOKENS.keys + listOf("space", "bksp", "enter", "shift")) assertTrue("'$t' is documented", help!!.contains(t))
+    }
+
+    private fun assertChipStatusSizesMatch(what: String) {
+        val states = listOf<Pair<String, () -> Rig>>(
+            "starter" to { open() },
+            "legacy (default spots)" to { open(savedGrid = legacy) },
+            "no shift tile" to { open { it.putString("row_items", "sym,emoji,tools,pad,clip,punct,ctrl,alt") } },
+            "shift on the Trackpad Row, none placed" to { open(savedGrid = """["QWERTYUIOP","ASDFGHJKL|bksp","ZXCV|space|space|BNM|enter"]""") },
+            "two bars" to { open(savedGrid = """["QWERTYUIOP","ASDFGHJKL|bksp","ZXCV|space|B|space|NM|enter"]""") },
+        )
+        for ((name, make) in states) {
+            val r = make(); r.relayout()
+            val sizes = r.chipStatuses().map { it.textSize }
+            assertEquals("$what / $name: four chips", 4, sizes.size)
+            assertEquals("$what / $name: the four states are drawn at one size, got $sizes (${r.chipStatuses().map { it.text }})", 1, sizes.toSet().size)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun `at 320dp the four chip states are the same size`() = assertChipStatusSizesMatch("320dp")
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xxhdpi")
+    fun `at 360dp the four chip states are the same size`() = assertChipStatusSizesMatch("360dp")
 }

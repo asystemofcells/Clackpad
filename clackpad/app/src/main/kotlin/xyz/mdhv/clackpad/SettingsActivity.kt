@@ -1617,12 +1617,10 @@ class SettingsActivity : Activity() {
             addView(gridBox, android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        val gridFrame = android.widget.FrameLayout(this).apply {
-            background = GradientDrawable().apply {
-                cornerRadius = 14*d; setColor(Color.parseColor("#0C0B12"))
-                setStroke((1*d).toInt().coerceAtLeast(1), Color.parseColor("#242231"))
-            }
-            clipToOutline = true
+        // The box draws its own fill and outline (CustomGridFrame): the outline stays above the scroller's edge fades.
+        val gridFrame = CustomGridFrame(this).apply {
+            fillColor = Color.parseColor("#0C0B12"); strokeColor = Color.parseColor("#242231")
+            radiusPx = 14*d; strokePx = (1*d).coerceAtLeast(1f)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = (8*d).toInt() }
@@ -1644,6 +1642,8 @@ class SettingsActivity : Activity() {
         val scrollHint = TextView(this).apply {
             textSize = 11.5f; setTextColor(SUB)
             text = "Swipe the grid sideways, or drag in the strip above, to reach every column."
+            // The strip above is a pointer aid and hidden from TalkBack; what a TalkBack user can do is scroll the grid itself.
+            contentDescription = "The key grid is wider than the screen. Scroll it sideways with TalkBack's scroll actions or a two-finger swipe to reach every column."
             setPadding((2*d).toInt(), (2*d).toInt(), 0, 0)
             visibility = View.GONE
         }
@@ -1802,9 +1802,15 @@ class SettingsActivity : Activity() {
                 isClickable = cur.isNotEmpty()
                 if (cur.isNotEmpty()) setOnClickListener { model.clear(r, c); selCell = null; commit(); dlg.dismiss() }
             })
+            // The picker is 520dp tall in all (letters, specials, punctuation, Clear): on a short window or a landscape
+            // phone the dialog is shorter than that, so the content scrolls instead of being cut off.
+            val dvScroll = android.widget.ScrollView(this).apply {
+                isFillViewport = false
+                addView(dv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
             dlg = android.app.AlertDialog.Builder(this)
                 .setTitle("Row ${r + 1}, Column ${c + 1}")
-                .setView(dv)
+                .setView(dvScroll)
                 .setNegativeButton("Cancel", null)
                 .create()
             dlg.show()
@@ -2056,14 +2062,16 @@ class SettingsActivity : Activity() {
                 pair.forEachIndexed { i, sp ->
                     val cells = model.count(sp.token)
                     val fixed = sp.token in KbConfig.CUSTOM_GRID_FIXED_TOKENS
+                    // The state is ONE short line of at most 12 characters, so all four chips draw it at the same size even in a
+                    // 72dp text column (320dp): the long form is the chip's spoken description, below.
                     val (status, color) = when {
                         sp.isSpace && cells > 0 -> {
                             val bars = model.spaceBars()
-                            (if (bars == 1) "placed · $cells wide" else "placed · $bars bars") to FG
+                            (if (bars == 1) "$cells wide" else "$bars bars") to FG
                         }
-                        cells > 0 -> (if (cells == 1) "placed" else "placed · ×$cells") to FG
+                        cells > 0 -> (if (cells == 1) "placed" else "placed ×$cells") to FG
                         fixed -> "default spot" to AMBER
-                        shiftOnRow -> "on Trackpad Row" to SUB
+                        shiftOnRow -> "Trackpad Row" to SUB
                         else -> "not on board" to AMBER
                     }
                     // TalkBack gets the long form of the short line above.
@@ -2244,13 +2252,15 @@ class SettingsActivity : Activity() {
         // ── rows / columns ───────────────────────────────────────────────────────────────────────
         fun keyNames(cells: List<String>): String = cells.joinToString(", ") { if (CustomGridModel.isLetter(it)) it else keyName(it) }
         lateinit var rebuildControls: () -> Unit
-        fun reshape(change: () -> Boolean, limitMsg: String) {
+        fun reshape(change: () -> Boolean, limitMsg: String, after: () -> Unit = {}) {
             if (!change()) { toast(limitMsg); return }
             selCell = null; armedKey = null
+            after()
             commit(); rebuildControls()
         }
         fun addRow() = reshape({ model.addRow() }, "Up to ${CustomGridModel.MAX_ROWS} rows")
-        fun addCol() = reshape({ model.addCol() }, "Up to ${CustomGridModel.MAX_COLS} columns")
+        // a new column is added at the far end, off screen on a phone: scroll it into view so the tap visibly did something
+        fun addCol() = reshape({ model.addCol() }, "Up to ${CustomGridModel.MAX_COLS} columns") { gridScroll.revealColumns(model.cols - 1, model.cols - 1) }
         fun removeRow() {
             if (model.rowCount <= CustomGridModel.MIN_ROWS) return
             val lost = model.keysInRow(model.rowCount - 1)
@@ -2366,7 +2376,7 @@ class SettingsActivity : Activity() {
             fixMultilineCaret(this)
         }
         advancedBody.addView(hintRow("Advanced: define your own key grid as JSON.", d,
-            more = "A JSON array of row strings — uppercase A-Z for a letter, space for a blank. All 26 letters must appear exactly once across every row combined, or the grid is ignored and the keyboard falls back to Staggered. A row can instead hold special keys: write that row as pipe-separated cells, e.g. \"A|B|space|space|enter\" — the cells are letters, blank (nothing between the pipes), or space, bksp, enter, shift. Side-by-side space cells make one wide spacebar."))
+            more = "A JSON array of row strings — uppercase A-Z for a letter, space for a blank. All 26 letters must appear exactly once across every row combined, or the grid is ignored and the keyboard falls back to Staggered. A row can instead hold special keys: write that row as pipe-separated cells, e.g. \"A|B|space|space|enter\" — the cells are letters, blank (nothing between the pipes), or space, bksp, enter, shift, or one of the punctuation keys: comma, period, question, exclaim, apostrophe, colon, semicolon, hyphen, at, hash. Side-by-side space cells make one wide spacebar."))
         advancedBody.addView(jsonField)
         wrap.addView(advancedToggle)
         wrap.addView(advancedBody)
