@@ -19,7 +19,7 @@ import kotlin.math.hypot
  *
  * Used by [ToolsTypeScaleTest] (the guard) and [ToolsTextCensusRenderTest] (the before/after table).
  */
-class TextCensus(bitmap: Bitmap) : Canvas(bitmap) {
+class TextCensus(bitmap: Bitmap, private val ignoreClips: Boolean = false) : Canvas(bitmap) {
 
     class Run(
         val text: String,
@@ -50,6 +50,15 @@ class TextCensus(bitmap: Bitmap) : Canvas(bitmap) {
 
     val runs = ArrayList<Run>()
     private val tmpRect = Rect()
+
+    // With [ignoreClips] a clip never narrows the canvas: a scrolling view's text beyond its viewport is drawn (and recorded)
+    // instead of culled (a StaticLayout skips the lines a clip hides), so a test can see where the WHOLE content sits.
+    override fun clipRect(left: Float, top: Float, right: Float, bottom: Float): Boolean =
+        if (ignoreClips) true else super.clipRect(left, top, right, bottom)
+    override fun clipRect(rect: RectF): Boolean = if (ignoreClips) true else super.clipRect(rect)
+    override fun clipRect(rect: Rect): Boolean = if (ignoreClips) true else super.clipRect(rect)
+    override fun clipRect(left: Int, top: Int, right: Int, bottom: Int): Boolean =
+        if (ignoreClips) true else super.clipRect(left, top, right, bottom)
 
     private fun scaleNow(): Float {
         val m = Matrix()
@@ -130,10 +139,10 @@ class TextCensus(bitmap: Bitmap) : Canvas(bitmap) {
         }
 
         /** Draws [root] (already laid out) onto a [TextCensus] and returns it. */
-        fun of(root: View): TextCensus {
+        fun of(root: View, ignoreClips: Boolean = false): TextCensus {
             dropSoftwareLayers(root)
             val bmp = Bitmap.createBitmap(root.width.coerceAtLeast(1), root.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-            return TextCensus(bmp).also { root.draw(it) }
+            return TextCensus(bmp, ignoreClips).also { root.draw(it) }
         }
 
         /** One line per run, biggest first — the census file's body. */

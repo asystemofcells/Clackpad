@@ -343,6 +343,10 @@ class RecoveryTabView @JvmOverloads constructor(
         val targets: List<Target>,
         /** How far the block can scroll (design units): the open privacy note can run past the body. */
         val maxScroll: Float,
+        /** The strip at the foot that holds the [ScrollHint] chevron while the block scrolls, else 0. */
+        val gutter: Float,
+        /** The whole block's height from the top of the body to its last pixel and its bottom padding, scroll undone. */
+        val contentH: Float,
     )
 
     private fun duW(): Float = if (scale > 0f) width / scale else 0f
@@ -423,11 +427,16 @@ class RecoveryTabView @JvmOverloads constructor(
         // pushes things up when it wouldn't otherwise fit below.
         var top = max(EDGE_PAD, (h - closedH) / 2f)
         var maxScroll = 0f
+        var gutter = 0f
+        var contentH = h
         if (note != null) {
             val overflow = top + closedH + NOTE_GAP + note.height - (h - EDGE_PAD)
             if (overflow > 0f) top = max(EDGE_PAD, top - overflow)
-            // Still taller than the body (the note at body size is several lines): the block scrolls.
-            maxScroll = (top + closedH + NOTE_GAP + note.height + EDGE_PAD - h).coerceAtLeast(0f)
+            // Still taller than the body (the note at body size is several lines): the block scrolls, and the
+            // ScrollHint's strip at the foot says so (the chevron never draws over the text).
+            contentH = top + closedH + NOTE_GAP + note.height + EDGE_PAD
+            gutter = ScrollHint.gutterFor(contentH, h)
+            maxScroll = (contentH - (h - gutter)).coerceAtLeast(0f)
             top -= ctlScroll.coerceIn(0f, maxScroll)
         }
 
@@ -473,7 +482,7 @@ class RecoveryTabView @JvmOverloads constructor(
 
         return Controls(
             headline, headLayout, headIcon, headTextX, headCenterY,
-            labelX, labelCenterY, labelAlign, track, note, noteLeft, noteTop, targets, maxScroll,
+            labelX, labelCenterY, labelAlign, track, note, noteLeft, noteTop, targets, maxScroll, gutter, contentH,
         )
     }
 
@@ -537,6 +546,15 @@ class RecoveryTabView @JvmOverloads constructor(
         return x * scale to y * scale
     }
 
+    /** The control block's scrolling: (the strip at its foot that holds the chevron, how far it scrolls, how tall it is), design units. */
+    internal fun controlsScrollForTest(): Triple<Float, Float, Float> = computeControls().let { Triple(it.gutter, it.maxScroll, it.contentH) }
+    internal fun scrollControlsForTest(du: Float) { ctlScroll = du; invalidate() }
+    internal fun scrollHintChevronBoxPxForTest(): RectF? {
+        val c = computeControls()
+        if (c.gutter <= 0f) return null
+        val b = scrollHint.chevronBox(duW(), duH() - c.gutter)
+        return RectF(b.left * scale, b.top * scale, b.right * scale, b.bottom * scale)
+    }
     internal fun infoHitRectPxForTest(): RectF? = targetHitRectPxForTest(TARGET_INFO)
     internal fun showingControlsForTest(): Boolean = showingControls()
     internal fun infoOpenForTest(): Boolean = infoOpen
@@ -874,7 +892,20 @@ class RecoveryTabView @JvmOverloads constructor(
         canvas.restore()
     }
 
+    private val scrollHint = ScrollHint()
+
     private fun drawControls(canvas: Canvas, c: Controls) {
+        if (c.gutter <= 0f) { drawControlsBlock(canvas, c); return }
+        // a scrolling block: its text is cut at the strip that holds the chevron, which then never lands on a word
+        val w = duW(); val viewBottom = duH() - c.gutter
+        canvas.save()
+        canvas.clipRect(0f, 0f, w, viewBottom)
+        drawControlsBlock(canvas, c)
+        canvas.restore()
+        scrollHint.draw(canvas, w, 0f, viewBottom, c.contentH, ctlScroll.coerceIn(0f, c.maxScroll), c.maxScroll, Color.BLACK)
+    }
+
+    private fun drawControlsBlock(canvas: Canvas, c: Controls) {
         drawIconRes(canvas, R.drawable.ic_tools_recents, c.headIcon.centerX(), c.headIcon.centerY(), c.headIcon.width(), env.theme.glowColor)
         canvas.save()
         canvas.translate(c.headTextX, c.headCenterY - c.headLayout.height / 2f)

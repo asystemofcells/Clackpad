@@ -161,6 +161,16 @@ class ClipFlowMathTest {
         assertEquals("Find fast", ClipFlowMath.SAMPLES.last().first)
     }
 
+    @Test
+    fun `every help card has a short tip for a body too short to hold it whole`() {
+        assertEquals(ClipFlowMath.SAMPLES.map { it.first }.toSet(), ClipFlowMath.SAMPLES_COMPACT.keys)
+        for ((header, tip) in ClipFlowMath.SAMPLES) {
+            val compact = ClipFlowMath.SAMPLES_COMPACT.getValue(header)
+            assertTrue("$header: the short tip (${compact.length} chars) is not shorter than the full one (${tip.length})", compact.length < tip.length)
+            assertTrue("$header: the short tip must be short enough for three lines (${compact.length} chars)", compact.length <= 56)
+        }
+    }
+
     // round-7/item4 — `CLIP_SEARCH_KEYS is a-z then 0-9, 36 keys` deleted
     // along with `ClipFlowMath.CLIP_SEARCH_KEYS` itself: every mini keyboard
     // that vocabulary served now hands off to the real keyboard instead

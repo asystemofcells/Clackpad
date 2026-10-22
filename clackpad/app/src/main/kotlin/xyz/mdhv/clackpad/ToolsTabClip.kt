@@ -228,6 +228,9 @@ class ClipTabView(
         const val CARD_CONTENT_W = 573f // `.cpclip-card{width:573px}`
         const val CARD_RADIUS = 28.5f // 32 du (24 px) on the centred card
         const val CARD_PAD_V = 56f
+        /** A card shorter than [SHORT_CARD_H] (local units: the landscape board's) pads its top and bottom by this. */
+        const val CARD_PAD_V_SHORT = 30f
+        const val SHORT_CARD_H = 440f
         const val CARD_PAD_H = 48f
         /** The centred card is drawn magnified by this ([ClipFlowMath.CARD_W] over [CARD_CONTENT_W]): a LOCAL size of
          *  `du / CARD_MAG` reads as that many design units on the card the reader is looking at; the cards beside it
@@ -245,6 +248,8 @@ class ClipTabView(
         const val AFF_FONT = ToolsType.CAPTION / CARD_MAG
         const val AFF_BOTTOM = 20f
         const val AFF_PAD_H = 40f
+        /** A finger's least touch box, dp, each way. */
+        const val MIN_HIT_DP = 44f
         const val PIN_SIZE = 57.6f // calc(48px*var(--keyh,1)) at CFG.keyH's default 1.2
         const val PIN_MARGIN = 14f
         const val PIN_FONT = 26f
@@ -827,7 +832,9 @@ class ClipTabView(
     }
 
     private fun drawSampleCard(canvas: Canvas, box: RectF, header: String, tip: String, alphaMul: Float) {
-        var y = box.top + CARD_PAD_V
+        // A short card (the landscape board's) trades some of its padding for text room.
+        val padV = if (box.height() < SHORT_CARD_H) CARD_PAD_V_SHORT else CARD_PAD_V
+        var y = box.top + padV
         boldTextPaint.color = withAlpha(env.theme.glowColor, alphaMul)
         boldTextPaint.textSize = SHDR_FONT
         boldTextPaint.textAlign = Paint.Align.LEFT
@@ -849,14 +856,21 @@ class ClipTabView(
         val tp = TextPaint(textPaint)
         val availW = (box.width() - 2 * CARD_PAD_H).coerceAtLeast(1f).roundToInt()
         val add = cssLeading(tp, STIP_LINE_MULT)
-        val tipLines = ((box.bottom - CARD_PAD_V - y) / (tp.textSize * STIP_LINE_MULT)).toInt().coerceAtLeast(1)
-        val layout = StaticLayout.Builder.obtain(tip, 0, tip.length, tp, availW)
+        val tipLines = ((box.bottom - padV - y) / (tp.textSize * STIP_LINE_MULT)).toInt().coerceAtLeast(1)
+        fun build(text: String, maxLines: Int) = StaticLayout.Builder.obtain(text, 0, text.length, tp, availW)
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
             .setLineSpacing(add, 1f)
             .setIncludePad(false)
-            .setMaxLines(tipLines)
+            .setMaxLines(maxLines)
             .setEllipsize(TextUtils.TruncateAt.END)
             .build()
+        // The whole tip when it fits the card; else its short form; an ellipsis only as the last resort.
+        var layout = build(tip, Int.MAX_VALUE)
+        if (layout.lineCount > tipLines) {
+            val compact = ClipFlowMath.SAMPLES_COMPACT[header] ?: tip
+            layout = build(compact, Int.MAX_VALUE)
+            if (layout.lineCount > tipLines) layout = build(compact, tipLines)
+        }
         canvas.save()
         canvas.translate(box.left + CARD_PAD_H, y + add / 2f)
         layout.draw(canvas)
@@ -1392,19 +1406,24 @@ class ClipTabView(
     private fun isOverPinBadge(duX: Float, duY: Float): Boolean {
         val r = computeRegions()
         val f = liveFrames(r.flowRect, displayedSetLength()).getOrNull(touchedFlatIndex) ?: return false
+        return pinHitRect(r, f).contains(duX, duY)
+    }
+
+    /** The touch box of card [f]'s pin badge, screen design units: the card's top-right corner, at least
+     *  [MIN_HIT_DP] each way and always covering the badge (a 17 dp badge on its own is a hard target for a thumb).
+     *  It stays inside the card: a touch outside it is on no card, and the badge already hugs that corner. */
+    private fun pinHitRect(r: Regions, f: ClipFlowMath.CardFrame): RectF {
         // Same local→screen mapping drawCard's own canvas.translate(cx,cy);
         // canvas.scale(s,s) applies: local (x,y), origin at the card's own
         // centre, maps to screen (cx+x*s, cy+y*s).
         val p = placeCard(r.flowRect, f)
-        val pinLocal = RectF(
-            p.localHalfW - PIN_MARGIN - PIN_SIZE, -p.localHalfH + PIN_MARGIN,
-            p.localHalfW - PIN_MARGIN, -p.localHalfH + PIN_MARGIN + PIN_SIZE,
-        )
-        val pinScreen = RectF(
-            p.cx + pinLocal.left * p.s, p.cy + pinLocal.top * p.s,
-            p.cx + pinLocal.right * p.s, p.cy + pinLocal.bottom * p.s,
-        )
-        return pinScreen.contains(duX, duY)
+        val minDu = MIN_HIT_DP * resources.displayMetrics.density / env.scale
+        val reach = (PIN_MARGIN + PIN_SIZE) * p.s
+        val right = p.cx + p.localHalfW * p.s
+        val top = p.cy - p.localHalfH * p.s
+        val w = maxOf(reach, minOf(minDu, 2f * p.localHalfW * p.s))
+        val h = maxOf(reach, minOf(minDu, 2f * p.localHalfH * p.s))
+        return RectF(right - w, top, right, top + h)
     }
 
     /** Hit-test for the armed card's bar: [ArmedRow.target] of a copy of the
@@ -1609,6 +1628,14 @@ class ClipTabView(
 
     /** Test-only: pixels per design unit this tab is drawn at. */
     internal fun scaleForTest(): Float = env.scale
+
+    /** Test-only: the pin badge's touch box (design units) on the card nearest the middle, or null with no clips. */
+    internal fun pinHitRectForTest(): RectF? {
+        if (allClips.isEmpty()) return null
+        val r = computeRegions()
+        val f = liveFrames(r.flowRect, displayedSetLength()).filter { isDrawn(r, it) }.minByOrNull { it.distance } ?: return null
+        return pinHitRect(r, f)
+    }
 
     /** Test-only: where the flow is in SLOT units right now — the centred
      *  slot's index plus the sub-slot finger/roll offset. Continuous through

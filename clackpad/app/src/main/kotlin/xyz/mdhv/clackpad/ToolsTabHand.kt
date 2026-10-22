@@ -71,7 +71,10 @@ class HandTabView(context: Context, private val host: ToolsHost, private val env
         private const val MIN_HIT_DP = 44f
         /** What the chip is drawn as tall, inside its [minHit]-tall touch box. */
         private const val CHIP_H = 116f
-        private const val CHIP_PAD_H = 14f
+        /** Room between a chip's text and its own border (it was 14 du: "Right hand" read as touching its frame). */
+        private const val CHIP_PAD_H = 28f
+        /** Half the gap between two neighbouring chips (each chip's touch box is inset by this, so they never touch). */
+        private const val CHIP_INSET_H = 9f
         private const val GROUP_GAP = 40f
         /** The landscape panel (wide and short): the status pill and the chips share a row. */
         private const val COMPACT_MAX_H = 520f
@@ -256,7 +259,7 @@ class HandTabView(context: Context, private val host: ToolsHost, private val env
             }
         }
         val insetV = ((minHit - u(CHIP_H)) / 2f).roundToInt().coerceAtLeast(0)
-        val insetH = u(5f).roundToInt()
+        val insetH = u(CHIP_INSET_H).roundToInt()
         background = InsetDrawable(chip, insetH, insetV, insetH, insetV)
         // After the background, which resets padding to its insets.
         setPadding(u(CHIP_PAD_H).roundToInt() + insetH, 0, u(CHIP_PAD_H).roundToInt() + insetH, 0)

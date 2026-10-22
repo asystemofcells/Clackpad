@@ -176,6 +176,10 @@ class PwGenTabView(
         private const val PREVIEW_RADIUS = 26f
         /** The generated text is what the tab is for: [ToolsType.BODY]. */
         private const val PREVIEW_FONT = ToolsType.BODY
+        /** Two lines of the generated text sit tighter than the one line's air: line pitch (x the font's own line box)... */
+        private const val TWO_LINE_LEADING = 1.05f
+        /** ...and the box's top and bottom padding, du (a one-line text has [PREVIEW_PAD_V_MIN]). */
+        private const val TWO_LINE_PAD_V = 6f
         private const val PREVIEW_LETTER_SPACING_EM = 0.03f // CSS letter-spacing:.03em (Paint.letterSpacing is EM already)
         private const val PREVIEW_GAP = 20f          // .cppwgen-bigpreview{gap:20px}
         private const val EYE_SIZE = 48f             // .cppwgen-eye{width:48px;height:48px}
@@ -448,6 +452,15 @@ class PwGenTabView(
     internal fun sideButtonRectsForTest(): List<RectF> = (leftButtons + rightButtons).map { RectF(it.rect) }
     internal fun kindForTest(): String = genKind
     internal fun currentTextForTest(): String = currentDisplayText()
+    /** Drags the slider to [pct] (0..1) of its track, as a finger would: the length (or word / digit count) follows. */
+    internal fun sliderToForTest(pct: Float) {
+        updateSliderFromTouch(sliderTrackRect.left + pct.coerceIn(0f, 1f) * sliderTrackRect.width())
+        invalidate()
+    }
+    internal fun setModeForTest(mode: PwMode) { selectDialItem(mode.name, recenter = true) }
+    internal fun previewFitIdentityForTest(): Any? = previewFitCache
+    internal fun previewLinesForTest(): List<String>? = previewFitCache?.lines
+    internal fun setShowForTest(show: Boolean) { pwShow = show; invalidate() }
     internal fun titleTextForTest(): String = titleText()
     internal fun pressedKindForTest(): String? = kindPressed
     internal fun seamForTest(): Float = kindTrack.centerX()
@@ -894,23 +907,19 @@ class PwGenTabView(
         val padH = PREVIEW_PAD_H * scale
         val textAreaRight = if (showEye) previewRect.right - padH - eyeSize - PREVIEW_GAP * scale else previewRect.right - padH
         val textAreaLeft = previewRect.left + padH
-        val twoLines = previewFit(text, textAreaRight - textAreaLeft, previewRect.height() - 2 * PREVIEW_PAD_V_MIN * scale)
-        if (!twoLines) {
-            val fm = previewText.fontMetrics
-            canvas.drawText(text, (textAreaLeft + textAreaRight) / 2f, previewRect.centerY() - (fm.ascent + fm.descent) / 2f, previewText)
+        val fit = previewFit(text, textAreaRight - textAreaLeft, previewRect.height())
+        previewText.textSize = fit.sizePx
+        previewText.getFontMetrics(previewFm)
+        val cx = (textAreaLeft + textAreaRight) / 2f
+        val lines = fit.lines
+        if (lines == null) {
+            canvas.drawText(text, cx, previewRect.centerY() - (previewFm.ascent + previewFm.descent) / 2f, previewText)
         } else {
-            val tp = android.text.TextPaint(previewText)
-            val w = (textAreaRight - textAreaLeft).roundToInt().coerceAtLeast(1)
-            val layout = android.text.StaticLayout.Builder.obtain(text, 0, text.length, tp, w)
-                .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
-                .setLineSpacing(0f, 1.15f)
-                .setIncludePad(false)
-                .setMaxLines(2)
-                .build()
-            canvas.save()
-            canvas.translate((textAreaLeft + textAreaRight) / 2f - w / 2f, previewRect.centerY() - layout.height / 2f)
-            layout.draw(canvas)
-            canvas.restore()
+            // Two lines, each drawn centred by the same CENTER-aligned paint as the one-line case (no layout, so no second
+            // centring to double up): the block of both is centred on the box.
+            val lineH = (previewFm.descent - previewFm.ascent) * TWO_LINE_LEADING
+            val top = previewRect.centerY() - lineH
+            for ((i, line) in lines.withIndex()) canvas.drawText(line, cx, top + lineH * i - previewFm.ascent, previewText)
         }
         if (showEye) {
             eyeRect = RectF(previewRect.right - padH - eyeSize, previewRect.centerY() - eyeSize / 2f, previewRect.right - padH, previewRect.centerY() + eyeSize / 2f)
@@ -920,34 +929,78 @@ class PwGenTabView(
         }
     }
 
+    /** The generated text's fit: [sizePx], on one line (when [lines] is null) or on the two [lines]. */
+    private class PreviewFit(
+        val text: String, val maxW: Float, val boxH: Float, val base: Float,
+        val sizePx: Float, val lines: List<String>?,
+    )
+
+    private var previewFitCache: PreviewFit? = null
+    private val previewFm = Paint.FontMetrics()
+
     /**
-     * Sets [previewText]'s size for [text] in a [maxW] x [maxH] box and says whether it takes two lines.
-     * One line at [ToolsType.BODY] when it fits; else narrowed down to [PREVIEW_MIN_DU] (12 sp on the 405 dp
-     * phone), never further while it still fits one line; else a TWO-line wrap at the largest size that
-     * fits both ways — the passwords the slider allows past ~37 characters (it goes to 64), the one case
-     * the generated text is set under 12 sp (never under 9 dp).
+     * How [text] sits in the [boxH]-tall preview box with [maxW] to write in, cached on what the answer depends on (the
+     * text, the box and the base size), so a draw while nothing changed costs a compare: the search measures the text up
+     * to ~30 times. One line at [ToolsType.BODY] when it fits; else narrowed down to [PREVIEW_MIN_DU] (12 sp on the 405 dp
+     * phone), never further while it still fits one line; else TWO lines at the largest size that fits both ([splitPreview]
+     * halves, drawn centred, with the leading and padding a two-line block can spare) — the passwords the slider allows past
+     * ~37 characters (it goes to 64), which come out at 12 sp on the phone. Only a text that fits at no size over 9 dp
+     * ends on an ellipsis, never losing its end without a mark.
      */
-    private fun previewFit(text: String, maxW: Float, maxH: Float): Boolean {
+    private fun previewFit(text: String, maxW: Float, boxH: Float): PreviewFit {
         // the box's own height caps the type (a very short body): a line of text is ~1.2 x its size
+        val maxH = boxH - 2 * PREVIEW_PAD_V_MIN * scale
         val base = minOf(fontPx(PREVIEW_FONT, MIN_BODY_DP), maxH / 1.2f).coerceAtLeast(1f)
+        previewFitCache?.let { if (it.text == text && it.maxW == maxW && it.boxH == boxH && it.base == base) return it }
+        val fit = computePreviewFit(text, maxW, boxH, base)
+        previewFitCache = fit
+        return fit
+    }
+
+    private fun computePreviewFit(text: String, maxW: Float, boxH: Float, base: Float): PreviewFit {
         val floor = minOf(base, maxOf(PREVIEW_MIN_DU * scale, MIN_PREVIEW_DP * density))
         var px = base
         while (true) {
             previewText.textSize = px
-            if (previewText.measureText(text) <= maxW) return false
+            if (previewText.measureText(text) <= maxW) return PreviewFit(text, maxW, boxH, base, px, null)
             if (px - 1f < floor) break
             px -= 1f
         }
-        px = base
+        val split = splitPreview(text)
+        val l1 = text.substring(0, split)
+        val l2 = text.substring(split)
+        val maxH2 = boxH - 2 * TWO_LINE_PAD_V * scale
         val hardFloor = 9f * density
+        px = base
         while (px > hardFloor) {
             previewText.textSize = px
-            val lineH = (previewText.fontMetrics.descent - previewText.fontMetrics.ascent) * 1.15f
-            if (previewText.measureText(text) <= 2f * maxW * 0.96f && 2f * lineH <= maxH) return true
+            val lineH = (previewText.fontMetrics.let { it.descent - it.ascent }) * TWO_LINE_LEADING
+            if (2f * lineH <= maxH2 && maxOf(previewText.measureText(l1), previewText.measureText(l2)) <= maxW) {
+                return PreviewFit(text, maxW, boxH, base, px, listOf(l1, l2))
+            }
             px -= 1f
         }
+        // not even at 9 dp: each line ends on an ellipsis rather than running off the box
         previewText.textSize = hardFloor
-        return true
+        val cut = listOf(l1, l2).map { android.text.TextUtils.ellipsize(it, android.text.TextPaint(previewText), maxW, android.text.TextUtils.TruncateAt.END).toString() }
+        return PreviewFit(text, maxW, boxH, base, hardFloor, cut)
+    }
+
+    /** Where a text too long for one line breaks in two: the middle of a random password or a PIN (every character is
+     *  as good a place as any, and halves are the biggest type both fit), else just after the separator nearest the
+     *  middle for words (a passphrase, a username) when one is near enough that neither half is short. */
+    private fun splitPreview(text: String): Int {
+        val mid = (text.length + 1) / 2
+        if (genKind == "username" || opts.mode == PwMode.PASSPHRASE) {
+            var best = -1
+            for (i in 0 until text.length - 1) {
+                if (text[i] == '-' || text[i] == ' ' || text[i] == '_' || text[i] == '.') {
+                    if (best < 0 || Math.abs(i + 1 - mid) < Math.abs(best - mid)) best = i + 1
+                }
+            }
+            if (best > 0 && Math.abs(best - mid) <= text.length / 4) return best
+        }
+        return mid
     }
 
     private fun drawStrength(canvas: Canvas) {

@@ -630,7 +630,9 @@ internal class DefineContentView(
             result?.let { System.identityHashCode(it) }, epoch, lang, lookupWord, handoffRefused,
             width, height, renderer.accent, langsOpen,
         )
-        if (!directBody && key != bodyKey) {
+        // (A test that draws the body straight onto its census canvas records it too, for the height: the scroll strip
+        // under a scrolling entry is part of what the reader gets, so a census must see the same viewport.)
+        if (key != bodyKey) {
             val rec = bodyPicture.beginRecording(r.duW.roundToInt().coerceAtLeast(1), BODY_RECORD_H)
             contentH = drawBody(rec, r.outRect, r.entryTop)
             bodyPicture.endRecording()

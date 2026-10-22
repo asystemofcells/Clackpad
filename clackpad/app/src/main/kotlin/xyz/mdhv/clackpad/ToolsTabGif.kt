@@ -287,9 +287,10 @@ class GifTabView(
     private companion object {
         // ── rail (.cpmediarail, CSS ~1642-1649 — shared with Stickers) ──
         const val RAIL_W = 152f
-        const val RAIL_PAD_TOP = 46f
         const val RAIL_ICON_SIZE = 66f
-        const val RAIL_GAP = 44f
+        /** A finger's least touch box, dp, each way: the rail grows to it where the reference's 152 du is less (the
+         *  405 dp phone: 37.6 dp), and each icon owns a box that tall (so the two icons sit one box apart). */
+        const val MIN_HIT_DP = 44f
 
         // ── search — round-7/item4: the box + mini keyboard this used to
         // lay out are GONE (search hands off to the REAL keyboard now — see
@@ -577,7 +578,8 @@ class GifTabView(
 
     // ── layout (design units) ────────────────────────────────────────────
 
-    private data class RailIconRect(val kind: RailIconKind, val rect: RectF)
+    /** [rect] is the glyph's drawn square, [hit] the (at least 44 dp) box that takes the tap. */
+    private data class RailIconRect(val kind: RailIconKind, val rect: RectF, val hit: RectF)
     private enum class RailIconKind { SEARCH, RECENTS }
 
     private class Regions(
@@ -588,26 +590,26 @@ class GifTabView(
         val scrollRect: RectF,
     )
 
+    /** [MIN_HIT_DP] in design units. */
+    private fun minHitDu(): Float = MIN_HIT_DP * resources.displayMetrics.density / env.scale
+
     private fun computeRegions(): Regions {
         val duW = toDu(width.toFloat())
         val duH = toDu(height.toFloat())
-        val railIcons = listOf(
-            RailIconRect(
-                RailIconKind.SEARCH,
-                RectF(
-                    (RAIL_W - RAIL_ICON_SIZE) / 2f, RAIL_PAD_TOP,
-                    (RAIL_W - RAIL_ICON_SIZE) / 2f + RAIL_ICON_SIZE, RAIL_PAD_TOP + RAIL_ICON_SIZE,
-                ),
-            ),
-            RailIconRect(
-                RailIconKind.RECENTS,
-                RectF(
-                    (RAIL_W - RAIL_ICON_SIZE) / 2f, RAIL_PAD_TOP + RAIL_ICON_SIZE + RAIL_GAP,
-                    (RAIL_W - RAIL_ICON_SIZE) / 2f + RAIL_ICON_SIZE, RAIL_PAD_TOP + RAIL_ICON_SIZE + RAIL_GAP + RAIL_ICON_SIZE,
-                ),
-            ),
-        )
-        val bodyLeft = RAIL_W
+        // The rail is as wide as a finger, and each icon owns a box one finger tall (two of them still fit the 91 dp
+        // landscape body); the glyphs sit in the middle of their boxes.
+        val railW = max(RAIL_W, minHitDu())
+        val hitH = minOf(minHitDu(), duH / 2f).coerceAtLeast(RAIL_ICON_SIZE)
+        fun icon(kind: RailIconKind, i: Int): RailIconRect {
+            val cy = hitH * i + hitH / 2f
+            return RailIconRect(
+                kind,
+                RectF(railW / 2f - RAIL_ICON_SIZE / 2f, cy - RAIL_ICON_SIZE / 2f, railW / 2f + RAIL_ICON_SIZE / 2f, cy + RAIL_ICON_SIZE / 2f),
+                RectF(0f, hitH * i, railW, hitH * (i + 1)),
+            )
+        }
+        val railIcons = listOf(icon(RailIconKind.SEARCH, 0), icon(RailIconKind.RECENTS, 1))
+        val bodyLeft = railW
         val bodyW = (duW - bodyLeft).coerceAtLeast(0f)
 
         // round-7/item4 — the in-panel search box + mini keyboard that used
@@ -642,6 +644,10 @@ class GifTabView(
     internal val flingForTest: FlingScroller get() = fling
     internal fun scrollForTest(): Float = scrollXDu
     internal fun maxScrollForTest(): Float = lastMaxScrollDu
+
+    /** Test seam: the rail icons' touch boxes (design units), top to bottom: search, recents. */
+    internal fun railHitRectsForTest(): List<RectF> = computeRegions().railIcons.map { RectF(it.hit) }
+    internal fun scaleForTest(): Float = env.scale
 
     /** Test seam: the centre (design units, view coordinates) of the rail's search icon. */
     internal fun searchIconCentreDuForTest(): android.graphics.PointF =
@@ -1017,7 +1023,7 @@ class GifTabView(
         }
         val r = computeRegions()
         for (ri in r.railIcons) {
-            if (ri.rect.contains(duX, duY)) {
+            if (ri.hit.contains(duX, duY)) {
                 when (ri.kind) {
                     // round-7/item4 — hand the search over to the REAL
                     // keyboard instead of opening an in-panel box + mini

@@ -55,24 +55,48 @@ class ToolsTabDefineDensityTest {
 
     /** The entry's scrolling viewport on screen, px: from the out area's top to its bottom, less the chevron strip. */
     private fun viewportPx(p: Probe): Float {
+        // one frame first: the strip a scrolling entry keeps for its chevron depends on the entry's height, known once drawn
+        p.tab.draw(Canvas(Bitmap.createBitmap(p.widthPx, p.heightPx, Bitmap.Config.ARGB_8888)))
         val (top, bottom, _) = p.content.entryViewportForTest()
         return (bottom - top) * p.scale
     }
 
-    /** Sense numbers ("1", "2", ...) the entry drew inside its viewport: [first] = the sense's number is on screen,
-     *  [whole] = the next sense's number is on screen too (or it is the last sense), so this one's lines all are. */
-    private fun sensesShowing(p: Probe): Pair<Int, Int> {
-        val runs = TextCensus.of(p.tab).runs
+    /**
+     * The senses of the entry on screen, as (senses whose number is inside the viewport, of those the ones whose
+     * GLOSS is whole). A sense runs from its number to the line before the next sense's number; its gloss is its
+     * text and examples, and the "Synonyms:" / "Opposite:" caption lines after them are left out of "whole" (they are
+     * the first thing below the fold when a sense ends at the viewport's edge, and are measured separately). It is read
+     * from what was drawn: the census holds the whole entry's text, scrolled or not, and the viewport is the one the
+     * reader gets (the out area less the strip a scrolling entry keeps for its chevron).
+     */
+    private fun sensesShowing(p: Probe): Pair<Int, Int> = sensesShowingDetail(p).let { it.first to it.second }
+
+    /** [sensesShowing] plus how many of the senses whose gloss is whole also have their caption lines (synonyms) on screen. */
+    private fun sensesShowingDetail(p: Probe): Triple<Int, Int, Int> {
+        // clips ignored: the entry's lines below the viewport are in the census too (a layout would cull them)
+        val runs = TextCensus.of(p.tab, ignoreClips = true).runs
         val (topDu, bottomDu, _) = p.content.entryViewportForTest()
         val top = topDu * p.scale
         val bottom = bottomDu * p.scale
-        val numbers = runs.filter { Regex("\\d{1,2}").matches(it.text) && it.y > top }
-            .sortedBy { it.y }
+        val numbers = runs.filter { Regex("\\d{1,2}").matches(it.text) && it.y > top }.sortedBy { it.y }
         val onScreen = numbers.filter { it.y <= bottom }
-        // a sense is wholly on screen when the next number starts below it and the viewport still has its lines: the
-        // next number's top is the end of this sense, so `whole` counts the numbers followed by another on screen
-        val whole = if (onScreen.isEmpty()) 0 else if (numbers.size > onScreen.size) onScreen.size else onScreen.size
-        return onScreen.size to whole
+        val body = runs.filter { it.y > top }
+        // the baselines of the caption lines ("Synonyms: a, b" is several runs on one baseline)
+        val captionYs = body.filter { it.text == "Synonyms:" || it.text == "Opposite:" }.map { it.y }
+        fun isCaption(r: TextCensus.Run) = captionYs.any { Math.abs(it - r.y) < 2f }
+        var whole = 0
+        var withCaptions = 0
+        for ((i, n) in onScreen.withIndex()) {
+            val nextY = numbers.getOrNull(i + 1)?.y ?: Float.MAX_VALUE
+            val sense = body.filter { it.y >= n.y - 1f && it.y < nextY - 1f }
+            val glossEnd = sense.filterNot(::isCaption).maxOf { it.y }
+            val allEnd = sense.maxOf { it.y }
+            println("DENSITY   sense ${n.text}: number y=%.0f, gloss ends y=%.0f, captions end y=%.0f, viewport bottom %.0f".format(n.y, glossEnd, allEnd, bottom))
+            if (glossEnd > bottom + 1f) break
+            whole++
+            if (allEnd <= bottom + 1f) withCaptions++
+        }
+        return Triple(onScreen.size, whole, withCaptions)
     }
 
     @Test
@@ -104,12 +128,14 @@ class ToolsTabDefineDensityTest {
     @Test
     fun `three senses of key show at 1215 x 530`() {
         val p = open("key", 530)
-        val (first, whole) = sensesShowing(p)
-        println("DENSITY key@530: viewport=%.0f px, senses on screen=$first (whole $whole)".format(viewportPx(p)))
+        val (first, whole, withCaptions) = sensesShowingDetail(p)
+        println("DENSITY key@530: viewport=%.0f px, senses on screen=$first, gloss whole $whole, synonyms line on screen for $withCaptions".format(viewportPx(p)))
         assertTrue("only $first senses of 'key' start on screen at 1215 x 530", first >= 3)
-        val (first482, _) = sensesShowing(open("key", 482))
-        println("DENSITY key@482: senses on screen=$first482")
+        assertTrue("only $whole senses of 'key' show their whole gloss and examples at 1215 x 530", whole >= 3)
+        val (first482, whole482, captions482) = sensesShowingDetail(open("key", 482))
+        println("DENSITY key@482: senses on screen=$first482, gloss whole $whole482, synonyms line on screen for $captions482")
         assertTrue("only $first482 senses of 'key' start on screen at 1215 x 482", first482 >= 2)
+        assertTrue("only $whole482 senses of 'key' show their whole gloss at 1215 x 482", whole482 >= 2)
     }
 
     /** Gated by -Dskinparity=1 like the other renders: the Dictionary tab at the 1215 x 482 / x 530 bodies. */

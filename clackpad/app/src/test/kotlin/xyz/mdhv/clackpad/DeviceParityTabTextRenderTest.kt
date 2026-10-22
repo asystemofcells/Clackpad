@@ -54,6 +54,15 @@ class DeviceParityTabTextRenderTest {
         field.set(f.service, ic)
     }
 
+    private inline fun <reified T : android.view.View> tabView(f: DeviceParityHarness.Fixture): T =
+        (0 until f.panel.childCount).map { f.panel.getChildAt(it) }.filterIsInstance<T>().single()
+
+    private fun tapAt(v: android.view.View, x: Float, y: Float) {
+        val t = android.os.SystemClock.uptimeMillis()
+        v.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, x, y, 0))
+        v.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 40, android.view.MotionEvent.ACTION_UP, x, y, 0))
+    }
+
     private fun render(prefix: String) {
         fun s(f: DeviceParityHarness.Fixture, name: String) = snap(f, "${prefix}_tt_$name.png")
         // Transform
@@ -100,6 +109,36 @@ class DeviceParityTabTextRenderTest {
         run {
             val f = DeviceParityHarness.build { it.putString("clip_history", DeviceParityHarness.sampleClipsJson(System.currentTimeMillis())) }
             DeviceParityHarness.token(f, "clip"); s(f, "clip")
+        }
+        // The states the review found the first pass blind to: a 64 character password and an 8 word passphrase (two
+        // lines in the preview box), a long live transcript, the empty clipboard's help cards, the Recovery privacy note
+        run {
+            val f = DeviceParityHarness.build(); openTab(f, ToolsTabPwGen.ID)
+            DeviceParityHarness.settle(f)
+            val v = tabView<PwGenTabView>(f)
+            v.sliderToForTest(1f); s(f, "pwgen_long")
+            v.setModeForTest(PwMode.PASSPHRASE); DeviceParityHarness.settle(f)
+            v.sliderToForTest(1f); s(f, "pwgen_passphrase")
+        }
+        run {
+            val f = DeviceParityHarness.build(); openTab(f, ToolsTabVoice.ID)
+            val v = tabView<VoiceTabView>(f)
+            v.onVoiceState("on")
+            v.onVoicePartial("please remind me to call the dentist tomorrow morning and then pick up the dry cleaning before lunch")
+            s(f, "voice_listening_long")
+        }
+        run {
+            val f = DeviceParityHarness.build(); DeviceParityHarness.token(f, "clip"); s(f, "clip_empty")
+        }
+        run {
+            val f = DeviceParityHarness.build { it.putString("recovery_window", "5m") }
+            seedRecovery(f, listOf("Hi Sam, thanks for sending the draft over."))
+            openTab(f, ToolsTabRecovery.ID)
+            DeviceParityHarness.settle(f)
+            val v = tabView<RecoveryTabView>(f)
+            v.targetHitRectPxForTest(RecoveryTabView.TARGET_CHIP)?.let { tapAt(v, it.centerX(), it.centerY()) }
+            v.infoHitRectPxForTest()?.let { tapAt(v, it.centerX(), it.centerY()) }
+            s(f, "recover_info")
         }
         // AI (read only: another agent owns the tab)
         run {

@@ -69,6 +69,9 @@ internal class ToolsTabAuditCases(private val env: AuditEnv) {
 
     private val POWER_LABELS = Texts("Password Generator", "Username Generator", "ABC", "abc", "123", "#!%", "Aa", "+9", "-_#", "No #", "2 digits", "4 digits", "Rescan", "Close", "New", "Copy", "Use", "2", "digits", "4", "No", "#")
 
+    /** Far longer than the Voice tab's two lines hold: what is being said NOW is its end. */
+    private val LONG_PARTIAL = "please remind me to call the dentist tomorrow morning and then pick up the dry cleaning before lunch"
+
     // ── the cases ───────────────────────────────────────────────────────
 
     /** Every tab and state: a lazily-built [Built] each. */
@@ -107,6 +110,13 @@ internal class ToolsTabAuditCases(private val env: AuditEnv) {
             val v = tabView<RecoveryTabView>(f)
             v.targetHitRectPxForTest(RecoveryTabView.TARGET_CHIP)?.let { tap(v, it.centerX(), it.centerY()) }
             Built(AuditCase("recover_on_controls", labels = Texts("Keep deleted text"), hits = { tabView<RecoveryTabView>(it).hitTargetsForTest() }), f)
+        },
+        "recover_on_info" to {
+            // the privacy note opened: at the body size it is taller than the tab, so the block scrolls (with a chevron to say so)
+            val f = env.build { it.putString("recovery_window", "5m") }; env.open(f, ToolsTabRecovery.ID)
+            val v = tabView<RecoveryTabView>(f)
+            v.infoHitRectPxForTest()?.let { tap(v, it.centerX(), it.centerY()) }
+            Built(AuditCase("recover_on_info", labels = Texts("Keep deleted text"), scrolls = true, hits = { tabView<RecoveryTabView>(it).hitTargetsForTest() }), f)
         },
         "recover_on_cards" to {
             val f = env.build { it.putString("recovery_window", "5m") }
@@ -155,6 +165,14 @@ internal class ToolsTabAuditCases(private val env: AuditEnv) {
             val f = env.build(); env.open(f, ToolsTabVoice.ID)
             Built(AuditCase("voice", hits = { voiceHits(tabView<VoiceTabView>(it), it) }), f)
         },
+        "voice_listening_long" to {
+            // listening, with a partial transcript far longer than its two lines: the newest words must be the ones shown
+            val f = env.build(); env.open(f, ToolsTabVoice.ID)
+            val v = tabView<VoiceTabView>(f)
+            v.onVoiceState("on")
+            v.onVoicePartial(LONG_PARTIAL)
+            Built(AuditCase("voice_listening_long", hits = { voiceHits(tabView<VoiceTabView>(it), it) }), f)
+        },
         "sym" to {
             val f = env.build(); env.open(f, ToolsTabSymbols.ID)
             Built(AuditCase("sym", labels = Texts("re:[A-Za-z]{3,}"), hscrolls = true,
@@ -181,7 +199,7 @@ internal class ToolsTabAuditCases(private val env: AuditEnv) {
         },
         "gif" to {
             val f = env.build(); env.open(f, ToolsTabGif.ID)
-            Built(AuditCase("gif", allowNoText = true, scrolls = true), f)
+            Built(AuditCase("gif", allowNoText = true, scrolls = true, hits = { gifHits(it) }), f)
         },
         "clip" to {
             val f = env.build { it.putString("clip_history", DeviceParityHarness.sampleClipsJson(System.currentTimeMillis())) }
@@ -191,9 +209,32 @@ internal class ToolsTabAuditCases(private val env: AuditEnv) {
                 hitExceptions = mapOf("rail" to "the rail stacks search and five filters in 160 dp of body: 5 x 44 dp would be 220 dp"),
                 hits = { clipHits(it) }), f)
         },
+        "clip_empty" to {
+            // the empty clipboard's five help cards: every tip must show whole (a tip cut by an ellipsis is lost content)
+            val f = env.build(); env.row(f, "clip", ToolsTabClip.ID)
+            Built(AuditCase("clip_empty", labels = Texts("HOW IT WORKS", "PASTE", "TIDY UP", "STAY HIDDEN", "FIND FAST"),
+                coverflow = true, noEllipsis = true), f)
+        },
         "pwgen_password" to {
             val f = env.build(); env.open(f, ToolsTabPwGen.ID)
             Built(pwCase("pwgen_password"), f)
+        },
+        "pwgen_long" to {
+            // the slider at its far end: a 64-character password, which no one line holds at 12 sp
+            val f = env.build(); env.open(f, ToolsTabPwGen.ID)
+            f.settle()
+            tabView<PwGenTabView>(f).sliderToForTest(1f)
+            Built(pwCase("pwgen_long", fenced = true), f)
+        },
+        "pwgen_passphrase" to {
+            // eight words
+            val f = env.build(); env.open(f, ToolsTabPwGen.ID)
+            f.settle()
+            val v = tabView<PwGenTabView>(f)
+            v.setModeForTest(PwMode.PASSPHRASE)
+            f.settle()
+            v.sliderToForTest(1f)
+            Built(pwCase("pwgen_passphrase", fenced = true), f)
         },
         "pwgen_username" to {
             val f = env.build(); env.open(f, ToolsTabPwGen.ID)
@@ -249,15 +290,22 @@ internal class ToolsTabAuditCases(private val env: AuditEnv) {
             hits = { keys.mapNotNull { k -> v.optionHitBounds(k)?.let { r -> k to r } } }), f)
     }
 
-    private fun pwCase(name: String) = AuditCase(name, labels = POWER_LABELS, captions = Texts("Weak", "Fair", "Strong", "Very Strong"),
+    /** [fenced]: the generated text is a long one, which wraps to two lines at 12 sp (not prose: it is not part of the
+     *  scale's body/label ratio) and must stay inside the preview box (`ToolsTabPwGenShortBodyTest` holds its size). */
+    private fun pwCase(name: String, fenced: Boolean = false) = AuditCase(name, labels = POWER_LABELS, captions = Texts("Weak", "Fair", "Strong", "Very Strong"),
+        exempt = if (fenced) Texts("re:\\S{12,}") else Texts(),
         hitExceptions = mapOf(
             "side:" to "the four side buttons stack in a 160 dp body: 4 x 44 dp would be 176 dp (they are 39 dp pitch)",
         ),
+        within = { f -> if (!fenced) emptyList() else listOf("preview" to inPanel(tabView<PwGenTabView>(f), tabView<PwGenTabView>(f).previewRectForTest())) },
         hits = { f ->
             val v = tabView<PwGenTabView>(f)
             v.kindSegmentsForTest().mapIndexed { i, r -> (if (i == 0) "kind:password" else "kind:username") to r } +
                 v.sideButtonRectsForTest().mapIndexed { i, r -> "side:$i" to r }
         })
+
+    /** [r] (in a tab view's own pixels) in the panel's coordinates. */
+    private fun inPanel(tab: View, r: RectF) = RectF(r).apply { offset(tab.left.toFloat(), tab.top.toFloat()) }
 
     private fun voiceHits(v: VoiceTabView, f: AuditFixture): List<Pair<String, RectF>> {
         val s = f.panel.scaleForTest()
@@ -288,7 +336,13 @@ internal class ToolsTabAuditCases(private val env: AuditEnv) {
         val v = tabView<ClipTabView>(f)
         val s = v.scaleForTest()
         return v.chipRectsForTest().mapIndexed { i, r -> "rail:chip$i" to du(r, s) } +
-            listOfNotNull(v.searchBoxRectForTest()?.let { "rail:search" to du(it, s) })
+            listOfNotNull(v.searchBoxRectForTest()?.let { "rail:search" to du(it, s) }, v.pinHitRectForTest()?.let { "pin" to du(it, s) })
+    }
+
+    private fun gifHits(f: AuditFixture): List<Pair<String, RectF>> {
+        val v = tabView<GifTabView>(f)
+        val s = v.scaleForTest()
+        return v.railHitRectsForTest().mapIndexed { i, r -> "rail:${if (i == 0) "search" else "recents"}" to du(r, s) }
     }
 
     private fun defineCase(name: String, landing: Boolean = false, open: Boolean = false) = AuditCase(

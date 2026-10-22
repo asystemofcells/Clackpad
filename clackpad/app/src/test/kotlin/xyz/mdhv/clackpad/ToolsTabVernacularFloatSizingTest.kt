@@ -173,7 +173,7 @@ class ToolsTabVernacularFloatSizingTest {
     private fun assertTarget(what: String, v: View) =
         assertTrue("$what is ${v.width}x${v.height}px", v.width >= minTargetPx && v.height >= minTargetPx)
 
-    private val link = "Full list & every app →"
+    private val link = "All apps →"
 
     private val store = """{
         "en@$pkg": {"trackpad": 9, "quic": 7, "buttom": 5, "sothing": 3, "emty": 1},
@@ -243,18 +243,23 @@ class ToolsTabVernacularFloatSizingTest {
     }
 
     @Test
-    fun `the full-list link sits in the header over the words, clear of every ✕`() {
+    fun `the all-apps link shares the header row with the status line and Pause, over the words, clear of every ✕`() {
         val view = vernacular()
         val tvs = textViews(view)
         val linkRect = rectIn(view, tvs.withText(link))
         val statusRect = rectIn(view, tvs.withText("Vernacular ON in this app"))
         val scroller = find(view, ScrollView::class.java)!!
         // round 22: the header is the first thing IN the single scroller (it scrolls away with the words, so the list
-        // gets the whole body); on the phone the status line and Pause share a row and the link has the next one
+        // gets the whole body); and ("All apps" being short) on the phone the status line, the link and Pause all share
+        // ONE row, so the header costs the list a single row, not two (it took two when the link read "Full list & every app")
         val col = scroller.getChildAt(0) as ViewGroup
         val header = col.getChildAt(0)
         assertTrue("the link is in the header: ${header.top}..${header.bottom} vs $linkRect", linkRect.top >= header.top && linkRect.bottom <= header.bottom)
-        assertTrue("the link is under the status line", linkRect.top >= statusRect.bottom - 1)
+        val pauseRect = rectIn(view, tvs.withText("Pause"))
+        assertTrue("one row: the link $linkRect and the status line $statusRect overlap vertically", linkRect.top < statusRect.bottom && statusRect.top < linkRect.bottom)
+        assertTrue("the link is right of the status line", linkRect.left >= statusRect.right - 1)
+        assertTrue("the link is left of Pause", linkRect.right <= pauseRect.left + 1)
+        assertTrue("the header is one row: ${header.height}px vs a ${minTargetPx}px target", header.height < 2 * minTargetPx)
         val firstWord = rectIn(view, tvs.withText("trackpad"))
         assertTrue("link ends at ${linkRect.bottom}, the first word starts at ${firstWord.top}", linkRect.bottom <= firstWord.top)
         assertEquals("nothing below the list", view.bottom, rectIn(view, scroller).bottom)

@@ -391,46 +391,93 @@ class VoiceTabView(
         else -> if (holdMode) "Hold the mic to speak" else "Tap the mic to speak"
     }
 
+    /** The status line's paint: LEFT-aligned (a wrapped status is centred by its [android.text.StaticLayout], and a
+     *  CENTER-aligned paint would centre it twice), built once rather than on every frame of the listening animation. */
+    private val statusPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.SANS_SERIF
+        color = COL_STATUS
+        textSize = STATUS_FONT
+    }
+    private var statusLayoutText: String? = null
+    private var statusLayoutW = -1
+    private var statusLayout: android.text.StaticLayout? = null
+
     private fun drawStatus(canvas: Canvas, panelW: Float, panelH: Float) {
         val text = statusText()
-        val tp = android.text.TextPaint(textPaint).apply { color = COL_STATUS; textSize = STATUS_FONT }
         val availW = (panelW - 2 * STATUS_PAD_H).coerceAtLeast(1f)
-        if (tp.measureText(text) <= availW) {
-            drawBaselineCentered(canvas, text, panelW / 2f, panelH - STATUS_BOTTOM - STATUS_FONT / 2f, textPaint.apply { color = COL_STATUS; textSize = STATUS_FONT }, Paint.Align.CENTER)
+        if (statusPaint.measureText(text) <= availW) {
+            drawBaselineCentered(canvas, text, panelW / 2f, panelH - STATUS_BOTTOM - STATUS_FONT / 2f, statusPaint, Paint.Align.CENTER)
             return
         }
         // Too long for one line at the body size (a narrow board): wrap, anchored to the bottom, never shrunk.
-        val layout = android.text.StaticLayout.Builder.obtain(text, 0, text.length, tp, availW.roundToInt())
-            .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
-            .setLineSpacing(0f, STATUS_LINE_MULT)
-            .setIncludePad(false)
-            .build()
+        val w = availW.roundToInt()
+        var layout = statusLayout
+        if (layout == null || statusLayoutText != text || statusLayoutW != w) {
+            layout = android.text.StaticLayout.Builder.obtain(text, 0, text.length, statusPaint, w)
+                .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+                .setLineSpacing(0f, STATUS_LINE_MULT)
+                .setIncludePad(false)
+                .build()
+            statusLayout = layout; statusLayoutText = text; statusLayoutW = w
+        }
         canvas.save()
-        canvas.translate(panelW / 2f - availW.roundToInt() / 2f, panelH - STATUS_BOTTOM - layout.height)
+        canvas.translate(panelW / 2f - w / 2f, panelH - STATUS_BOTTOM - layout.height)
         layout.draw(canvas)
         canvas.restore()
     }
 
-    private fun drawPartial(canvas: Canvas, panelW: Float) {
-        if (partialText.isEmpty()) return
-        val tp = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COL_PARTIAL
-            textSize = PARTIAL_FONT
-            // Deliberately NOT Paint.Align.CENTER — see SignTabView.drawHint's
-            // doc for why a CENTER-aligned Paint fed into StaticLayout
-            // double-applies the centering (ALIGN_CENTER below already does
-            // it) and shifts the whole line left by half its own width.
-        }
-        // Left of the Hold/Tap control, so the words never run under it.
-        val right = panelW - MODEBTN_RIGHT - MODEBTN_TRACK_W - PARTIAL_GAP
-        val availW = (right - PARTIAL_PAD_H).coerceAtLeast(1f).roundToInt()
-        val layout = android.text.StaticLayout.Builder.obtain(partialText, 0, partialText.length, tp, availW)
+    // Deliberately NOT Paint.Align.CENTER — see SignTabView.drawHint's doc for why a CENTER-aligned Paint fed into
+    // StaticLayout double-applies the centering and shifts the whole line left by half its own width.
+    private val partialPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = COL_PARTIAL
+        textSize = PARTIAL_FONT
+    }
+    private var partialLayoutText: String? = null
+    private var partialLayoutW = -1
+    private var partialLayout: android.text.StaticLayout? = null
+
+    private fun buildPartial(text: CharSequence, w: Int): android.text.StaticLayout =
+        android.text.StaticLayout.Builder.obtain(text, 0, text.length, partialPaint, w)
             .setAlignment(android.text.Layout.Alignment.ALIGN_NORMAL)
             .setLineSpacing(0f, PARTIAL_LINE_MULT)
             .setIncludePad(false)
-            .setMaxLines(PARTIAL_MAX_LINES)
-            .setEllipsize(android.text.TextUtils.TruncateAt.END)
             .build()
+
+    /**
+     * The words being heard as at most [PARTIAL_MAX_LINES] lines, cached on (text, width). It is the NEWEST words
+     * that matter — what is being said right now — so a longer utterance drops its OLDEST: the layout starts at an
+     * ellipsis and the last lines, never an ellipsis on the end that hides the newest words.
+     */
+    internal fun partialLayoutFor(w: Int): android.text.StaticLayout {
+        val text = partialText
+        partialLayout?.let { if (partialLayoutText == text && partialLayoutW == w) return it }
+        var layout = buildPartial(text, w)
+        if (layout.lineCount > PARTIAL_MAX_LINES) {
+            var start = layout.getLineStart(layout.lineCount - PARTIAL_MAX_LINES)
+            while (true) {
+                layout = buildPartial("…" + text.substring(start).trimStart(), w)
+                if (layout.lineCount <= PARTIAL_MAX_LINES || start >= text.length) break
+                // the ellipsis pushed the tail's first word onto a third line: drop that word
+                val sp = text.indexOf(' ', start)
+                start = if (sp < 0) text.length else sp + 1
+            }
+        }
+        partialLayout = layout; partialLayoutText = text; partialLayoutW = w
+        return layout
+    }
+
+    internal fun partialAvailWidthForTest(): Int = partialAvailW(toDu(width.toFloat()))
+    internal fun partialShownForTest(): String = if (partialText.isEmpty()) "" else partialLayoutFor(partialAvailW(toDu(width.toFloat()))).text.toString()
+
+    private fun partialAvailW(panelW: Float): Int {
+        // Left of the Hold/Tap control, so the words never run under it.
+        val right = panelW - MODEBTN_RIGHT - MODEBTN_TRACK_W - PARTIAL_GAP
+        return (right - PARTIAL_PAD_H).coerceAtLeast(1f).roundToInt()
+    }
+
+    private fun drawPartial(canvas: Canvas, panelW: Float) {
+        if (partialText.isEmpty()) return
+        val layout = partialLayoutFor(partialAvailW(panelW))
         canvas.save()
         canvas.translate(PARTIAL_PAD_H, PARTIAL_TOP)
         layout.draw(canvas)

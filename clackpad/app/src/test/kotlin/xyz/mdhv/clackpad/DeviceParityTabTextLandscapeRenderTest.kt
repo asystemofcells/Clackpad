@@ -108,6 +108,15 @@ class DeviceParityTabTextLandscapeRenderTest {
         texts.forEachIndexed { i, t -> deque.addLast(ctor.newInstance("r$i", t, now - i, "delete", "")) }
     }
 
+    private inline fun <reified T : View> tabView(f: Fixture): T =
+        (0 until f.panel.childCount).map { f.panel.getChildAt(it) }.filterIsInstance<T>().single()
+
+    private fun tapAt(v: View, x: Float, y: Float) {
+        val t = android.os.SystemClock.uptimeMillis()
+        v.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, x, y, 0))
+        v.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 40, android.view.MotionEvent.ACTION_UP, x, y, 0))
+    }
+
     private fun render(prefix: String) {
         fun s(f: Fixture, name: String) = snap(f, "${prefix}_ttl_$name.png")
         val macros = { prefs: SharedPreferences.Editor ->
@@ -124,7 +133,20 @@ class DeviceParityTabTextLandscapeRenderTest {
         run { val f = build(); open(f, ToolsTabPwGen.ID); s(f, "pwgen") }
         run { val f = build(); open(f, ToolsTabStickers.ID); s(f, "sticker") }
         run { val f = build(); open(f, ToolsTabGif.ID); s(f, "gif") }
+        run {
+            val f = build(); open(f, ToolsTabPwGen.ID)
+            f.relayout()
+            val v = tabView<PwGenTabView>(f)
+            v.sliderToForTest(1f); s(f, "pwgen_long")
+        }
         run { val f = build(); open(f, ToolsTabVoice.ID); s(f, "voice") }
+        run {
+            val f = build(); open(f, ToolsTabVoice.ID)
+            val v = tabView<VoiceTabView>(f)
+            v.onVoiceState("on")
+            v.onVoicePartial("please remind me to call the dentist tomorrow morning and then pick up the dry cleaning before lunch")
+            s(f, "voice_listening_long")
+        }
         run { val f = build(); open(f, ToolsTabSign.ID); s(f, "sign") }
         // One-handed has no entry in the landscape column, so the service will not open it: the panel opens it directly
         run { val f = build(); f.panel.open(ToolsTabHand.ID); s(f, "hand") }
@@ -134,6 +156,13 @@ class DeviceParityTabTextLandscapeRenderTest {
             seedRecovery(f, listOf("Hi Sam, thanks for sending the draft over.", "meet at the north entrance", "Thanks so much for the help!"))
             open(f, ToolsTabRecovery.ID); s(f, "recover_on")
             val o = build(); open(o, ToolsTabRecovery.ID); s(o, "recover_off")
+            val i = build { it.putString("recovery_window", "5m") }
+            seedRecovery(i, listOf("Hi Sam, thanks for sending the draft over."))
+            open(i, ToolsTabRecovery.ID); i.relayout()
+            val rv = tabView<RecoveryTabView>(i)
+            rv.targetHitRectPxForTest(RecoveryTabView.TARGET_CHIP)?.let { tapAt(rv, it.centerX(), it.centerY()) }
+            rv.infoHitRectPxForTest()?.let { tapAt(rv, it.centerX(), it.centerY()) }
+            s(i, "recover_info")
         }
         run {
             val pkg = "com.example.chat"

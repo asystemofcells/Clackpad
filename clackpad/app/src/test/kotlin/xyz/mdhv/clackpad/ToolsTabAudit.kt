@@ -18,6 +18,8 @@ import kotlin.math.min
  *    it labels; every CAPTION is at least 11 sp and no larger than the label (or the body, when there is no label),
  *  - nothing is clipped: each run lies inside the tab's body horizontally (and vertically unless the tab scrolls),
  *  - no two runs print over each other,
+ *  - text a case fences (the Generator's preview box, say) stays wholly inside its fence, and a case that must show its
+ *    text whole (the Clipboard's help cards) draws no ellipsis,
  *  - every control's touch box is at least 44 dp each way (a case lists the controls it cannot, with the reason).
  *
  * Runs a case marks EXEMPT are the ones that are not type in the scale's sense: icon glyphs (▶ ✕), emoji and symbol
@@ -85,6 +87,12 @@ internal class AuditCase(
     val hits: (AuditFixture) -> List<Pair<String, RectF>> = { emptyList() },
     /** Controls that cannot be 44 dp, by name prefix, with why. */
     val hitExceptions: Map<String, String> = emptyMap(),
+    /** Boxes the text must stay inside: name to rect in px, panel coordinates. A run (of ANY role, an exempt one too) whose
+     *  vertical middle lies in a box's band and which touches it horizontally must lie wholly inside it (a neighbour's label
+     *  that does not touch the box is not its text). */
+    val within: (AuditFixture) -> List<Pair<String, RectF>> = { emptyList() },
+    /** The state must show its text whole: no drawn run may end in (or hold) an ellipsis. */
+    val noEllipsis: Boolean = false,
     /** No assertions (another agent owns the tab), the numbers are still reported. */
     val reportOnly: Boolean = false,
     /** The tab's own pre-census step (the Dictionary draws its entry through a recording unless told not to). */
@@ -226,6 +234,19 @@ internal object ToolsTabAudit {
                 val oy = min(a.y, d.y) - max(a.top, d.top)
                 if (ox > 3f && oy > 3f) fail("\"${a.text}\" and \"${d.text}\" print over each other (${"%.0f".format(ox)} x ${"%.0f".format(oy)} px)")
             }
+        }
+
+        if (!c.reportOnly) {
+            // text fenced into a box stays inside it
+            for ((boxName, box) in c.within(f)) for ((r, _) in roled) {
+                val mid = (r.top + r.y) / 2f
+                if (mid < box.top || mid > box.bottom) continue
+                if (r.right < box.left || r.left > box.right) continue
+                if (r.left < box.left - 1.5f || r.right > box.right + 1.5f || r.top < box.top - 1.5f || r.y > box.bottom + 1.5f) {
+                    fail("\"${r.text}\" leaves the $boxName box: x ${"%.0f".format(r.left)}..${"%.0f".format(r.right)} y ${"%.0f".format(r.top)}..${"%.0f".format(r.y)} of ${"%.0f".format(box.left)}..${"%.0f".format(box.right)} x ${"%.0f".format(box.top)}..${"%.0f".format(box.bottom)}")
+                }
+            }
+            if (c.noEllipsis) for ((r, role) in roled) if (role != Role.EXEMPT && r.text.contains('\u2026')) fail("\"${r.text}\" is cut off by an ellipsis")
         }
 
         // touch boxes

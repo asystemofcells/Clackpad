@@ -109,10 +109,11 @@ class VernacularTabView(
         ellipsize = TextUtils.TruncateAt.END
     }
 
-    /** The full list, every app, phrasing, paused apps — in the header, so
-     *  no ✕ sits next to it. */
+    /** The full list, every app, phrasing, paused apps — in the header, so no ✕ sits next to it. Short ("All apps",
+     *  against the status line's "this app") so that at the body size it shares ONE row with the status line and
+     *  Pause on the 405 dp phone: the header then costs one row of the list, not two. */
     private val link = TextView(context).apply {
-        text = "Full list & every app →"
+        text = "All apps →"
         setTextColor(glow)
         sp(this, LINK_FONT)
         gravity = Gravity.CENTER
