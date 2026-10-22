@@ -690,16 +690,19 @@ class NativeKeyboardView @JvmOverloads constructor(
         // dictionary affordance at all — see [drawStripActions]); the
         // candidate half below the divider is the same `.cprbn-sc` port it
         // always was, only re-anchored. ──────────────────────────────────
-        /** Each pinned action's hit/draw box width (scaled by `sugg_size`,
+        /** Each pinned action's DRAWN / laid-out box width (scaled by `sugg_size`,
          *  like the icon inside it). Two boxes side by side put the icons'
-         *  centres where the owner's reference has them (~68/~202 du). */
+         *  centres where the owner's reference has them (~68/~202 du), and their
+         *  right edge decides where the candidate viewport starts. Round 22: no
+         *  longer the TOUCH box — at phone density that is only ~33 dp wide, so
+         *  the hit boxes are widened about the same centres ([StripActionHit]). */
         const val STRIP_ACTION_W = 135f
         /** The pinned book icons' drawn height (scaled by `sugg_size`) —
          *  ~66% of the default 106-du strip. Round 20: the owner asked for the
          *  dictionary and thesaurus icons to be "about 10% smaller"; this was
          *  78 du (~74% of the strip, the owner's original reference), now
          *  [StripChipMath.ACTION_ICON_H_WAS] x [StripChipMath.ACTION_ICON_SHRINK]. Only
-         *  the DRAWN size shrank: [STRIP_ACTION_W] (the hit box) and the icon centres
+         *  the DRAWN size shrank: [STRIP_ACTION_W] (the drawn box) and the icon centres
          *  are untouched. */
         const val STRIP_ACTION_ICON_H = StripChipMath.ACTION_ICON_H
         /** A pressed action's icon alpha (out of 255) — dimmed under the finger. */
@@ -1256,6 +1259,21 @@ class NativeKeyboardView @JvmOverloads constructor(
         stripActionLabels().indices.mapNotNull { i ->
             stripActionRects.getOrNull(i)?.let { stripActionLabels()[i] to RectF(it) }
         }
+    /** Test seam only — the pinned actions' TOUCH boxes (round 22: at least 48 dp wide, about the icons' own
+     *  centres, see [StripActionHit]), label-first like [stripActionsForTest] (which stays the DRAWN boxes). */
+    internal fun stripActionHitBoxesForTest(): List<Pair<String, RectF>> {
+        val hits = stripActionHitBoxes()
+        return stripActionLabels().indices.mapNotNull { i -> hits.getOrNull(i)?.let { stripActionLabels()[i] to RectF(it) } }
+    }
+    /** Test seam only — the pinned actions' EFFECTIVE targets: the touch boxes with their overlap shared out
+     *  ([StripActionHit.effectiveBoxes]), label-first. These are the widths a thumb really gets. */
+    internal fun stripActionEffectiveBoxesForTest(): List<Pair<String, RectF>> {
+        val eff = StripActionHit.effectiveBoxes(stripActionHitBoxes())
+        return stripActionLabels().indices.mapNotNull { i -> eff.getOrNull(i)?.let { stripActionLabels()[i] to RectF(it) } }
+    }
+    /** Test seam only — which pinned action (0 Define, 1 Similar) a design-unit point belongs to, or -1: the same
+     *  hit-test a touch goes through. */
+    internal fun stripActionAtForTest(xd: Float, yd: Float): Int = stripActionAt(xd, yd)
     /** Test seam only — the scrolling candidate viewport (design units). */
     internal fun stripViewportForTest(): RectF = RectF(stripViewport())
     /** Test seam only — the chip-less viewport the strip is laid out and clamped against ([stripLayoutViewport]). */
@@ -2330,7 +2348,7 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     /** TEST-ONLY: every hit-testable rect the strip owns right now, design units. Empty in Trackpad-Row mode. */
     internal fun stripHitRectsForTest(): List<RectF> = buildList {
-        addAll(stripActionRects)
+        addAll(stripActionHitBoxes())
         addAll(suggRects)
         pendingChoiceRects.forEach { if (it != null) add(it) }
         addAll(glideAltRects)
@@ -2466,6 +2484,9 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     /** TEST-ONLY: grows the slid space key's clip mask by [fraction] ([SpaceBarFx.confineInflationForTest]). */
     fun inflateSpaceConfineForTest(fraction: Float) { spaceBarFx.confineInflationForTest = fraction }
+    /** TEST-ONLY: where the space cap sits (design units from home) at [nowMs] — the same value a draw at that time uses. */
+    internal fun spaceCapOffsetForTest(nowMs: Long): PointF = spaceBarFx.capOffset(nowMs)
+    internal fun spaceBarFxForTest(): SpaceBarFx = spaceBarFx
 
     /** TEST-ONLY: the slid space key's well inset from its outline, in px ([SpaceBarFx.wellEdgeInsetForTest]). */
     fun setSpaceWellEdgeInsetForTest(px: Float) { spaceBarFx.wellEdgeInsetForTest = px }
@@ -3860,7 +3881,11 @@ class NativeKeyboardView @JvmOverloads constructor(
      * silhouette is the same trapezoid/pill/oval/bow it is at rest for the whole
      * pull and the snap-back. The caps tab hangs below that outline and so is
      * never crossed. The fx overlay (glow/pulse/fire/burst/scene) is not part of
-     * the key's body and slides with the cap exactly as before, unclipped.
+     * the key's body and still rides the cap, but it is confined to that same
+     * outline ([SpaceBarFx.drawOverSliding]): flames, the burst's dots and the
+     * scene's star stay inside the key, a glow / pulse halo may reach one key gap
+     * past it (narrowing to that over the first ~10 dp of pull), and none of them
+     * lands on a neighbouring key or the caps tab.
      */
     private fun drawSpaceKey(
         canvas: Canvas, r: RectF, kind: CapKind, col: Int, right: Boolean, pressed: Boolean,
@@ -3877,10 +3902,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         val outline = keycapPainter.spaceSlideOutline(r, pressed)
         val drawCap = { keycapPainter.draw(canvas, r, kind, col, right, pressed, legend, alt, iconRes, shiftState != SHIFT_OFF, extraFilter, nowMs, ctrlHi) }
         spaceBarFx.drawSliding(canvas, scale, offset, outline, keycapPainter.spaceHasCapArt(), drawCap)
-        canvas.save()
-        canvas.translate(offset.x * scale, offset.y * scale)
-        spaceBarFx.drawOver(canvas, r, scale, nowMs)
-        canvas.restore()
+        spaceBarFx.drawOverSliding(canvas, r, scale, offset, outline, nowMs)
         if (stateGlyphsOn) {
             spaceBarFx.confine(canvas, outline) {
                 canvas.translate(offset.x * scale, offset.y * scale)
@@ -4146,7 +4168,8 @@ class NativeKeyboardView @JvmOverloads constructor(
      * Drawn as two icons ([drawStripActionIcon]: the M/D dictionary book for
      * Define, the ≅ sign for Similar — the labels stay "Define"/"Similar"), with no
      * divider closing the block off — the reference has none. [labels] still
-     * drives the loop; [stripActionAt] and the rect test seams are unchanged.
+     * drives the loop; [stripActionAt] tests the wider TOUCH boxes (round 22, [StripActionHit]), the drawn
+     * boxes below are unchanged.
      */
     private fun drawStripActions(canvas: Canvas) {
         val labels = stripActionLabels()
@@ -4917,6 +4940,9 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  [updateSuggestionLayout]); subtract [stripScrollX] to translate a
      *  real touch point back into that same layout space before hit-testing. */
     private fun suggAt(xd: Float, yd: Float): Int {
+        // Round 22 — the pinned actions' touch boxes spill a few dp past the block into the typed-word slot:
+        // a point an action owns is never also a candidate.
+        if (stripActionAt(xd, yd) >= 0) return -1
         // round-5/item5 — candidates are CLIPPED to the viewport when drawn
         // ([drawSuggestionStrip]), so a point over the pinned actions must
         // not hit a candidate scrolled underneath them either: an invisible
@@ -4929,11 +4955,22 @@ class NativeKeyboardView @JvmOverloads constructor(
         return -1
     }
 
-    /** round-5/item5 — which pinned action contains this point, or -1. */
-    private fun stripActionAt(xd: Float, yd: Float): Int {
-        for (i in stripActionRects.indices) if (stripActionRects[i].contains(xd, yd)) return i
-        return -1
-    }
+    /** Round 22 — the pinned actions' TOUCH boxes: the drawn boxes ([stripActionRects]) widened about the icons'
+     *  own centres to at least 48 dp ([StripActionHit]). Computed from the live scale rather than cached: it is
+     *  two rects, and the scale can change under a laid-out strip. */
+    private fun stripActionHitBoxes(): List<RectF> =
+        if (stripActionRects.isEmpty()) emptyList()
+        else StripActionHit.hitBoxes(
+            stripActionRects, StripActionHit.minWidthDu(resources.displayMetrics.density, scale),
+            stripBandLeft(), stripBandRight(),
+        )
+
+    /** round-5/item5 — which pinned action contains this point, or -1. Round 22: over the widened touch boxes
+     *  ([stripActionHitBoxes]); where the two overlap the boundary is the middle of the overlap, so the pair share
+     *  their whole span evenly ([StripActionHit]). */
+    private fun stripActionAt(xd: Float, yd: Float): Int =
+        if (stripActionRects.isEmpty()) -1
+        else StripActionHit.actionAt(stripActionHitBoxes(), xd, yd)
 
     private fun numAt(xd: Float, yd: Float): Int {
         for (i in numRects.indices) if (numRects[i].contains(xd, yd)) return i

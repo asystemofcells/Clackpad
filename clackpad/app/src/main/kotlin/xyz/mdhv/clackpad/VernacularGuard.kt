@@ -10,7 +10,10 @@ package xyz.mdhv.clackpad
  *    comment opener in the source, not reproduced literally here — Kotlin
  *    block comments don't nest).
  *  - `deterministicProofread (repeated-word collapse + layer-2 exception)`,
- *    starting `function deterministicProofread(text,isAttestedPair){`.
+ *    starting `function deterministicProofread(text,isAttestedPair,capitalise){`.
+ *    Round 22: the same JS block also carries `proofreadWouldChange` / `proofProbe`, the WebView keyboard's port of
+ *    [proofreadWouldChange] below (the labelled "Fix typos" chip's gate); `tests/proofread-chip.test.js` pins it
+ *    case for case against `ProofreadChipGateTest`.
  *
  * Both blocks are extracted by `scripts/extract_logic.mjs` (Region H) into
  * `tests/generated/logic.generated.cjs`; [VernacularGuardTest] mirrors

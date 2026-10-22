@@ -63,10 +63,11 @@ class SpaceSlideSilhouetteTest {
         Pull("up, at the clamp", 0f, -400f),
     )
 
-    private fun buildView(style: String, colorway: String?): NativeKeyboardView {
+    private fun buildView(style: String, colorway: String?, anim: String? = null): NativeKeyboardView {
         val context = RuntimeEnvironment.getApplication()
         val prefs = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
-        prefs.edit().clear().putString("key_style", style).also { e -> colorway?.let { e.putString("colorway", it) } }.commit()
+        prefs.edit().clear().putString("key_style", style)
+            .also { e -> colorway?.let { e.putString("colorway", it) }; anim?.let { e.putString("space_anim", it) } }.commit()
         val view = NativeKeyboardView(context)
         view.applyPrefs(prefs)
         view.setNowMsForTest(0L)
@@ -122,8 +123,8 @@ class SpaceSlideSilhouetteTest {
         var box: SpaceSilhouette.Footprint? = null
     }
 
-    private fun rig(style: String, colorway: String?): Rig? {
-        val view = buildView(style, colorway)
+    private fun rig(style: String, colorway: String?, anim: String? = null): Rig? {
+        val view = buildView(style, colorway, anim)
         val sp = view.spaceKeyRectPxForTest() ?: return null
         val du = sp.width() / view.spaceKeyRectForTest()!!.width()
         val pad = (40f * du).toInt()
@@ -438,6 +439,180 @@ class SpaceSlideSilhouetteTest {
 
     @Test
     fun `holo single glyph - light colourway`() { holoSingleGlyph("holo silver", "silver") }
+
+    // ── the fx overlay (Settings > space animation) rides the cap but stays inside the key ───────────
+
+    private val fxAnims = listOf("glow", "pulse", "fire", "burst", "scene")
+
+    /** The overlay's moment: a glow at its strongest, a pulse on its pink keyframe, a one-shot 150ms after the press. */
+    private fun fxClock(anim: String, pressedAt: Long): Long = when (anim) {
+        "glow" -> 1_700L
+        "pulse" -> 660L
+        else -> pressedAt + 150L
+    }
+
+    /** How far past the key's resting outline the effect may paint while the cap is [offsetDu] design units from
+     *  home, px: flames / burst / scene none; a glow / pulse halo one key gap once the cap is [SpaceBarFx.HALO_FEATHER_DU]
+     *  out, and on the way there (the first stretch of a pull, the last of a snap-back) the step of the feather it is
+     *  at ([SpaceBarFx.haloOuterDu]). */
+    private fun fxReachPx(anim: String, du: Float, offsetDu: Float = Float.MAX_VALUE): Float {
+        if (anim != "glow" && anim != "pulse") return 0f
+        val f = SpaceBarFx()
+        return f.haloOuterDu(f.haloFeather(offsetDu)) * du
+    }
+
+    private fun offsetDu(r: Rig, nowMs: Long): Float {
+        val o = r.view.spaceCapOffsetForTest(nowMs)
+        return kotlin.math.hypot(o.x, o.y)
+    }
+
+    /** The same frame with the effect on and off: the difference is the overlay alone. */
+    private class FxPair(val plain: Rig, val fx: Rig)
+
+    private fun fxPair(style: String, colorway: String?, anim: String): FxPair? {
+        val plain = rig(style, colorway) ?: return null
+        val fx = rig(style, colorway, anim) ?: return null
+        return FxPair(plain, fx)
+    }
+
+    private fun both(p: FxPair, action: (Rig) -> Unit) { action(p.plain); action(p.fx) }
+
+    /** The overlay's pixels farther than [radius] from the key's resting outline: the overlay is the difference of the
+     *  frame with the effect and the frame without it. */
+    private fun overlayEscapes(p: FxPair, plain: Bitmap, fx: Bitmap, radius: Float, held: Boolean = true) =
+        SpaceSilhouette.outsideOutline(plain, fx, if (held) p.fx.outlineHeld else p.fx.outlineRest, p.fx.roi, radius)
+
+    /** How much of the overlay shows inside the key's rect: pixels that differ from the frame without the effect. */
+    private fun overlayInside(p: FxPair, plain: Bitmap, fx: Bitmap): Int = SpaceSilhouette.diff(plain, fx, p.fx.roi, tol = 2).over
+
+    /**
+     * One effect on one key style, through a live pull in every direction and through the snap-back: not one pixel of the
+     * overlay farther than its reach from the key's resting outline (a glow / pulse halo one key gap once the cap is out
+     * and its feather step before that, flames / dots / star none) — the overlay used to ride the cap unclipped and light up the neighbouring keys and the caps tab. And
+     * the effect is still there to see inside the key. At rest the overlay is as it always was (a halo's glow reaches well
+     * past a gap there), so the dead zone and the held key are not part of this.
+     */
+    private fun runFx(tag: String, style: String, colorway: String?, anim: String) {
+        val p = fxPair(style, colorway, anim) ?: return
+        val r = p.fx
+        val du = r.du
+        val t0 = 1_000L
+        both(p) { touch(it.view, t0, t0, MotionEvent.ACTION_DOWN, it.cx, it.cy) }
+        val clock = fxClock(anim, SystemClock.uptimeMillis())
+        both(p) { it.view.setNowMsForTest(clock) }
+        var t = t0
+        var shown = 0
+        for (pull in pulls) {
+            t += 10
+            both(p) { touch(it.view, t0, t, MotionEvent.ACTION_MOVE, it.cx + pull.dx * du, it.cy + pull.dy * du) }
+            val a = draw(p.plain.view)
+            val b = draw(p.fx.view)
+            if (pull.name == "dead zone") continue // the cap has not left rest: the overlay is drawn as at rest
+            val radius = fxReachPx(anim, du, offsetDu(p.fx, clock)) + 1.5f
+            val out = overlayEscapes(p, a, b, radius)
+            if (out.isNotEmpty()) SpaceSilhouette.saveFailure("$tag $anim ${pull.name}", b)
+            assertTrue(
+                "$tag $anim, ${pull.name}: ${out.size} px of the overlay farther than ${"%.1f".format(radius)}px from the key's resting outline " +
+                    "(first ${out.take(6).map { (x, y) -> "${r.roi.left + x},${r.roi.top + y}" }})",
+                out.isEmpty(),
+            )
+            if (pull.dy == 0f && pull.dx != 0f && pull.name != "dead zone") shown += if (overlayInside(p, a, b) > 40) 1 else 0
+        }
+        // a horizontal pull leaves most of the cap (and what it carries) in the key: the effect shows
+        assertTrue("$tag $anim: the effect shows inside the key in at least 3 of the 4 horizontal pulls (it did in $shown)", shown >= 3)
+        both(p) { touch(it.view, t0, t + 10, MotionEvent.ACTION_CANCEL, it.cx, it.cy) }
+
+        // Snap-back — released from each clamp.
+        for ((name, dx, dy) in releases) {
+            val g0 = 5_000L
+            both(p) {
+                touch(it.view, g0, g0, MotionEvent.ACTION_DOWN, it.cx, it.cy)
+                touch(it.view, g0, g0 + 10, MotionEvent.ACTION_MOVE, it.cx + dx * du, it.cy + dy * du)
+                touch(it.view, g0, g0 + 20, MotionEvent.ACTION_CANCEL, it.cx + dx * du, it.cy + dy * du)
+            }
+            val releasedAt = SystemClock.uptimeMillis()
+            for (dt in listOf(8L, 30L, 60L, 100L, 140L)) {
+                both(p) { it.view.setNowMsForTest(releasedAt + dt) }
+                val radius = fxReachPx(anim, du, offsetDu(p.fx, releasedAt + dt)) + 1.5f
+                val a = draw(p.plain.view)
+                val b = draw(p.fx.view)
+                val out = overlayEscapes(p, a, b, radius, held = false) // released: the key is at rest (a stone pill is bigger)
+                if (out.isNotEmpty()) SpaceSilhouette.saveFailure("$tag $anim snap-back $name +${dt}ms", b)
+                assertTrue(
+                    "$tag $anim, snap-back $name +${dt}ms: ${out.size} px of the overlay farther than ${"%.1f".format(radius)}px from the resting outline " +
+                        "(first ${out.take(6).map { (x, y) -> "${r.roi.left + x},${r.roi.top + y}" }})",
+                    out.isEmpty(),
+                )
+            }
+            both(p) { it.view.setNowMsForTest(clock) }
+        }
+    }
+
+    @Test
+    fun `fx - every effect stays in the default trapezoid while it is pulled`() {
+        for (anim in fxAnims) runFx("fx soft", "soft", null, anim)
+    }
+
+    @Test
+    fun `fx - every effect stays in the stone pill`() {
+        for (anim in fxAnims) runFx("fx stone", "stone", null, anim)
+    }
+
+    @Test
+    fun `fx - every effect stays in candy and jelly`() {
+        for (anim in fxAnims) { runFx("fx candy", "candy", null, anim); runFx("fx jelly", "jelly", null, anim) }
+    }
+
+    @Test
+    fun `fx - every effect stays in the key on the light colourway`() {
+        for (anim in listOf("glow", "fire", "burst")) runFx("fx silver soft", "soft", "silver", anim)
+    }
+
+    @Test
+    fun `fx - holo's box too`() {
+        for (anim in fxAnims) runFx("fx holo", "holo", null, anim)
+    }
+
+    @Test
+    @Config(qualifiers = "w675dp-h1400dp-288dpi")
+    fun `fx - second density`() {
+        for (anim in fxAnims) { runFx("fx 288dpi soft", "soft", null, anim); runFx("fx 288dpi stone", "stone", null, anim) }
+    }
+
+    @Test
+    fun `fx - at rest the overlay is not clipped (the effects look as they always did)`() {
+        // The halo of a pulse at rest reaches well past one key gap: the clip is for the pull, not for the key.
+        val p = fxPair("soft", null, "pulse")!!
+        both(p) { it.view.setNowMsForTest(660L) }
+        val a = draw(p.plain.view)
+        val b = draw(p.fx.view)
+        val gapPx = SpaceBarFx.HALO_ALLOWANCE_DU * p.fx.du
+        val farther = overlayEscapes(p, a, b, gapPx + 1.5f)
+        assertTrue("a pulse's halo at rest reaches past one key gap (${farther.size} px do)", farther.size > 500)
+    }
+
+    @Test
+    fun `fx - a sloppy mask is caught by the fx-bounds check`() {
+        // flames carried by a cap pulled to either clamp, over a key mask 8 percent too wide: the check must see them
+        // outside the outline; over the clean mask it sees none.
+        fun escapes(inflate: Float): Int {
+            val p = fxPair("soft", null, "fire")!!
+            p.fx.view.inflateSpaceConfineForTest(inflate)
+            val t0 = 1_000L
+            both(p) { touch(it.view, t0, t0, MotionEvent.ACTION_DOWN, it.cx, it.cy) }
+            both(p) { it.view.setNowMsForTest(700L) }
+            var n = 0
+            var t = t0
+            for (dx in listOf(400f, -400f)) {
+                t += 10
+                both(p) { touch(it.view, t0, t, MotionEvent.ACTION_MOVE, it.cx + dx * it.du, it.cy) }
+                n += overlayEscapes(p, draw(p.plain.view), draw(p.fx.view), 1.5f).size
+            }
+            return n
+        }
+        assertEquals("a clean mask lets nothing out", 0, escapes(0f))
+        assertTrue("an 8% wider mask lets flames onto the neighbours: ${escapes(0.08f)} px", escapes(0.08f) > 30)
+    }
 
     // ── mutation: the stricter check does catch a sloppy clip ───────────────────────────────────
 
