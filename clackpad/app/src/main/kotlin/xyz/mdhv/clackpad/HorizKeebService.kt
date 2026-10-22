@@ -9490,6 +9490,10 @@ class HorizKeebService : InputMethodService() {
         // lexicon is scoped per app: tell JS whose field this is.
         jsCall("setFieldSensitive", currentNeverLearnField.toString())
         jsCall("setFieldApp", jsStr(info?.packageName ?: ""))
+        // Round 22 / E — the WebView strip's "Fix typos" chip follows the same per-field facts as the native one:
+        // an address / search / filter box ([currentRawTextField]) never gets it, and the sentence-capital rule
+        // is off where the field asked for no capitals ([currentCapsRequest] == 0).
+        jsCall("setProofreadField", "$currentRawTextField,${currentCapsRequest != 0}")
         // Pointer service may have become available / authorised since onCreate.
         // Deliberately still DisplayMetrics (not availableWidthPx/laid-out width):
         // Shizuku injects raw absolute-coordinate touch/motion events at the OS
@@ -10167,6 +10171,9 @@ class HorizKeebService : InputMethodService() {
                         "typeof setFieldSensitive==='function'&&setFieldSensitive($currentNeverLearnField)", null)
                     view.evaluateJavascript(
                         "typeof setFieldApp==='function'&&setFieldApp(${jsStr(ei?.packageName ?: "")})", null)
+                    // Round 22 / E — same load-race re-push, for the "Fix typos" chip's per-field facts.
+                    view.evaluateJavascript(
+                        "typeof setProofreadField==='function'&&setProofreadField($currentRawTextField,${currentCapsRequest != 0})", null)
                   }.onFailure { android.util.Log.e("Clackpad", "onPageFinished push failed", it) }
                 }
                 // Serve imported GIF bytes to the panel's <img> tags from app-private

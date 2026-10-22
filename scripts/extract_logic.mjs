@@ -161,7 +161,7 @@ const aiGuardBlock = slice(
 );
 const deterministicProofreadBlock = slice(
   'deterministicProofread (repeated-word collapse + layer-2 exception)',
-  'function deterministicProofread(text,isAttestedPair){',
+  'function deterministicProofread(text,isAttestedPair',   // prefix: the signature grew a 3rd parameter in round 22
   '\n\nfunction doDeterministicProofread(){'
 );
 
@@ -355,7 +355,7 @@ module.exports = {
   vernObserve, vernObservePair, vernPromoted, vernPairPromoted, vernAttested,
   vernBucket, pairBucket, vernFlush, vernRebind, vernLoad, vernLang, vernAppOff,
   setFieldSensitive, setFieldApp,
-  deterministicProofread, aiVernacularGuard, _diffWords,
+  deterministicProofread, proofreadWouldChange, proofProbe, PROOF_READ, PROOF_PROBE_TAIL, aiVernacularGuard, _diffWords,
   _setActiveWords, _setKeyWidth, _resetAutoPairState, _getBridge, _setGlidePath,
   _resetVernState,
   get VERN_STORE() { return VERN_STORE; },

@@ -2770,6 +2770,19 @@ html.reduce-motion .cpstroke-ink{stroke-dashoffset:0;}
 .cpai-btn svg{width:60%;height:60%;fill:var(--v);}
 .cpai-btn:active{background:rgba(142,123,255,.3);}
 .cpai-btn.on{background:var(--v);} .cpai-btn.on svg{fill:#fff;}
+/* Round 22 / E — the labelled "Fix typos" chip (was a bare unlabelled tick in the cpai-btn square). Same look as the
+   native board's SOFT chip: accent-tinted fill, light ink. Shown only while there is something to fix (syncProofChip);
+   the ::before is invisible hit slop, because the strip band is only ~26dp tall and the pill ~20dp. */
+.cpproof-btn{position:absolute;display:none;align-items:center;justify-content:center;white-space:nowrap;
+  border-radius:999px;background:rgba(142,123,255,.18);border:1px solid rgba(142,123,255,.5);
+  color:#e4e0ff;font-weight:600;letter-spacing:.01em;line-height:1;z-index:6;cursor:pointer;
+  user-select:none;-webkit-user-select:none;box-shadow:0 2px 6px rgba(0,0,0,.5);}
+.cpproof-btn::before{content:'';position:absolute;top:-14px;bottom:-14px;left:-24px;right:-14px;}
+.cpproof-btn:active{background:rgba(142,123,255,.38);}
+/* the candidates fade out BEFORE the chip instead of running under it */
+.cprbn.sc.proofing{
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 4%,#000 calc(100% - var(--proofw,0px) - 130px),transparent calc(100% - var(--proofw,0px) - 8px));
+  mask-image:linear-gradient(90deg,transparent,#000 4%,#000 calc(100% - var(--proofw,0px) - 130px),transparent calc(100% - var(--proofw,0px) - 8px));}
 .cpai-cmpl{color:var(--v)!important;font-weight:700;}
 /* Ambient macro-recording banner — takes over the whole suggestion ribbon
    (same spot the password-chip / symbols-number-row exclusive modes already
@@ -4316,7 +4329,10 @@ let revealedRecoveryIds=new Set();
 let clipSearchQuery='', clipCategoryFilter='all', clipSearchKbOpen=false;
 let panelTab='clip';   // bottom panel tab: 'clip' (clipboard) | 'gif' (My GIFs)
 let aiBtnEl=null, aiTbEl=null, aiSheetEl=null, aiPending='', aiPendingTone='';
-let proofBtnEl=null;   // P6.2 — deterministic proofread button (shown only when the AI button isn't)
+let proofBtnEl=null;   // P6.2 — deterministic proofread chip (round 22: a labelled "Fix typos" pill, only while there is something to fix)
+let proofRibbonOrdinary=false;   // refreshSugg's last build was the ordinary candidate strip (the only mode the chip belongs to)
+let proofBufFromStart=false;     // typedBuffer began at the very start of the field (see onCursorContext)
+let PROOF_FIELD={raw:false,caps:true};   // pushed per field start (setProofreadField): address/search box? field asked for capitals?
 let PORT_KB_EL=null;   // P6.4 — current portrait .cpkb element, cached by buildPortrait()
 let macroRecEl=null;   // ambient "still recording" badge, visible on the keyboard itself while typing (see startMacroRecording)
 let symBtn=null, emojiBtn=null, cursorBtn=null, altBtn=null, punctBtn=null;
@@ -5003,7 +5019,14 @@ function padDialEnds(strip){
   strip.insertBefore(mk(lh),strip.firstChild);
   strip.appendChild(mk(rh));
 }
+/** Round 22 — builds the strip (refreshSuggBuild), then lets the "Fix typos" chip follow it: the chip belongs to
+ *  the ORDINARY candidate strip only, which refreshSuggBuild says by setting proofRibbonOrdinary. */
 function refreshSugg(){
+  proofRibbonOrdinary=false;
+  refreshSuggBuild();
+  syncProofChip();
+}
+function refreshSuggBuild(){
   if(CFG.chinMode==='word') updateChinWordDisplay();
   if(landPortActive){ updateLandStrip(); return; }
   if(!portMode||!ribbonEl) return;
@@ -5091,6 +5114,7 @@ function refreshSugg(){
   if(!CFG.codeMode && !cands.length){ ribbonEl.className='cprbn'; ribbonEl.style.display='flex'; maybeCompleteChip(); return; }
   // Scrolling strip. In code mode it leads with quick code symbols (6a).
   ribbonEl.className='cprbn sc';
+  proofRibbonOrdinary=!CFG.codeMode;   // round 22 — the ordinary candidate strip: where the "Fix typos" chip may sit
   if(CFG.codeMode){
     CODE_SYMS.forEach(s=>{
       const it=document.createElement('div'); it.className='cprbn-sc'; it.style.opacity='.92'; it.textContent=s;
@@ -7292,9 +7316,10 @@ const WORD_END_PUNCT=new Set([',','.','!','?',':',';']);
 /* ── Phase 5 — on-device AI (Gemini Nano via ML Kit) ───────────────── */
 const AI_ICON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.1 5.4 5.4 2.1-5.4 2.1L12 17.5l-2.1-5.4L4.5 10l5.4-2.1z"/><path d="M18.5 14.5l.9 2.3 2.3.9-2.3.9-.9 2.3-.9-2.3-2.3-.9 2.3-.9z"/></svg>';
 const AI_TONES=[['rephrase','Rephrase'],['shorten','Shorten'],['formal','Formal'],['casual','Casual'],['grammar','Fix grammar']];
-// P6.2 — a plain checkmark, deliberately NOT the ✦ AI sparkle: this button
-// runs zero ML, so it shouldn't visually imply the on-device model is doing it.
-const PROOF_ICON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.2l-3.5-3.5L4 14.2l5 5 11-11-1.5-1.5z"/></svg>';
+// P6.2 — the deterministic proofread chip runs zero ML, so it deliberately does NOT wear the ✦ AI sparkle. Round 22:
+// it is also no longer a bare tick (nobody could tell what it did): a labelled pill, the same words the native
+// board's chip uses (StripChipMath.PROOFREAD_LABEL).
+const PROOF_LABEL='Fix typos';
 
 function buildAiUi(kb){
   // Small ✦ button at the right edge of the ribbon → toggles the tone toolbar.
@@ -7317,15 +7342,18 @@ function buildAiUi(kb){
   });
   kb.appendChild(aiTbEl);
 
-  // P6.2 — deterministic proofread button. Occupies the EXACT same slot as
-  // aiBtnEl (never shown at the same time — see updateAiUi() below) rather
+  // P6.2 — deterministic proofread chip. Occupies the same right-hand slot as
+  // aiBtnEl (never shown at the same time — see syncProofChip() below) rather
   // than adding a second permanent icon, so devices without Gemini Nano
   // still get one clear "check my text" affordance, and capable devices
   // aren't cluttered with two buttons that both end up fixing grammar.
-  proofBtnEl=document.createElement('div'); proofBtnEl.className='cpai-btn';
-  proofBtnEl.setAttribute('role','button'); proofBtnEl.setAttribute('aria-label','Proofread (on-device, no AI)');
-  proofBtnEl.style.cssText='top:'+(Math.round((SUGG_H-bs)/2))+'px;left:'+(KBW-bs-14)+'px;width:'+bs+'px;height:'+bs+'px;';
-  proofBtnEl.innerHTML=PROOF_ICON;
+  // Round 22: a LABELLED pill ("Fix typos", like the native board's chip) that is only up while
+  // proofreadWouldChange() says tapping it would change the text just typed — hidden otherwise.
+  proofBtnEl=document.createElement('div'); proofBtnEl.className='cpproof-btn';
+  proofBtnEl.setAttribute('role','button'); proofBtnEl.setAttribute('aria-label',PROOF_LABEL+' (on-device, no AI)');
+  proofBtnEl.textContent=PROOF_LABEL;
+  proofBtnEl.style.cssText='top:'+(Math.round((SUGG_H-bs)/2))+'px;right:14px;height:'+bs+'px;'+
+    'padding:0 '+Math.round(bs*0.36)+'px;font-size:'+Math.round(bs*0.56)+'px;';
   proofBtnEl.addEventListener('click',doDeterministicProofread);
   kb.appendChild(proofBtnEl);
 
@@ -7355,9 +7383,38 @@ function updateAiUi(){
   // flips async — see onAiSupport below), this hides itself in the same
   // updateAiUi() call that reveals aiBtnEl, so there's never a moment with
   // both buttons visible.
-  const proofOk=(CFG.localProofread!==false) && !CFG.aiAvailable && !PRIVATE_MODE;
-  if(proofBtnEl) proofBtnEl.style.display=proofOk?'flex':'none';
+  syncProofChip();
 }
+
+/** Round 22 / E — the one place that decides whether the "Fix typos" chip is up. Everything the native board's
+ *  chip needs, over the WebView's own state: the `proofread_on` setting (CFG.localProofread); not Private Mode /
+ *  a code field / an address-or-search box (setProofreadField); not when the AI toolbar owns the slot
+ *  (CFG.aiAvailable); only over the ordinary candidate strip (proofRibbonOrdinary: never over a pending
+ *  autocorrect/glide choice, the emoji / symbol / password / punctuation strips, a smart-action chip row or the
+ *  Complete chip); and only while proofProbe() says the text just typed HAS something to fix. No per-keystroke
+ *  InputConnection read: the probe runs over typedBuffer, the synchronous mirror every keystroke already keeps. */
+function proofChipWanted(){
+  if(!proofBtnEl||PRIVATE_MODE||CFG.aiAvailable||CFG.localProofread===false||CFG.codeMode||PROOF_FIELD.raw) return false;
+  if(!proofRibbonOrdinary) return false;
+  return proofProbe(typedBuffer,proofBufFromStart,undefined,PROOF_FIELD.caps&&CFG.autocap!==false);
+}
+function syncProofChip(){
+  if(!proofBtnEl) return;
+  const show=proofChipWanted();
+  proofBtnEl.style.display=show?'flex':'none';
+  if(ribbonEl){
+    ribbonEl.classList.toggle('proofing',show);
+    // the candidates fade out before the pill (see .cprbn.sc.proofing): pill width + its right margin
+    if(show) ribbonEl.style.setProperty('--proofw',((proofBtnEl.offsetWidth||0)+14)+'px');
+  }
+}
+/** Kotlin → JS, once per field start: is this an address / search / filter box the engine leaves exactly as
+ *  typed ([raw]), and did the field ask for automatic capitals ([caps])? Same two facts the native board's chip
+ *  gate uses (HorizKeebService.proofreadAllowedHere / proofreadCapitalises). */
+window.setProofreadField=function(raw,caps){
+  PROOF_FIELD={raw:raw===true||raw==='true',caps:!(caps===false||caps==='false')};
+  syncProofChip();
+};
 
 /** Ambient "still recording a macro" badge, at the OPPOSITE corner of the
  *  ribbon from the AI button. The Macros tab's own rec-live nav dot (see
@@ -7589,7 +7646,7 @@ function hideAiSheet(){ if(aiSheetEl){ aiSheetEl.classList.remove('show'); aiShe
  * ("3,000"), times ("12:30"), URLs, file paths, and emoticons; the
  * "wrong more often than right" bar isn't met, so it's left alone.
  */
-function deterministicProofread(text,isAttestedPair){
+function deterministicProofread(text,isAttestedPair,capitalise){
   const attested=isAttestedPair||(w=>vernAttested(w+' '+w));
   if(!text) return text;
   let out=text;
@@ -7597,15 +7654,49 @@ function deterministicProofread(text,isAttestedPair){
   let prev;
   do{ prev=out; out=out.replace(/\b(\w+)([ \t]+)\1\b/gi,(m,word)=>attested(word)?m:word); }while(out!==prev);
   out=out.replace(/[ \t]+([,.;:!?])/g,'$1');
-  if(!CFG.codeMode) out=out.replace(/(^\s*|[.!?]\s+)([a-z])/g,(m,p1,p2)=>p1+p2.toUpperCase());
+  // [capitalise] (round 22 — the native pass's own switch): false = leave sentence starts alone (a field that
+  // asked for no capitals, or the user's Auto-capitalise off). Omitted = the old behaviour (capitalise unless code).
+  if(!CFG.codeMode && capitalise!==false) out=out.replace(/(^\s*|[.!?]\s+)([a-z])/g,(m,p1,p2)=>p1+p2.toUpperCase());
   return out;
+}
+
+/* ── Round 22 / E — "would the Fix typos chip fix anything?" (the labelled chip's gate) ──────────────────────
+ * A port of VernacularGuard.proofreadWouldChange (Kotlin; the native board's chip probe), so the WebView strip
+ * offers its "Fix typos" chip under exactly the same rule: only while tapping it would CHANGE the text just typed
+ * (the very deterministicProofread above), hidden otherwise. [recent] is the tail of the text before the caret,
+ * the half-typed word already removed; [atFieldStart] is true when [recent] begins at the start of the field.
+ * Only the last PROOF_PROBE_TAIL characters are judged (the chip answers for what was JUST typed and withdraws a
+ * few words after the fault); when the window starts mid-text its first (possibly cut) word is dropped and an
+ * "A" put in front, so a window that begins mid-sentence is never reported as "needs a capital". Superset
+ * property: every rule is local and the window is cut at a word boundary, so anything reported here is a fault
+ * the full-text pass the tap runs finds too. */
+const PROOF_READ=100, PROOF_PROBE_TAIL=60;   // = NativeTypingEngine.CONTEXT_READ, VernacularGuard.PROBE_TAIL
+function proofreadWouldChange(recent,atFieldStart,isAttestedPair,capitalise){
+  if(!recent||!recent.trim()) return false;
+  let text=recent, fromStart=!!atFieldStart;
+  if(text.length>PROOF_PROBE_TAIL){ text=text.slice(text.length-PROOF_PROBE_TAIL); fromStart=false; }
+  if(!fromStart){
+    const cut=text.search(/\s/);
+    if(cut<0) return false;
+    text='A'+text.slice(cut);
+  }
+  return deterministicProofread(text,isAttestedPair,capitalise)!==text;
+}
+/** The chip's probe over the keyboard's own synchronous mirror of the text before the caret ([buffer], i.e.
+ *  typedBuffer): NO InputConnection read of its own. Mirrors what the native engine hands the same gate: the last
+ *  PROOF_READ characters, the half-typed word taken off the end (so the chip does not flicker mid-word).
+ *  [bufferFromStart] — the mirror began at the start of the field (see proofBufFromStart). */
+function proofProbe(buffer,bufferFromStart,isAttestedPair,capitalise){
+  const b=buffer||'';
+  const recent=b.slice(-PROOF_READ).replace(/[\p{L}'\u2019]+$/u,'');
+  return proofreadWouldChange(recent,!!bufferFromStart&&b.length<PROOF_READ,isAttestedPair,capitalise);
 }
 
 function doDeterministicProofread(){
   if(PRIVATE_MODE) return;
   const text=aiContextText();
   if(!text) return;
-  const fixed=deterministicProofread(text);
+  const fixed=deterministicProofread(text,undefined,PROOF_FIELD.caps&&CFG.autocap!==false);
   aiPending=text;
   const changed=fixed!==text;
   // result='' (not null — null means "still thinking", which doesn't apply
@@ -9239,6 +9330,9 @@ function onCursorContext(before){
   before = before || '';
   acChoice=null; glideChoice=null;   // caret moved; the pending choice no longer applies
   typedBuffer = before;
+  // Round 22 — Kotlin hands over up to 80 characters: fewer means that IS the whole text before the caret, so the
+  // "Fix typos" probe may treat its first word as a sentence start (see proofProbe / proofreadWouldChange).
+  proofBufFromStart = before.length < 80;
   const m = before.match(/[A-Za-z']+$/);
   curWord = m ? m[0].toLowerCase() : '';
   if(CFG.autocap && !capsLock){
