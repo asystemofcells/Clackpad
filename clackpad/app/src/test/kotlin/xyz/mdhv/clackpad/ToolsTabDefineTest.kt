@@ -564,11 +564,12 @@ class ToolsTabDefineTest {
             val (_, rows) = content.langBlockForTest()
             assertEquals("$label wraps to $rows rows", 1, rows)
             val outRoom = 455f - content.entryTopForTest()
-            assertTrue("$label leaves only $outRoom du under the tile row", outRoom >= 80f)   // round 22: 44dp tiles (was minOutDu - 46); a 640dp board keeps ~93 du with an entry open until the row collapses
+            // round 22 review: an open lookup keeps the room it always had; the 44dp floor does not take it (it left 93 du at 640dp)
+            assertTrue("$label leaves only $outRoom du under the tile row", outRoom >= minOutDu - 16f - 30f)
             val bmp = drawn(tab) // threw at 800/740/640dp before the fix
             writePng(bmp, "langtiles_fit_l${boardDp.toInt()}_happy.png")
             for ((tile, r) in content.langTilesForTest()) {
-                assertTrue("$label ${tile.code} is ${r.height() * s / dp}dp tall", r.height() * s >= 43.5f * dp)
+                assertTrue("$label ${tile.code} is ${r.height() * s / dp}dp tall", r.height() * s >= 27.5f * dp)
             }
             // every tile still has a thumb-sized touch box: the boxes tile the row, so a short tile does not shrink its target
             val boxes = content.langOptionsForTest().map { it.third }
@@ -580,27 +581,69 @@ class ToolsTabDefineTest {
     }
 
     @Test
-    fun `the landscape tab keeps a usable entry room under the 44dp tile row, whatever the board width`() {
-        // the old 108 du row left 205 du of out area on the landscape body. Round 22 raised the tile floor from 28dp
-        // to the 44dp touch floor, which takes 25-45 du of that back
+    fun `the landscape tab keeps the old entry room with a lookup open, whatever the board width`() {
+        // the old 108 du row left 205 du of out area on the landscape body; so does this one. (Round 22's 44dp touch floor
+        // applies only where the body can spare it: with a lookup open it cannot, and the tile gives way -- see
+        // SHORT_BODY_MIN_TILE_H_DP -- rather than the headword.)
         for (boardDp in listOf(896f, 800f, 740f)) {
-            val (_, content) = landscapeTab(RecordingHost(""), boardDp)
+            val (_, content) = landscapeTab(RecordingHost("happy"), boardDp)
             val out = 455f - content.langBlockForTest().first.bottom - 10f
-            assertTrue("${boardDp}dp landscape out area is $out du, under 120", out >= 120f)
+            assertTrue("${boardDp}dp landscape out area is $out du, under the old 205", out >= 204f)
         }
     }
 
     @Test
-    fun `at the user's own phones the row keeps 48dp tiles in portrait and about 35dp in landscape`() {
+    fun `landscape with nothing to look up - 44dp tiles from 760dp up, and the hint always whole on the panel`() {
+        val dp = dpOf()
+        for (boardDp in listOf(960f, 896f, 840f, 800f, 760f)) {
+            val (tab, content) = landscapeTab(RecordingHost(""), boardDp)
+            val s = tab.width / 2800f
+            for ((tile, r) in content.langTilesForTest()) {
+                assertTrue("${boardDp}dp ${tile.code} is ${r.height() * s / dp}dp tall", r.height() * s >= 44f * dp - 0.5f)
+            }
+            for ((code, _, box) in content.langOptionsForTest()) {
+                assertTrue("${boardDp}dp $code box ${box.height() * s / dp}dp tall", box.height() * s >= 44f * dp - 0.5f)
+            }
+        }
+        // at every landscape width the hint (both lines, descenders and all) is inside the panel
+        for (boardDp in listOf(960f, 896f, 800f, 740f, 700f, 640f, 600f)) {
+            val (tab, content) = landscapeTab(RecordingHost(""), boardDp)
+            val copy = requireNotNull(content.landingCopyRectPx())
+            val tileBottom = content.langBlockForTest().first.bottom * (tab.width / 2800f)
+            assertTrue("${boardDp}dp: the hint (${copy.top}..${copy.bottom}px) is cut by the ${tab.height}px panel", copy.top >= tileBottom - 1f && copy.bottom <= tab.height + 0.5f)
+            writePng(drawn(tab), "langtiles_fit_l${boardDp.toInt()}_landing.png")
+        }
+    }
+
+    /** Review renders (gated by -Dskinparity): the landscape Dictionary tab with the landing hint and with "key" looked up. */
+    @Test
+    fun `render the landscape tab - the landing hint and a lookup open - at 896dp and 640dp`() {
+        if (System.getProperty("skinparity") == null) return
+        for (boardDp in listOf(896f, 640f)) {
+            val (landTab, _) = landscapeTab(RecordingHost(""), boardDp)
+            writePng(drawn(landTab), "gl_land${boardDp.toInt()}_dict_landing.png")
+            val (entryTab, _) = landscapeTab(RecordingHost("I am key"), boardDp)
+            awaitSettled(entryTab)
+            writePng(drawn(entryTab), "gl_land${boardDp.toInt()}_dict_entry_key.png")
+            val (happyTab, _) = landscapeTab(RecordingHost("so happy"), boardDp)
+            awaitSettled(happyTab)
+            writePng(drawn(happyTab), "gl_land${boardDp.toInt()}_dict_entry_happy.png")
+        }
+    }
+
+    @Test
+    fun `at the user's own phones the row keeps 48dp tiles in portrait, 48dp in landscape while nothing is looked up and about 35dp with a lookup open`() {
         val dp = dpOf()
         val (_, p) = portraitTab(RecordingHost(""), 405f)
         val sp = 3f * 405f / PortraitLayout.KBW
         assertEquals(48f, p.langTilesForTest()[0].second.height() * sp / dp, 0.1f)
-        val (_, l) = landscapeTab(RecordingHost(""), 896f)
         val sl = 3f * 896f * 2800f / 3200f / 2800f
-        val landscapeTileDp = l.langTilesForTest()[0].second.height() * sl / dp
-        println("landscape 896dp tile: %.1f dp tall".format(landscapeTileDp))
-        assertTrue("landscape tile is ${landscapeTileDp}dp", landscapeTileDp in 30f..48f)
+        val (_, landing) = landscapeTab(RecordingHost(""), 896f)
+        assertEquals(48f, landing.langTilesForTest()[0].second.height() * sl / dp, 0.1f)
+        val (_, entry) = landscapeTab(RecordingHost("happy"), 896f)
+        val landscapeTileDp = entry.langTilesForTest()[0].second.height() * sl / dp
+        println("landscape 896dp tile with a lookup open: %.1f dp tall".format(landscapeTileDp))
+        assertTrue("landscape tile is ${landscapeTileDp}dp", landscapeTileDp in 30f..40f)
     }
 
     // ── the ghost words behind the content ───────────────────────────────

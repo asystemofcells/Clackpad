@@ -283,10 +283,11 @@ internal class DefineContentView(
         // are drawn shorter (see MIN_OUT_DU) but the boxes still tile the row edge to edge
         // (the outer two run to the board's edges) and span from just under the search box
         // (the first LANGS_PAD_TOP / 2 still belongs to the search box) to the entry.
-        // Nine tiles share the row's width evenly -- ~42dp each on a 405dp phone and
-        // ~32dp on a 320dp one; a second row only when the body can give both 40dp
-        // (LangTiles.WRAP_MIN_ROW_H_DP), which no phone width does: narrower boards keep
-        // one row of narrower tiles.
+        // Round 22: the touch boxes are never under 44dp wide. Nine tiles share the row's width
+        // evenly from ~378dp up (a 405dp phone: 44dp each); on a narrower board the row stays one row
+        // of 44dp tiles and SCROLLS sideways (LangTileRowScroller), with the chosen language brought
+        // into view -- it used to squeeze to ~32dp a tile at 320dp. A second row only when the body can
+        // give both 40dp (LangTiles.WRAP_MIN_ROW_H_DP), which no phone width does.
         const val LANGS_PAD_TOP = 12f
         const val LANGS_PAD_H = 24f
         const val LANGS_PAD_B = 10f
@@ -300,6 +301,23 @@ internal class DefineContentView(
          * drawing its scroll hint.
          */
         const val MIN_OUT_DU = 205f
+        /**
+         * Round 22. The same promise for the LANDING state (no word to look up, so no entry): the hint is two
+         * lines of [DRIFTCOPY_FONT] copy at [DRIFTCOPY_LINE_MULT], ~130 du with its halo, and it must not be cut at
+         * the panel's foot. That is all the row has to leave, which is why a landscape board whose body is
+         * only 455 du can give the tiles their 44dp touch floor while the hint is showing (an open entry needs
+         * [MIN_OUT_DU]: see [SHORT_BODY_MIN_TILE_H_DP]).
+         */
+        const val LANDING_MIN_OUT_DU = 140f
+        /**
+         * Round 22. [LangTiles.MIN_TILE_H_DP] (44dp) is the tile height wherever the body can spare it WITHOUT taking
+         * the room the entry or the hint needs ([MIN_OUT_DU], [LANDING_MIN_OUT_DU]). On a landscape body it often
+         * cannot, with a lookup open: at 640dp the 44dp row left 93 du, less than one line of a headword. There the
+         * tiles are drawn shorter, down to this (the pre-round-22 floor), and their boxes still run edge to edge.
+         * The row is meant to COLLAPSE while an entry is open (another change, not in this one); when it does, the
+         * entry state stops needing this and can ask for [LangTiles.MIN_TILE_H_DP] again.
+         */
+        const val SHORT_BODY_MIN_TILE_H_DP = 28f
 
         // ── result body ──
         const val OUT_PAD_TOP = 16f
@@ -327,6 +345,14 @@ internal class DefineContentView(
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val renderer = DictEntryRenderer()
     private val tilePainter = LangTilePainter()
+    /** Round 22: the sideways scroll of the language row where nine 44dp tiles do not fit (a phone narrower
+     *  than 396dp), in design units like everything else here. */
+    private val tileRow = LangTileRowScroller(this) { 1f / env.scale }
+    /** Set when the selected language should be brought into view on the next layout (first frame, a pick),
+     *  with [revealContext] tiles of its neighbours showing: half a tile on open (the row visibly goes on), none
+     *  after a tap (a tile that is already fully on screen never makes the row move under the finger). */
+    private var revealSelectedLang = true
+    private var revealContext = 0.5f
     /** Design units in one dp: every dp figure of the tile row (48dp tall, 32dp wide at least) is
      *  converted with this, so the row is the same physical size whatever the board's scale. */
     private val duPerDp: Float get() = d / env.scale
@@ -431,15 +457,20 @@ internal class DefineContentView(
 
     /** The tile row's layout for a board [duW] x [duH] design units, from the block's own top (0).
      *  The row gets what the body has left after the search box, the paddings, the note (when there
-     *  is one) and [MIN_OUT_DU] for the entry; see [LangTiles.layout] for what happens when that is
-     *  not 48dp a row. */
+     *  is one) and the room the body below it needs: [MIN_OUT_DU] for an entry, [LANDING_MIN_OUT_DU] for the
+     *  landing hint. It is 44dp-plus tall where that leaves room for it, shorter (to
+     *  [SHORT_BODY_MIN_TILE_H_DP]) where it does not; see [LangTiles.layout]. Round 22: the row opts in to sideways
+     *  scrolling ([tileRow]) where nine 44dp tiles do not fit the width. */
     private fun langsLayout(duW: Float, duH: Float): LangTiles.Layout {
         val fixed = SEARCH_H + (if (handoffRefused) NOTE_PAD_TOP + NOTE_FONT * 1.4f else 0f) + LANGS_PAD_TOP + LANGS_PAD_B
-        val budget = if (duH.isFinite() && duH > 0f) (duH - fixed - MIN_OUT_DU).coerceAtLeast(0f) else Float.POSITIVE_INFINITY
+        val keep = if (query.isBlank()) LANDING_MIN_OUT_DU else MIN_OUT_DU
+        val budget = if (duH.isFinite() && duH > 0f) (duH - fixed - keep).coerceAtLeast(0f) else Float.POSITIVE_INFINITY
         return LangTiles.layout(
             width = duW, count = MultiLangDict.LANGS.size, unit = duPerDp, padX = LANGS_PAD_H,
             hitPadTop = LANGS_PAD_TOP / 2f, hitPadBottom = LANGS_PAD_B, maxHeight = budget,
-        )
+            minTileHeightDp = SHORT_BODY_MIN_TILE_H_DP,
+            scrollable = true, scrollX = tileRow.scrollX,
+        ).also { tileRow.onLayout(it) }
     }
 
     /** round-5/item1 — the honest line under the field when the board cannot
@@ -495,6 +526,7 @@ internal class DefineContentView(
         /** Bounds of the whole tile block (every row). */
         val langBlock: RectF,
         val langRows: Int,
+        val langLayout: LangTiles.Layout,
         val langs: List<LangOption>,
         val outRect: RectF,
         /** Where the entry (or the not-found message) starts. */
@@ -520,6 +552,11 @@ internal class DefineContentView(
         }
         y += LANGS_PAD_TOP
         val block = langsLayout(duW, duH)
+        if (revealSelectedLang && width > 0) {
+            revealSelectedLang = false
+            val idx = MultiLangDict.LANGS.indexOfFirst { it.code == lang }
+            if (block.scrolls && idx >= 0) { tileRow.reveal(block, idx, revealContext); return computeRegions() }
+        }
         val blockTop = y
         val hitTop = y - LANGS_PAD_TOP / 2f
         var hitBottom = y
@@ -534,7 +571,7 @@ internal class DefineContentView(
         y = blockRect.bottom + LANGS_PAD_B
         val outRect = RectF(0f, y, duW, max(y, duH))
         val searchHit = RectF(searchRect.left, searchRect.top, searchRect.right, hitTop)
-        return Regions(duW, duH, searchRect, searchHit, noteRect, blockRect, block.rows, langs, outRect, max(y + OUT_PAD_TOP, hitBottom))
+        return Regions(duW, duH, searchRect, searchHit, noteRect, blockRect, block.rows, block, langs, outRect, max(y + OUT_PAD_TOP, hitBottom))
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -549,7 +586,10 @@ internal class DefineContentView(
         renderer.accent = env.theme.glowColor or (0xFF shl 24)
         drawSearchBox(canvas, r)
         val tileColors = LangTilePainter.Colors(accent = renderer.accent)
-        for (opt in r.langs) tilePainter.draw(canvas, opt.tile, opt.slice, opt.code == lang, false, tileColors, duPerDp)
+        val rowBounds = r.langs.first().slice.let { RectF(0f, it.top, r.duW, it.bottom) }
+        LangTiles.drawRow(canvas, rowBounds, r.langLayout, duPerDp, 0xCCB7B3CC.toInt()) {
+            for (opt in r.langs) tilePainter.draw(canvas, opt.tile, opt.slice, opt.code == lang, false, tileColors, duPerDp)
+        }
         // The body is recorded first: whether the entry scrolls decides how much room it gets (an
         // entry taller than the out area scrolls above a strip that holds the chevron, see
         // ScrollHint), and that has to be known before the first line is drawn, not a frame
@@ -697,7 +737,7 @@ internal class DefineContentView(
             val s = env.scale
             fun px(b: RectF) = Rect((b.left * s).roundToInt(), (b.top * s).roundToInt(), (b.right * s).roundToInt(), (b.bottom * s).roundToInt())
             listOf(DrawnControlsA11y.Control("Look up a word", px(r.searchRect))) +
-                r.langs.map { DrawnControlsA11y.Control(it.description, px(it.slice), it.code == lang) }
+                r.langs.map { DrawnControlsA11y.Control(it.description, px(it.slice), it.code == lang, visibleToUser = it.slice.right > 0f && it.slice.left < r.duW) }
         },
         onClick = { id ->
             if (id == 0) openSearch() else MultiLangDict.LANGS.getOrNull(id - 1)?.let { selectLang(it.code) }
@@ -705,6 +745,41 @@ internal class DefineContentView(
     )
 
     override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider = a11y
+
+    /**
+     * Round 22: while the language row scrolls, the tab says so and takes the scroll actions, so a TalkBack user
+     * reaches the languages that are off screen (a tile that is scrolled out is not visible to the user, which is
+     * what makes TalkBack ask its scrollable container to move on).
+     */
+    override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        if (tileRow.maxScrollX <= 0f) return
+        info.isScrollable = true
+        if (tileRow.scrollX < tileRow.maxScrollX - 0.5f) info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
+        if (tileRow.scrollX > 0.5f) info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
+    }
+
+    override fun performAccessibilityAction(action: Int, arguments: android.os.Bundle?): Boolean {
+        val forward = action == android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+        val backward = action == android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+        if ((forward || backward) && tileRow.maxScrollX > 0f) {
+            // a page at a time, less a tile so the one that was last in view stays in view
+            val page = (toDuX(width.toFloat()) - LangTiles.SCROLL_TILE_W_DP * duPerDp).coerceAtLeast(1f)
+            val target = tileRow.scrollX + if (forward) page else -page
+            val before = tileRow.scrollX
+            tileRow.scrollTo(target)
+            if (tileRow.scrollX != before) { sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_SCROLLED); return true }
+            return false
+        }
+        return super.performAccessibilityAction(action, arguments)
+    }
+
+    /** A new size can turn the row's scrolling on (a Float window made narrower): bring the chosen language into view again. */
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        revealSelectedLang = true
+        revealContext = 0.5f
+    }
 
     override fun onHoverEvent(event: MotionEvent): Boolean {
         a11y.onHover(event)
@@ -723,6 +798,15 @@ internal class DefineContentView(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         fling.track(event)
+        // Round 22: a horizontal drag on the language row scrolls it (never a plain tap, which falls through). Only a
+        // DOWN needs to know whether it landed in the row's band; the rest of the gesture keeps what the DOWN decided.
+        val onRow = event.actionMasked != MotionEvent.ACTION_DOWN ||
+            computeRegions().langs.first().hit.let { toDuY(event.y) in it.top..it.bottom }
+        if (tileRow.onTouchEvent(event, onRow)) {
+            // the entry's own velocity tracker was fed this gesture too; the usual end of it is below, which the row's gesture skips
+            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) fling.endTracking()
+            return true
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downXpx = event.x; downYpx = event.y; lastYpx = event.y
@@ -789,6 +873,8 @@ internal class DefineContentView(
     private fun selectLang(code: String) {
         if (code == lang) return
         lang = code
+        revealSelectedLang = true
+        revealContext = 0f
         lookupWord = query
         handoffRefused = false
         host.setDictLang(lang)

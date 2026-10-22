@@ -21,9 +21,9 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Round 22 / item C (f) — the language tile rows keep a 44dp touch floor everywhere:
- *  - [LangTiles.layout]: every touch box is >= 44dp from 393.5dp up with the nine tiles unscrolled; below that
- *    a row that opts in with `scrollable = true` stays ONE row of 44dp tiles and scrolls; a row that does not opt in
- *    is the squeezed row it always was; landscape never draws a tile under 44dp tall.
+ *  - [LangTiles.layout]: every touch box is >= 44dp from 396dp up with the nine tiles unscrolled (>= 42dp from 378dp);
+ *    below that a row that opts in with `scrollable = true` stays ONE row of 44dp tiles and scrolls; a row that does not
+ *    opt in is the squeezed row it always was; landscape tiles are 44dp tall where the body can spare it.
  *  - [LangTileRowScroller] + [LangTiles.drawRow]: the drag, the fling, catching a coast, taps passing through,
  *    bringing a tile into view, and the edge fade — driven through a small host view wired exactly the way the
  *    Dictionary tab's wiring is (see the class doc of [LangTileRowScroller]).
@@ -42,13 +42,16 @@ class LangTileRowTest {
 
     // ── the layout, in dp (unit = 1) ───────────────────────────────────────────────────────
 
-    /** The Dictionary tab's call, in dp: a tab [tabDp] wide whose body is [bodyDu] design units high on a [tabWDu]-wide board. */
-    private fun row(tabDp: Float, scrollable: Boolean, scrollX: Float = 0f, bodyDu: Float = 650f, tabWDu: Float = 1637f): LangTiles.Layout {
+    /** The Dictionary tab's call, in dp: a tab [tabDp] wide whose body is [bodyDu] design units high on a [tabWDu]-wide board.
+     *  [entryOpen] is the tab with a word to look up (its entry keeps 205 du), else the landing hint (140 du). */
+    private fun row(
+        tabDp: Float, scrollable: Boolean, scrollX: Float = 0f, bodyDu: Float = 650f, tabWDu: Float = 1637f, entryOpen: Boolean = true,
+    ): LangTiles.Layout {
         val duPerDp = tabWDu / tabDp
-        val budgetDu = (bodyDu - (104f + 12f + 10f) - 205f).coerceAtLeast(0f)
+        val budgetDu = (bodyDu - (104f + 12f + 10f) - (if (entryOpen) 205f else 140f)).coerceAtLeast(0f)
         return LangTiles.layout(
             width = tabDp, count = 9, unit = 1f, padX = 24f / duPerDp, hitPadTop = 6f / duPerDp, hitPadBottom = 10f / duPerDp,
-            maxHeight = budgetDu / duPerDp, scrollable = scrollable, scrollX = scrollX,
+            maxHeight = budgetDu / duPerDp, minTileHeightDp = 28f, scrollable = scrollable, scrollX = scrollX,
         )
     }
 
@@ -99,7 +102,7 @@ class LangTileRowTest {
 
     @Test
     fun `below the floor a scrollable row is one row of 44dp tiles wider than the tab`() {
-        for (w in listOf(240f, 280f, 320f, 340f, 360f, 380f, 394f, 395.9f)) {
+        for (w in listOf(240f, 280f, 320f, 340f, 360f, 370f, 374f)) {
             val lay = row(w, scrollable = true)
             assertEquals("$w dp: one row", 1, lay.rows)
             assertTrue("$w dp scrolls", lay.scrolls)
@@ -117,6 +120,28 @@ class LangTileRowTest {
             // some tiles are cut by the right edge: the row visibly goes on
             assertTrue(lay.tiles.any { it.left < w && it.right > w })
         }
+    }
+
+    @Test
+    fun `between 378dp and 396dp nine tiles still share the width - a scrollable row does not scroll to gain two dp`() {
+        for (w in listOf(378f, 380f, 384f, 390f, 393f, 395.9f)) {
+            val lay = row(w, scrollable = true)
+            assertFalse("$w dp must not scroll", lay.scrolls)
+            assertEquals(1, lay.rows)
+            assertEquals(9, lay.tiles.size)
+            for (i in 0 until 9) {
+                val b = lay.hits[i]
+                assertTrue("$w dp tile $i box is ${b.width()}dp wide", b.width() >= 44f - LangTiles.SQUEEZE_TOLERANCE_DP - 0.01f)
+                assertTrue(b.height() >= 44f - 0.01f)
+                assertTrue(lay.tiles[i].left >= 0f && lay.tiles[i].right <= w + 0.01f)
+            }
+            // the boxes still tile the width edge to edge and every tile keeps a wide enough glyph zone
+            assertEquals(0f, lay.hits.first().left, 0.01f)
+            assertEquals(w, lay.hits.last().right, 0.01f)
+            assertTrue("$w dp: tile ${lay.tiles[0].width()}dp", lay.tiles[0].width() >= 44f - LangTiles.SQUEEZE_TOLERANCE_DP - LangTiles.GAP_DP - 0.01f)
+        }
+        // a caller that did not opt in is unchanged at these widths
+        assertTrue(row(390f, scrollable = false).hits[4].width() < 44f)
     }
 
     @Test
@@ -192,15 +217,31 @@ class LangTileRowTest {
     }
 
     @Test
-    fun `landscape tiles are never under 44dp tall, at any width the board has`() {
-        for (boardDp in listOf(960f, 896f, 840f, 800f, 740f, 700f, 640f, 600f, 480f)) {
-            val tabDp = boardDp * 0.875f
-            for (scrollable in listOf(false, true)) {
-                val lay = row(tabDp, scrollable, bodyDu = 455f, tabWDu = 2800f)
-                assertTrue("${boardDp}dp scrollable=$scrollable: ${lay.tiles[0].height()}dp tall", lay.tiles.all { it.height() >= 44f - 0.01f })
-                assertTrue(lay.hits.all { it.height() >= 44f - 0.01f && it.width() >= 44f - 0.01f })
-                assertFalse("landscape ${boardDp}dp fits nine 44dp tiles", lay.scrolls)
-            }
+    fun `landscape - the landing state gives the tiles their 44dp where the body can spare it, an open entry keeps the room it had`() {
+        for (boardDp in listOf(960f, 896f, 840f, 800f, 760f)) {
+            val lay = row(boardDp * 0.875f, scrollable = true, bodyDu = 455f, tabWDu = 2800f, entryOpen = false)
+            assertTrue("${boardDp}dp landing: ${lay.tiles[0].height()}dp tall", lay.tiles.all { it.height() >= 44f - 0.01f })
+            assertTrue(lay.hits.all { it.height() >= 44f - 0.01f && it.width() >= 44f - 0.01f })
+            assertFalse("landscape ${boardDp}dp fits nine 44dp tiles", lay.scrolls)
+            // the hint (~130 du) still has its room
+            val outDu = 455f - 126f - lay.height * (2800f / (boardDp * 0.875f))
+            assertTrue("${boardDp}dp landing hint room $outDu du", outDu >= 140f - 0.5f)
+        }
+        // a small board cannot give both: the hint keeps its room and the tiles are as tall as is left, never under 28dp
+        for (boardDp in listOf(700f, 640f, 600f, 480f)) {
+            val lay = row(boardDp * 0.875f, scrollable = true, bodyDu = 455f, tabWDu = 2800f, entryOpen = false)
+            assertTrue("${boardDp}dp landing: ${lay.tiles[0].height()}dp tall", lay.tiles.all { it.height() >= 28f - 0.01f })
+            val outDu = 455f - 126f - lay.height * (2800f / (boardDp * 0.875f))
+            assertTrue("${boardDp}dp landing hint room $outDu du", outDu >= 140f - 0.5f || lay.tiles[0].height() <= 28.01f)
+        }
+        // with a lookup open the entry keeps the 204 du it always had, however short that makes the tiles
+        for (boardDp in listOf(960f, 896f, 840f, 800f, 740f, 700f, 640f, 600f)) {
+            val lay = row(boardDp * 0.875f, scrollable = true, bodyDu = 455f, tabWDu = 2800f, entryOpen = true)
+            val h = lay.tiles[0].height()
+            assertTrue("${boardDp}dp entry: ${h}dp tall", h in 28f - 0.01f..48f + 0.01f)
+            val outDu = 455f - 126f - h * (2800f / (boardDp * 0.875f))
+            if (h > 28.01f) assertTrue("${boardDp}dp leaves the entry $outDu du", outDu >= 204.5f)
+            assertTrue(lay.hits.all { it.height() >= h })
         }
         // the narrowest landscape (a small Float window) scrolls rather than squeezing
         assertTrue(row(300f, true, bodyDu = 455f, tabWDu = 2800f).scrolls)

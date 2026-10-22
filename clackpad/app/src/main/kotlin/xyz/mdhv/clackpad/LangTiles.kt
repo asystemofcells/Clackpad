@@ -175,6 +175,13 @@ internal object LangTiles {
     const val MIN_PITCH_DP = 44f
     /** A scrolling row's tile is drawn this wide: a full touch target without the gap's help. */
     const val SCROLL_TILE_W_DP = 44f
+    /**
+     * A row that may scroll still squeezes, rather than scrolls, while its nine touch boxes would lose no more than
+     * this off the 44dp floor (a 393dp phone has 43.7dp a box; scrolling it would trade a 0.3dp gain for a row
+     * that hides tiles). From 9 x 42 = 378dp up the nine tiles share the width; narrower, the row scrolls and every
+     * tile is a full 44dp.
+     */
+    const val SQUEEZE_TOLERANCE_DP = 2f
 
     /**
      * Where each tile goes. [tiles] are the drawn squares, [hits] the touch boxes: they
@@ -225,8 +232,12 @@ internal object LangTiles {
      *  - A one-row layout trims its side padding [padX], down to half a gap, until each tile's touch box
      *    (tile + gap, the pitch) is 44dp wide, so nine tiles fit unscrolled from 396dp (9 x 44) up (they were
      *    ~42dp each on a 405dp phone). The boxes run edge to edge, the outer ones to the block's edges.
+     *  - [minTileHeightDp] is the shortest a tile is drawn when [maxHeight] is short. It defaults to the 44dp floor; the
+     *    Dictionary tab passes less on a body that cannot spare 44dp AND the room its entry needs (see
+     *    `DefineContentView.SHORT_BODY_MIN_TILE_H_DP`), and then the tile is as tall as the budget allows.
      *  - [scrollable] opts the row into scrolling: when nine tiles cannot reach that floor even with no
-     *    padding, the row stays ONE row of [SCROLL_TILE_W_DP] (44dp) tiles wider than [width] and
+     *    padding (and are not within [SQUEEZE_TOLERANCE_DP] of it, which squeezes as before), the row stays ONE row of
+     *    [SCROLL_TILE_W_DP] (44dp) tiles wider than [width] and
      *    [scrollX] is its offset (clamped; [tiles] and [hits] come back already shifted, in the
      *    caller's coordinates, with [Layout.maxScrollX] and [Layout.contentWidth] telling the caller how
      *    far it scrolls). A scrollable row never wraps. The caller owns the offset and the gesture
@@ -264,8 +275,11 @@ internal object LangTiles {
         // every box >= 44dp exactly when width >= n x 44dp.
         val spare = (width + gap - n * pitchMin) / 2f
         val fitsFloor = spare >= gap / 2f
+        // Within the tolerance of the floor a scrollable row keeps the nine tiles on screen (padding all but gone, the pitch
+        // being width / n); only beyond it does it scroll.
+        val squeezes = scrollable && !fitsFloor && width / n >= (MIN_PITCH_DP - SQUEEZE_TOLERANCE_DP) * unit
 
-        if (scrollable && !fitsFloor) {
+        if (scrollable && !fitsFloor && !squeezes) {
             // More tiles than fit at the touch floor: one row of full-size tiles, scrolled sideways.
             val tileW = SCROLL_TILE_W_DP * unit
             val pitch = tileW + gap
@@ -300,8 +314,9 @@ internal object LangTiles {
             val oneRowW = (avail0 - gap * (n - 1)) / n
             if (rowH < WRAP_MIN_ROW_H_DP * unit && oneRowW >= ONE_ROW_FLOOR_DP * unit) rows = 1
         }
-        // One row: give up padding, never below none, to reach the 44dp pitch (when that is possible at all).
+        // One row: give up padding, never below half a gap, to reach the 44dp pitch (or as near as the tolerance allows).
         if (rows == 1 && fitsFloor && spare < pad) pad = spare
+        else if (rows == 1 && squeezes) pad = min(pad, gap / 2f)
         val avail = (width - 2 * pad).coerceAtLeast(1f)
         val cols = ceil(n / rows.toFloat()).toInt()
         val tileW = (avail - gap * (cols - 1)) / cols
@@ -359,28 +374,43 @@ internal object LangTiles {
         style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
     }
     private val chevronPath = Path()
+    // The two fade gradients depend only on the row's left, right and fade width, which do not change while it scrolls:
+    // they are built once per size and reused by every frame of a drag or a fling (drawRow runs on the UI thread only).
+    private var shaderLeft = Float.NaN
+    private var shaderRight = Float.NaN
+    private var shaderFade = Float.NaN
+    private var leftFade: android.graphics.Shader? = null
+    private var rightFade: android.graphics.Shader? = null
+
+    private fun fadeShaders(left: Float, right: Float, fade: Float) {
+        if (left == shaderLeft && right == shaderRight && fade == shaderFade && leftFade != null) return
+        shaderLeft = left; shaderRight = right; shaderFade = fade
+        leftFade = android.graphics.LinearGradient(left, 0f, left + fade, 0f, Color.BLACK, 0, android.graphics.Shader.TileMode.CLAMP)
+        rightFade = android.graphics.LinearGradient(right - fade, 0f, right, 0f, 0, Color.BLACK, android.graphics.Shader.TileMode.CLAMP)
+    }
 
     /**
      * Draws a tile row through [drawTiles]. A row that fits is drawn as it always was (no clip, no layer). A row
      * that scrolls is clipped to [bounds] (the viewport: the caller's full width, the tiles' height) and
      * fades out over its outer [FADE_DP] on each side that has more to see, with a small chevron in the fade,
      * so the half tile at the edge reads as "more this way" rather than as a cut-off tile. [unit] is the
-     * caller's units per dp.
+     * caller's units per dp. Nothing is allocated per frame: the gradients and the paths are reused.
      */
     fun drawRow(canvas: Canvas, bounds: RectF, layout: Layout, unit: Float, chevronInk: Int, drawTiles: () -> Unit) {
         if (!layout.scrolls) { drawTiles(); return }
         val fade = min(FADE_DP * unit, bounds.width() / 4f)
         val moreLeft = layout.scrollX > 0.5f
         val moreRight = layout.scrollX < layout.maxScrollX - 0.5f
+        fadeShaders(bounds.left, bounds.right, fade)
         val save = canvas.saveLayer(bounds, null)
         canvas.clipRect(bounds)
         drawTiles()
         if (moreLeft) {
-            fadePaint.shader = android.graphics.LinearGradient(bounds.left, 0f, bounds.left + fade, 0f, Color.BLACK, 0, android.graphics.Shader.TileMode.CLAMP)
+            fadePaint.shader = leftFade
             canvas.drawRect(bounds.left, bounds.top, bounds.left + fade, bounds.bottom, fadePaint)
         }
         if (moreRight) {
-            fadePaint.shader = android.graphics.LinearGradient(bounds.right - fade, 0f, bounds.right, 0f, 0, Color.BLACK, android.graphics.Shader.TileMode.CLAMP)
+            fadePaint.shader = rightFade
             canvas.drawRect(bounds.right - fade, bounds.top, bounds.right, bounds.bottom, fadePaint)
         }
         fadePaint.shader = null
