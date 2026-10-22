@@ -270,15 +270,15 @@ class AiTabView(
          *  content taller than the box it was given, and the badge/name
          *  would then be clipped by [drawCarousel]'s own clipRect instead of
          *  shrinking to fit — worse than small-but-whole text. */
-        const val CHIP_MIN_SCALE = 0.2f
-        const val CHIP_PAD = 28f
+        const val CHIP_MIN_SCALE = AiCardMath.CHIP_MIN_SCALE
+        const val CHIP_PAD = AiCardMath.CHIP_PAD
         const val CHIP_RADIUS = 26f
-        const val CHIP_GAP_INNER = 16f
-        const val BADGE_SIZE = 112f
+        const val CHIP_GAP_INNER = AiCardMath.CHIP_GAP_INNER
+        const val BADGE_SIZE = AiCardMath.CHIP_BADGE
         const val BADGE_RADIUS = 28f
         const val BADGE_FONT = 54f
-        const val CHIP_NAME_FONT = 30f
-        const val CHIP_TAG_FONT = 22f
+        const val CHIP_NAME_FONT = AiCardMath.CHIP_NAME_FONT
+        const val CHIP_TAG_FONT = AiCardMath.CHIP_TAG_FONT
         const val LOCK_SIZE = 32f
         const val COL_CHIP_BG = 0xFF141418.toInt()
         const val COL_CHIP_BORDER = 0x14FFFFFF
@@ -751,12 +751,25 @@ class AiTabView(
         val models = currentModels()
         carouselScroll = carouselScroll.coerceIn(0f, AiCardMath.chipMaxScroll(models.size, duW - 2 * CAROUSEL_PAD_H))
         var x = CAROUSEL_PAD_H - carouselScroll
+        drawnChips.clear()
+        drawnCarouselClip.set(CAROUSEL_PAD_H, top, duW - CAROUSEL_PAD_H, top + h)
         for (chip in models) {
-            drawChip(canvas, RectF(x, top + CAROUSEL_PAD_V, x + chipW, top + h - CAROUSEL_PAD_V), chip)
+            val box = RectF(x, top + CAROUSEL_PAD_V, x + chipW, top + h - CAROUSEL_PAD_V)
+            drawnChips += box
+            drawChip(canvas, box, chip)
             x += chipW + AiCardMath.CHIP_GAP_X
         }
         canvas.restore()
     }
+
+    /** What the last frame's carousel drew, in design units: each chip's tile and the carousel's clip. */
+    private val drawnChips = ArrayList<RectF>()
+    private val drawnCarouselClip = RectF()
+    internal class CarouselProbe(val tiles: List<RectF>, val clip: RectF, val scale: Float)
+    /** Test seam: the chip tiles and clip the last [onDraw] used (pixels = design units x [scale]). */
+    internal fun carouselProbeForTest(): CarouselProbe = CarouselProbe(drawnChips.map { RectF(it) }, RectF(drawnCarouselClip), env.scale)
+    /** Test seam: the tab's size in design units (the `KBW` canvas), as [onDraw] sees it. */
+    internal fun designSizeForTest(): Pair<Float, Float> = toDuX(width.toFloat()) to toDuY(height.toFloat())
 
     /** item6-b — the four LIVE states [AiModelChip.state] can carry, each
      *  with its own label/colour/lock rule (see [AiModelChip]'s own doc for
@@ -773,19 +786,15 @@ class AiTabView(
     }
 
     /**
-     * SIZE-ADAPTIVE — see [CAROUSEL_MIN_H]'s class-doc note. When [box] is
-     * tall enough for the full natural chip ([BADGE_SIZE]/[CHIP_NAME_FONT]
-     * at scale 1), this renders byte-for-byte what the old fixed-size
-     * version did (badge, name, tag, lock, all at their constant sizes) —
-     * the non-tight (room-to-spare) empty-state layout never sees anything
-     * else. When [box] is shorter than that (the shipped tight branch),
-     * [CHIP_PAD]/[BADGE_SIZE]/[CHIP_GAP_INNER]/[CHIP_NAME_FONT] scale down
-     * TOGETHER (one factor, so the badge and its monogram stay
-     * proportionate) to whatever the box can hold — floored at
-     * [CHIP_MIN_SCALE] so the monogram stays legible rather than shrinking
-     * to nothing; tag and lock are drawn ONLY when they still fit at their
-     * OWN full (unscaled) size afterward — the first detail dropped, never
-     * the badge/name themselves.
+     * SIZE-ADAPTIVE — see [CAROUSEL_MIN_H]'s class-doc note; the geometry is [AiCardMath.chipLayout]
+     * (android-free, unit tested). A [box] at least [AiCardMath.CHIP_NAME_H] tall draws the badge and
+     * name at their constant sizes; a shorter one scales [CHIP_PAD]/[BADGE_SIZE]/[CHIP_GAP_INNER]/
+     * [CHIP_NAME_FONT] down TOGETHER (one factor, floored at [CHIP_MIN_SCALE]) to what it can hold,
+     * with a bottom padding equal to the top one inside the scaled content. The name is CENTRED in
+     * its own slot (an earlier version put its centre on the slot's bottom edge, so at a short box
+     * half of every model name hung out of its tile and under the get-models button); the tag and
+     * the lock are drawn ONLY when they still fit at their OWN full (unscaled) size — the first
+     * detail dropped, never the badge/name themselves.
      *
      * item6-b — [chipOverride] swaps the bottom line's text/colour and the
      * lock's visibility for a live [AiModelChip.state]; a `"locked"` chip
@@ -805,42 +814,36 @@ class AiTabView(
         strokePaint.color = withAlpha(COL_CHIP_BORDER, alphaMul)
         canvas.drawRoundRect(box, CHIP_RADIUS, CHIP_RADIUS, strokePaint)
 
-        val naturalContent = CHIP_PAD + BADGE_SIZE + CHIP_GAP_INNER + CHIP_NAME_FONT
-        val scale = (box.height() / naturalContent).coerceIn(CHIP_MIN_SCALE, 1f)
-        val pad = CHIP_PAD * scale
-        val badgeSize = BADGE_SIZE * scale
-        val gapInner = CHIP_GAP_INNER * scale
-        val nameFont = CHIP_NAME_FONT * scale
-
-        var y = box.top + pad
-        val badge = RectF(box.centerX() - badgeSize / 2f, y, box.centerX() + badgeSize / 2f, y + badgeSize)
+        // Every part's position comes from AiCardMath.chipLayout (name and tag centred in their own
+        // slots, bottom padding part of the scaled content), so nothing is hung off the box's edge.
+        val lay = AiCardMath.chipLayout(box.width(), box.height())
+        val scale = lay.scale
+        val badge = RectF(box.left + lay.badge.left, box.top + lay.badge.top, box.left + lay.badge.right, box.top + lay.badge.bottom)
         fillPaint.color = withAlpha(COL_BADGE_BG, alphaMul)
         canvas.drawRoundRect(badge, BADGE_RADIUS * scale, BADGE_RADIUS * scale, fillPaint)
         boldPaint.color = withAlpha(COL_BADGE_TEXT, alphaMul)
         boldPaint.textSize = BADGE_FONT * scale
         drawBaselineCentered(canvas, chip.mono, badge.centerX(), badge.centerY(), boldPaint, Paint.Align.CENTER)
-        y += badgeSize + gapInner
 
         boldPaint.color = withAlpha(COL_CHIP_NAME, alphaMul)
-        boldPaint.textSize = nameFont
+        boldPaint.textSize = lay.nameFont
         val nm = TextUtils.ellipsize(chip.name, boldPaint, box.width(), TextUtils.TruncateAt.END)
-        drawBaselineCentered(canvas, nm.toString(), box.centerX(), y + nameFont, boldPaint, Paint.Align.CENTER)
-        y += nameFont
+        drawBaselineCentered(canvas, nm.toString(), box.centerX(), box.top + lay.nameCy, boldPaint, Paint.Align.CENTER)
 
         // Tag/state-label + lock are the sacrificial detail below badge/name
         // — drawn only when the box has room for them at their OWN full
         // size, never scaled themselves (a scaled-down label reads as noise
         // at these sizes rather than as a legible detail).
-        if (box.bottom - y >= 10f + CHIP_TAG_FONT) {
-            y += 10f
+        val tagCy = lay.tagCy
+        if (tagCy != null) {
             val labelText = override?.label ?: chip.tag.uppercase()
             boldPaint.color = withAlpha(override?.color ?: COL_CHIP_TAG, alphaMul)
             boldPaint.textSize = CHIP_TAG_FONT
             val lbl = TextUtils.ellipsize(labelText, boldPaint, box.width(), TextUtils.TruncateAt.END)
-            drawBaselineCentered(canvas, lbl.toString(), box.centerX(), y + CHIP_TAG_FONT, boldPaint, Paint.Align.CENTER)
+            drawBaselineCentered(canvas, lbl.toString(), box.centerX(), box.top + tagCy, boldPaint, Paint.Align.CENTER)
         }
         val showLock = override?.showLock ?: true
-        if (scale >= 1f && showLock) {
+        if (lay.lock && showLock) {
             // Lock badge, top-right (CSS ~1778: top:14,right:16).
             val lockCx = box.right - 16f - LOCK_SIZE / 2f
             val lockCy = box.top + 14f + LOCK_SIZE / 2f

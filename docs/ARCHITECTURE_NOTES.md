@@ -3201,7 +3201,14 @@ placements are data on `AiGlyph`. Which glyph is on which tone is `AiTabView.TON
 from the card order; one-line swap). Label face: Inter Light subset bundled as `assets/fonts` (OFL, `NOTICE.md`).
 Layout (`AiCardMath.layoutPanel`): a compact Translate chip over one row of design-aspect cards that take the
 body's height (capped at 540 du), 4 whole + part of the fifth on a phone, centred when all fit; the Pro hint
-goes first when it would squeeze the cards below 250 du. keyboard.html's `.cpai-card` is untouched (radius 30,
+goes first when it would squeeze the cards below 250 du. The chip is the content width while the row scrolls and
+lines up with the row (min 800 du) when every card fits (landscape). On a real phone the free body is 650 du
+(cards 458 du, hint under them: four whole + 37 % of the fifth, scrolls 248 du); 586 du is only the body at which
+the free row happens to fit after the shrink-to-fit rule. The no-model state's model chips are laid out by
+`AiCardMath.chipLayout` (name and tag centred in their own slots, bottom padding inside the scaled content): the
+old `drawChip` put the name's centre on the slot's bottom edge, which was invisible while the carousel was
+squeezed to 64 du and hung every name half out of its tile once this chip freed the room (`AiCarouselChipTest`
+checks the pixels). keyboard.html's `.cpai-card` is untouched (radius 30,
 flat `#1b1b1f`, 46-px Roboto label, a card-wide `.wm`): it differs from the spec on every point above.
 
 **17.3 Type scale (`ToolsType`).** A label, sub-tab title, row label or heading is never larger than the

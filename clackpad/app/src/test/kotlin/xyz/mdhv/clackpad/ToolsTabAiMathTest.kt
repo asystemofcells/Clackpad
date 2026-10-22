@@ -124,7 +124,9 @@ class ToolsTabAiMathTest {
     }
 
     @Test
-    fun `the free plan's hint takes its strip off the cards, and the five cards then just fit`() {
+    fun `the free plan's hint takes its strip off the cards, and at a 586-unit body the five cards then just fit`() {
+        // 586 is NOT the free phone's body (that is 650, next test): it is the one height at which the
+        // hint's 44 units leave a row only a sliver too wide, so it is shrunk to fit and centred.
         val l = AiCardMath.layoutPanel(1637f, 586f, 5, wantHint = true)
         val hint = l.hint
         assertNotNull(hint)
@@ -135,6 +137,25 @@ class ToolsTabAiMathTest {
         // the row would overflow by a sliver, so it was shrunk to fit: no scroll, centred
         assertEquals(0f, l.maxScroll, eps)
         assertEquals(1637f - l.cards.last().right, l.cards.first().left, eps)
+    }
+
+    @Test
+    fun `at the free phone's 650-unit body the cards are 458 tall, the row scrolls and the fifth card peeks`() {
+        // What AiTabView really gets on a 1215-px phone for the free plan (AiCardPhoneBodyTest measures
+        // the 650): 650 - 148 - 44 (hint) = 458, a row of 1825 against 1577 of room - 16 % too wide, past
+        // the 8 % shrink-to-fit tolerance - so four whole cards and 37 % of the fifth, scrolling 248.
+        val l = AiCardMath.layoutPanel(1637f, 650f, 5, wantHint = true)
+        assertNotNull(l.hint)
+        assertEquals(458f, l.cardH, eps)
+        assertEquals(458f / 396f, l.scale, 1e-5f)
+        val rowW = l.cards.last().right - l.cards.first().left
+        assertTrue("row $rowW is more than 8 % over $avail, so it is not shrunk", rowW > avail * (1f + AiCardMath.FIT_TOLERANCE))
+        assertEquals(AiCardMath.ROW_PAD_SIDE, l.cards.first().left, eps)
+        assertEquals(rowW - avail, l.maxScroll, eps)
+        assertEquals(248f, l.maxScroll, 1f)
+        assertTrue("four whole cards", l.cards[3].right <= 1637f - AiCardMath.ROW_PAD_SIDE)
+        val peek = (1637f - l.cards[4].left) / l.cards[4].width
+        assertTrue("the fifth card shows $peek of itself", peek in 0.30f..0.45f)
     }
 
     @Test
@@ -184,9 +205,30 @@ class ToolsTabAiMathTest {
         val right = (3200f - 236f) - l.cards.last().right
         assertEquals(left, right, 0.01f)
         assertTrue(left > AiCardMath.ROW_PAD_SIDE)
-        // the chip stays at most the portrait content width, centred
-        assertEquals(AiCardMath.CHIP_MAX_W, l.chip.width, eps)
+        // the row fits, so the chip lines up with it (the cards are small on this wide board) - centred, never wider than the portrait content width
+        val rowW = l.cards.last().right - l.cards.first().left
+        assertEquals(minOf(AiCardMath.CHIP_MAX_W, maxOf(rowW, AiCardMath.CHIP_MIN_W)), l.chip.width, eps)
+        assertTrue(l.chip.width < AiCardMath.CHIP_MAX_W)
         assertEquals((3200f - 236f) / 2f, l.chip.centerX, eps)
+    }
+
+    @Test
+    fun `the chip is as wide as a card row that fits, at least 800, and the full content width when the row scrolls`() {
+        // fits: the chip's ends are the row's ends (the row here is wider than the 800 minimum)
+        val fit = AiCardMath.layoutPanel(1637f, 586f, 5, wantHint = true)
+        assertEquals(0f, fit.maxScroll, eps) // (a 586 body with the hint shrinks the row to fit)
+        assertEquals(fit.cards.first().left, fit.chip.left, 1f)
+        assertEquals(fit.cards.last().right, fit.chip.right, 1f)
+        // a narrow row (few small cards) never makes the chip narrower than CHIP_MIN_W
+        val small = AiCardMath.layoutPanel(3000f, 300f, 5, wantHint = false)
+        assertEquals(0f, small.maxScroll, eps)
+        assertEquals(AiCardMath.CHIP_MIN_W, small.chip.width, eps)
+        // scrolls: the whole content width, as on the phone
+        val scroll = AiCardMath.layoutPanel(1637f, 650f, 5, wantHint = true)
+        assertTrue(scroll.maxScroll > 0f)
+        assertEquals(AiCardMath.CHIP_MAX_W, scroll.chip.width, eps)
+        // the no-model state has no row to follow: the full width
+        assertEquals(AiCardMath.CHIP_MAX_W, AiCardMath.chipOnly(1637f).width, eps)
     }
 
     @Test
@@ -225,5 +267,66 @@ class ToolsTabAiMathTest {
         assertEquals(2532f - 1500f, AiCardMath.chipMaxScroll(11, 1500f), 0.001f)
         // Already fits -> nothing to scroll.
         assertEquals(0f, AiCardMath.chipMaxScroll(11, 3000f), 0.001f)
+    }
+
+    // ── the model chip's own layout (no-model carousel) ────────────────
+
+    private fun sweep(): List<Float> = (60..300 step 3).map { it.toFloat() } + listOf(AiCardMath.CHIP_NAME_H, AiCardMath.CHIP_FULL_H, 176f, 246f)
+
+    @Test
+    fun `every part of a model chip lies inside the chip at every height`() {
+        val w = AiCardMath.CHIP_W
+        for (h in sweep()) {
+            val lay = AiCardMath.chipLayout(w, h)
+            val all = AiCardMath.Box(0f, 0f, w, h)
+            assertTrue("badge at h=$h", lay.badge.inside(all, 0.01f))
+            assertTrue("name ink ${lay.nameInkTop}..${lay.nameInkBottom} in 0..$h", lay.nameInkTop >= 0f && lay.nameInkBottom <= h)
+            if (lay.tagCy != null) assertTrue("tag ink in 0..$h", lay.tagInkTop!! >= 0f && lay.tagInkBottom!! <= h)
+            // the name clears the badge, the tag clears the name
+            assertTrue("name under badge at h=$h", lay.nameInkTop >= lay.badge.bottom)
+            if (lay.tagCy != null) assertTrue("tag under name at h=$h", lay.tagInkTop!! >= lay.nameInkBottom)
+        }
+    }
+
+    @Test
+    fun `a model chip keeps a bottom margin under its last line of at least a third of its top padding`() {
+        // the old layout put the name's CENTRE on the box's bottom edge: half of every name hung out of its tile
+        for (h in sweep()) {
+            val lay = AiCardMath.chipLayout(AiCardMath.CHIP_W, h)
+            if (lay.scale <= AiCardMath.CHIP_MIN_SCALE + 1e-3f) continue
+            val last = lay.tagInkBottom ?: lay.nameInkBottom
+            assertTrue("h=$h: ink ends at $last, margin ${h - last}", h - last >= AiCardMath.CHIP_PAD * lay.scale / 3f)
+        }
+    }
+
+    @Test
+    fun `a chip at its natural height is the CSS chip - badge, name and tag in their own slots`() {
+        val lay = AiCardMath.chipLayout(212f, AiCardMath.CHIP_FULL_H)
+        assertEquals(246f, AiCardMath.CHIP_FULL_H, eps)
+        assertEquals(1f, lay.scale, 0f)
+        assertEquals(28f, lay.badge.top, eps)
+        assertEquals(112f, lay.badge.height, eps)
+        assertEquals(28f + 112f + 16f + 15f, lay.nameCy, eps)    // centre of the 30-high name slot
+        assertEquals(28f + 112f + 16f + 30f + 10f + 11f, lay.tagCy!!, eps) // centre of the 22-high tag slot
+        assertTrue(lay.lock)
+    }
+
+    @Test
+    fun `a short chip scales as a whole, drops its tag and its padlock, and the badge and name stay`() {
+        val lay = AiCardMath.chipLayout(212f, 176f)
+        assertEquals(176f / AiCardMath.CHIP_NAME_H, lay.scale, 1e-4f)
+        assertTrue(lay.scale < 1f)
+        assertNull(lay.tagCy)
+        assertTrue(!lay.lock)
+        assertEquals(AiCardMath.CHIP_NAME_FONT * lay.scale, lay.nameFont, 1e-3f)
+        assertEquals(106f, AiCardMath.CHIP_W / 2f, 0f) // badge stays centred
+        assertEquals(106f, lay.badge.centerX, eps)
+    }
+
+    @Test
+    fun `chip layout never divides by a tiny box`() {
+        val lay = AiCardMath.chipLayout(212f, 0f)
+        assertEquals(AiCardMath.CHIP_MIN_SCALE, lay.scale, 0f)
+        assertNull(lay.tagCy)
     }
 }

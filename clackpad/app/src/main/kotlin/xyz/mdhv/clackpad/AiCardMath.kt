@@ -66,9 +66,6 @@ object AiCardMath {
     const val LABEL_CX = 150f
     const val LABEL_FONT = 39f
     const val LABEL_TRACKING_EM = 0.01f
-    /** Inter's ascent / descent over its em (hhea 1984 / 494 of 2048): where the 44-high line box puts the baseline. */
-    const val LABEL_ASCENT_EM = 0.96875f
-    const val LABEL_DESCENT_EM = 0.2412f
 
     /** The ghost watermark's opacity. */
     const val GHOST_ALPHA = 0.05f
@@ -153,6 +150,9 @@ object AiCardMath {
     const val CHIP_GAP = 16f
     /** The chip never grows wider than the portrait content width (1637 - 2 x 30). */
     const val CHIP_MAX_W = 1577f
+    /** ... and when the whole card row fits (landscape, big tablets) it is only as wide as that row, but never narrower than this
+     *  (room for the icon, "Translate -> <language>" and CHANGE). */
+    const val CHIP_MIN_W = 800f
     /** The Pro hint's strip under the cards (its 34-du text and 30-du padlock sit centred in it). */
     const val HINT_H = 44f
     /** No card is taller than this (the design's 396 spec px at a 1215-px phone is ~533 du). */
@@ -183,8 +183,10 @@ object AiCardMath {
         val belowChip: Float get() = chip.bottom + CHIP_GAP
     }
 
-    private fun chipBox(duW: Float, top: Float): Box {
-        val w = min(max(0f, duW - 2 * ROW_PAD_SIDE), CHIP_MAX_W)
+    /** The chip, centred on the tab: the content width, or [rowW] (the card row's width, when the row fits) if that is narrower. */
+    private fun chipBox(duW: Float, top: Float, rowW: Float = CHIP_MAX_W): Box {
+        val avail = max(0f, duW - 2 * ROW_PAD_SIDE)
+        val w = min(avail, min(CHIP_MAX_W, max(rowW, CHIP_MIN_W)))
         return Box((duW - w) / 2f, top, (duW + w) / 2f, top + CHIP_H)
     }
 
@@ -214,7 +216,8 @@ object AiCardMath {
         val cardsTop = top + CHIP_H + CHIP_GAP
         val cards = List(max(0, count)) { i -> Box(x0 + i * (w + gap), cardsTop, x0 + i * (w + gap) + w, cardsTop + cardH) }
         val hintBox = if (hint) Box(0f, cardsTop + cardH, duW, cardsTop + cardH + HINT_H) else null
-        return PanelLayout(chipBox(duW, top), cards, hintBox, cardH, s, if (fits) 0f else total - avail, cardsTop, cardsTop + cardH)
+        // when the whole row fits, the chip lines up with it instead of floating wider than the cards under it
+        return PanelLayout(chipBox(duW, top, if (fits && count > 0) total else CHIP_MAX_W), cards, hintBox, cardH, s, if (fits) 0f else total - avail, cardsTop, cardsTop + cardH)
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -226,6 +229,56 @@ object AiCardMath {
 
     /** `.cpai-chipm{width:212px}` (CSS ~1775). */
     const val CHIP_W = 212f
+
+    // The model chip's own anatomy (`.cpai-chipm`: padding 28, badge 112, gap 16, name 30, gap 10, tag 22, padding 28).
+    const val CHIP_PAD = 28f
+    const val CHIP_BADGE = 112f
+    const val CHIP_GAP_INNER = 16f
+    const val CHIP_NAME_FONT = 30f
+    const val CHIP_TAG_GAP = 10f
+    const val CHIP_TAG_FONT = 22f
+    /** Defensive floor on the badge/name scale factor (a near-zero box would otherwise divide down to nothing). */
+    const val CHIP_MIN_SCALE = 0.2f
+    /** How far a line of text's INK reaches, in em, either side of the centre it is centred on (cap tops and descenders). */
+    const val CHIP_TEXT_HALF_EM = 0.57f
+    /** The chip with its badge and name only: padding, badge, gap, name, padding. Shorter boxes scale this down as a whole. */
+    const val CHIP_NAME_H = CHIP_PAD + CHIP_BADGE + CHIP_GAP_INNER + CHIP_NAME_FONT + CHIP_PAD
+    /** The whole chip, tag line included (the box height the generous empty state gives it). */
+    const val CHIP_FULL_H = CHIP_NAME_H + CHIP_TAG_GAP + CHIP_TAG_FONT
+
+    /**
+     * One model chip's parts in the chip's own coordinates (0,0 = its top-left corner), design units.
+     * [scale] is 1 for a box at least [CHIP_NAME_H] tall and smaller (badge, gaps, name together) for
+     * a shorter one. [nameCy] and [tagCy] are the CENTRES of the name's and the tag's lines (a caller
+     * draws text centred on them); [tagCy] is null when the tag does not fit at its own size, and
+     * [lock] says whether the padlock corner mark does (at full size only).
+     */
+    class ChipLayout(val scale: Float, val badge: Box, val nameCy: Float, val nameFont: Float, val tagCy: Float?, val lock: Boolean) {
+        /** The vertical reach of the name's ink. */
+        val nameInkTop: Float get() = nameCy - nameFont * CHIP_TEXT_HALF_EM
+        val nameInkBottom: Float get() = nameCy + nameFont * CHIP_TEXT_HALF_EM
+        val tagInkTop: Float? get() = tagCy?.let { it - CHIP_TAG_FONT * CHIP_TEXT_HALF_EM }
+        val tagInkBottom: Float? get() = tagCy?.let { it + CHIP_TAG_FONT * CHIP_TEXT_HALF_EM }
+    }
+
+    /**
+     * Lays a [chipW] x [chipH] model chip out so that EVERYTHING sits inside the box: the name is
+     * centred in its own [CHIP_NAME_FONT]-high slot (not hung from the slot's bottom edge, which put
+     * half of it outside a short tile), and a bottom padding equal to the top one is part of the
+     * scaled content. The tag line and the padlock are dropped, never scaled, when the box cannot
+     * hold them at their own size.
+     */
+    fun chipLayout(chipW: Float, chipH: Float): ChipLayout {
+        val scale = (chipH / CHIP_NAME_H).coerceIn(CHIP_MIN_SCALE, 1f)
+        val pad = CHIP_PAD * scale
+        val badgeSize = CHIP_BADGE * scale
+        val badge = Box(chipW / 2f - badgeSize / 2f, pad, chipW / 2f + badgeSize / 2f, pad + badgeSize)
+        val nameTop = badge.bottom + CHIP_GAP_INNER * scale
+        val nameFont = CHIP_NAME_FONT * scale
+        val tagTop = nameTop + nameFont + CHIP_TAG_GAP
+        val tagFits = chipH + 0.5f >= tagTop + CHIP_TAG_FONT + CHIP_PAD
+        return ChipLayout(scale, badge, nameTop + nameFont / 2f, nameFont, if (tagFits) tagTop + CHIP_TAG_FONT / 2f else null, scale >= 1f)
+    }
 
     /** `.cpai-carousel{gap:20px}` (CSS ~1773). */
     const val CHIP_GAP_X = 20f
