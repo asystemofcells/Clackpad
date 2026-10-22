@@ -56,8 +56,8 @@ ROWS = [
     ("autocorrect", "curated misspellings: corrected", "misspellings_curated", "all", "fixed", False),
     # ---- false positives and the rest of the guard rails (always printed) ----
     ("fp", "FALSE POSITIVE: spelling changed", "autocorrect_false_positive", "all", "spelling_change", True),
-    ("fp", "FALSE POSITIVE: apostrophe inserted", "autocorrect_false_positive", "all", "apostrophe_inserted", True),
-    ("fp", "FALSE POSITIVE: re-cased", "autocorrect_false_positive", "all", "recased", True),
+    ("fp", "FALSE POSITIVE: apostrophe inserted", "autocorrect_false_positive", "all", "apostrophe_change", True),
+    ("fp", "FALSE POSITIVE: re-cased", "autocorrect_false_positive", "all", "casing_change", True),
     ("fp", "FALSE POSITIVE: unknown lower-case words", "autocorrect_false_positive", "cat:oov_lower", "spelling_change", True),
     ("fp", "texts typed exactly: unchanged", "plain_typing_exact", "all", "final_text_equals_gold", False),
     ("fp", "missing apostrophes restored", "noapos_restore", "all", "restored", False),

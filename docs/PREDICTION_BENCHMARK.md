@@ -22,6 +22,7 @@ Sections 1 to 12 and Appendix A describe the engine FROZEN at that commit (the b
 - [12. Limitations](#12-limitations)
 - [Round 19 results — next word](#round-19-results--next-word)
 - [Round 19 results — autocorrect](#round-19-results--autocorrect)
+- [Round 22 results — the typing and prediction loose ends](#round-22-results--the-typing-and-prediction-loose-ends)
 - [Appendix A: full output of the frozen test run](#appendix-a-full-output-of-the-frozen-test-run)
 
 ## 1. What is measured
@@ -1375,9 +1376,9 @@ Tests that pinned the old bigram data or the old empty-prefix list, and why they
   What the fix-up (R19.10) removed: entity artefacts, the novels' and exercises' cast of names, `the -> and to of`. What is still there and
   not fixed: Singapore SMS words (`lor`, `da`, `plz`, `sir` after `call me`), `hello` -> `world` (code prompts in OASST), `thank` -> `God, goodness,
   heaven` and `good morning` -> `princess` (Gutenberg), and the sentence-start list has `Thanks` 40th and no `Hey`, `Hi`, `Ok`, `Sure`, `Sorry` in
-  its first 300 (the brief named `thanks` and `hey`; an extra weight for chat openers was considered and not built).
+  its first 300 (the brief named `thanks` and `hey`; an extra weight for chat openers was considered and not built; round 22 built it and measured it, R22.3: rejected).
 - **`how a` -> `are` first (the brief's example) is not met**: `about` leads, `are` is second (R19.1). Not tuned, because the only way to
-  make it lead is to override what the corpora say about "how about" against "how are".
+  make it lead is to override what the corpora say about "how about" against "how are" (round 22 counted them: R22.3).
 - **Weights were tuned on dev, and the dev conv slice contains the same four sources the weights favour** (the splits are
   disjoint documents of the same distributions). The unseen slice and the test split say how much of that transfers.
 - **Phrase KSR**: the top-1,000 list is built from the TRAIN split the model was trained on, so its gain is partly memorisation (in
@@ -1444,7 +1445,7 @@ with no guard):
 `time, two, top, truth, table, three`. (The harness sets the typed word by reflection: `setWordState` makes the service ask its own,
 empty, engine and would replace the list.)
 
-**Still open.** `how a` -> `are`; the chat openers; the Singapore SMS words; a model of the user's own register (the vernacular layer, which this
+**Still open** (round 22 measured the first two, R22.3: both stay as they are). `how a` -> `are`; the chat openers; the Singapore SMS words; a model of the user's own register (the vernacular layer, which this
 benchmark switches off, is the only personalisation); nothing was measured on a device.
 
 ## Round 19 results — autocorrect
@@ -1892,13 +1893,183 @@ such slice (its corpora are English); adding one needs a licence-clean multiling
 
 #### Not done, and where the review is only partly right
 
-* **Adjacent-key substitutions** are still 8 points below the old engine on non-word typos (R19.4). A per-letter geometry term to separate `hello`/`help`, `sorry`/`story` is a tuning job on the TRAIN-derived sets, not a cheap fix; nothing was changed.
+* **Adjacent-key substitutions** are still below the old engine on non-word typos (R19.4). Round 22 (R22.3) took the gap apart instead of tuning it: 4.8 % of the synthetic slips are between keys that are not neighbours on the shipped boards (the generator draws a staggered phone layout, the boards are aligned grids with a split bottom row / a split landscape layout), 19 % are on the first letter (real typing: about 7 %), and every parameter that buys the class back at a fixed false-positive rate pays for it in omissions, swaps or extra keys. A widened adjacency table passed the DEV rule (+1.6 pp on the class) and was rejected as fitting the generator's layout, not the keys. Nothing was changed.
 * **The first label before a dot.** `sarah.jones@company.com` (typed in a prose field) becomes `Sarah.jones@company.com`, and `microsoft.com` still becomes `Microslop.com`: at the moment the dot closes the word the engine cannot tell "I saw sarah." from "sarah.jones@". E-mail and URL fields are
   covered by the input-type gate and everything after the first token by `joined`. An undo on the next keystroke or a deferred fix were considered and rejected as too invasive for the view's commit path.
 * **"she was so ill"** is fixed through `prev2`, but `so ill` after any other word is `I'll` on purpose (38 to 1 in the TRAIN counts); the reviewer's cases with a "be" before the "so" are covered, "text me so ill" is not an adjective.
 * **`lee` and `ross`** (the reviewer's "false capitals") are names more often than not (`the Ross Ice Shelf` is correct); they stay. `cooper`, `eden`, `sierra` likewise. The table remains a 747-entry mined list reviewed by hand once; some ordinary words will still slip through.
-* **The WebView keyboard** (`native_keyboard=false`, still selectable) keeps the old JavaScript autocorrect; none of this applies to it. The reworded Settings sentence describes the native engine; the WebView path was not audited against it.
+* **The WebView keyboard** (`native_keyboard=false`, still selectable) keeps the old JavaScript autocorrect. Round 22 (R22.4) audited it against this list: `ill` and `lets` no longer rewrite without context (the two stems that turned "I feel ill" and "she lets the dog out" into contractions) and `thnx` is no longer expanded, pinned by `tests/contraction-context.test.js`; the noisy channel, `its` / `id` / `shed` / `wed`, the casing table and the field gating (code, e-mail, URL, filter) are native-only on purpose.
 * **Replays that type a space after a comma** (`hi sarah, how are you`) produce two spaces: the board has already added one. That is the replay, not the keyboard, and is unchanged from the baseline.
+
+## Round 22 results — the typing and prediction loose ends
+
+Item D of round 22 took the "not done" lists of the round-19 reports (R19.8, R19.10, R19.13). Five small typing items were fixed with tests and renders;
+the four known prediction misses were then worked one at a time with this benchmark as the guard, under the rule: **a change ships only if the DEV and
+TEST numbers of its target group improve, the false-positive rate on correctly typed words does not rise by more than 0.01 pp, and no group gets worse
+by more than its interval; otherwise it is reverted and written up as tried and rejected.** All four were measured; one (the WebView port) shipped
+because it is outside what this benchmark can see, the other three were reverted. The engine numbers are therefore **identical to the last digit** before
+and after (R22.2). Engine commits: baseline `ee9937b` (head of `claude/dict-landing-langs-btfix`), shipped `1b4ebc3`.
+
+- [R22.1 The five typing items](#r221-the-five-typing-items)
+- [R22.2 Before and after](#r222-before-and-after)
+- [R22.3 The prediction misses, one at a time](#r223-the-prediction-misses-one-at-a-time)
+- [R22.4 The WebView keyboard](#r224-the-webview-keyboard)
+- [R22.5 What was not verified](#r225-what-was-not-verified)
+- [R22.6 Reproducing it](#r226-reproducing-it)
+
+### R22.1 The five typing items
+
+| item | what was found on this head | change | pinned by |
+|---|---|---|---|
+| (1) `im` -> `I'm` "not applied where the field asks for no capitals" | **Not reproducible for `im`**: a plain text field with no cap flag, with the pref on or off, already gave `so I’m` (the contraction rules never read the field's request). What does stay lower-case there is the form typed WITH its apostrophe: the board splits a word at the apostrophe it types (long press, symbols layer), so `i'm` reaches the engine as `i` then `m`; where the field asked for no capitals the lone `i` is left as typed (a capitalisation) and nothing ever looked at the suffix. A search box with `TYPE_TEXT_FLAG_NO_SUGGESTIONS` (the launcher box of the recording) is a never-learn field and gets no rewrite at all, `im` included; that is the Android contract and was left | the suffix (`m`, `ll`, `ve`, `d`) is read as the token it closes (`NativeTypingEngine.loneIBeforeApostrophe`), with the field's request not asked; the Auto-capitalise switch, the never-correct list, glued tokens (`@i'm`, `bi'm`), code / address / never-learn fields still are | `NativeTypingEngineTest` (6 new), `HorizKeebServiceFieldStartTest` (12 cases on both boards) |
+| (2) portrait `populateInputView` seeding untested | `onStartInputView` seeds the board through one of two paths: the reuse branch (`nv.onFieldStart`, the only one the existing tests reached) or, when the board is rebuilt (a number field swaps the QWERTY board for the numeric keypad and back), `activateNativeKeyboard()` with its own `onFieldStart(realFieldBefore(), fieldCapsRequest(...))` | tests only: number field -> text field of every type, with the text before the caret and a caps lock | 3 tests; **mutation checked**: seeding `FieldCaps.DEFAULT` on that path fails all three |
+| (3) glide and `CAP_CHARACTERS` | a glided word got its first letter capital only (`Hello`) where the keys type `HELLO` | `FieldCaps.glideCase` / `capitalisesEveryLetter`; the alternatives row shows and types the same (`GlideAlternatives.allCaps`). **Not done**: a caps LOCK still capitalises the first letter only (the listener's `onGlide` takes a Boolean; widening it breaks the fakes of 14 test classes and other branches) | `FieldCapsTest` (2), `NativeTypingEngineTest` (4), `HorizKeebServiceFieldStartTest` (both boards) |
+| (4) `FEATURES.md` | the "Correction & prediction" block still described the pre-round-19 engine in six lines | rewritten to the measured behaviour (strengths, context apostrophes, what is left alone, field-driven capitals, the n-gram model, the WebView split) | |
+| (5) primary chip ink | `StripChipMath.colors` already used `AccentInk.onAccent`, whose floor is the 3:1 of an icon; a chip label is small text (4.5:1). Violet kept white at 3.27:1 | `AccentInk.onAccentSmallText`: white, else near-black `#0B0B10`, else black; the pressed fill never goes below 4.5:1 for a dark ink (`StripChipMath.pressedFill`), the ink never flips under a finger; the "noted" tint's pressed alpha 0x5C -> 0x40 (its label was 3.9:1 on the lightest dark backdrop under a finger, now 4.5 or better everywhere) | `StripChipContrastTest` (8): every preset, pressed or not, light and dark board, the whole RGB cube, the quiet chips on both board tones |
+
+Primary chip, white against near-black on each accent preset (the label on the accent fill):
+
+| preset | white (before) | near-black (after) |
+|---|---|---|
+| violet `#8E7BFF` | 3.27 | **6.01** (the only preset whose ink changed) |
+| blue `#5AA0FF` | 2.66 | 7.39 (was already near-black, 3:1 rule) |
+| green `#36C58F` | 2.20 | 8.92 (same) |
+| pink `#FF7AB6` | 2.41 | 8.14 (same) |
+| amber `#FFA43D` | 1.98 | 9.94 (same) |
+
+Renders (phone density, 405 dp xxhdpi and 288 dpi, portrait on a dark and a light board and landscape): `app/build/device-parity/r22d_strip_accent_{before,after}_*.png`, one contact sheet per board, a row per preset and a column per state (as typed / fixed pair, Complete, glide alternatives, phone chip, typed word). Looked at one by one; the violet row is the only one that changes.
+
+### R22.2 Before and after
+
+`PredictionBenchmarkTest`, DEV and TEST, run on the baseline and on the shipped head. **All 4,076 DEV cells and all 4,053 TEST cells of `metrics.json` are equal** (the paired comparison of every row is +0.00 pp [+0.00, +0.00]). The five typing changes act on
+paths the harness does not reach (a typed apostrophe in a field that asked for no capitals, a glide in a `CAP_CHARACTERS` field, a rebuilt portrait board, the colour of a chip); the harness types into a sentence-capitals field with the board's own lone-`i` fix running. The rows below are the target groups of this round and the guards (percent):
+
+| row | DEV before | DEV after | TEST before | TEST after |
+|---|---|---|---|---|
+| next word at a sentence start, top-1 | 13.04 | 13.04 | 13.98 | 13.98 |
+| next word at a sentence start, top-3 | 22.35 | 22.35 | 21.34 | 21.34 |
+| next word at a sentence start, top-8 | 32.26 | 32.26 | 31.09 | 31.09 |
+| ... conv | 22.75 | 22.75 | 20.27 | 20.27 |
+| ... unseen (dialogue corpora) | 20.62 | 20.62 | 26.32 | 26.32 |
+| ... formal | 23.74 | 23.74 | 15.93 | 15.93 |
+| prefix, 1 letter, nothing before it, top-3 | 29.89 | 29.89 | 29.09 | 29.09 |
+| prefix, 2 letters, nothing before it, top-3 | 50.77 | 50.77 | 49.75 | 49.75 |
+| prefix, 3 letters, nothing before it, top-3 | 72.38 | 72.38 | 71.34 | 71.34 |
+| next word top-3, all | 30.55 | 30.55 | 30.20 | 30.20 |
+| prefix, 1 letter, 1 previous word, top-3 | 54.40 | 54.40 | 54.34 | 54.34 |
+| prefix, 2 letters, 1 previous word, top-3 | 68.63 | 68.63 | 68.35 | 68.35 |
+| typos 1%: corrected to gold | 56.00 | 56.00 | 56.10 | 56.10 |
+| typos 3%: corrected to gold | 54.10 | 54.10 | 50.65 | 50.65 |
+| typos 6%: corrected to gold | 51.75 | 51.75 | 51.00 | 51.00 |
+| typos 3%, not a word: corrected | 69.92 | 69.92 | 64.16 | 64.16 |
+| typos 3%: changed to a WRONG word | 1.70 | 1.70 | 1.60 | 1.60 |
+| noisy running text 3%: corrected | 51.98 | 51.98 | 50.34 | 50.34 |
+| noisy running text 3%: wrong word | 1.06 | 1.06 | 1.09 | 1.09 |
+| real misspellings, ed 1: corrected | 50.50 | 50.50 | 46.23 | 46.23 |
+| curated misspellings: corrected | 62.00 | 62.00 | 65.56 | 65.56 |
+| **FALSE POSITIVE: spelling changed** | 0.09 | 0.09 | 0.10 | 0.10 |
+| FALSE POSITIVE: apostrophe inserted | 0.14 | 0.14 | 0.19 | 0.19 |
+| FALSE POSITIVE: re-cased | 0.16 | 0.16 | 0.16 | 0.16 |
+| texts typed exactly: unchanged | 92.08 | 92.08 | 92.17 | 92.17 |
+| missing apostrophes restored | 86.90 | 86.90 | 85.20 | 85.20 |
+| capitalisation: pronoun I | 99.82 | 99.82 | 99.84 | 99.84 |
+| capitalisation: sentence starts | 96.07 | 96.07 | 95.17 | 95.17 |
+| KSR strict, all | 41.28 | 41.28 | 40.71 | 40.71 |
+| hand-written phrases KSR | 46.73 | 46.73 | 46.73 | 46.73 |
+| top-1000 phrases KSR | 54.14 | 54.14 | 54.14 | 54.14 |
+
+(Bold: the false-positive row the rule guards. The "nothing before it" prefix rows score every item with its context cut to an empty field, see R22.3.)
+
+### R22.3 The prediction misses, one at a time
+
+Each change was built or prototyped, run on DEV (TEST only to confirm a DEV result that looked promising, never to choose), and compared with `scripts/prediction_bench/r22_compare.py` (paired, document-level bootstrap). The n-gram asset was not retuned and no new `ngram_en.bin` was built: none of the four needed one.
+
+**1. Chat openers at a sentence start. Tried, rejected.** At a sentence start `Hey`, `Hi`, `Ok`, `Thanks` rank far down (R19.8): the model is trained on prose and assistant prompts. The candidate: 29 chat openers written down BEFORE anything was measured (`hey hi hello thanks thank ok okay yes yeah yep no nope sorry sure please hmm oh well great cool wow haha lol awesome nice congrats good sounds happy`),
+each scoring `+12` units (one nat) better, and entering the candidate pool, when the context is exactly the sentence-start token; no other context touched, nothing in the asset changed. Built in `NgramModel.kt` and mirrored in `ngram_runtime.py` (the Kotlin and Python lists agreed on the group below to the last digit).
+
+| | sentence-start items (the natural population: the first word of a sentence) | the rest, at an empty field |
+|---|---|---|
+| next word, empty prefix, top-1/3/5/8 | unchanged at +6 and +12; a bigger bonus loses: +18 top-5 27.1 -> 24.1, +24 top-3 22.3 -> 17.4, +36 top-1 13.0 -> 0.4 | |
+| 1 letter typed, top-3 (DEV, Python reference) | 46.6 -> 48.1 (+22 / -12 of 697; message start only: 21 / 8, sign test p = 0.024; conv 4 / 2, unseen 17 / 3, formal 0 / 3) | 27.8 -> 26.8 (+13 / -74 of 5,703) |
+| TEST, message start only | 15 / 5 (p = 0.041; conv 6 / 0, unseen 9 / 1, formal 0 / 4) | |
+
+The Kotlin benchmark, DEV, paired against the baseline, the guard group "1 letter, nothing before it" (every item scored with its context cut to an empty field, 6,400 of them): **-0.80 pp [-1.19, -0.34]** (conv -0.47 [-0.85, -0.06], formal -1.56 [-2.07, -0.61], unseen -0.69 [-1.57, +0.19]), 2 letters -0.36 [-0.62, -0.06], 3 letters +0.08 [-0.14, +0.32]; the next-word rows +0.00; KSR all -0.01, hand-written phrases +0.24 [-0.07, +0.57]; false positives +0.00.
+**Why it was reverted:** a prior strong enough to help the first word of a message (about 10 % of the items, +1.4 pp, p about 0.1 over all sentence starts) costs the other 90 % of what is typed into an empty field (a search query, a name, any word) 1 pp, and a guard group got worse by more than its interval. The gain is in the dialogue corpora (the unseen slice: DailyDialog and EmpatheticDialogues open with `Hello` and `Hi`), not in SMS, OASST or HH-RLHF (conv 4 vs 2 items). R19.8 was right not to build it.
+
+**2. `how a` -> `are`, and the mis-correction of a valid first word. Measured, no defect found.** `about` outranks `are` after `how` because the corpora say so, and they disagree with each other (lines containing "how are" / "how about", TRAIN): SMS 30 / 6, OASST 50 / 44, HH-RLHF 47 / **133**, C4 40 / 56, Tatoeba 100 / 70, Gutenberg 54 / 8. In the benchmark's own held-out text the word after `how` is `do` (13 of 53 on DEV, 12 of 70 on TEST), `to`, `can`, `much`, `many`; `are` is 2 of 53 and 2 of 70, `about` 0 and 2. Putting `are` first would be an override with no item that rewards it. The "mis-correction of a valid first word" is not a corrector defect either: of the 22 real-word typos the balanced corrector changes to another word in the TRAIN-derived typo files (1, 3 and 6 %;
+lab, `-Dverbose=1 -Dwrongreal=1`), 21 are the apostrophe stems typed as the slip of a real word (`im` for `him`, `ill` for `will`, `ive` for `give`, `id` for `did`, `youd` for `your`, `itll` for `till`, `wasnt` for `want`): `im` and `ill` ARE contractions, the two readings cannot be told apart from the word alone, and the rules put the contraction first on purpose (R19.2). Nothing changed.
+
+**3. The adjacent-key substitution gap. Diagnosed; every change tried, rejected.** The class is 74.8 % (non-word, DEV) against 82.4 % for the old engine (R19.4). What the TRAIN-derived 1, 3 and 6 % files say (4,737 non-word single adjacent-key slips, balanced strength; the lab reproduces the benchmark's numbers):
+
+| slips | n | fixed |
+|---|---|---|
+| between keys the engine's table calls neighbours, not the first letter | 3,771 | 80.8 % |
+| ... on the first letter | 737 | 50.3 % |
+| between keys the table does NOT call neighbours, not the first letter | 194 | 41.2 % |
+| ... on the first letter | 35 | 0 % |
+
+Two things stand out. **(a) The generator and the boards use different layouts.** `typos.py` draws the slip from a staggered phone QWERTY (nearer key likelier); the shipped portrait board is an aligned grid (a, q and z share a column) whose bottom row is split by the spacebar (`z x c v` ... `b n m`), the landscape board is two blocks; the engine's `DEFAULT_KEY_ADJ` is the portrait board's table (row 3 measured from the real key rectangles). 4.8 % of the synthetic slips are between keys that are neighbours only in the generator's layout (`n`/`h`, `m`/`j`, `b`/`v`, `d`/`z`, `c`/`g`, `h`/`v`, `g`/`b`: 16 ordered pairs) and are fixed 0 to 41 % of the time. **(b) 19 % of the class is on the first letter** (uniform positions; real typing is nearer 7 %), where the first-letter surcharge `pen0 = 1.5` puts a fix out of reach 50 % of the time; `pen0` was fitted on these sets.
+
+What was tried (lab, TRAIN-derived sets, the unchanged false-positive rate of 0.119 % held fixed by re-fitting `kOov`; the numbers are fix rate / wrong-word rate, percent):
+
+| variant | sub_adj | transpose | omit | insert_adj | multi | 3 % file, all |
+|---|---|---|---|---|---|---|
+| shipped | 74.0 | 74.4 | 48.0 | 74.7 | 31.2 | 52.9 |
+| first-letter surcharge of a neighbour-key substitution alone 1.0 (others 1.5) | 73.5 | 73.0 | 46.7 | 72.3 | 29.0 | 51.9 |
+| ... 0.75 | 73.8 | 73.0 | 46.8 | 73.7 | 31.5 | 52.3 |
+| ... 0.5 | 74.2 | 73.0 | 47.4 | 73.6 | 34.3 | 52.7 |
+| ... 0.0 | **76.3** | 72.5 | 45.5 | 72.0 | 35.0 | 52.7 |
+| adjacency table widened by the generator's 16 pairs | **75.7** | 74.1 | 47.1 | 74.6 | 32.0 | **53.4** |
+
+The surcharge is a transfer between classes (+2.3 on the one, -2.5 on omissions, -2.2 on extra keys, nothing on the whole file): the "local optimum" of R19.10 holds. The widened table is the only variant that gains: on the real benchmark, DEV, paired against the baseline, non-word adjacent-key slips 74.8 -> 76.4 (**+1.6 pp [+0.8, +2.5]**), all non-word typos +0.5 [+0.2, +0.9], noisy running text +0.55 [+0.17, +0.95], false positives +0.00, wrong word -0.10 [-0.34, +0.10]; omissions -0.5 [-1.1, -0.1], swaps -0.3 [-0.9, 0.0]. It passes the DEV rule on its face. **It was reverted anyway, on purpose, and TEST was not run:** every pair it adds is two or more columns apart on the shipped boards (the engine would price a slip between `c` and `g` like one between `c` and `d`), so what it buys is a better match to the generator's layout, not to the keys a thumb can mis-hit; the benchmark cannot tell the two apart, and it would make the real portrait board slightly worse. Not built, because nothing here can validate it: per-board adjacency (portrait grid, landscape split; the engine hands one table to both today, so `t`/`y` and `g`/`h`, across the landscape split, count as neighbours there) and a generator that draws from the board's layout. Changing the generator invalidates the frozen baselines, so it is a decision for the owner.
+Of the slips that remain unfixed in the class, most sit at a posterior of 0.5 to 0.9 with a rival within a few nats (`afe` -> `are` 0.87 against `age`, `sorty` -> `sorry` 0.78 against `sort`, `jey` -> `hey` 0.36); `hwllo` -> `hello` is fixed (0.86, one clear-cut slip). The calibration of R19.5 says a fix at those posteriors is right about 70 to 90 % of the time: a different operating point, which is what the aggressive strength is for.
+
+**4. The WebView keyboard path.** Ported where a node test can pin it (R22.4).
+
+Tried and rejected, in one place (so nobody repeats them):
+
+| variant | result |
+|---|---|
+| chat-opener prior at a sentence start (29 words, +12 units, in the pool) | R22.3.1: first letter at an empty field -0.80 pp [-1.19, -0.34] on DEV; +1.4 pp on the sentence starts it was meant for (p about 0.1); next word unchanged |
+| the same at +18 / +24 / +36 | the next-word list loses its function words: top-5 27.1 -> 24.1, top-3 22.3 -> 17.4, top-1 13.0 -> 0.4 |
+| `are` before `about` after `how` | no item rewards it: `are` follows `how` in 2 of 53 DEV and 2 of 70 TEST targets, the corpora split from 5:1 for to 1:3 against |
+| first-letter surcharge for a neighbour-key substitution alone (1.0, 0.75, 0.5, 0.0) | the class moves +2.3 at 0.0 and omissions / extra keys lose as much; the whole file does not move |
+| widening `DEFAULT_KEY_ADJ` by the 16 pairs of the generator's layout | DEV +1.6 pp [+0.8, +2.5] on the class, FP +0.00, omissions -0.5 [-1.1, -0.1]; rejected as fitting the generator, not the board |
+| a prior-dominance rule for the clear-cut bar (a winner whose rival is 2+ nats behind in TOTAL cost) | not run: the posterior already contains the gap (`p` is calibrated to 3 points, R19.5), so it only moves the operating point |
+
+### R22.4 The WebView keyboard
+
+`native_keyboard=false` is still selectable and runs `keyboard.html`'s own JavaScript corrector. Audited against the native rules: its context-free typo map rewrote `ill` to `I’ll` and `lets` to `let’s` wherever they stood ("I feel ill", "she lets the dog out", "I'm ill" -> "I'm I'll") and expanded the text-speak `thnx`. **Ported** (`ContractionPolicy.fixFor`'s rules for exactly those two stems, plus the removal of `thnx`): `ill` is the contraction unless the word before it announces the adjective (a form of "be", also contracted, a linking verb, a degree word, an -ly adverb, a determiner; "so" only after a form of "be"), `lets` only at a sentence start and after `so`, `now`, `but`, `ok`, `on`; with no context to read (`correctionFor(w)`) both stay as typed. The context comes from `typedBuffer`. Pinned by `tests/contraction-context.test.js` (8 tests; two mutants killed: always-rewrite for `ill`, always-rewrite for `lets`; the 101 node tests pass).
+**Native-only on purpose**: the noisy channel (the JavaScript corrector still takes the most frequent word within one edit when it looks like a slip), `its` / `id` / `shed` / `wed` and `were` / `well` / `hell`, the casing table and Microslop, the `i'm` capital, the glided word's casing, the no-correction gate for code apps and e-mail / web-address / filter fields, and the 4.5:1 chip ink (the WebView draws its own chips in CSS). The WebView is a fallback; none of these can be pinned by the headless node harness without a bridge, and its false-positive rate was not measured (the benchmark drives the native engine only).
+
+### R22.5 What was not verified
+
+- **No device.** Every render is Robolectric's software canvas at 405 dp xxhdpi / 288 dpi; the chip colours and ink are measured exactly, but real glyph rendering, haptics and the IME's real `EditorInfo` flow are not. The typing tests drive real taps through the real service on both boards.
+- **`im` in a no-caps field** could not be reproduced as a failure (R22.1); what changed is the typed-apostrophe form. Whether the owner's report meant the search box with no suggestions (left alone by contract) was not established.
+- **The pressed state of the chips** is covered by arithmetic (`StripChipContrastTest`), not by a render.
+- **A caps lock still capitalises only the first letter of a glided word** (R22.1, item 3).
+- **On the light boards** the ordinary candidates sit on the case's fade and the far ones are dimmed by the magnifier's opacity falloff (`they`, `them`, `that`, `this` in the contact sheet): not measured, not changed.
+- **The generator's layout** (R22.3.3) is a finding, not a fix: the owner should decide whether the benchmark's noise model follows the boards.
+
+### R22.6 Reproducing it
+
+```sh
+# baseline and shipped head, DEV and TEST (about 100 s each; data as in section 2)
+./gradlew :app:testDebugUnitTest --tests xyz.mdhv.clackpad.PredictionBenchmarkTest -Dbench=1 -Dbench.data=$BENCH_CACHE/derived/sets \
+    -Dbench.split=dev -Dbench.out=/tmp/r22/base_dev -Dbench.commit=ee9937b
+python3 scripts/prediction_bench/r22_compare.py /tmp/r22/base_dev /tmp/r22/final_dev --set openers   # or --set autocorrect, --md
+# the autocorrect lab (about 20 s, no Android build)
+BENCH_CACHE=$BENCH_CACHE scripts/prediction_bench/lab/run_lab.sh grid -Dmatch=0.119                       # TRAIN-derived sets, FP held fixed
+BENCH_CACHE=$BENCH_CACHE scripts/prediction_bench/lab/run_lab.sh grid -Dmisses=sub_adj -Dmisscap=1000     # the missed slips with their candidates
+BENCH_CACHE=$BENCH_CACHE scripts/prediction_bench/lab/run_lab.sh grid -Dadj=union -Dmatch=0.119           # the widened adjacency table
+BENCH_CACHE=$BENCH_CACHE scripts/prediction_bench/lab/run_lab.sh probe -Dwords="hwllo,sorty,afe"
+# the WebView rules
+node scripts/extract_logic.mjs && node --test tests/*.test.js
+# the typing tests, the contrast test, the renders
+./gradlew :app:testDebugUnitTest --tests xyz.mdhv.clackpad.StripChipContrastTest --tests xyz.mdhv.clackpad.HorizKeebServiceFieldStartTest \
+    --tests xyz.mdhv.clackpad.NativeTypingEngineTest --tests xyz.mdhv.clackpad.FieldCapsTest
+./gradlew :app:testDebugUnitTest --tests 'xyz.mdhv.clackpad.DeviceParityStripAccent*' -Dskinparity=1
+```
 
 ## Appendix A: full output of the frozen test run
 

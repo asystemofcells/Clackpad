@@ -139,17 +139,39 @@ or one-handed widths. Taps keep each icon's normal action. Three reveal styles:
 
 ### Correction & prediction
 
-- **Autocorrect** with three strengths:
-  - *Gentle* — known typo list only
-  - *Balanced* (default) — plus confident edit-distance-1 corrections
-  - *Aggressive* — plus adjacent-key slips (fat-finger)
-- **Auto-capitalise** at sentence starts, re-evaluated on caret moves
+- **Autocorrect** with three strengths (native engine; measured in
+  `docs/PREDICTION_BENCHMARK.md`):
+  - *Gentle* — the typo list and the apostrophe rules only
+  - *Balanced* (default) — plus a noisy-channel fix: every dictionary word within an edit budget is
+    scored by how likely a thumb makes that slip (neighbouring key, swapped pair, dropped or doubled
+    letter; the first letter is dear) and how common the word is, and the best one is applied only when
+    it is clearly the one meant. About half of synthetic typos are fixed, 1 to 2 % become a wrong word,
+    0.09 % of correctly typed words change
+  - *Aggressive* — a wider budget and a lower bar
+- **Apostrophes by context** — `dont`, `im`, `thats` are restored wherever they stand (also in a field
+  that asked for no capitals); `ill`, `lets`, `id`, `its` only after the words that make them
+  contractions ("I feel ill" and "she lets the dog out" stay as typed); `were`, `well`, `hell` never
+- **Left alone**: names and acronyms, mixed case (`iPhone`), words glued to a URL, address, `@handle`,
+  `#tag` or number, letter-elongated words (`soooo`), chat words and loan words, anything the dictionary
+  holds, and every word in code apps, e-mail / web-address / filter fields, password and
+  no-suggestions fields
+- **Auto-capitalise** follows what the focused field asks for (sentences, words or characters; a search
+  box or an address field asks for none), re-evaluated on caret moves; the Settings switch can only turn
+  it off. The lone `i` and `i'm`-style capitals, a proper-noun and acronym table (`usa` -> `USA`) and the
+  Microslop setting follow it; a contraction fix is not a capitalisation and happens either way
+- **Next word and completion** from a 2.6 MB on-device n-gram model (up to three previous words, sentence
+  starts capitalised) with your own vernacular on top; one word per strip slot
 - **Double-space → period**
 - **Never-correct list** — words autocorrect must leave alone
 - **Personal dictionary** — suggested but never auto-corrected
 - **Undo-correct** — the correction is reversible from the suggestion strip: the
   strip shows the typed word and the fix side by side until you move on, and a
-  single backspace is the fast path back to what you typed
+  single backspace is the fast path back to what you typed. The primary chip of every strip row
+  (the fix, Complete, the glide pick, "Yes") prints its label at 4.5:1 or better on every accent
+  colour, light or dark
+- **WebView fallback engine** (`native_keyboard=false`): the old JavaScript corrector (typo map, one
+  edit, fat-finger slips) with the context rules for `ill` and `lets` ported; the noisy channel, the
+  casing table, `its` / `id`, and the field gating are native-only
 
 ### Your Vernacular
 
@@ -192,7 +214,9 @@ indexed by first letter, first+last letter and length, so decode stays at
 
 Horizontal swipe across keys is a mutually exclusive choice: **glide-type**
 (default), **swipe-to-delete**, or off. The glide trail has a configurable colour
-and length (0.4× comet → 2.0× ribbon).
+and length (0.4× comet → 2.0× ribbon). A glided word is cased like typed keys: its first
+letter capital at a sentence or word start (or with shift), every letter in a field that asks
+for capital characters, lower-case in a field that asked for none.
 
 ### Text intelligence
 

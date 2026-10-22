@@ -18,6 +18,8 @@ optional LM ceiling `onnxruntime` + `tokenizers`. Raw corpora live only in the c
 | `compare_to_baseline.py`, `paired.py` | compares a new run with the frozen baseline: a PAIRED per-item test (needs the `per_item.jsonl.gz` the Kotlin run writes), or the conservative interval-overlap test without it |
 | `ngram_runtime.py`, `check_ngram_port.py` | round 19: the Python reference of the shipped n-gram model (`assets/ngram_en.bin`, built by `scripts/build_ngrams.py`), and the item-by-item check that the Kotlin engine's candidate lists equal it |
 | `round19_tables.py` | renders the "Round 19 results" tables (levels, paired differences) from a `metrics.json` |
+| `r22_compare.py` | round 22: two run directories (`metrics.json` + `per_item.jsonl.gz`) compared PAIRED on the groups a change targets plus the false-positive and guard rows, `--md` for a table |
+| `lab/` | the 20-second autocorrect loop (`run_lab.sh grid`, `noapos`, `probe`): `-Dmatch=` holds the false-positive rate fixed, `-Dmisses=<op>`, `-Dwrongreal=1`, `-Dadj=union` are the round-22 diagnostics |
 | `legacy/bigrams_en.txt` | the round-7 bigram table of the frozen baseline engine (no longer shipped); `baselines.AppModel` still reads it |
 | `typos.py`, `curated.py`, `phrases_curated.py` | the noise model and the hand-written sets |
 | `make_tuning_sets.py` | round 19: typo and word-event sets drawn from the TRAIN split only, in the format of `sets/<split>/`; every autocorrect cost, threshold and lexicon was fitted on these, never on dev or test |
