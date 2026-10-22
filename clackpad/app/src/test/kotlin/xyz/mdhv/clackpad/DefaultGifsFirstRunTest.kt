@@ -289,7 +289,14 @@ class DefaultGifsFirstRunTest {
     }
 
     /** The favourites rail icon (the ♡/"recents" one — it drives the favourites filter, see [GifTabView]'s class doc), design units. */
-    private fun tapFavouritesIcon(view: GifTabView) = tap(view, 152f / 2f, 46f + 66f + 44f + 66f / 2f)
+    private fun tapFavouritesIcon(view: GifTabView) {
+        // The rail's icons own touch boxes at least 44 dp tall (round 22), so ask the tab where its second icon's box
+        // is instead of hard-coding the old 152 du / 66 du glyph geometry.
+        view.measure(View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, 1200, 600)
+        val box = view.railHitRectsForTest()[1]
+        tap(view, box.centerX() * view.scaleForTest(), box.centerY() * view.scaleForTest())
+    }
 
     /**
      * What the tab shows with the favourites filter on and [query] typed: the real service's list call feeds a real
