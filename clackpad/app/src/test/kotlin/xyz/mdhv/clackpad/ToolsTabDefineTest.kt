@@ -694,7 +694,7 @@ class ToolsTabDefineTest {
         (0 until tab.childCount).map { tab.getChildAt(it) }.filterIsInstance<WordDriftView>().single()
 
     @Test
-    fun `the ghost field is behind the content, starts under the tile row, and is dim`() {
+    fun `the landing field is the reference's drift - behind the content, under the tile row, at rest until swiped`() {
         val (tab, content) = tab(RecordingHost("", privateMode = false))
         val drift = driftOf(tab)
         assertEquals("drawn before the content", 0, tab.indexOfChild(drift))
@@ -703,95 +703,77 @@ class ToolsTabDefineTest {
         val s = scaleOf()
         val (block, _) = content.langBlockForTest()
         assertTrue("the field starts at ${drift.top}px, the tiles end at ${block.bottom * s}px", drift.top >= block.bottom * s - 0.5f)
-        assertTrue("the field is not dim enough: ${drift.matrixAlphaScale}", drift.matrixAlphaScale <= 0.5f)
-        assertTrue("the head must not be white", drift.matrixHeadColor != android.graphics.Color.WHITE)
-        val head = drift.matrixHeadColor
-        val peak = maxOf(android.graphics.Color.red(head), android.graphics.Color.green(head), android.graphics.Color.blue(head)) * drift.matrixAlphaScale
-        assertTrue("the brightest ghost ink is $peak/255", peak <= 110f)
-    }
-
-    @Test
-    fun `on the composited tab the hint is the brightest thing in the body, every ghost pixel is dimmer`() {
-        val (tab, content) = tab(RecordingHost("", privateMode = false))
-        val drift = driftOf(tab)
-        val copy = requireNotNull(content.landingCopyRectPx())
-        var ghostPeak = 0
-        var hintPeak = 0
-        repeat(40) {
-            drift.stepForTest(0.7f)
-            val bmp = snapshot(tab)
-            for (y in drift.top until tab.height) for (x in 0 until tab.width) {
-                val p = bmp.getPixel(x, y)
-                // over black, as on the panel: premultiply the alpha in
-                val v = maxOf(android.graphics.Color.red(p), android.graphics.Color.green(p), android.graphics.Color.blue(p)) * android.graphics.Color.alpha(p) / 255
-                if (copy.contains(x.toFloat(), y.toFloat())) hintPeak = maxOf(hintPeak, v) else ghostPeak = maxOf(ghostPeak, v)
-            }
-        }
-        assertTrue("the hint peaks at only $hintPeak/255", hintPeak >= 200)
-        assertTrue("a ghost word reaches $ghostPeak/255 against the hint's $hintPeak", ghostPeak <= 130 && ghostPeak < hintPeak - 70)
+        assertEquals("keyboard.html's DRIFT, not the MATRIX columns", WordDriftView.Mode.DRIFT, drift.mode)
+        assertEquals("the reference's pool", DriftModel.POOL, drift.itemCountForTest())
+        assertEquals("design units are the reference's canvas units", s, drift.unitScale, 1e-6f)
+        assertTrue("it rests until a swipe", drift.engageOnSwipe)
+        assertFalse("and is not animating before one", drift.isAnimatingForTest())
+        // every word's opacity is within the reference's band
+        for (it in drift.driftItemsForTest()) assertTrue("opacity ${it[5]}", it[5] in DriftModel.OP_MIN.toDouble()..DriftModel.OP_MAX.toDouble() + 1e-6)
     }
 
     /** Draws [drift] alone (transparent behind) and returns the frame. */
     private fun driftFrame(drift: WordDriftView): Bitmap = snapshot(drift)
 
+    private fun inkIn(bmp: Bitmap, r: android.graphics.Rect): Int {
+        var n = 0
+        for (y in r.top.coerceAtLeast(0) until r.bottom.coerceAtMost(bmp.height)) for (x in r.left.coerceAtLeast(0) until r.right.coerceAtMost(bmp.width))
+            if (android.graphics.Color.alpha(bmp.getPixel(x, y)) > 0) n++
+        return n
+    }
+
     @Test
-    fun `no ghost word ever draws over the invitation copy, and the ghost ink stays dim`() {
+    fun `no ghost word ever draws over the invitation copy`() {
         val (tab, content) = tab(RecordingHost("", privateMode = false))
         val drift = driftOf(tab)
         val avoid = requireNotNull(drift.avoidRect) { "the landing must reserve the copy's band" }
-        val band = android.graphics.Rect(
-            avoid.left.toInt().coerceAtLeast(0), avoid.top.toInt().coerceAtLeast(0),
-            avoid.right.toInt().coerceAtMost(drift.width), avoid.bottom.toInt().coerceAtMost(drift.height),
-        )
-        assertTrue("the copy band is on the field", band.width() > 100 && band.height() > 20)
-        var inkInBand = 0
-        var inkWithoutAvoid = 0
-        var peak = 0
-        repeat(260) { step ->
-            drift.stepForTest(0.25f)
-            val bmp = driftFrame(drift)
-            for (y in 0 until bmp.height) for (x in 0 until bmp.width step 2) {
-                val p = bmp.getPixel(x, y)
-                val a = android.graphics.Color.alpha(p)
-                if (a == 0) continue
-                peak = maxOf(peak, maxOf(android.graphics.Color.red(p), android.graphics.Color.green(p), android.graphics.Color.blue(p)) * a / 255)
-                if (band.contains(x, y)) inkInBand++
-            }
-            // negative control: with no band reserved the very same field does paint over that area
-            if (step % 4 == 0) {
-                val keep = drift.avoidRect
-                drift.avoidRect = null
-                val free = driftFrame(drift)
-                drift.avoidRect = keep
-                for (y in band.top until band.bottom) for (x in band.left until band.right step 2) if (android.graphics.Color.alpha(free.getPixel(x, y)) > 0) inkWithoutAvoid++
-            }
-        }
-        assertEquals("ghost ink inside the invitation copy's band", 0, inkInBand)
-        assertTrue("the control never saw a word cross the band, so this proves nothing ($inkWithoutAvoid)", inkWithoutAvoid > 0)
-        // and against the copy's REAL box (what the user reads), not only the padded band the field reserves
         val copy = requireNotNull(content.landingCopyRectPx())
         val real = android.graphics.Rect(
             copy.left.toInt().coerceAtLeast(0), (copy.top - drift.top).toInt().coerceAtLeast(0),
             copy.right.toInt().coerceAtMost(drift.width), (copy.bottom - drift.top).toInt().coerceAtMost(drift.height),
         )
         assertTrue("the copy's real box is on the field", real.width() > 100 && real.height() > 20)
-        var inkInReal = 0
-        var realWithoutAvoid = 0
-        repeat(120) { step ->
-            drift.stepForTest(0.3f)
-            val bmp = driftFrame(drift)
-            for (y in real.top until real.bottom) for (x in real.left until real.right) if (android.graphics.Color.alpha(bmp.getPixel(x, y)) > 0) inkInReal++
-            if (step % 3 == 0) {
-                val keep = drift.avoidRect
-                drift.avoidRect = null
-                val free = driftFrame(drift)
-                drift.avoidRect = keep
-                for (y in real.top until real.bottom) for (x in real.left until real.right) if (android.graphics.Color.alpha(free.getPixel(x, y)) > 0) realWithoutAvoid++
-            }
+        assertTrue("the reserved band contains the real box", avoid.top <= real.top && avoid.bottom >= real.bottom)
+        // park a full-depth word right on the copy, then walk it across: with the band reserved nothing is ever inked in the
+        // real box; with the band taken away the same word does ink it (the control)
+        var ink = 0
+        var control = 0
+        val midY = (real.top + real.bottom) / 2f
+        for (dy in listOf(-60f, -30f, 0f, 30f, 60f)) {
+            drift.placeDriftItemForTest(0, drift.width * 0.3f, midY + dy)
+            ink += inkIn(driftFrame(drift), real)
+            val keep = drift.avoidRect
+            drift.avoidRect = null
+            control += inkIn(driftFrame(drift), real)
+            drift.avoidRect = keep
         }
-        assertEquals("ghost ink inside the copy's real box", 0, inkInReal)
-        assertTrue("with no band reserved a word does cross the real box ($realWithoutAvoid)", realWithoutAvoid > 0)
-        assertTrue("the ghost ink peaks at $peak/255: it is not dim (half-bright at most, even where two head words overlap)", peak <= 128)
+        assertEquals("ghost ink inside the copy's real box", 0, ink)
+        assertTrue("the control never put a word on the copy ($control): the test proves nothing", control > 0)
+    }
+
+    @Test
+    fun `ghost words fade out above the nav bar instead of being cut in half`() {
+        val (tab, _) = tab(RecordingHost("", privateMode = false))
+        val drift = driftOf(tab)
+        drift.avoidRect = null
+        val h = drift.driftItemsForTest()[0][8].toFloat()
+        fun peakInk(b: Bitmap, rows: IntRange, offsetY: Int): Int {
+            var m = 0
+            for (y in rows) for (x in 0 until b.width) {
+                val p = b.getPixel(x, y + offsetY)
+                m = maxOf(m, maxOf(android.graphics.Color.red(p), android.graphics.Color.green(p), android.graphics.Color.blue(p)) * android.graphics.Color.alpha(p) / 255)
+            }
+            return m
+        }
+        // a word sitting on the bottom edge: the view's own edge envelope fades it, and the tab fades what remains
+        drift.placeDriftItemForTest(0, drift.width * 0.3f, drift.height - h)
+        val bottomRows = (drift.height - 4) until drift.height
+        val shown = peakInk(snapshot(tab), bottomRows, drift.top)
+        // the same word mid-field is plainly inked
+        drift.placeDriftItemForTest(0, drift.width * 0.3f, drift.height / 2f)
+        val mid = peakInk(driftFrame(drift), 0 until drift.height, 0)
+        assertTrue("the control word has no ink mid-field ($mid): the test proves nothing", mid > 40)
+        assertTrue("ghost ink at the bottom edge is $shown/255 -- it is cut off, not faded (mid-field $mid)", shown < mid / 4)
     }
 
     /** Pixels both frames paint (alpha at least 48 in each: the crisp body of a glyph, not its anti-aliased fringe). */
@@ -802,13 +784,18 @@ class ToolsTabDefineTest {
         return n
     }
 
+    /** The MATRIX columns are still the app's selectable fx (Settings > Dictionary landing effect): configured the way the
+     *  tab used to configure them, a trail word never prints through the head word it falls behind. */
     @Test
-    fun `a head word and the trail behind it never print through each other`() {
+    fun `MATRIX mode keeps a head word and the trail behind it from printing through each other`() {
         val (tab, _) = tab(RecordingHost("", privateMode = false))
         val drift = driftOf(tab)
-        assertTrue("the Dictionary landing keeps its trail clear of the head", drift.matrixClearHead)
-        drift.avoidRect = null                                   // nothing skipped: the raw geometry of every column
-        drift.matrixAlphaScale = 1f                              // full strength, so a shared pixel is plain to see
+        drift.matrixTextSize = 25f; drift.matrixHeadSizeMult = 2.6f; drift.matrixColW = 300f
+        drift.matrixSpeedMin = 16f; drift.matrixSpeedMax = 42f; drift.matrixTrailLen = 6
+        drift.matrixClearHead = true
+        drift.mode = WordDriftView.Mode.MATRIX     // after the sizing, so the columns are seeded at it
+        drift.avoidRect = null
+        drift.matrixAlphaScale = 1f
         fun overlapNow(): Int {
             drift.onlyGlyphForTest = WordDriftView.HEAD_ONLY
             val heads = driftFrame(drift)
@@ -818,38 +805,11 @@ class ToolsTabDefineTest {
             return sharedInk(heads, trail)
         }
         var shared = 0
-        var frames = 0
-        repeat(70) { drift.stepForTest(0.8f); shared += overlapNow(); frames++ }
-        assertEquals("a trail word shares $shared pixels with the head word it falls behind ($frames frames)", 0, shared)
-        // negative control: the old, evenly spaced column overprints
+        repeat(70) { drift.stepForTest(0.8f); shared += overlapNow() }
+        assertEquals("a trail word shares $shared pixels with the head word it falls behind", 0, shared)
         drift.matrixClearHead = false
         var control = 0
         repeat(70) { drift.stepForTest(0.8f); control += overlapNow() }
         assertTrue("the control never saw a head overprinted ($control): the test proves nothing", control > 300)
-    }
-
-    @Test
-    fun `ghost words fade out above the nav bar instead of being cut in half`() {
-        val (tab, _) = tab(RecordingHost("", privateMode = false))
-        val drift = driftOf(tab)
-        // this test is about the FADE, not the invitation copy's reserved band (round 22's BODY-size copy takes most of
-        // this short field, which would hide every head word that low): take the band away
-        drift.avoidRect = null
-        drift.setHeadYForTest(drift.height - 1f) // every head word's baseline one pixel above the bottom edge
-        val raw = driftFrame(drift)
-        val full = snapshot(tab)
-        fun peakInk(b: Bitmap, rows: IntRange, offsetY: Int): Int {
-            var m = 0
-            for (y in rows) for (x in 0 until b.width) {
-                val p = b.getPixel(x, y + offsetY)
-                m = maxOf(m, maxOf(android.graphics.Color.red(p), android.graphics.Color.green(p), android.graphics.Color.blue(p)) * android.graphics.Color.alpha(p) / 255)
-            }
-            return m
-        }
-        val bottomRows = (drift.height - 4) until drift.height
-        val rawPeak = peakInk(raw, bottomRows, 0)
-        val shownPeak = peakInk(full, bottomRows, drift.top)
-        assertTrue("the control field has no ink at its bottom edge ($rawPeak): the test proves nothing", rawPeak > 40)
-        assertTrue("ghost ink at the bottom edge is $shownPeak/255 -- it is cut off, not faded (raw $rawPeak)", shownPeak < rawPeak / 4)
     }
 }

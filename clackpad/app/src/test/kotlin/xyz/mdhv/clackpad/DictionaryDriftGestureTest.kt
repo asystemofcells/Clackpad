@@ -1,9 +1,12 @@
 package xyz.mdhv.clackpad
 
+import android.animation.ValueAnimator
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -13,31 +16,24 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 
 /**
- * item13 — the swipe-to-adjust-speed gesture on [DictionaryActivity]'s
- * ambient word-field surface (see the private `DriftGestureStage` class at
- * the bottom of DictionaryActivity.kt). Dispatches synthetic [MotionEvent]s
- * through the REAL view hierarchy (stage -> {wordDriftView, scroll}), the
- * same way a real touch would arrive, rather than calling any gesture method
- * directly -- so this also exercises onInterceptTouchEvent's own
- * distance/time/velocity gate, not just the math behind it.
+ * Round 23 -- swipe-to-engage on [DictionaryActivity]'s ambient word field (the private `DriftGestureStage` at the
+ * bottom of DictionaryActivity.kt; it replaces item13's speed-adjust interceptor). Synthetic [MotionEvent]s go
+ * through the REAL view hierarchy (stage -> {wordDriftView, scroll}). The stage only OBSERVES: nothing it does
+ * changes which view gets a touch, so a tap, a drag-to-scroll or a fling reach `scroll` and its rows as before.
  *
- * NOT covered here (see DictionaryActivity.kt's DriftGestureStage kdoc and
- * this task's own final report): whether these exact thresholds ever
- * misfire against a genuinely fast Wordbook-list scroll fling on a real
- * device -- that is a hand-feel question a JVM/Robolectric test cannot
- * settle, only the logic-as-written can be checked here.
+ * NOT covered (see the stage's kdoc): whether the 200 dp/s gate ever stirs the words on a slow real-world scroll
+ * fling is a hand-feel question a JVM test cannot answer.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class DictionaryDriftGestureTest {
 
-    // A generous, fixed decor size (same idea as WordDriftTest's own
-    // attachAndLayout): Robolectric's default display can otherwise leave
-    // `scroll` sized 0x0, which would make it fail its own touch hit-test
-    // and let events fall through to `stage` for the wrong reason (nobody
-    // claimed them) rather than because DriftGestureStage actually
-    // intercepted -- forcing a real size keeps this an honest test of
-    // interception, not of that fallback quirk.
+    @After fun restore() {
+        ValueAnimator::class.java.getMethod("setDurationScale", Float::class.javaPrimitiveType).invoke(null, 1f)
+    }
+
+    private var nowMs = 7_000_000L
+
     private fun buildStage(): Pair<DictionaryActivity, ViewGroup> {
         val controller = Robolectric.buildActivity(DictionaryActivity::class.java).setup()
         val activity = controller.get()
@@ -49,110 +45,104 @@ class DictionaryDriftGestureTest {
         )
         decor.layout(0, 0, 1080, 1920)
         val driftView = activity.wordDriftViewForTest()!!
-        val stage = driftView.parent as ViewGroup
-        return activity to stage
+        driftView.clockNanos = { nowMs * 1_000_000L }
+        return activity to (driftView.parent as ViewGroup)
     }
 
-    // Starts comfortably below the header (whatever its exact height) so
-    // the down-point genuinely lands on `stage`/`scroll`, not the fixed
-    // title bar above it.
     private fun dispatchSwipe(stage: ViewGroup, dx: Float, dy: Float, durationMs: Long) {
         val downTime = 1_000L
         val upTime = downTime + durationMs
-        val down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, 200f, 700f, 0)
-        val move = MotionEvent.obtain(downTime, upTime, MotionEvent.ACTION_MOVE, 200f + dx, 700f + dy, 0)
-        val up = MotionEvent.obtain(downTime, upTime, MotionEvent.ACTION_UP, 200f + dx, 700f + dy, 0)
+        val down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, 500f, 900f, 0)
+        val move = MotionEvent.obtain(downTime, upTime, MotionEvent.ACTION_MOVE, 500f + dx, 900f + dy, 0)
+        val up = MotionEvent.obtain(downTime, upTime, MotionEvent.ACTION_UP, 500f + dx, 900f + dy, 0)
         try {
-            stage.dispatchTouchEvent(down)
-            stage.dispatchTouchEvent(move)
-            stage.dispatchTouchEvent(up)
-        } finally {
-            down.recycle(); move.recycle(); up.recycle()
-        }
+            stage.dispatchTouchEvent(down); stage.dispatchTouchEvent(move); stage.dispatchTouchEvent(up)
+        } finally { down.recycle(); move.recycle(); up.recycle() }
     }
 
     @Test
     fun `stage sits directly above wordDriftView so z-order is unchanged`() {
         val (_, stage) = buildStage()
-        // item11/item13: wordDriftView must stay the FIRST (background)
-        // child and the ScrollView the LAST (foreground) child of the same
-        // stage -- DriftGestureStage only changes touch interception, never
-        // paint order.
         assertTrue(stage.childCount >= 2)
         assertTrue("wordDriftView must be added before the ScrollView", stage.getChildAt(0) is WordDriftView)
         assertTrue("the ScrollView must be the topmost/last child", stage.getChildAt(stage.childCount - 1) is android.widget.ScrollView)
     }
 
     @Test
-    fun `a fast deliberate swipe in the field's own direction speeds it up, clamped`() {
-        val (activity, stage) = buildStage()
-        val driftView = activity.wordDriftViewForTest()!!
-        // R5-6: default dict_landing_fx is now "drift" (KbConfig.dictLandingFx),
-        // whose travel direction is right-to-left -- so a fast leftward swipe
-        // (dx negative) is "with the flow" and should speed the field up.
-        assertEquals(WordDriftView.Mode.DRIFT, driftView.mode)
-        assertEquals(1f, driftView.speedMultiplier)
-
-        dispatchSwipe(stage, dx = -5000f, dy = 0f, durationMs = 40L)
-
-        assertTrue("expected the swipe to speed the field up", driftView.speedMultiplier > 1f)
-        assertEquals("a huge swipe must still clamp to the documented max",
-            WordDriftView.SPEED_MULT_MAX, driftView.speedMultiplier)
+    fun `the field is the reference drift and rests until a swipe`() {
+        val (activity, _) = buildStage()
+        val v = activity.wordDriftViewForTest()!!
+        assertEquals(WordDriftView.Mode.DRIFT, v.mode)
+        assertEquals(DriftModel.POOL, v.itemCountForTest())
+        assertTrue(v.engageOnSwipe)
+        assertFalse("at rest until swiped", v.isAnimatingForTest())
+        assertEquals("unit = the reference 1637-unit width", v.width / 1637f, v.unitScale, 1e-4f)
     }
 
     @Test
-    fun `a fast deliberate swipe against the field's own direction slows it down, clamped`() {
-        val (activity, stage) = buildStage()
-        val driftView = activity.wordDriftViewForTest()!!
-        assertEquals(WordDriftView.Mode.DRIFT, driftView.mode)
-
-        dispatchSwipe(stage, dx = 5000f, dy = 0f, durationMs = 40L)
-
-        assertTrue("expected the swipe to slow the field down", driftView.speedMultiplier < 1f)
-        assertEquals("a huge reverse swipe must still clamp to the documented min",
-            WordDriftView.SPEED_MULT_MIN, driftView.speedMultiplier)
+    fun `a fast swipe in any direction engages it, then it settles and rests`() {
+        for ((dx, dy) in listOf(-5000f to 0f, 5000f to 0f, 0f to 5000f, 0f to -5000f)) {
+            val (activity, stage) = buildStage()
+            val v = activity.wordDriftViewForTest()!!
+            dispatchSwipe(stage, dx, dy, 40L)
+            assertTrue("swipe ($dx,$dy) engages", v.isAnimatingForTest())
+            assertEquals("capped at the maximum multiple of the fall", DriftEngagement.MAX_MULT, v.engagementScaleForTest(), 1e-3f)
+            nowMs += 4_000; v.tickForTest()
+            assertTrue("decayed towards 1x", v.engagementScaleForTest() < 1.2f)
+            nowMs += 9_000; v.tickForTest()
+            nowMs += 2_000; v.tickForTest()
+            assertFalse("rests after the timeout", v.isAnimatingForTest())
+        }
     }
 
     @Test
-    fun `a slow short drag is not read as a speed-adjust swipe`() {
+    fun `a swipe while it is drifting speeds it up again`() {
         val (activity, stage) = buildStage()
-        val driftView = activity.wordDriftViewForTest()!!
-
-        // Well under the distance/velocity gate DriftGestureStage requires --
-        // this is the shape of an ordinary drag-to-scroll touch, which must
-        // fall through untouched rather than nudge the field's speed.
-        dispatchSwipe(stage, dx = 0f, dy = 10f, durationMs = 500L)
-
-        assertEquals("a slow/small drag must leave speedMultiplier untouched",
-            1f, driftView.speedMultiplier)
+        val v = activity.wordDriftViewForTest()!!
+        dispatchSwipe(stage, -300f, 0f, 150L)         // 2000 px/s: a moderate swipe
+        val first = v.engagementScaleForTest()
+        nowMs += 6_000; v.tickForTest()
+        assertTrue("settled: ${v.engagementScaleForTest()}", v.engagementScaleForTest() < 1.05f)
+        dispatchSwipe(stage, -5000f, 0f, 40L)
+        assertTrue("momentarily faster than the swipe before", v.engagementScaleForTest() > first - 1e-3f)
+        assertTrue(v.engagementScaleForTest() > 3f)
     }
 
     @Test
-    fun `DRIFT mode reads the horizontal axis instead`() {
+    fun `taps and slow drags are not swipes and the stage never intercepts`() {
         val (activity, stage) = buildStage()
-        val driftView = activity.wordDriftViewForTest()!!
-        driftView.mode = WordDriftView.Mode.DRIFT
-
-        // DRIFT travels right-to-left, so a fast swipe with dx negative
-        // (finger moving left, matching that flow) should speed it up.
-        dispatchSwipe(stage, dx = -5000f, dy = 0f, durationMs = 40L)
-
-        assertEquals(WordDriftView.SPEED_MULT_MAX, driftView.speedMultiplier)
+        val v = activity.wordDriftViewForTest()!!
+        // a tap
+        val t0 = 1_000L
+        val down = MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, 500f, 900f, 0)
+        val up = MotionEvent.obtain(t0, t0 + 50, MotionEvent.ACTION_UP, 500f, 900f, 0)
+        stage.dispatchTouchEvent(down); stage.dispatchTouchEvent(up)
+        assertFalse("a tap", v.isAnimatingForTest())
+        // a slow, ordinary scroll drag
+        dispatchSwipe(stage, 0f, 220f, 1_500L)
+        assertFalse("a slow drag", v.isAnimatingForTest())
+        // and even a fast one is only observed: no interception, so scroll keeps its gesture
+        val fast = MotionEvent.obtain(t0, t0 + 40, MotionEvent.ACTION_MOVE, 500f, 3000f, 0)
+        assertFalse(stage.onInterceptTouchEvent(fast))
+        down.recycle(); up.recycle(); fast.recycle()
     }
 
     @Test
-    fun `MATRIX mode reads the vertical axis instead`() {
-        // R5-6 flipped the DEFAULT to DRIFT, so this explicitly re-selects
-        // MATRIX to keep the vertical-axis gesture path covered even though
-        // no production host hits it by default any more.
+    fun `Reduce motion leaves the words still`() {
+        ValueAnimator::class.java.getMethod("setDurationScale", Float::class.javaPrimitiveType).invoke(null, 0f)
         val (activity, stage) = buildStage()
-        val driftView = activity.wordDriftViewForTest()!!
-        driftView.mode = WordDriftView.Mode.MATRIX
+        val v = activity.wordDriftViewForTest()!!
+        dispatchSwipe(stage, -5000f, 0f, 40L)
+        assertFalse(v.isAnimatingForTest())
+        assertEquals(0f, v.engagementScaleForTest(), 0f)
+    }
 
-        // MATRIX falls top-to-bottom, so a fast downward swipe (dy positive)
-        // matches that flow and should speed it up.
-        dispatchSwipe(stage, dx = 0f, dy = 5000f, durationMs = 40L)
-
-        assertEquals(WordDriftView.SPEED_MULT_MAX, driftView.speedMultiplier)
+    @Test
+    fun `the MATRIX effect, still selectable, engages the same way`() {
+        val (activity, stage) = buildStage()
+        val v = activity.wordDriftViewForTest()!!
+        v.mode = WordDriftView.Mode.MATRIX
+        dispatchSwipe(stage, 0f, 5000f, 40L)
+        assertTrue(v.isAnimatingForTest())
     }
 }

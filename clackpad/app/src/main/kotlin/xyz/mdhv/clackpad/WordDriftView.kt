@@ -2,6 +2,7 @@ package xyz.mdhv.clackpad
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.os.PowerManager
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -75,19 +76,22 @@ class WordDriftView @JvmOverloads constructor(
         // across the whole screen at once, never a crowd; with DOT_EVERY
         // below that's 1 speck + 5 words live at a time, matched against the
         // reference stills rather than the previous, denser DRIFT default.
-        private const val POOL = 6              // reused nodes; nothing allocated per frame
-        private const val SZ_MIN = 13f; private const val SZ_MAX = 30f     // sp, scaled by unitScale below
+        // Round 23: DRIFT mode IS keyboard.html's startDefineDrift() field -- every number below comes from
+        // [DriftModel] (pool 11, size 25-66 units, 16-42 units/s, opacity .20-.72), in the reference's canvas units.
+        // R5-6's own 6-word / 3-7 dp/s numbers are gone (they were tuned against stills, not the reference).
+        private const val POOL = DriftModel.POOL
+        private const val SZ_MIN = DriftModel.SZ_MIN; private const val SZ_MAX = DriftModel.SZ_MAX
         // item13 halved this from the original 9f/24f; R5-6 halves it again
         // ("sparse, slow, individual drifting words tuned to the reference"
         // -- the user's own words) -- this is DictionaryActivity's DRIFT
         // default now (see KbConfig.dictLandingFx), so it is the pace people
         // actually see on the Word tab landing screen.
-        private const val SPD_MIN = 3f; private const val SPD_MAX = 7f    // dp/sec
-        private const val OP_MIN = 0.16f; private const val OP_MAX = 0.55f
+        private const val SPD_MIN = DriftModel.SPD_MIN; private const val SPD_MAX = DriftModel.SPD_MAX    // units/sec
+        private const val OP_MIN = DriftModel.OP_MIN; private const val OP_MAX = DriftModel.OP_MAX
         // Every Nth pool slot is a plain speck rather than a word -- pinned to
         // the slot (not rolled per respawn) so the composition stays fixed:
         // always a couple of specks, the rest words, exactly like the JS field.
-        private const val DOT_EVERY = 5
+        private const val DOT_EVERY = DriftModel.DOT_EVERY
         private const val FRAME_NANOS = 33_000_000L   // ~30fps redraw/physics cap
 
         private const val MATRIX_TRAIL_LEN = 7
@@ -137,6 +141,13 @@ class WordDriftView @JvmOverloads constructor(
      *  design-unit host (e.g. the keyboard's Define tab) sets this to its
      *  own `env.scale` instead. */
     var unitScale: Float = context.resources.displayMetrics.density
+    /** When > 0 the unit is the view's width over this many units (the reference lays its field out on a 1637-unit
+     *  canvas, so a word's size and speed are proportions of the panel): recomputed on every size change. The
+     *  Dictionary screen sets this; the Define tab sets [unitScale] to its own design-unit scale instead. */
+    var unitsAcrossWidth: Float = 0f
+    /** Multiplies a DRIFT word's SIZE only (not its speed or reach): the app's screen is a reading surface whose
+     *  words may not shrink to the tab's ghost size. 1 = the reference. */
+    var sizeScale: Float = 1f
     var sizeMin: Float = SZ_MIN
     var sizeMax: Float = SZ_MAX
     var spdMin: Float = SPD_MIN
@@ -144,10 +155,10 @@ class WordDriftView @JvmOverloads constructor(
     var opMin: Float = OP_MIN
     var opMax: Float = OP_MAX
     var pool: Int = POOL
-    var fadeXFallback: Float = 40f
-    var fadeXFrac: Float = 0.10f
-    var fadeYFallback: Float = 24f
-    var fadeYFrac: Float = 0.16f
+    var fadeXFallback: Float = DriftModel.FADE_X_MIN
+    var fadeXFrac: Float = DriftModel.FADE_X_FRAC
+    var fadeYFallback: Float = DriftModel.FADE_Y_MIN
+    var fadeYFrac: Float = DriftModel.FADE_Y_FRAC
 
     // ── host-set MATRIX sizing ───────────────────────────────────────────
     var matrixTextSize: Float = MATRIX_TEXT_SIZE
@@ -212,6 +223,46 @@ class WordDriftView @JvmOverloads constructor(
     var speedMultiplier: Float = 1f
         set(value) { field = value.coerceIn(SPEED_MULT_MIN, SPEED_MULT_MAX) }
 
+    /**
+     * SWIPE TO ENGAGE (round 23). Off (default): the field drifts continuously while resumed, as before. On: the
+     * field RESTS -- words hang where they were seeded and the frame clock is parked -- until [engage] is called
+     * with a swipe's speed; it then falls at a multiple of the normal speed that decays to 1x
+     * ([DriftEngagement.BOOST_TAU_MS]), keeps falling [DriftEngagement.HOLD_MS] after the last swipe, then eases to
+     * rest over [DriftEngagement.REST_MS] and parks again. Reduce motion / Battery Saver: never engages.
+     */
+    var engageOnSwipe: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (value) { if (engagement.isResting(clockNanos() / 1_000_000L)) parkAnimator() } else if (wantRunning) resume()
+        }
+    internal val engagement = DriftEngagement()
+    /** TEST SEAM -- the clock [tick] and [engage] read (nanoseconds). */
+    internal var clockNanos: () -> Long = { System.nanoTime() }
+
+    private fun motionAllowed(): Boolean =
+        ValueAnimator.areAnimatorsEnabled() &&
+            (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode != true
+
+    /** A swipe of [speedPxPerSec] on the field: start (or speed up) the fall. False -- nothing happens -- when this
+     *  view is not in [engageOnSwipe] mode, is not on screen, or motion is reduced / Battery Saver is on. */
+    fun engage(speedPxPerSec: Float): Boolean {
+        if (!engageOnSwipe || !seeded || !isShown || !motionAllowed()) return false
+        engagement.engage(clockNanos() / 1_000_000L, engagement.multFor(speedPxPerSec / density))
+        lastTickNanos = 0L
+        wantRunning = true
+        lastFrameNanos = 0L
+        val a = animator
+        when {
+            a == null -> startAnimator()
+            a.isPaused -> a.resume()
+            !a.isRunning -> a.start()
+        }
+        return true
+    }
+
+    private fun parkAnimator() { animator?.let { if (it.isRunning && !it.isPaused) it.pause() } }
+
     private val density = context.resources.displayMetrics.density
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#E8D5B7")   // warm cream, same as keyboard.html's --cpdrift
@@ -238,6 +289,7 @@ class WordDriftView @JvmOverloads constructor(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w <= 0 || h <= 0) return
+        if (unitsAcrossWidth > 0f) unitScale = w / unitsAcrossWidth
         fadeX = maxOf(fadeXFallback * unitScale, w * fadeXFrac)
         fadeY = maxOf(fadeYFallback * unitScale, h * fadeYFrac)
         if (!seeded) {
@@ -259,8 +311,9 @@ class WordDriftView @JvmOverloads constructor(
             Mode.DRIFT -> {
                 val list = (0 until pool).map { i -> Item("", i % DOT_EVERY == DOT_EVERY - 1, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f) }
                     .toMutableList()
-                list.forEach { respawnDrift(it, seed = true, w = w, h = h) }
                 items = list
+                list.forEach { respawnDrift(it, seed = true, w = w, h = h) }
+                list.sortBy { it.d }
             }
             Mode.MATRIX -> seedColumns(w, h)
         }
@@ -306,67 +359,77 @@ class WordDriftView @JvmOverloads constructor(
         }
     }
 
-    /** Give one pooled DRIFT item a fresh identity at a fresh depth. `seed`
-     *  scatters it anywhere on screen (used only for the initial fill, so
-     *  the view opens mid-scene); a respawn during the loop always re-enters
-     *  from the right edge, invisible, and fades in as it drifts across. */
+    /** Give one pooled DRIFT item a fresh identity at a fresh depth -- keyboard.html's `respawn()` + `pickY()`.
+     *  `seed` scatters it inside the fully lit band (the view opens mid-scene); a respawn during the loop starts
+     *  just past the right edge ([DriftModel.ENTRY_MARGIN]), invisible, and fades in as it comes. */
     private fun respawnDrift(it: Item, seed: Boolean, w: Float, h: Float) {
+        val u = unitScale
         val d = Random.nextFloat()
         it.d = d
-        it.size = (sizeMin + (sizeMax - sizeMin) * d) * unitScale
+        it.size = (sizeMin + (sizeMax - sizeMin) * d) * u * sizeScale
         it.op = opMin + (opMax - opMin) * d
-        val spd = (spdMin + (spdMax - spdMin) * d) * unitScale
-        // Everything drifts the same way (right -> left) with only a few
-        // degrees of per-word wander -- a shared heading is what lets the
-        // speed spread read as depth instead of as scattering confetti.
-        val ang = Math.PI.toFloat() + (Random.nextFloat() - 0.5f) * 0.30f
-        it.vx = cos(ang) * spd
-        it.vy = sin(ang) * spd
+        val spd = (spdMin + (spdMax - spdMin) * d) * u
+        // one shared heading (due left) with a few degrees of wander
+        val ang = DriftModel.heading(Random.nextFloat())
+        it.vx = (cos(ang) * spd).toFloat()
+        it.vy = (sin(ang) * spd).toFloat()
         if (it.isDot) {
-            val r = maxOf(3f * unitScale, it.size * 0.09f)
+            val r = maxOf(DriftModel.DOT_R_MIN * u, it.size * DriftModel.DOT_R_FRAC)
             it.w = r * 2f; it.h = r * 2f
         } else {
             it.word = rollWord()
-            textPaint.textSize = it.size
-            it.w = textPaint.measureText(it.word)
-            it.h = it.size * 1.2f
+            // the reference's advance estimate, not a measure: it only feeds the off-screen test and the fade
+            it.w = it.word.length * it.size * DriftModel.WORD_W_EM
+            it.h = it.size * DriftModel.WORD_H_EM
         }
-        it.x = if (seed) Random.nextFloat() * maxOf(1f, w - it.w) else w + it.w
-        it.y = pickY(w, h, it.h)
+        it.x = if (seed) fadeX + Random.nextFloat() * maxOf(1f, w - it.w - fadeX * 2f) else w + DriftModel.ENTRY_MARGIN * u
+        it.y = pickY(it, seed, h)
     }
 
-    /** item1-e: avoid seeding/respawning a word so it overlaps [avoidRect]
-     *  (the landing invitation copy's band, in this view's own coordinate
-     *  space) -- retried a bounded number of times, then accepted as-is so
-     *  this never loops forever on a pathologically small view. */
-    private fun pickY(w: Float, h: Float, itemH: Float): Float {
+    /** `pickY()`: best of [DriftModel.PICK_TRIES] random heights -- the one furthest from its horizontal neighbours
+     *  (seeds also weigh x distance at 0.35) -- and never one that lands in [avoidRect] (the invitation copy's band)
+     *  while another candidate exists (a -1e6 score, as in the reference). */
+    private fun pickY(self: Item, seed: Boolean, h: Float): Float {
         val avoid = avoidRect
-        var y = Random.nextFloat() * maxOf(1f, h - itemH)
-        if (avoid == null) return y
-        repeat(6) {
-            val clearOfBand = y + itemH < avoid.top || y > avoid.bottom
-            if (clearOfBand) return y
-            y = Random.nextFloat() * maxOf(1f, h - itemH)
+        // a field too short to hold a word above or below the copy (a phone's Dictionary tab) lets words take any height:
+        // they then pass the copy's sides and go behind it (see bandFade) rather than the field staying empty
+        val roomBesideBand = avoid != null && h - (avoid.bottom - avoid.top) >= 2f * self.h
+        var best = 0f
+        var bestScore = Float.NEGATIVE_INFINITY
+        repeat(DriftModel.PICK_TRIES) {
+            val y = Random.nextFloat() * maxOf(1f, h - self.h)
+            var gap = 1e9f
+            for (o in items) {
+                if (o === self) continue
+                if (!seed && kotlin.math.abs(o.x - self.x) > maxOf(o.w, self.w)) continue
+                gap = minOf(gap, kotlin.math.abs(o.y - y) + (if (seed) kotlin.math.abs(o.x - self.x) * 0.35f else 0f))
+            }
+            val inBand = avoid != null && roomBesideBand && y < avoid.bottom && y + self.h > avoid.top
+            val score = if (inBand) gap - 1e6f else gap
+            if (score > bestScore) { bestScore = score; best = y }
         }
-        return y
+        return best
     }
 
     private fun tick() {
         val w = width.toFloat(); val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        val now = System.nanoTime()
+        val now = clockNanos()
         // Clamped delta: a resumed/backgrounded screen can resume with a
         // multi-second gap, which would otherwise teleport every word across
         // the view in one frame. item13: speedMultiplier is applied AFTER
         // that clamp, uniformly for both modes, so a swipe-adjusted field
         // still can't teleport on a resume -- it just ticks faster/slower.
-        val dt = (if (lastTickNanos == 0L) 0f else minOf(0.05f, (now - lastTickNanos) / 1_000_000_000f)) * speedMultiplier
+        val engage = if (engageOnSwipe) engagement.scale(now / 1_000_000L) else 1f
+        val dt = (if (lastTickNanos == 0L) 0f else minOf(DriftModel.DT_MAX, (now - lastTickNanos) / 1_000_000_000f)) * speedMultiplier * engage
         lastTickNanos = now
         when (mode) {
             Mode.DRIFT -> tickDrift(dt, w, h)
             Mode.MATRIX -> tickMatrix(dt, h)
         }
         invalidate()
+        // the swipe's time is up and the words have eased to a stop: park the frame clock until the next swipe
+        if (engageOnSwipe && engagement.isResting(now / 1_000_000L)) parkAnimator()
     }
 
     private fun tickDrift(dt: Float, w: Float, h: Float) {
@@ -374,7 +437,7 @@ class WordDriftView @JvmOverloads constructor(
         for (it in items) {
             it.x += it.vx * dt
             it.y += it.vy * dt
-            if (it.x < -it.w - 8f * unitScale || it.y < -it.h * 2f || it.y > h + it.h * 2f) {
+            if (DriftModel.offscreen(it.x, it.y, it.w, it.h, h, unitScale)) {
                 respawnDrift(it, seed = false, w = w, h = h)
                 needsResort = true
             }
@@ -425,7 +488,10 @@ class WordDriftView @JvmOverloads constructor(
             val ax = minOf(it.x / fadeX, (w - it.x - it.w) / fadeX, 1f)
             val ay = minOf(it.y / fadeY, (h - it.y - it.h) / fadeY, 1f)
             val a = maxOf(0f, minOf(ax, ay))
-            val alpha = (it.op * a * 255f).toInt().coerceIn(0, 255)
+            var alpha = (it.op * a * 255f).toInt().coerceIn(0, 255)
+            if (alpha <= 0) continue
+            if (!it.isDot) textPaint.textSize = it.size
+            alpha = (alpha * bandFade(it)).toInt()
             if (alpha <= 0) continue
             if (it.isDot) {
                 dotPaint.alpha = alpha
@@ -437,6 +503,19 @@ class WordDriftView @JvmOverloads constructor(
                 canvas.drawText(it.word, it.x, it.y + it.h * 0.8f, textPaint)
             }
         }
+    }
+
+    /** The invitation copy must stay readable (rounds 21-22), and the reference only keeps words OUT of its band when
+     *  they are placed -- a slow vertical wander can still carry one in. So a word fades to nothing as its REAL ink
+     *  box (measured, `textPaint` already at its size) nears [avoidRect], over a third of its own height, and is never
+     *  drawn over the copy: it goes behind it and comes back on the far side. 1 with no band. */
+    private fun bandFade(it: Item): Float {
+        val av = avoidRect ?: return 1f
+        val ww = if (it.isDot) it.w else textPaint.measureText(it.word)
+        val gx = maxOf(av.left - (it.x + ww), it.x - av.right, 0f)
+        val gy = maxOf(av.top - (it.y + it.h), it.y - av.bottom, 0f)
+        if (gx <= 0f && gy <= 0f) return 0f
+        return minOf(1f, kotlin.math.hypot(gx, gy) / (0.35f * it.h))
     }
 
     private fun drawMatrix(canvas: Canvas) {
@@ -492,7 +571,9 @@ class WordDriftView @JvmOverloads constructor(
 
     /** Test seam: advances a MATRIX field by [dt] seconds without a ValueAnimator. */
     internal fun stepForTest(dt: Float) {
-        if (mode == Mode.MATRIX && seeded && height > 0) tickMatrix(dt.coerceAtLeast(0f), height.toFloat())
+        if (!seeded || height <= 0) return
+        if (mode == Mode.MATRIX) tickMatrix(dt.coerceAtLeast(0f), height.toFloat())
+        else tickDrift(dt.coerceAtLeast(0f), width.toFloat(), height.toFloat())
     }
 
     private fun startAnimator() {
@@ -509,7 +590,7 @@ class WordDriftView @JvmOverloads constructor(
                 // than tearing the animator down -- a later resume() call
                 // (from the next window-visibility event, or the host) can
                 // pick it back up.
-                if (!ValueAnimator.areAnimatorsEnabled()) { pause(); return@addUpdateListener }
+                if (!motionAllowed()) { pause(); return@addUpdateListener }
                 val now = System.nanoTime()
                 // Throttle to ~30fps independent of the animator's own (often
                 // 60fps+) tick rate -- a modest, battery-friendly cadence for
@@ -537,7 +618,8 @@ class WordDriftView @JvmOverloads constructor(
     fun resume() {
         wantRunning = true
         if (!seeded) return
-        if (!ValueAnimator.areAnimatorsEnabled()) return
+        if (!motionAllowed()) return
+        if (engageOnSwipe && engagement.isResting(clockNanos() / 1_000_000L)) return
         val a = animator
         when {
             a == null -> startAnimator()
@@ -563,6 +645,22 @@ class WordDriftView @JvmOverloads constructor(
     }
 
     // ── test-only seams ──────────────────────────────────────────────────
+    internal fun tickForTest() = tick()
+    /** Test seam: puts the [i]-th word (never a speck) at ([x], [y]) at depth [d] (heading due left at that depth's speed
+     *  unless [still]), so a test can put one where it must. */
+    internal fun placeDriftItemForTest(i: Int, x: Float, y: Float, d: Float = 1f, still: Boolean = true) {
+        val it = items.filter { !it.isDot }[i]   // the i-th WORD (the pool is sorted by depth, so a slot index is not stable)
+        it.d = d
+        it.size = (sizeMin + (sizeMax - sizeMin) * d) * unitScale * sizeScale
+        it.op = opMin + (opMax - opMin) * d
+        it.w = it.word.length * it.size * DriftModel.WORD_W_EM
+        it.h = it.size * DriftModel.WORD_H_EM
+        it.x = x; it.y = y
+        it.vx = if (still) 0f else -(spdMin + (spdMax - spdMin) * d) * unitScale; it.vy = 0f
+        invalidate()
+    }
+    internal fun engagementScaleForTest(): Float = if (engageOnSwipe) engagement.scale(clockNanos() / 1_000_000L) else 1f
+    internal fun driftItemsForTest(): List<DoubleArray> = items.map { doubleArrayOf(it.x.toDouble(), it.y.toDouble(), it.vx.toDouble(), it.vy.toDouble(), it.size.toDouble(), it.op.toDouble(), it.d.toDouble(), it.w.toDouble(), it.h.toDouble()) }
     internal fun isAnimatingForTest(): Boolean = animator?.isRunning == true && !(animator?.isPaused ?: false)
     internal fun itemCountForTest(): Int = if (mode == Mode.DRIFT) items.size else columns.size
     internal fun itemsSnapshotForTest(): List<Pair<String, Float>> = when (mode) {
