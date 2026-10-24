@@ -603,6 +603,28 @@ interface ToolsHost {
      */
     fun setKeyboardSearchResults(labels: List<String>, thumbs: List<android.graphics.drawable.Drawable?> = emptyList()) {}
 
+    // ── Jotpad (docs/JOTPAD.md) — all default-bodied: a host with no keyboard to capture from
+    // (the Settings live preview, every test fake) answers "unavailable". ──
+
+    /** Save the focused field's selection (else its whole text) as a note. [clearField] also empties the field —
+     *  the caller passes the user's explicit option; nothing here ever clears it unasked. Refused (and nothing
+     *  read) in password / incognito / never-learn fields. */
+    fun jotSaveField(clearField: Boolean): JotOutcome = JotOutcome.Unavailable
+
+    /** Close the panel and put the board into quick-jot capture: typing goes to a buffer shown in the strip
+     *  band, never to the host field. False when it cannot (no board, or a private field). */
+    fun jotStartQuickCapture(): Boolean = false
+
+    /** Undo the last capture: delete that note, and give the field its text back if the capture had cleared it. */
+    fun jotUndoLast(): Boolean = false
+
+    /** The persisted "also clear the field after saving" option (default off). */
+    fun jotClearFieldOption(): Boolean = false
+    fun setJotClearFieldOption(on: Boolean) {}
+
+    /** Open the Notes screen (leaves the host app for Clackpad's own). */
+    fun openNotes() {}
+
     /** The last non-"off" second-language code, for a toggle-back control.
      *  Mirrors `AndroidBridge.lastLang2()` (HorizKeebService.kt ~2576);
      *  `""` if never set. */

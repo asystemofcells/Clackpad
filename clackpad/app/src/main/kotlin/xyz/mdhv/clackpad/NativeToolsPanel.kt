@@ -182,6 +182,9 @@ class NativeToolsPanel(
             NavTabSpec("pwgen", "Generator", textIcon = "ID"),
             NavTabSpec("define", "Dictionary", iconRes = R.drawable.ic_fn_book),
         )
+        /** Jotpad: "save as note" capture. Eligible on every layout (like Emoji it is NOT in [DEFAULT_FIXED_TABS],
+         *  so nobody's `hfixed` bar changes), and hidden from the nav when the Trackpad Row has its own "jot" icon. */
+        private val JOT_TAB = NavTabSpec("jot", "Jot", iconRes = R.drawable.ic_fn_jot)
         private val RECOVER_TAB = NavTabSpec("recover", "Recovery", textIcon = "Rec")
         private val FLOAT_TAB = NavTabSpec("float", "Float", textIcon = "Flt")
         /** item5-x4 — the ONE deliberate departure from this catalogue's
@@ -196,7 +199,7 @@ class NativeToolsPanel(
         /** Every tab this panel has a nav entry for, whatever the layout, the Trackpad Row or the
          *  capabilities currently hide it from the nav — [specFor]'s lookup table. */
         private val ALL_SPECS: List<NavTabSpec> =
-            BASE_TABS + AI_TAB + MID_TABS + RECOVER_TAB + FLOAT_TAB + VERNACULAR_TAB
+            BASE_TABS + AI_TAB + MID_TABS + JOT_TAB + RECOVER_TAB + FLOAT_TAB + VERNACULAR_TAB
 
         private fun specFor(id: String): NavTabSpec? = ALL_SPECS.firstOrNull { it.id == id }
 
@@ -545,10 +548,11 @@ class NativeToolsPanel(
      *  copy of this rule — except on the landscape board, whose column lists
      *  them all (see [setLandscape]). */
     private fun allTabs(caps: ToolsCapabilities): List<NavTabSpec> {
-        val out = ArrayList<NavTabSpec>(BASE_TABS.size + MID_TABS.size + 4)
+        val out = ArrayList<NavTabSpec>(BASE_TABS.size + MID_TABS.size + 5)
         out += BASE_TABS
         if (!caps.privateMode) out += AI_TAB   // P2.1 — AI dropped entirely in Private Mode
         out += MID_TABS
+        out += JOT_TAB
         if (caps.canRecover) out += RECOVER_TAB
         if (caps.canFloat) out += FLOAT_TAB
         // One-handed is deliberately not offered here (reported: "one-handed

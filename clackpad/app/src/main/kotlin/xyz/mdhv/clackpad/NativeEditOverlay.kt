@@ -440,8 +440,16 @@ class NativeEditOverlay @JvmOverloads constructor(
         y += sublabelLineH + toRowGap
         clipboardBtns.clear()
         clipboardBtns += buttonRow(
-            listOf("Copy", "Cut", "Paste", "Undo", "Redo"), y,
-            listOf("c", "x", "v", "z", "y").map { ch -> { listener?.onClipboardAction(ch) } }
+            listOf("Copy", "Cut", "Paste", "Undo", "Redo", "Note"), y,
+            listOf<() -> Unit>(
+                { listener?.onClipboardAction("c") }, { listener?.onClipboardAction("x") },
+                { listener?.onClipboardAction("v") }, { listener?.onClipboardAction("z") },
+                { listener?.onClipboardAction("y") },
+                // Jotpad: "Note" saves the selection (else the field) as a note and closes this sheet so the
+                // strip band's "Saved · Undo" confirmation is what the user sees.
+                { listener?.onClipboardAction("note"); listener?.onDone() },
+            ),
+            aria = listOf("Copy", "Cut", "Paste", "Undo", "Redo", "Save selection or field as a note"),
         )
         y += minTarget() + sectionGap
 

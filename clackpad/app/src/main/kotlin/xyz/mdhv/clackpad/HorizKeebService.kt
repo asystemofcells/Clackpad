@@ -4214,6 +4214,14 @@ class HorizKeebService : InputMethodService() {
             doSetKeyboardSearchResults(labels, thumbs)
         }
 
+        // Jotpad: see the "Jotpad capture" block below [exitSearch].
+        override fun jotSaveField(clearField: Boolean): JotOutcome = doJotSaveField(clearField, showBand = false)
+        override fun jotStartQuickCapture(): Boolean = doStartQuickJot()
+        override fun jotUndoLast(): Boolean = doJotUndo()
+        override fun jotClearFieldOption(): Boolean = jotClearOption()
+        override fun setJotClearFieldOption(on: Boolean) { prefs().edit().putBoolean(JotCapture.PREF_CLEAR_FIELD, on).apply() }
+        override fun openNotes() { doOpenNotes() }
+
         override fun lastLang2(): String = doLastLang2()
         override fun setLang2(v: String) { doSetLang2(v) }
 
@@ -5551,6 +5559,8 @@ class HorizKeebService : InputMethodService() {
         // straight off the strip's phone chip — see [openSmartActionApps]),
         // so there is no panel to give back; just drop its own state.
         override fun onSearchClosed(kind: KeyboardSearchKind) = exitSearch(kind)
+        // Jotpad: the board asks before it throws a typed idea away (see [onJotCloseRequested]).
+        override fun onSearchCloseRequested(kind: KeyboardSearchKind, query: String): Boolean = onJotCloseRequested(kind)
 
         // ── Wave C — trackpad / edit overlay / gestures / tokens / one-hand ──
         // Every one of these routes onto the SAME shared host operations the
@@ -5602,7 +5612,10 @@ class HorizKeebService : InputMethodService() {
         override fun onEditSelectParagraph() = hostSelectParagraph()
         override fun onEditDeleteWord(direction: Int) = hostDeleteWord(direction)
         override fun onEditDeleteLine() = hostDeleteLine()
-        override fun onEditClipboardAction(ch: String) = hostKeyCombo(ch)
+        // "note" is the edit overlay's Clipboard-row "Note" button: save the selection (else the field) as a note.
+        override fun onEditClipboardAction(ch: String) {
+            if (ch == "note") doJotSaveField(jotClearOption(), showBand = true) else hostKeyCombo(ch)
+        }
         override fun onEditClips(): List<ClipFlowMath.ClipItem> =
             ClipFlowMath.parseClipHistory(hostClipHistory()).take(8)
         override fun onEditPasteClip(text: String) {
@@ -6241,7 +6254,7 @@ class HorizKeebService : InputMethodService() {
         // SMART_ACTION_APPS is the same host-owned shape as EMOJI/DICT — see
         // [openSmartActionApps], which never passes a callback here.
         activeSearchCallback = if (kind == KeyboardSearchKind.EMOJI || kind == KeyboardSearchKind.DICT ||
-            kind == KeyboardSearchKind.SMART_ACTION_APPS) null else callback
+            kind == KeyboardSearchKind.SMART_ACTION_APPS || kind == KeyboardSearchKind.JOT) null else callback
         if (isLandscape()) nativeLandscapeView?.openSearch(kind, placeholder, initialQuery)
         else nativeView?.openSearch(kind, placeholder, initialQuery)
         // round-7/item4 — TEXT's results row is always the SAME single
@@ -6264,6 +6277,7 @@ class HorizKeebService : InputMethodService() {
      *  convention every other dual-board host method already uses (see
      *  e.g. [ToolsHost.setWordState]'s own body). */
     private fun closeKeyboardSearch() {
+        rescueJotBuffer()
         searchGen++
         activeSearchCallback = null
         nativeView?.closeSearch()
@@ -6296,6 +6310,212 @@ class HorizKeebService : InputMethodService() {
     private fun activeSearchResults(): List<String> =
         if (isLandscape()) nativeLandscapeView?.searchResults().orEmpty() else nativeView?.searchResults().orEmpty()
 
+    // ─────────────────────────────────────────────────────────────────────
+    // Jotpad capture ("save as note") — docs/JOTPAD.md
+    //
+    // Two ways in, both from ANY app, neither touching the host field unless asked:
+    //  (a) [doJotSaveField]: the field's selection (else its whole text) becomes a note. The field is only
+    //      emptied when the user's explicit "Also clear the field" option is on (default off).
+    //  (b) [doStartQuickJot]: [KeyboardSearchKind.JOT] — the same query-mode plumbing emoji/dictionary search
+    //      use, so every key goes to a buffer in the strip band instead of the field; the band's Save ✓ chip
+    //      (or Enter) files it. ✕ / Back on a non-empty buffer ask "Discard / Keep typing" first.
+    // Both are refused in password / incognito / never-learn fields ([jotBlocked], see [JotCapture]).
+    // ─────────────────────────────────────────────────────────────────────
+
+    private enum class JotState { NONE, TYPING, CONFIRM_DISCARD, SAVED }
+
+    /** What [doJotUndo] reverses: the note to delete, and the text to hand back if the capture emptied the field. */
+    private data class JotUndo(val noteId: String, val restoreText: String?)
+
+    private var jotState = JotState.NONE
+    private var jotLast: JotUndo? = null
+    private val jotDismiss = Runnable { if (jotState == JotState.SAVED) endJot() }
+
+    private val jotChipSave = "Save ✓"
+    private val jotChipDiscard = "Discard ✕"
+    private val jotChipKeep = "Keep typing"
+    private val jotChipUndo = "Undo"
+    private val jotChipDone = "Done"
+
+    private fun jotStore(): NoteStore = NoteStore.forContext(this)
+    private fun jotClearOption(): Boolean = prefs().getBoolean(JotCapture.PREF_CLEAR_FIELD, false)
+
+    /** The one privacy gate for every capture path: the keyboard's own "private field" and "never learn" gates. */
+    private fun jotBlocked(): Boolean = JotCapture.blocked(
+        privateMode = currentPrivateMode,
+        neverLearnField = currentNeverLearnField,
+        sensitiveField = isSensitiveField(currentInputEditorInfo),
+    )
+
+    private fun jotToast(msg: String) {
+        runCatching { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
+    }
+
+    private fun doOpenNotes() {
+        runCatching {
+            startActivity(Intent(this, NotesActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { android.util.Log.w("Clackpad", "could not open Notes", it) }
+    }
+
+    /** (a) Save the focused field's selection (else its whole text) as a note. */
+    private fun doJotSaveField(clearField: Boolean, showBand: Boolean): JotOutcome {
+        if (jotBlocked()) {
+            jotToast("Notes are off in password and private fields")
+            return JotOutcome.Blocked
+        }
+        val ic = currentInputConnection ?: return JotOutcome.Unavailable
+        val selected = ic.getSelectedText(0)
+        val before = if (selected.isNullOrEmpty()) ic.getTextBeforeCursor(JotCapture.FIELD_READ_MAX, 0) else null
+        val after = if (selected.isNullOrEmpty()) ic.getTextAfterCursor(JotCapture.FIELD_READ_MAX, 0) else null
+        val text = JotCapture.pickText(selected, before, after)
+        if (text.isEmpty()) {
+            jotToast("Nothing to save")
+            return JotOutcome.Empty
+        }
+        val note = jotStore().create(text) ?: run {
+            jotToast("Could not save that note")
+            return JotOutcome.Failed
+        }
+        var cleared = false
+        if (clearField) {
+            lastSelfEditMs = System.currentTimeMillis()
+            if (!selected.isNullOrEmpty()) ic.commitText("", 1)
+            else ic.deleteSurroundingText(before?.length ?: 0, after?.length ?: 0)
+            clearAuthored()
+            cleared = true
+        }
+        jotLast = JotUndo(note.id, if (cleared) text else null)
+        if (showBand) showJotSavedBand(note, cleared)
+        return JotOutcome.Saved(note.id, JotCapture.confirmTitle(note), cleared)
+    }
+
+    /** (b) Close the panel and capture into the strip band. False in a private field or with no board mounted. */
+    private fun doStartQuickJot(): Boolean {
+        if (jotBlocked()) {
+            jotToast("Notes are off in password and private fields")
+            return false
+        }
+        // A jot already open is kept as it is; opening re-targets the board and would clear its buffer.
+        jotState = JotState.TYPING
+        val opened = doOpenKeyboardSearch(KeyboardSearchKind.JOT, tabId = ToolsTabJot.ID,
+            placeholder = SearchModeMath.placeholder(KeyboardSearchKind.JOT), initialQuery = "", callback = null)
+        if (!opened) jotState = JotState.NONE
+        return opened
+    }
+
+    /** The "Saved ✓ · Undo / Done" band: the strip says what happened, the results row holds the two chips. */
+    private fun showJotSavedBand(note: Note, cleared: Boolean) {
+        jotState = JotState.SAVED
+        val msg = "Saved “${JotCapture.confirmTitle(note)}”" + if (cleared) " · field cleared" else ""
+        doOpenKeyboardSearch(KeyboardSearchKind.JOT, tabId = ToolsTabJot.ID, placeholder = msg, initialQuery = "", callback = null)
+        handler.removeCallbacks(jotDismiss)
+        handler.postDelayed(jotDismiss, JOT_SAVED_BAND_MS)
+    }
+
+    private val JOT_SAVED_BAND_MS = 6000L
+
+    /** Leave jot mode for good (the buffer is already saved or deliberately discarded): back to the plain board. */
+    private fun endJot() {
+        handler.removeCallbacks(jotDismiss)
+        jotState = JotState.NONE   // BEFORE closing, so [rescueJotBuffer] does not save what was just discarded
+        closeKeyboardSearch()
+        toolsRowModeTabIdBeforeSearch = null
+        toolsTabBeforeSearch = null
+    }
+
+    /** Anything that closes query mode from outside (a field change, the panel opening, the keyboard hiding)
+     *  must not eat a half-typed idea: file it as a note. A user's own discard sets the state to NONE first. */
+    private fun rescueJotBuffer() {
+        val state = jotState
+        if (state == JotState.NONE) return
+        jotState = JotState.NONE
+        handler.removeCallbacks(jotDismiss)
+        if (state == JotState.SAVED) return
+        val text = JotCapture.normalize(activeSearchQuery())
+        if (text.isEmpty()) return
+        val note = jotStore().create(text)
+        if (note != null) { jotLast = JotUndo(note.id, null); jotToast("Jot saved to Notes") }
+    }
+
+    private fun onJotQuery(query: String) {
+        when (jotState) {
+            JotState.SAVED ->
+                if (query.isEmpty()) doSetKeyboardSearchResults(listOf(jotChipUndo, jotChipDone), emptyList())
+                else {
+                    // A key pressed on the "saved" band is ordinary typing: leave the band, send it to the field.
+                    endJot()
+                    lastSelfEditMs = System.currentTimeMillis()
+                    doCommitText(query, measureLatency = false)
+                }
+            JotState.CONFIRM_DISCARD -> { jotState = JotState.TYPING; doSetKeyboardSearchResults(listOf(jotChipSave), emptyList()) }
+            JotState.TYPING -> doSetKeyboardSearchResults(listOf(jotChipSave), emptyList())
+            JotState.NONE -> Unit
+        }
+    }
+
+    private fun onJotChip(value: String) {
+        when (value) {
+            jotChipSave -> doJotSaveBuffer()
+            jotChipDiscard -> endJot()
+            jotChipKeep -> { jotState = JotState.TYPING; doSetKeyboardSearchResults(listOf(jotChipSave), emptyList()) }
+            jotChipUndo -> { doJotUndo(); endJot() }
+            jotChipDone -> endJot()
+        }
+    }
+
+    private fun onJotSubmit() {
+        when (jotState) {
+            JotState.TYPING -> doJotSaveBuffer()
+            JotState.CONFIRM_DISCARD -> onJotChip(jotChipKeep)
+            JotState.SAVED -> endJot()
+            JotState.NONE -> Unit
+        }
+    }
+
+    private fun doJotSaveBuffer() {
+        val text = JotCapture.normalize(activeSearchQuery())
+        if (text.isEmpty()) { jotToast("Type something to save"); return }
+        val note = jotStore().create(text)
+        if (note == null) { jotToast("Could not save that note"); return }
+        jotLast = JotUndo(note.id, null)
+        showJotSavedBand(note, cleared = false)
+    }
+
+    /** The ✕ with a typed idea in the buffer: first ask (Discard / Keep typing); a second ✕ discards. */
+    private fun onJotCloseRequested(kind: KeyboardSearchKind): Boolean {
+        if (kind != KeyboardSearchKind.JOT) return true
+        return when (jotState) {
+            JotState.TYPING -> { enterJotConfirm(); false }
+            JotState.CONFIRM_DISCARD -> { endJot(); true }
+            else -> true
+        }
+    }
+
+    private fun enterJotConfirm() {
+        jotState = JotState.CONFIRM_DISCARD
+        doSetKeyboardSearchResults(listOf(jotChipDiscard, jotChipKeep), emptyList())
+    }
+
+    /** Hardware / gesture Back (and the board's own exit once the buffer is empty). */
+    private fun jotBackRequested() {
+        val hasText = activeSearchQuery().isNotEmpty()
+        when {
+            jotState == JotState.TYPING && hasText -> enterJotConfirm()
+            jotState == JotState.CONFIRM_DISCARD -> onJotChip(jotChipKeep)
+            else -> endJot()
+        }
+    }
+
+    /** Undo the last capture: delete the note; hand the text back if the capture emptied the field. */
+    private fun doJotUndo(): Boolean {
+        val last = jotLast ?: return false
+        jotLast = null
+        val gone = jotStore().delete(last.noteId) != null
+        if (gone) last.restoreText?.let { doCommitPastedText(it) }
+        return gone
+    }
+
+
     /** Leave query mode AND restore the tools panel it displaced — the
      *  board's own exits (✕, empty-buffer backspace) and a hardware Back
      *  press ([onKeyDown]) both land here through [exitSearch] for every
@@ -6320,6 +6540,7 @@ class HorizKeebService : InputMethodService() {
      *  tab, so it just closes; every other kind restores the panel it
      *  displaced ([exitSearchToPanel]). */
     private fun exitSearch(kind: KeyboardSearchKind?) {
+        if (kind == KeyboardSearchKind.JOT) { jotBackRequested(); return }
         if (kind == KeyboardSearchKind.SMART_ACTION_APPS) {
             closeKeyboardSearch()
             smartActionAppsAll = emptyList()
@@ -6349,6 +6570,7 @@ class HorizKeebService : InputMethodService() {
      * cached `defs/<letter>.txt` shard for the whole list.
      */
     private fun doSearchQuery(kind: KeyboardSearchKind, query: String) {
+        if (kind == KeyboardSearchKind.JOT) { onJotQuery(query); return }
         // round-7/item4 — CLIP/STICKERS/GIF/TEXT run their OWN search (the
         // tab's own loaders/state, not an on-device corpus this host knows
         // how to read) — just relay to whichever tab is currently searching
@@ -6425,6 +6647,7 @@ class HorizKeebService : InputMethodService() {
      */
     private fun doSearchResultTap(kind: KeyboardSearchKind, value: String) {
         when (kind) {
+            KeyboardSearchKind.JOT -> onJotChip(value)
             KeyboardSearchKind.EMOJI -> {
                 lastSelfEditMs = System.currentTimeMillis()
                 // measureLatency=false for the same reason [toolsHost]'s own
@@ -6492,6 +6715,8 @@ class HorizKeebService : InputMethodService() {
                 activeSearchCallback?.onDone(query)
                 exitSearchToPanel()
             }
+            // Enter files the jot (or, on the confirm / saved bands, takes the safe choice).
+            KeyboardSearchKind.JOT -> onJotSubmit()
         }
     }
 
@@ -6590,6 +6815,8 @@ class HorizKeebService : InputMethodService() {
      * its own yet, so it's ignored here — a plain tap already opens its tab.
      */
     private fun handleNativeToolsTokenLongPress(token: String) {
+        // Jotpad: holding the "jot" icon saves the field right away (confirmation + Undo on the strip band).
+        if (token == "jot") { closeKeyboardSearch(); doJotSaveField(jotClearOption(), showBand = true); return }
         if (token != "tools") return
         if (toolsPanel == null) return
         openToolsTabFromDeepLink(ToolsTabFloat.ID)

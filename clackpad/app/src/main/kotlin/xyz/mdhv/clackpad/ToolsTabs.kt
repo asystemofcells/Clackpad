@@ -46,6 +46,7 @@ object ToolsTabs {
         ToolsTabAi.register()
         ToolsTabMacro.register()
         ToolsTabVernacular.register()
+        ToolsTabJot.register()
         registered = true
     }
 
@@ -95,5 +96,7 @@ object ToolsTabs {
         "hand" to ToolsTabHand.ID,
         "recover" to ToolsTabRecovery.ID,
         "float" to ToolsTabFloat.ID,
+        // Jotpad: the Jot tab ("save as note"). A row icon for it hides it from the nav like any other row shortcut.
+        "jot" to ToolsTabJot.ID,
     )
 }

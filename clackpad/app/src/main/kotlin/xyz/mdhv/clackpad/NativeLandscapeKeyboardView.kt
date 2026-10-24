@@ -1430,13 +1430,16 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      *  already-empty query). */
     private fun exitSearchFromBoard() {
         val kind = searchKind ?: return
+        // Jotpad: a non-empty quick-jot is somebody's idea; the host may ask "discard?" instead of closing.
+        if (kind == KeyboardSearchKind.JOT && searchQuery.isNotEmpty() &&
+            listener?.onSearchCloseRequested(kind, searchQuery) == false) { invalidate(); return }
         closeSearch()
         listener?.onSearchClosed(kind)
     }
 
     private fun searchAppend(ch: String) {
         val kind = searchKind ?: return
-        val next = SearchModeMath.append(searchQuery, ch)
+        val next = SearchModeMath.append(searchQuery, ch, SearchModeMath.maxFor(kind))
         if (next == searchQuery) { invalidate(); return }
         searchQuery = next
         invalidate()
@@ -1522,7 +1525,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         val widths = searchResults.map { r ->
             when (kind) {
                 KeyboardSearchKind.EMOJI, KeyboardSearchKind.STICKERS, KeyboardSearchKind.GIF -> cellH
-                KeyboardSearchKind.DICT, KeyboardSearchKind.CLIP, KeyboardSearchKind.TEXT, KeyboardSearchKind.SMART_ACTION_APPS ->
+                KeyboardSearchKind.DICT, KeyboardSearchKind.CLIP, KeyboardSearchKind.TEXT, KeyboardSearchKind.SMART_ACTION_APPS, KeyboardSearchKind.JOT ->
                     searchResultPaint.measureText(r) + 2 * SEARCH_PILL_PAD_X
             }
         }
@@ -1615,7 +1618,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         searchIconPaint.textSize = SEARCH_QUERY_FONT_PX
         val iconCx = band.left + SEARCH_PAD_X + SEARCH_ICON_W / 2f
         val fmIcon = searchIconPaint.fontMetrics
-        canvas.drawText("🔍", iconCx, band.centerY() - (fmIcon.ascent + fmIcon.descent) / 2f, searchIconPaint)
+        canvas.drawText(if (searchKind == KeyboardSearchKind.JOT) "✎" else "🔍", iconCx, band.centerY() - (fmIcon.ascent + fmIcon.descent) / 2f, searchIconPaint)
 
         searchQueryPaint.textSize = SEARCH_QUERY_FONT_PX
         val typed = searchQuery.isNotEmpty()
@@ -1684,7 +1687,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                     searchResultPaint.clearShadowLayer()
                     drawCentered(canvas, value, box, searchResultPaint)
                 }
-                KeyboardSearchKind.DICT, KeyboardSearchKind.CLIP, KeyboardSearchKind.TEXT, KeyboardSearchKind.SMART_ACTION_APPS -> {
+                KeyboardSearchKind.DICT, KeyboardSearchKind.CLIP, KeyboardSearchKind.TEXT, KeyboardSearchKind.SMART_ACTION_APPS, KeyboardSearchKind.JOT -> {
                     fillPaint.shader = null
                     fillPaint.color = if (pressed) Color.argb(40, 255, 255, 255) else Color.argb(15, 255, 255, 255)
                     canvas.drawRoundRect(box, SEARCH_PILL_RADIUS, SEARCH_PILL_RADIUS, fillPaint)
