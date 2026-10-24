@@ -922,6 +922,9 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     // layout (tokens+strip already read as one row). ─────────────────────
     private var searchKind: KeyboardSearchKind? = null
     private var searchQuery = ""
+    /** Jotpad: draw the (empty-buffer) placeholder as bright as typed text — used for the "Saved ..." confirmation. */
+    private var searchPlaceholderStrong = false
+    fun setSearchPlaceholderStrong(on: Boolean) { if (searchKind != null) { searchPlaceholderStrong = on; invalidate() } }
     private var searchPlaceholder = ""
     private var searchResults: List<String> = emptyList()
     private var searchThumbs: List<android.graphics.drawable.Drawable?> = emptyList()
@@ -1375,6 +1378,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         searchKind = kind
         searchPlaceholder = placeholder
         searchQuery = seed
+        searchPlaceholderStrong = false
         searchResults = emptyList()
         searchThumbs = emptyList()
         searchScrollX = 0f
@@ -1622,7 +1626,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
 
         searchQueryPaint.textSize = SEARCH_QUERY_FONT_PX
         val typed = searchQuery.isNotEmpty()
-        searchQueryPaint.color = if (typed) Color.parseColor("#F2F2F4") else Color.parseColor("#7A7A82")
+        searchQueryPaint.color = if (typed || searchPlaceholderStrong) Color.parseColor("#F2F2F4") else Color.parseColor("#7A7A82")
         val textLeft = band.left + SEARCH_PAD_X + SEARCH_ICON_W + SEARCH_PAD_X
         val textRight = (closeR?.left ?: band.right) - SEARCH_PAD_X - SEARCH_CARET_W * 3
         val avail = (textRight - textLeft).coerceAtLeast(1f)

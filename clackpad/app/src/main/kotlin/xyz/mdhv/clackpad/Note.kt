@@ -112,7 +112,7 @@ object NoteFormat {
         }
         var rest = lines.drop(close + 1)
         // serialize() puts one blank line between the block and the body; take exactly that one back.
-        if (rest.isNotEmpty() && rest[0].isEmpty()) rest = rest.drop(1)
+        if (rest.isNotEmpty() && rest[0].trimEnd('\r').isEmpty()) rest = rest.drop(1)
         return meta to rest.joinToString("\n")
     }
 }

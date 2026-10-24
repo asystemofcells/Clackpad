@@ -396,6 +396,14 @@ select-all, hide keyboard, emoji, tools panel, or one-handed mode.
 A full-keyboard overlay with a bottom navigation bar. Ten tabs; the fixed bar
 shows seven of them, user-chosen.
 
+### Jot — save as note, and the Notes app section
+Jotpad turns a passing thought into a note without leaving the app you are in (WhatsApp, Claude, anything). Everything stays on the device as plain Markdown files; see [docs/JOTPAD.md](../docs/JOTPAD.md).
+- **Save field as note** — one tap on the Jot tab (or hold the `jot` Trackpad Row icon, or tap **Note** in the trackpad edit sheet) saves the selection, else the whole field. The field is never changed unless you switch on **Also clear field** (off by default). A confirmation with **Undo** follows (Undo also puts back text the capture cleared).
+- **Quick jot** — type a NEW idea into the strip band instead of the field (the board's query mode, `KeyboardSearchKind.JOT`); **Save ✓** or Enter files it. ✕ / Back on typed text asks *Discard / Keep typing*, and a forced close (field change, panel) saves the buffer rather than losing it.
+- **Private fields are refused** — password, incognito, no-suggestions and "never learn" apps: nothing is read or captured.
+- **Notes screen** (Settings ▸ Notes, launcher shortcuts): newest-first by day with search and `#tags`, long-press to delete with Undo, a **List | Graph** toggle. **Graph** reuses the shared word-graph page: `[[links]]`, shared `#tags` and "split from" draw it by themselves.
+- **Editor + files** — minimal autosaving editor with a links strip, monospace toggle, share, split-selection-to-note, export as `.md`. Open `.txt`/`.md` from the Notes screen, a file manager, or Share-to-Clackpad (text too); an opened file keeps its name and can be saved back.
+
 ### Navigation layouts
 
 - **hfixed** *(default)* — one row, equal widths, seven chosen tabs

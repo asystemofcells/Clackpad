@@ -6408,6 +6408,8 @@ class HorizKeebService : InputMethodService() {
         jotState = JotState.SAVED
         val msg = "Saved “${JotCapture.confirmTitle(note)}”" + if (cleared) " · field cleared" else ""
         doOpenKeyboardSearch(KeyboardSearchKind.JOT, tabId = ToolsTabJot.ID, placeholder = msg, initialQuery = "", callback = null)
+        nativeView?.setSearchPlaceholderStrong(true)
+        nativeLandscapeView?.setSearchPlaceholderStrong(true)
         handler.removeCallbacks(jotDismiss)
         handler.postDelayed(jotDismiss, JOT_SAVED_BAND_MS)
     }

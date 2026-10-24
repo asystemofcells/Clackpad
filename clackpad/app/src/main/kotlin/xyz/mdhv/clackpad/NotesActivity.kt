@@ -55,7 +55,7 @@ class NotesActivity : Activity() {
             }
             fun seg(label: String, selected: Boolean, desc: String, click: () -> Unit) = TextView(context).apply {
                 text = label; textSize = 13.5f; gravity = Gravity.CENTER
-                minWidth = (64 * d).toInt(); minHeight = (44 * d).toInt()
+                minWidth = (64 * d).toInt(); minHeight = (48 * d).toInt()
                 isClickable = true; isFocusable = true
                 contentDescription = desc + if (selected) ", selected" else ""
                 if (selected) {

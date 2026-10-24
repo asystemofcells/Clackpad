@@ -1475,6 +1475,9 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  [searchQuery] instead of the field. */
     private var searchKind: KeyboardSearchKind? = null
     private var searchQuery = ""
+    /** Jotpad: draw the (empty-buffer) placeholder as bright as typed text — used for the "Saved ..." confirmation. */
+    private var searchPlaceholderStrong = false
+    fun setSearchPlaceholderStrong(on: Boolean) { if (searchKind != null) { searchPlaceholderStrong = on; invalidate() } }
     /** round-7/item4 — the placeholder shown while [searchQuery] is empty,
      *  set once by [openSearch]. Was a fixed per-[KeyboardSearchKind] lookup
      *  ([SearchModeMath.placeholder]); now the CALLER supplies it (a tab
@@ -2829,6 +2832,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         searchKind = kind
         searchPlaceholder = placeholder
         searchQuery = seed
+        searchPlaceholderStrong = false
         searchResults = emptyList()
         searchThumbs = emptyList()
         searchScrollX = 0f
@@ -4274,7 +4278,7 @@ class NativeKeyboardView @JvmOverloads constructor(
 
         searchQueryPaint.textSize = SEARCH_QUERY_FONT_PX * suggSizeVal
         val typed = searchQuery.isNotEmpty()
-        searchQueryPaint.color = if (typed) Color.parseColor("#F2F2F4") else Color.parseColor("#7A7A82")
+        searchQueryPaint.color = if (typed || searchPlaceholderStrong) Color.parseColor("#F2F2F4") else Color.parseColor("#7A7A82")
         val textLeft = band.left + SEARCH_PAD_X + SEARCH_ICON_W + SEARCH_PAD_X
         // Room for the text run: everything between the icon and the ✕, less
         // the caret's own sliver so a full-width query never draws under it.

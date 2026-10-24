@@ -40,6 +40,8 @@ object NotesGraphPage {
         "label:'noun'," to "label:'note',",
         "label:'verb'," to "label:'tag',",
         "label:'adjective'," to "label:'not written yet',",
+        // a phone header has room for the search box and three buttons, not the node/edge count as well
+        "</style>\n</head>" to "@media (max-width:520px){ #countLabel{display:none} .hopBtn{padding:7px 10px} }\n</style>\n</head>",
         // ── behaviour ──
         // a header button for the whole-graph view and a panel button that hands a node back to the host
         "<button class=\"hopBtn\" id=\"hop2\" data-hops=\"2\">2 hops</button>" to
