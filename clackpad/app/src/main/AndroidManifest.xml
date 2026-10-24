@@ -54,6 +54,8 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Launcher long-press shortcuts: Notes, New note (res/xml/shortcuts.xml). -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
             <!-- Accept Clackpad config files opened from a file manager -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -129,6 +131,69 @@
             android:label="Word Graph"
             android:exported="false"
             android:theme="@style/Theme.HorizKeeb.Config" />
+
+        <!-- JOTPAD (docs/JOTPAD.md): notes saved from the keyboard's Jot tab, the editor or an opened
+             file. Notes (list + graph toggle), the minimal editor and the graph host are internal screens
+             (not exported); NoteOpenActivity is the one door for other apps. -->
+        <activity
+            android:name=".NotesActivity"
+            android:label="Notes"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
+
+        <activity
+            android:name=".NoteEditorActivity"
+            android:label="Note"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
+
+        <!-- The notes graph: the shared word-graph page (shared-libraries/word-graph) fed notes. -->
+        <activity
+            android:name=".NotesGraphActivity"
+            android:label="Notes Graph"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
+
+        <!-- Opens a .txt/.md (VIEW, or SEND with a file) or saves shared text (SEND text/plain) as a
+             note, then hands off to the editor. Invisible: no UI of its own. octet-stream is accepted
+             only for paths ending .md/.markdown, because that is how many file managers hand a .md over. -->
+        <activity
+            android:name=".NoteOpenActivity"
+            android:label="Clackpad Notes"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="text/markdown" />
+                <data android:mimeType="text/x-markdown" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:pathPattern=".*\\.md" />
+                <data android:pathPattern=".*\\.markdown" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="text/markdown" />
+                <data android:mimeType="text/x-markdown" />
+            </intent-filter>
+        </activity>
 
         <activity
             android:name=".ReviewActivity"

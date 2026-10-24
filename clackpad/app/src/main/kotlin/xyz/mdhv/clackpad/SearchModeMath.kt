@@ -31,7 +31,11 @@ package xyz.mdhv.clackpad
  * act on the detected phone number on THIS device) rather than an on-device
  * text corpus.
  */
-enum class KeyboardSearchKind { EMOJI, DICT, CLIP, STICKERS, GIF, TEXT, SMART_ACTION_APPS }
+enum class KeyboardSearchKind { EMOJI, DICT, CLIP, STICKERS, GIF, TEXT, SMART_ACTION_APPS,
+    /** Jotpad quick-jot: type a NEW idea into the strip-band buffer (never the host field) and file it as a note.
+     *  Host-owned like [SMART_ACTION_APPS] (opened from the Jot tab, not owned by a tab's own callback); the
+     *  results row holds Save / Undo / Discard chips instead of hits, and the buffer cap is [SearchModeMath.MAX_JOT]. */
+    JOT }
 
 /**
  * ROUND 5 / item 1 — the pure arithmetic behind the in-keyboard query mode,
@@ -61,6 +65,13 @@ object SearchModeMath {
      *  [NativeKeyboardView]'s own `drawSearchStrip`). */
     const val MAX_QUERY = 48
 
+    /** The quick-jot buffer's cap — an idea, not a search term, so far above [MAX_QUERY]
+     *  (kept equal to [JotCapture.JOT_BUFFER_MAX]). */
+    const val MAX_JOT = 2000
+
+    /** The buffer cap for [kind]. */
+    fun maxFor(kind: KeyboardSearchKind): Int = if (kind == KeyboardSearchKind.JOT) MAX_JOT else MAX_QUERY
+
     /** Gap between two adjacent result cells. */
     const val RESULT_GAP = 10f
 
@@ -82,6 +93,7 @@ object SearchModeMath {
         KeyboardSearchKind.GIF -> "Search GIFs"
         KeyboardSearchKind.TEXT -> "Type"
         KeyboardSearchKind.SMART_ACTION_APPS -> "Choose an app"
+        KeyboardSearchKind.JOT -> "Jot an idea…"
     }
 
     /** The line drawn in the results band before anything has been typed.
@@ -98,6 +110,7 @@ object SearchModeMath {
             KeyboardSearchKind.GIF -> "Type to search GIFs"
             KeyboardSearchKind.TEXT -> ""
             KeyboardSearchKind.SMART_ACTION_APPS -> ""
+            KeyboardSearchKind.JOT -> ""
         }
         else -> when (kind) {
             KeyboardSearchKind.EMOJI -> "No matching emoji"
@@ -107,6 +120,7 @@ object SearchModeMath {
             KeyboardSearchKind.GIF -> "No matching GIFs"
             KeyboardSearchKind.TEXT -> ""
             KeyboardSearchKind.SMART_ACTION_APPS -> "No apps match \"$query\""
+            KeyboardSearchKind.JOT -> ""
         }
     }
 

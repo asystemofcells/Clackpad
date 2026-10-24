@@ -1,0 +1,388 @@
+package xyz.mdhv.clackpad
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.Editable
+import android.text.InputType
+import android.text.Spannable
+import android.text.TextWatcher
+import android.text.style.ForegroundColorSpan
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+
+/**
+ * Jotpad's editor: one plain [EditText], no toolbar clutter.
+ *
+ *  - AUTOSAVE: debounced ([SAVE_DEBOUNCE_MS] after the last edit) and always on pause/stop/destroy, so
+ *    leaving the screen can never lose text. A brand-new note is not written until it has text, so backing out of an
+ *    empty editor leaves nothing behind.
+ *  - TITLE: derived from the first line ([NoteText.title]) and shown in the bar; an imported file keeps its name.
+ *  - GRAPH: `[[links]]` and `#tags` are recognised and tinted lightly; the links strip under the text shows the
+ *    notes this one links to (`→`) and is linked from (`←`); tapping one opens it (a not-yet-written title creates it).
+ *  - Actions: monospace toggle, share (ACTION_SEND text), delete (undo is offered back in the list), and a
+ *    menu with "Split selection into a new note", "Export as .md" and — for an imported file — "Save back".
+ *
+ * Extras: [EXTRA_NOTE_ID] opens an existing note; [EXTRA_TEXT] seeds a new one. Everything is local.
+ */
+class NoteEditorActivity : Activity() {
+
+    companion object {
+        const val EXTRA_NOTE_ID = "note_id"
+        const val EXTRA_TEXT = "text"
+        /** Result extra: id of a note this screen deleted, so the list can offer Undo. */
+        const val RESULT_DELETED_ID = "deleted_note_id"
+        const val SAVE_DEBOUNCE_MS = 800L
+        const val PREF_MONO = "notes_mono"
+        private const val REQ_EXPORT = 7101
+
+        fun intent(context: Context, noteId: String?, seedText: String? = null): Intent =
+            Intent(context, NoteEditorActivity::class.java).apply {
+                noteId?.let { putExtra(EXTRA_NOTE_ID, it) }
+                seedText?.let { putExtra(EXTRA_TEXT, it) }
+            }
+    }
+
+    private val BG = Color.parseColor("#000000")
+    private val CARD = Color.parseColor("#14131E")
+    private val FG = Color.parseColor("#F2F2F2")
+    private val SUB = Color.parseColor("#8B8BA0")
+    private val ACCENT = Color.parseColor("#8E7BFF")
+    private val LINK = Color.parseColor("#7FB4FF")
+
+    private lateinit var store: NoteStore
+    private lateinit var edit: EditText
+    private lateinit var titleView: TextView
+    private lateinit var linksStrip: LinearLayout
+    private lateinit var linksScroll: HorizontalScrollView
+    private lateinit var monoBtn: TextView
+
+    private var noteId: String? = null
+    private var lastSaved: String? = null
+    private var density = 1f
+    private val main = Handler(Looper.getMainLooper())
+    private val saveRunnable = Runnable { flushSave() }
+    private var loading = false
+
+    private class MarkSpan(color: Int) : ForegroundColorSpan(color)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        density = resources.displayMetrics.density
+        val d = density
+        store = NoteStore.forContext(this)
+        noteId = intent?.getStringExtra(EXTRA_NOTE_ID) ?: savedInstanceState?.getString(EXTRA_NOTE_ID)
+
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BG) }
+
+        // ── bar: back · title · Aa · share · menu ──
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding((4 * d).toInt(), (4 * d).toInt(), (4 * d).toInt(), (4 * d).toInt())
+        }
+        bar.addView(iconButton("‹", "Back", 24f) { finish() })
+        titleView = TextView(this).apply {
+            textSize = 15f; setTextColor(SUB); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER_VERTICAL
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        bar.addView(titleView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        monoBtn = iconButton("Aa", "Monospace font", 15f) { toggleMono() }
+        bar.addView(monoBtn)
+        bar.addView(iconButton("↗", "Share note", 18f) { share() })
+        bar.addView(iconButton("⋯", "More actions", 20f) { showMenu() })
+        root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        // ── the text ──
+        edit = EditText(this).apply {
+            background = null
+            setTextColor(FG); setHintTextColor(SUB)
+            hint = "Jot something. [[Another note]] and #tags join the graph by themselves."
+            textSize = 16.5f
+            gravity = Gravity.TOP or Gravity.START
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            setLineSpacing(0f, 1.25f)
+            setPadding((18 * d).toInt(), (10 * d).toInt(), (18 * d).toInt(), (10 * d).toInt())
+            contentDescription = "Note text"
+            applyTypeface(getSharedPreferences("clackpad_prefs", MODE_PRIVATE).getBoolean(PREF_MONO, false), this)
+        }
+        root.addView(edit, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        // ── links strip (hidden when empty) ──
+        linksStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        linksScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            visibility = View.GONE
+            setPadding((12 * d).toInt(), (6 * d).toInt(), (12 * d).toInt(), (6 * d).toInt())
+            addView(linksStrip)
+        }
+        root.addView(linksScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        setContentView(root)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            insets
+        }
+
+        loadInitial(savedInstanceState)
+        edit.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable) {
+                if (loading) return
+                highlight(s)
+                refreshTitle()
+                main.removeCallbacks(saveRunnable)
+                main.postDelayed(saveRunnable, SAVE_DEBOUNCE_MS)
+            }
+        })
+        if (noteId == null) edit.requestFocus()
+    }
+
+    private fun loadInitial(saved: Bundle?) {
+        loading = true
+        val existing = noteId?.let { store.get(it) }
+        val text = when {
+            existing != null -> existing.body
+            else -> {
+                noteId = null
+                intent?.getStringExtra(EXTRA_TEXT).orEmpty()
+            }
+        }
+        edit.setText(text)
+        edit.setSelection(if (existing != null) 0 else text.length)
+        lastSaved = existing?.body
+        loading = false
+        highlight(edit.text)
+        refreshTitle()
+        refreshLinks()
+    }
+
+    // ── autosave ───────────────────────────────────────────────────────
+
+    /** Write the text now if it changed. Safe to call any time (pause, stop, destroy, the debounce). */
+    internal fun flushSave() {
+        main.removeCallbacks(saveRunnable)
+        val text = edit.text.toString()
+        if (text == lastSaved) return
+        val id = noteId
+        if (id == null) {
+            if (text.isBlank()) return                      // never create an empty note
+            val made = store.create(text)
+            if (made == null) { toast("This note is too large to save."); return }
+            noteId = made.id
+            lastSaved = text
+        } else {
+            val updated = store.update(id, text)
+            if (updated == null) {
+                // The note vanished underneath us (deleted elsewhere): keep the user's text as a new note.
+                if (text.isNotBlank()) store.create(text)?.let { noteId = it.id; lastSaved = text }
+                return
+            }
+            lastSaved = text
+        }
+        refreshLinks()
+    }
+
+    internal fun currentNoteId(): String? = noteId
+    internal fun editTextForTest(): EditText = edit
+
+    override fun onPause() { flushSave(); super.onPause() }
+    override fun onStop() { flushSave(); super.onStop() }
+    override fun onDestroy() { main.removeCallbacks(saveRunnable); flushSave(); super.onDestroy() }
+    override fun onSaveInstanceState(outState: Bundle) {
+        flushSave()
+        noteId?.let { outState.putString(EXTRA_NOTE_ID, it) }
+        super.onSaveInstanceState(outState)
+    }
+
+    // ── title, tinting, links strip ───────────────────────────────────
+
+    private fun refreshTitle() {
+        val note = noteId?.let { store.get(it) }
+        val meta = note?.title?.takeIf { note.meta.containsKey(NoteFormat.KEY_TITLE) }
+        val t = meta ?: NoteText.title(edit.text.toString())
+        titleView.text = t.ifEmpty { "New note" }
+    }
+
+    private fun highlight(s: Editable) {
+        s.getSpans(0, s.length, MarkSpan::class.java).forEach { s.removeSpan(it) }
+        if (s.length > 50_000) return          // light highlighting only: never worth a stall on a huge file
+        for (m in NoteText.marks(s)) {
+            s.setSpan(MarkSpan(if (m.isLink) LINK else ACCENT), m.start, m.end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+
+    private fun refreshLinks() {
+        val id = noteId
+        linksStrip.removeAllViews()
+        val note = id?.let { store.get(it) }
+        if (note == null) { linksScroll.visibility = View.GONE; return }
+        val index = NoteIndex(store.list())
+        val out = index.outgoing(note)
+        val inn = index.incoming(note)
+        if (out.isEmpty() && inn.isEmpty()) { linksScroll.visibility = View.GONE; return }
+        linksScroll.visibility = View.VISIBLE
+        for (t in out) linksStrip.addView(linkChip("→ " + t.title, "Links to ${t.title}", stub = t.note == null) {
+            val target = t.note
+            if (target != null) open(target.id) else createStub(t.title)
+        })
+        for (n in inn) linksStrip.addView(linkChip("← " + n.displayTitle, "Linked from ${n.displayTitle}", stub = false) { open(n.id) })
+    }
+
+    private fun open(id: String) {
+        flushSave()
+        startActivity(intent(this, id))
+    }
+
+    private fun createStub(title: String) {
+        flushSave()
+        val made = store.create("# $title\n\n") ?: return
+        startActivity(intent(this, made.id))
+    }
+
+    // ── actions ────────────────────────────────────────────────────────
+
+    private fun applyTypeface(mono: Boolean, v: TextView) { v.typeface = if (mono) Typeface.MONOSPACE else Typeface.DEFAULT }
+
+    private fun toggleMono() {
+        val prefs = getSharedPreferences("clackpad_prefs", MODE_PRIVATE)
+        val on = !prefs.getBoolean(PREF_MONO, false)
+        prefs.edit().putBoolean(PREF_MONO, on).apply()
+        applyTypeface(on, edit)
+    }
+
+    private fun share() {
+        flushSave()
+        val text = edit.text.toString()
+        if (text.isBlank()) { toast("Nothing to share yet."); return }
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+            NoteText.title(text).takeIf { it.isNotEmpty() }?.let { putExtra(Intent.EXTRA_SUBJECT, it) }
+        }
+        runCatching { startActivity(Intent.createChooser(send, "Share note")) }
+    }
+
+    private fun delete() {
+        flushSave()
+        val id = noteId
+        if (id != null) {
+            store.delete(id)
+            setResult(RESULT_OK, Intent().putExtra(RESULT_DELETED_ID, id))
+        }
+        noteId = null
+        lastSaved = edit.text.toString()    // nothing left to flush
+        finish()
+    }
+
+    private fun showMenu() {
+        flushSave()
+        val note = noteId?.let { store.get(it) }
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        if (edit.selectionStart != edit.selectionEnd) items += "Split selection into a new note" to { splitSelection() }
+        items += "Export as .md" to { export() }
+        if (note?.source != null) items += "Save back to the original file" to { saveBack(note) }
+        items += "Delete note" to { confirmDelete() }
+        AlertDialog.Builder(this)
+            .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
+            .show()
+    }
+
+    private fun confirmDelete() { delete() }
+
+    private fun splitSelection() {
+        flushSave()
+        val parent = noteId ?: run { toast("Write the note first."); return }
+        val a = minOf(edit.selectionStart, edit.selectionEnd)
+        val b = maxOf(edit.selectionStart, edit.selectionEnd)
+        val piece = edit.text.substring(a, b).trim()
+        if (piece.isEmpty()) return
+        val made = store.create(piece, mapOf(NoteFormat.KEY_FROM to parent)) ?: run { toast("That selection is too large."); return }
+        val title = made.displayTitle
+        // Replace the selection with a link only when the title is link-safe; otherwise keep the text and just
+        // record the split (the graph still draws the "split from" edge).
+        if (title.none { it == '[' || it == ']' || it == '|' || it == '\n' }) {
+            edit.text.replace(a, b, "[[$title]]")
+            flushSave()
+            toast("Moved to “$title”.")
+        } else toast("Copied into a new note.")
+    }
+
+    private fun export() {
+        val note = noteId?.let { store.get(it) } ?: run { toast("Nothing to export yet."); return }
+        val i = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "text/markdown"
+            putExtra(Intent.EXTRA_TITLE, NoteImport.exportName(note))
+        }
+        runCatching { startActivityForResult(i, REQ_EXPORT) }.onFailure { toast("No file picker available.") }
+    }
+
+    private fun saveBack(note: Note) {
+        val uri = note.source?.let { runCatching { Uri.parse(it) }.getOrNull() } ?: return
+        val err = NoteImporter.writeBack(this, uri, edit.text.toString())
+        toast(err?.let { "$it Use Export instead." } ?: "Saved to ${note.title}.")
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_EXPORT && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            val err = NoteImporter.writeBack(this, uri, edit.text.toString())
+            toast(err ?: "Exported.")
+        }
+    }
+
+    // ── small views ────────────────────────────────────────────────────
+
+    private fun iconButton(label: String, desc: String, size: Float, onClick: () -> Unit): TextView = TextView(this).apply {
+        text = label; textSize = size; setTextColor(FG); gravity = Gravity.CENTER
+        minWidth = (48 * density).toInt(); minHeight = (48 * density).toInt()
+        contentDescription = desc
+        isClickable = true; isFocusable = true
+        setOnClickListener { onClick() }
+    }
+
+    private fun linkChip(label: String, desc: String, stub: Boolean, onClick: () -> Unit): TextView = TextView(this).apply {
+        text = label; textSize = 13.5f
+        setTextColor(if (stub) SUB else FG)
+        maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+        gravity = Gravity.CENTER_VERTICAL
+        minHeight = (48 * density).toInt()
+        setPadding((14 * density).toInt(), 0, (14 * density).toInt(), 0)
+        background = GradientDrawable().apply { cornerRadius = 18 * density; setColor(CARD) }
+        contentDescription = desc
+        isClickable = true; isFocusable = true
+        setOnClickListener { onClick() }
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { rightMargin = (8 * density).toInt() }
+    }
+
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+}

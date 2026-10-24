@@ -157,7 +157,7 @@ class NativeToolsPanelLandscapeNavTest {
 
     private val everyTab = listOf(
         "Clipboard", "Emoji", "GIFs", "Symbols", "AI", "Transform", "Macros", "Stickers", "Voice", "Sign",
-        "Generator", "Dictionary", "Recovery", "Float", "Vernacular",
+        "Generator", "Dictionary", "Jot", "Recovery", "Float", "Vernacular",
     )
 
     @Test

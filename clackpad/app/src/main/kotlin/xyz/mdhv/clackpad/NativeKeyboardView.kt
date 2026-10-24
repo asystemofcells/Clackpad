@@ -278,6 +278,10 @@ interface NativeKeyboardListener {
      *  [NativeKeyboardView.closeSearch] (that IS the host closing it, and a
      *  callback there would just be an echo). */
     fun onSearchClosed(kind: KeyboardSearchKind) {}
+    /** The ✕ was tapped while a [KeyboardSearchKind.JOT] buffer holds text. Return false to keep the mode open
+     *  (the host is asking "discard this jot?"); true (the default) lets the board close. Never asked for an
+     *  empty buffer, nor for any other kind. */
+    fun onSearchCloseRequested(kind: KeyboardSearchKind, query: String): Boolean = true
 
     /** The function row's 'ctrl' modifier was armed and the next character key
      *  was tapped: [letter] is that key's lowercase letter. The host resolves
@@ -1471,6 +1475,9 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  [searchQuery] instead of the field. */
     private var searchKind: KeyboardSearchKind? = null
     private var searchQuery = ""
+    /** Jotpad: draw the (empty-buffer) placeholder as bright as typed text — used for the "Saved ..." confirmation. */
+    private var searchPlaceholderStrong = false
+    fun setSearchPlaceholderStrong(on: Boolean) { if (searchKind != null) { searchPlaceholderStrong = on; invalidate() } }
     /** round-7/item4 — the placeholder shown while [searchQuery] is empty,
      *  set once by [openSearch]. Was a fixed per-[KeyboardSearchKind] lookup
      *  ([SearchModeMath.placeholder]); now the CALLER supplies it (a tab
@@ -2825,6 +2832,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         searchKind = kind
         searchPlaceholder = placeholder
         searchQuery = seed
+        searchPlaceholderStrong = false
         searchResults = emptyList()
         searchThumbs = emptyList()
         searchScrollX = 0f
@@ -2957,6 +2965,9 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  drop any in-flight lookup. */
     private fun exitSearchFromBoard() {
         val kind = searchKind ?: return
+        // Jotpad: a non-empty quick-jot is somebody's idea; the host may ask "discard?" instead of closing.
+        if (kind == KeyboardSearchKind.JOT && searchQuery.isNotEmpty() &&
+            listener?.onSearchCloseRequested(kind, searchQuery) == false) { invalidate(); return }
         closeSearch()
         listener?.onSearchClosed(kind)
     }
@@ -2966,7 +2977,7 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  paths that funnel through [commit] to get here. */
     private fun searchAppend(ch: String) {
         val kind = searchKind ?: return
-        val next = SearchModeMath.append(searchQuery, ch)
+        val next = SearchModeMath.append(searchQuery, ch, SearchModeMath.maxFor(kind))
         if (next == searchQuery) { invalidate(); return }
         searchQuery = next
         invalidate()
@@ -3026,7 +3037,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         val widths = searchResults.map { r ->
             when (kind) {
                 KeyboardSearchKind.EMOJI, KeyboardSearchKind.STICKERS, KeyboardSearchKind.GIF -> cellH
-                KeyboardSearchKind.DICT, KeyboardSearchKind.CLIP, KeyboardSearchKind.TEXT, KeyboardSearchKind.SMART_ACTION_APPS ->
+                KeyboardSearchKind.DICT, KeyboardSearchKind.CLIP, KeyboardSearchKind.TEXT, KeyboardSearchKind.SMART_ACTION_APPS, KeyboardSearchKind.JOT ->
                     searchResultPaint.measureText(r) + 2 * SEARCH_PILL_PAD_X
             }
         }
@@ -4263,11 +4274,11 @@ class NativeKeyboardView @JvmOverloads constructor(
         searchIconPaint.textSize = SEARCH_QUERY_FONT_PX * suggSizeVal
         val iconCx = band.left + SEARCH_PAD_X + SEARCH_ICON_W / 2f
         val fmIcon = searchIconPaint.fontMetrics
-        canvas.drawText("🔍", iconCx, band.centerY() - (fmIcon.ascent + fmIcon.descent) / 2f, searchIconPaint)
+        canvas.drawText(if (kind == KeyboardSearchKind.JOT) "✎" else "🔍", iconCx, band.centerY() - (fmIcon.ascent + fmIcon.descent) / 2f, searchIconPaint)
 
         searchQueryPaint.textSize = SEARCH_QUERY_FONT_PX * suggSizeVal
         val typed = searchQuery.isNotEmpty()
-        searchQueryPaint.color = if (typed) Color.parseColor("#F2F2F4") else Color.parseColor("#7A7A82")
+        searchQueryPaint.color = if (typed || searchPlaceholderStrong) Color.parseColor("#F2F2F4") else Color.parseColor("#7A7A82")
         val textLeft = band.left + SEARCH_PAD_X + SEARCH_ICON_W + SEARCH_PAD_X
         // Room for the text run: everything between the icon and the ✕, less
         // the caret's own sliver so a full-width query never draws under it.
@@ -4349,7 +4360,7 @@ class NativeKeyboardView @JvmOverloads constructor(
                     searchResultPaint.clearShadowLayer()
                     drawCenteredDesign(canvas, value, box, searchResultPaint)
                 }
-                KeyboardSearchKind.DICT, KeyboardSearchKind.CLIP, KeyboardSearchKind.TEXT, KeyboardSearchKind.SMART_ACTION_APPS -> {
+                KeyboardSearchKind.DICT, KeyboardSearchKind.CLIP, KeyboardSearchKind.TEXT, KeyboardSearchKind.SMART_ACTION_APPS, KeyboardSearchKind.JOT -> {
                     ribbonFillPaint.color = if (pressed) Color.argb(40, 255, 255, 255) else Color.argb(15, 255, 255, 255)
                     canvas.drawRoundRect(box, SEARCH_PILL_RADIUS, SEARCH_PILL_RADIUS, ribbonFillPaint)
                     searchResultPaint.color = Color.parseColor("#E4E4EC")

@@ -4,4 +4,8 @@
     <string name="ime_name">Clackpad</string>
     <string name="widget_name">Clackpad: Review &amp; Word of the Day</string>
     <string name="widget_description">Shows a due flashcard to review, or a new word of the day when nothing\'s due. Tap to open.</string>
+    <string name="shortcut_new_note_short">New note</string>
+    <string name="shortcut_new_note_long">Write a new note</string>
+    <string name="shortcut_notes_short">Notes</string>
+    <string name="shortcut_notes_long">Open your notes</string>
 </resources>

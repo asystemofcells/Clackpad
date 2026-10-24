@@ -220,7 +220,7 @@ class NativeFunctionRow(
             "hand" to "✋", "punct" to ".,?", "ctrl" to "ctrl", "alt" to "alt",
             "collapse" to "⌄", "clip" to "CLIP", "gif" to "GIF", "ai" to "✦",
             "xform" to "Tt", "macro" to "●", "sticker" to "STK", "voice" to "MIC",
-            "sign" to "SIGN", "pwgen" to "ID", "define" to "DEF"
+            "sign" to "SIGN", "pwgen" to "ID", "define" to "DEF", "jot" to "✎"
         )
         /** The name of every token, as the Settings ▸ Trackpad Row editor shows it and a screen
          *  reader speaks it (the landscape quick-access strip labels its buttons from this;
@@ -238,7 +238,7 @@ class NativeFunctionRow(
             "clip" to "Clipboard",
             "gif" to "GIFs", "ai" to "AI", "xform" to "Transform", "macro" to "Macros",
             "sticker" to "Stickers", "voice" to "Voice", "sign" to "Sign",
-            "pwgen" to "Generator", "define" to "Dictionary"
+            "pwgen" to "Generator", "define" to "Dictionary", "jot" to "Jot (save as note)"
         )
 
         /**
@@ -264,6 +264,7 @@ class NativeFunctionRow(
             "voice" to R.drawable.ic_fn_mic,
             "sign" to R.drawable.ic_fn_pen,
             "define" to R.drawable.ic_fn_book,
+            "jot" to R.drawable.ic_fn_jot,
         )
 
         /** ctrl-caps-feedback item A — the two key styles whose own CSS

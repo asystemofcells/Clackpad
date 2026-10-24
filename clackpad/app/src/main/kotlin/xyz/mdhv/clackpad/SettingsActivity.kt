@@ -609,6 +609,7 @@ class SettingsActivity : Activity() {
                 // Always present regardless of setup state (unlike the card above),
                 // so Dictionary stays reachable as an ordinary row even mid-setup.
                 listHolder.addView(dictionaryHomeRow(d))
+                listHolder.addView(notesHomeRow(d))
                 return
             }
             val hits = searchSettings(query)
@@ -698,6 +699,7 @@ class SettingsActivity : Activity() {
             setOnClickListener {
                 // "dictionary" names a whole separate Activity, not a Section.
                 if (h.section == "dictionary") startActivity(Intent(this@SettingsActivity, DictionaryActivity::class.java))
+                else if (h.section == "notes") startActivity(Intent(this@SettingsActivity, NotesActivity::class.java))
                 else showSection(h.section, h.anchor)
             }
         }
@@ -706,6 +708,7 @@ class SettingsActivity : Activity() {
         })
         row.addView(TextView(this).apply {
             val sec = if (h.section == "dictionary") "Dictionary"
+                      else if (h.section == "notes") "Notes"
                       else SECTIONS.firstOrNull { it.id == h.section }?.title ?: h.section
             text = "in $sec"; textSize = 12f; setTextColor(SUB)
         })
@@ -823,7 +826,9 @@ class SettingsActivity : Activity() {
         // "dictionary" isn't one of SECTIONS — it's a whole separate Activity — so
         // searchResultRow special-cases this id to launch DictionaryActivity instead
         // of calling showSection.
-        SearchEntry("dictionary", "Dictionary & Thesaurus", null, "dictionary thesaurus lookup word define definition meaning synonym antonym wordnet wordbook")
+        SearchEntry("dictionary", "Dictionary & Thesaurus", null, "dictionary thesaurus lookup word define definition meaning synonym antonym wordnet wordbook"),
+        // "notes" is a separate Activity too (NotesActivity), special-cased in searchResultRow like "dictionary".
+        SearchEntry("notes", "Notes", null, "notes jot jotpad note idea ideas save as note markdown text file open txt md graph links tags notepad")
     )
 
     /** All query words must match (prefix) somewhere in title+synonyms+section. */
@@ -1202,6 +1207,28 @@ class SettingsActivity : Activity() {
         })
         row.addView(TextView(this).apply {
             text = "Dictionary & Thesaurus"; textSize = 18f; setTextColor(FG)
+        })
+        return row
+    }
+
+    /** Jotpad: the Notes screen (list + graph), a plain row beside Dictionary. Notes live on this device only. */
+    private fun notesHomeRow(d: Float): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding((10*d).toInt(), (15*d).toInt(), (10*d).toInt(), (15*d).toInt())
+            isClickable = true
+            background = GradientDrawable().apply { cornerRadius = 14*d; setColor(Color.TRANSPARENT) }
+            contentDescription = "Notes. Jotted ideas, on this device only."
+            setOnClickListener { startActivity(Intent(this@SettingsActivity, NotesActivity::class.java)) }
+        }
+        row.addView(iconView("ic_fn_jot", 26, FG, d).apply {
+            (layoutParams as LinearLayout.LayoutParams).rightMargin = (18*d).toInt()
+        })
+        row.addView(TextView(this).apply {
+            text = "Notes"; textSize = 18f; setTextColor(FG)
+        })
+        row.addView(TextView(this).apply {
+            text = "  on this device only"; textSize = 12.5f; setTextColor(SUB)
         })
         return row
     }
@@ -4015,7 +4042,7 @@ class SettingsActivity : Activity() {
             "clip" to "Clipboard", "gif" to "GIFs", "sym" to "Symbols", "ai" to "AI",
             "xform" to "Transform", "macro" to "Macros",
             "sticker" to "Stickers", "voice" to "Voice", "sign" to "Sign", "pwgen" to "Generator",
-            "define" to "Dictionary"
+            "define" to "Dictionary", "jot" to "Jot"
         )
         // Mirrors keyboard.html's own hfixed fallback exactly (see NAV_TABS/
         // navTabsPicker default in buildClipboard) — this list had drifted to
@@ -6822,6 +6849,11 @@ class SettingsActivity : Activity() {
         their original licences.
     """.trimIndent()
 
+    /** AntV G6's MIT licence, from the text file the shared word-graph package ships next to g6.min.js (vendor/g6-LICENSE.txt). */
+    private fun g6Notice(): String = runCatching {
+        assets.open("vendor/g6-LICENSE.txt").bufferedReader().use { it.readText().trim() }
+    }.getOrDefault("AntV G6, Copyright (c) 2018 Alipay.inc. MIT License: https://github.com/antvis/G6/blob/v5/LICENSE")
+
     /** Inter's copyright and the SIL OFL 1.1, from the text file that ships next to the font (assets/fonts/Inter-OFL.txt). */
     private fun interNotice(): String = runCatching {
         assets.open("fonts/Inter-OFL.txt").bufferedReader().use { it.readText().trim() }
@@ -6950,6 +6982,10 @@ class SettingsActivity : Activity() {
         add(stepLink("WordNet — Princeton University", "https://wordnet.princeton.edu", d, WORDNET_NOTICE))
         add(hint("Wordbook review scheduling uses FSRS-6, ported from the MIT-licensed py-fsrs reference implementation.", d))
         add(stepLink("FSRS — Open Spaced Repetition", "https://github.com/open-spaced-repetition/py-fsrs", d, FSRS_NOTICE))
+        // The Notes graph (and the Dictionary's word graph) draw with AntV G6, vendored in the shared word-graph package.
+        // Its MIT notice must travel with the binary (shared-libraries/word-graph/NOTICE.md); the text ships next to it.
+        add(hint("The Notes graph and the word graph are drawn with AntV G6 (MIT licence), bundled and used entirely offline.", d))
+        add(stepLink("AntV G6 — Alipay (MIT)", "https://g6.antv.antgroup.com", d, g6Notice()))
         add(hint("The AI tab's tone cards are lettered in Inter Light (a Latin subset of the font is bundled).", d))
         add(stepLink("Inter — The Inter Project Authors (SIL OFL 1.1)", "https://github.com/rsms/inter", d, interNotice()))
 
@@ -7420,11 +7456,11 @@ class SettingsActivity : Activity() {
         "shift" to "⇧", "sym" to "?123", "emoji" to "☺", "tools" to "⋯",
         "hand" to "✋", "punct" to ".,?", "ctrl" to "ctrl", "alt" to "alt", "collapse" to "⌄",
         "gif" to "GIF", "ai" to "✦", "xform" to "Tt", "macro" to "●",
-        "sticker" to "STK", "voice" to "MIC", "sign" to "SIGN", "pwgen" to "ID", "define" to "DEF")
+        "sticker" to "STK", "voice" to "MIC", "sign" to "SIGN", "pwgen" to "ID", "define" to "DEF", "jot" to "✎")
     private val ROW_NAME = NativeFunctionRow.NAME
     private val ROW_ALL = listOf(
         "shift", "sym", "emoji", "tools", "clip", "hand", "punct", "ctrl", "alt", "collapse",
-        "gif", "ai", "xform", "macro", "sticker", "voice", "sign", "pwgen", "define",
+        "gif", "ai", "xform", "macro", "sticker", "voice", "sign", "pwgen", "define", "jot",
         "pad", "blank")
     // Tokens whose ROW_GLYPH is a short word/abbreviation rather than one symbol
     // — rendered smaller so it fits the tile (see glyphView's else branch).
