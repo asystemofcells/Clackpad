@@ -46,7 +46,9 @@ import kotlin.math.roundToInt
  * MODE TOGGLE: the reference's two tiny "Password"/"Username" text pills are now a two-segment
  * toggle of symbols — a KEY and a USER ([PwGenKindIcons]) — each segment a 48 dp tap target on one
  * dark track, the selected one an accent inset (the Voice tab's Hold/Tap look). It is sized in dp, so
- * its place is decided by [HeaderMode]; the title sits beside it, and the wheel's box starts below it.
+ * its place is decided by [HeaderMode]. There is NO heading: the toggle alone heads the tab, a wide, centred
+ * control (about two thirds of the column on a phone) with big symbols, and the heading text ("Password
+ * Generator" / "Username Generator") is what TalkBack announces for the tab ([contentDescription]), not drawn.
  *
  * MODE DIAL: a real horizontally-scrolling, snap-to-centre strip — see
  * [DialItem]/[recomputeDial]/[drawDial]/[settleDial] — porting
@@ -104,8 +106,6 @@ class PwGenTabView(
         private const val PREVIEW_MIN_DU = 49f
         /** ...and in dp on a shrunk layout (12 sp: the one-line narrowing floor of the generated text). */
         private const val MIN_PREVIEW_DP = 12f
-        /** The smallest the Generator title is narrowed to when it must share a row with the mode toggle. */
-        private const val MIN_TITLE_FIT_DP = 8f
 
         // ── .cppwgen (CSS ~1869): padding:16px 26px, gap:16px ───────────────
         private const val OUTER_PAD_TOP = 16f
@@ -126,33 +126,38 @@ class PwGenTabView(
         // ── centre column top block ──────────────────────────────────────────
         // The reference's two tiny text chips (34 du tall) are now a Password / Username TOGGLE built
         // from symbols (a key and a user) and sized in dp, not design units: a design-unit chip came
-        // out at 8 dp on a phone. [recompute] lays the toggle and the title out — see [HeaderMode].
-        private const val TITLE_FONT = ToolsType.LABEL
-        /** The title is held up to this size, dp: 34 du is 8.4 dp on a phone, a caption beside a 48 dp toggle. */
-        private const val TITLE_MIN_DP = 11f
-        /** Line box of the title, as a multiple of its type size. */
-        private const val TITLE_LINE = 1.25f
+        // out at 8 dp on a phone. [recompute] lays the toggle out — see [HeaderMode].
         private const val CENTER_GAP = 22f           // .cppwgen-center{gap:22px}
 
-        /** One toggle segment is at least 48 x 48 dp; the track holds two, each [KIND_SEG_W_DP] wide. */
-        private const val KIND_SEG_H_DP = 48f
-        private const val KIND_SEG_W_DP = 54f
-        private const val KIND_ICON_DP = 24f
+        /** One toggle segment is at least 48 x 48 dp. In [HeaderMode.BESIDE] (the row on top of the column, every
+         *  portrait body) the track is [KIND_TRACK_FRAC] of the column wide (never under two [KIND_SEG_W_MIN_DP]
+         *  segments, never over [KIND_TRACK_MAX_DP]) and [KIND_SEG_H_DP] tall, the wheel's box giving back the
+         *  extra height so nothing below moves. In [HeaderMode.SIDE] (the short landscape body) it is the compact
+         *  [KIND_SIDE_SEG_W_DP] x [KIND_SIDE_SEG_H_DP] pair at the column's edge. */
+        private const val KIND_SEG_H_DP = 50f
+        private const val KIND_SEG_W_MIN_DP = 54f
+        private const val KIND_TRACK_FRAC = 0.65f
+        private const val KIND_TRACK_MAX_DP = 248f
+        private const val KIND_SIDE_SEG_H_DP = 48f
+        private const val KIND_SIDE_SEG_W_DP = 60f
+        /** The KEY / USER symbols: 30 dp on the tall segment, 28 on the compact one (a 24 dp box before). */
+        private const val KIND_ICON_DP = 30f
+        private const val KIND_SIDE_ICON_DP = 28f
         /** The selected segment sits this far inside the track, dp (the Voice Hold/Tap control's inset). */
-        private const val KIND_INSET_DP = 3f
-        private const val KIND_TRACK_RADIUS_DP = 14f
-        private const val KIND_SEG_RADIUS_DP = 11f
-        /** Gap between the toggle and the title beside it, dp. */
-        private const val KIND_TITLE_GAP_DP = 14f
+        private const val KIND_INSET_DP = 4f
+        private const val KIND_TRACK_RADIUS_DP = 16f
+        private const val KIND_SEG_RADIUS_DP = 12f
+        /** Gap between the toggle and the wheel beside it in [HeaderMode.SIDE], dp. */
+        private const val KIND_SIDE_GAP_DP = 14f
+        /** The toggle row was 48 dp before the tall segment; the wheel's box is this much shorter than it
+         *  would be so the taller row costs the wheel's words and the preview nothing. */
+        private const val KIND_SEG_H_OLD_DP = 48f
         /** Clear space kept under the toggle and above the strength label when the stack is tight, du. */
         private const val HEADER_MIN_GAP = 8f
-        /** Gap between the title and the wheel in [HeaderMode.SIDE], du. */
-        private const val SIDE_TITLE_GAP = 4f
         /** The wheel needs at least this much viewport, du, for the toggle to move to its side. */
         private const val SIDE_MIN_DIAL_VIEWPORT = 700f
         /** The preview's top and bottom padding is squeezed (never below this, du) when the stack is tight. */
         private const val PREVIEW_PAD_V_MIN = 14f
-        private val TITLE_KINDS = listOf("password", "username")
 
         // ── mode dial (CSS ~1889-1892 + .cprbn-sc ~2484-2489) ───────────────
         private const val DIAL_H = 140f              // .cppwgen-dial{flex:0 0 140px}
@@ -310,11 +315,6 @@ class PwGenTabView(
     }
     private val kindFill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val kindIconPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        typeface = weight700
-        color = COLOR_TEXT
-    }
     private val dialPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val fadePaint = Paint()
     private val previewFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_PREVIEW_BG }
@@ -362,11 +362,7 @@ class PwGenTabView(
 
     /** How [recompute] arranged the toggle and the title (see [HeaderMode]). */
     private var headerMode = HeaderMode.BESIDE
-    private var titleX = 0f
-    private var titleBaselineCy = 0f
-    private var titleAlign = Paint.Align.CENTER
-    private var titleSizePx = 0f
-    private var titleRect = RectF()
+    private var kindIconPx = 0f
     private var dialItems: List<DialItem> = emptyList()
     private var dialWrapRect = RectF()
     private var dialScrollX = 0f
@@ -390,7 +386,7 @@ class PwGenTabView(
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
     init {
-        contentDescription = "Generator"
+        contentDescription = titleText()   // the heading is spoken, never drawn
         isClickable = true
         setWillNotDraw(false)
         regenerate()
@@ -435,17 +431,17 @@ class PwGenTabView(
     // Layout
     // ─────────────────────────────────────────────────────────────────────
 
-    /** Test seam: the type sizes (px) the side buttons' labels, the strength label and the title
-     *  draw at right now ([fontPx], [titleSizePx]). */
-    internal fun typeSizesForTest(): Triple<Float, Float, Float> = Triple(
-        fontPx(STACKBTN_FONT, MIN_LABEL_DP), fontPx(STRENGTH_FONT, MIN_LABEL_DP), titleSizePx,
+    /** Test seam: the type sizes (px) the side buttons' labels and the strength label draw at right now ([fontPx]). */
+    internal fun typeSizesForTest(): Pair<Float, Float> = Pair(
+        fontPx(STACKBTN_FONT, MIN_LABEL_DP), fontPx(STRENGTH_FONT, MIN_LABEL_DP),
     )
+    /** Test seam: the KEY / USER symbols' drawn size, px. */
+    internal fun kindIconPxForTest(): Float = kindIconPx
 
     /** Test seam: the toggle's two segments' tap rects (Password, Username) and the track around them. */
     internal fun kindSegmentsForTest(): List<RectF> = kindTabs.map { RectF(it.rect) }
     internal fun kindTrackForTest(): RectF = RectF(kindTrack)
     internal fun headerModeForTest(): HeaderMode = headerMode
-    internal fun titleRectForTest(): RectF = RectF(titleRect)
     internal fun dialRectForTest(): RectF = RectF(dialWrapRect)
     internal fun previewRectForTest(): RectF = RectF(previewRect)
     internal fun strengthTopForTest(): Float = strengthTopY()
@@ -462,6 +458,8 @@ class PwGenTabView(
     internal fun previewLinesForTest(): List<String>? = previewFitCache?.lines
     internal fun setShowForTest(show: Boolean) { pwShow = show; invalidate() }
     internal fun titleTextForTest(): String = titleText()
+    /** Test seam: the tab's spoken heading (what TalkBack announces for the group). */
+    internal fun headingForTest(): String = contentDescription.toString()
     internal fun pressedKindForTest(): String? = kindPressed
     internal fun seamForTest(): Float = kindTrack.centerX()
 
@@ -478,17 +476,6 @@ class PwGenTabView(
 
     private fun titleText(kind: String): String = if (kind == "username") "Username Generator" else "Password Generator"
     private fun titleText(): String = titleText(genKind)
-
-    /** The title's type size, px: [TITLE_FONT] du held up to [TITLE_MIN_DP], then narrowed (never under
-     *  [MIN_TITLE_FIT_DP]) until the longer of the two titles fits [maxW]. */
-    private fun fitTitlePx(maxW: Float): Float {
-        val wanted = maxOf(TITLE_FONT * scale, minOf(TITLE_MIN_DP * density, TITLE_FONT * env.scale))
-        titlePaint.typeface = weight700
-        titlePaint.textSize = wanted
-        val w = TITLE_KINDS.maxOf { titlePaint.measureText(titleText(it)) }
-        if (w <= maxW || w <= 0f) return wanted
-        return maxOf(minOf(MIN_TITLE_FIT_DP * density, wanted), wanted * (maxW / w))
-    }
 
     /** Top edge of the strength label ([drawStrength]'s own placement above the slider track), px — the
      *  floor the preview must stay above. Computed from the slider's geometry for either generator kind
@@ -551,64 +538,57 @@ class PwGenTabView(
         val centerCx = (centerX0 + centerX1) / 2f
         val centerW = centerX1 - centerX0
 
-        // The toggle is sized in dp (48 dp tall segments), everything else in design units.
-        val segW = KIND_SEG_W_DP * density
-        val segH = KIND_SEG_H_DP * density
-        val trackW = 2f * segW
-        val gapPx = KIND_TITLE_GAP_DP * density
+        // The toggle is sized in dp (>= 48 dp tall segments), everything else in design units. With no
+        // heading beside it, it takes the room: a wide centred track on top (BESIDE), or the compact pair
+        // at the column's edge on a short body (SIDE).
         val minGap = HEADER_MIN_GAP * scale
-        // the wheel's box is at least as tall as its (floored) words: a 91 dp body clipped them at both edges
-        val dialH = maxOf((DIAL_H - DIAL_TOP_TRIM) * scale, fontPx(DIAL_FONT, MIN_BODY_DP) * 1.35f)
+        val fullDialH = maxOf((DIAL_H - DIAL_TOP_TRIM) * scale, fontPx(DIAL_FONT, MIN_BODY_DP) * 1.35f)
         val previewFullH = 2 * PREVIEW_PAD_V * scale + fontPx(PREVIEW_FONT, MIN_PREVIEW_DP) * 1.3f
         val previewMinH = 2 * PREVIEW_PAD_V_MIN * scale + fontPx(PREVIEW_FONT, MIN_PREVIEW_DP) * 1.3f
         val strengthTop = strengthTopY()
 
-        // BESIDE: one row of toggle + title, the wheel under it. Taken whenever the preview still fits
-        // above the strength label at full height.
-        titleSizePx = fitTitlePx(centerW - trackW - gapPx)
-        titlePaint.textSize = titleSizePx
-        val titleW = TITLE_KINDS.maxOf { titlePaint.measureText(titleText(it)) }
-        val besideRowH = maxOf(segH, titleSizePx * TITLE_LINE)
-        val besideDialTop = colTop + besideRowH
-        val besidePreviewTop = besideDialTop + dialH + CENTER_GAP * scale
+        // BESIDE: the toggle on top, the wheel under it. Taken whenever the preview still fits above the
+        // strength label at full height. The taller row is paid for by the wheel's box (its words keep their place).
+        val besideSegH = KIND_SEG_H_DP * density
+        val besideTrackW = (centerW * KIND_TRACK_FRAC).coerceIn(2f * KIND_SEG_W_MIN_DP * density, KIND_TRACK_MAX_DP * density).coerceAtMost(centerW)
+        val extraH = (KIND_SEG_H_DP - KIND_SEG_H_OLD_DP) * density
+        val besideDialH = maxOf(fullDialH - extraH, fontPx(DIAL_FONT, MIN_BODY_DP) * 1.35f)
+        val besideDialTop = colTop + besideSegH
+        val besidePreviewTop = besideDialTop + besideDialH + CENTER_GAP * scale
         val besideFits = besidePreviewTop + previewFullH + minGap <= strengthTop
         // SIDE: otherwise, on a column wide enough to inset the wheel by the toggle's width twice over.
-        val sideViewport = centerW - 2f * (trackW + gapPx)
+        val sideSegH = KIND_SIDE_SEG_H_DP * density
+        val sideTrackW = 2f * KIND_SIDE_SEG_W_DP * density
+        val sideGapPx = KIND_SIDE_GAP_DP * density
+        val sideViewport = centerW - 2f * (sideTrackW + sideGapPx)
         val useSide = !besideFits && sideViewport >= SIDE_MIN_DIAL_VIEWPORT * scale
 
         val trackTop: Float
         val trackLeft: Float
+        val trackW: Float
+        val segH: Float
         val previewTop: Float
-        val currentTitle = titleText(genKind)
         if (!useSide) {
             headerMode = HeaderMode.BESIDE
-            val groupW = minOf(trackW + gapPx + titleW, centerW)
-            trackLeft = maxOf(centerX0, centerCx - groupW / 2f)
-            trackTop = colTop + (besideRowH - segH) / 2f
-            val rowCy = colTop + besideRowH / 2f
-            titleAlign = Paint.Align.LEFT
-            titleX = trackLeft + trackW + gapPx
-            titleBaselineCy = rowCy
-            val w = titlePaint.measureText(currentTitle)
-            titleRect = RectF(titleX, rowCy - titleSizePx * TITLE_LINE / 2f, titleX + w, rowCy + titleSizePx * TITLE_LINE / 2f)
-            recomputeDial(centerX0, centerX1, besideDialTop, dialH)
+            trackW = besideTrackW
+            segH = besideSegH
+            kindIconPx = KIND_ICON_DP * density
+            trackLeft = centerCx - trackW / 2f
+            trackTop = colTop
+            recomputeDial(centerX0, centerX1, besideDialTop, besideDialH)
             previewTop = besidePreviewTop
         } else {
             headerMode = HeaderMode.SIDE
-            val titleRowH = titleSizePx * TITLE_LINE
-            val blockH = titleRowH + SIDE_TITLE_GAP * scale + dialH
-            val blockTop = colTop + maxOf(0f, (segH - blockH) / 2f)
+            trackW = sideTrackW
+            segH = sideSegH
+            kindIconPx = KIND_SIDE_ICON_DP * density
+            val blockTop = colTop + maxOf(0f, (segH - fullDialH) / 2f)
             trackLeft = centerX0
             trackTop = colTop
-            titleAlign = Paint.Align.CENTER
-            titleX = centerCx
-            titleBaselineCy = blockTop + titleRowH / 2f
-            val w = titlePaint.measureText(currentTitle)
-            titleRect = RectF(centerCx - w / 2f, blockTop, centerCx + w / 2f, blockTop + titleRowH)
-            val dialTop = blockTop + titleRowH + SIDE_TITLE_GAP * scale
-            recomputeDial(centerX0 + trackW + gapPx, centerX1 - trackW - gapPx, dialTop, dialH)
-            previewTop = maxOf(dialTop + dialH + CENTER_GAP * scale, trackTop + segH + minGap)
+            recomputeDial(centerX0 + trackW + sideGapPx, centerX1 - trackW - sideGapPx, blockTop, fullDialH)
+            previewTop = maxOf(blockTop + fullDialH + CENTER_GAP * scale, trackTop + segH + minGap)
         }
+        val segW = trackW / 2f
         kindTrack = RectF(trackLeft, trackTop, trackLeft + trackW, trackTop + segH)
         kindTabs = listOf(
             Hit("password", RectF(trackLeft, trackTop, trackLeft + segW, trackTop + segH)),
@@ -714,7 +694,6 @@ class PwGenTabView(
         drawSideColumn(canvas, leftButtons)
         drawSideColumn(canvas, rightButtons, primaryId = "use")
         drawKindToggle(canvas)
-        drawTitle(canvas)
         drawDial(canvas)
         drawPreview(canvas)
         if (genKind == "password") {
@@ -832,15 +811,8 @@ class PwGenTabView(
                 canvas.drawRoundRect(inner, segR, segR, kindFill)
             }
             val ink = if (on) AccentInk.onAccent(accent) else if (pressed) COLOR_KIND_INK_PRESSED else COLOR_KIND_INK
-            PwGenKindIcons.draw(canvas, kindIconPaint, tab.id, tab.rect.centerX(), tab.rect.centerY(), KIND_ICON_DP * density, ink)
+            PwGenKindIcons.draw(canvas, kindIconPaint, tab.id, tab.rect.centerX(), tab.rect.centerY(), kindIconPx, ink)
         }
-    }
-
-    private fun drawTitle(canvas: Canvas) {
-        titlePaint.textSize = titleSizePx
-        titlePaint.textAlign = titleAlign
-        val fm = titlePaint.fontMetrics
-        canvas.drawText(titleText(), titleX, titleBaselineCy - (fm.ascent + fm.descent) / 2f, titlePaint)
     }
 
     /** Mirrors `applyDialRecede()` (keyboard.html ~4948-4980) exactly:
@@ -1041,7 +1013,7 @@ class PwGenTabView(
     // ─────────────────────────────────────────────────────────────────────
     // Accessibility — the Password / Username toggle's two segments, one
     // virtual radio node each (selected state, click, explore-by-touch);
-    // the view itself stays "Generator".
+    // the view itself speaks the heading ("Password Generator" / "Username Generator").
     // ─────────────────────────────────────────────────────────────────────
 
     private val a11y = KindToggleA11y(
@@ -1204,6 +1176,7 @@ class PwGenTabView(
             unCandidates = emptyList()
         }
         genKind = id
+        contentDescription = titleText()
         regenerate()
         recompute()
         invalidate()

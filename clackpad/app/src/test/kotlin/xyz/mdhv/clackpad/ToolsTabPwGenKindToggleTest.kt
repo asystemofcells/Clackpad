@@ -172,15 +172,11 @@ class ToolsTabPwGenKindToggleTest {
         val v = portrait()
         val (pw, un) = v.kindSegmentsForTest()
         val before = v.currentTextForTest()
-        tap(v, un.right + 3f, un.centerY()) // right of the track: only blank column (the title sits further right)
+        tap(v, un.right + 3f, un.centerY()) // right of the track: only blank column
         tap(v, pw.left - 3f, pw.centerY())
         tap(v, pw.centerX(), pw.top - 3f)
         assertEquals("password", v.kindForTest())
         assertEquals("nothing regenerated either", before, v.currentTextForTest())
-        // the title beside the toggle is not a control
-        val t = v.titleRectForTest()
-        tap(v, t.centerX(), t.centerY())
-        assertEquals("password", v.kindForTest())
         // ... from the Username side too
         tapCentre(v, un)
         tap(v, un.right + 3f, un.centerY())
@@ -351,7 +347,7 @@ class ToolsTabPwGenKindToggleTest {
         assertNotNull(v.accessibilityNodeProvider)
         val (pw, un) = v.kindSegmentsForTest()
         val root = v.accessibilityNodeProvider!!.createAccessibilityNodeInfo(View.NO_ID)!!
-        assertEquals("the view is still the Generator", "Generator", v.contentDescription.toString())
+        assertEquals("the heading is spoken for the group, not drawn", "Password Generator", v.contentDescription.toString())
         assertEquals("one child node per segment", 2, root.childCount)
 
         val n0 = v.kindNodeForTest(0)!!
@@ -382,6 +378,7 @@ class ToolsTabPwGenKindToggleTest {
         assertFalse(v.kindNodeForTest(0)!!.isChecked)
         assertTrue(v.kindNodeForTest(1)!!.isChecked)
         assertEquals("Username Generator", v.titleTextForTest())
+        assertEquals("the spoken heading follows the mode", "Username Generator", v.contentDescription.toString())
     }
 
     @Test
@@ -418,29 +415,31 @@ class ToolsTabPwGenKindToggleTest {
                 assertTrue("$tag segment $i is >= 48 dp wide: ${s.width() / d} dp", s.width() >= 48f * d - 0.5f)
                 assertTrue("$tag segment $i on the tab: $s in $bounds", s.left >= 0f && s.top >= 0f && s.right <= w && s.bottom <= h)
             }
-            assertTrue("$tag the track is 96-112 dp wide: ${track.width() / d}", track.width() / d in 96f..112f)
-            val title = v.titleRectForTest()
+            if (v.headerModeForTest() == PwGenTabView.HeaderMode.BESIDE) {
+                assertTrue("$tag the track is wide: ${track.width() / d} dp", track.width() / d in 108f..248.5f)
+                assertTrue("$tag segments are 50 dp tall: ${track.height() / d}", track.height() / d >= 50f - 0.5f)
+                assertTrue("$tag the symbols are 30 dp: ${v.kindIconPxForTest() / d}", v.kindIconPxForTest() / d >= 30f - 0.01f)
+                assertEquals("$tag the track is centred on the column", v.previewRectForTest().centerX(), track.centerX(), 1f)
+            } else {
+                assertTrue("$tag the compact track is 120 dp: ${track.width() / d}", track.width() / d in 119.5f..120.5f)
+                assertTrue("$tag the symbols are 28 dp: ${v.kindIconPxForTest() / d}", v.kindIconPxForTest() / d >= 28f - 0.01f)
+            }
+            assertTrue("$tag the heading is not drawn: no heading text on the tab", v.headingForTest().endsWith("Generator"))
             val dial = v.dialRectForTest()
             val preview = v.previewRectForTest()
-            assertFalse("$tag toggle overlaps the title: $track vs $title", intersects(track, title))
             assertFalse("$tag toggle overlaps the wheel: $track vs $dial", intersects(track, dial))
             assertFalse("$tag toggle overlaps the preview: $track vs $preview", intersects(track, preview))
-            assertFalse("$tag title overlaps the wheel: $title vs $dial", intersects(title, dial))
-            assertFalse("$tag title overlaps the preview", intersects(title, preview))
             assertFalse("$tag wheel overlaps the preview", intersects(dial, preview))
-            assertTrue("$tag title on the tab: $title", title.left >= 0f && title.right <= w && title.top >= 0f)
             for (r in v.sideButtonRectsForTest()) {
                 assertFalse("$tag toggle overlaps a rail button $r", intersects(track, r))
-                assertFalse("$tag title overlaps a rail button $r", intersects(title, r))
                 assertFalse("$tag wheel overlaps a rail button $r", intersects(dial, r))
             }
             assertTrue("$tag preview ends above the strength label: ${preview.bottom} vs ${v.strengthTopForTest()}", preview.bottom <= v.strengthTopForTest() + 0.5f)
             assertTrue("$tag preview inside the tab", preview.bottom <= h && preview.left >= 0f && preview.right <= w)
-            assertTrue("$tag the title is legible: ${v.typeSizesForTest().third / d} dp", v.typeSizesForTest().third / d >= 8f - 0.01f)
             // the wheel's words keep clear of the toggle: the wheel sits wholly below (BESIDE) or beside (SIDE) it
             assertTrue("$tag the wheel's box starts at or below the toggle's top", dial.top >= track.top - 0.5f)
         }
-        // the toggle does not move when the title changes width
+        // the toggle does not move when the mode changes
         tapCentre(v, v.kindSegmentsForTest()[0])
         val a = v.kindTrackForTest()
         tapCentre(v, v.kindSegmentsForTest()[1])
@@ -451,7 +450,7 @@ class ToolsTabPwGenKindToggleTest {
     fun `phone portrait keeps the toggle at 48 dp and clear of everything`() {
         val v = portrait()
         assertLayout("phone xxhdpi", v)
-        assertEquals("the toggle shares a row with the title", PwGenTabView.HeaderMode.BESIDE, v.headerModeForTest())
+        assertEquals("the toggle is the row on top", PwGenTabView.HeaderMode.BESIDE, v.headerModeForTest())
     }
 
     @Test
@@ -492,7 +491,7 @@ class ToolsTabPwGenKindToggleTest {
         val v = landscape()
         assertLayout("landscape", v)
         assertEquals("the 382 px body has no room for a 144 px row on top", PwGenTabView.HeaderMode.SIDE, v.headerModeForTest())
-        // centred title: the toggle sits at the column's left, the wheel is inset the same both sides
+        // the toggle sits at the column's left, the wheel is inset the same both sides
         val dial = v.dialRectForTest()
         val track = v.kindTrackForTest()
         assertTrue(dial.left > track.right)

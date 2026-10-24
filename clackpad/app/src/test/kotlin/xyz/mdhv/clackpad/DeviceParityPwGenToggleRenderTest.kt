@@ -136,4 +136,18 @@ class DeviceParityPwGenToggleRenderTest {
         touch(tab, MotionEvent.ACTION_UP, un.centerX(), un.centerY())
         snapLand(f, "pwgen_toggle_landscape_username.png")
     }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land-xhdpi")
+    fun `render the Generator toggle on the small landscape board`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        val f = buildLand()
+        DeviceParityHarness.call(f.service, "openToolsTab", String::class.java to ToolsTabPwGen.ID, Boolean::class.javaPrimitiveType!! to false)
+        snapLand(f, "pwgen_toggle_land640_password.png")
+        val tab = tabOf(DeviceParityHarness.field(f.service, "toolsPanel") as NativeToolsPanel)
+        val un = tab.kindSegmentsForTest()[1]
+        touch(tab, MotionEvent.ACTION_DOWN, un.centerX(), un.centerY())
+        touch(tab, MotionEvent.ACTION_UP, un.centerX(), un.centerY())
+        snapLand(f, "pwgen_toggle_land640_username.png")
+    }
 }

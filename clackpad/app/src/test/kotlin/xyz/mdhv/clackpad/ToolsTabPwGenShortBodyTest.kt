@@ -131,22 +131,20 @@ class ToolsTabPwGenShortBodyTest {
 
     /** The review: the shrunk Generator printed its side-button labels at 5.3 dp and the Password /
      *  Username chips at 2.9 dp. The labels are held up to 6.5 dp while the boxes keep their shrunk size;
-     *  the chips are now a 48 dp symbol toggle ([ToolsTabPwGenKindToggleTest]) and the title beside it is
-     *  held to 11 dp. */
+     *  the chips are now a symbol toggle ([ToolsTabPwGenKindToggleTest]) with no title. */
     @Test
     @Config(qualifiers = "w896dp-h405dp-land-xxhdpi")
     fun `the shrunk layout holds its labels to a legible size`() {
         val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
         val w = 2688 - Math.round(ToolsNavLayout.VSCROLL_W * 0.84f)
         val h = Math.round(455 * 0.84f)
-        val (stack, strength, title) = tabAt(w, h, 0.84f).typeSizesForTest()
+        val (stack, strength) = tabAt(w, h, 0.84f).typeSizesForTest()
         val fit = minOf(0.84f, h / 650f)
         assertTrue("shrunk below the panel's scale", fit < 0.84f)
         // what they were: 27 / 28 du at the fit scale -> 5.3 / 5.5 dp
         assertTrue("side labels ${stack / density} dp", stack / density >= 6.5f - 0.01f)
         assertTrue("strength ${strength / density} dp", strength / density >= 6.5f - 0.01f)
-        assertTrue("title ${title / density} dp", title / density >= 11f - 0.01f)
-        assertTrue("held UP from the plain fit size", stack > 27f * fit && title > 34f * fit)
+        assertTrue("held UP from the plain fit size", stack > 27f * fit)
     }
 
     @Test
@@ -168,13 +166,27 @@ class ToolsTabPwGenShortBodyTest {
     @Config(qualifiers = "w896dp-h405dp-land-xxhdpi")
     fun `a body as tall as the layout keeps the design's own type sizes`() {
         val v = tabAt(1637, 900, 1f)
-        val (stack, strength, title) = v.typeSizesForTest()
+        val (stack, strength) = v.typeSizesForTest()
         assertEquals(ToolsType.LABEL, stack, 0.001f)
         assertEquals(ToolsType.CAPTION, strength, 0.001f)
-        assertEquals(ToolsType.LABEL, title, 0.001f) // 48 du at scale 1 is above the 11 dp (33 px) floor
     }
 
     // ── a long generated text stays in its box ────────────────────────────
+
+    /** Round 23: the toggle alone heads the tab. No drawn run says "Generator" (the heading is spoken, not drawn). */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `no heading text is drawn on any board, only spoken`() {
+        for ((name, w, h, scale) in listOf(
+            Quad("portrait 1215", 1215, 480, 1215f / 1637f, 2),
+            Quad("landscape", 2688 - Math.round(ToolsNavLayout.VSCROLL_W * 0.84f), Math.round(455 * 0.84f), 0.84f, 1),
+        )) {
+            val v = tabAt(w, h, scale)
+            val drawn = TextCensus.of(v).runs.map { it.text }
+            assertTrue("$name: drawn text $drawn", drawn.none { it.contains("Generator", ignoreCase = true) })
+            assertEquals("$name: spoken", "Password Generator", v.headingForTest())
+        }
+    }
 
     /** What the Generator drew in the preview box: the runs whose middle is in the box's band and which touch it. */
     private fun previewRuns(v: PwGenTabView): List<TextCensus.Run> {
