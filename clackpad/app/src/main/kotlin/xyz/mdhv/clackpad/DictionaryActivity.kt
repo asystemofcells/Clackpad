@@ -801,13 +801,24 @@ class DictionaryActivity : Activity() {
         driftIsPersonalized = wordbookWords.size >= 8
         view.wordSource = if (driftIsPersonalized) wordbookWords else WordDriftView.WORD_POOL
         when (fx) {
-            "drift" -> view.mode = WordDriftView.Mode.DRIFT
+            "drift" -> {
+                // Round 23: the reference's field (DriftModel), laid out on its 1637-unit width, words doubled in
+                // size on this reading screen. (Set before the mode so a change of mode seeds at these units.)
+                view.unitsAcrossWidth = 1637f
+                view.sizeScale = 2f
+                view.mode = WordDriftView.Mode.DRIFT
+            }
             else -> {
+                view.unitsAcrossWidth = 0f
+                view.unitScale = resources.displayMetrics.density
+                view.sizeScale = 1f
                 view.mode = WordDriftView.Mode.MATRIX
                 view.matrixAccent = if (fx == "matrix_green") WordDriftView.MATRIX_ACCENT_GREEN else Color.parseColor("#8E7BFF")
             }
         }
         view.visibility = View.VISIBLE
+        // Round 23: whichever field is chosen rests until a swipe engages it (see DriftGestureStage).
+        view.engageOnSwipe = true
         view.resume()
     }
 
@@ -1212,99 +1223,32 @@ class DictionaryActivity : Activity() {
 }
 
 /**
- * item13: hosts [WordDriftView] and [DictionaryActivity]'s own `scroll` as
- * its two children and decides which one a touch belongs to. A plain
- * FrameLayout would let `scroll` (added on top, per z-order) claim every
- * touch outright, so [driftView] -- which has no touch handling of its own
- * -- would never see a gesture regardless of Z-order; this class is what
- * lets a swipe on the SAME surface adjust [WordDriftView.speedMultiplier]
- * without stealing `scroll`'s own drag-to-scroll gesture.
+ * Round 23 (replaces item13's speed-adjust interceptor): hosts [WordDriftView] and [DictionaryActivity]'s own
+ * `scroll`, and lets a swipe ANYWHERE on the screen set the drifting words falling. The word field RESTS (the
+ * words hang) until a swipe engages it ([WordDriftView.engageOnSwipe]); it then falls from the swipe's speed
+ * down to the normal fall, keeps going for a while after the last swipe and eases back to rest.
  *
- * Interception is DELIBERATELY LATE and THRESHOLD-GATED: only once a touch's
- * total travel exceeds [MIN_TRAVEL_DP] (well past a ScrollView's own touch
- * slop) within [MAX_GESTURE_MS] of ACTION_DOWN, AND its effective velocity
- * clears [MIN_VELOCITY_MULT] times the platform's own minimum fling
- * velocity (so an ordinary drag-to-scroll doesn't qualify), does
- * [onInterceptTouchEvent] return true -- at which point Android itself
- * cancels whatever `scroll` had already started consuming and hands the rest
- * of the gesture to [onTouchEvent] below. Anything slower/shorter returns
- * false and falls through to `scroll` untouched, which is the concrete
- * answer to conflicting with ordinary Wordbook-list scrolling.
+ * It OBSERVES, it never intercepts: every event is handed to `scroll` and its children first, unchanged, so taps
+ * on rows/buttons, drag-to-scroll and flings behave exactly as without it; a gesture only counts as a swipe when
+ * [DriftSwipeDetector] sees it travel two touch slops (20 dp at least) AND leave at 200 dp/s or more (either axis, either
+ * direction), which no tap does. Under Reduce motion / Battery Saver the field never engages.
  *
- * The swipe axis is picked from [driftView]'s CURRENTLY ACTIVE mode at
- * gesture-end: vertical (dy) for MATRIX (matches its top-to-bottom fall,
- * and is Dictionary's default fx), horizontal (dx, sign-flipped so swiping
- * WITH the field's own right-to-left travel reads as "speed up") for DRIFT.
- *
- * NOT ported from keyboard.html: grepping assets/keyboard.html turns up no
- * swipe-to-adjust-speed gesture on the JS drift/matrix field at all -- this
- * is new behaviour the task explicitly asked for, not a parity port.
- *
- * TUNING CAVEAT: [MIN_TRAVEL_DP]/[MAX_GESTURE_MS]/[MIN_VELOCITY_MULT] are a
- * starting point, not a validated result -- distinguishing "a deliberate
- * speed-adjust swipe" from "an unusually fast scroll fling" is a hand-feel
- * judgment call a JVM/Robolectric test cannot make; see
- * DictionaryDriftGestureTest for what IS covered (the logic paths as
- * written) and its own note on what on-device verification would still need
- * to confirm.
+ * TUNING CAVEAT: the 200 dp/s / 2-slop gate is a starting point; whether a slow scroll drag on a real device
+ * should also stir the words is a hand-feel judgment a JVM test cannot make. See DictionaryDriftGestureTest.
  */
 private class DriftGestureStage(
     context: Context,
     private val driftView: WordDriftView,
 ) : FrameLayout(context) {
 
-    private companion object {
-        const val MIN_TRAVEL_DP = 24f
-        const val MAX_GESTURE_MS = 300L
-        // A multiple of the platform's own "this counts as a fling" floor,
-        // so an ordinary scroll drag/fling is unlikely to clear this bar.
-        const val MIN_VELOCITY_MULT = 3f
-        // One full step of speedMultiplier per this much travel (item13's
-        // WordRainMath.clampSpeedMultiplier "unitPx" -- a comfortable, most-
-        // of-the-screen-height swipe fully speeds up or slows down the field).
-        const val UNIT_DP = 240f
-    }
+    private val swipe = DriftSwipeDetector.forContext(context)
 
-    private val density = context.resources.displayMetrics.density
-    private val minTravelPx = MIN_TRAVEL_DP * density
-    private val unitPx = UNIT_DP * density
-    private val minVelocityPxPerS =
-        ViewConfiguration.get(context).scaledMinimumFlingVelocity * MIN_VELOCITY_MULT
-
-    private var downX = 0f
-    private var downY = 0f
-    private var downTimeMs = 0L
-
-    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
-        when (ev.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                downX = ev.x; downY = ev.y; downTimeMs = ev.eventTime
-            }
-            MotionEvent.ACTION_MOVE -> {
-                val elapsed = ev.eventTime - downTimeMs
-                if (elapsed <= 0L || elapsed > MAX_GESTURE_MS) return false
-                val dist = hypot(ev.x - downX, ev.y - downY)
-                if (dist < minTravelPx) return false
-                val velocity = dist / elapsed * 1000f
-                if (velocity >= minVelocityPxPerS) return true
-            }
-        }
-        return false
-    }
-
-    /** Reached only once [onInterceptTouchEvent] has claimed the gesture --
-     *  every event from here to ACTION_UP/CANCEL belongs to this view, never
-     *  `scroll`. Nothing needs doing mid-gesture; the net swipe is measured
-     *  once, on release. */
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_UP) {
-            val dx = event.x - downX
-            val dy = event.y - downY
-            // See class kdoc: the axis and its sign both follow whichever
-            // direction the field is actually travelling in right now.
-            val delta = if (driftView.mode == WordDriftView.Mode.MATRIX) dy else -dx
-            driftView.speedMultiplier = WordRainMath.clampSpeedMultiplier(driftView.speedMultiplier, delta, unitPx)
-        }
-        return true
+    /** Observe, never intercept: the detector reads every event on its way down (so a tap, a scroll drag and a
+     *  fling all reach `scroll` and its children exactly as before) and a qualifying release engages the field. */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val speed = swipe.onEvent(ev)
+        val handled = super.dispatchTouchEvent(ev)
+        if (speed != null) driftView.engage(speed)
+        return handled
     }
 }

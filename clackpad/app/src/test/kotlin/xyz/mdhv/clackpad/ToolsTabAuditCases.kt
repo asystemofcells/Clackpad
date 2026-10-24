@@ -67,7 +67,7 @@ internal class ToolsTabAuditCases(private val env: AuditEnv) {
 
     private fun du(r: RectF, s: Float) = RectF(r.left * s, r.top * s, r.right * s, r.bottom * s)
 
-    private val POWER_LABELS = Texts("Password Generator", "Username Generator", "ABC", "abc", "123", "#!%", "Aa", "+9", "-_#", "No #", "2 digits", "4 digits", "Rescan", "Close", "New", "Copy", "Use", "2", "digits", "4", "No", "#")
+    private val POWER_LABELS = Texts("ABC", "abc", "123", "#!%", "Aa", "+9", "-_#", "No #", "2 digits", "4 digits", "Rescan", "Close", "New", "Copy", "Use", "2", "digits", "4", "No", "#")
 
     /** Far longer than the Voice tab's two lines hold: what is being said NOW is its end. */
     private val LONG_PARTIAL = "please remind me to call the dentist tomorrow morning and then pick up the dry cleaning before lunch"

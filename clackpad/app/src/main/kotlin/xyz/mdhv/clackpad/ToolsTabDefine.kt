@@ -119,33 +119,16 @@ class DefineTabView(
 
     private val driftView = WordDriftView(context).apply {
         visibility = GONE
-        // item1-a: MATRIX is an explicit opt-in, never the class default.
-        mode = WordDriftView.Mode.MATRIX
-        // item1-d: this host is design-unit scaled, not dp -- so every
-        // size/speed constant below is expressed in the SAME unit system
-        // as the rest of DefineContentView (env.scale), not device density.
+        // Round 23: the landing is keyboard.html's parallax DRIFT field, number for number ([DriftModel]), not the
+        // falling MATRIX columns it used to be -- and it RESTS until a swipe on it engages it.
+        mode = WordDriftView.Mode.DRIFT
+        // this host is design-unit scaled, not dp: the reference's canvas units ARE this tab's design units,
+        // so a word has the same size and speed as a share of the panel as in the reference.
         unitScale = env.scale
-        // Column pitch is sized to the HEAD word, not the base trail size --
-        // these are whole words, not single Matrix glyphs, so a narrow
-        // pitch (item1-d's first attempt at 96du) makes adjacent columns'
-        // head words collide. 66du head / 25du trail matches the DRIFT
-        // sizeMin/sizeMax band (25-66du) and keyboard.html's 'requires'
-        // reference (roughly 2x GLOSS_FONT's 33du body copy).
-        matrixTextSize = 25f
-        matrixHeadSizeMult = 2.6f
-        matrixColW = 300f
-        matrixSpeedMin = 16f
-        matrixSpeedMax = 42f
-        matrixTrailLen = 6
-        // round-21/C: the field is a GHOST behind the copy and the picker, never a
-        // rival to them. The head (the nearest plane) used to be pure white at full
-        // opacity -- it outshone the "Type a word..." hint it falls past -- so it is
-        // now a pale violet and the whole field is dimmed to well under half.
-        matrixHeadColor = 0xFFCFC8F0.toInt()
-        matrixAlphaScale = GHOST_ALPHA
-        // The head word is 2.6x the trail's size, so the evenly spaced trail used to print its
-        // first word straight through the head's ascenders; the trail now starts above the head.
-        matrixClearHead = true
+        engageOnSwipe = true
+        // the tab's field is only ~270 du tall under the language row (the reference's has the whole panel), so its
+        // top/bottom fade is a 20 du ramp, not the reference's 40 du minimum, or no word would be fully lit
+        fadeYFallback = 20f
         // wordSource is left at WORD_POOL (item1-x3): the keyboard's Define
         // tab must never rain the user's saved Wordbook lookups over
         // whatever app they're typing in -- only DictionaryActivity may do
@@ -155,7 +138,10 @@ class DefineTabView(
         val show = visible && driftAllowed
         driftView.visibility = if (show) VISIBLE else GONE
         if (show) driftView.resume() else driftView.pause()
-    })
+    }, onLandingSwipe = { speedPx -> driftView.engage(speedPx) })
+
+    /** Test seam: the landing backdrop. */
+    internal fun driftViewForTest(): WordDriftView = driftView
 
     init {
         addView(driftView)
@@ -195,9 +181,9 @@ class DefineTabView(
         // ascent and descent at its size -- a column's head word is 2.6x a trail
         // word) against this band, so no vertical padding is needed here; only a
         // little either side so a wide head word beside the copy never grazes it.
-        val head = driftView.matrixTextSize * driftView.matrixHeadSizeMult * env.scale
+        val pad = COPY_PAD_DU * env.scale
         val copy = content.landingCopyRectPx()
-        driftView.avoidRect = copy?.let { RectF(it.left - head * 0.3f, it.top - top, it.right + head * 0.3f, it.bottom - top) }
+        driftView.avoidRect = copy?.let { RectF(it.left - pad, it.top - top - pad, it.right + pad, it.bottom - top + pad) }
     }
 
     private val fadeInPaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
@@ -213,7 +199,8 @@ class DefineTabView(
      *  edge (the bottom used to cut a falling head word clean in half where the
      *  panel meets the nav). */
     override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
-        if (child !== driftView || child.visibility != VISIBLE) return super.drawChild(canvas, child, drawingTime)
+        // the reference's DRIFT has its own edge envelope (fades on every side); only the falling columns need this one
+        if (child !== driftView || child.visibility != VISIBLE || driftView.mode == WordDriftView.Mode.DRIFT) return super.drawChild(canvas, child, drawingTime)
         val w = width.toFloat()
         val top = child.top.toFloat()
         val bottom = child.bottom.toFloat()
@@ -240,9 +227,8 @@ class DefineTabView(
 
     private companion object {
         const val DRIFT_FADE_DU = 60f
-        /** The ghost field's overall opacity: well under half, so the hint copy
-         *  (cream at 90%) is always the brighter thing on screen. */
-        const val GHOST_ALPHA = 0.32f
+        /** Air kept round the invitation copy's box when words are placed, design units. */
+        const val COPY_PAD_DU = 8f
     }
 
     override fun onAttachedToWindow() {
@@ -263,6 +249,8 @@ internal class DefineContentView(
     private val host: ToolsHost,
     private val env: ToolsTabEnv,
     private val onDriftVisibilityChanged: (Boolean) -> Unit,
+    /** A deliberate swipe on the landing field (release speed, px/s) -- the tab uses it to set the words falling. */
+    private val onLandingSwipe: (Float) -> Unit = {},
 ) : View(context) {
 
     private companion object {
@@ -829,8 +817,11 @@ internal class DefineContentView(
         val r = computeRegions()
         val layout = landingCopyLayout(r.outRect)
         val top = r.outRect.top + (r.outRect.height() - layout.height) / 2f
-        val left = r.outRect.left + r.outRect.width() / 2f - layout.width / 2f
-        return RectF(left * env.scale, top * env.scale, (left + layout.width) * env.scale, (top + layout.height) * env.scale)
+        // the INK's width (the widest line), not the layout's: the copy is centred in a box as wide as the tab, and a
+        // band that wide would leave the drifting words nowhere to be seen on a phone's short field
+        val inkW = (0 until layout.lineCount).maxOfOrNull { layout.getLineWidth(it) } ?: layout.width.toFloat()
+        val left = r.outRect.left + r.outRect.width() / 2f - inkW / 2f
+        return RectF(left * env.scale, top * env.scale, (left + inkW) * env.scale, (top + layout.height) * env.scale)
     }
 
     // ── small drawing helpers (same shape as ClipTabView's) ──
@@ -929,7 +920,16 @@ internal class DefineContentView(
     private var moved = false
     private var dragging = false
 
+    private val swipe = DriftSwipeDetector.forContext(context)
+    /** Whether this gesture's DOWN landed on the landing field (below the search box and the language row, so on no
+     *  control): only such a gesture can engage the drift. */
+    private var swipeOnField = false
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        // Round 23: observe only -- the detector never consumes, and the scroll surfaces below see every event unchanged.
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) swipeOnField = landing && event.y >= driftTopPx()
+        val swipeSpeed = swipe.onEvent(event)
+        if (swipeSpeed != null && swipeOnField && landing) onLandingSwipe(swipeSpeed)
         fling.track(event)
         // Round 22: a horizontal drag on the language row scrolls it (never a plain tap, which falls through). Only a
         // DOWN needs to know whether it landed in the row's band; the rest of the gesture keeps what the DOWN decided.
