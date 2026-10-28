@@ -583,7 +583,7 @@ class SettingsActivity : Activity() {
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 })
                 setOnClickListener { onClick() }
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
                     val m = (4*d).toInt(); setMargins(m, 0, m, 0)
                 }
             }

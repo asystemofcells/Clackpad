@@ -319,7 +319,7 @@ class LineChartView(context: Context) : ChartBase(context) {
         return best
     }
 
-    override fun describe(i: Int): String = points.getOrNull(i)?.let { "${it.label}: ${it.valueText}${if (unit.isNotEmpty() && it.value != null) " $unit" else ""}" } ?: ""
+    override fun describe(i: Int): String = points.getOrNull(i)?.let { "${it.label}: ${it.valueText}${if (unit.isNotEmpty() && it.value != null && !it.valueText.contains(unit)) " $unit" else ""}" } ?: ""
 
     override fun onDraw(c: Canvas) {
         val known = points.filter { it.value != null }

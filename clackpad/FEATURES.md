@@ -404,6 +404,9 @@ Jotpad turns a passing thought into a note without leaving the app you are in (W
 - **Notes screen** (Settings ▸ Notes, launcher shortcuts): newest-first by day with search and `#tags`, long-press to delete with Undo, a **List | Graph** toggle. **Graph** reuses the shared word-graph page: `[[links]]`, shared `#tags` and "split from" draw it by themselves.
 - **Editor + files** — minimal autosaving editor with a links strip, monospace toggle, share, split-selection-to-note, export as `.md`. Open `.txt`/`.md` from the Notes screen, a file manager, or Share-to-Clackpad (text too); an opened file keeps its name and can be saved back.
 
+### Analytics & Trends — the app's third section
+The app has three sections and three reasons to come back to it: **Customization**, **Dictionary & Thesaurus** and **Analytics & Trends**, side by side as a band of tiles at the top of Config's home (the launcher, deep links, shortcuts and file import still land on Config). Analytics shows, on this phone only, only if you turn it on: typing speed (daily WPM, best burst, trend), your typing-test and typing-game results, your most-used words and a **word graph** (the shared word-graph page: bigger = typed more, mistakes linked to the word autocorrect made of them), your most common spelling mistakes ("autocorrect fixes it 93% of the time; you reverted it twice"), what you keep looking up (a tip after 3 lookups in 7 days: *Add to my words / Save as note / Snooze / Dismiss*), the apps you type in (name and icon, no usage-access permission), your language spread, your own words, slang, shortcuts and emoji, streaks and keystrokes saved. Export JSON/CSV; delete everything any time; never recorded in private fields or never-learn apps; not backed up. An optional switch lets suggestions and the on-device AI use your frequent words. See [docs/ANALYTICS.md](../docs/ANALYTICS.md).
+
 ### Navigation layouts
 
 - **hfixed** *(default)* — one row, equal widths, seven chosen tabs

@@ -252,18 +252,19 @@ class AnalyticsActivity : Activity() {
         addView(label(if (i.kind == Insight.Kind.LOOKUP_RECURRING) "YOU KEEP LOOKING THIS UP" else "A SPELLING HABIT", ACCENT))
         addView(headlineView(i.headline))
         addView(body(i.detail))
-        val row = LinearLayout(this@AnalyticsActivity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val scrollRow = android.widget.HorizontalScrollView(this@AnalyticsActivity).apply { isHorizontalScrollBarEnabled = false; addView(row) }
-        for (a in i.actions) {
+        // two short rows rather than one that scrolls sideways: every action is visible without discovering a scroll
+        val rows = listOf(LinearLayout(this@AnalyticsActivity).apply { orientation = LinearLayout.HORIZONTAL }, LinearLayout(this@AnalyticsActivity).apply { orientation = LinearLayout.HORIZONTAL })
+        for ((n, a) in i.actions.withIndex()) {
             val (label, desc) = when (a) {
                 Insight.Action.ADD_TO_WORDS -> "Add to my words" to "Add ${i.term} to my personal words"
                 Insight.Action.SAVE_NOTE -> "Save as note" to "Save ${i.term} as a note"
                 Insight.Action.SNOOZE -> "Snooze a week" to "Hide this tip for a week"
                 Insight.Action.DISMISS -> "Dismiss" to "Dismiss this tip"
             }
-            row.addView(pill(label, desc, primary = a == Insight.Action.ADD_TO_WORDS) { onInsightAction(i, a, snap.today) })
+            rows[if (n < 2) 0 else 1].addView(pill(label, desc, primary = a == Insight.Action.ADD_TO_WORDS) { onInsightAction(i, a, snap.today) })
         }
-        addView(scrollRow, lp(top = 8))
+        addView(rows[0], lp(top = 8))
+        if (rows[1].childCount > 0) addView(rows[1], lp(top = 4))
     }.also { (it.background as? GradientDrawable)?.setStroke(dp(1f), ACCENT) }
 
     private fun onInsightAction(i: Insight, a: Insight.Action, today: Int) {
@@ -388,10 +389,14 @@ class AnalyticsActivity : Activity() {
         val maxS = s.apps.maxOfOrNull { it.sessions }?.coerceAtLeast(1) ?: 1
         s.apps.take(8).forEach { a ->
             val row = LinearLayout(this@AnalyticsActivity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(48f) }
-            row.addView(ImageView(this@AnalyticsActivity).apply {
-                runCatching { setImageDrawable(packageManager.getApplicationIcon(a.pkg)) }
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, LinearLayout.LayoutParams(dp(30f), dp(30f)).apply { rightMargin = dp(12f) })
+            val icon = runCatching { packageManager.getApplicationIcon(a.pkg) }.getOrNull()
+            row.addView(if (icon != null) ImageView(this@AnalyticsActivity).apply { setImageDrawable(icon) }
+            else TextView(this@AnalyticsActivity).apply {      // no readable icon (an app the launcher query cannot see): its initial
+                text = appLabel(a.pkg).substringAfterLast('.').take(1).uppercase(); textSize = 13f; setTextColor(FG); gravity = Gravity.CENTER
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(CARD2) }
+            }.also { it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
+                LinearLayout.LayoutParams(dp(30f), dp(30f)).apply { rightMargin = dp(12f) })
+            row.getChildAt(0).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             val col = LinearLayout(this@AnalyticsActivity).apply { orientation = LinearLayout.VERTICAL }
             col.addView(tv(appLabel(a.pkg), 14.5f, FG))
             col.addView(tv("${a.sessions} sessions, ${a.words} words", 12f, SUB))

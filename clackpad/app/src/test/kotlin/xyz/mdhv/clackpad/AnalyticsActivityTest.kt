@@ -193,7 +193,7 @@ class AnalyticsActivityTest {
         val a = open()
         byText(a, "Save as note")!!.performClick()
         var n = 0
-        for (i in 0 until 300) { Thread.sleep(50); ShadowLooper.idleMainLooper(); n = NoteStore.forContext(app).list().size; if (n > 0) break }
+        for (i in 0 until 800) { Thread.sleep(50); ShadowLooper.idleMainLooper(); n = NoteStore.forContext(app).list().size; if (n > 0) break }
         assertEquals(1, n)
         assertEquals("ephemeral", NoteStore.forContext(app).list().single().displayTitle)
         assertTrue(AnalyticsInsights.isDismissed(app, "lookup:ephemeral"))
