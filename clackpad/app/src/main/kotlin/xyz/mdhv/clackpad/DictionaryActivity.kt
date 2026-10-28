@@ -530,11 +530,6 @@ class DictionaryActivity : Activity() {
             text = "No entry for “$query”."; textSize = 15f; setTextColor(FG)
             setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
         })
-        wrap.addView(TextView(this).apply {
-            text = "The dictionary covers ordinary English words — names, brands and slang won't be in it."
-            textSize = 13f; setTextColor(SUB); gravity = Gravity.CENTER
-            setPadding((8*d).toInt(), (6*d).toInt(), (8*d).toInt(), 0)
-        })
         resultsHolder.addView(wrap)
         updateDriftDim(landing = false)
     }
@@ -706,14 +701,6 @@ class DictionaryActivity : Activity() {
             updateDriftDim(landing = true, avoidTarget = empty)
             return
         }
-        // item12: the field is replaying the user's OWN saved lookups only
-        // once configureDriftView() actually turned that on -- said plainly,
-        // right above the list it's drawn from. R5-6: no longer boxed --
-        // still genuine information, just not walled off from the backdrop
-        // it's describing.
-        if (driftIsPersonalized) resultsHolder.addView(driftSourceNote(personalized = true).apply {
-            setPadding(0, 0, 0, (10*d).toInt())
-        })
         // R5-6: a hairline BETWEEN rows (LinearLayout's own divider, not a
         // bounding box around the list) replaces each row's individual
         // opaque card -- see historyRow(), which no longer paints one.
@@ -745,22 +732,10 @@ class DictionaryActivity : Activity() {
      *  it, letting the drifting words read straight through the empty
      *  Wordbook state like they do everywhere else on this screen now. */
     private fun emptyWordbookState(d: Float): View = TextView(this).apply {
-        text = "Nothing looked up yet — search any English word above."
+        text = "Nothing looked up yet."
         textSize = 14f; setTextColor(SUB); gravity = Gravity.CENTER
         setPadding(0, (28*d).toInt(), 0, (28*d).toInt())
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-    }
-
-    /** item12: an honest one-line caption for the ambient word backdrop,
-     *  worded for whichever pool [configureDriftView] actually sourced it
-     *  from -- never implying a live dictionary sample (WORD_POOL is a
-     *  fixed, hand-picked list, not a WordNet sample) or a curriculum
-     *  (there's no learning logic behind it either way). Callers own their
-     *  own padding/background -- this just returns the bare label. */
-    private fun driftSourceNote(personalized: Boolean): TextView = TextView(this).apply {
-        text = if (personalized) "The words drifting behind this screen include some you've looked up."
-            else "The words drifting behind this screen are just decorative, not a dictionary sample."
-        textSize = 11.5f; setTextColor(SUB); gravity = Gravity.CENTER
     }
 
     // ── ambient word-field backdrop (item1-a/b/c/x1) ────────────────────────

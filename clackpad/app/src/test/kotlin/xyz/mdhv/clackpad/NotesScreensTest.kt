@@ -68,10 +68,10 @@ class NotesScreensTest {
 
     // ───────────────────────── Notes list ─────────────────────────
 
-    @Test fun `an empty notebook says how to start and where notes live`() {
+    @Test fun `an empty notebook just says it is empty - no how-to and no storage blurb`() {
         val a = Robolectric.buildActivity(NotesActivity::class.java).setup().get()
-        assertTrue(texts(a).any { it.startsWith("No notes yet") })
-        assertTrue(texts(a).any { it.contains("only on this device") && it.contains("never uploaded") })
+        assertTrue(texts(a).any { it == "No notes yet." })
+        assertTrue(texts(a).none { it.contains("never uploaded") || it.contains("Tap + New") })
     }
 
     @Test fun `the list shows title snippet and tags, newest day first under a Today heading`() {

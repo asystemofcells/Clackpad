@@ -116,7 +116,7 @@ class NoteEditorActivity : Activity() {
         edit = EditText(this).apply {
             background = null
             setTextColor(FG); setHintTextColor(SUB)
-            hint = "Jot something. [[Another note]] and #tags join the graph by themselves."
+            hint = "Jot something…"
             textSize = 16.5f
             gravity = Gravity.TOP or Gravity.START
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or

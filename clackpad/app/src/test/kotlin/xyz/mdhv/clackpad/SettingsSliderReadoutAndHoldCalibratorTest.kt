@@ -80,13 +80,13 @@ class SettingsSliderReadoutAndHoldCalibratorTest {
         val method = SettingsActivity::class.java.getDeclaredMethod(
             "intSlider", String::class.java, String::class.java, Int::class.javaPrimitiveType,
             Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Float::class.javaPrimitiveType,
-            String::class.java, Int::class.javaObjectType, Int::class.javaObjectType, String::class.java
+            Int::class.javaObjectType, Int::class.javaObjectType, String::class.java
         )
         method.isAccessible = true
         // Mirrors the real "Healthy at or above" call site (batt_high, 30..90, def 60, unit "%").
         val view = method.invoke(
             activity, "Healthy at or above", "batt_high", 30, 90, 60, 1f,
-            "Battery % from which the light glows the healthy colour.", null, null, "%"
+            null, null, "%"
         ) as View
 
         val readout = findByTag(view, "sliderValue") ?: error("no value readout view found")

@@ -3345,6 +3345,16 @@ Android-free `CustomGridModel`, key faces in `CustomGridKeyCapView`):
 - Validation line, raw JSON field, the 26-letter rule and landscape's
   `flattenCustomGridForLandscape` are unchanged and stay in sync; the saved
   JSON round-trips every token.
+- **Raw JSON format** (the Advanced field's explanation was removed from the
+  Settings page in the help diet, see `SETTINGS_HELP_AUDIT.md`; the visual
+  editor writes this for you): a JSON array of row strings, uppercase A-Z for a
+  letter, a space for a blank, every letter exactly once across all rows or the
+  grid is ignored and the board falls back to Staggered. A row with special keys
+  is written as pipe-separated cells, e.g. `"A|B|space|space|enter"`; a cell is
+  a letter, blank (nothing between the pipes), `space`, `bksp`, `enter`,
+  `shift`, or a punctuation key: `comma`, `period`, `question`, `exclaim`,
+  `apostrophe`, `colon`, `semicolon`, `hyphen`, `at`, `hash`. Side-by-side
+  `space` cells make one wide spacebar.
 
 **Decisions.**
 - *Space spans* use the **no-new-grammar option**: horizontally adjacent

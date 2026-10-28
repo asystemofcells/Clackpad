@@ -161,7 +161,7 @@ class SettingsCustomGridEditorRound22Test {
         val ov = r.overview()
         assertEquals("$what: the overview strip is shown", View.VISIBLE, ov.visibility)
         assertTrue("$what: the strip is ${ov.height / d}dp tall", ov.height >= 44 * d - 1)
-        assertNotNull("$what: the caption", r.textContaining("Swipe the grid sideways"))
+        assertNull("$what: no printed instruction caption", r.textContaining("Swipe the grid sideways"))
         // the box of rows is exactly cols x 44dp (+ its padding) wide: no cell is squeezed
         assertEquals((10 * 44 + 8) * d, sc.contentWidthPx().toFloat(), 2f)
     }
@@ -582,21 +582,10 @@ class SettingsCustomGridEditorRound22Test {
     }
 
     @Test
-    fun `the scroll caption is read to TalkBack as something it can act on, not as a strip it cannot reach`() {
+    fun `the Advanced raw JSON field has no format help under it - the visual editor writes it`() {
         val r = open()
-        val caption = r.textContaining("Swipe the grid sideways")!!
-        assertTrue("the printed caption keeps the strip for people who can see it", caption.text.toString().contains("strip"))
-        val spoken = caption.contentDescription.toString()
-        assertFalse("TalkBack is not pointed at the hidden strip: $spoken", spoken.contains("strip"))
-        assertTrue(spoken.contains("scroll", ignoreCase = true))
-    }
-
-    @Test
-    fun `the Advanced raw JSON help lists the punctuation tokens along with the others`() {
-        val r = open()
-        val help = allHidden(r.editor).filterIsInstance<TextView>().map { it.text.toString() }.firstOrNull { it.contains("pipe-separated") }
-        assertNotNull("the JSON help text", help)
-        for (t in KbConfig.CUSTOM_GRID_PUNC_TOKENS.keys + listOf("space", "bksp", "enter", "shift")) assertTrue("'$t' is documented", help!!.contains(t))
+        assertNull(r.textContaining("pipe-separated"))
+        assertNull(allHidden(r.editor).filterIsInstance<TextView>().map { it.text.toString() }.firstOrNull { it.contains("pipe-separated") })
     }
 
     private fun assertChipStatusSizesMatch(what: String) {

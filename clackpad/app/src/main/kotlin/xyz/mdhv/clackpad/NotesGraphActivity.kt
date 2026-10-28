@@ -65,7 +65,7 @@ class NotesGraphActivity : Activity() {
         if (notes.isEmpty()) {
             // Nothing to draw: say so natively rather than load a WebView onto an empty graph.
             root.addView(TextView(this).apply {
-                text = "No notes yet.\nWrite one, or jot from the keyboard, and the graph grows by itself."
+                text = "No notes yet."
                 setTextColor(Color.parseColor("#8B8BA0")); textSize = 15f; gravity = Gravity.CENTER
                 setPadding(48, 0, 48, 0)
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))

@@ -97,11 +97,6 @@ class CrashHistoryActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding((18*d).toInt(), (8*d).toInt(), (18*d).toInt(), (18*d).toInt())
         }
-        body.addView(TextView(this).apply {
-            text = "Every crash Clackpad has captured on this device. Nothing is ever sent anywhere unless you tap Email."
-            textSize = 12.5f; setTextColor(SUB)
-            setPadding(0, 0, 0, (14*d).toInt())
-        })
         listHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(listHolder)
 
@@ -170,7 +165,7 @@ class CrashHistoryActivity : Activity() {
     }
 
     private fun emptyState(d: Float): View = TextView(this).apply {
-        text = "No crashes recorded. If Clackpad ever crashes, it'll show up here."
+        text = "No crashes recorded."
         textSize = 14f; setTextColor(SUB); gravity = Gravity.CENTER
         setPadding(0, (28*d).toInt(), 0, (28*d).toInt())
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)

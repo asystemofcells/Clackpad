@@ -108,14 +108,6 @@ class NotesActivity : Activity() {
         header.addView(viewToggle(this, graphSelected = false, onList = {}, onGraph = { openGraph() }))
         root.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        // ── where the notes live ──
-        root.addView(TextView(this).apply {
-            text = "Notes live only on this device, as plain Markdown files in Clackpad's private storage. " +
-                "They are never uploaded. Jot from any app with the keyboard's Jot tab."
-            textSize = 12f; setTextColor(SUB)
-            setPadding((18 * d).toInt(), 0, (18 * d).toInt(), (8 * d).toInt())
-        })
-
         // ── search + actions ──
         val tools = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -192,7 +184,7 @@ class NotesActivity : Activity() {
         val shown = store.search(q, all)
         if (shown.isEmpty()) {
             listHolder.addView(TextView(this).apply {
-                text = if (all.isEmpty()) "No notes yet.\nTap + New to write one, or open the keyboard's Jot tab in any app and save what you have typed."
+                text = if (all.isEmpty()) "No notes yet."
                 else "No notes match “${q.trim()}”."
                 textSize = 14.5f; setTextColor(SUB); gravity = Gravity.CENTER
                 setPadding((12 * d).toInt(), (48 * d).toInt(), (12 * d).toInt(), 0)

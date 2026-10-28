@@ -201,8 +201,8 @@ class SettingsLangTilesTest {
         assertEquals("Indonesian", captions(translate).first())
         tilesOf(translate)[0].performClick()
         assertEquals("English", captions(translate).first())
-        // the pack-state note is still there, after the name
-        assertTrue(captions(translate).last().startsWith("A tick marks a language pack"))
+        // the pack-state legend sentence is gone: the name is the only caption (the badge on each tile carries the state)
+        assertEquals(1, captions(translate).size)
     }
 
     // ── the pack-state badge keeps clear of the glyph and the label ──────

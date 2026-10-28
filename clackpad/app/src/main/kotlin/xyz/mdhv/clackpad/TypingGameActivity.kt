@@ -62,10 +62,7 @@ class TypingGameActivity : Activity() {
             text = "Typing Speed Test"; textSize = 22f; setTextColor(FG)
             setTypeface(null, Typeface.BOLD)
         })
-        root.addView(TextView(this).apply {
-            text = "Type the line below as fast and accurately as you can. The timer starts on your first keystroke."
-            textSize = 13f; setTextColor(DIM); setPadding(0, (8*d).toInt(), 0, (16*d).toInt())
-        })
+        root.addView(android.view.View(this), LinearLayout.LayoutParams(1, (16*d).toInt()))
 
         promptView = TextView(this).apply {
             textSize = 22f; setTextColor(FG); setLineSpacing(0f, 1.15f)

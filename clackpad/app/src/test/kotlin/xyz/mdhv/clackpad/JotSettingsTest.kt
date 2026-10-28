@@ -27,7 +27,7 @@ class JotSettingsTest {
     @Test fun `settings lists Notes beside the Dictionary row and opens the screen`() {
         val a = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
         val root = a.findViewById<ViewGroup>(android.R.id.content)
-        val row = views(root).firstOrNull { it.contentDescription?.toString()?.startsWith("Notes.") == true }
+        val row = views(root).firstOrNull { it.contentDescription?.toString() == "Notes" }
         assertNotNull("Settings home has a Notes row", row)
         row!!.performClick()
         assertEquals(NotesActivity::class.java.name, shadowOf(a).nextStartedActivity.component!!.className)

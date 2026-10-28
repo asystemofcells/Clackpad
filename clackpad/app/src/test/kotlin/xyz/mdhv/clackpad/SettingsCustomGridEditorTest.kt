@@ -134,7 +134,7 @@ class SettingsCustomGridEditorTest {
         assertEquals("Row 3, column 10: Enter", r.cellDesc(2, 9))
         assertEquals("Row 3, column 5: Space, 2 cells wide", r.cellDesc(2, 4))
         assertNotNull(r.textContaining("✓ valid — 26/26 letters placed"))
-        assertNotNull(r.textContaining("Space, Enter and Backspace are all in the grid"))
+        assertNull("nothing is left out of the grid, so no note about a fixed key", r.textContaining("in the grid"))
         assertNotNull("says it is the current layout, not a saved custom one", r.textContaining("your current layout"))
         // the chips agree
         assertTrue(r.chip("Space").contentDescription.toString().contains("placed"))
@@ -353,20 +353,19 @@ class SettingsCustomGridEditorTest {
     fun `the Shift chip tells the truth when the Trackpad Row has no shift tile`() {
         val on = open()
         assertTrue(on.chip("Shift").contentDescription.toString().contains("on the Trackpad Row"))
-        assertNotNull(on.textContaining("Shift also lives on the Trackpad Row"))
+        assertNull("the explanatory Trackpad Row line is gone (the chip and the grid's (i) carry it)", on.textContaining("Shift also lives on the Trackpad Row"))
         val off = open { it.putString("row_items", "sym,emoji,tools,pad,clip,punct,ctrl,alt") }
         val d = off.chip("Shift").contentDescription.toString()
         assertTrue(d, d.contains("not in the grid") && d.contains("no Shift key") && !d.contains("on the Trackpad Row"))
-        assertNotNull(off.textContaining("Your Trackpad Row has no Shift tile"))
+        assertNull(off.textContaining("Your Trackpad Row has no Shift tile"))
     }
 
     @Test
-    fun `the idle hint is flush with the text around it`() {
+    fun `the idle editor carries no instruction line and leaves no gap for one`() {
         val r = open()
-        val hint = r.textContaining("Tap a key to select it")!!
-        val status = r.textContaining("✓ valid")!!
-        fun left(v: View): Int { var x = 0; var cur: View = v; while (cur !== r.editor) { x += cur.left; cur = cur.parent as View }; return x }
-        assertEquals(left(status), left(hint))
+        assertNull(r.textContaining("Tap a key to select it"))
+        assertNull(r.textContaining("Tap another cell"))
+        assertNull(r.textContaining("Swipe the grid sideways"))
     }
 
     // ── the action bar fits (review fix-up) ────────────────────────────────────────────────

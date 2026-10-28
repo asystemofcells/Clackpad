@@ -411,7 +411,7 @@ class DefaultGifsFirstRunTest {
         val grid = firstGrid(root)
         assertNotNull("the GIF grid is built, not the empty bowl", grid)
         assertEquals(16, grid!!.childCount)
-        assertNull(findText(root, "No GIFs yet. Tap “Add a GIF” to import one."))
+        assertNull(findText(root, "No GIFs yet"))
         awaitSeedWorkers()
         assertEquals(defaults.sorted(), gifsDir.list()!!.sorted())
         // the grid lists what the tab lists: newest first, i.e. manifest order
@@ -448,7 +448,7 @@ class DefaultGifsFirstRunTest {
             val grid = firstGrid(root)
             assertNotNull("the GIF grid is built, not the empty bowl", grid)
             assertEquals(16, grid!!.childCount)
-            assertNull(findText(root, "No GIFs yet. Tap “Add a GIF” to import one."))
+            assertNull(findText(root, "No GIFs yet"))
         } finally {
             done.set(true)
             src.release.countDown()
@@ -527,7 +527,7 @@ class DefaultGifsFirstRunTest {
 
         val root = settings.get().window.decorView
         assertNull("no grid", firstGrid(root))
-        assertNotNull(findText(root, "No GIFs yet. Tap “Add a GIF” to import one."))
+        assertNotNull(findText(root, "No GIFs yet"))
         assertTrue(gifsDir.list()!!.isEmpty())
         assertEquals(defaults.toSet(), prefs.getStringSet(DefaultGifs.PREF_DELETED, null))
 
