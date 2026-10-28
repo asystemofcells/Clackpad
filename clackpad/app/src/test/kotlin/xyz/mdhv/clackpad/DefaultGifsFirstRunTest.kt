@@ -77,6 +77,7 @@ class DefaultGifsFirstRunTest {
 
     @Before
     fun freshInstall() {
+        FileProviderTestReset.clear()
         gifsDir.deleteRecursively()
         prefs.edit().clear().commit()
         DefaultGifs.resetFailuresForTest()

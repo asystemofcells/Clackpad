@@ -47,7 +47,7 @@ class SettingsHelpGuardTest {
             // what BYO AI sends where, and that the key stays on the device
             "ai" to setOf("About Bring Your Own AI"),
             // the recovery layer's retention + privacy; never-learn vs incognito semantics
-            "privacy" to setOf("About Text recovery", "About Per-app rules"),
+            "privacy" to setOf("About Text recovery", "About Per-app rules", "About Analytics & Trends"),
         )
 
         /** Licence notices moved to the Licences screen (LicencesActivity, covered by LicenceCatalogTest),

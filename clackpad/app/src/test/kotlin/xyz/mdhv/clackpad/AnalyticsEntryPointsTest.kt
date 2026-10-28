@@ -134,7 +134,7 @@ class AnalyticsEntryPointsTest {
         val a = privacy()
         assertTrue(texts(a).contains("ANALYTICS & TRENDS"))                 // the section header (the home's own row is gone)
         val s = switches(a)
-        val master = s.getValue("Count my typing"); val words = s.getValue("Remember which words"); val boost = s.getValue("Use my frequent words to improve suggestions and AI rewrites")
+        val master = s.getValue("Count my typing"); val words = s.getValue("Remember which words"); val boost = s.getValue("Use my frequent words")
         assertFalse(master.isChecked); assertFalse(words.isChecked); assertFalse(boost.isChecked)
         assertTrue(master.isEnabled); assertFalse("needs the master", words.isEnabled); assertFalse("needs word-level", boost.isEnabled)
         val dp = app.resources.displayMetrics.density
@@ -149,7 +149,7 @@ class AnalyticsEntryPointsTest {
         assertTrue(b.getValue("Remember which words").isEnabled)
         b.getValue("Remember which words").isChecked = true
         assertTrue(AnalyticsSettings.wordLevel(app))
-        switches(a).getValue("Use my frequent words to improve suggestions and AI rewrites").isChecked = true
+        switches(a).getValue("Use my frequent words").isChecked = true
         assertTrue(AnalyticsSettings.useWords(app))
         val cfg = app.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE).all.keys
         assertTrue("nothing about analytics lands in the config prefs: $cfg", cfg.none { it.contains("analytics") || it == "words" || it == "use_words" })

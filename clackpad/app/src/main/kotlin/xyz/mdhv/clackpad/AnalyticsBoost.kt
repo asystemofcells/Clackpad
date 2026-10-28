@@ -19,7 +19,7 @@ object CommonWords {
 /**
  * The SAFE, MINIMAL hook that lets the keyboard (and the on-device AI) lean on the words the user really uses.
  * It is OFF unless ALL of these are on: the Analytics master switch, word-level collection, and the separate
- * "Use my frequent words to improve suggestions and AI rewrites" switch ([AnalyticsSettings.useWords]). With any of
+ * "Use my frequent words" switch ([AnalyticsSettings.useWords]). With any of
  * them off every method here returns "nothing" from one volatile read, so suggestions, the benchmarked prediction
  * engine and every AI prompt are byte-for-byte what they were.
  *

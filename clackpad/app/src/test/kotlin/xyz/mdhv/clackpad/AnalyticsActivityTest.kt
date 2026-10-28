@@ -44,6 +44,7 @@ class AnalyticsActivityTest {
     private val today get() = AnalyticsStore.dayOf(now)
 
     @Before fun clean() {
+        FileProviderTestReset.clear()
         AnalyticsCollector.resetForTest(); AnalyticsStore.resetShared(); AnalyticsBoost.clear()
         app.deleteDatabase(AnalyticsStore.DB_NAME)
         AnalyticsSettings.prefs(app).edit().clear().commit()

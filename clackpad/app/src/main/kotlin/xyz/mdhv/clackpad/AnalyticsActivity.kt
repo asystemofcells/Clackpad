@@ -459,13 +459,13 @@ class AnalyticsActivity : Activity() {
         addView(body("Everything is stored on this phone only, in ${formatBytes(store.sizeBytes())}, " +
             (if (s.dataFirstDay != null) "covering ${AnalyticsText.shortDate(s.dataFirstDay)} to ${AnalyticsText.shortDate(s.dataLastDay ?: s.today)}. " else "") +
             "It is not backed up and never leaves the device unless you export it. Counts older than 90 days are rolled into totals."))
-        addView(switchRow("Count my typing", "The master switch. Off: nothing is recorded.", AnalyticsSettings.isOn(this@AnalyticsActivity), true) {
+        addView(switchRow("Count my typing", "", AnalyticsSettings.isOn(this@AnalyticsActivity), true) {
             AnalyticsSettings.setOn(this@AnalyticsActivity, it); render()
         }.apply { tag = TAG_SWITCH_MASTER })
-        addView(switchRow("Remember which words", "Needed for top words, mistakes, lookups and the word graph.", AnalyticsSettings.prefs(this@AnalyticsActivity).getBoolean(AnalyticsSettings.KEY_WORDS, false), AnalyticsSettings.isOn(this@AnalyticsActivity)) {
+        addView(switchRow("Remember which words", "", AnalyticsSettings.prefs(this@AnalyticsActivity).getBoolean(AnalyticsSettings.KEY_WORDS, false), AnalyticsSettings.isOn(this@AnalyticsActivity)) {
             AnalyticsSettings.setWordLevel(this@AnalyticsActivity, it); render()
         }.apply { tag = TAG_SWITCH_WORDS })
-        addView(switchRow("Use my frequent words to improve suggestions and AI rewrites", "Off by default. Offers the words you use most as suggestions and tells the on-device AI to keep them spelled your way. Never sent to any online service.",
+        addView(switchRow("Use my frequent words", "",
             AnalyticsSettings.prefs(this@AnalyticsActivity).getBoolean(AnalyticsSettings.KEY_USE_WORDS, false), AnalyticsSettings.wordLevel(this@AnalyticsActivity)) {
             AnalyticsSettings.setUseWords(this@AnalyticsActivity, it)
         }.apply { tag = TAG_SWITCH_BOOST })
@@ -641,7 +641,7 @@ class AnalyticsActivity : Activity() {
     private fun switchRow(label: String, sub: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(56f)
         val col = LinearLayout(this@AnalyticsActivity).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(tv(label, 14.5f, if (enabled) FG else SUB)); col.addView(tv(sub, 12f, SUB))
+        col.addView(tv(label, 14.5f, if (enabled) FG else SUB)); if (sub.isNotBlank()) col.addView(tv(sub, 12f, SUB))
         addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(10f) })
         val sw = Switch(this@AnalyticsActivity).apply {
             isChecked = checked; isEnabled = enabled; contentDescription = label

@@ -85,7 +85,7 @@ What the shared tool cannot do here: edges are unweighted (one thickness), there
 
 ## Using your words to improve suggestions and on-device AI
 
-Opt-in, **off by default**, needs the master switch **and** word-level **and** its own switch ("Use my frequent words to improve suggestions and AI rewrites").
+Opt-in, **off by default**, needs the master switch **and** word-level **and** its own switch ("Use my frequent words").
 
 - **Data API**: `AnalyticsStore.topWords(n)` — raw (word, count) pairs.
 - **(a) Suggestions**: `NativeTypingEngine.buildCandidates` appends `AnalyticsBoost.matches(prefix, 3)` to the **existing `promoted` input** the Vernacular learner already uses (same cap of three together), after the learned words. With the switch off the expression is exactly what it was; `NativeSuggest`, `NgramModel`, `ngram_en.bin` and the scoring are not touched, so the prediction benchmark does not move.

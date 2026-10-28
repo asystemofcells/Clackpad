@@ -683,27 +683,35 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
                 baseWordsLoaded = true
             }
             if (dictDirty) {
-                autocorrect.acStrength = acStrength
-                autocorrect.dictPacks = dictPacks
-                autocorrect.userWords = userWords
-                autocorrect.noCorrect = noCorrect
-                autocorrect.packSource = loadPacks(dictPacks)
-                // typing-4/item B — WORDS2/WORDS2_SET, kept in lockstep by
-                // going through the ONE loader (syncLang2/loadLang2Dict)
-                // rather than setting [Autocorrect.secondLanguageWords]
-                // directly here — see that method's own header on the JS
-                // bug (setWords2) this mirrors the fix for.
-                syncLang2()
-                // typing-2/item F — vernPromoted() joins the suggestion pool
-                // AND shields autocorrect from touching it (Autocorrect.
-                // applyDict's own NO_CORRECT union, matching keyboard.html's
-                // applyDict, ~7148).
-                autocorrect.vernacularWords = vern.promoted()
-                autocorrect.vernacularActive = !vern.appOff()
-                autocorrect.applyDict()
-                vern.wordSet = autocorrect.wordSet()   // item B — one shared index, never a second
-                refreshAnalyticsSets()
+                // Cleared BEFORE the inputs are read, not after: [applyPrefs] runs on another thread and may mark the
+                // dictionary dirty again while this build is under way (a language picked just as a prewarm build
+                // runs); clearing at the end would swallow that mark and leave the old second language in place.
                 dictDirty = false
+                try {
+                    autocorrect.acStrength = acStrength
+                    autocorrect.dictPacks = dictPacks
+                    autocorrect.userWords = userWords
+                    autocorrect.noCorrect = noCorrect
+                    autocorrect.packSource = loadPacks(dictPacks)
+                    // typing-4/item B — WORDS2/WORDS2_SET, kept in lockstep by
+                    // going through the ONE loader (syncLang2/loadLang2Dict)
+                    // rather than setting [Autocorrect.secondLanguageWords]
+                    // directly here — see that method's own header on the JS
+                    // bug (setWords2) this mirrors the fix for.
+                    syncLang2()
+                    // typing-2/item F — vernPromoted() joins the suggestion pool
+                    // AND shields autocorrect from touching it (Autocorrect.
+                    // applyDict's own NO_CORRECT union, matching keyboard.html's
+                    // applyDict, ~7148).
+                    autocorrect.vernacularWords = vern.promoted()
+                    autocorrect.vernacularActive = !vern.appOff()
+                    autocorrect.applyDict()
+                    vern.wordSet = autocorrect.wordSet()   // item B — one shared index, never a second
+                    refreshAnalyticsSets()
+                } catch (t: Throwable) {
+                    dictDirty = true
+                    throw t
+                }
             }
         }
     }

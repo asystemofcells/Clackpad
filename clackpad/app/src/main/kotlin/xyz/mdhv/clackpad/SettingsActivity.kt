@@ -5942,16 +5942,15 @@ class SettingsActivity : Activity() {
      */
     private fun buildAnalyticsPrivacy(d: Float) {
         add(sectionHeader("Analytics & Trends", d,
-            "Counts how you type (speed, words, apps, languages) so the Analytics screen can show trends. Off by default. Nothing is counted in password, incognito or no-suggestions fields or in apps set to never learn or force incognito. Stored only on this phone, not backed up, never sent anywhere; the only way out is the Export you press."))
-        fun toggle(label: String, hint: String, get: () -> Boolean, set: (Boolean) -> Unit, enabled: () -> Boolean = { true }): View {
+            "Off by default; counts typing speed, words and apps on this phone only, never in private or password fields. Nothing is backed up or sent unless you press Export."))
+        fun toggle(label: String, get: () -> Boolean, set: (Boolean) -> Unit, enabled: () -> Boolean = { true }): View {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 minimumHeight = (56*d).toInt(); setPadding(0, (6*d).toInt(), 0, (6*d).toInt())
             }
             val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             col.addView(TextView(this).apply { text = label; textSize = 16f; setTextColor(FG) })
-            col.addView(TextView(this).apply { text = hint; textSize = 12.5f; setTextColor(HINT) })
-            row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = (10*d).toInt() })
+                        row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = (10*d).toInt() })
             row.addView(android.widget.Switch(this).apply {
                 isChecked = get(); isEnabled = enabled(); contentDescription = label
                 minimumHeight = (48*d).toInt(); minimumWidth = (48*d).toInt()
@@ -5959,11 +5958,11 @@ class SettingsActivity : Activity() {
             })
             return row
         }
-        add(toggle("Count my typing", "The master switch. Off: nothing is recorded.",
+        addOpt(toggle("Count my typing",
             { AnalyticsSettings.isOn(this) }, { AnalyticsSettings.setOn(this, it) }))
-        add(toggle("Remember which words", "Needed for top words, mistakes, lookups and the word graph.",
+        addOpt(toggle("Remember which words",
             { prefs0().getBoolean(AnalyticsSettings.KEY_WORDS, false) }, { AnalyticsSettings.setWordLevel(this, it) }, { AnalyticsSettings.isOn(this) }))
-        add(toggle("Use my frequent words to improve suggestions and AI rewrites", "Off by default. On-device only; never sent to an online service.",
+        addOpt(toggle("Use my frequent words",
             { prefs0().getBoolean(AnalyticsSettings.KEY_USE_WORDS, false) }, { AnalyticsSettings.setUseWords(this, it) }, { AnalyticsSettings.wordLevel(this) }))
         add(actionButton("Open Analytics & Trends", d) { startActivity(Intent(this, AnalyticsActivity::class.java)) })
         add(linkAction("Delete all analytics data", d) {
