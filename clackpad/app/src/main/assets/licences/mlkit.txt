@@ -1,0 +1,11 @@
+Google ML Kit and MediaPipe
+
+Clackpad uses Google ML Kit (Smart Reply, Translate, Language ID, Digital Ink Recognition,
+GenAI Rewriting and Proofreading) and MediaPipe Tasks GenAI for on-device AI.
+
+ML Kit is provided by Google under its terms: https://developers.google.com/ml-kit/terms
+MediaPipe is distributed under the Apache License 2.0:
+https://github.com/google-ai-edge/mediapipe/blob/master/LICENSE
+
+Some of these features download a language or model file on first use; that download is
+performed by Google's SDK. Text you type is processed on the device.

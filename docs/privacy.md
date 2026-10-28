@@ -90,7 +90,7 @@ Clackpad collects no data from anyone, including children.
 ## Changes
 
 If this policy changes, the updated version will be posted at
-`https://mdhv.xyz/clackpad/privacy` with a new "last updated" date.
+`https://asystemofcells.com/privacy` with a new "last updated" date.
 
 ## Contact
 

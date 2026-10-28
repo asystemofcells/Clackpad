@@ -68,7 +68,7 @@ Undo bar, New, Open file, **List | Graph** toggle. `NotesGraphActivity` hosts th
 ### Graph = the shared `word-graph` page, fed notes
 
 Reused unchanged from `shared-libraries/word-graph/assets`: `graph.html` (patched at serve time, below),
-`vendor/g6.min.js`, `vendor/g6-LICENSE.txt` (shown in Licenses & Attribution). Not used: the WordNet TSVs.
+`vendor/g6.min.js`, `vendor/g6-LICENSE.txt` (shown in Licences & attribution). Not used: the WordNet TSVs.
 The host (`NotesGraphHost`) answers the library's four fake hosts: `notes.wordgraph.local/index.html` (the page),
 `graph.wordgraph.local/{nodes,edges,words}.tsv` (generated), `vendor.wordgraph.local/g6.min.js` (asset),
 `dict.wordgraph.local/defs/{a-z,_}.txt` (note excerpts). Every response, 404s included, has

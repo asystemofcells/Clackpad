@@ -211,6 +211,19 @@
             android:exported="false"
             android:theme="@style/Theme.HorizKeeb.Config" />
 
+        <!-- About -> The house (the asystemofcells suite) and About -> Licences. Plain dark
+             screens in Config's shell; not exported, launched only from Settings -> About. -->
+        <activity
+            android:name=".SuiteActivity"
+            android:label="The house"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
+        <activity
+            android:name=".LicencesActivity"
+            android:label="Licences"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
+
         <!-- No action bar: like Config, this screen draws its own title. See the
              Theme.HorizKeeb.Typing comment in res/values/themes.xml. -->
         <activity

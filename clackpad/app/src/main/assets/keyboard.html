@@ -4470,7 +4470,7 @@ const CFG={
   chinStickers:[],           // emoji decorations on the chin: [{e,x,y,s,r}]
   chinEdit:false,            // true only in the Settings preview → stickers become draggable/resizable
   padTint:'',                // unified trackpad-surface + trackball-ring tint ('' = preset/default)
-  proUnlocked:false,         // $1 one-time Pro — removes the mdhv.xyz chin watermark
+  proUnlocked:false,         // $1 one-time Pro — removes the chin watermark
   aiAvailable:false,         // Phase 5 — on-device GenAI (Gemini Nano) usable on this device
   aiPredict:true,            // 5a — AI next-word augmentation (when available)
   aiComplete:false,          // 5c — sentence-complete chip (opt-in, default off)
@@ -4658,7 +4658,7 @@ function computeLayout(){
   BEZEL_Y = PUNC_Y + PUNC_ROW_H;
   KBH = BEZEL_Y + BEZEL + (chinShown() ? CFG.chinH : 0);
 }
-/* Free builds always carry the "mdhv.xyz" chin watermark; a one-time $1 Pro
+/* Free builds always carry the chin watermark; a one-time $1 Pro
    unlock removes it (then the chin is whatever the user configured). */
 function chinShown(){ return CFG.chin || !CFG.proUnlocked; }
 function chinLabel(){ return 'BALIGA'; }   // fixed, uppercase (editable later with Pro)

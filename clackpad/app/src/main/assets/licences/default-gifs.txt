@@ -1,0 +1,6 @@
+Starter GIFs
+
+Clackpad ships 16 starter GIFs (assets/default_gifs/). They are third-party copyrighted clips
+and memes supplied by the project owner, with no licence notice to reproduce. The rights belong
+to their respective owners. No licence to them is granted by Clackpad or its repository.
+docs/DEFAULT_GIFS.md lists them. You can delete any of them in Settings, GIFs and Stickers.

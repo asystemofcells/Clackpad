@@ -1,0 +1,267 @@
+{
+  "schema": 1,
+  "source": "https://asystemofcells.com/",
+  "fetched": "2026-10-28",
+  "tagline": "small, quiet apps, on your device",
+  "groups": [
+    {
+      "id": "daily",
+      "title": "Daily cells",
+      "blurb": "tools you'd reach for every day."
+    },
+    {
+      "id": "ambient",
+      "title": "Ambient cells",
+      "blurb": "apps that sit in the background and stay out of your way."
+    },
+    {
+      "id": "maker",
+      "title": "Maker cells",
+      "blurb": "apps for building and shipping things."
+    },
+    {
+      "id": "connective",
+      "title": "Connective tissue",
+      "blurb": "the shared plumbing that lets the rest of the house work."
+    }
+  ],
+  "apps": [
+    {
+      "id": "clackpad",
+      "name": "Clackpad",
+      "group": "daily",
+      "accent": "#E8A33D",
+      "blurb": "A tactile notepad keyboard that clacks. Its own design language, not the house system, on purpose.",
+      "status": "beta",
+      "cta": "Join the beta",
+      "url": "https://asystemofcells.com/clackpad",
+      "external": false,
+      "self": true,
+      "play": {
+        "state": "beta",
+        "url": null
+      },
+      "rating": null
+    },
+    {
+      "id": "nooz",
+      "name": "Nooz",
+      "group": "daily",
+      "accent": "#3A4A5A",
+      "blurb": "A news reader that shows you what you did not read, not what it thinks you should.",
+      "status": "beta",
+      "cta": "Open the web reader",
+      "url": "https://asystemofcells.com/nooz",
+      "external": false,
+      "self": false,
+      "play": {
+        "state": "beta",
+        "url": null
+      },
+      "rating": null
+    },
+    {
+      "id": "odyssey",
+      "name": "Odyssey",
+      "group": "daily",
+      "accent": "#2F855A",
+      "blurb": "A live wallpaper of Odysseus's sea voyage, built book by book for accuracy, not just for looks.",
+      "status": "soon",
+      "cta": "Notify me",
+      "url": "https://asystemofcells.com/odyssey",
+      "external": false,
+      "self": false,
+      "play": {
+        "state": "none",
+        "url": null
+      },
+      "rating": null
+    },
+    {
+      "id": "crocodyl",
+      "name": "Crocodyl",
+      "group": "daily",
+      "accent": "#6B7A3A",
+      "blurb": "A free, open archery coach: camera and pose estimation build your baseline, then flag the shot that broke it.",
+      "status": "beta",
+      "cta": "Join the beta",
+      "url": "https://asystemofcells.com/crocodyl",
+      "external": false,
+      "self": false,
+      "play": {
+        "state": "beta",
+        "url": null
+      },
+      "rating": null
+    },
+    {
+      "id": "animalcules",
+      "name": "Animalcules",
+      "group": "ambient",
+      "accent": "#E6398C",
+      "blurb": null,
+      "status": null,
+      "cta": null,
+      "url": "https://animalcules.app",
+      "external": true,
+      "self": false,
+      "play": null,
+      "rating": null
+    },
+    {
+      "id": "globe",
+      "name": "Globe",
+      "group": "ambient",
+      "accent": "#2563A8",
+      "blurb": "A real-time day and night Earth for your wrist, one HTML mock exported to three watch platforms.",
+      "status": "soon",
+      "cta": "Notify me",
+      "url": "https://asystemofcells.com/globe",
+      "external": false,
+      "self": false,
+      "play": {
+        "state": "none",
+        "url": null
+      },
+      "rating": null
+    },
+    {
+      "id": "timely",
+      "name": "Timely",
+      "group": "ambient",
+      "accent": "#6D5AE0",
+      "blurb": "A set of honest watchfaces, time told plainly, from the same one-design-many-platforms pipeline as Globe.",
+      "status": "soon",
+      "cta": "Notify me",
+      "url": "https://asystemofcells.com/timely",
+      "external": false,
+      "self": false,
+      "play": {
+        "state": "none",
+        "url": null
+      },
+      "rating": null
+    },
+    {
+      "id": "fonebrew",
+      "name": "Fonebrew",
+      "group": "maker",
+      "accent": "#E4572E",
+      "blurb": null,
+      "status": null,
+      "cta": null,
+      "url": "https://fonebrew.app",
+      "external": true,
+      "self": false,
+      "play": null,
+      "rating": null
+    },
+    {
+      "id": "haptics-workbench",
+      "name": "Haptics Workbench",
+      "group": "maker",
+      "accent": "#B5179E",
+      "blurb": "Design a haptic effect once, against one shape, and it renders on whatever actuator the platform actually has.",
+      "status": "beta",
+      "cta": "Join the beta",
+      "url": "https://asystemofcells.com/haptics-workbench",
+      "external": false,
+      "self": false,
+      "play": {
+        "state": "beta",
+        "url": null
+      },
+      "rating": null
+    },
+    {
+      "id": "figma-suite",
+      "name": "Figma Suite",
+      "group": "maker",
+      "accent": "#F2545B",
+      "blurb": "A small suite of Figma plugins: export watchfaces, publish a Trusted Web Activity, one just for fun.",
+      "status": "live",
+      "cta": "Get it",
+      "url": "https://asystemofcells.com/figma-suite",
+      "external": false,
+      "self": false,
+      "play": null,
+      "rating": null
+    },
+    {
+      "id": "ebbflow",
+      "name": "Ebbflow",
+      "group": "maker",
+      "accent": "#3AA6B9",
+      "blurb": "An EEG companion that captures signal from wearables like the MW75 and helps you understand deviations from your own baseline.",
+      "status": "beta",
+      "cta": "Join the beta",
+      "url": "https://asystemofcells.com/ebbflow",
+      "external": false,
+      "self": false,
+      "play": {
+        "state": "beta",
+        "url": null
+      },
+      "rating": null
+    },
+    {
+      "id": "hyle",
+      "name": "Hyle",
+      "group": "connective",
+      "accent": "#4A4A55",
+      "blurb": "The house design system. State is shown by how a material behaves, never said in words.",
+      "status": "live",
+      "cta": "Get it",
+      "url": "https://asystemofcells.com/hyle",
+      "external": false,
+      "self": false,
+      "play": null,
+      "rating": null
+    },
+    {
+      "id": "hyle-deco",
+      "name": "Hyle Deco",
+      "group": "connective",
+      "accent": "#C77DFF",
+      "blurb": "A hairline display face for interfaces where one thin line of light has to carry the whole identity.",
+      "status": "soon",
+      "cta": "Notify me",
+      "url": "https://asystemofcells.com/hyle-deco",
+      "external": false,
+      "self": false,
+      "play": null,
+      "rating": null
+    },
+    {
+      "id": "asom",
+      "name": "Asom",
+      "group": "connective",
+      "accent": "#7C5CFC",
+      "blurb": "A sovereign model-routing daemon. One app on the phone holds the keys and makes the routing call; everything else is a client.",
+      "status": "beta",
+      "cta": "Join the beta",
+      "url": "https://asystemofcells.com/asom",
+      "external": false,
+      "self": false,
+      "play": {
+        "state": "beta",
+        "url": null
+      },
+      "rating": null
+    },
+    {
+      "id": "tools",
+      "name": "Tools",
+      "group": "maker",
+      "accent": "#8E7BFF",
+      "blurb": "Small in-browser generators from the house: grainy gradient backgrounds and the ASOC voronoi cells mark. On-device, nothing uploaded.",
+      "status": null,
+      "cta": null,
+      "url": "https://asystemofcells.com/tools",
+      "external": false,
+      "self": false,
+      "play": null,
+      "rating": null
+    }
+  ]
+}

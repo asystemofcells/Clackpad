@@ -135,8 +135,8 @@ class GameActivity : Activity() {
             val url = when (which) {
                 "animalcules" -> "https://animalcules.app"
                 "wallpaper"   -> "https://animalcules.app"
-                "studio"      -> "https://mdhv.xyz"
-                else          -> "https://mdhv.xyz"
+                "studio"      -> HouseBrand.SITE
+                else          -> HouseBrand.SITE
             }
             try {
                 act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {

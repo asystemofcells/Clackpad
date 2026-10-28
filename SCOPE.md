@@ -113,7 +113,7 @@ mis-placed the orb against the T key.)
   keycap corner; holding `alt` swaps the faces so the symbols can be typed in
   place. (Generic naming — no third-party-OS references, for legal hygiene.)
 - [x] **Clackpad Pro ($1 one-time)** — the keyboard chin carries a small
-  `mdhv.xyz` watermark by default; a one-time $1 Pro unlock (`proUnlocked`)
+  maker watermark by default (today the chin label `BALIGA`; see `docs/BRANDING.md`); a one-time $1 Pro unlock (`proUnlocked`)
   removes it. Everything else is free forever. (Play Billing wiring is a
   follow-up; the `pro_unlocked` flag + watermark logic are in place.)
 
@@ -188,14 +188,14 @@ safety form's "no data collected / shared" true after implementation.
 ## Phase 7 — Compliance & Store Prep
 
 > **Status:** docs written (`docs/privacy.md`, `docs/data-safety.md`); privacy
-> policy linked in Settings → About (host at mdhv.xyz/clackpad/privacy before
-> submission). Build hygiene: no input-text logging anywhere; `lintDebug` clean
+> policy linked in Settings → About (the house policy is at asystemofcells.com/privacy;
+> a Clackpad-specific page is still to be hosted). Build hygiene: no input-text logging anywhere; `lintDebug` clean
 > (no SecurityDetector findings). minSdk 28; Composition haptics guarded by
 > SDK_INT ≥ S.
 
 - **7.1 Privacy policy** — explicit: no keystrokes off-device; nothing
   collected/stored/shared; AI runs on-device. Host at a stable URL
-  (e.g. `mdhv.xyz/clackpad/privacy`). Link in Play listing + Settings → About.
+  (today `asystemofcells.com/privacy`, the house policy). Link in Play listing + Settings → About.
 - **7.2 Data safety form** — collected: None; shared: None; not collected, not
   shared; deletion N/A.
 - **7.3 Build / release hygiene** — `minSdk ≥ 23`; `Composition` guarded by

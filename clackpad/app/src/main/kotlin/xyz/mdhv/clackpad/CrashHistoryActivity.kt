@@ -51,13 +51,10 @@ class CrashHistoryActivity : Activity() {
     private val RED    = Color.parseColor("#E5484D")
     private val BORDER = Color.parseColor("#2A2740")
 
-    // The one support address this app ever hands a crash report to — the
-    // same one SettingsActivity gives the crash-recovery screen and the
-    // keyboard-health card's "Share report" (SettingsActivity.SUPPORT_EMAIL).
-    // Not shared as a constant across files (neither of those is either); a
-    // short literal repeated three times is simpler than wiring a shared
-    // constant between three independently-navigable Activities.
-    private val SUPPORT_EMAIL = "clackpad@asystemofcells.com"
+    // The one support address this app ever hands a crash report to: the
+    // asystemofcells /contact address, the same one SettingsActivity gives the
+    // crash-recovery screen and the keyboard-health card's "Share report".
+    private val SUPPORT_EMAIL = HouseBrand.SUPPORT_EMAIL
 
     // A combined "Email all" body past this many characters risks a
     // TransactionTooLargeException on the mailto Intent extra on some mail

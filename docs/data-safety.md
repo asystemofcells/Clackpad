@@ -57,5 +57,5 @@ Because nothing is collected or shared, most of the form collapses to "No".
 
 ## Listing fields
 
-- **Privacy policy URL:** `https://mdhv.xyz/clackpad/privacy`
+- **Privacy policy URL:** `https://asystemofcells.com/privacy`
   (source: `docs/privacy.md`; also linked in-app under Settings → About).

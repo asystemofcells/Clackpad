@@ -7,8 +7,8 @@ Key facts:
 - **applicationId / package:** `xyz.mdhv.clackpad`
 - **versionCode:** 43  **versionName:** 1.0.0 (bump `versionCode` for every upload, in `app/build.gradle.kts`)
 - **In-app product id:** `clackpad_pro` (must match `BillingManager.PRO_SKU`)
-- **Privacy policy URL:** https://mdhv.xyz/clackpad/privacy
-- **Data safety page:** https://mdhv.xyz/clackpad/data-safety
+- **Privacy policy URL:** https://asystemofcells.com/privacy (the house policy; app-specific text: `docs/privacy.md`)
+- **Data safety:** `docs/data-safety.md` (no hosted page; the Play form is filled from it)
 
 ## 1. One-time: create the upload keystore
 
@@ -74,8 +74,8 @@ Console. The signed `.aab` is kept as a private workflow artifact, not a public 
 2. **Store listing:** name "Clackpad", short and full description, icon
    (`branding/clackpad-icon-512.png`), feature graphic (1024x500), and phone
    screenshots (portrait and landscape; capture from a device or the docked preview).
-3. **Privacy policy URL:** https://mdhv.xyz/clackpad/privacy (host it first).
-4. **Data safety:** fill the form to match https://mdhv.xyz/clackpad/data-safety.
+3. **Privacy policy URL:** https://asystemofcells.com/privacy.
+4. **Data safety:** fill the form to match `docs/data-safety.md`.
    No data is collected or shared by the developer; the only off-device flows are
    user-initiated (voice via the device recognizer, optional bring-your-own-AI,
    Google Play Billing). Encrypted in transit: yes.

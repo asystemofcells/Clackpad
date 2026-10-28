@@ -1,38 +1,52 @@
 # Notices and attributions
 
-Clackpad bundles third-party data and assets. Their notices are reproduced here
-in full, and the same notices are shown in the app under **Clackpad Config →
-About → Licenses & Attribution**.
+Clackpad bundles third-party data and assets. Their notices are reproduced here in full. The
+app shows the same list under **Settings > About > Licences & attribution**: one row per
+component, the full text one tap away (`LicenceCatalogTest` keeps that list and this file in
+step: every id below appears in the app, and every notice line the app shows appears here).
 
-The one exception is the 16 starter GIFs under
-`clackpad/app/src/main/assets/default_gifs/`: they are third-party copyrighted
-clips and memes supplied by the project owner, with no licence notice to
-reproduce, and **no licence to them is granted by this repository**.
-`docs/DEFAULT_GIFS.md` lists them, what each apparently is (unverified), and the
-licensing caveat the owner must resolve before a public release.
+## Component index
 
-The `:llama-native` module (added for local `.gguf` model inference, see
-`docs/ARCHITECTURE_NOTES.md`'s "Local GGUF inference" section) compiles real
-upstream C/C++ source at build time rather than a Kotlin/Java dependency, so
-it doesn't show up in any Gradle-generated open-source licenses screen the
-way Maven dependencies do. It is listed here by hand instead.
+| Id | Component | Licence |
+|---|---|---|
+| `wordnet` | Princeton WordNet 3.0 | WordNet licence |
+| `wordfreq` | wordfreq, english-words | Apache-2.0, public domain |
+| `ngram-corpora` | Next-word corpora (six) | CC BY 4.0, Apache-2.0, MIT, CC BY 2.0 FR, ODC-By 1.0, public domain |
+| `jmdict` | JMdict, KANJIDIC2 | CC BY-SA 4.0 |
+| `cc-cedict` | CC-CEDICT | CC BY-SA 4.0 |
+| `kanjivg` | KanjiVG | CC BY-SA 3.0 |
+| `wiktextract` | Wiktionary via Wiktextract | CC BY-SA 4.0 |
+| `noto-sans` | Noto Sans (outlines only) | OFL-1.1 |
+| `inter` | Inter (Light, Latin subset) | OFL-1.1 |
+| `antv-g6` | AntV G6 | MIT |
+| `mlkit` | Google ML Kit, MediaPipe | Google terms, Apache-2.0 |
+| `models` | Downloadable models (not bundled) | per model |
+| `stickers` | Bao and Fauna sticker packs | original artwork |
+| `default-gifs` | 16 starter GIFs | third-party, no licence granted |
+| `streamline` | Streamline "Sharp" icons | CC BY 4.0 |
+| `lucide` | Lucide icons | CC BY 4.0 (ISC) |
+| `fsrs` | FSRS-6 (py-fsrs) | MIT |
+| `llama-cpp` | llama.cpp, ggml | MIT |
+| `android-libs` | AndroidX, Guava, Shizuku API | Apache-2.0 |
+
+The 16 starter GIFs under `clackpad/app/src/main/assets/default_gifs/` are third-party
+copyrighted clips and memes supplied by the project owner, with no licence notice to reproduce,
+and **no licence to them is granted by this repository**. `docs/DEFAULT_GIFS.md` lists them and
+the caveat the owner must resolve before a public release.
+
+`:llama-native` compiles upstream C/C++ source at build time, so no Gradle-generated licence
+screen lists it; it is listed here by hand.
 
 ---
 
 ## Princeton WordNet 3.0
 
-Word meanings, example sentences, synonyms and antonyms (`clackpad/app/src/main/assets/defs/`)
-are a reformatted subset of Princeton WordNet 3.0 — the common senses, their examples,
-synonyms, antonyms and related words extracted from the full database into a compact per-letter
-format by `scripts/build_wordnet_defs.py` (see `docs/DICTIONARY_DATA.md`). Reformatting does not
-discharge the licence's notice obligation, it inherits it, so the notice below is reproduced
-verbatim and in full, as the licence requires of "ALL copies … including modifications". The same
-text also ships inside the app, next to the data, as
-`clackpad/app/src/main/assets/defs/WORDNET-LICENSE.txt` (a verbatim copy of the `LICENSE` file of
-the WordNet 3.0 distribution), and every definition screen's footer reads "WordNet 3.0 · Princeton
-University".
-
-Note the no-publicity clause: this notice is required, and it is *not* permission
+Word meanings, examples, synonyms and antonyms (`clackpad/app/src/main/assets/defs/`) are a
+reformatted subset of Princeton WordNet 3.0, extracted into a per-letter format by
+`scripts/build_wordnet_defs.py` (see `docs/DICTIONARY_DATA.md`). The licence requires its notice
+on "ALL copies … including modifications", so it is reproduced verbatim below and ships next to
+the data as `assets/defs/WORDNET-LICENSE.txt`; every definition screen's footer reads
+"WordNet 3.0 · Princeton University". The no-publicity clause means this notice is not permission
 to use Princeton's name in store listings or marketing copy.
 
 ```
@@ -104,13 +118,11 @@ corpora and nothing else (the build refuses any other source; the licence ledger
 The word-relationship graph is rendered with [AntV G6](https://g6.antv.antgroup.com/)
 v5.1.1, vendored as a local asset so the app makes no network request to draw it.
 
-That asset — along with `graph.html` and the WordNet-derived `graph/*.tsv` the
-graph reads — no longer lives in this repo: it ships from
-[`mbaliga/Shared-Libraries-asoc`](https://github.com/mbaliga/Shared-Libraries-asoc)
-as the `word-graph` package, pulled in through the `shared-libraries` submodule
-and merged into this APK by an asset source-set. The notice stays reproduced here
-because this app still **ships** those bytes; see `shared-libraries/word-graph/NOTICE.md`
-for the package's own copy. G6 is distributed under the MIT License:
+That asset, with `graph.html` and the WordNet-derived `graph/*.tsv`, ships from
+[`mbaliga/Shared-Libraries-asoc`](https://github.com/mbaliga/Shared-Libraries-asoc) as the
+`word-graph` package (the `shared-libraries` submodule, merged into the APK as assets). The
+notice stays here because this app ships those bytes; the package's own copy is
+`shared-libraries/word-graph/NOTICE.md`. G6 is distributed under the MIT License:
 
 ```
 MIT License
@@ -172,29 +184,50 @@ DEALINGS IN THE SOFTWARE.
 
 (Full, current license text: <https://github.com/ggml-org/llama.cpp/blob/master/LICENSE>.)
 
-The JNI bridge in `:llama-native/src/main/cpp/clackpad_llama_jni.cpp` and
-`src/main/cpp/logging.h` is Clackpad's own code, adapted from llama.cpp's
-own maintained Android reference sample
-(`examples/llama.android/lib/src/main/cpp/`) via a sibling app in the same
-owner's app constellation (Nooz, `core/inference/src/main/cpp/`) — the
-adaptation is licensed under Clackpad's own project license, not llama.cpp's;
-only llama.cpp/ggml themselves (fetched as source, compiled unmodified) fall
-under the MIT terms above.
+The JNI bridge (`:llama-native/src/main/cpp/clackpad_llama_jni.cpp`, `logging.h`) is Clackpad's
+own code, adapted from llama.cpp's Android reference sample (`examples/llama.android`) via a
+sibling app (Nooz, `core/inference/src/main/cpp/`); it is under Clackpad's own licence. Only
+llama.cpp/ggml themselves (fetched as source, compiled unmodified) fall under the MIT terms above.
 
 ---
 
 ## Downloadable models (not bundled)
 
-Clackpad's model catalogue (`app/src/main/assets/models_catalogue.json`)
-lists third-party AI models the user may optionally download — none are
-bundled in the app itself. Each entry carries its own `license` field;
-several (the Gemma family, including the one bundled `.task` catalogue
-entry) are licensed under Google's
-[Gemma Terms of Use](https://ai.google.dev/gemma/terms), a more restrictive
-license than MIT/Apache 2.0. See that catalogue file and
-`docs/ARCHITECTURE_NOTES.md` for the full per-model provenance and license
-notes; Clackpad's Settings UI shows each model's license before the user
-downloads it (see `SettingsActivity.confirmAndDownload`).
+Clackpad's model catalogue (`app/src/main/assets/models_catalogue.json`) lists third-party AI
+models the user may optionally download; none are bundled. Each entry carries its own `license`
+field (for example Apache 2.0, MIT, the Llama 3 Community License, the CreativeML Open RAIL
+licences). Several, including the Gemma family, are under Google's
+[Gemma Terms of Use](https://ai.google.dev/gemma/terms), more restrictive than MIT/Apache 2.0.
+`docs/ARCHITECTURE_NOTES.md` has the per-model provenance; Settings shows each model's licence
+before the user downloads it (`SettingsActivity.confirmAndDownload`).
+
+---
+
+## Google ML Kit and MediaPipe
+
+Clackpad uses Google ML Kit (Smart Reply, Translate, Language ID, Digital Ink Recognition, GenAI
+Rewriting and Proofreading) and MediaPipe Tasks GenAI for on-device AI. ML Kit is provided by
+Google under its terms (<https://developers.google.com/ml-kit/terms>); MediaPipe is distributed
+under the Apache License 2.0 (<https://github.com/google-ai-edge/mediapipe/blob/master/LICENSE>).
+Some of these features download a language or model file on first use, performed by Google's
+SDK; text you type is processed on the device.
+
+---
+
+## Android libraries
+
+Clackpad is built with AndroidX (core-ktx, autofill), Google Guava, and the Shizuku API and
+provider (`dev.rikka.shizuku`), distributed under the Apache License, Version 2.0
+(<https://www.apache.org/licenses/LICENSE-2.0>). Google Play Billing
+(`com.android.billingclient`) is used for the optional one-time Pro unlock in Play builds and is
+provided by Google under its own terms; the F-Droid / non-Play flavour does not include it.
+
+---
+
+## Sticker packs
+
+The built-in Bao and Fauna sticker packs (`shared-libraries/stickers`) are original artwork
+supplied by the project owner. They are not covered by any third-party licence.
 
 ---
 
@@ -327,14 +360,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ## Inter (label font of the AI tab's tone cards)
 
-The labels on the AI tab's tone cards (Rephrase, Shorten, Formal, Casual, Fix grammar) are set in
-**Inter Light**, the face of the user's design. A Latin-only subset of the Light weight is bundled as
-`clackpad/app/src/main/assets/fonts/Inter-Light-subset.ttf` (42 KB: Basic Latin, Latin-1 and common
+The labels on the AI tab's tone cards are set in **Inter Light**. A Latin-only subset is bundled
+as `clackpad/app/src/main/assets/fonts/Inter-Light-subset.ttf` (Basic Latin, Latin-1 and common
 punctuation, cut with fontTools from the `@fontsource/inter` 5.3.0 build of Inter 4.001). It is a
-Modified Version of the font under the SIL Open Font License 1.1; Inter declares no Reserved Font
-Name, and the copyright and licence travel with the file: in its own name table, in
-`assets/fonts/Inter-OFL.txt` next to it, here, and in the app under Clackpad Config → About →
-Licenses & Attribution. Glyphs outside the subset fall through to the phone's own fonts.
+Modified Version under the SIL Open Font License 1.1; Inter declares no Reserved Font Name. The
+copyright and licence travel with the file: in its name table, in `assets/fonts/Inter-OFL.txt`,
+here, and in the app's Licences screen.
 
 - **Inter** — Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
 
@@ -345,14 +376,11 @@ reproduced above, in the Noto Sans section, and is identical.
 
 ## FSRS (Free Spaced Repetition Scheduler)
 
-Wordbook flashcard scheduling
-(`clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/Fsrs.kt`) is a hand port of
-**FSRS-6** from the MIT-licensed reference implementation
-[`open-spaced-repetition/py-fsrs`](https://github.com/open-spaced-repetition/py-fsrs)
-v6.3.2, including its published 21 default parameters. A port is a derivative
-work, so MIT's requirement that the notice appear "in all copies or substantial
-portions of the Software" applies here exactly as it would to a vendored copy;
-the notice is reproduced verbatim and in full below.
+Wordbook flashcard scheduling (`clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/Fsrs.kt`) is a
+hand port of **FSRS-6** from the MIT-licensed reference implementation
+[`open-spaced-repetition/py-fsrs`](https://github.com/open-spaced-repetition/py-fsrs) v6.3.2,
+including its 21 default parameters. A port is a derivative work, so MIT's notice requirement
+applies as to a vendored copy; the notice is reproduced in full below.
 
 Ported from py-fsrs (MIT) only. Deliberately **not** from `ankitects/anki` or
 `ankidroid/Anki-Android`, which are AGPL-3.0 / GPL-3.0 — see the provenance

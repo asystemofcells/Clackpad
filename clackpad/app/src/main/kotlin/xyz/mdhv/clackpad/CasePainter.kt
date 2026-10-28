@@ -944,7 +944,7 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
      * is dead — `chinEl.textContent=chinLabel()` at ~10938 is the only text
      * path outside the tip ticker/dot-matrix modes, and `chinLabel()` (4654)
      * unconditionally `return 'BALIGA'` regardless of `CFG.proUnlocked`), so
-     * every reference board's chin reads "BALIGA", not "mdhv.xyz". Draw
+     * every reference board's chin reads "BALIGA", not a site address. Draw
      * [chinText] (`CFG.chinText`, when the caller set one) or else
      * [SkinTheme.chinLabel] — both go through the same 30px/700/.28em
      * engraved-label styling `.cpchin`'s own base rule declares (440-445);

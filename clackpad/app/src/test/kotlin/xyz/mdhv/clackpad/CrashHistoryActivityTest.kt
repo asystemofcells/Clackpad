@@ -141,7 +141,7 @@ class CrashHistoryActivityTest {
         assertNotNull(mail)
         assertEquals(Intent.ACTION_SENDTO, mail!!.action)
         assertEquals("mailto:", mail.data.toString())
-        assertEquals("clackpad@asystemofcells.com", mail.getStringArrayExtra(Intent.EXTRA_EMAIL)?.firstOrNull())
+        assertEquals(HouseBrand.SUPPORT_EMAIL, mail.getStringArrayExtra(Intent.EXTRA_EMAIL)?.firstOrNull())
         assertTrue(mail.getStringExtra(Intent.EXTRA_TEXT)!!.contains("email me"))
     }
 
@@ -159,7 +159,7 @@ class CrashHistoryActivityTest {
         val mail = chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
         val body = mail.getStringExtra(Intent.EXTRA_TEXT)!!
         assertTrue("expected both reports in the combined body", body.contains("alpha") && body.contains("beta"))
-        assertEquals("clackpad@asystemofcells.com", mail.getStringArrayExtra(Intent.EXTRA_EMAIL)?.firstOrNull())
+        assertEquals(HouseBrand.SUPPORT_EMAIL, mail.getStringArrayExtra(Intent.EXTRA_EMAIL)?.firstOrNull())
     }
 
     @Test

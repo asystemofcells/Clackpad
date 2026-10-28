@@ -9,6 +9,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -34,9 +35,8 @@ class JotSettingsTest {
     }
 
     @Test fun `the graph licence notice ships where the app lists licences`() {
-        val a = Robolectric.buildActivity(SettingsActivity::class.java).get()
-        val m = SettingsActivity::class.java.getDeclaredMethod("g6Notice").also { it.isAccessible = true }
-        val notice = m.invoke(a) as String
+        val c = LicenceCatalog.all.first { it.id == "antv-g6" }
+        val notice = LicenceCatalog.fullText(RuntimeEnvironment.getApplication(), c)
         assertTrue(notice, notice.startsWith("MIT License") && notice.contains("Alipay.inc"))
     }
 }
