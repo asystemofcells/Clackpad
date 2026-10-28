@@ -233,6 +233,7 @@ object EmojiCatalog {
      */
     fun recordRecent(context: Context, emoji: String, privateMode: Boolean) {
         if (privateMode || emoji.isEmpty()) return
+        runCatching { AnalyticsCollector.get(context).emoji(emoji) }   // Analytics & Trends: a count (and, at word level, which)
         val list = recentEmoji(context).toMutableList()
         list.remove(emoji)
         list.add(0, emoji)

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ (android:dataExtractionRules): cloud backup AND device-to-device transfer. Same intent as backup_rules.xml:
+     everything that was backed up before still is; only Analytics & Trends' database and preferences are left behind. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="database" path="analytics.db" />
+        <exclude domain="database" path="analytics.db-journal" />
+        <exclude domain="database" path="analytics.db-wal" />
+        <exclude domain="database" path="analytics.db-shm" />
+        <exclude domain="sharedpref" path="clackpad_analytics.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="database" path="analytics.db" />
+        <exclude domain="database" path="analytics.db-journal" />
+        <exclude domain="database" path="analytics.db-wal" />
+        <exclude domain="database" path="analytics.db-shm" />
+        <exclude domain="sharedpref" path="clackpad_analytics.xml" />
+    </device-transfer>
+</data-extraction-rules>

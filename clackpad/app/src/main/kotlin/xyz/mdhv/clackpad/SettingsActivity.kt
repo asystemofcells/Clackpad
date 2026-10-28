@@ -439,6 +439,12 @@ class SettingsActivity : Activity() {
      *  the keyboard sends "Clackpad Pro" plus the perk's name: the same
      *  guided upsell as proGate (the name capped, as this is exported). */
     private fun handleDeepLink(intent: Intent?) {
+        // "analytics" names a whole separate Activity (like the search entry above), not a Section.
+        if (intent?.getStringExtra("section") == "analytics") {
+            consumeLaunchIntent()
+            rootFrame?.post { startActivity(Intent(this, AnalyticsActivity::class.java)) }
+            return
+        }
         val (id, anchor) = deepLinkTarget(intent) ?: return
         intent?.getStringExtra("pro_feature")?.takeIf { it.isNotBlank() && !isPro() }
             ?.let { proToast(it.take(40)) }
@@ -537,40 +543,61 @@ class SettingsActivity : Activity() {
         performBackNavigation()
     }
 
-    // ── Config | Dictionary pill (item2-a) ──────────────────────────────────
-    /** Mirror of DictionaryActivity's own placePill() -- deliberately
-     *  duplicated rather than shared, since the two Activities share no
-     *  code (see the note near DictionaryActivity's Dict-vs-native
-     *  separation). "Config" is selected and inert here; "Word" opens the
-     *  Dictionary with the same plain Intent the Dictionary home row uses. */
-    private fun configWordPill(d: Float): View {
-        val track = LinearLayout(this).apply {
+    // ── The app's three sections (Customization | Dictionary & Thesaurus | Analytics & Trends) ──────────────
+    /**
+     * The landing band at the top of Config's home: the app has three sections and three reasons to come back, and this
+     * is where they sit side by side. It replaces the old two-segment Config | Word pill (Dictionary's header keeps its own).
+     * Customization IS this screen (selected, inert); the other two open their own Activities with the same plain Intents the
+     * list rows below them use. It deliberately is NOT a new launcher Activity: the launcher, the deep links
+     * (`section`/`anchor` extras), the keyboard's Settings buttons, the shortcuts and the file-manager import all still land on
+     * [SettingsActivity] exactly as before. Each tile is at least 96 dp tall and labelled for TalkBack.
+     */
+    private fun homeSectionTiles(d: Float): View {
+        val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = GradientDrawable().apply { cornerRadius = 16*d; setColor(SEG); setStroke((1*d).toInt(), Color.parseColor("#23202F")) }
-            setPadding((2*d).toInt(), (2*d).toInt(), (2*d).toInt(), (2*d).toInt())
-        }
-        fun seg(label: String, selected: Boolean, onClick: () -> Unit): TextView = TextView(this).apply {
-            text = label; textSize = 12.5f
-            setPadding((11*d).toInt(), (5*d).toInt(), (11*d).toInt(), (5*d).toInt())
-            isClickable = true
-            if (selected) {
-                background = GradientDrawable().apply { cornerRadius = 13*d; setColor(SEGSEL) }
-                setTextColor(FG); setTypeface(null, Typeface.BOLD)
-            } else {
-                background = null; setTextColor(Color.parseColor("#8E8E9A"))
-            }
-            setOnClickListener { onClick() }
-        }
-        track.addView(seg("Config", selected = true) {})
-        track.addView(seg("Word", selected = false) {
-            startActivity(Intent(this, DictionaryActivity::class.java))
-        })
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_HORIZONTAL
-            addView(track)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { bottomMargin = (14*d).toInt() }
         }
+        fun tile(title: String, sub: String, icon: String, selected: Boolean, desc: String, onClick: () -> Unit): View =
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = (96*d).toInt()
+                setPadding((6*d).toInt(), (12*d).toInt(), (6*d).toInt(), (10*d).toInt())
+                background = GradientDrawable().apply {
+                    cornerRadius = 16*d; setColor(if (selected) SEGSEL else CARD)
+                    setStroke((1*d).toInt().coerceAtLeast(1), if (selected) ACCENT else Color.parseColor("#23202F"))
+                }
+                isClickable = true; isFocusable = true
+                contentDescription = desc + if (selected) ", selected" else ""
+                tag = "section-tile:" + title
+                addView(iconView(icon, 26, if (selected) ACCENT else FG, d).apply {
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                })
+                addView(TextView(this@SettingsActivity).apply {
+                    text = title; textSize = 13f; setTextColor(FG); setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
+                    setPadding(0, (6*d).toInt(), 0, 0); maxLines = 3
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                })
+                addView(TextView(this@SettingsActivity).apply {
+                    text = sub; textSize = 11f; setTextColor(SUB); gravity = Gravity.CENTER; maxLines = 2
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                })
+                setOnClickListener { onClick() }
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    val m = (4*d).toInt(); setMargins(m, 0, m, 0)
+                }
+            }
+        row.addView(tile("Customization", "Keys, looks, gestures", "ic_appearance", true,
+            "Customization. Keys, looks and gestures. You are here.") {})
+        row.addView(tile("Dictionary & Thesaurus", "Words, meanings, graph", "ic_language", false,
+            "Dictionary and Thesaurus. Look up words and see how they connect.") {
+            startActivity(Intent(this, DictionaryActivity::class.java))
+        })
+        row.addView(tile("Analytics & Trends", "Speed, words, habits", "ic_trends", false,
+            "Analytics and Trends. Your typing speed, favourite words and habits, kept on this phone.") {
+            startActivity(Intent(this, AnalyticsActivity::class.java))
+        })
+        return row
     }
 
     // ── navigation ───────────────────────────────────────────────────────────
@@ -587,7 +614,7 @@ class SettingsActivity : Activity() {
             letterSpacing = 0.08f; gravity = Gravity.CENTER
             setPadding(0, (10*d).toInt(), 0, (18*d).toInt())
         })
-        contentHolder.addView(configWordPill(d))
+        contentHolder.addView(homeSectionTiles(d))
         // HEALTH-RECOVERY H4b — first thing under the title, and ONLY when the
         // keyboard actually degraded in the last 48 hours. Null on every ordinary
         // launch, so a happy user's home screen is byte-for-byte what it was.
@@ -610,6 +637,7 @@ class SettingsActivity : Activity() {
                 // so Dictionary stays reachable as an ordinary row even mid-setup.
                 listHolder.addView(dictionaryHomeRow(d))
                 listHolder.addView(notesHomeRow(d))
+                listHolder.addView(analyticsHomeRow(d))
                 return
             }
             val hits = searchSettings(query)
@@ -700,6 +728,7 @@ class SettingsActivity : Activity() {
                 // "dictionary" names a whole separate Activity, not a Section.
                 if (h.section == "dictionary") startActivity(Intent(this@SettingsActivity, DictionaryActivity::class.java))
                 else if (h.section == "notes") startActivity(Intent(this@SettingsActivity, NotesActivity::class.java))
+                else if (h.section == "analytics") startActivity(Intent(this@SettingsActivity, AnalyticsActivity::class.java))
                 else showSection(h.section, h.anchor)
             }
         }
@@ -709,6 +738,7 @@ class SettingsActivity : Activity() {
         row.addView(TextView(this).apply {
             val sec = if (h.section == "dictionary") "Dictionary"
                       else if (h.section == "notes") "Notes"
+                      else if (h.section == "analytics") "Analytics & Trends"
                       else SECTIONS.firstOrNull { it.id == h.section }?.title ?: h.section
             text = "in $sec"; textSize = 12f; setTextColor(SUB)
         })
@@ -828,7 +858,10 @@ class SettingsActivity : Activity() {
         // of calling showSection.
         SearchEntry("dictionary", "Dictionary & Thesaurus", null, "dictionary thesaurus lookup word define definition meaning synonym antonym wordnet wordbook"),
         // "notes" is a separate Activity too (NotesActivity), special-cased in searchResultRow like "dictionary".
-        SearchEntry("notes", "Notes", null, "notes jot jotpad note idea ideas save as note markdown text file open txt md graph links tags notepad")
+        SearchEntry("notes", "Notes", null, "notes jot jotpad note idea ideas save as note markdown text file open txt md graph links tags notepad"),
+        // "analytics" is a separate Activity too (AnalyticsActivity), special-cased in searchResultRow.
+        SearchEntry("analytics", "Analytics & Trends", null, "analytics trends statistics stats typing speed wpm words per minute most used words word graph spelling mistakes typos lookups searching apps languages vernacular insights export data insights streak"),
+        SearchEntry("privacy", "Analytics switch and data", "Analytics & Trends", "analytics trends count typing remember words delete analytics data frequent words suggestions ai rewrites export collection master switch")
     )
 
     /** All query words must match (prefix) somewhere in title+synonyms+section. */
@@ -1229,6 +1262,28 @@ class SettingsActivity : Activity() {
         })
         row.addView(TextView(this).apply {
             text = "  on this device only"; textSize = 12.5f; setTextColor(SUB)
+        })
+        return row
+    }
+
+    /** Analytics & Trends: the third section, a plain row beside Dictionary and Notes. Off until the user turns it on there. */
+    private fun analyticsHomeRow(d: Float): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding((10*d).toInt(), (15*d).toInt(), (10*d).toInt(), (15*d).toInt())
+            isClickable = true
+            background = GradientDrawable().apply { cornerRadius = 14*d; setColor(Color.TRANSPARENT) }
+            contentDescription = "Analytics and Trends. Typing speed, favourite words and habits, on this device only."
+            setOnClickListener { startActivity(Intent(this@SettingsActivity, AnalyticsActivity::class.java)) }
+        }
+        row.addView(iconView("ic_trends", 26, FG, d).apply {
+            (layoutParams as LinearLayout.LayoutParams).rightMargin = (18*d).toInt()
+        })
+        row.addView(TextView(this).apply {
+            text = "Analytics & Trends"; textSize = 18f; setTextColor(FG)
+        })
+        row.addView(TextView(this).apply {
+            text = if (AnalyticsSettings.isOn(this@SettingsActivity)) "  on" else "  off"; textSize = 12.5f; setTextColor(SUB)
         })
         return row
     }
@@ -6022,6 +6077,8 @@ class SettingsActivity : Activity() {
             Opt("5m", "5 Minutes", seg = "5 min")
         ), d, "Keeps a short, in-memory copy of text you typed and then deleted, so you can restore it from the Recovery tab. Only holds what you typed here — never pasted or autofilled text, and nothing from password or incognito fields. At most 5 entries, shown as •••• until you tap to reveal, never written to storage, and cleared when the keyboard restarts."))
 
+        buildAnalyticsPrivacy(d)
+
         add(sectionHeader("Curated presets", d))
         add(hintRow("Checks for known password-manager apps to suggest privacy rules.", d,
             more = "Not banking apps — too many to keep current. Asks before adding any rule for an app it finds installed."))
@@ -6042,6 +6099,47 @@ class SettingsActivity : Activity() {
 
         buildNetworkActivity(d)
     }
+
+    /**
+     * Analytics & Trends' switches, where the other privacy choices live. All OFF until the user turns them on (here, or from
+     * the explanation on Analytics' first visit). They are stored in `clackpad_analytics`, not in `clackpad_prefs`, so they
+     * are not part of a config export and not restored from a backup (docs/ANALYTICS.md).
+     */
+    private fun buildAnalyticsPrivacy(d: Float) {
+        add(sectionHeader("Analytics & Trends", d,
+            "Counts how you type (speed, words, apps, languages) so the Analytics screen can show trends. Off by default. Nothing is counted in password, incognito or no-suggestions fields or in apps set to never learn or force incognito. Stored only on this phone, not backed up, never sent anywhere; the only way out is the Export you press."))
+        fun toggle(label: String, hint: String, get: () -> Boolean, set: (Boolean) -> Unit, enabled: () -> Boolean = { true }): View {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = (56*d).toInt(); setPadding(0, (6*d).toInt(), 0, (6*d).toInt())
+            }
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(TextView(this).apply { text = label; textSize = 16f; setTextColor(FG) })
+            col.addView(TextView(this).apply { text = hint; textSize = 12.5f; setTextColor(HINT) })
+            row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = (10*d).toInt() })
+            row.addView(android.widget.Switch(this).apply {
+                isChecked = get(); isEnabled = enabled(); contentDescription = label
+                minimumHeight = (48*d).toInt(); minimumWidth = (48*d).toInt()
+                setOnCheckedChangeListener { _, on -> set(on); showSection("privacy") }
+            })
+            return row
+        }
+        add(toggle("Count my typing", "The master switch. Off: nothing is recorded.",
+            { AnalyticsSettings.isOn(this) }, { AnalyticsSettings.setOn(this, it) }))
+        add(toggle("Remember which words", "Needed for top words, mistakes, lookups and the word graph.",
+            { prefs0().getBoolean(AnalyticsSettings.KEY_WORDS, false) }, { AnalyticsSettings.setWordLevel(this, it) }, { AnalyticsSettings.isOn(this) }))
+        add(toggle("Use my frequent words to improve suggestions and AI rewrites", "Off by default. On-device only; never sent to an online service.",
+            { prefs0().getBoolean(AnalyticsSettings.KEY_USE_WORDS, false) }, { AnalyticsSettings.setUseWords(this, it) }, { AnalyticsSettings.wordLevel(this) }))
+        add(actionButton("Open Analytics & Trends", d) { startActivity(Intent(this, AnalyticsActivity::class.java)) })
+        add(linkAction("Delete all analytics data", d) {
+            android.app.AlertDialog.Builder(this).setTitle("Delete all analytics data?")
+                .setMessage("Everything analytics has counted is removed from this phone. Collection stays on or off as you set it.")
+                .setPositiveButton("Delete") { _, _ -> AnalyticsSettings.deleteAll(this); toast("Analytics data deleted."); showSection("privacy") }
+                .setNegativeButton("Cancel", null).show()
+        })
+    }
+
+    private fun prefs0() = AnalyticsSettings.prefs(this)
 
     /**
      * P2.5b — "Privacy activity" view onto the P2.5a network-egress audit log

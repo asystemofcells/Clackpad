@@ -40,10 +40,10 @@ object LocalModelAi {
     }
 
     fun rewrite(ctx: Context, text: String, tone: String, onResult: (String) -> Unit, onError: (String) -> Unit) =
-        run(ctx, "${systemFor(tone)} Reply with ONLY the rewritten text.\n\nMessage:\n$text", onResult, onError)
+        run(ctx, "${systemFor(tone)} Reply with ONLY the rewritten text." + AnalyticsBoost.vocabularyHint() + "\n\nMessage:\n$text", onResult, onError)
 
     fun complete(ctx: Context, context: String, onResult: (String) -> Unit, onError: (String) -> Unit) =
-        run(ctx, "Continue the following text naturally with a SHORT continuation (a few words to one sentence). Reply with ONLY the continuation.\n\n$context", onResult, onError)
+        run(ctx, "Continue the following text naturally with a SHORT continuation (a few words to one sentence). Reply with ONLY the continuation." + AnalyticsBoost.vocabularyHint() + "\n\n$context", onResult, onError)
 
     /** targetLangName is a plain display name (e.g. "Spanish"), not a BCP-47 tag. */
     fun translate(ctx: Context, text: String, targetLangName: String, onResult: (String) -> Unit, onError: (String) -> Unit) =

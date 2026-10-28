@@ -66,10 +66,10 @@ object LocalGgufAi {
     }
 
     fun rewrite(ctx: Context, text: String, tone: String, onResult: (String) -> Unit, onError: (String) -> Unit) =
-        run(ctx, "${systemFor(tone)} Reply with ONLY the rewritten text.", text, onResult, onError)
+        run(ctx, "${systemFor(tone)} Reply with ONLY the rewritten text." + AnalyticsBoost.vocabularyHint(), text, onResult, onError)
 
     fun complete(ctx: Context, context: String, onResult: (String) -> Unit, onError: (String) -> Unit) =
-        run(ctx, "Continue the following text naturally with a SHORT continuation (a few words to one sentence). Reply with ONLY the continuation.", context, onResult, onError)
+        run(ctx, "Continue the following text naturally with a SHORT continuation (a few words to one sentence). Reply with ONLY the continuation." + AnalyticsBoost.vocabularyHint(), context, onResult, onError)
 
     private fun run(ctx: Context, systemPrompt: String, userPrompt: String, onResult: (String) -> Unit, onError: (String) -> Unit) {
         val f = modelFile(ctx)

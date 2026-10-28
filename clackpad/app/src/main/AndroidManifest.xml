@@ -20,6 +20,15 @@
         <package android:name="com.whatsapp" />
         <package android:name="org.telegram.messenger" />
         <package android:name="org.thoughtcrime.securesms" />
+        <!-- Analytics & Trends > "Apps you type in": show an app's name and icon instead of its package name.
+             Package visibility on Android 11+ hides apps that are not declared; this declares only "apps that have a
+             launcher icon" (the same set the home screen shows). It is NOT QUERY_ALL_PACKAGES and requests no
+             permission, and nothing about installed apps is recorded or sent: the screen looks up only the package
+             names the keyboard itself saw (EditorInfo.packageName). Without it the screen falls back to package names. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
     <!-- Occasional discovery tips in the notification shade (best-effort) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -41,6 +50,8 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Theme.HorizKeeb"
         android:supportsRtl="false"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true">
 
         <!-- Clackpad Config is the app's landing screen (launcher). No action bar:
@@ -194,6 +205,22 @@
                 <data android:mimeType="text/x-markdown" />
             </intent-filter>
         </activity>
+
+        <!-- ANALYTICS & TRENDS (docs/ANALYTICS.md): the third section of the app, beside Customization (Settings) and
+             Dictionary & Thesaurus. Off until the user turns it on from its first-visit explanation. Internal screens, not
+             exported: AnalyticsActivity (cards, charts, export) and AnalyticsGraphActivity (the word graph, which hosts the
+             same shared word-graph page as the Notes graph). -->
+        <activity
+            android:name=".AnalyticsActivity"
+            android:label="Analytics &amp; Trends"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
+
+        <activity
+            android:name=".AnalyticsGraphActivity"
+            android:label="My Word Graph"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
 
         <activity
             android:name=".ReviewActivity"
