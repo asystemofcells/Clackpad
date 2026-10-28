@@ -50,13 +50,9 @@ class SettingsHelpGuardTest {
             "privacy" to setOf("About Text recovery", "About Per-app rules"),
         )
 
-        /** Required licence notices in About: legal text, not help, so outside the 5% budget. */
-        val LEGAL_NOTICES: Set<String> = setOf(
-            "About WordNet — Princeton University",
-            "About FSRS — Open Spaced Repetition",
-            "About AntV G6 — Alipay (MIT)",
-            "About Inter — The Inter Project Authors (SIL OFL 1.1)",
-        )
+        /** Licence notices moved to the Licences screen (LicencesActivity, covered by LicenceCatalogTest),
+         *  so About carries no licence (i) icons any more. */
+        val LEGAL_NOTICES: Set<String> = emptySet()
 
         /** Section ids in the order Settings lists them. */
         val SECTION_IDS = listOf(
@@ -70,6 +66,8 @@ class SettingsHelpGuardTest {
          * Matched by prefix so a count or name inside the line may vary.
          */
         val ALLOWED_PROSE: List<String> = listOf(
+            // About: the house card's brand tagline (HouseBrand.STEM_LINE)
+            "Cells interlinked within one stem.",
             // About > Licenses & Attribution (required attribution lines and the notices themselves)
             "Word meanings, synonyms and antonyms come from Princeton WordNet",
             "Wordbook review scheduling uses FSRS-6",
