@@ -590,7 +590,13 @@ Also included:
   and never fires when there's no live input connection.
 - **Password/username generator** with a length slider
 - **Clipboard history** with per-item delete and clear-all
-- **Cross-promo** to other apps from the same maker, as a coverflow
+- **The house** — About lists the whole asystemofcells suite (15 apps, grouped by the
+  site's four cell types, each with the site's one-liner and status, tap to open its page in
+  the browser) from a bundled, dated list; nothing is fetched. A small Google Play row shows
+  each app's store state (and a rating only if one is recorded, none today). See
+  `docs/BRANDING.md`.
+- **Licences & attribution** — a compact list (six collapsible groups, one row per
+  component) with each full licence text one tap away in a bottom sheet
 
 ---
 

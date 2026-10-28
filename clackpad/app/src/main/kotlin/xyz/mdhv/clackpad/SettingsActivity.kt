@@ -56,12 +56,12 @@ import dev.aarso.crashrecovery.CrashRecovery
 class SettingsActivity : Activity() {
 
     private val PREFS  = "clackpad_prefs"
-    // The one support address the app ever offers. Already the address printed on
-    // the About screen ("Email: clackpad@asystemofcells.com"); named here so the crash-recovery
-    // screen and the health card's "Share report" hand out the SAME one instead of
-    // each re-typing it. Nothing is ever sent to it without an explicit tap — the
-    // share paths are all Intent hand-offs to the user's own mail/share app.
-    private val SUPPORT_EMAIL = "clackpad@asystemofcells.com"
+    // The one support address the app ever offers: the address the asystemofcells /contact
+    // page gives (HouseBrand.SUPPORT_EMAIL), the one printed on the About screen. Named here
+    // so the crash-recovery screen and the health card's "Share report" hand out the SAME one.
+    // Nothing is ever sent to it without an explicit tap — the share paths are all Intent
+    // hand-offs to the user's own mail/share app.
+    private val SUPPORT_EMAIL = HouseBrand.SUPPORT_EMAIL
     private val BG     = Color.parseColor("#000000")
     private val CARD   = Color.parseColor("#101018")
     private val SEG    = Color.parseColor("#15131D")
@@ -827,8 +827,9 @@ class SettingsActivity : Activity() {
         SearchEntry("privacy", "Clipboard history", "Clipboard history", "clipboard retention expiry delete paste history keep clear"),
         SearchEntry("privacy", "Text recovery", "Text recovery", "restore deleted typed lost text undo history memory"),
         SearchEntry("privacy", "Per-app privacy rules", "Per-app rules", "incognito never learn private apps password manager block clipboard"),
-        SearchEntry("about", "About Clackpad", null, "version links privacy policy website contact apps"),
-        SearchEntry("about", "Licenses & Attribution", "Licenses & Attribution", "licenses attribution wordnet princeton credits open source dictionary thesaurus fsrs spaced repetition mit open spaced repetition"),
+        SearchEntry("about", "About Clackpad", null, "version links privacy policy website contact asystemofcells house suite apps"),
+        SearchEntry("about", "The house", "The house", "asystemofcells apps suite family nooz odyssey crocodyl animalcules hyle cells"),
+        SearchEntry("about", "Licences & attribution", "Licences & attribution", "licences licenses attribution wordnet princeton credits open source dictionary thesaurus fsrs spaced repetition mit open spaced repetition noto inter fonts kanjivg jmdict llama ml kit"),
         // "dictionary" isn't one of SECTIONS — it's a whole separate Activity — so
         // searchResultRow special-cases this id to launch DictionaryActivity instead
         // of calling showSection.
@@ -4280,7 +4281,7 @@ class SettingsActivity : Activity() {
         add(sectionHeader("Personal Dictionary", d))
         addOpt(EditText(this).apply {
             setText((prefs.getString("user_words", "") ?: "").replace(",", "\n"))
-            hint = "clackpad\nmdhv\nbaliga"
+            hint = "clackpad\nasystemofcells\nbaliga"
             setTextColor(FG); setHintTextColor(Color.parseColor("#555566")); textSize = 15f
             setBackgroundColor(CARD)
             setPadding((12*d).toInt(), (12*d).toInt(), (12*d).toInt(), (12*d).toInt())
@@ -6610,147 +6611,10 @@ class SettingsActivity : Activity() {
         })
     }
 
-    /**
-     * Princeton WordNet 3.0 licence, verbatim.
-     *
-     * The grant is conditioned on this notice — "including the disclaimer" —
-     * appearing on ALL copies "including modifications". assets/defs/ is a
-     * reformatted subset of WordNet (glosses and synsets), and reformatting does
-     * not discharge the obligation, it inherits it. So this ships in full rather
-     * than as a one-line credit, and it is shown regardless of Pro state because
-     * the data is in the binary either way.
-     *
-     * Note the no-publicity clause: this is NOTICE, which is required. It is not
-     * licence to use Princeton's name in the Play listing or any marketing copy,
-     * which the same paragraph forbids.
-     */
-    /**
-     * FSRS-6 (`Fsrs.kt`) is a hand port of the MIT-licensed py-fsrs reference
-     * implementation. MIT requires the copyright notice and permission notice
-     * be included in all copies or substantial portions of the Software, and a
-     * port is a derivative work, so the notice is reproduced verbatim and in
-     * full here — same treatment as the WordNet notice below.
-     */
-    /**
-     * Multilingual dictionary / stroke-order attribution.
-     *
-     * EDRDG's licence is explicit that a smartphone app incorporating the data
-     * must acknowledge it "in an 'About' or similar page/screen", and separately
-     * that an on-screen dictionary display must carry the acknowledgement on each
-     * screen (that second one is handled by MultiLangDict.sourceLine, which the
-     * Dictionary screen renders at the foot of every result). It also requires a
-     * documented procedure for updating the data at least monthly —
-     * scripts/build_multilang_dict.sh is that procedure. See NOTICE.md.
-     */
-    private val MLDICT_NOTICE = """
-        Japanese dictionary data is from JMdict/KANJIDIC2, Copyright (C) James
-        William BREEN and The Electronic Dictionary Research and Development
-        Group, used under CC BY-SA 4.0. Chinese data is from CC-CEDICT, used
-        under CC BY-SA 4.0. Stroke-order graphics are from KanjiVG, Copyright
-        (C) Ulrich Apel, used under CC BY-SA 3.0. German, French, Italian,
-        Spanish, Korean and Arabic data is extracted from Wiktionary via
-        Wiktextract, used under CC BY-SA 4.0.
-
-        All of this data is bundled in the app and used entirely offline.
-        Share-alike applies to these data files, which remain available under
-        their original licences.
-    """.trimIndent()
-
-    /** AntV G6's MIT licence, from the text file the shared word-graph package ships next to g6.min.js (vendor/g6-LICENSE.txt). */
-    private fun g6Notice(): String = runCatching {
-        assets.open("vendor/g6-LICENSE.txt").bufferedReader().use { it.readText().trim() }
-    }.getOrDefault("AntV G6, Copyright (c) 2018 Alipay.inc. MIT License: https://github.com/antvis/G6/blob/v5/LICENSE")
-
-    /** Inter's copyright and the SIL OFL 1.1, from the text file that ships next to the font (assets/fonts/Inter-OFL.txt). */
-    private fun interNotice(): String = runCatching {
-        assets.open("fonts/Inter-OFL.txt").bufferedReader().use { it.readText().trim() }
-    }.getOrDefault("Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter). Licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org")
-
-    private val FSRS_NOTICE = """
-        MIT License
-
-        Copyright (c) 2022 Open Spaced Repetition
-
-        Permission is hereby granted, free of charge, to any person obtaining a copy
-        of this software and associated documentation files (the "Software"), to deal
-        in the Software without restriction, including without limitation the rights
-        to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-        copies of the Software, and to permit persons to whom the Software is
-        furnished to do so, subject to the following conditions:
-
-        The above copyright notice and this permission notice shall be included in all
-        copies or substantial portions of the Software.
-
-        THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-        IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-        FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-        AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-        LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-        OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-        SOFTWARE.
-    """.trimIndent()
-
-    private val WORDNET_NOTICE = """
-        WordNet Release 3.0
-
-        This software and database is being provided to you, the LICENSEE, by Princeton \
-        University under the following license. By obtaining, using and/or copying this \
-        software and database, you agree that you have read, understood, and will comply \
-        with these terms and conditions.:
-
-        Permission to use, copy, modify and distribute this software and database and its \
-        documentation for any purpose and without fee or royalty is hereby granted, provided \
-        that you agree to comply with the following copyright notice and statements, including \
-        the disclaimer, and that the same appear on ALL copies of the software, database and \
-        documentation, including modifications that you make for internal use or for distribution.
-
-        WordNet 3.0 Copyright 2006 by Princeton University. All rights reserved.
-
-        THIS SOFTWARE AND DATABASE IS PROVIDED "AS IS" AND PRINCETON UNIVERSITY MAKES NO \
-        REPRESENTATIONS OR WARRANTIES, EXPRESS OR IMPLIED. BY WAY OF EXAMPLE, BUT NOT \
-        LIMITATION, PRINCETON UNIVERSITY MAKES NO REPRESENTATIONS OR WARRANTIES OF MERCHANT- \
-        ABILITY OR FITNESS FOR ANY PARTICULAR PURPOSE OR THAT THE USE OF THE LICENSED SOFTWARE, \
-        DATABASE OR DOCUMENTATION WILL NOT INFRINGE ANY THIRD PARTY PATENTS, COPYRIGHTS, \
-        TRADEMARKS OR OTHER RIGHTS.
-
-        The name of Princeton University or Princeton may not be used in advertising or \
-        publicity pertaining to distribution of the software and/or database. Title to \
-        copyright in this software, database and any associated documentation shall at all \
-        times remain with Princeton University and LICENSEE agrees to preserve same.
-    """.trimIndent().replace("\\\n        ", " ")
-
     private fun buildAbout(d: Float) {
-        // Immersive hero: the keycap mark front and centre, name, version pill.
-        val hero = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, (26*d).toInt(), 0, (14*d).toInt())
-        }
-        // The dedicated full-colour Clackpad mark (no adaptive-icon mask or padding),
-        // so the full keycap shows uncropped and unclipped.
-        val logoId = resources.getIdentifier("clackpad_logo", "drawable", packageName)
-            .takeIf { it != 0 } ?: resources.getIdentifier("ic_launcher_foreground", "mipmap", packageName)
-        if (logoId != 0) hero.addView(ImageView(this).apply {
-            setImageResource(logoId)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            adjustViewBounds = true
-            layoutParams = LinearLayout.LayoutParams((132*d).toInt(), (132*d).toInt())
-                .apply { bottomMargin = (10*d).toInt() }
-        })
-        hero.addView(TextView(this).apply {
-            text = "Clackpad"; textSize = 30f; setTextColor(FG)
-            setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
-            letterSpacing = 0.04f
-        })
-        hero.addView(TextView(this).apply {
-            // Build number alongside the version name — same "name (code)"
-            // shape FarewellActivity/the crash-report export already use
-            // (BuildConfig.VERSION_NAME/VERSION_CODE there); this is the
-            // user-facing counterpart to that technical one.
-            text = "Version ${appVersion()} (build ${BuildConfig.VERSION_CODE})"
-            textSize = 12.5f; setTextColor(SUB)
-            gravity = Gravity.CENTER; setPadding(0, (4*d).toInt(), 0, 0)
-        })
-        add(hero)
+        // The hero, the house card and everything after the language picker live in
+        // AboutSection (asystemofcells branding; see docs/BRANDING.md).
+        add(AboutSection.hero(this, d, "Version ${appVersion()} (build ${BuildConfig.VERSION_CODE})"))
 
         add(sectionHeader("Interface Language", d))
         if (android.os.Build.VERSION.SDK_INT >= 33) {
@@ -6771,196 +6635,11 @@ class SettingsActivity : Activity() {
             add(hint("Follows the system language on this Android version.", d))
         }
 
-        add(sectionHeader("Contact", d))
-        add(stepLink("Email: clackpad@asystemofcells.com", "mailto:clackpad@asystemofcells.com", d))
-
-        add(sectionHeader("Support", d))
-        add(appCard("ic_tipjar", "Tip Jar", "If Clackpad's useful to you, buy me a coffee.",
-            "https://ko-fi.com/asystemofcells", d))
-
-        add(sectionHeader("More from asystemofcells", d))
-        add(appShowcaseCoverflow(d))
-
-        add(sectionHeader("Licenses & Attribution", d))
-        add(hint("Word meanings, synonyms and antonyms come from Princeton WordNet 3.0.", d))
-        add(stepLink("WordNet — Princeton University", "https://wordnet.princeton.edu", d, WORDNET_NOTICE))
-        add(hint("Wordbook review scheduling uses FSRS-6, ported from the MIT-licensed py-fsrs reference implementation.", d))
-        add(stepLink("FSRS — Open Spaced Repetition", "https://github.com/open-spaced-repetition/py-fsrs", d, FSRS_NOTICE))
-        // The Notes graph (and the Dictionary's word graph) draw with AntV G6, vendored in the shared word-graph package.
-        // Its MIT notice must travel with the binary (shared-libraries/word-graph/NOTICE.md); the text ships next to it.
-        add(hint("The Notes graph and the word graph are drawn with AntV G6 (MIT licence), bundled and used entirely offline.", d))
-        add(stepLink("AntV G6 — Alipay (MIT)", "https://g6.antv.antgroup.com", d, g6Notice()))
-        add(hint("The AI tab's tone cards are lettered in Inter Light (a Latin subset of the font is bundled).", d))
-        add(stepLink("Inter — The Inter Project Authors (SIL OFL 1.1)", "https://github.com/rsms/inter", d, interNotice()))
-
-        // Multilingual dictionary + stroke order. EDRDG's licence requires the
-        // acknowledgement in an About screen specifically, on top of the
-        // per-screen source line the Dictionary itself shows; the other corpora
-        // are CC BY-SA and want attribution too. Full texts in NOTICE.md.
-        add(hint("Dictionary lookup for German, French, Italian, Spanish, Japanese, " +
-                 "Korean, Chinese and Arabic uses bundled, offline data:", d))
-        add(stepLink("JMdict & KANJIDIC2 — EDRDG (CC BY-SA 4.0)", "https://www.edrdg.org/edrdg/licence.html", d))
-        add(stepLink("CC-CEDICT — MDBG (CC BY-SA 4.0)", "https://www.mdbg.net/chinese/dictionary?page=cc-cedict", d))
-        add(stepLink("KanjiVG — Ulrich Apel (CC BY-SA 3.0)", "https://kanjivg.tagaini.net", d))
-        add(stepLink("Wiktionary via Wiktextract (CC BY-SA 4.0)", "https://kaikki.org", d))
-        add(hint(MLDICT_NOTICE, d))
-
-        // round 19 — the next-word statistics. Counts only (no text) from the train split of six openly
-        // licensed corpora, computed offline by scripts/build_ngrams.py; the same list is in NOTICE.md.
-        add(hint("Next-word suggestions use word-pair statistics (counts only, no text), computed offline from " +
-                 "these openly licensed corpora:", d))
-        add(stepLink("SMS Spam Collection — Almeida & Hidalgo (CC BY 4.0)", "https://doi.org/10.24432/C5CC84", d))
-        add(stepLink("OpenAssistant OASST1 — LAION (Apache-2.0)", "https://huggingface.co/datasets/OpenAssistant/oasst1", d))
-        add(stepLink("Anthropic HH-RLHF — Bai et al. (MIT)", "https://huggingface.co/datasets/Anthropic/hh-rlhf", d))
-        add(stepLink("Tatoeba — contributors (CC BY 2.0 FR)", "https://tatoeba.org", d))
-        add(stepLink("C4 — Raffel et al., via AI2 (ODC-By 1.0)", "https://huggingface.co/datasets/allenai/c4", d))
-        add(stepLink("Project Gutenberg (public domain)", "https://www.gutenberg.org", d))
-
-        add(sectionHeader("Links", d))
-        add(stepLink("Website: mdhv.xyz", "https://mdhv.xyz", d))
-        add(stepLink("Privacy policy", "https://mdhv.xyz/clackpad/privacy", d))
-        add(stepLink("Icons: Streamline “Sharp” (CC BY 4.0)", "https://streamlinehq.com", d))
-        add(stepLink("Icons: Lucide (CC BY 4.0)", "https://lucide.dev", d))
-        add(stepLink("Language tile letters: Noto Sans — The Noto Project Authors, Adobe (SIL OFL 1.1)", "https://openfontlicense.org", d))
+        AboutSection.body(this, contentHolder) { sectionHeader(it, d) }
     }
 
     private fun appVersion(): String =
         runCatching { packageManager.getPackageInfo(packageName, 0).versionName ?: "" }.getOrDefault("")
-
-    /** A tappable card promoting one of the developer's other apps.
-     *  When [url] is null, the card renders as a dimmed, non-interactive "coming soon" placeholder. */
-    private fun appCard(iconRes: String, name: String, tagline: String, url: String?, d: Float): View {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#101018")); cornerRadius = 16*d
-                setStroke((1*d).toInt(), Color.parseColor("#23202F"))
-            }
-            setPadding((16*d).toInt(), (14*d).toInt(), (16*d).toInt(), (14*d).toInt())
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = (8*d).toInt() }
-            if (url != null) {
-                isClickable = true
-                setOnClickListener {
-                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                }
-            } else {
-                alpha = 0.55f
-            }
-        }
-        // icon in a rounded tile
-        val tile = android.widget.FrameLayout(this).apply {
-            background = GradientDrawable().apply {
-                cornerRadius = 13*d
-                colors = intArrayOf(0xFF2A2740.toInt(), 0xFF15131F.toInt())
-                orientation = GradientDrawable.Orientation.TOP_BOTTOM
-                setStroke((1*d).toInt(), 0x33FFFFFF)
-            }
-            layoutParams = LinearLayout.LayoutParams((48*d).toInt(), (48*d).toInt())
-                .apply { rightMargin = (14*d).toInt() }
-        }
-        // Real app icons (raster, suffixed _real) fill the tile un-tinted, so the
-        // actual artwork shows; line-art glyphs keep the tinted 26dp treatment.
-        if (iconRes.endsWith("_real")) {
-            val resId = resources.getIdentifier(iconRes, "drawable", packageName)
-            tile.clipToOutline = true
-            if (resId != 0) tile.addView(ImageView(this).apply {
-                setImageResource(resId)
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                layoutParams = android.widget.FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            })
-        } else {
-            tile.addView(iconView(iconRes, 26, FG, d).apply {
-                layoutParams = android.widget.FrameLayout.LayoutParams(
-                    (26*d).toInt(), (26*d).toInt(), Gravity.CENTER)
-            })
-        }
-        row.addView(tile)
-        row.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            addView(TextView(this@SettingsActivity).apply {
-                text = name; textSize = 16f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
-            })
-            addView(TextView(this@SettingsActivity).apply {
-                text = tagline; textSize = 12.5f; setTextColor(SUB)
-            })
-        })
-        if (url != null) {
-            row.addView(TextView(this).apply {
-                text = "↗"; textSize = 18f; setTextColor(ACCENT)
-                setPadding((10*d).toInt(), 0, 0, 0)
-            })
-        } else {
-            row.addView(TextView(this).apply {
-                text = "Soon"; textSize = 11f; setTextColor(SUB)
-                setTypeface(null, Typeface.BOLD); letterSpacing = 0.08f
-                background = GradientDrawable().apply {
-                    cornerRadius = 20*d
-                    setColor(Color.TRANSPARENT)
-                    setStroke((1*d).toInt(), Color.parseColor("#23202F"))
-                }
-                setPadding((10*d).toInt(), (4*d).toInt(), (10*d).toInt(), (4*d).toInt())
-            })
-        }
-        return row
-    }
-
-    /** One app's icon tile for the showcase coverflow below — the same rounded
-     *  gradient tile appCard() uses, just sized to the coverflow's slot instead
-     *  of a fixed 48dp. Dimmed for "Soon" apps (no url yet), matching appCard's
-     *  own alpha treatment for those rows. */
-    private fun appTile(iconRes: String, sizePx: Int, dimmed: Boolean, d: Float): View {
-        val tile = android.widget.FrameLayout(this).apply {
-            background = GradientDrawable().apply {
-                cornerRadius = sizePx * 0.27f
-                colors = intArrayOf(0xFF2A2740.toInt(), 0xFF15131F.toInt())
-                orientation = GradientDrawable.Orientation.TOP_BOTTOM
-                setStroke((1*d).toInt(), 0x33FFFFFF)
-            }
-            if (dimmed) alpha = 0.55f
-        }
-        if (iconRes.endsWith("_real")) {
-            val resId = resources.getIdentifier(iconRes, "drawable", packageName)
-            tile.clipToOutline = true
-            if (resId != 0) tile.addView(ImageView(this).apply {
-                setImageResource(resId); scaleType = ImageView.ScaleType.CENTER_CROP
-                layoutParams = android.widget.FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            })
-        } else {
-            tile.addView(iconView(iconRes, (sizePx*0.5f/d).toInt(), FG, d).apply {
-                layoutParams = android.widget.FrameLayout.LayoutParams(
-                    (sizePx*0.5f).toInt(), (sizePx*0.5f).toInt(), Gravity.CENTER)
-            })
-        }
-        return tile
-    }
-
-    /** "More from asystemofcells" as a real coverflow (reuses the same
-     *  coverflowStrip physics as the cursor/colour pickers): scroll to browse,
-     *  tap an icon to open its link. "Soon" apps (no link yet) show dimmed and
-     *  do nothing when tapped, same as appCard's disabled state did. */
-    private fun appShowcaseCoverflow(d: Float): View {
-        data class ShowcaseApp(val icon: String, val name: String, val url: String?)
-        val apps = listOf(
-            ShowcaseApp("ic_animalcules_real", "Animalcules", "https://mdhv.xyz/animalcules"),
-            ShowcaseApp("ic_mdhv_real", "Fonebrew", "https://fonebrew.app"),
-            ShowcaseApp("ic_mdhv_real", "Nooz", "https://asystemofcells.dev/Nooz"),
-            ShowcaseApp("ic_mdhv_real", "Odyssey", null),
-            ShowcaseApp("ic_mdhv_real", "Hyle", null)
-        )
-        val items = apps.map { Triple(it.name, it.name, false) }
-        return coverflowStrip(items, 0,
-            render = { value, sizePx, _ -> appTile(apps.first { it.name == value }.icon, sizePx, apps.first { it.name == value }.url == null, d) },
-            onPick = { value ->
-                val url = apps.first { it.name == value }.url
-                if (url != null) runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            },
-            onCustom = {}, d = d)
-    }
 
     // ════════════════════════════════════════════════════════════════════════
     //  CONTROL IDIOMS

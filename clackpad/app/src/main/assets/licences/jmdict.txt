@@ -1,0 +1,15 @@
+JMdict / JMdict_e and KANJIDIC2 (Japanese dictionary)
+
+Japanese dictionary data is from JMdict/KANJIDIC2, Copyright (C) James William BREEN and The
+Electronic Dictionary Research and Development Group (EDRDG), Monash University, used under
+CC BY-SA 4.0. Source: https://www.edrdg.org/ - licence: https://www.edrdg.org/edrdg/licence.html
+
+The bundled Japanese corpus is a reformatted subset of JMdict_e: entries carrying a
+priority marker, with glosses and readings extracted into a compact shard format.
+
+All of this data is bundled in the app and used entirely offline. Share-alike applies to the
+data files, which remain available under their original licence.
+
+EDRDG's licence asks for the acknowledgement on each dictionary screen: Clackpad shows the
+source line at the foot of every dictionary result. It also requires a procedure for regular
+updating of the data; scripts/build_multilang_dict.sh is that procedure.

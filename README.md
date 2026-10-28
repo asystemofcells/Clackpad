@@ -189,6 +189,6 @@ build, not just to fill in assets.
 ## Do not touch
 
 - **Signed-release / Play Billing config** once set: do not churn it.
-- Privacy-policy target **`mdhv.xyz/clackpad/privacy`**.
+- Privacy-policy target **`asystemofcells.com/privacy`** (the house policy; `docs/privacy.md` is the app-specific text).
 - Release signing reads env vars (`CLACKPAD_KEYSTORE_*`): never commit release secrets. (The committed `clackpad-debug.keystore` is debug-only.)
 - Own design language: do **not** migrate to Hyle.

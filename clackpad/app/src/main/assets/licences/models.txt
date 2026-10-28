@@ -1,0 +1,7 @@
+Downloadable models (not bundled)
+
+Clackpad's model catalogue lists third-party AI models you may optionally download. None are
+bundled in the app. Each catalogue entry carries its own licence, shown before you download it:
+for example Apache 2.0, MIT, Google's Gemma Terms of Use
+(https://ai.google.dev/gemma/terms), the Llama 3 Community License and the CreativeML Open
+RAIL licences. Several are more restrictive than MIT or Apache 2.0.

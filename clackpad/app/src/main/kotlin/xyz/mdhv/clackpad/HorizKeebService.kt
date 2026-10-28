@@ -10850,7 +10850,7 @@ class HorizKeebService : InputMethodService() {
         val symRow  = prefBool(p, "sym_row", false)
         val adpRow  = prefBool(p, "adaptive_row", false)
         val pro     = prefBool(p, "pro_unlocked", false)
-        // Free builds always carry the mdhv.xyz chin watermark.
+        // Free builds always carry the chin watermark.
         val chinShown = chinOn || !pro
         // R1(112)+R2(108)+R3(112)=332; adaptive +84; sym +88; punc +80 (all *keyH)
         val keyRows = 332.0 +

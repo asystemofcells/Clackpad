@@ -79,7 +79,7 @@ the environment's HTTPS proxy with certificate verification on.
 WordNet is permissively licensed on condition that the notice is reproduced on all copies, including
 modifications. It is kept verbatim in `clackpad/app/src/main/assets/defs/WORDNET-LICENSE.txt` (copied from
 the distribution's `LICENSE`, so it ships inside the APK with the data), reproduced in full in `NOTICE.md`,
-shown under Settings > About > Licenses & Attribution, and every definition sheet's footer reads
+shown under Settings > About > Licences & attribution, and every definition sheet's footer reads
 "WordNet 3.0 · Princeton University". The licence's no-publicity clause applies: Princeton's name is
 not used in store listings or marketing.
 
