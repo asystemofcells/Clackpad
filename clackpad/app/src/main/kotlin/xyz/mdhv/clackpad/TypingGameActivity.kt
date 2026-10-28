@@ -175,6 +175,10 @@ class TypingGameActivity : Activity() {
         val grossWpm = if (mins > 0) (typed.length / 5.0) / mins else 0.0
         val netWpm = (grossWpm * accuracy / 100.0).coerceAtLeast(0.0)
 
+        // Analytics & Trends: keep the result (only while analytics is on; the collector checks the master switch).
+        runCatching {
+            AnalyticsCollector.get(this).testResult("speedtest", netWpm, grossWpm, accuracy, elapsedMs / 1000.0, prompt.length.toLong())
+        }
         statView.text = "Done in ${"%.1f".format(elapsedMs / 1000.0)}s"
         resultView.text = buildString {
             append("⌨  ${netWpm.toInt()} WPM  (net)\n")

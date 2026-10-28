@@ -893,6 +893,7 @@ class MacroTabView(
             id.startsWith("play:") -> {
                 val macro = macros.getOrNull(rowIndex ?: -1) ?: return false
                 MacroMath.play(host, macro.steps)
+                runCatching { AnalyticsCollector.get(context).used(AnalyticsKeys.MACRO_N) }   // Analytics & Trends: a count only
                 host.vibrate("action")
             }
             id.startsWith("del:") -> {

@@ -9,7 +9,9 @@ core design constraint, not an afterthought.
 
 - **No keystrokes ever leave your device.** Everything you type is processed
   locally and sent only to the app you are typing into.
-- **No data is collected.** Clackpad has no analytics, no accounts, no servers.
+- **No data is collected.** Clackpad has no analytics service, no accounts, no servers. (The optional, off-by-default
+  **Analytics & Trends** screen counts how you type *on your phone only* for you to look at; see below. Nothing in it is ever
+  sent anywhere.)
 - **No data is shared** with us or any third party.
 - **AI features run entirely on-device.** Next-word prediction, rewrite/tone
   tools, smart complete, glide typing, and dual-language suggestions all run
@@ -52,6 +54,21 @@ Some features store data **locally only**, in the keyboard's private storage:
     even if the app itself kept it.
   - You can wipe it at any time with "Clear all" in the Recovery tab, or turn
     the feature off, which also erases whatever it was holding.
+
+- **Analytics & Trends** (**off unless you turn it on**) — a screen that shows *you* your typing speed, favourite words,
+  spelling mistakes, what you look up, the apps you type in and the languages you mix. It is off until you turn it on from
+  the explanation on its first screen (or Settings → Privacy). Two levels: **counts** (numbers only: how many words, how fast,
+  sessions per app, language share, tools used, typing-test results) and, only if you also switch on **Remember which words**,
+  **the words themselves** as a count per word per day — never a log of what you typed, in what order, or to whom.
+  - **Nothing at all** is counted in a password field, an incognito/private-browsing field, a no-suggestions field, or in any
+    app you marked *never learn* or *force incognito* in Settings → Privacy (not even that you opened the app).
+  - It is stored in one small database in the app's private storage that Android **does not back up** and does not copy
+    to a new phone; a restored phone starts with it off.
+  - The only way anything leaves the device is the **Export** (JSON/CSV) *you* press, saved where you choose or handed to the
+    share sheet. You can delete everything, or just the words, at any time.
+  - An optional, separate switch lets the keyboard's suggestions and the **on-device** AI rewrite tools use your most-used
+    words. It never applies to bring-your-own-key AI and is off by default.
+  - Full details: `docs/ANALYTICS.md`.
 
 None of this is transmitted off the device, and there is no remote backup.
 

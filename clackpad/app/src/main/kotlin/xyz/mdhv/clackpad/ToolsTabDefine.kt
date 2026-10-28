@@ -556,6 +556,9 @@ internal class DefineContentView(
         // which mid-sentence is usually "the" or "to".
         r.entry?.let { entry ->
             if (!host.capabilities.privateMode && !r.functionWord) DefineLookup.recordAsync(context, entry.word, r.lang)
+            // Analytics & Trends: the same lookup as a count by kind (and, at word level, the term). The collector applies the
+            // private-field gate itself and merges the same term within 30 s, so typing a word letter by letter is one lookup.
+            if (!r.functionWord) runCatching { AnalyticsCollector.get(context).lookup(entry.word, "dict-tab") }
         }
         requestLayout()
         invalidate()

@@ -474,7 +474,12 @@ class DictionaryActivity : Activity() {
                     currentDisplayed = entry.word
                     // BUG B fix: remember the language this word actually
                     // resolved in, not whatever the picker defaults to.
-                    if (DefineLookup.worthRecording(ctx, entry.word, lang)) Wordbook.recordLookup(ctx, entry.word, lang)
+                    if (DefineLookup.worthRecording(ctx, entry.word, lang)) {
+                        Wordbook.recordLookup(ctx, entry.word, lang)
+                        // Analytics & Trends: the Dictionary screen is the user's own app, outside any field, so only the master
+                        // switch applies (the collector merges the same term within 30 s: typing a word is one lookup).
+                        runCatching { AnalyticsCollector.get(ctx).lookup(entry.word, "dict-app", fromApp = true) }
+                    }
                     refreshReviewBadge()
                     ClackpadWidgetProvider.refreshAllAsync(ctx)
                     renderEntry(entry, query)

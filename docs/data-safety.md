@@ -52,7 +52,14 @@ Because nothing is collected or shared, most of the form collapses to "No".
   or user-marked-incognito field is focused. Nothing leaves the device and nothing
   is persisted, so there is no "collected" or "shared" data type to declare.
   See `docs/ARCHITECTURE_NOTES.md` §11.7 and `docs/privacy.md`.
-- If analytics, crash reporting, or any networked SDK is ever added, this form
+- **"Data collected: None" was re-checked when Analytics & Trends landed, and still holds.** It is an opt-in, off-by-default
+  screen that keeps aggregated counts (and, behind a second switch, counts per word per day) in a private on-device database
+  (`analytics.db`) that is excluded from Auto Backup and device transfer, never read by any SDK, never transmitted, and never
+  recorded in password / incognito / no-suggestions fields or never-learn / force-incognito apps. The user can export it or
+  delete it; the export is a file the user saves or shares by their own action. Nothing leaves the device without that action,
+  so there is no "collected" or "shared" data type to declare. The manifest gained **no permission** (only a `<queries>`
+  entry for launcher apps, to show app names; not `QUERY_ALL_PACKAGES`, not usage access). See `docs/ANALYTICS.md`.
+- If analytics that LEAVE the device, crash reporting, or any networked SDK is ever added, this form
   and `docs/privacy.md` MUST be revisited before release.
 
 ## Listing fields

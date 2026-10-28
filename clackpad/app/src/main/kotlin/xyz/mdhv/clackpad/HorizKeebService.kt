@@ -1908,6 +1908,7 @@ class HorizKeebService : InputMethodService() {
         val ei = currentInputEditorInfo ?: return
         val f = java.io.File(gifsDir(), name)
         if (!f.exists()) return
+        runCatching { AnalyticsCollector.get(this).used(AnalyticsKeys.GIF_N) }
         val mimes = androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(ei)
         val accepts = mimes.any { android.content.ClipDescription.compareMimeTypes("image/gif", it) }
         if (!accepts) {
@@ -1964,6 +1965,7 @@ class HorizKeebService : InputMethodService() {
         val ei = currentInputEditorInfo ?: return
         val f = java.io.File(stickersDir(), name)
         if (!f.exists()) return
+        runCatching { AnalyticsCollector.get(this).used(AnalyticsKeys.STICKER_N) }
         val mime = when (f.extension.lowercase()) {
             "webp" -> "image/webp"
             "jpg", "jpeg" -> "image/jpeg"
@@ -5276,6 +5278,8 @@ class HorizKeebService : InputMethodService() {
             // the pending-choice window", plus the generic epoch bump every
             // edit that isn't the fresh boundary itself needs.
             engine().onCharTyped(ch)
+            // Analytics & Trends: typing-speed meter. A flag read and a few additions, nothing queued (see AnalyticsCollector.onKey).
+            analyticsKey()
             // WAVE E / MACROS — recorded under the SAME "typeKey" hook name as
             // before this commit-vs-sendKeyEvent fix, even though the edit
             // itself is now a plain commitText: a macro replays the CHARACTER
@@ -5312,6 +5316,7 @@ class HorizKeebService : InputMethodService() {
             // an edit that must invalidate any in-flight background correction.
             engine().bumpEpoch()
             engine().onOrdinaryBackspace()   // stage3/item B — 9305's own dblSpaceMark=null
+            analyticsBackspace()
             MacroRecorder.record("deleteBack")   // see onChar's own note
         }
         // item2/item15 — [NativeKeyboardView.fixLoneI]'s own correction, as
@@ -5390,6 +5395,7 @@ class HorizKeebService : InputMethodService() {
             InputLatencyProbe.onCommit("native")
             clearInlineSuggestions()
             engine().bumpEpoch()
+            runCatching { engine().analyticsSuggestionPicked(word, replacing.length) }   // Analytics: a word typed + keystrokes saved
         }
         // typing-1/item D — the boundary. The interface already declares
         // onWordFinalised (fired by both boards' commit paths); this is its
@@ -6083,6 +6089,9 @@ class HorizKeebService : InputMethodService() {
      *  all, unlike [ToolsTabDefine], precisely so this stays true without a
      *  capability check inside the view. */
     private fun doOpenDefineSheet(word: String, similar: Boolean) {
+        // Analytics & Trends: a Define / Similar lookup (also reached from the keyboard's dictionary search). The collector
+        // applies the private-field gate and the 30 s same-term de-duplication.
+        runCatching { AnalyticsCollector.get(this).lookup(word, if (similar) "similar" else "define") }
         val c = rootContainer ?: return
         val sheet = ensureDefineSheet(c)
         syncDefineSheetGeometry()
@@ -9521,6 +9530,13 @@ class HorizKeebService : InputMethodService() {
         // separate predicate from currentPrivateMode.
         currentNeverLearnField = isNeverLearnField(info)
         currentNoSuggestionsOnlyField = currentNeverLearnField && isNoSuggestionsOnlyField(info)
+        // Analytics & Trends (docs/ANALYTICS.md): tell the collector which field this is and whether it is private. The gate
+        // is the Jotpad one, word for word (JotCapture.blocked): a password / incognito / no-suggestions field, a
+        // force-incognito app or a never-learn app records NOTHING, not even a session. Never throws.
+        runCatching {
+            AnalyticsBoost.refreshConfig(this)
+            AnalyticsCollector.get(this).onFieldStart(pkg, JotCapture.blocked(currentPrivateMode, currentNeverLearnField, isSensitiveField(info)), restarting)
+        }
         // typing-1/item J — config lands at field focus, same discipline as
         // every other native-path setting here; applyDict() itself never
         // runs inline, only lazily at the next word boundary (RISK 5).
@@ -10092,6 +10108,10 @@ class HorizKeebService : InputMethodService() {
         return super.onKeyDown(keyCode, event)
     }
 
+    /** Analytics & Trends' typing-speed meter, called from the key path: a flag read and a few additions, never throws. */
+    private fun analyticsKey() { try { AnalyticsCollector.get(this).onKey(android.os.SystemClock.uptimeMillis()) } catch (_: Throwable) {} }
+    private fun analyticsBackspace() { try { AnalyticsCollector.get(this).onBackspace(android.os.SystemClock.uptimeMillis()) } catch (_: Throwable) {} }
+
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         // WAVE E — the tools panel overlays the keyboard, so it must not be left
@@ -10123,6 +10143,7 @@ class HorizKeebService : InputMethodService() {
         maybeReassertPerpetual()
         clearInlineSuggestions()
         closeDefineSheet()   // round-5/item5 — see onStartInputView
+        runCatching { AnalyticsCollector.get(this).onKeyboardHidden() }   // Analytics: close the speed burst, flush the batch
         runCatching { InputLatencyProbe.persist(prefs()) }
         // typing-2/item C — flush the debounced vernacular write now rather
         // than let up to SAVE_DEBOUNCE_MS of learning sit unpersisted while
@@ -10134,6 +10155,7 @@ class HorizKeebService : InputMethodService() {
         super.onWindowHidden()
         cancelReadyWatchdog()   // HEALTH-RECOVERY H1 — see onFinishInputView
         KeyboardPostMortem.markKeyboardOffScreen(this)   // POST-MORTEM P1 — ditto
+        runCatching { AnalyticsCollector.get(this).onKeyboardHidden() }   // Analytics: see onFinishInputView
         hideOverlay()
         stopAmbientGlyph()
         maybeReassertPerpetual()
@@ -10188,6 +10210,7 @@ class HorizKeebService : InputMethodService() {
         // Owner-requested latency numbers: last chance to flush whatever the
         // periodic every-25-samples writes in InputLatencyProbe haven't yet.
         runCatching { InputLatencyProbe.persist(prefs()) }
+        runCatching { AnalyticsCollector.get(this).onKeyboardHidden() }   // Analytics: last chance to write the batch
         // P2.5b — stop pushing into a WebView that's about to be gone.
         NetworkIndicator.detach()
         // aipredict-leaks-smartreply-client — release the shared ML Kit

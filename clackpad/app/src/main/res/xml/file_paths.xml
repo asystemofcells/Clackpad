@@ -5,4 +5,7 @@
          read grant (commitContent). -->
     <files-path name="gifs" path="gifs/" />
     <files-path name="stickers" path="stickers/" />
+    <!-- Analytics & Trends export: the JSON/CSV the user chose to Share is written here, shared with a one-shot read
+         grant, and purged on the next export / launch of the Analytics screen. Nothing else is exposed. -->
+    <cache-path name="exports" path="exports/" />
 </paths>

@@ -195,14 +195,14 @@ class NoteGraph private constructor(val nodes: List<NoteNode>, val edges: List<N
  *    The leading `n US` is a fake part-of-speech field: the page reads field 1 as the gloss, and a payload
  *    starting with `=` would be taken for an alias.
  */
-class NotesGraphData(val graph: NoteGraph) {
-    val nodesTsv: String = buildString {
+class NotesGraphData(val graph: NoteGraph) : WordGraphFeed {
+    override val nodesTsv: String = buildString {
         for (n in graph.nodes) append(n.label).append('\t').append(n.kind.pos).append('\n')
     }
-    val edgesTsv: String = buildString {
+    override val edgesTsv: String = buildString {
         for (e in graph.edges) append(b36(e.a)).append(',').append(e.rel.code).append(',').append(b36(e.b)).append('\n')
     }
-    val wordsTsv: String = buildString {
+    override val wordsTsv: String = buildString {
         val byKey = sortedMapOf<String, MutableList<Int>>()
         for (n in graph.nodes) byKey.getOrPut(n.label.lowercase(Locale.ROOT)) { ArrayList() } += n.index
         for ((k, ids) in byKey) append(k).append('\t').append(ids.joinToString(",") { b36(it) }).append('\n')
@@ -219,7 +219,7 @@ class NotesGraphData(val graph: NoteGraph) {
     }
 
     /** Contents of `defs/<letter>.txt` ("" when no node's label starts with that letter). */
-    fun glossShard(letter: Char): String = shards[letter] ?: ""
+    override fun glossShard(letter: Char): String = shards[letter] ?: ""
 
     companion object {
         fun b36(i: Int): String = Integer.toString(i, 36)

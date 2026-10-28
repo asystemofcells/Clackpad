@@ -39,11 +39,19 @@ object LocalModelAi {
         else        -> "Rephrase the message to read better while keeping meaning and tone."
     }
 
+    /** The prompt of a rewrite: exactly the text it always was unless the "use my frequent words" switch is on (see [AnalyticsBoost]). */
+    internal fun rewritePrompt(text: String, tone: String): String =
+        "${systemFor(tone)} Reply with ONLY the rewritten text." + AnalyticsBoost.vocabularyHint() + "\n\nMessage:\n$text"
+
+    internal fun completePrompt(context: String): String =
+        "Continue the following text naturally with a SHORT continuation (a few words to one sentence). Reply with ONLY the continuation." +
+            AnalyticsBoost.vocabularyHint() + "\n\n$context"
+
     fun rewrite(ctx: Context, text: String, tone: String, onResult: (String) -> Unit, onError: (String) -> Unit) =
-        run(ctx, "${systemFor(tone)} Reply with ONLY the rewritten text.\n\nMessage:\n$text", onResult, onError)
+        run(ctx, rewritePrompt(text, tone), onResult, onError)
 
     fun complete(ctx: Context, context: String, onResult: (String) -> Unit, onError: (String) -> Unit) =
-        run(ctx, "Continue the following text naturally with a SHORT continuation (a few words to one sentence). Reply with ONLY the continuation.\n\n$context", onResult, onError)
+        run(ctx, completePrompt(context), onResult, onError)
 
     /** targetLangName is a plain display name (e.g. "Spanish"), not a BCP-47 tag. */
     fun translate(ctx: Context, text: String, targetLangName: String, onResult: (String) -> Unit, onError: (String) -> Unit) =

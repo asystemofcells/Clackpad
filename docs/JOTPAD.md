@@ -94,7 +94,7 @@ landing view without `?word=`, and ego-network only. Instead of forking its 719 
 note", tag hub → hidden); substring title search (clusters appear as the page's own sense chips); `_` shard;
 `innerHTML` of a note title replaced by `textContent` (titles are user text and the page has a host bridge); a phone
 CSS tweak. Each anchor must match exactly once or `patch` returns null and the unmodified page is served (ego-network
-by `?word=`, no Open-note). `NotesGraphPageTest` pins every anchor against the vendored file.
+by `?word=`, no Open-note). `NotesGraphPageTest` pins every anchor against the vendored file. The behaviour half of the patch (everything except the wording) now lives in `GraphPagePatches`, and the host takes a `WordGraphFeed`, so the Analytics word graph (`docs/ANALYTICS.md`) reuses both unchanged; `NotesGraphPage.REPLACEMENTS` is the same list as before.
 
 Tap a node → the library's panel shows the excerpt; **Open note** opens the editor. **Limitations of the shared tool
 for this use:** layout/cap constants are the library's (`NODE_CAP` 120 applies to non-seed growth only, so *All* shows

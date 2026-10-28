@@ -103,6 +103,15 @@ class GameActivity : Activity() {
             KbConfig.buildPreviewJson(p)
         }.getOrDefault("{}")
 
+        /** A finished run of the game, for Analytics & Trends (kept only while analytics is on; the collector checks that). */
+        @JavascriptInterface
+        fun reportRun(score: Int, wpm: Int, accuracy: Int, seconds: Int) {
+            runCatching {
+                AnalyticsCollector.get(act).testResult("game", wpm.toDouble(), wpm.toDouble(), accuracy.toDouble().coerceIn(0.0, 100.0),
+                    seconds.toDouble(), score.toLong())
+            }
+        }
+
         @JavascriptInterface
         fun vibrate(type: String) {
             val p = act.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)

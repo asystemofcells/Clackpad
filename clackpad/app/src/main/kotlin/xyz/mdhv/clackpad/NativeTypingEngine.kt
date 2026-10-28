@@ -298,6 +298,56 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         exec = host::background
     )
 
+    // ── Analytics & Trends (docs/ANALYTICS.md) ────────────────────────────────────────────────────────
+    // The engine tells the collector what happened at WORD-BOUNDARY rate: a word kept, a spelling fix, a revert, a
+    // shortcut. Every call is one small queue add; the collector decides (master switch, word-level, the private-field
+    // gate the service handed it at field start) whether anything at all is kept, and swallows its own failures.
+    private val analytics: AnalyticsCollector get() = AnalyticsCollector.get(ctx)
+    /** The user's own words (personal dictionary + learned vernacular): never labelled "English" by the language guess. */
+    @Volatile private var analyticsPersonal: Set<String> = emptySet()
+    /** Was the correction now on offer / last applied a spelling fix (not a casing or brand fix)? Read by the revert paths. */
+    private var lastFixWasTypo = false
+
+    /** The second language's words that the English dictionary does NOT also have (an overlap such as "in" or "was" is English). */
+    @Volatile private var analyticsLang2Only: Set<String> = emptySet()
+
+    /**
+     * Rebuilt whenever the dictionary is: the user's own words, and the second-language words that are only that language's.
+     * The active dictionary already contains the second language's words (so they are not "typos"), which is why "is it in the
+     * dictionary" alone cannot tell English from the second language. Background thread, inside [ensureEngine]'s lock; one pass
+     * over the base words per rebuild, nothing per keystroke.
+     */
+    private fun refreshAnalyticsSets() {
+        analyticsPersonal = HashSet<String>(autocorrect.vernacularWords).apply {
+            userWords.split(Regex("[^\\p{L}\\p{Nd}'\\-]+")).forEach { if (it.isNotEmpty()) add(it.lowercase()) }
+        }
+        val l2 = autocorrect.secondLanguageWords
+        analyticsLang2Only = if (l2.isEmpty()) emptySet() else {
+            val overlap = HashSet<String>()
+            for (w in autocorrect.baseWords) if (w in l2) overlap += w
+            l2 - overlap
+        }
+    }
+
+    private fun analyticsLang(word: String): String =
+        LangGuess.of(word, { autocorrect.wordSet().contains(it) && it !in analyticsPersonal && it !in analyticsLang2Only }, lang2) { it in analyticsLang2Only }
+
+    private fun analyticsWord(word: String) { analytics.wordTyped(word, analyticsLang(word)) }
+
+    /** The user reverted [to] back to [from]: counted as a reverted spelling fix, never for a casing/brand fix. */
+    private fun noteRevert(from: String, to: String) {
+        if (!lastFixWasTypo) return
+        analytics.spellingFix(from.lowercase(), to.lowercase(), true)
+        analytics.wordReverted(from.lowercase(), to.lowercase())
+    }
+
+    /** A suggestion-strip tap typed [word] after [typedPrefixLen] typed letters: a word typed, and keystrokes saved. */
+    fun analyticsSuggestionPicked(word: String, typedPrefixLen: Int) {
+        analytics.suggestionTaken(word, typedPrefixLen)
+        val w = word.trim().lowercase()
+        if (w.isNotEmpty()) analyticsWord(w)
+    }
+
     /** Bumped by every edit that is not itself the fresh boundary a background
      *  result is being checked against; a result computed at epoch E is
      *  discarded unless the epoch is still E when it comes back. */
@@ -652,6 +702,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
                 autocorrect.vernacularActive = !vern.appOff()
                 autocorrect.applyDict()
                 vern.wordSet = autocorrect.wordSet()   // item B — one shared index, never a second
+                refreshAnalyticsSets()
                 dictDirty = false
             }
         }
@@ -737,6 +788,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         vern.lang = if (newLang2 != "off") newLang2 else "en"
         vern.rebind()
         syncLang2()
+        refreshAnalyticsSets()
         autocorrect.vernacularWords = vern.promoted()
         autocorrect.vernacularActive = !vern.appOff()
         autocorrect.applyDict()
@@ -905,7 +957,10 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
                 // acObserveBoundary(vw) (~6847): the word survived untouched
                 // — a confirmed non-typo, the ONLY case vernObserve ever runs. Never in a no-suggestions field: that is
                 // still a never-learn one.
-                if (!contractionsOnly) applyVernPromotion(vern.observe(word))
+                if (!contractionsOnly) {
+                    analyticsWord(word)
+                    applyVernPromotion(vern.observe(word))
+                }
                 return@background
             }
             host.main { applyCorrection(myEpoch, word, tail, expectSuffix, fix!!, kind) }
@@ -966,9 +1021,9 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         // is no longer in the state we typed [word] into, so vernObserve
         // must NOT fire here: doing so would teach the personal vernacular
         // the very typo the correction was trying to fix. Just bail.
-        if (myEpoch != epoch) return
+        if (myEpoch != epoch) { analyticsWord(word); return }
         val probe = host.textBeforeCursor(expectSuffix.length)
-        if (!probe.equals(expectSuffix, ignoreCase = true)) return
+        if (!probe.equals(expectSuffix, ignoreCase = true)) { analyticsWord(word); return }
         val orig = probe.substring(0, probe.length - breaker.length)
         // round7/item5 — "never when they cased it deliberately": this is
         // the one gate that needs the REAL typed case, so it can only be
@@ -978,7 +1033,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         // entirely — no re-derivation, no partial apply — matching item5's
         // "keeps the sentence capital" rule: leave a deliberately-cased or
         // ALL-CAPS word exactly as the user typed it.
-        if (kind == FixKind.CASING && !CasingRules.isEligibleShape(orig)) return
+        if (kind == FixKind.CASING && !CasingRules.isEligibleShape(orig)) { analyticsWord(word); return }
         val allCap = orig.length > 1 && orig == orig.uppercase()
         val leadCap = orig.isNotEmpty() && orig[0].isUpperCase()
         val out = when (kind) {
@@ -995,7 +1050,11 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         }
         // round 19 — a "fix" that leaves the text exactly as typed (a capitalisation of something already
         // capitalised) is not a correction: no edit, no typed-vs-fixed chip, nothing for the user to revert.
-        if (out == orig) return
+        if (out == orig) { analyticsWord(word); return }
+        // Analytics: the corrected word is what was typed; only a spelling fix (not casing/brand) is a "mistake".
+        lastFixWasTypo = kind == FixKind.TYPO
+        if (lastFixWasTypo) analytics.spellingFix(orig.lowercase(), out.lowercase(), false)
+        analyticsWord(out.lowercase())
         // glide-wipes-recovery-ledger — expectSuffix (typo+breaker) is a
         // loss, out+breaker is the corrected keyboard-authored text; see
         // EditOp.Replace's own doc.
@@ -1080,6 +1139,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         host.feedback("del")
         host.setWordState(if (tail.isNotEmpty()) "" else w, restore)
         epoch++
+        noteRevert(pc.from, pc.to)
         val noted = pc.copy(picked = true)
         pendingChoice = noted
         host.setPendingChoice(noted)
@@ -1188,6 +1248,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         host.setWordState(w, la.from)
         lastAc = null
         epoch++
+        noteRevert(la.from, la.to)
         observeRevertedWordHard(w)
         return true
     }
@@ -1290,6 +1351,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         }
         host.apply(ops)
         host.feedback("action")
+        analytics.snippet(snip.k)
         // The caret may now sit INSIDE finalText (a {cursor} marker moved it
         // back) — the tail mirror must only carry what precedes it, not the
         // whole expansion.
@@ -1556,8 +1618,12 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         // plain frequency scan, below pairLeads/promoted/userWords (see NativeSuggest.suggest's own doc).
         val modelLeads = if (model != null && context != null) modelWords(model, context, w, 12) else emptyList()
         // vernPromoted() prefix matches (:5311-5317), top 3, next.
-        val promotedMatches = if (vern.appOff()) emptyList() else
+        val promotedOwn = if (vern.appOff()) emptyList() else
             vern.promoted().asSequence().filter { it != w && it.startsWith(w) }.take(3).toList()
+        // Analytics & Trends > "Use my frequent words": only when the user switched it on (docs/ANALYTICS.md); with it off
+        // this is exactly [promotedOwn], so the suggestions and the prediction benchmark are untouched. The user's frequent
+        // words travel through the SAME promoted input, after the learned vernacular, within the same cap of three.
+        val promotedMatches = if (AnalyticsBoost.isEnabled()) (promotedOwn + AnalyticsBoost.matches(w, 3)).distinct().take(3) else promotedOwn
         // Fat-finger (:5087-5090) — non-destructive, only offered for an
         // UNKNOWN word of some length, never displacing a real completion.
         var closest: String? = null
@@ -1757,6 +1823,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         // glide-wipes-recovery-ledger — a glide-typed word is
         // keyboard-authored; see EditOp.Commit's own doc.
         host.apply(listOf(EditOp.Commit("$out ", authored = "$out ")))
+        analyticsWord(out.lowercase())
         // keyboard.html's own distinct 'swipe' haptic (commitGlideWord,
         // :14647) — this used to fire 'suggest', which feels like a
         // suggestion-strip tap rather than a completed glide.
