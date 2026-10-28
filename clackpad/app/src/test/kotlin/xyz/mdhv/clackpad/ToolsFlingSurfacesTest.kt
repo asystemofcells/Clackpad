@@ -602,7 +602,7 @@ class ToolsFlingSurfacesTest {
         val p = navPanel("hscroll")
         val fling = p.navFlingForTest
         driveByHand(fling)
-        val max = ToolsNavLayout.maxScroll(PortraitLayout.KBW, 2000, "hscroll", 15)
+        val max = ToolsNavLayout.maxScroll(PortraitLayout.KBW, 2000, "hscroll", 16)
         assertTrue("fixture: the strip overflows", max > 200f)
         val y = 2000 - 107f
         val r = assertCoasts("Nav strip (hscroll)", fling, { p.navScrollOffsetForTest() }, 0f, max, 1f) { swipe(p, 1400f, y, -3000f, 0f, ms = 64) }
@@ -633,7 +633,7 @@ class ToolsFlingSurfacesTest {
         val p = navPanel("vscroll")
         val fling = p.navFlingForTest
         driveByHand(fling)
-        val max = ToolsNavLayout.maxScroll(PortraitLayout.KBW, 2000, "vscroll", 15)
+        val max = ToolsNavLayout.maxScroll(PortraitLayout.KBW, 2000, "vscroll", 16)
         assertTrue("fixture: the column overflows", max > 200f)
         val r = assertCoasts("Nav column (vscroll)", fling, { p.navScrollOffsetForTest() }, 0f, max, 1f) { swipe(p, 118f, 1500f, 0f, -3000f, ms = 64) }
         assertTrue(r.end > r.atRelease)

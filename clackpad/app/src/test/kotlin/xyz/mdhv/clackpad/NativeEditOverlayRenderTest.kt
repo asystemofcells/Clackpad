@@ -154,7 +154,18 @@ class NativeEditOverlayRenderTest {
         }
         assertWidths("Select", view.debugSelectBtns(), REF_SELECT_WIDTHS)
         assertWidths("Delete", view.debugDeleteBtns(), REF_DELETE_WIDTHS)
-        assertWidths("Clipboard", view.debugClipboardBtns(), REF_CLIPBOARD_WIDTHS)
+        // Round 23 added a "Note" (save as note) cell to the Clipboard row, so the reference's cells now share
+        // the row with it: the reference labels keep their proportions to each other (the Note cell has no
+        // reference width of its own), and the row still fills the same total width.
+        val clip = view.debugClipboardBtns()
+        val refCells = clip.filter { it.first in REF_CLIPBOARD_WIDTHS }
+        assertTrue("the Clipboard row has the Note cell", clip.any { it.first == "Note" })
+        val k = refCells.sumOf { (it.second.width() / scale).toDouble() } / REF_CLIPBOARD_WIDTHS.values.sumOf { it.toDouble() }
+        for ((label, rect) in refCells) {
+            val want = REF_CLIPBOARD_WIDTHS.getValue(label) * k.toFloat()
+            assertTrue("Clipboard cell '$label' is %.2f design units wide, want %.2f (proportional)".format(rect.width() / scale, want),
+                Math.abs(rect.width() / scale - want) <= 2f)
+        }
     }
 
     @Test
