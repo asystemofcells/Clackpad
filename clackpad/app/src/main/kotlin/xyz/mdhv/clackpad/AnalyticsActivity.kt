@@ -70,7 +70,7 @@ class AnalyticsActivity : Activity() {
             }
             fun seg(label: String, i: Int, desc: String, click: () -> Unit) = TextView(context).apply {
                 text = label; textSize = 12.5f; gravity = Gravity.CENTER
-                minWidth = (56 * d).toInt(); minHeight = (44 * d).toInt()
+                minWidth = (56 * d).toInt(); minHeight = (48 * d).toInt()
                 isClickable = true; isFocusable = true
                 contentDescription = desc + if (i == selected) ", selected" else ""
                 if (i == selected) {

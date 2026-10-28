@@ -308,8 +308,29 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
     /** Was the correction now on offer / last applied a spelling fix (not a casing or brand fix)? Read by the revert paths. */
     private var lastFixWasTypo = false
 
+    /** The second language's words that the English dictionary does NOT also have (an overlap such as "in" or "was" is English). */
+    @Volatile private var analyticsLang2Only: Set<String> = emptySet()
+
+    /**
+     * Rebuilt whenever the dictionary is: the user's own words, and the second-language words that are only that language's.
+     * The active dictionary already contains the second language's words (so they are not "typos"), which is why "is it in the
+     * dictionary" alone cannot tell English from the second language. Background thread, inside [ensureEngine]'s lock; one pass
+     * over the base words per rebuild, nothing per keystroke.
+     */
+    private fun refreshAnalyticsSets() {
+        analyticsPersonal = HashSet<String>(autocorrect.vernacularWords).apply {
+            userWords.split(Regex("[^\\p{L}\\p{Nd}'\\-]+")).forEach { if (it.isNotEmpty()) add(it.lowercase()) }
+        }
+        val l2 = autocorrect.secondLanguageWords
+        analyticsLang2Only = if (l2.isEmpty()) emptySet() else {
+            val overlap = HashSet<String>()
+            for (w in autocorrect.baseWords) if (w in l2) overlap += w
+            l2 - overlap
+        }
+    }
+
     private fun analyticsLang(word: String): String =
-        LangGuess.of(word, { autocorrect.wordSet().contains(it) && it !in analyticsPersonal }, lang2, { autocorrect.secondLanguageWords.contains(it) })
+        LangGuess.of(word, { autocorrect.wordSet().contains(it) && it !in analyticsPersonal && it !in analyticsLang2Only }, lang2) { it in analyticsLang2Only }
 
     private fun analyticsWord(word: String) { analytics.wordTyped(word, analyticsLang(word)) }
 
@@ -681,9 +702,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
                 autocorrect.vernacularActive = !vern.appOff()
                 autocorrect.applyDict()
                 vern.wordSet = autocorrect.wordSet()   // item B — one shared index, never a second
-                analyticsPersonal = HashSet<String>(autocorrect.vernacularWords).apply {
-                    userWords.split(Regex("[^\\p{L}\\p{Nd}'\\-]+")).forEach { if (it.isNotEmpty()) add(it.lowercase()) }
-                }
+                refreshAnalyticsSets()
                 dictDirty = false
             }
         }
@@ -769,6 +788,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         vern.lang = if (newLang2 != "off") newLang2 else "en"
         vern.rebind()
         syncLang2()
+        refreshAnalyticsSets()
         autocorrect.vernacularWords = vern.promoted()
         autocorrect.vernacularActive = !vern.appOff()
         autocorrect.applyDict()
