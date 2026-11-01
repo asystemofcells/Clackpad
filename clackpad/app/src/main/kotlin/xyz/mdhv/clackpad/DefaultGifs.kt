@@ -10,7 +10,7 @@ import java.io.OutputStream
 import org.json.JSONArray
 
 /**
- * Versioned, non-destructive seeding of the bundled default GIFs — the 16 clips
+ * Versioned, non-destructive seeding of the bundled default GIFs — the 4 clips
  * the project owner supplied (assets/default_gifs/, listed in its manifest.json,
  * see docs/DEFAULT_GIFS.md for what they are and the licensing caveat) — into
  * the app-private `filesDir/gifs` folder, where they are ordinary "My GIFs":
@@ -73,7 +73,7 @@ import org.json.JSONArray
 object DefaultGifs {
 
     /** The highest manifest `since` the bundled manifest ships. Bump together with a new `since` entry. */
-    const val SEED_VERSION = 1
+    const val SEED_VERSION = 2
 
     /** Int pref: the [SEED_VERSION] whose entries have all landed (or were deliberately skipped). 0/absent = never seeded. */
     const val PREF_VERSION = "default_gifs_seed_version"
@@ -109,6 +109,26 @@ object DefaultGifs {
 
     /** Folders whose seeding already failed in this process; guarded by [lock]. */
     private val failedDirs = HashSet<String>()
+
+    /**
+     * The first set (seed version 1): 16 clips of third-party memes, replaced in seed version 2 by the owner's own four.
+     * The one exception to "only ever adds": an install that was seeded with them has them removed when it moves to
+     * version 2 (see [retireLegacy]), by exactly these names and no others, so a user's own imports are never touched.
+     */
+    internal val RETIRED_V1: List<String> = listOf(
+        "tom-and-cat-ring", "hamster-your-meme", "spongebob-toothbrush", "dark-room-red-glow",
+        "simpsons-thats-the-joke", "ostrich-ahaha", "homer-brain-monkey", "this-is-fine-dog",
+        "beaver-dam", "technically-correct", "nibbling-cage-bars", "anakin-padme-looks",
+        "okay-this-is-crazy", "viva-la-resolution", "please-sir-some-less", "first-of-all-yikes",
+    ).map { "$DEST_PREFIX$it.gif" }
+
+    /** Deletes the retired version-1 defaults from [dir] (and their favourite marks stay harmlessly unmatched). Returns how many were removed. */
+    internal fun retireLegacy(dir: File, storedVersion: Int): Int {
+        if (storedVersion >= 2) return 0
+        var n = 0
+        for (name in RETIRED_V1) File(dir, name).let { if (it.isFile && it.delete()) n++ }
+        return n
+    }
 
     /** One manifest entry. [file] is the asset's name inside default_gifs/ (`01-this-is-fine-dog.gif`). */
     data class Entry(val file: String, val title: String, val keywords: List<String>, val since: Int) {
@@ -377,6 +397,7 @@ object DefaultGifs {
             if (!dir.isDirectory && !dir.mkdirs()) throw IOException("cannot create ${dir.path}")
             // Scratch files a killed earlier run left behind — our own names only.
             for (e in entries) File(dir, e.destName + TEMP_SUFFIX).let { if (it.exists()) it.delete() }
+            retireLegacy(dir, stored)
             val existing = dir.list()?.toSet().orEmpty()
             val deleted = prefs.getStringSet(PREF_DELETED, null)?.toSet().orEmpty()
             var allLanded = true

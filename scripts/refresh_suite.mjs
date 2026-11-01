@@ -17,9 +17,9 @@
 //   /<slug>      each in-house app page: <meta description> (the one-liner),
 //                the status pill (beta / soon / live), the page's own call to action
 // It never reads, and the data never holds, anything about Google Play or ratings:
-// `play` and `rating` are hand-maintained fields. This script only seeds `play` for a
+// `play` and `ageRating` are hand-maintained fields. This script only seeds `play` for a
 // NEW app (state "beta" when the site says beta, "none" for other stated statuses, null
-// when the site states no status) and PRESERVES the existing `play` / `rating` of every
+// when the site states no status) and PRESERVES the existing `play` / `ageRating` of every
 // app already in the file. See docs/BRANDING.md.
 //
 // TLS is verified (curl with the system / proxy CA bundle); never add -k.
@@ -122,7 +122,7 @@ for (const r of roster) {
     // `play: null` = no store state to show (unknown, or not a Play app: a Figma plugin, a
     // typeface, a web tool). A new app is seeded from the site status; edit it by hand after.
     play: prev ? prev.play : (status ? { state: status === 'beta' ? 'beta' : 'none', url: null } : null),
-    rating: prev ? prev.rating : null,
+    ageRating: prev ? prev.ageRating ?? null : null,
   });
 }
 

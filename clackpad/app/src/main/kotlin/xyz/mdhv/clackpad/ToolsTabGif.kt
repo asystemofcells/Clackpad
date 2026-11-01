@@ -296,6 +296,9 @@ class GifTabView(
         // lay out are GONE (search hands off to the REAL keyboard now — see
         // the class doc's own "SEARCH IS NOT AN ON-CANVAS MINI KEYBOARD ANY
         // MORE"); only the refused-handoff note's own geometry survives. ──
+        /** The Add tile's width and the gap around it, design units. */
+        const val ADD_W = 190f
+        const val ADD_GAP = 14f
         const val SEARCH_MARGIN_SIDE = 24f
         const val SEARCH_MARGIN_BOTTOM = 24f
         /** The refused-search note: a status line, [ToolsType.BODY]. */
@@ -588,6 +591,8 @@ class GifTabView(
         val bodyLeft: Float,
         val noteRect: RectF?,
         val scrollRect: RectF,
+        /** The always-visible "Add GIF" tile, left of the scrolling grid. */
+        val addRect: RectF,
     )
 
     /** [MIN_HIT_DP] in design units. */
@@ -624,8 +629,12 @@ class GifTabView(
             noteRect = RectF(bodyLeft + SEARCH_MARGIN_SIDE, y, bodyLeft + bodyW - SEARCH_MARGIN_SIDE, y + SEARCH_BOX_H)
             y += SEARCH_BOX_H + SEARCH_MARGIN_BOTTOM
         }
-        val scrollRect = RectF(bodyLeft, y, bodyLeft + bodyW, max(y, duH))
-        return Regions(duW, duH, railIcons, bodyLeft, noteRect, scrollRect)
+        // The Add tile owns a column of its own so adding a GIF is never a scroll away (or a menu deep): a fixed, full-height,
+        // finger-wide tile between the rail and the grid. It gives way only where the body is too narrow to leave the grid a cell.
+        val addW = minOf(maxOf(ADD_W, minHitDu() * 1.6f), bodyW * 0.3f)
+        val addRect = RectF(bodyLeft + ADD_GAP, y + ADD_GAP, bodyLeft + ADD_GAP + addW, max(y + ADD_GAP * 2, duH - ADD_GAP))
+        val scrollRect = RectF(addRect.right + ADD_GAP, y, bodyLeft + bodyW, max(y, duH))
+        return Regions(duW, duH, railIcons, bodyLeft, noteRect, scrollRect, addRect)
     }
 
     // ── drawing ───────────────────────────────────────────────────────────
@@ -680,6 +689,7 @@ class GifTabView(
 
         val r = computeRegions()
         drawRail(canvas, r)
+        drawAddTile(canvas, r)
         drawSearch(canvas, r)
         drawMasonry(canvas, r)
 
@@ -769,6 +779,39 @@ class GifTabView(
      *  off by the (unchanged, much brighter) message text nearby. */
     internal fun emptyStateImageRectForTest(): RectF =
         computeEmptyStateLayout(toDu(width.toFloat()), toDu(height.toFloat())).imgRect
+
+    /** A tall dashed-edge tile in the board's accent: a big plus and "Add GIF". One tap opens the system picker (via Settings). */
+    private fun drawAddTile(canvas: Canvas, r: Regions) {
+        val a = r.addRect
+        if (a.width() < 20f || a.height() < 20f) return
+        val accent = env.theme.glowColor
+        fillPaint.style = Paint.Style.FILL
+        fillPaint.color = Color.argb(34, Color.red(accent), Color.green(accent), Color.blue(accent))
+        canvas.drawRoundRect(a, 26f, 26f, fillPaint)
+        strokePaint.color = accent
+        strokePaint.strokeWidth = 4f
+        val dash = android.graphics.DashPathEffect(floatArrayOf(18f, 12f), 0f)
+        strokePaint.pathEffect = dash
+        canvas.drawRoundRect(a, 26f, 26f, strokePaint)
+        strokePaint.pathEffect = null
+        val cx = a.centerX()
+        val label = a.height() > 170f
+        val cy = if (label) a.centerY() - 26f else a.centerY()
+        val arm = minOf(a.width() * 0.2f, 40f)
+        strokePaint.strokeWidth = 9f
+        strokePaint.strokeCap = Paint.Cap.ROUND
+        canvas.drawLine(cx - arm, cy, cx + arm, cy, strokePaint)
+        canvas.drawLine(cx, cy - arm, cx, cy + arm, strokePaint)
+        strokePaint.strokeCap = Paint.Cap.BUTT
+        if (label) {
+            textPaint.color = accent
+            textPaint.textSize = ToolsType.LABEL
+            drawBaselineCentered(canvas, "Add GIF", cx, cy + arm + 44f, textPaint, Paint.Align.CENTER)
+        }
+    }
+
+    /** Test seam: the Add tile's touch box (design units, view coordinates). */
+    internal fun addTileRectForTest(): RectF = RectF(computeRegions().addRect)
 
     private fun drawRail(canvas: Canvas, r: Regions) {
         for (ri in r.railIcons) {
@@ -1017,11 +1060,17 @@ class GifTabView(
 
     private fun handleTap(duX: Float, duY: Float) {
         if (names.isEmpty() && !onlineAllowedNow()) {
-            host.openSettingsSection("gifs")
+            host.openGifPicker()
             env.closePanel()
             return
         }
         val r = computeRegions()
+        if (r.addRect.contains(duX, duY)) {
+            host.vibrate("key")
+            host.openGifPicker()
+            env.closePanel()
+            return
+        }
         for (ri in r.railIcons) {
             if (ri.hit.contains(duX, duY)) {
                 when (ri.kind) {

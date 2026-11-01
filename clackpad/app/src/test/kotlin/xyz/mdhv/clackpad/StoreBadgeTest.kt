@@ -13,10 +13,10 @@ import org.junit.Test
  */
 class StoreBadgeTest {
 
-    private fun app(play: SuitePlay?, rating: SuiteRating? = null, url: String = "https://asystemofcells.com/x") =
-        SuiteApp("x", "X", "daily", 0xFF112233.toInt(), "blurb", "beta", url, false, false, play, rating)
+    private fun app(play: SuitePlay?, ageRating: SuiteAgeRating? = null, url: String = "https://asystemofcells.com/x") =
+        SuiteApp("x", "X", "daily", 0xFF112233.toInt(), "blurb", "beta", url, false, false, play, ageRating)
 
-    private val rating = SuiteRating(4.6, 1200, "2026-10-01")
+    private val rating = SuiteAgeRating(12, "2026-10-01")
 
     @Test fun `no play record means no badge at all`() {
         assertNull(StoreBadges.resolve(app(null)))
@@ -51,54 +51,29 @@ class StoreBadgeTest {
         assertEquals(StoreState.NOT_YET, StoreBadges.resolve(app(SuitePlay(PlayState.LIVE, "  ")))!!.state)
     }
 
-    @Test fun `no rating is shown when the data has none`() {
+    @Test fun `no age rating is shown when the data has none`() {
         val b = StoreBadges.resolve(app(SuitePlay(PlayState.LIVE, "https://play.google.com/store/apps/details?id=x"), null))!!
-        assertNull(b.ratingText)
-        assertFalse("no star glyph anywhere in the description", b.description.contains("Rating"))
+        assertNull(b.ageRating)
+        assertFalse("nothing about ages in the description", b.description.contains("Rated for"))
     }
 
-    @Test fun `a recorded rating is formatted, not computed`() {
+    @Test fun `a recorded age rating is carried through as recorded`() {
         val live = SuitePlay(PlayState.LIVE, "https://play.google.com/store/apps/details?id=x")
         val b = StoreBadges.resolve(app(live, rating))!!
-        assertEquals("★ 4.6 · 1.2k", b.ratingText)
-        assertTrue(b.description, b.description.contains("Rating 4.6 out of 5, 1200 ratings, as of 2026-10-01"))
-        assertEquals("★ 4.6", StoreBadges.ratingText(SuiteRating(4.6, null, "2026-10-01")))
+        assertEquals(12, b.ageRating)
+        assertTrue(b.description, b.description.contains("Rated for ages 12 and over"))
+        assertEquals(7, StoreBadges.resolve(app(SuitePlay(PlayState.BETA, null), SuiteAgeRating(7, "2026-10-01")))!!.ageRating)
     }
 
-    @Test fun `a rating never shows on a card that is not on Play`() {
-        for (state in listOf(PlayState.NONE, PlayState.BETA)) {
-            assertNull(StoreBadges.resolve(app(SuitePlay(state, null), rating))!!.ratingText)
-        }
-        assertNull(StoreBadges.resolve(app(SuitePlay(PlayState.LIVE, null), rating))!!.ratingText)
+    @Test fun `an age rating never shows on a card with no Play row or a not-yet listing`() {
+        assertNull(StoreBadges.resolve(app(null, rating)))
+        assertNull(StoreBadges.resolve(app(SuitePlay(PlayState.LIVE, null), rating))!!.ageRating)
+        assertNull(StoreBadges.resolve(app(SuitePlay(PlayState.NONE, null), rating))!!.ageRating)
     }
 
-    @Test fun `out of range or undated ratings are dropped, not clamped`() {
-        assertNull(StoreBadges.ratingText(null))
-        assertNull(StoreBadges.ratingText(SuiteRating(5.5, 10, "2026-10-01")))
-        assertNull(StoreBadges.ratingText(SuiteRating(-0.1, 10, "2026-10-01")))
-        assertNull(StoreBadges.ratingText(SuiteRating(Double.NaN, 10, "2026-10-01")))
-        assertNull(StoreBadges.ratingText(SuiteRating(4.0, 10, "")))
-        assertNotNull(StoreBadges.ratingText(SuiteRating(5.0, 0, "2026-10-01")))
-        assertNotNull(StoreBadges.ratingText(SuiteRating(0.0, 0, "2026-10-01")))
-    }
-
-    @Test fun `values round half up to one decimal`() {
-        assertEquals("4.6", StoreBadges.formatValue(4.55))
-        assertEquals("4.0", StoreBadges.formatValue(4.0))
-        assertEquals("4.4", StoreBadges.formatValue(4.449))
-        assertEquals("5.0", StoreBadges.formatValue(4.96))
-    }
-
-    @Test fun `counts abbreviate and truncate, never round up`() {
-        assertEquals("0", StoreBadges.formatCount(0))
-        assertEquals("950", StoreBadges.formatCount(950))
-        assertEquals("1k", StoreBadges.formatCount(1000))
-        assertEquals("1.2k", StoreBadges.formatCount(1234))
-        assertEquals("9.9k", StoreBadges.formatCount(9999))
-        assertEquals("10k", StoreBadges.formatCount(10_000))
-        assertEquals("12k", StoreBadges.formatCount(12_400))
-        assertEquals("999k", StoreBadges.formatCount(999_999))
-        assertEquals("1M", StoreBadges.formatCount(1_000_000))
-        assertEquals("1.5M", StoreBadges.formatCount(1_550_000))
+    @Test fun `an age that is not a Play tier or an undated one is dropped, not rounded`() {
+        assertNull(StoreBadges.resolve(app(SuitePlay(PlayState.BETA, null), SuiteAgeRating(13, "2026-10-01")))!!.ageRating)
+        assertNull(StoreBadges.resolve(app(SuitePlay(PlayState.BETA, null), SuiteAgeRating(12, "")))!!.ageRating)
+        for (age in SuiteAgeRating.AGES) assertEquals(age, StoreBadges.resolve(app(SuitePlay(PlayState.BETA, null), SuiteAgeRating(age, "2026-10-01")))!!.ageRating)
     }
 }

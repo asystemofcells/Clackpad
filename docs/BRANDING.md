@@ -15,7 +15,7 @@ apps and the licence texts are bundled files.
 |---|---|---|
 | About: hero | "Clackpad" + version only | adds the site's cell-type eyebrow, "DAILY CELL by asystemofcells", in Clackpad's #E8A33D |
 | About: house | "More from asystemofcells" coverflow (Animalcules, Fonebrew, Nooz, Odyssey, Hyle; links to `mdhv.xyz/animalcules`, `fonebrew.app`, `asystemofcells.dev/Nooz`) | "The house" card: wordmark, tagline, a strip of the 15 apps, a row into the whole list ([`SuiteActivity`](../clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/SuiteActivity.kt)) |
-| About: contact | `clackpad@asystemofcells.com` | `nooz@asystemofcells.com`, the address on https://asystemofcells.com/contact; plus a "Contact page" link |
+| About: contact | `clackpad@asystemofcells.com` | `clackpad@asystemofcells.com` (confirmed by the owner; the site's /contact page lists only the Nooz address); plus a "Contact page" link |
 | About: links | `https://mdhv.xyz`, `https://mdhv.xyz/clackpad/privacy` | https://asystemofcells.com, `/clackpad`, `/about`, `/privacy` |
 | About: licences | ~25 inline links, 4 collapsible-by-(i) notices and 2 paragraphs | one row into the compact Licences list ([`LicencesActivity`](../clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/LicencesActivity.kt)) |
 | Crash screens, health card "Share report", Crash History | `clackpad@asystemofcells.com` (three copies) | `HouseBrand.SUPPORT_EMAIL`, one constant |
@@ -78,7 +78,7 @@ node scripts/refresh_suite.mjs --check   # exit 1 if the bundled copy is stale
 ```
 
 Review the diff and commit. The script preserves the two hand-maintained fields, `play` and
-`rating`, for every app already listed.
+`ageRating`, for every app already listed.
 
 **Logo tiles are placeholders.** The apps have no published logos (the site shows blank cards
 tinted with each app's accent), so a tile is a rounded square in the app's accent with its initial.
@@ -89,19 +89,24 @@ Animalcules icon. Replace a placeholder by adding a drawable and an id case in
 Site oddities handled as the site has them: Fonebrew sits under Maker cells, Tools is the last
 Maker card, and "Fonts" in the site footer currently returns 404 (not linked from the app).
 
-### Store badge and rating (a best-guess reading of a request)
+### Store badge and age rating
 
-The request said Play Store "rations ... as logos". This is implemented as store **ratings and
-badges, shown as logos**, in the most honest form the data allows. If that is not what was meant,
-the badge row in `SuiteViews.storeRow` is the one place to change.
+"Play Store ratings as logos" means the **age (content) rating** Google Play shows for an app, drawn as
+an icon ("12+") on the card's Google Play row. It is a neutral rounded-square mark, not any rating
+board's artwork (those may be used only as the store supplies them).
 
-The app has no network and the site carries no Play data, so no live rating exists and none is
-invented. Each app has a nullable `play` record and a nullable `rating` in `suite.json`:
+The app has no network and the site carries no Play data, so nothing is looked up or invented. Each
+app has a nullable `play` record and a nullable `ageRating` in `suite.json`, both hand-maintained and
+preserved by `scripts/refresh_suite.mjs`:
 
 ```json
-"play":   { "state": "none" | "beta" | "live", "url": null },
-"rating": { "value": 4.6, "count": 1200, "asOf": "2026-10-01" }
+"play":      { "state": "none" | "beta" | "live", "url": null },
+"ageRating": { "age": 3 | 7 | 12 | 16 | 18, "asOf": "2026-10-01" }
 ```
+
+To show an app's icon, put the age its Play listing (or Play Console content-rating result) shows
+into `ageRating`, with the date you read it. An age that is not one of those five tiers, or a record
+with no date, is refused by the parser.
 
 | `play` | Badge | Tap |
 |---|---|---|
@@ -111,11 +116,12 @@ invented. Each app has a nullable `play` record and a nullable `rating` in `suit
 | `live` + `url` | green "Google Play · On Google Play" | the listing URL |
 | `live` without `url` | shown as "Not yet" (a Play claim needs a listing) | the card |
 
-A `rating` renders as a small amber row, `★ 4.6 · 1.2k`, only when the card is `live` with a
-listing and the record has a value in 0 to 5 and an `asOf` date. Otherwise nothing is drawn. Today
-no app has a rating and none is on Play, so no rating or "On Google Play" badge appears. Clackpad's
-own card is `beta`: `clackpad/LAUNCH.md` describes the closed-testing track, and the site says
-beta; no listing URL is recorded anywhere in the repo.
+An `ageRating` renders as the age icon at the end of the row, on any card that has a Google Play
+row (`play` not null) and is not "Not yet". Otherwise nothing is drawn. **Today no app has an
+`ageRating` recorded, so no icon appears yet**; Clackpad's own rating comes from the Play Console
+content-rating questionnaire, which has to be answered by the owner. Clackpad's own card is `beta`:
+`clackpad/LAUNCH.md` describes the closed-testing track, and the site says beta; no listing URL is
+recorded anywhere in the repo.
 
 The glyph is a neutral play triangle in the row's colour next to the words "Google Play". It is not
 the official Google Play badge or logo: Google's terms require the official artwork unmodified and
@@ -140,10 +146,8 @@ To add a component: add a row to `LicenceCatalog.all`, put the full text under
 
 ## Open questions for the owner
 
-1. **Contact address.** The site's /contact page gives one address, `nooz@asystemofcells.com`, for
-   "bug reports, feature requests, or anything else". The app used to offer
-   `clackpad@asystemofcells.com`. The brief was to take the address from /contact, so the app now
-   uses the site's; if `clackpad@` exists and is preferred, change `HouseBrand.SUPPORT_EMAIL`.
+1. **Contact address.** `clackpad@asystemofcells.com` (the owner confirmed it: the house uses a
+   catch-all and each app mails `<app-name>@`). One constant, `HouseBrand.SUPPORT_EMAIL`.
 2. **Privacy policy.** The site has one house policy at `/privacy`, not a per-app page, so
    `/clackpad/privacy` no longer exists as a target. Note that the site's policy says the *website*
    counts page views (the app's zero-telemetry claim is unchanged and is stated on its app page).

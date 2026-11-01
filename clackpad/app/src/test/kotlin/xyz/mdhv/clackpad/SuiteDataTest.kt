@@ -15,7 +15,7 @@ import org.robolectric.annotation.Config
 
 /**
  * The bundled house list (assets/suite.json): parse, grouping and order exactly as
- * asystemofcells.com has them, and that the hand-maintained Play/rating fields never carry
+ * asystemofcells.com has them, and that the hand-maintained Play/age-rating fields never carry
  * anything that was not recorded. Robolectric only for org.json and the asset manager.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -80,9 +80,8 @@ class SuiteDataTest {
         assertEquals(HouseBrand.TAGLINE, suite.tagline)
     }
 
-    @Test fun `today no card has a rating, and none shows one`() {
-        assertTrue("bundled data holds no rating", suite.apps.all { it.rating == null })
-        assertTrue(suite.apps.all { StoreBadges.resolve(it)?.ratingText == null })
+    @Test fun `no card shows an age rating that the data does not hold`() {
+        assertTrue(suite.apps.all { StoreBadges.resolve(it)?.ageRating == (if (it.play == null) null else it.ageRating?.age) })
     }
 
     @Test fun `nothing is claimed to be on Google Play without a recorded listing`() {
@@ -125,20 +124,20 @@ class SuiteDataTest {
         """{"id":"a","name":"A","group":"$group","accent":"#112233","blurb":null,"status":$status,"url":"$url",
             "external":false,"self":false$extra}"""
 
-    @Test fun `the parser reads play and rating when present`() {
+    @Test fun `the parser reads play and age rating when present`() {
         val s = SuiteData.parse(json(app(""","play":{"state":"live","url":"https://play.google.com/store/apps/details?id=a"},
-            "rating":{"value":4.6,"count":1200,"asOf":"2026-10-01"}""")))
+            "ageRating":{"age":12,"asOf":"2026-10-01"}""")))
         val a = s.apps.single()
         assertEquals(PlayState.LIVE, a.play!!.state)
-        assertEquals(SuiteRating(4.6, 1200, "2026-10-01"), a.rating)
-        assertEquals("★ 4.6 · 1.2k", StoreBadges.resolve(a)!!.ratingText)
+        assertEquals(SuiteAgeRating(12, "2026-10-01"), a.ageRating)
+        assertEquals(12, StoreBadges.resolve(a)!!.ageRating)
     }
 
-    @Test fun `a missing or null play and rating parse to null`() {
+    @Test fun `a missing or null play and age rating parse to null`() {
         val a = SuiteData.parse(json(app())).apps.single()
-        assertNull(a.play); assertNull(a.rating)
-        val b = SuiteData.parse(json(app(""","play":null,"rating":null"""))).apps.single()
-        assertNull(b.play); assertNull(b.rating)
+        assertNull(a.play); assertNull(a.ageRating)
+        val b = SuiteData.parse(json(app(""","play":null,"ageRating":null"""))).apps.single()
+        assertNull(b.play); assertNull(b.ageRating)
     }
 
     @Test fun `the parser refuses bad data instead of rendering half a screen`() {
@@ -146,7 +145,8 @@ class SuiteDataTest {
         bad("http link", json(app(url = "http://asystemofcells.com/a")))
         bad("unknown status", json(app(status = "\"gold\"")))
         bad("unknown group", json(app(group = "nope")))
-        bad("rating without a date", json(app(""","rating":{"value":4.0,"count":1,"asOf":""}""")))
+        bad("age rating without a date", json(app(""","ageRating":{"age":12,"asOf":""}""")))
+        bad("age rating that is not a Play tier", json(app(""","ageRating":{"age":13,"asOf":"2026-10-01"}""")))
         bad("unknown play state", json(app(""","play":{"state":"maybe","url":null}""")))
     }
 }

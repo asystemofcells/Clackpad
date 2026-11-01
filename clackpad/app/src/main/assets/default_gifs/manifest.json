@@ -1,18 +1,6 @@
 [
-  {"file": "01-tom-and-cat-ring.gif", "title": "Tom & the cat — the ring", "keywords": ["tom", "jerry", "cartoon", "ring", "proposal", "cat"], "since": 1},
-  {"file": "02-hamster-your-meme.gif", "title": "Hamster — your meme here", "keywords": ["hamster", "meme", "caption", "template"], "since": 1},
-  {"file": "03-spongebob-toothbrush.gif", "title": "SpongeBob brushing", "keywords": ["spongebob", "toothbrush", "foam", "brush"], "since": 1},
-  {"file": "04-dark-room-red-glow.gif", "title": "Dark room, red glow", "keywords": ["dark", "night", "red", "light", "creepy", "lightsaber"], "since": 1},
-  {"file": "05-simpsons-thats-the-joke.gif", "title": "That's the joke", "keywords": ["simpsons", "comedian", "standup", "microphone", "joke"], "since": 1},
-  {"file": "06-ostrich-ahaha.gif", "title": "Ostrich laughing", "keywords": ["ostrich", "laugh", "ahaha", "family guy"], "since": 1},
-  {"file": "07-homer-brain-monkey.gif", "title": "Homer's brain monkey", "keywords": ["homer", "simpsons", "monkey", "brain", "cymbals"], "since": 1},
-  {"file": "08-this-is-fine-dog.gif", "title": "This is fine", "keywords": ["dog", "fire", "fine", "coffee", "calm"], "since": 1},
-  {"file": "09-beaver-dam.gif", "title": "Dam!", "keywords": ["beaver", "dam", "damn", "boot"], "since": 1},
-  {"file": "10-technically-correct.gif", "title": "Technically correct", "keywords": ["futurama", "correct", "best kind of correct", "bureaucrat"], "since": 1},
-  {"file": "11-nibbling-cage-bars.gif", "title": "Nibbling the bars", "keywords": ["guinea pig", "cage", "chew", "nibble", "hungry"], "since": 1},
-  {"file": "12-anakin-padme-looks.gif", "title": "Anakin and Padmé", "keywords": ["anakin", "padme", "star wars", "looks", "smile"], "since": 1},
-  {"file": "13-okay-this-is-crazy.gif", "title": "Okay, this is crazy", "keywords": ["animal crossing", "okay", "crazy", "door"], "since": 1},
-  {"file": "14-viva-la-resolution.gif", "title": "Viva la resolution", "keywords": ["pixel", "red", "revolution", "resolution"], "since": 1},
-  {"file": "15-please-sir-some-less.gif", "title": "Please sir, may I have some less", "keywords": ["oliver twist", "please sir", "bowl", "less"], "since": 1},
-  {"file": "16-first-of-all-yikes.gif", "title": "First of all, yikes", "keywords": ["devil", "yikes", "red", "first of all"], "since": 1}
+  {"file": "01-signing-hands.gif", "title": "Signing", "keywords": ["sign", "signing", "hands", "gesture", "talking", "asl", "sign language"], "since": 2},
+  {"file": "02-arms-out.gif", "title": "Arms out", "keywords": ["arms", "out", "dance", "shrug", "whatever", "vibe"], "since": 2},
+  {"file": "03-cheers-at-the-bar.gif", "title": "Cheers at the bar", "keywords": ["friends", "bar", "drinks", "cheers", "night out", "smile", "hi"], "since": 2},
+  {"file": "04-scrolling-phone.gif", "title": "Scrolling, thinking", "keywords": ["phone", "scroll", "thinking", "hmm", "reading", "text", "waiting"], "since": 2}
 ]

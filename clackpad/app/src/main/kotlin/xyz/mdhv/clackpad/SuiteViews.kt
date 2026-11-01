@@ -152,7 +152,7 @@ internal class SuiteViews(private val ctx: Context) {
 
     /**
      * The store row: the neutral play-triangle glyph, "Google Play", the state, and (only when
-     * the data holds one for a card that is on Play) a "★ 4.6 · 1.2k" rating. Only an
+     * the data holds one) the age-rating icon, e.g. "12+". Only an
      * ON_PLAY badge is a control of its own (its listing differs from the card's link) and then
      * it is a full 48 dp tall; the others are labels inside the card.
      */
@@ -179,10 +179,12 @@ internal class SuiteViews(private val ctx: Context) {
             text = " · ${b.label}"; textSize = 11f; setTextColor(ink)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         })
-        b.ratingText?.let { r ->
-            row.addView(TextView(ctx).apply {
-                text = "   $r"; textSize = 11f; setTextColor(HouseBrand.MARK_AMBER)
-            })
+        b.ageRating?.let { age ->
+            row.addView(ImageView(ctx).apply {
+                setImageDrawable(AgeRatingDrawable(age, HouseBrand.INK_MUTED))
+                contentDescription = "Rated for ages $age and over"
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(dp(26), dp(26)).apply { leftMargin = dp(10) })
         }
         return row
     }
@@ -250,6 +252,36 @@ internal class PlayGlyphDrawable(private val color: Int) : Drawable() {
 
     override fun setAlpha(alpha: Int) { paint.alpha = alpha }
     override fun setColorFilter(colorFilter: ColorFilter?) { paint.colorFilter = colorFilter }
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}
+
+/**
+ * The age-rating icon: a rounded square outline with the age and a plus ("12+"), in the house ink. A neutral mark, not any
+ * rating board's artwork (those marks may be used only as the store supplies them); the card says which age was recorded.
+ */
+internal class AgeRatingDrawable(private val age: Int, private val color: Int) : Drawable() {
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create("sans-serif-medium", Typeface.BOLD); textAlign = Paint.Align.CENTER
+    }
+
+    override fun draw(canvas: Canvas) {
+        val w = bounds.width().toFloat()
+        if (w <= 0f) return
+        val inset = w * 0.06f
+        stroke.color = color; stroke.strokeWidth = w * 0.07f
+        val r = RectF(bounds.left + inset, bounds.top + inset, bounds.right - inset, bounds.bottom - inset)
+        canvas.drawRoundRect(r, w * 0.22f, w * 0.22f, stroke)
+        text.color = color
+        val label = "$age+"
+        text.textSize = w * if (label.length > 2) 0.38f else 0.46f
+        val fm = text.fontMetrics
+        canvas.drawText(label, r.centerX(), r.centerY() - (fm.ascent + fm.descent) / 2f, text)
+    }
+
+    override fun setAlpha(alpha: Int) { stroke.alpha = alpha; text.alpha = alpha }
+    override fun setColorFilter(colorFilter: ColorFilter?) { stroke.colorFilter = colorFilter; text.colorFilter = colorFilter }
     @Deprecated("Deprecated in Java")
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }

@@ -448,8 +448,9 @@ class SettingsActivity : Activity() {
         val (id, anchor) = deepLinkTarget(intent) ?: return
         intent?.getStringExtra("pro_feature")?.takeIf { it.isNotBlank() && !isPro() }
             ?.let { proToast(it.take(40)) }
+        val pickGif = id == "gifs" && intent?.getBooleanExtra("pick_gif", false) == true
         consumeLaunchIntent()
-        rootFrame?.post { showSection(id, anchor) }
+        rootFrame?.post { showSection(id, anchor); if (pickGif) pickGif() }
     }
 
     /** Strip what [onCreate]/[onNewIntent] act on once — the file-manager
@@ -461,7 +462,7 @@ class SettingsActivity : Activity() {
         val i = intent ?: return
         setIntent(Intent(i).apply {
             if (action == Intent.ACTION_VIEW) { action = null; data = null }
-            removeExtra("section"); removeExtra("anchor"); removeExtra("pro_feature")
+            removeExtra("section"); removeExtra("anchor"); removeExtra("pro_feature"); removeExtra("pick_gif")
         })
     }
 

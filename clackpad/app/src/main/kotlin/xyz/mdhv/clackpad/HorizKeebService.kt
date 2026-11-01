@@ -1825,7 +1825,7 @@ class HorizKeebService : InputMethodService() {
      *  alone a task rooted on an earlier one was just brought to front and
      *  the link ignored. Not CLEAR_TOP: that would finish whatever the user
      *  opened from Settings on top of it (Dictionary, the typing game). */
-    private fun doOpenSettingsSection(section: String, anchor: String? = null, proFeature: String? = null) {
+    private fun doOpenSettingsSection(section: String, anchor: String? = null, proFeature: String? = null, pickGif: Boolean = false) {
         val i = Intent(this, SettingsActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (section.isNotBlank() || anchor != null) {
@@ -1834,6 +1834,7 @@ class HorizKeebService : InputMethodService() {
         if (section.isNotBlank()) i.putExtra("section", section)
         anchor?.let { i.putExtra("anchor", it) }
         proFeature?.let { i.putExtra("pro_feature", it) }
+        if (pickGif) i.putExtra("pick_gif", true)
         startActivity(i)
     }
 
@@ -4090,6 +4091,7 @@ class HorizKeebService : InputMethodService() {
 
         override fun openSettings() = openSettingsSection("")
         override fun openSettingsSection(section: String) { doOpenSettingsSection(section) }
+        override fun openGifPicker() { doOpenSettingsSection("gifs", pickGif = true) }
         override fun openProSettings(feature: String) {
             doOpenSettingsSection("advanced", anchor = "Clackpad Pro", proFeature = feature)
         }

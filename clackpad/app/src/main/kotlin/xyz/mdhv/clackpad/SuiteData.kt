@@ -10,15 +10,17 @@ import org.json.JSONObject
  * Static data, never fetched: it is regenerated at development time by
  * `scripts/refresh_suite.mjs` (see docs/BRANDING.md) and the file carries its own `fetched`
  * date, which the screen prints so nobody mistakes it for live data. The two hand-maintained
- * fields, [SuiteApp.play] and [SuiteApp.rating], are preserved by that script.
+ * fields, [SuiteApp.play] and [SuiteApp.ageRating], are preserved by that script.
  */
 enum class PlayState { LIVE, BETA, NONE }
 
 /** A Google Play listing state; [url] is the listing (LIVE) or a join-the-beta page (BETA), if known. */
 data class SuitePlay(val state: PlayState, val url: String?)
 
-/** A Play rating exactly as recorded on [asOf]. Never computed, never defaulted. */
-data class SuiteRating(val value: Double, val count: Int?, val asOf: String)
+/** A Google Play content (age) rating exactly as recorded on [asOf]: the minimum age Play shows, one of [AGES]. Never inferred or defaulted. */
+data class SuiteAgeRating(val age: Int, val asOf: String) {
+    companion object { val AGES = setOf(3, 7, 12, 16, 18) }
+}
 
 data class SuiteGroup(val id: String, val title: String, val blurb: String?)
 
@@ -38,7 +40,7 @@ data class SuiteApp(
     val self: Boolean,
     /** Null = nothing to show (state unknown, or not a Play product such as a Figma plugin or a web tool). */
     val play: SuitePlay?,
-    val rating: SuiteRating?,
+    val ageRating: SuiteAgeRating?,
 ) {
     /** One letter for the logo tile placeholder. */
     val monogram: String get() = name.first().uppercaseChar().toString()
@@ -107,7 +109,7 @@ object SuiteData {
             external = o.optBoolean("external", false),
             self = o.optBoolean("self", false),
             play = if (o.isNull("play") || !o.has("play")) null else parsePlay(id, o.getJSONObject("play")),
-            rating = if (o.isNull("rating") || !o.has("rating")) null else parseRating(id, o.getJSONObject("rating")),
+            ageRating = if (o.isNull("ageRating") || !o.has("ageRating")) null else parseAgeRating(id, o.getJSONObject("ageRating")),
         )
     }
 
@@ -121,12 +123,11 @@ object SuiteData {
         return SuitePlay(state, p.optStringOrNull("url"))
     }
 
-    private fun parseRating(id: String, r: JSONObject): SuiteRating =
-        SuiteRating(
-            value = r.getDouble("value"),
-            count = if (r.has("count") && !r.isNull("count")) r.getInt("count") else null,
-            asOf = r.getString("asOf"),
-        ).also { require(it.asOf.isNotBlank()) { "$id: rating needs an asOf date" } }
+    private fun parseAgeRating(id: String, r: JSONObject): SuiteAgeRating =
+        SuiteAgeRating(age = r.getInt("age"), asOf = r.getString("asOf")).also {
+            require(it.age in SuiteAgeRating.AGES) { "$id: age rating ${it.age} is not one of ${SuiteAgeRating.AGES}" }
+            require(it.asOf.isNotBlank()) { "$id: age rating needs an asOf date" }
+        }
 
     val STATUSES = setOf("beta", "soon", "live")
 

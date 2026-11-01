@@ -88,6 +88,10 @@ interface ToolsHost {
      *  (test fakes) just opens the section that card lives in. */
     fun openProSettings(feature: String) = openSettingsSection("advanced")
 
+    /** Launch Settings' GIFs section and straight into the system file picker, so adding a GIF is one tap from the
+     *  panel's "Add GIF" tile. The default (test fakes) just opens the section. */
+    fun openGifPicker() = openSettingsSection("gifs")
+
     /**
      * The current selection, as JSON. Mirrors
      * `AndroidBridge.getSelectionInfo()` (HorizKeebService.kt ~1956) exactly,

@@ -41,7 +41,7 @@
         "state": "beta",
         "url": null
       },
-      "rating": null
+      "ageRating": null
     },
     {
       "id": "nooz",
@@ -58,7 +58,7 @@
         "state": "beta",
         "url": null
       },
-      "rating": null
+      "ageRating": null
     },
     {
       "id": "odyssey",
@@ -75,7 +75,7 @@
         "state": "none",
         "url": null
       },
-      "rating": null
+      "ageRating": null
     },
     {
       "id": "crocodyl",
@@ -92,7 +92,7 @@
         "state": "beta",
         "url": null
       },
-      "rating": null
+      "ageRating": null
     },
     {
       "id": "animalcules",
@@ -106,7 +106,7 @@
       "external": true,
       "self": false,
       "play": null,
-      "rating": null
+      "ageRating": null
     },
     {
       "id": "globe",
@@ -123,7 +123,7 @@
         "state": "none",
         "url": null
       },
-      "rating": null
+      "ageRating": null
     },
     {
       "id": "timely",
@@ -140,7 +140,7 @@
         "state": "none",
         "url": null
       },
-      "rating": null
+      "ageRating": null
     },
     {
       "id": "fonebrew",
@@ -154,7 +154,7 @@
       "external": true,
       "self": false,
       "play": null,
-      "rating": null
+      "ageRating": null
     },
     {
       "id": "haptics-workbench",
@@ -171,7 +171,7 @@
         "state": "beta",
         "url": null
       },
-      "rating": null
+      "ageRating": null
     },
     {
       "id": "figma-suite",
@@ -185,7 +185,7 @@
       "external": false,
       "self": false,
       "play": null,
-      "rating": null
+      "ageRating": null
     },
     {
       "id": "ebbflow",
@@ -202,7 +202,7 @@
         "state": "beta",
         "url": null
       },
-      "rating": null
+      "ageRating": null
     },
     {
       "id": "hyle",
@@ -216,7 +216,7 @@
       "external": false,
       "self": false,
       "play": null,
-      "rating": null
+      "ageRating": null
     },
     {
       "id": "hyle-deco",
@@ -230,7 +230,7 @@
       "external": false,
       "self": false,
       "play": null,
-      "rating": null
+      "ageRating": null
     },
     {
       "id": "asom",
@@ -247,7 +247,7 @@
         "state": "beta",
         "url": null
       },
-      "rating": null
+      "ageRating": null
     },
     {
       "id": "tools",
@@ -261,7 +261,7 @@
       "external": false,
       "self": false,
       "play": null,
-      "rating": null
+      "ageRating": null
     }
   ]
 }

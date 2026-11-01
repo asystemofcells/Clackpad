@@ -66,10 +66,10 @@ class SuiteScreenTest {
         assertTrue(t.any { it == " · Not yet" })
     }
 
-    @Test fun `no rating is shown anywhere while the data holds none`() {
+    @Test fun `no age rating is shown anywhere while the data holds none`() {
         val a = open()
         assertFalse(texts(a).any { it.contains("★") })
-        assertFalse(cards(a).any { it.contentDescription.toString().contains("Rating") })
+        assertFalse(cards(a).any { it.contentDescription.toString().contains("Rated for") })
     }
 
     @Test fun `the list is dated and the placeholders are admitted`() {

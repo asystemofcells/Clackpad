@@ -39,7 +39,7 @@ object HouseBrand {
      * screen, the health card's Share report and Crash History. Nothing is ever sent without
      * an explicit tap: every path is an Intent hand-off to the user's own mail app.
      */
-    const val SUPPORT_EMAIL = "nooz@asystemofcells.com"
+    const val SUPPORT_EMAIL = "clackpad@asystemofcells.com"
 
     // House tokens (see the class comment).
     val BG: Int = Color.parseColor("#0B0B0C")
