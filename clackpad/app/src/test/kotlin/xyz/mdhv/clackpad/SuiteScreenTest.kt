@@ -66,10 +66,13 @@ class SuiteScreenTest {
         assertTrue(t.any { it == " · Not yet" })
     }
 
-    @Test fun `no age rating is shown anywhere while the data holds none`() {
+    @Test fun `only Clackpad's own card shows an age rating, as the data records`() {
         val a = open()
         assertFalse(texts(a).any { it.contains("★") })
-        assertFalse(cards(a).any { it.contentDescription.toString().contains("Rated for") })
+        val rated = cards(a).filter { it.contentDescription.toString().contains("Rated for") }
+        assertEquals("exactly one card carries an age rating", 1, rated.size)
+        assertTrue(rated.single().contentDescription.toString().startsWith("Clackpad"))
+        assertTrue(rated.single().contentDescription.toString().contains("Rated for ages 3 and over"))
     }
 
     @Test fun `the list is dated and the placeholders are admitted`() {
