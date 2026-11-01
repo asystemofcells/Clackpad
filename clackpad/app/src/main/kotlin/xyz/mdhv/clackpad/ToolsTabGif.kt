@@ -795,23 +795,40 @@ class GifTabView(
         canvas.drawRoundRect(a, 26f, 26f, strokePaint)
         strokePaint.pathEffect = null
         val cx = a.centerX()
-        val label = a.height() > 170f
-        val cy = if (label) a.centerY() - 26f else a.centerY()
+        // The label is this tab's one body-size text role (>= 14 sp, the type scale's floor), so it is never shrunk to fit:
+        // it goes on two lines ("Add" / "GIF") where "Add GIF" is wider than the tile, and is left off where the tile is too
+        // short for the plus and the label together (the plus alone still reads as "add").
+        textPaint.color = accent
+        textPaint.textSize = ToolsType.BODY
+        val pad = 22f
+        val lines = if (textPaint.measureText("Add GIF") <= a.width() - pad * 2f) listOf("Add GIF") else listOf("Add", "GIF")
         val arm = minOf(a.width() * 0.2f, 40f)
+        val lineH = ToolsType.BODY * 1.15f
+        val labelBlock = lines.size * lineH
+        val plusToLabel = 34f
+        val fits = a.height() >= arm * 2f + plusToLabel + labelBlock + pad * 2f && lines.maxOf { textPaint.measureText(it) } <= a.width() - pad
+        val blockH = arm * 2f + if (fits) plusToLabel + labelBlock else 0f
+        val top = a.centerY() - blockH / 2f
+        val cy = top + arm
         strokePaint.strokeWidth = 9f
         strokePaint.strokeCap = Paint.Cap.ROUND
         canvas.drawLine(cx - arm, cy, cx + arm, cy, strokePaint)
         canvas.drawLine(cx, cy - arm, cx, cy + arm, strokePaint)
         strokePaint.strokeCap = Paint.Cap.BUTT
-        if (label) {
-            textPaint.color = accent
-            textPaint.textSize = ToolsType.LABEL
-            drawBaselineCentered(canvas, "Add GIF", cx, cy + arm + 44f, textPaint, Paint.Align.CENTER)
+        if (fits) {
+            var ly = cy + arm + plusToLabel + lineH / 2f
+            for (line in lines) {
+                drawBaselineCentered(canvas, line, cx, ly, textPaint, Paint.Align.CENTER)
+                ly += lineH
+            }
         }
     }
 
     /** Test seam: the Add tile's touch box (design units, view coordinates). */
     internal fun addTileRectForTest(): RectF = RectF(computeRegions().addRect)
+
+    /** Test seam: the masonry's clip/scroll rect (design units, view coordinates). */
+    internal fun scrollRectForTest(): RectF = RectF(computeRegions().scrollRect)
 
     private fun drawRail(canvas: Canvas, r: Regions) {
         for (ri in r.railIcons) {

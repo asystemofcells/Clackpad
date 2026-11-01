@@ -11,41 +11,28 @@ import org.junit.Test
  * [DefaultGifs]' pure half and the bundled assets themselves: the planner,
  * naming, manifest parsing, the search hook, and the manifest <-> assets/
  * default_gifs/ bijection (every entry has its file, every file an entry),
- * plus byte-level facts about the 16 GIFs — header, real frame counts, and
+ * plus byte-level facts about the 4 GIFs — header, real frame counts, and
  * a pinned sha256 each, so an accidental re-encode, re-crop or re-order of
  * the owner's clips fails here. The I/O shell is in [DefaultGifsSeedTest];
  * the service/Settings first-run behaviour in [DefaultGifsFirstRunTest].
  *
- * Replacing or removing a default means editing [V1] below too (see
+ * Replacing or removing a default means editing [V2] below too (see
  * docs/DEFAULT_GIFS.md) — deliberately: the pinned table is the record that
  * these are exactly the clips the project owner supplied.
  */
 class DefaultGifsTest {
 
-    /** One pinned v1 default: asset name, manifest title, true frame count, sha256, and whether the file is the owner's ORIGINAL bytes. */
+    /** One pinned default: asset name, manifest title, true frame count, sha256, and whether the file is the owner's ORIGINAL bytes. */
     private data class Pin(val file: String, val title: String, val frames: Int, val sha256: String, val original: Boolean)
 
     private companion object {
-        // Originals: byte-for-byte the GIFs the owner uploaded (sha256 taken from the uploads themselves).
-        // Non-originals (05, 10, 14, 15, 16): single-frame GIFs converted from the static WebP images the
-        // owner sent (longest side <= 720 px, 256 colours) — see docs/DEFAULT_GIFS.md.
-        val V1 = listOf(
-            Pin("01-tom-and-cat-ring.gif", "Tom & the cat — the ring", 12, "fb2e1e0d8b26848aee86b767444ac8ebc07d612c39f6fce156312ecdb1846204", true),
-            Pin("02-hamster-your-meme.gif", "Hamster — your meme here", 47, "68a5d6b0a7332b724f5b4601cc2e31bff34fec1c0271bf1eda84585c1842845e", true),
-            Pin("03-spongebob-toothbrush.gif", "SpongeBob brushing", 65, "e433576bc462c9789efd4c4b0e345191ebe6fc59ae23fe640bc9bc07914452b2", true),
-            Pin("04-dark-room-red-glow.gif", "Dark room, red glow", 45, "1b27a8741ff38e71fe150cacab3b3aeb3069c671c7e15c7c7fd28df9f8e49545", true),
-            Pin("05-simpsons-thats-the-joke.gif", "That's the joke", 1, "e5b4dd3516c7878a9c9bd381a3d0de98f9316c6449594630e1aa2f73ec03de06", false),
-            Pin("06-ostrich-ahaha.gif", "Ostrich laughing", 9, "b4959e359b6e7b3e8c131dc45733062a5aab79914e5d376851c5ee5a2714bdb1", true),
-            Pin("07-homer-brain-monkey.gif", "Homer's brain monkey", 28, "727a526a237846abfdf39dd31cd4845a4cb90bcff4b264049ce180c982c73508", true),
-            Pin("08-this-is-fine-dog.gif", "This is fine", 33, "4027da9ad211bcbc990a08bca325ad88afeada04afcc5a047cc9da735a91a04d", true),
-            Pin("09-beaver-dam.gif", "Dam!", 14, "8f60dce54a5a744d9b7ae6cd9c4d416f460da97cd519b7409a779c1a86ed97c6", true),
-            Pin("10-technically-correct.gif", "Technically correct", 1, "9141500335b1a1f88413e79dd757c8c47e1854108d06316ae19ce896aaa77146", false),
-            Pin("11-nibbling-cage-bars.gif", "Nibbling the bars", 12, "f24f928c9963229ba7c4adf352b3a26b56cfcc41a50cd93888e8741d9daebde8", true),
-            Pin("12-anakin-padme-looks.gif", "Anakin and Padmé", 64, "9c10af8084c408d69aa0f9a915864b5d586e74291008a4692c2addc912c24fc2", true),
-            Pin("13-okay-this-is-crazy.gif", "Okay, this is crazy", 17, "dd77a23d5c1c6a04581ff608ae944718011be9cabaf3096f1a399ba17e1df221", true),
-            Pin("14-viva-la-resolution.gif", "Viva la resolution", 1, "10987edf52fdc9951e82ea7b21339e43bd843cdffdaed39c5f112f1bae31feb8", false),
-            Pin("15-please-sir-some-less.gif", "Please sir, may I have some less", 1, "07fbfee653823bcd4cd0592e8e8145acc25d560bf4950fe1e8fe670ab9ab7697", false),
-            Pin("16-first-of-all-yikes.gif", "First of all, yikes", 1, "135f5e6d9b06805c3ed6676fd370b5fcbaa41e76ab1c7f74c119268a3ffbddcf", false),
+        // Seed version 2: the four clips the owner supplied, byte for byte (sha256 / frame count read from the
+        // shipped files). They replaced the sixteen version-1 memes - see DefaultGifs.RETIRED_V1.
+        val V2 = listOf(
+            Pin("01-signing-hands.gif", "Signing", 6, "2b497b37bb41b68a684fabb690cff2054713b408202e7192c40f2e51c270039a", true),
+            Pin("02-arms-out.gif", "Arms out", 3, "cb8153f299f1f250a17bc4f70a3046f5330a2d18b944eff73f853783650a66e3", true),
+            Pin("03-cheers-at-the-bar.gif", "Cheers at the bar", 11, "bf8848cb626edff5429df42c7b5791b20592e4df771e87b867694802b879e9ef", true),
+            Pin("04-scrolling-phone.gif", "Scrolling, thinking", 1, "3fe76e78fa64bec9994bc69b183df3ccf920fdd9c0f6e93dcc95322653bb7a44", true),
         )
     }
 
@@ -194,40 +181,39 @@ class DefaultGifsTest {
     @Test
     fun `search index text is the lower-cased title plus keywords`() {
         assertEquals(
-            "this is fine dog fire fine coffee calm",
-            index["default_this-is-fine-dog.gif"],
+            "scrolling, thinking phone scroll thinking hmm reading text waiting",
+            index["default_scrolling-phone.gif"],
         )
         assertEquals(manifest.map { it.destName }.toSet(), index.keys)
     }
 
     @Test
-    fun `typing fine yikes or futurama finds the right default`() {
-        assertEquals(listOf("default_this-is-fine-dog.gif"), hits("fine"))
-        assertEquals(listOf("default_first-of-all-yikes.gif"), hits("yikes"))
-        assertEquals(listOf("default_technically-correct.gif"), hits("futurama"))
+    fun `typing a title word or a keyword finds the right default`() {
+        assertEquals(listOf("default_signing-hands.gif"), hits("asl"))
+        assertEquals(listOf("default_arms-out.gif"), hits("shrug"))
+        assertEquals(listOf("default_cheers-at-the-bar.gif"), hits("cheers"))
+        assertEquals(listOf("default_scrolling-phone.gif"), hits("phone"))
     }
 
     @Test
     fun `keywords find a clip whose file name does not contain the word`() {
-        // "jerry" is only a keyword of the Tom and the cat clip; "toothbrush"/"foam" only of SpongeBob's.
-        assertEquals(listOf("default_tom-and-cat-ring.gif"), hits("jerry"))
-        assertEquals(listOf("default_spongebob-toothbrush.gif"), hits("foam"))
-        assertEquals(listOf("default_okay-this-is-crazy.gif"), hits("animal crossing"))
-        assertEquals(listOf("default_dark-room-red-glow.gif"), hits("lightsaber"))
+        assertEquals(listOf("default_signing-hands.gif"), hits("talking"))
+        assertEquals(listOf("default_arms-out.gif"), hits("vibe"))
+        assertEquals(listOf("default_cheers-at-the-bar.gif"), hits("night out"))
+        assertEquals(listOf("default_scrolling-phone.gif"), hits("hmm"))
     }
 
     @Test
-    fun `search matches the title with its punctuation and an accent`() {
-        assertEquals(listOf("default_anakin-padme-looks.gif"), hits("padmé"))
-        assertEquals(listOf("default_anakin-padme-looks.gif"), hits("padme")) // the plain keyword
-        assertEquals(listOf("default_beaver-dam.gif"), hits("dam!"))
+    fun `search matches the title with its punctuation`() {
+        assertEquals(listOf("default_scrolling-phone.gif"), hits("scrolling,"))
+        assertEquals(listOf("default_signing-hands.gif"), hits("sign language"))
     }
 
     @Test
     fun `a multi-word query matches when every word is somewhere in the text`() {
-        assertEquals(listOf("default_tom-and-cat-ring.gif"), hits("tom cat"))
-        assertEquals(listOf("default_tom-and-cat-ring.gif"), hits("cat tom")) // order does not matter
-        assertTrue(hits("tom zebra").isEmpty())
+        assertEquals(listOf("default_cheers-at-the-bar.gif"), hits("bar friends"))
+        assertEquals(listOf("default_cheers-at-the-bar.gif"), hits("friends bar")) // order does not matter
+        assertTrue(hits("bar zebra").isEmpty())
     }
 
     @Test
@@ -235,12 +221,12 @@ class DefaultGifsTest {
         assertTrue(hits("").isEmpty())
         assertTrue(hits("   ").isEmpty())
         assertFalse(DefaultGifs.matches(null, "fine"))
-        assertFalse(DefaultGifs.matches(index["default_this-is-fine-dog.gif"], "zebra"))
+        assertFalse(DefaultGifs.matches(index["default_arms-out.gif"], "zebra"))
     }
 
     @Test
     fun `trailing whitespace in the query is ignored`() {
-        assertEquals(listOf("default_this-is-fine-dog.gif"), hits("fine "))
+        assertEquals(listOf("default_arms-out.gif"), hits("shrug "))
     }
 
     // ── display titles ───────────────────────────────────────────────────
@@ -250,9 +236,9 @@ class DefaultGifsTest {
     @Test
     fun `every default has a readable display title, and it is the manifest's, not the file name`() {
         assertEquals(manifest.map { it.destName }.toSet(), titles.keys)
-        assertEquals("This is fine", DefaultGifs.displayTitle(titles, "default_this-is-fine-dog.gif"))
-        assertEquals("Please sir, may I have some less", DefaultGifs.displayTitle(titles, "default_please-sir-some-less.gif"))
-        assertEquals("Anakin and Padmé", DefaultGifs.displayTitle(titles, "default_anakin-padme-looks.gif"))
+        assertEquals("Signing", DefaultGifs.displayTitle(titles, "default_signing-hands.gif"))
+        assertEquals("Scrolling, thinking", DefaultGifs.displayTitle(titles, "default_scrolling-phone.gif"))
+        assertEquals("Cheers at the bar", DefaultGifs.displayTitle(titles, "default_cheers-at-the-bar.gif"))
         for (e in manifest) {
             val shown = DefaultGifs.displayTitle(titles, e.destName)
             assertEquals(e.title, shown)
@@ -266,8 +252,10 @@ class DefaultGifsTest {
             assertEquals(n, null, DefaultGifs.displayTitle(titles, n))
         }
         // not even a near miss: the asset's numbered name is not the seeded name
-        assertEquals(null, DefaultGifs.displayTitle(titles, "08-this-is-fine-dog.gif"))
-        assertEquals(null, DefaultGifs.displayTitle(titles, "DEFAULT_THIS-IS-FINE-DOG.GIF"))
+        assertEquals(null, DefaultGifs.displayTitle(titles, "02-arms-out.gif"))
+        assertEquals(null, DefaultGifs.displayTitle(titles, "DEFAULT_ARMS-OUT.GIF"))
+        // a retired v1 name no longer has a title either
+        assertEquals(null, DefaultGifs.displayTitle(titles, "default_this-is-fine-dog.gif"))
     }
 
     // ── manifest <-> assets bijection ────────────────────────────────────
@@ -318,25 +306,21 @@ class DefaultGifsTest {
     }
 
     @Test
-    fun `the 16 v1 defaults are exactly the owner's, in the owner's order with the owner's titles`() {
-        val v1 = manifest.filter { it.since == 1 }
-        assertEquals(V1.map { it.file }, v1.map { it.file })
-        assertEquals(V1.map { it.title }, v1.map { it.title })
-        assertEquals(16, V1.size)
+    fun `the four defaults are exactly the owner's, in the owner's order with the owner's titles, all since 2`() {
+        assertEquals(V2.map { it.file }, manifest.map { it.file })
+        assertEquals(V2.map { it.title }, manifest.map { it.title })
+        assertEquals(4, V2.size)
+        assertTrue(manifest.all { it.since == 2 })
     }
 
     @Test
-    fun `the manifest keeps every keyword the owner's brief listed`() {
-        val brief = mapOf(
-            "01-tom-and-cat-ring.gif" to "tom jerry cartoon ring proposal cat",
-            "05-simpsons-thats-the-joke.gif" to "simpsons comedian standup microphone joke",
-            "08-this-is-fine-dog.gif" to "dog fire fine coffee calm",
-            "10-technically-correct.gif" to "futurama correct best kind of correct bureaucrat",
-            "16-first-of-all-yikes.gif" to "devil yikes red first of all",
-        )
-        for ((file, words) in brief) {
-            val text = manifest.first { it.file == file }.let { (listOf(it.title) + it.keywords).joinToString(" ").lowercase() }
-            for (w in words.split(" ")) assertTrue("'$w' findable for $file", text.contains(w))
+    fun `no retired version-1 name is in the manifest, and every retired name is a well-formed default name`() {
+        val current = manifest.map { it.destName }.toSet()
+        assertEquals(16, DefaultGifs.RETIRED_V1.size)
+        assertEquals(16, DefaultGifs.RETIRED_V1.toSet().size)
+        for (n in DefaultGifs.RETIRED_V1) {
+            assertTrue(n, n.startsWith("default_") && n.endsWith(".gif"))
+            assertFalse("$n must not be both retired and shipped", n in current)
         }
     }
 
@@ -353,30 +337,20 @@ class DefaultGifsTest {
     }
 
     @Test
-    fun `the eleven animated originals keep their original frame counts and the five stills are one frame`() {
-        val animated = mapOf(
-            "01-tom-and-cat-ring.gif" to 12, "02-hamster-your-meme.gif" to 47, "03-spongebob-toothbrush.gif" to 65,
-            "04-dark-room-red-glow.gif" to 45, "06-ostrich-ahaha.gif" to 9, "07-homer-brain-monkey.gif" to 28,
-            "08-this-is-fine-dog.gif" to 33, "09-beaver-dam.gif" to 14, "11-nibbling-cage-bars.gif" to 12,
-            "12-anakin-padme-looks.gif" to 64, "13-okay-this-is-crazy.gif" to 17,
-        )
-        val stills = listOf("05-simpsons-thats-the-joke.gif", "10-technically-correct.gif", "14-viva-la-resolution.gif",
-            "15-please-sir-some-less.gif", "16-first-of-all-yikes.gif")
-        for ((file, n) in animated) assertEquals(file, n, TestGifs.parse(File(TestGifs.assetsDir, file).readBytes()).frames)
-        for (file in stills) assertEquals(file, 1, TestGifs.parse(File(TestGifs.assetsDir, file).readBytes()).frames)
-        assertEquals(16, animated.size + stills.size)
-        // and the pinned table agrees
-        for (p in V1) assertEquals(p.file, p.frames, TestGifs.parse(File(TestGifs.assetsDir, p.file).readBytes()).frames)
+    fun `the four defaults keep their real frame counts - three animated, one still`() {
+        for (p in V2) assertEquals(p.file, p.frames, TestGifs.parse(File(TestGifs.assetsDir, p.file).readBytes()).frames)
+        assertEquals(3, V2.count { it.frames > 1 })
+        assertEquals(1, V2.count { it.frames == 1 })
     }
 
     @Test
-    fun `each default is byte-identical to the file that was reviewed - originals to the owner's uploads`() {
-        for (p in V1) {
+    fun `each default is byte-identical to the file that was reviewed - the owner's uploads`() {
+        for (p in V2) {
             val f = File(TestGifs.assetsDir, p.file)
             assertTrue(p.file, f.isFile)
-            assertEquals("${p.file} (${if (p.original) "owner's original" else "converted still"})", p.sha256, TestGifs.sha256(f.readBytes()))
+            assertEquals("${p.file} (owner's original)", p.sha256, TestGifs.sha256(f.readBytes()))
         }
-        assertEquals("11 originals", 11, V1.count { it.original })
+        assertEquals("4 originals", 4, V2.count { it.original })
     }
 
     @Test

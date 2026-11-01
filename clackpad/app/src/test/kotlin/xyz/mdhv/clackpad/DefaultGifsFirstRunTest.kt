@@ -45,7 +45,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The real thing, end to end, under Robolectric: starting [HorizKeebService]
- * or opening Settings on a fresh install puts the 16 bundled GIFs, in order,
+ * or opening Settings on a fresh install puts the 4 bundled GIFs, in order,
  * into `filesDir/gifs` and into what the GIF tab's own list call returns;
  * a second start copies nothing; the user's own GIFs survive and sort first;
  * a deleted default stays deleted (through a restart, and with a stored
@@ -154,13 +154,13 @@ class DefaultGifsFirstRunTest {
     // ── the service ──────────────────────────────────────────────────────
 
     @Test
-    fun `starting the keyboard on a fresh install gives the GIF tab exactly the 16 defaults, in order`() {
-        assertEquals(16, defaults.size)
+    fun `starting the keyboard on a fresh install gives the GIF tab exactly the 4 defaults, in order`() {
+        assertEquals(4, defaults.size)
         val service = startService()
 
         assertEquals(defaults, tabList(service))
         assertEquals(DefaultGifs.SEED_VERSION, prefs.getInt(DefaultGifs.PREF_VERSION, 0))
-        assertEquals("nothing but the 16 files (no scratch files)", defaults.sorted(), gifsDir.list()!!.sorted())
+        assertEquals("nothing but the 4 files (no scratch files)", defaults.sorted(), gifsDir.list()!!.sorted())
     }
 
     @Test
@@ -201,7 +201,7 @@ class DefaultGifsFirstRunTest {
         assertEquals(defaults, tabList(first))
         awaitSeedWorkers()
         // Make any re-copy visible: different byte content on one default (its mtime kept, so the order is too).
-        val probe = File(gifsDir, defaults[5])
+        val probe = File(gifsDir, defaults[2])
         val keptMtime = probe.lastModified()
         probe.writeText("not the asset any more")
         assertTrue(probe.setLastModified(keptMtime))
@@ -225,7 +225,7 @@ class DefaultGifsFirstRunTest {
         val list = tabList(service)
         assertTrue(list.first().startsWith("gif_"))
         assertEquals(defaults, list.drop(1))
-        assertEquals(17, list.size)
+        assertEquals(5, list.size)
 
         // and a restart changes none of that
         awaitSeedWorkers()
@@ -252,7 +252,7 @@ class DefaultGifsFirstRunTest {
         val first = startService()
         assertEquals(defaults, tabList(first))
         awaitSeedWorkers()
-        val gone = "default_this-is-fine-dog.gif"
+        val gone = "default_arms-out.gif"
         assertTrue(File(gifsDir, gone).delete())
 
         val second = startService()
@@ -264,8 +264,8 @@ class DefaultGifsFirstRunTest {
     }
 
     @Test
-    fun `a stored version of 1 with a missing default does not resurrect it either`() {
-        prefs.edit().putInt(DefaultGifs.PREF_VERSION, 1).commit()
+    fun `a current stored version with a missing default does not resurrect it either`() {
+        prefs.edit().putInt(DefaultGifs.PREF_VERSION, DefaultGifs.SEED_VERSION).commit()
         gifsDir.mkdirs()
 
         val service = startService()
@@ -322,9 +322,9 @@ class DefaultGifsFirstRunTest {
 
     @Test
     fun `a favourite on a default survives a second start and an upgrade-style start, and the favourites filter still shows it`() {
-        val fine = "default_this-is-fine-dog.gif"
-        val yikes = "default_first-of-all-yikes.gif"
-        assertEquals("the favourite is keyed by the seeded name, not the asset's numbered one", fine, DefaultGifs.destName("08-this-is-fine-dog.gif"))
+        val fine = "default_arms-out.gif"
+        val yikes = "default_scrolling-phone.gif"
+        assertEquals("the favourite is keyed by the seeded name, not the asset's numbered one", fine, DefaultGifs.destName("02-arms-out.gif"))
 
         // First run: seed, then favourite two defaults through the real favourites store (the one the tab's filter reads).
         val first = startService()
@@ -334,8 +334,8 @@ class DefaultGifsFirstRunTest {
         assertTrue("just became a favourite", GifFavorites.toggle(app, fine))
         assertTrue(GifFavorites.toggle(app, yikes))
         assertEquals("the filter shows the two, in list order", listOf(fine, yikes), favouritesOnly(first))
-        assertEquals("and combines with a search", listOf(yikes), favouritesOnly(first, "yikes"))
-        assertEquals("a default that is not a favourite stays out of the filter", emptyList<String>(), favouritesOnly(first, "dam"))
+        assertEquals("and combines with a search", listOf(yikes), favouritesOnly(first, "hmm"))
+        assertEquals("a default that is not a favourite stays out of the filter", emptyList<String>(), favouritesOnly(first, "cheers"))
 
         // A second start: nothing is re-copied, the favourites are untouched.
         val second = startService()
@@ -364,8 +364,8 @@ class DefaultGifsFirstRunTest {
 
     @Test
     fun `a favourite on a default the user then deletes does not bring it back or hide anything else`() {
-        val gone = "default_this-is-fine-dog.gif"
-        val kept = "default_first-of-all-yikes.gif"
+        val gone = "default_arms-out.gif"
+        val kept = "default_scrolling-phone.gif"
         val service = startService()
         assertEquals(defaults, tabList(service))
         awaitSeedWorkers()
@@ -405,23 +405,23 @@ class DefaultGifsFirstRunTest {
         (grid.getChildAt(cell) as FrameLayout).getChildAt(1) as TextView
 
     @Test
-    fun `opening Settings before the keyboard ever ran seeds the defaults and shows all 16 in the grid`() {
+    fun `opening Settings before the keyboard ever ran seeds the defaults and shows all 4 in the grid`() {
         val settings = openGifsSettings()
         val root = settings.get().window.decorView
 
         val grid = firstGrid(root)
         assertNotNull("the GIF grid is built, not the empty bowl", grid)
-        assertEquals(16, grid!!.childCount)
+        assertEquals(4, grid!!.childCount)
         assertNull(findText(root, "No GIFs yet"))
         awaitSeedWorkers()
         assertEquals(defaults.sorted(), gifsDir.list()!!.sorted())
         // the grid lists what the tab lists: newest first, i.e. manifest order
         assertEquals(defaults, gifsDir.listFiles()!!.sortedByDescending { it.lastModified() }.map { it.name })
-        for (i in 0 until 16) assertEquals("×", deleteButton(grid, i).text.toString())
+        for (i in 0 until 4) assertEquals("×", deleteButton(grid, i).text.toString())
     }
 
     @Test
-    fun `Settings' grid waits for a seed that is still copying and shows all 16, never the empty bowl`() {
+    fun `Settings' grid waits for a seed that is still copying and shows all 4, never the empty bowl`() {
         val src = StallingSource()
         DefaultGifs.sourceForTest = src
         val ui = Thread.currentThread()
@@ -448,7 +448,7 @@ class DefaultGifsFirstRunTest {
             assertTrue("Settings waited on the seed lock before listing", uiWasParked.get())
             val grid = firstGrid(root)
             assertNotNull("the GIF grid is built, not the empty bowl", grid)
-            assertEquals(16, grid!!.childCount)
+            assertEquals(4, grid!!.childCount)
             assertNull(findText(root, "No GIFs yet"))
         } finally {
             done.set(true)
@@ -491,7 +491,7 @@ class DefaultGifsFirstRunTest {
         assertEquals(setOf(victim), prefs.getStringSet(DefaultGifs.PREF_DELETED, null))
         val rebuilt = firstGrid(settings.get().window.decorView)
         assertNotNull(rebuilt)
-        assertEquals(15, rebuilt!!.childCount)
+        assertEquals(3, rebuilt!!.childCount)
 
         // and it stays gone for the keyboard too, and after a Settings restart
         assertEquals(defaults - victim, tabList(startService()))
@@ -506,21 +506,21 @@ class DefaultGifsFirstRunTest {
         val settings = openGifsSettings()
         awaitSeedWorkers()
         val grid = firstGrid(settings.get().window.decorView)!!
-        assertEquals(17, grid.childCount)
+        assertEquals(5, grid.childCount)
 
         deleteButton(grid, 0).performClick() // the user's own import sorts first
         shadowOf(Looper.getMainLooper()).idle()
 
         assertFalse(File(gifsDir, "gif_123.gif").exists())
         assertNull(prefs.getStringSet(DefaultGifs.PREF_DELETED, null))
-        assertEquals(16, firstGrid(settings.get().window.decorView)!!.childCount)
+        assertEquals(4, firstGrid(settings.get().window.decorView)!!.childCount)
     }
 
     @Test
     fun `deleting every GIF brings back the empty state text, and nothing re-seeds`() {
         val settings = openGifsSettings()
         awaitSeedWorkers()
-        repeat(16) {
+        repeat(4) {
             val grid = firstGrid(settings.get().window.decorView)!!
             deleteButton(grid, 0).performClick()
             shadowOf(Looper.getMainLooper()).idle()
@@ -625,35 +625,35 @@ class DefaultGifsFirstRunTest {
         }
     }
 
-    private val mixed = listOf("gif_1738000000000.gif", "party_wave.gif", "cat_typing.gif") + defaults
+    private val mixed = listOf("gif_1738000000000.gif", "party_wave.gif", "text_typing.gif") + defaults
 
     @Test
-    fun `typing fine yikes or futurama in the GIF tab finds the right default`() {
-        assertEquals(listOf("default_this-is-fine-dog.gif"), search(mixed, "fine"))
-        assertEquals(listOf("default_first-of-all-yikes.gif"), search(mixed, "yikes"))
-        assertEquals(listOf("default_technically-correct.gif"), search(mixed, "futurama"))
-        assertEquals(listOf("default_tom-and-cat-ring.gif"), search(mixed, "jerry"))
+    fun `typing a title word or keyword in the GIF tab finds the right default`() {
+        assertEquals(listOf("default_arms-out.gif"), search(mixed, "shrug"))
+        assertEquals(listOf("default_scrolling-phone.gif"), search(mixed, "hmm"))
+        assertEquals(listOf("default_signing-hands.gif"), search(mixed, "asl"))
+        assertEquals(listOf("default_cheers-at-the-bar.gif"), search(mixed, "night out"))
     }
 
     @Test
     fun `the search is case-insensitive and understands several words`() {
-        assertEquals(listOf("default_this-is-fine-dog.gif"), search(mixed, "THIS IS FINE"))
-        assertEquals(listOf("default_okay-this-is-crazy.gif"), search(mixed, "Animal Crossing"))
-        assertEquals(listOf("default_please-sir-some-less.gif"), search(mixed, "oliver bowl"))
+        assertEquals(listOf("default_arms-out.gif"), search(mixed, "ARMS OUT"))
+        assertEquals(listOf("default_signing-hands.gif"), search(mixed, "Sign Language"))
+        assertEquals(listOf("default_cheers-at-the-bar.gif"), search(mixed, "friends DRINKS"))
     }
 
     @Test
     fun `search results for a file that is not a default are unchanged - its name alone`() {
         // "wave" and "typing" are only in the user's own file names; "gif_" only in the import's.
         assertEquals(listOf("party_wave.gif"), search(mixed, "wave"))
-        assertEquals(listOf("cat_typing.gif"), search(mixed, "typing"))
+        assertEquals(listOf("text_typing.gif"), search(mixed, "typing"))
         assertEquals(listOf("gif_1738000000000.gif"), search(mixed, "gif_17"))
-        // a title word never leaks onto a non-default file: "cat" hits the user's cat_typing.gif by NAME and the
+        // a title word never leaks onto a non-default file: "text" hits the user's text_typing.gif by NAME and the
         // default whose slug/title/keywords have it, and nothing else.
-        assertEquals(setOf("cat_typing.gif", "default_tom-and-cat-ring.gif"), search(mixed, "cat").toSet())
+        assertEquals(setOf("text_typing.gif", "default_scrolling-phone.gif"), search(mixed, "text").toSet())
         // with only non-default names in the list, the keyword hook finds nothing.
-        assertEquals(emptyList<String>(), search(listOf("gif_1.gif", "cat_typing.gif"), "futurama"))
-        assertEquals(emptyList<String>(), search(listOf("gif_1.gif", "party_wave.gif"), "fine"))
+        assertEquals(emptyList<String>(), search(listOf("gif_1.gif", "text_typing.gif"), "asl"))
+        assertEquals(emptyList<String>(), search(listOf("gif_1.gif", "party_wave.gif"), "shrug"))
     }
 
     @Test
@@ -691,21 +691,21 @@ class DefaultGifsFirstRunTest {
         val host = SearchHost(mixed)
         val view = GifTabView(TestGifs.NoThumbsContext(app), host, Env(host))
         try {
-            view.onQueryChanged("fine")
-            assertEquals(listOf("default_this-is-fine-dog.gif"), host.labels)
-            assertEquals("This is fine", (host.thumbs.single() as GifTitleDrawable).text)
+            view.onQueryChanged("shrug")
+            assertEquals(listOf("default_arms-out.gif"), host.labels)
+            assertEquals("Arms out", (host.thumbs.single() as GifTitleDrawable).text)
 
             // the host resolves a tapped cell to an index by the LABEL it was pushed (see HorizKeebService.doSearchResultTap)
-            view.onResultTap(host.labels.indexOf("default_this-is-fine-dog.gif"))
-            assertEquals(listOf("default_this-is-fine-dog.gif"), host.inserted)
+            view.onResultTap(host.labels.indexOf("default_arms-out.gif"))
+            assertEquals(listOf("default_arms-out.gif"), host.inserted)
 
             // and an index into a mixed list lands on the right file, titled or not
             host.inserted.clear()
-            view.onQueryChanged("cat")
-            assertEquals(setOf("cat_typing.gif", "default_tom-and-cat-ring.gif"), host.labels.toSet())
-            view.onResultTap(host.labels.indexOf("cat_typing.gif"))
-            view.onResultTap(host.labels.indexOf("default_tom-and-cat-ring.gif"))
-            assertEquals(listOf("cat_typing.gif", "default_tom-and-cat-ring.gif"), host.inserted)
+            view.onQueryChanged("text")
+            assertEquals(setOf("text_typing.gif", "default_scrolling-phone.gif"), host.labels.toSet())
+            view.onResultTap(host.labels.indexOf("text_typing.gif"))
+            view.onResultTap(host.labels.indexOf("default_scrolling-phone.gif"))
+            assertEquals(listOf("text_typing.gif", "default_scrolling-phone.gif"), host.inserted)
         } finally {
             view.onQueryChanged("")
         }
@@ -799,7 +799,7 @@ class DefaultGifsFirstRunTest {
         assertEquals(defaults, tabList(service))
         awaitSeedWorkers()
         val field = attachContentField(service, "image/gif")
-        val name = "default_this-is-fine-dog.gif"
+        val name = "default_arms-out.gif"
 
         toolsHost(service).insertGif(name)
         shadowOf(Looper.getMainLooper()).idle()
@@ -826,7 +826,7 @@ class DefaultGifsFirstRunTest {
         awaitSeedWorkers()
         val field = attachContentField(service, "image/png")
 
-        toolsHost(service).insertGif("default_this-is-fine-dog.gif")
+        toolsHost(service).insertGif("default_arms-out.gif")
         shadowOf(Looper.getMainLooper()).idle()
 
         assertTrue(field.received.isEmpty())
