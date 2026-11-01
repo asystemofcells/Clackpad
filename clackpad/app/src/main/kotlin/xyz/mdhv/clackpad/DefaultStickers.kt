@@ -5,7 +5,7 @@ import android.content.SharedPreferences
 import java.io.File
 
 /**
- * Versioned default-sticker seeding — the bundled "Bao" and "Fauna" die-cut
+ * Versioned default-sticker seeding — the bundled "Bao", "Fauna" and "Toolz" die-cut
  * sticker packs (stickers/android-assets/default_stickers/, wired in via the
  * assets.srcDir line in build.gradle.kts) replace the old flat 25-file
  * default_stickers/ pack that v1's seedDefaultStickersIfNeeded() copied.
@@ -29,8 +29,8 @@ import java.io.File
  */
 object DefaultStickers {
 
-    /** Bump this whenever the bundled default-sticker pack changes shape. */
-    const val SEED_VERSION = 3
+    /** Bump this whenever the bundled default-sticker pack changes shape. v4 added the Toolz pack: an install at v3 only copies the new files (the v1/v2 refresh deletes do not apply). */
+    const val SEED_VERSION = 4
 
     /** Int pref: the seed version last completed. 0/absent = never seeded, or only [LEGACY_PREF] is set. */
     const val PREF_VERSION = "default_stickers_seed_version"
