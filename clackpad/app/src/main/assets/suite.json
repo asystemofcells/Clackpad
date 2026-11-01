@@ -41,7 +41,7 @@
         "state": "beta",
         "url": null
       },
-      "ageRating": null
+      "ageRating": {"age": 3, "asOf": "2026-11-01"}
     },
     {
       "id": "nooz",

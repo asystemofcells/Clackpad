@@ -117,9 +117,7 @@ with no date, is refused by the parser.
 | `live` without `url` | shown as "Not yet" (a Play claim needs a listing) | the card |
 
 An `ageRating` renders as the age icon at the end of the row, on any card that has a Google Play
-row (`play` not null) and is not "Not yet". Otherwise nothing is drawn. **Today no app has an
-`ageRating` recorded, so no icon appears yet**; Clackpad's own rating comes from the Play Console
-content-rating questionnaire, which has to be answered by the owner. Clackpad's own card is `beta`:
+row (`play` not null) and is not "Not yet". Otherwise nothing is drawn. **Only Clackpad's own card carries one** (the owner asked for Clackpad's alone): `3`, as of 2026-11-01. That value is the plan in `clackpad/LAUNCH.md` (content-rating questionnaire answered for Everyone / PEGI 3), not a result read back from Play; set it to whatever the Play Console actually assigns. Clackpad's own card is `beta`:
 `clackpad/LAUNCH.md` describes the closed-testing track, and the site says beta; no listing URL is
 recorded anywhere in the repo.
 
