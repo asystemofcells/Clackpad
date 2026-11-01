@@ -90,13 +90,13 @@ class DefaultGifsSeedTest {
     // ── first run ────────────────────────────────────────────────────────
 
     @Test
-    fun `a first run on an empty folder seeds all 16 in manifest order and records the version`() {
+    fun `a first run on an empty folder seeds all 4 in manifest order and records the version`() {
         val src = source()
         assertTrue(DefaultGifs.seed(src, prefs, dir))
 
-        assertEquals(16, allNames.size)
+        assertEquals(4, allNames.size)
         assertEquals("the GIF list order is manifest order, 01 first", allNames, listGifs())
-        assertEquals(16, src.openCount)
+        assertEquals(4, src.openCount)
         assertEquals(DefaultGifs.SEED_VERSION, prefs.getInt(DefaultGifs.PREF_VERSION, 0))
         for ((i, e) in entries.withIndex()) {
             val f = File(dir, e.destName)
@@ -113,7 +113,7 @@ class DefaultGifsSeedTest {
     }
 
     @Test
-    fun `nothing but the 16 gif files is left behind - no temp files`() {
+    fun `nothing but the 4 gif files is left behind - no temp files`() {
         DefaultGifs.seed(source(), prefs, dir)
         assertEquals(allNames.sorted(), dir.list()!!.sorted())
     }
@@ -189,13 +189,13 @@ class DefaultGifsSeedTest {
 
     @Test
     fun `an existing file with a default's name is never overwritten`() {
-        val reimported = write(allNames[7], "the user put their own file here", mtime = 1_600_000_000_000L)
+        val reimported = write(allNames[2], "the user put their own file here", mtime = 1_600_000_000_000L)
 
         assertTrue(DefaultGifs.seed(source(), prefs, dir))
 
         assertEquals("the user put their own file here", reimported.readText())
         assertEquals("its mtime is the user's too", 1_600_000_000_000L, reimported.lastModified())
-        assertEquals(16, allNames.count { File(dir, it).exists() })
+        assertEquals(4, allNames.count { File(dir, it).exists() })
         assertEquals(DefaultGifs.SEED_VERSION, prefs.getInt(DefaultGifs.PREF_VERSION, 0))
     }
 
@@ -204,7 +204,7 @@ class DefaultGifsSeedTest {
     @Test
     fun `a default the user deleted is not brought back by a later run`() {
         DefaultGifs.seed(source(), prefs, dir)
-        val gone = "default_this-is-fine-dog.gif"
+        val gone = "default_arms-out.gif"
         assertTrue(File(dir, gone).delete())
 
         val later = source()
@@ -212,13 +212,13 @@ class DefaultGifsSeedTest {
         DefaultGifs.seedInBackground(later, prefs, dir)?.join()
 
         assertFalse(File(dir, gone).exists())
-        assertEquals(15, listGifs().size)
+        assertEquals(3, listGifs().size)
         assertEquals(0, later.openCount)
     }
 
     @Test
     fun `a stored version that is current does not resurrect a missing file`() {
-        prefs.edit().putInt(DefaultGifs.PREF_VERSION, 1).commit()
+        prefs.edit().putInt(DefaultGifs.PREF_VERSION, DefaultGifs.SEED_VERSION).commit()
         write("gif_1.gif", "mine")
 
         val src = source()
@@ -268,10 +268,10 @@ class DefaultGifsSeedTest {
         DefaultGifs.noteDeleted(app, prefs, "default_not-in-the-manifest.gif")
         assertNull(prefs.getStringSet(DefaultGifs.PREF_DELETED, null))
 
-        DefaultGifs.noteDeleted(app, prefs, "default_beaver-dam.gif")
-        DefaultGifs.noteDeleted(app, prefs, "default_beaver-dam.gif")
-        DefaultGifs.noteDeleted(app, prefs, "default_this-is-fine-dog.gif")
-        assertEquals(setOf("default_beaver-dam.gif", "default_this-is-fine-dog.gif"), prefs.getStringSet(DefaultGifs.PREF_DELETED, null))
+        DefaultGifs.noteDeleted(app, prefs, "default_scrolling-phone.gif")
+        DefaultGifs.noteDeleted(app, prefs, "default_scrolling-phone.gif")
+        DefaultGifs.noteDeleted(app, prefs, "default_arms-out.gif")
+        assertEquals(setOf("default_scrolling-phone.gif", "default_arms-out.gif"), prefs.getStringSet(DefaultGifs.PREF_DELETED, null))
     }
 
     @Test
@@ -280,14 +280,14 @@ class DefaultGifsSeedTest {
         val mine = write("gif_7.gif", "mine", mtime = System.currentTimeMillis())
         val kept = File(dir, allNames[0])
         val keptMtime = kept.lastModified()
-        File(dir, allNames[4]).delete()
-        assertTrue(File(dir, allNames[9]).delete())
+        File(dir, allNames[1]).delete()
+        assertTrue(File(dir, allNames[3]).delete())
         prefs.edit().clear().commit()
 
         val again = source()
         assertTrue(DefaultGifs.seed(again, prefs, dir))
 
-        assertEquals(setOf(entries[4].file, entries[9].file), again.opened.keys)
+        assertEquals(setOf(entries[1].file, entries[3].file), again.opened.keys)
         assertEquals(listOf("gif_7.gif") + allNames, listGifs())
         assertEquals("mine", mine.readText())
         assertEquals(keptMtime, kept.lastModified())
@@ -318,18 +318,18 @@ class DefaultGifsSeedTest {
 
     @Test
     fun `a copy that dies midway leaves no temp and no truncated gif, and does not record the version`() {
-        val dying = dyingSource(entries[4].file, after = 1000)
+        val dying = dyingSource(entries[1].file, after = 1000)
 
         assertFalse(DefaultGifs.seed(dying, prefs, dir))
 
         assertEquals("not marked done", 0, prefs.getInt(DefaultGifs.PREF_VERSION, 0))
         assertTrue("no scratch file survives", dir.list()!!.none { it.endsWith(DefaultGifs.TEMP_SUFFIX) })
-        assertFalse("no truncated gif under the final name", File(dir, allNames[4]).exists())
-        // the other 15 landed whole
-        for ((i, e) in entries.withIndex()) if (i != 4) {
+        assertFalse("no truncated gif under the final name", File(dir, allNames[1]).exists())
+        // the other 3 landed whole
+        for ((i, e) in entries.withIndex()) if (i != 1) {
             assertEquals(fakeBytes(e.file).size.toLong(), File(dir, e.destName).length())
         }
-        assertEquals(15, listGifs().size)
+        assertEquals(3, listGifs().size)
     }
 
     @Test
@@ -365,7 +365,7 @@ class DefaultGifsSeedTest {
 
     @Test
     fun `the next start retries only what is missing, in the right order`() {
-        assertFalse(DefaultGifs.seed(dyingSource(entries[4].file, 10), prefs, dir))
+        assertFalse(DefaultGifs.seed(dyingSource(entries[1].file, 10), prefs, dir))
 
         // Same process: a failed folder is not hammered again.
         val sameProcess = source()
@@ -377,7 +377,7 @@ class DefaultGifsSeedTest {
         val retry = source()
         assertTrue(DefaultGifs.seed(retry, prefs, dir))
 
-        assertEquals(setOf(entries[4].file), retry.opened.keys)
+        assertEquals(setOf(entries[1].file), retry.opened.keys)
         assertEquals(DefaultGifs.SEED_VERSION, prefs.getInt(DefaultGifs.PREF_VERSION, 0))
         assertEquals("the late arrival still sorts into its manifest place", allNames, listGifs())
     }
@@ -438,7 +438,7 @@ class DefaultGifsSeedTest {
         threads.forEach { it.join(30_000) }
 
         assertEquals(mapOf("service" to true, "settings" to true, "doGifList" to true), results)
-        assertEquals("each asset opened exactly once", 16, slow.openCount)
+        assertEquals("each asset opened exactly once", 4, slow.openCount)
         assertTrue(slow.opened.values.all { it.get() == 1 })
         assertEquals(allNames, listGifs())
     }
@@ -477,7 +477,7 @@ class DefaultGifsSeedTest {
         reader.join(30_000)
 
         assertEquals("the reader saw the complete list, never a partial one", allNames, readerSaw.get())
-        assertEquals(16, gated.openCount)
+        assertEquals(4, gated.openCount)
     }
 
     // ── bookkeeping ──────────────────────────────────────────────────────

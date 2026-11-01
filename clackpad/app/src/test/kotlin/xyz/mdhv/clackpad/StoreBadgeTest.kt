@@ -28,7 +28,7 @@ class StoreBadgeTest {
         assertEquals(StoreState.NOT_YET, b.state)
         assertEquals("Not yet", b.label)
         assertNull(b.linkUrl)
-        assertNull(b.ratingText)
+        assertNull(b.ageRating)
     }
 
     @Test fun `beta links to the recorded page, else the app page on the site`() {

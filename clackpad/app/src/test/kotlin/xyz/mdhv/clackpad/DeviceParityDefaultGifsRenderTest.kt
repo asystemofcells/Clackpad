@@ -27,10 +27,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The GIF tab and Settings > GIFs and Stickers with the 16 bundled default
+ * The GIF tab and Settings > GIFs and Stickers with the 4 bundled default
  * GIFs seeded on a fresh install, at real phone density — see
  * [DeviceParityHarness]. The tab goes through the real [HorizKeebService]
- * (its onCreate seeds, the tab's own list call returns the 16 names), is
+ * (its onCreate seeds, the tab's own list call returns the 4 names), is
  * rendered at its first screenful and again after a horizontal drag (the
  * masonry scrolls sideways). The keyboard-search results row is rendered too,
  * in the frame where the thumbnails have not decoded yet: with the readable
@@ -84,7 +84,7 @@ class DeviceParityDefaultGifsRenderTest {
         // The service's onCreate started the seed; the tab's own list call waits for it.
         val listed = JSONArray(DeviceParityHarness.call(f.service, "doGifList") as String)
         val names = List(listed.length()) { listed.getString(it) }
-        assertEquals("the tab lists exactly the 16 defaults, in manifest order", defaults, names)
+        assertEquals("the tab lists exactly the 4 defaults, in manifest order", defaults, names)
 
         DeviceParityHarness.openTab(f, ToolsTabGif.ID)
         val tab = findGifTab(f.container)
@@ -143,7 +143,7 @@ class DeviceParityDefaultGifsRenderTest {
         holder.layout(0, 0, w, holder.measuredHeight)
         val grid = findGrid(holder)
         assertNotNull(grid)
-        assertEquals("16 cells in the Settings grid", 16, grid!!.childCount)
+        assertEquals("4 cells in the Settings grid", 4, grid!!.childCount)
 
         val bmp = Bitmap.createBitmap(w, holder.measuredHeight, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
@@ -159,27 +159,27 @@ class DeviceParityDefaultGifsRenderTest {
     }
 
     @Test
-    fun `render the GIF tab with the 16 defaults the way a phone shows it`() {
+    fun `render the GIF tab with the 4 defaults the way a phone shows it`() {
         Assume.assumeTrue(System.getProperty("skinparity") != null)
         renderTab("defaultgifs_xxhdpi")
     }
 
     @Test
     @Config(qualifiers = "w675dp-h1400dp-288dpi")
-    fun `render the GIF tab with the 16 defaults at a second density`() {
+    fun `render the GIF tab with the 4 defaults at a second density`() {
         Assume.assumeTrue(System.getProperty("skinparity") != null)
         renderTab("defaultgifs_288dpi")
     }
 
     @Test
-    fun `render Settings GIFs and Stickers with the 16 defaults`() {
+    fun `render Settings GIFs and Stickers with the 4 defaults`() {
         Assume.assumeTrue(System.getProperty("skinparity") != null)
         renderSettings("defaultgifs_xxhdpi")
     }
 
     @Test
     @Config(qualifiers = "w675dp-h1400dp-288dpi")
-    fun `render Settings GIFs and Stickers with the 16 defaults at a second density`() {
+    fun `render Settings GIFs and Stickers with the 4 defaults at a second density`() {
         Assume.assumeTrue(System.getProperty("skinparity") != null)
         renderSettings("defaultgifs_288dpi")
     }
