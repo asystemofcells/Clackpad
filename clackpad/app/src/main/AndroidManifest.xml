@@ -223,6 +223,20 @@
             android:exported="false"
             android:theme="@style/Theme.HorizKeeb.Config" />
 
+        <!-- EXTENSIONS (docs/EXTENSIONS.md): the fifth section. ExtensionsActivity manages what is installed; ExtensionPageActivity
+             runs ONE page of an enabled extension in a sandboxed WebView (no file/content/network access). Both internal. -->
+        <activity
+            android:name=".ExtensionsActivity"
+            android:label="Extensions"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
+
+        <activity
+            android:name=".ExtensionPageActivity"
+            android:label="Extension"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
+
         <activity
             android:name=".AnalyticsGraphActivity"
             android:label="My Word Graph"

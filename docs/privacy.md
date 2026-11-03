@@ -19,6 +19,28 @@ core design constraint, not an afterthought.
 
 ## What stays on your device
 
+### Extensions (optional, off until you act)
+
+Clackpad can run **extensions**: declarative add-ons (Tools Panel tabs, actions,
+themes) you install yourself under Settings → Extensions. They contain no code
+that runs in the keyboard.
+
+- **No network use in the background, ever.** The only network requests are ones
+  you start: opening *Browse* (fetches one public `index.json` from the catalog
+  source shown under *Source*, by default
+  `raw.githubusercontent.com/mbaliga/clackpad-extensions`), tapping *Check for
+  updates*, pasting a link under *From link*, or tapping a button in an
+  extension's own page that you enabled and that declared that exact host. Each
+  is a plain HTTPS GET; nothing you typed is sent. Packages are checked against
+  the catalog's SHA-256 before anything is unpacked.
+- An extension installs **switched off**; its permissions are shown at install
+  and in its detail screen. It receives the text you typed **only when you tap
+  its button** and it declared `typed:read`, and **never** from password,
+  incognito or never-learn fields.
+- Everything an extension stores (files, options, granted folder) is on your
+  device; *Remove* deletes it and releases the folder grant. Safe mode turns
+  every extension off at once.
+
 Some features store data **locally only**, in the keyboard's private storage:
 
 - **Settings** (theme, layout, haptics, language, AI toggles).

@@ -629,6 +629,14 @@ interface ToolsHost {
     /** Open the Notes screen (leaves the host app for Clackpad's own). */
     fun openNotes() {}
 
+    /**
+     * Extensions: what an extension action may receive from the user's tap that just happened. In a password /
+     * incognito / never-learn field this is [ExtGestureContext.BLOCKED] and NOTHING is read (the Jot/Analytics gate,
+     * [JotCapture.blocked]). Otherwise the selection (else the whole field) is read only when [readText] is true,
+     * i.e. when the tapped action's template uses {{typed}}, {{selection}} or {{title}}; false reads nothing at all.
+     */
+    fun extensionGesture(readText: Boolean): ExtGestureContext = ExtGestureContext.NONE
+
     /** The last non-"off" second-language code, for a toggle-back control.
      *  Mirrors `AndroidBridge.lastLang2()` (HorizKeebService.kt ~2576);
      *  `""` if never set. */

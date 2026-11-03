@@ -19,6 +19,18 @@ The Android IME app lives in [`clackpad/`](clackpad/), see its
 - [`docs/MANUAL_TEST_CHECKLIST.md`](docs/MANUAL_TEST_CHECKLIST.md) — every
   device-only verification step, with exact `adb` commands.
 
+## Extensions
+
+Clackpad can be extended without any code in the keyboard: a `.cpx` package of
+declarative JSON (Tools Panel tabs, actions, theme packs, suggestion styling,
+options) plus optional sandboxed pages. Users install them from a file, a pasted
+link or the public catalog under **Settings > Extensions**; they install switched
+off, list their permissions, and never see typed text outside an explicit tap.
+Developers: [`docs/EXTENSIONS.md`](docs/EXTENSIONS.md) (reference and 10-minute
+quick start), [`docs/EXTENSIONS_CATALOG.md`](docs/EXTENSIONS_CATALOG.md), and the
+SDK in [`clackpad/extensions-sdk/`](clackpad/extensions-sdk/) (`validate.mjs`,
+`pack.mjs`, JSON Schemas, a `hello` starter). `npm test` covers the validator.
+
 ## Web configurator (Studio)
 
 [`web-config/`](web-config/) is a browser-based, WYSIWYG configurator

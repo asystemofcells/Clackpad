@@ -201,7 +201,20 @@ class NativeToolsPanel(
         private val ALL_SPECS: List<NavTabSpec> =
             BASE_TABS + AI_TAB + MID_TABS + JOT_TAB + RECOVER_TAB + FLOAT_TAB + VERNACULAR_TAB
 
-        private fun specFor(id: String): NavTabSpec? = ALL_SPECS.firstOrNull { it.id == id }
+        private fun specFor(id: String): NavTabSpec? = ALL_SPECS.firstOrNull { it.id == id } ?: extSpecs().firstOrNull { it.id == id }
+
+        // Extensions: enabled `toolsTab` contributions, appended AFTER the built-ins. Cached per registry generation, so with no
+        // extension installed this is one shared empty list and the nav code allocates nothing for them.
+        private var extGen = -1
+        private var extCache: List<NavTabSpec> = emptyList()
+        private fun extSpecs(): List<NavTabSpec> {
+            val g = ExtensionRegistry.generation
+            if (g != extGen) {
+                extCache = ExtensionRegistry.toolsTabs().map { NavTabSpec(it.navId, it.tab.title, textIcon = it.tab.icon) }
+                extGen = g
+            }
+            return extCache
+        }
 
         /**
          * Tab ids that are a sub-view of another tab and never have a nav entry of their own:
@@ -419,6 +432,9 @@ class NativeToolsPanel(
      *  never needs it (it can only name a listed tab); [HorizKeebService.openToolsTab] sets it. */
     fun open(tab: String, suppressNav: Boolean = false, pinInNav: Boolean = false) {
         navSuppressed = suppressNav
+        // Extensions: one stat of the snapshot file when the panel opens, never on the typing path.
+        ExtensionRegistry.attach(context.filesDir)
+        ExtensionRegistry.refreshIfChanged()
         if (pinInNav && !suppressNav && !listedInNav(tab) && specFor(tab) != null) pinnedTabId = tab
         revealPending = landscape
         switchTabInternal(tab)
@@ -559,6 +575,7 @@ class NativeToolsPanel(
         // mode config should not be there at all"); it stays reachable from
         // a Trackpad Row "hand" icon and Settings.
         out += VERNACULAR_TAB
+        out += extSpecs()
         // The landscape board's quick strip sits in the console the panel now covers, so a tab
         // with a button there is NOT one tap away from inside the panel: the column lists it.
         return if (landscape) out else out.filter { it.id !in rowShortcutTabs }
@@ -583,7 +600,10 @@ class NativeToolsPanel(
         if (navLayout != "hfixed" || landscape) return eligible
         val byId = eligible.associateBy { it.id }
         val chosen = fixedTabsPref.ifEmpty { DEFAULT_FIXED_TABS }
-        return chosen.mapNotNull { byId[it] }
+        val picked = chosen.mapNotNull { byId[it] }
+        // A user-installed extension tab is always reachable: it follows the user's pick on the bar.
+        val ext = extSpecs()
+        return if (ext.isEmpty()) picked else picked + ext
     }
 
     private fun listedInNav(id: String): Boolean = listedTabs().any { it.id == id }
@@ -647,7 +667,8 @@ class NativeToolsPanel(
         currentTabId = id
         currentTabView?.let { removeView(it) }
         val factory = registry[id]
-        val view = factory?.create(context, host, TabEnv())
+        val extTab = if (factory == null && id.startsWith(ExtensionRegistry.NAV_PREFIX)) ExtensionRegistry.tab(id) else null
+        val view = (if (extTab != null) ExtensionToolsTabView(context, host, TabEnv(), extTab) else factory?.create(context, host, TabEnv()))
             ?: emptyMessageView("Coming to the native keyboard soon")
         currentTabView = view
         // drawChild clips each child itself; only a bleeding tab needs the

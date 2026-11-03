@@ -4225,6 +4225,7 @@ class HorizKeebService : InputMethodService() {
         override fun jotClearFieldOption(): Boolean = jotClearOption()
         override fun setJotClearFieldOption(on: Boolean) { prefs().edit().putBoolean(JotCapture.PREF_CLEAR_FIELD, on).apply() }
         override fun openNotes() { doOpenNotes() }
+        override fun extensionGesture(readText: Boolean): ExtGestureContext = doExtensionGesture(readText)
 
         override fun lastLang2(): String = doLastLang2()
         override fun setLang2(v: String) { doSetLang2(v) }
@@ -6360,6 +6361,17 @@ class HorizKeebService : InputMethodService() {
 
     private fun jotToast(msg: String) {
         runCatching { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
+    }
+
+    /** Extensions: the text an action may get from the tap that just happened. Same privacy gate as Jot; nothing is read in a private field. */
+    private fun doExtensionGesture(readText: Boolean): ExtGestureContext {
+        if (jotBlocked()) return ExtGestureContext.BLOCKED
+        if (!readText) return ExtGestureContext.NONE
+        val ic = currentInputConnection ?: return ExtGestureContext.NONE
+        val selected = ic.getSelectedText(0)
+        val before = if (selected.isNullOrEmpty()) ic.getTextBeforeCursor(JotCapture.FIELD_READ_MAX, 0) else null
+        val after = if (selected.isNullOrEmpty()) ic.getTextAfterCursor(JotCapture.FIELD_READ_MAX, 0) else null
+        return ExtGestureContext(false, JotCapture.pickText(selected, before, after), selected?.let { JotCapture.normalize(it.toString()) })
     }
 
     private fun doOpenNotes() {
