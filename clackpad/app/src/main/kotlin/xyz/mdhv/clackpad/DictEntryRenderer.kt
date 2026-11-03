@@ -193,6 +193,9 @@ internal class DictEntryRenderer {
          *  and set in italic, in a softer colour. Hand-written glosses carry theirs
          *  inside the text as `(“…”)`; a WordNet sense passes its [examples] — the
          *  first, plus a second when the two together stay short. */
+        /** [gloss] without a hand-written `(“…”)` example, for a collapsed one-or-two-line row. */
+        fun bareGloss(gloss: String): String = gloss.replace(EXAMPLE, "")
+
         fun styledGloss(gloss: String, examples: List<String> = emptyList()): CharSequence {
             val m = EXAMPLE.find(gloss)
             if (m != null) {
