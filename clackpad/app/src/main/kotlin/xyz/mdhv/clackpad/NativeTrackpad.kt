@@ -266,6 +266,8 @@ class NativeTrackpad @JvmOverloads constructor(
     private val handler = Handler(Looper.getMainLooper())
 
     private companion object {
+        /** Round 26 — the pad corner never exceeds this share of the pad's short side. */
+        const val PAD_CORNER_MAX_FRAC = 0.11f
         // attachOrb's own tap/long-press timing constants.
         const val TAP_MS = 320L
         const val TAP_DIST_DP = 30f
@@ -304,7 +306,7 @@ class NativeTrackpad @JvmOverloads constructor(
      *  [TrackpadMath.normalizePadBloomMode]. See this class's own doc and
      *  [padBloomEnlarge]/[drawBloomDots] for what each scope actually does. */
     private var padBloomMode: String = "keyboard"
-    /** R8-9 — `pad_shape`: "rounded" (default, the dp(14f) squircle corner) |
+    /** R8-9 — `pad_shape`: "rounded" (default, the dp(8f) capped corner, see [padCornerRadiusPx]) |
      *  "boxy" (a tighter dp(4f) corner for a more square-cornered look). See
      *  [KbConfig.padShape]'s own doc — NEW beyond keyboard.html, whose
      *  `.cporbpad` corner radius is fixed. [drawPad] is the only reader. */
@@ -900,6 +902,23 @@ class NativeTrackpad @JvmOverloads constructor(
         scaleY = scale
     }
 
+    /**
+     * Round 26 — THE pad's corner radius, shared by clip, fill, ring, glow and the landport/slate
+     * surfaces: a keyboard trackpad is a near-square slab, so the old dp(14f) (25% of a 56dp pad,
+     * which read as a circle) is capped at [PAD_CORNER_MAX_FRAC] of the short side and dp(8f), for
+     * every skin and both orientations. Slate's fixed dp(7f) and "boxy"'s dp(4f) stay as they were
+     * (already under the cap on a phone pad) but are capped the same way on a tiny pad.
+     */
+    internal fun padCornerRadiusPx(): Float {
+        val cap = min(padRect.width(), padRect.height()) * PAD_CORNER_MAX_FRAC
+        val base = when {
+            keyStyle == "slate" -> dp(7f)
+            padShape == "boxy" -> dp(4f)
+            else -> dp(8f)
+        }
+        return min(base, cap)
+    }
+
     private fun drawPad(canvas: Canvas) {
         val r = padRect
         // R8-9 — "boxy" tightens every rounded-rect this method draws (clip,
@@ -918,12 +937,7 @@ class NativeTrackpad @JvmOverloads constructor(
         // in portrait, so it still falls through to the ordinary landport
         // radius above).
         val landport = padChrome == PadChrome.LANDPORT
-        val radius = when {
-            keyStyle == "slate" -> dp(7f)
-            landport -> if (padShape == "boxy") dp(4f) else dp(14f)
-            padShape == "boxy" -> dp(4f)
-            else -> dp(14f)
-        }
+        val radius = padCornerRadiusPx()
         val discreet = !landport && discreetHolo()
         canvas.save()
         clipPath.reset()

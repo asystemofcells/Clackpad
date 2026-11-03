@@ -219,12 +219,11 @@ class NativeTrackpadRenderTest {
     // "boxy" actually reads square-ish and "rounded" doesn't, without a
     // human eyeballing a dumped PNG. At this class's own
     // w1637dp-h3000dp-mdpi qualifiers (density 1.0, so dp()==px()), a
-    // corner pixel 2px in from each edge sits outside dp(14f)'s (rounded)
-    // quarter-circle arc (distance from the corner's own centre ≈16.97 >
-    // 14, so [NativeTrackpad.drawPad]'s clipPath never paints it — the
-    // pixel stays the bitmap's initial transparent) but inside dp(4f)'s
-    // (boxy, distance ≈2.83 < 4, so it's inside the clip and gets the pad's
-    // fill colour).
+    // corner pixel 1px in from each edge sits outside dp(8f)'s (rounded, round
+    // 26) quarter-circle arc plus its 2dp ring (distance from the corner's own
+    // centre ≈9.9 > 9, so nothing paints it — the pixel stays the bitmap's
+    // initial transparent) but inside dp(4f)'s (boxy, distance ≈4.24 < 5 with
+    // the ring, so it gets painted).
 
     private fun cornerPixelAlpha(shape: String): Int {
         val prefs = freshPrefs()
@@ -238,7 +237,7 @@ class NativeTrackpadRenderTest {
         val bmp = Bitmap.createBitmap(view.measuredWidth, view.measuredHeight, Bitmap.Config.ARGB_8888)
         view.draw(Canvas(bmp))
         val r = view.padRectForTest
-        return Color.alpha(bmp.getPixel((r.left + 2).toInt(), (r.top + 2).toInt()))
+        return Color.alpha(bmp.getPixel((r.left + 1).toInt(), (r.top + 1).toInt()))
     }
 
     @Test
