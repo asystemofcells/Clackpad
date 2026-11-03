@@ -86,6 +86,18 @@ pattern='HttpURLConnection|HttpsURLConnection|\.openConnection\(|\.openStream\(|
 #                        model". Uses android.app.DownloadManager to fetch
 #                        that exact user-supplied URL once, into app-private
 #                        storage; inference is 100% offline afterwards.
+#   ExtensionHttp.kt   — Extensions (docs/EXTENSIONS.md). The ONE HTTP client for
+#                        extensions, and the only extension code allowed on the
+#                        network. Every request is a plain https GET fired by an
+#                        explicit user action: opening Browse, Check for updates,
+#                        a pasted install link, or a sandboxed page's fetch to a
+#                        host the user-enabled extension declared as net:<host>.
+#                        Never in the background, never on a timer. Redirects stay
+#                        https (and on the declared hosts for pages), body capped
+#                        (1 MB catalog/page fetch, 5 MB package), no cookies or
+#                        credentials sent, host reported to NetworkAudit before
+#                        each request. Package bytes are verified against the
+#                        catalog's sha256 before anything is unpacked.
 #   NetworkAudit.kt    — P2.5's own debug-only audit-log object. Does NOT
 #                        itself call any network API; it only *documents* the
 #                        two sites above (and two ML Kit SDK-internal
@@ -115,6 +127,7 @@ allowlist=(
   "clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/SettingsActivity.kt"
   "clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/NetworkAudit.kt"
   "clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/NetworkIndicator.kt"
+  "clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/ExtensionHttp.kt"
 )
 
 is_allowlisted() {

@@ -14,6 +14,18 @@ true after each release (verify when changing the AI layer or adding any SDK).
 
 Because nothing is collected or shared, most of the form collapses to "No".
 
+### Extensions (Settings → Extensions)
+
+User-initiated network requests only: the public extension catalog (`index.json`),
+extension packages the user chose to install, a link the user pasted, and
+host-allowlisted fetches by an extension page the user enabled. These are plain GET
+requests carrying no user data, no identifiers and no typed text, so the answers
+above are unchanged. Extensions never run inside the keyboard process, install
+switched off, and receive typed text only on a user tap with an explicit permission
+and never in password / incognito / never-learn fields. The client is the single
+class `ExtensionHttp.kt`, on the `scripts/audit_network_calls.sh` allowlist with
+its justification.
+
 ## Security practices
 
 - **Is all user data encrypted in transit?** N/A — no data is transmitted.
