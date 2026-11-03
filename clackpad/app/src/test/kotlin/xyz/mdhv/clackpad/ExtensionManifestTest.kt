@@ -209,11 +209,11 @@ class ExtensionManifestTest {
     @Test fun `theme contributions`() {
         fun th(j: String) = mutate { m -> m.getJSONObject("contributes").put("theme", JSONArray("[$j]")) }
         assertRejected(th("""{}"""), "exactly one")
-        assertRejected(th("""{"file":"a.json","pack":{"schema":"clackpad-theme/1"}}"""), "exactly one")
+        assertRejected(th("""{"file":"a.json","pack":{"format":"clackpad-theme/1"}}"""), "exactly one")
         assertRejected(th("""{"file":"../a.json"}"""), "safe relative path")
         assertRejected(th("""{"file":"a.txt"}"""), ".json")
-        assertRejected(th("""{"pack":{"schema":"other"}}"""), "clackpad-theme/1")
-        assertTrue(th("""{"pack":{"schema":"clackpad-theme/1","id":"x","name":"X"}}""").ok)
+        assertRejected(th("""{"pack":{"format":"other"}}"""), "clackpad-theme/1")
+        assertTrue(th("""{"pack":{"format":"clackpad-theme/1","id":"xx","name":"X"}}""").ok)
     }
 
     @Test fun `i18n`() {
@@ -272,6 +272,18 @@ class ExtensionManifestTest {
         assertEquals("openSettings", m.manifest!!.action("conn")!!.typeName)
         assertEquals("Not connected", (m.manifest!!.toolsTabs[0].ui.last() as UiNode.Field).empty)
         assertRejected(mutate { o -> o.getJSONObject("contributes").getJSONArray("action").put(JSONObject("""{"id":"conn","type":"openSettings","template":"x"}""")) }, "unknown key")
+    }
+
+    @Test fun `replaceStrip is the inverse alias of keepStrip and the two may not contradict`() {
+        fun surf(j: String) = mutate { m -> m.getJSONObject("contributes").put("suggestionSurface", JSONArray("[$j]")) }
+        assertTrue(surf("""{"surface":"frets"}""").manifest!!.suggestionSurfaces[0].keepStrip)
+        val a = surf("""{"surface":"frets","replaceStrip":true}""").manifest!!.suggestionSurfaces[0]
+        assertFalse(a.keepStrip); assertTrue(a.replaceStrip)
+        val b = surf("""{"surface":"frets","replaceStrip":false,"keepStrip":true}""").manifest!!.suggestionSurfaces[0]
+        assertTrue(b.keepStrip); assertFalse(b.replaceStrip)
+        assertRejected(surf("""{"surface":"frets","replaceStrip":true,"keepStrip":true}"""), "contradicts keepStrip")
+        assertRejected(surf("""{"surface":"frets","replaceStrip":false,"keepStrip":false}"""), "contradicts keepStrip")
+        assertRejected(surf("""{"surface":"frets","replaceStrip":"yes"}"""), "true or false")
     }
 
     @Test fun `a surface can take its values from options`() {

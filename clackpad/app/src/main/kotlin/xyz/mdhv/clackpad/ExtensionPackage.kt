@@ -134,8 +134,8 @@ object ExtensionPackageReader {
         }
         for (t in m.themes) t.file?.let { f ->
             val d = files[f] ?: return@let
-            val ok = runCatching { JSONObject(String(d, Charsets.UTF_8)).optString("schema") == "clackpad-theme/1" }.getOrDefault(false)
-            if (!ok) bad += ExtIssue(f, "is not a clackpad-theme/1 JSON file")
+            val r = runCatching { ThemeParser.parseJson(String(d, Charsets.UTF_8)) }.getOrNull()
+            if (r?.pack == null) bad += ExtIssue(f, "is not a clackpad-theme/1 JSON file" + (r?.errors?.firstOrNull()?.let { ": $it" } ?: ""))
         }
         if (bad.isNotEmpty()) return PackageResult.Rejected(bad)
         return PackageResult.Ok(ExtensionPackage(m, files, sha256Hex(bytes), bytes.size))

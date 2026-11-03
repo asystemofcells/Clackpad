@@ -70,7 +70,7 @@ object ExtTestKit {
         val files = LinkedHashMap<String, ByteArray>()
         files["extension.json"] = manifest.toString().toByteArray()
         if (manifest.has("icon")) files[manifest.getString("icon")] = PNG
-        files["themes/dusk.json"] = """{"schema":"clackpad-theme/1","id":"dusk","name":"Dusk"}""".toByteArray()
+        files["themes/dusk.json"] = """{"format":"clackpad-theme/1","id":"dusk","name":"Dusk","palette":{"accent":"#FFA43D"}}""".toByteArray()
         files["pages/a.html"] = "<!doctype html><html><head></head><body>a</body></html>".toByteArray()
         files.putAll(extra)
         return zip(*files.map { it.key to it.value }.toTypedArray())

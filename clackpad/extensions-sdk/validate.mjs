@@ -176,7 +176,7 @@ export function validateManifest(m, { hostVersion = Infinity } = {}) {
       unknown(t, ['file', 'pack'], w);
       if (('file' in t) === ('pack' in t)) return err(w, 'give exactly one of file (a path to a clackpad-theme/1 JSON in the package) or pack (the theme inline)');
       if ('file' in t) { if (typeof t.file === 'string' && safePath(t.file, `${w}.file`)) { if (!t.file.endsWith('.json')) err(`${w}.file`, 'must be a .json file'); refs.push(t.file); } else if (typeof t.file !== 'string') err(`${w}.file`, 'must be a string'); }
-      else if (!isObj(t.pack) || t.pack.schema !== 'clackpad-theme/1') err(`${w}.pack.schema`, 'must be "clackpad-theme/1"');
+      else if (!isObj(t.pack) || t.pack.format !== 'clackpad-theme/1') err(`${w}.pack.format`, 'must be "clackpad-theme/1"');
     });
     if ('settingsPage' in c) {
       if (!isObj(c.settingsPage)) err('contributes.settingsPage', 'must be an object');
@@ -253,7 +253,7 @@ export function validateManifest(m, { hostVersion = Infinity } = {}) {
     arr('suggestionSurface', 4).forEach((s, i) => {
       const w = `contributes.suggestionSurface[${i}]`; surfCount++;
       if (!isObj(s)) return err(w, 'must be an object');
-      unknown(s, ['surface', 'fontSize', 'colorRole', 'maxCandidates', 'placement', 'gesture', 'showOnLandscape', 'acceptSource', 'layout', 'keepStrip', 'fromConfig'], w);
+      unknown(s, ['surface', 'fontSize', 'colorRole', 'maxCandidates', 'placement', 'gesture', 'showOnLandscape', 'acceptSource', 'layout', 'keepStrip', 'fromConfig', 'replaceStrip'], w);
       if (s.surface !== 'frets') err(`${w}.surface`, 'the only surface is "frets"');
       if ('fontSize' in s && (!Number.isInteger(s.fontSize) || s.fontSize < 8 || s.fontSize > 18)) err(`${w}.fontSize`, 'must be an integer 8 to 18 (sp)');
       if ('colorRole' in s && !['text', 'accent', 'dim'].includes(s.colorRole)) err(`${w}.colorRole`, 'must be text, accent or dim');
@@ -263,6 +263,8 @@ export function validateManifest(m, { hostVersion = Infinity } = {}) {
       if ('showOnLandscape' in s && typeof s.showOnLandscape !== 'boolean') err(`${w}.showOnLandscape`, 'must be true or false');
       if ('layout' in s && !['even', 'above-next-letter'].includes(s.layout)) err(`${w}.layout`, 'must be even or above-next-letter');
       if ('keepStrip' in s && typeof s.keepStrip !== 'boolean') err(`${w}.keepStrip`, 'must be true or false');
+      if ('replaceStrip' in s && typeof s.replaceStrip !== 'boolean') err(`${w}.replaceStrip`, 'must be true or false');
+      if (typeof s.keepStrip === 'boolean' && typeof s.replaceStrip === 'boolean' && s.keepStrip === s.replaceStrip) err(`${w}.replaceStrip`, 'contradicts keepStrip (replaceStrip is the inverse of keepStrip: say one, or make them opposite)');
       if ('fromConfig' in s) {
         if (!isObj(s.fromConfig)) err(`${w}.fromConfig`, 'must be an object {surface field: config key}');
         else for (const [fld, key] of Object.entries(s.fromConfig)) {
@@ -372,7 +374,7 @@ export function validateFiles(files, opts = {}) {
     if (d.length > LIMITS.iconBytes) errors.push('icon: is larger than 64 KB');
     if (d.length < 8 || d[0] !== 0x89 || d[1] !== 0x50 || d[2] !== 0x4e || d[3] !== 0x47) errors.push('icon: is not a PNG image');
   }
-  for (const t of (m.contributes && m.contributes.theme) || []) if (t && t.file && files.has(t.file)) { try { if (JSON.parse(files.get(t.file).toString('utf8')).schema !== 'clackpad-theme/1') throw 0; } catch { errors.push(`${t.file}: is not a clackpad-theme/1 JSON file`); } }
+  for (const t of (m.contributes && m.contributes.theme) || []) if (t && t.file && files.has(t.file)) { try { if (JSON.parse(files.get(t.file).toString('utf8')).format !== 'clackpad-theme/1') throw 0; } catch { errors.push(`${t.file}: is not a clackpad-theme/1 JSON file`); } }
   let total = 0; for (const d of files.values()) total += d.length;
   if (total > LIMITS.unpackedBytes) errors.push('package unpacks to more than 16 MB');
   return errors;

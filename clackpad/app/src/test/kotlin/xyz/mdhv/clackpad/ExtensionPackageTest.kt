@@ -102,7 +102,7 @@ class ExtensionPackageTest {
         rejected(ExtTestKit.zip("extension.json" to m.toString().toByteArray()), "referenced by the manifest")
         rejected(ExtTestKit.packageBytes(m, mapOf("icon.png" to "not a png at all".toByteArray())), "not a PNG")
         rejected(ExtTestKit.packageBytes(m, mapOf("icon.png" to ExtTestKit.PNG + ByteArray(70_000))), "larger than 64 KB")
-        rejected(ExtTestKit.packageBytes(m, mapOf("themes/dusk.json" to """{"schema":"nope"}""".toByteArray())), "clackpad-theme/1")
+        rejected(ExtTestKit.packageBytes(m, mapOf("themes/dusk.json" to """{"format":"nope"}""".toByteArray())), "clackpad-theme/1")
     }
 
     @Test fun `directories are allowed`() {

@@ -749,4 +749,5 @@
     <string name="ext_perm_uri">Abre enlaces %1$s: en otras apps</string>
     <string name="ext_perm_net">Se conecta a %1$s (solo páginas)</string>
     <string name="ext_perm_unknown">Permiso desconocido: %1$s</string>
+    <string name="fret_suggestion_cd">Sugerencia: %1$s</string>
 </resources>

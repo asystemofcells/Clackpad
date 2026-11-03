@@ -763,4 +763,5 @@
     <string name="ext_perm_uri">Opens %1$s: links in other apps</string>
     <string name="ext_perm_net">Connects to %1$s (pages only)</string>
     <string name="ext_perm_unknown">Unknown permission: %1$s</string>
+    <string name="fret_suggestion_cd">Suggestion: %1$s</string>
 </resources>

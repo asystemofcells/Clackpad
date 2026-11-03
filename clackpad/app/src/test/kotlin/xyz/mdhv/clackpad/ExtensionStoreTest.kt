@@ -31,7 +31,7 @@ class ExtensionStoreTest {
         ThemeSink.current = sink
         store = ExtensionStore(File(root, "extensions"), prefs, ExtUriGrants { released += it }, hostVersion = 100, clock = { clock++ })
     }
-    @After fun tearDown() { ThemeSink.current = ThemeSink.NoOp; root.deleteRecursively() }
+    @After fun tearDown() { ThemeSink.current = RegistryThemeSink; root.deleteRecursively() }
 
     private fun installFull(status: String = "fan-made", source: ExtSource = ExtSource.CATALOG) =
         store.install(ExtTestKit.readOk(ExtTestKit.packageBytes()), source, status)

@@ -61,7 +61,7 @@
     },
     "theme": {
       "type": "object", "additionalProperties": false,
-      "properties": { "file": { "type": "string", "pattern": "\\.json$", "description": "Path to a clackpad-theme/1 JSON in the package." }, "pack": { "type": "object", "required": ["schema"], "properties": { "schema": { "const": "clackpad-theme/1" } } } },
+      "properties": { "file": { "type": "string", "pattern": "\\.json$", "description": "Path to a clackpad-theme/1 JSON in the package." }, "pack": { "type": "object", "required": ["format"], "properties": { "format": { "const": "clackpad-theme/1" } } } },
       "oneOf": [{ "required": ["file"] }, { "required": ["pack"] }]
     },
     "button": {
@@ -106,8 +106,9 @@
         "gesture": { "enum": ["tap", "flick-up", "both"] },
         "showOnLandscape": { "type": "boolean" },
         "acceptSource": { "const": "host" },
-        "layout": { "enum": ["even", "above-next-letter"], "description": "even: spread over the chosen frets; above-next-letter: each candidate over the key it would type next." },
-        "keepStrip": { "type": "boolean", "description": "true keeps the built-in suggestion strip; false lets the frets replace it." },
+        "layout": { "enum": ["even", "above-next-letter"], "default": "above-next-letter", "description": "above-next-letter: each candidate over the key it would type next (falls back to an even spread when it does not fit); even: spread over the chosen frets." },
+        "keepStrip": { "type": "boolean", "default": true, "description": "true keeps the built-in suggestion strip; false lets the frets replace it." },
+        "replaceStrip": { "type": "boolean", "default": false, "description": "Alias: the inverse of keepStrip. Say one of the two; if both are present they must be opposite." },
         "fromConfig": {
           "type": "object", "additionalProperties": false,
           "description": "Surface field -> config key: the user's option overrides the declared value. Types: number for fontSize/maxCandidates, choice for colorRole/gesture/layout, toggle for keepStrip/showOnLandscape.",

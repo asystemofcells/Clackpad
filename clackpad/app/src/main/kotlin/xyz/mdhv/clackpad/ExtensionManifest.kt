@@ -114,13 +114,16 @@ data class SuggestionSurfaceSpec(
     val gesture: String,
     val showOnLandscape: Boolean,
     val acceptSource: String,
-    /** `even` (candidates spread across the chosen frets) or `above-next-letter` (each over the key it would type next). */
-    val layout: String = "even",
-    /** True keeps the built-in strip beside the frets; false lets the extension's frets replace it. */
+    /** `above-next-letter` (each word over the key it would type next, the default) or `even` (spread across the chosen frets). */
+    val layout: String = "above-next-letter",
+    /** True keeps the built-in strip beside the frets; false lets the extension's frets replace it. The manifest may also
+     *  say it as `replaceStrip` (its inverse); both names read the same field, see [replaceStrip]. */
     val keepStrip: Boolean = true,
     /** Surface field -> config key: the user's option overrides the declared value (see [resolved]). */
     val fromConfig: Map<String, String> = emptyMap(),
 ) {
+    /** Alias of `!keepStrip`: the strip's candidate chips give way while the frets show the same words. */
+    val replaceStrip: Boolean get() = !keepStrip
     /** The effective values once the user's options are applied; a value that does not fit its field falls back to the declared one. */
     fun resolved(config: Map<String, String>): SuggestionSurfaceSpec {
         fun v(field: String) = fromConfig[field]?.let { config[it] }
@@ -480,7 +483,9 @@ object ExtensionManifestParser {
                 if (path(file, "$path.file") && !file.endsWith(".json")) err("$path.file", "must be a .json file")
                 out += ThemeContribution(file, null)
             } else {
-                if (pack!!.optString("schema") != "clackpad-theme/1") err("$path.pack.schema", "must be \"clackpad-theme/1\"")
+                // The theme engine is the authority on its own format: the same parser that registers the pack checks it here.
+                if (pack!!.optString("format") != ThemeLimits.FORMAT) err("$path.pack.format", "must be \"clackpad-theme/1\"")
+                else ThemeParser.parseJson(pack.toString()).let { r -> if (r.pack == null) err("$path.pack", "not a valid clackpad-theme/1 pack: ${r.errors.firstOrNull() ?: "invalid"}") }
                 out += ThemeContribution(null, pack.toString())
             }
         }
@@ -639,7 +644,7 @@ object ExtensionManifestParser {
 
         fun surface(s: JSONObject?, path: String, out: MutableList<SuggestionSurfaceSpec>) {
             if (s == null) { err(path, "must be an object"); return }
-            unknownKeys(s, setOf("surface", "fontSize", "colorRole", "maxCandidates", "placement", "gesture", "showOnLandscape", "acceptSource", "layout", "keepStrip", "fromConfig"), path)
+            unknownKeys(s, setOf("surface", "fontSize", "colorRole", "maxCandidates", "placement", "gesture", "showOnLandscape", "acceptSource", "layout", "keepStrip", "fromConfig", "replaceStrip"), path)
             val surface = str(s, "surface", "$path.", 16)
             if (surface != null && surface != "frets") err("$path.surface", "the only surface is \"frets\"")
             val fs = s.opt("fontSize") ?: 12
@@ -663,10 +668,13 @@ object ExtensionManifestParser {
             if (land !is Boolean) err("$path.showOnLandscape", "must be true or false")
             val src = str(s, "acceptSource", "$path.", 10, false) ?: "host"
             if (src != "host") err("$path.acceptSource", "must be \"host\": the keyboard supplies the candidates, extensions never do")
-            val layout = str(s, "layout", "$path.", 20, false) ?: "even"
+            val keep0 = s.opt("keepStrip"); val rep0 = s.opt("replaceStrip")
+            if (keep0 != null && keep0 !is Boolean) err("$path.keepStrip", "must be true or false")
+            if (rep0 != null && rep0 !is Boolean) err("$path.replaceStrip", "must be true or false")
+            if (keep0 is Boolean && rep0 is Boolean && keep0 == rep0) err("$path.replaceStrip", "contradicts keepStrip (replaceStrip is the inverse of keepStrip: say one, or make them opposite)")
+            val keep: Boolean = (keep0 as? Boolean) ?: (rep0 as? Boolean)?.not() ?: true
+            val layout = str(s, "layout", "$path.", 20, false) ?: "above-next-letter"
             if (layout !in SuggestionSurfaceSpec.LAYOUTS) err("$path.layout", "must be even or above-next-letter")
-            val keep = s.opt("keepStrip") ?: true
-            if (keep !is Boolean) err("$path.keepStrip", "must be true or false")
             val bind = LinkedHashMap<String, String>()
             if (s.has("fromConfig")) {
                 val fc = s.optJSONObject("fromConfig")
@@ -681,7 +689,7 @@ object ExtensionManifestParser {
                     }
                 }
             }
-            if (surface == "frets" && fs is Int && mc is Int && land is Boolean && keep is Boolean)
+            if (surface == "frets" && fs is Int && mc is Int && land is Boolean)
                 out += SuggestionSurfaceSpec(surface, fs, role, mc, placement.sorted(), gesture, land, src, layout, keep, bind)
         }
 
