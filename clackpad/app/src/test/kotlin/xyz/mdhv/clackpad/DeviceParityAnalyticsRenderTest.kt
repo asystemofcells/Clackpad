@@ -23,7 +23,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Analytics & Trends at phone density (1215 px wide, xxhdpi), at 288 dpi, and in landscape: the first-visit explanation, the off and empty
- * states, the populated dashboard (the top of the screen, every card on its own, the whole page), the insight card, and the
+ * states, the populated dashboard (the top of the screen, each block on its own, the whole page), the insight banner, and the
  * home's three sections. Gated like every device-parity render (`-Dskinparity=1`); writes `build/device-parity/analytics_*.png`.
  * The word graph's WebView is not drawable here: see scripts/analytics_graph_check.mjs.
  */
@@ -125,6 +125,9 @@ class DeviceParityAnalyticsRenderTest {
     @Test @Config(qualifiers = "w900dp-h405dp-land-xxhdpi")
     fun `render Analytics in landscape`() {
         Assume.assumeTrue(System.getProperty("skinparity") != null)
+        AnalyticsSettings.setConsentSeen(app); AnalyticsSettings.setOn(app, true)
+        val empty = Robolectric.buildActivity(AnalyticsActivity::class.java).setup().visible().get()
+        draw(empty, "analytics_landscape_empty_top.png"); drawPage(empty, "analytics_landscape_empty", cards = false)
         populate()
         val a = Robolectric.buildActivity(AnalyticsActivity::class.java).setup().visible().get()
         draw(a, "analytics_landscape_top.png"); drawPage(a, "analytics_landscape", cards = false)
