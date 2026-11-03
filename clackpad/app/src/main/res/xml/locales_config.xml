@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Languages the app's own screens are translated into (res/values-hi, -es, -de); AppLocale.TAGS lists the same. -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en" />
+    <locale android:name="hi" />
+    <locale android:name="es" />
+    <locale android:name="de" />
+</locale-config>

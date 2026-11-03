@@ -44,6 +44,8 @@ import androidx.core.view.WindowInsetsCompat
  * Extras: [EXTRA_NOTE_ID] opens an existing note; [EXTRA_TEXT] seeds a new one. Everything is local.
  */
 class NoteEditorActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(AppLocale.wrap(base))
+
 
     companion object {
         const val EXTRA_NOTE_ID = "note_id"

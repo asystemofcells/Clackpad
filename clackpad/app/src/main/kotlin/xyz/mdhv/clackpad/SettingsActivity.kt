@@ -54,6 +54,8 @@ import dev.aarso.crashrecovery.CrashRecovery
  * any change can be felt immediately. Prefs live in SharedPreferences("clackpad_prefs").
  */
 class SettingsActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(AppLocale.wrap(base))
+
 
     private val PREFS  = "clackpad_prefs"
     // The one support address the app ever offers: the address the asystemofcells /contact
@@ -141,20 +143,21 @@ class SettingsActivity : Activity() {
     }
 
     // ── sections ─────────────────────────────────────────────────────────────
-    private data class Section(val id: String, val title: String, val icon: String)
+    private data class Section(val id: String, @androidx.annotation.StringRes val titleRes: Int, val icon: String, val enTitle: String)
+    private val Section.title: String get() = getString(titleRes)
     private val SECTIONS = listOf(
-        Section("setup",      "Get Set up",   "ic_setup"),
-        Section("keys",       "Keys & Layout","ic_keys"),
-        Section("appearance", "Appearance",   "ic_appearance"),
-        Section("trackpad",   "Trackpad",     "ic_trackpad"),
-        Section("gestures",   "Gestures",     "ic_swipe"),
-        Section("typing",     "Typing",       "ic_typing"),
-        Section("feedback",   "Feedback",     "ic_feedback"),
-        Section("gifs",       "GIFs and Stickers", "ic_clip"),
-        Section("ai",         "AI",           "ic_ai"),
-        Section("privacy",    "Privacy",      "ic_privacy"),
-        Section("advanced",   "Advanced",     "ic_advanced"),
-        Section("about",      "About",        "ic_about")
+        Section("setup",      R.string.sec_setup,      "ic_setup",      "Get Set up"),
+        Section("keys",       R.string.sec_keys,       "ic_keys",       "Keys & Layout"),
+        Section("appearance", R.string.sec_appearance, "ic_appearance", "Appearance"),
+        Section("trackpad",   R.string.sec_trackpad,   "ic_trackpad",   "Trackpad"),
+        Section("gestures",   R.string.sec_gestures,   "ic_swipe",      "Gestures"),
+        Section("typing",     R.string.sec_typing,     "ic_typing",     "Typing"),
+        Section("feedback",   R.string.sec_feedback,   "ic_feedback",   "Feedback"),
+        Section("gifs",       R.string.sec_gifs,       "ic_clip",       "GIFs and Stickers"),
+        Section("ai",         R.string.sec_ai,         "ic_ai",         "AI"),
+        Section("privacy",    R.string.sec_privacy,    "ic_privacy",    "Privacy"),
+        Section("advanced",   R.string.sec_advanced,   "ic_advanced",   "Advanced"),
+        Section("about",      R.string.sec_about,      "ic_about",      "About")
     )
 
     /**
@@ -237,6 +240,14 @@ class SettingsActivity : Activity() {
                 ).apply { gravity = Gravity.TOP or Gravity.END }
             })
         }
+    }
+
+    /** Set by the language picker just before [recreate] so [onSaveInstanceState] carries the open section across. */
+    private var keepSectionOnRecreate = false
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (keepSectionOnRecreate) currentSection?.let { outState.putString(STATE_SECTION, it) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -387,7 +398,9 @@ class SettingsActivity : Activity() {
         // here would reserve space for a keyboard that never shows.
         outer.padForSystemBars()
 
-        showHome()
+        // After the language picker recreates us, land back on the section the user was in (About), not Home.
+        val keepSection = savedInstanceState?.getString(STATE_SECTION)?.takeIf { s -> SECTIONS.any { it.id == s } }
+        if (keepSection != null) showSection(keepSection) else showHome()
         // Only on a fresh launch: a recreate (rotation, importConfigFrom's
         // own recreate()) passes saved state and must not act again.
         if (savedInstanceState == null) {
@@ -559,7 +572,7 @@ class SettingsActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { bottomMargin = (14*d).toInt() }
         }
-        fun tile(title: String, sub: String, icon: String, selected: Boolean, desc: String, onClick: () -> Unit): View =
+        fun tile(tagName: String, title: String, sub: String, icon: String, selected: Boolean, desc: String, onClick: () -> Unit): View =
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
                 minimumHeight = (96*d).toInt()
@@ -569,8 +582,8 @@ class SettingsActivity : Activity() {
                     setStroke((1*d).toInt().coerceAtLeast(1), if (selected) ACCENT else Color.parseColor("#23202F"))
                 }
                 isClickable = true; isFocusable = true
-                contentDescription = desc + if (selected) ", selected" else ""
-                tag = "section-tile:" + title
+                contentDescription = desc + if (selected) getString(R.string.tile_selected_suffix) else ""
+                tag = "section-tile:" + tagName
                 addView(iconView(icon, 26, if (selected) ACCENT else FG, d).apply {
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 })
@@ -588,14 +601,14 @@ class SettingsActivity : Activity() {
                     val m = (4*d).toInt(); setMargins(m, 0, m, 0)
                 }
             }
-        row.addView(tile("Customization", "Keys, looks, gestures", "ic_appearance", true,
-            "Customization. Keys, looks and gestures. You are here.") {})
-        row.addView(tile("Dictionary & Thesaurus", "Words, meanings, graph", "ic_language", false,
-            "Dictionary and Thesaurus. Look up words and see how they connect.") {
+        row.addView(tile("Customization", getString(R.string.tile_customization), getString(R.string.tile_customization_sub), "ic_appearance", true,
+            getString(R.string.tile_customization_desc)) {})
+        row.addView(tile("Dictionary & Thesaurus", getString(R.string.tile_dictionary), getString(R.string.tile_dictionary_sub), "ic_language", false,
+            getString(R.string.tile_dictionary_desc)) {
             startActivity(Intent(this, DictionaryActivity::class.java))
         })
-        row.addView(tile("Analytics & Trends", "Speed, words, habits", "ic_trends", false,
-            "Analytics and Trends. Your typing speed, favourite words and habits, kept on this phone.") {
+        row.addView(tile("Analytics & Trends", getString(R.string.tile_analytics), getString(R.string.tile_analytics_sub), "ic_trends", false,
+            getString(R.string.tile_analytics_desc)) {
             startActivity(Intent(this, AnalyticsActivity::class.java))
         })
         return row
@@ -610,7 +623,7 @@ class SettingsActivity : Activity() {
 
         contentHolder.addView(logoMark(d, big = true))
         contentHolder.addView(TextView(this).apply {
-            text = "Clackpad Config"; textSize = 24f; setTextColor(FG)
+            text = getString(R.string.home_title); textSize = 24f; setTextColor(FG)
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
             letterSpacing = 0.08f; gravity = Gravity.CENTER
             setPadding(0, (10*d).toInt(), 0, (18*d).toInt())
@@ -662,7 +675,7 @@ class SettingsActivity : Activity() {
             }
         }
         val box = EditText(this).apply {
-            hint = "Search anything"; setHintTextColor(SUB); setTextColor(FG); textSize = 15f
+            hint = getString(R.string.search_hint); setHintTextColor(SUB); setTextColor(FG); textSize = 15f
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             maxLines = 1
             background = null
@@ -707,7 +720,7 @@ class SettingsActivity : Activity() {
                 .apply { bottomMargin = (14*d).toInt() }
         })
         wrap.addView(TextView(this).apply {
-            text = "No settings match \"$query\""
+            text = getString(R.string.search_none, query)
             textSize = 14f; setTextColor(SUB); gravity = Gravity.CENTER
         })
         return wrap
@@ -737,11 +750,11 @@ class SettingsActivity : Activity() {
             text = h.title; textSize = 15.5f; setTextColor(FG); setTypeface(typeface, Typeface.BOLD)
         })
         row.addView(TextView(this).apply {
-            val sec = if (h.section == "dictionary") "Dictionary"
-                      else if (h.section == "notes") "Notes"
-                      else if (h.section == "analytics") "Analytics & Trends"
+            val sec = if (h.section == "dictionary") getString(R.string.tile_dictionary_short)
+                      else if (h.section == "notes") getString(R.string.notes_title)
+                      else if (h.section == "analytics") getString(R.string.tile_analytics)
                       else SECTIONS.firstOrNull { it.id == h.section }?.title ?: h.section
-            text = "in $sec"; textSize = 12f; setTextColor(SUB)
+            text = getString(R.string.search_in_section, sec); textSize = 12f; setTextColor(SUB)
         })
         return row
     }
@@ -877,7 +890,7 @@ class SettingsActivity : Activity() {
         val words = q.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
         if (words.isEmpty()) return emptyList()
         fun hay(e: SearchEntry): String {
-            val sec = SECTIONS.firstOrNull { it.id == e.section }?.title ?: ""
+            val sec = SECTIONS.firstOrNull { it.id == e.section }?.enTitle ?: ""
             return (e.title + " " + e.keys + " " + sec + " " + (e.anchor ?: "")).lowercase()
         }
         return SEARCH_INDEX.mapNotNull { e ->
@@ -993,7 +1006,7 @@ class SettingsActivity : Activity() {
 
         // Search navigation: scroll to the matching group header and flash it.
         if (anchor != null) contentHolder.post {
-            val want = anchor.uppercase()
+            val want = localizedHeader(anchor).uppercase()
             // A header can sit at any depth (bare, or inside a title row with its (i), or inside a picker's wrapper).
             fun find(v: View): TextView? {
                 if (v is TextView && v.text?.toString() == want) return v
@@ -1012,9 +1025,20 @@ class SettingsActivity : Activity() {
         }
     }
 
+    /** The search index and deep links name group headers by their English text; find the same header in the current language. */
+    private fun localizedHeader(english: String): String = runCatching {
+        val en = createConfigurationContext(android.content.res.Configuration(resources.configuration)
+            .apply { setLocale(java.util.Locale.ENGLISH) }).resources
+        R.string::class.java.fields.firstNotNullOfOrNull { f ->
+            val id = f.getInt(null)
+            if (en.getString(id) == english) getString(id) else null
+        } ?: english
+    }.getOrDefault(english)
+
     companion object {
         /** View tag on every option row (toggle, picker, slider, editor); the help guard counts these. */
         const val OPTION_TAG = "option"
+        private const val STATE_SECTION = "section_after_language"
         /** View tag on a help (i); see [infoIcon]. */
         const val INFO_TAG = "info"
         /** View tag on a licence-notice (i) in About; not help, see [infoIcon]. */
@@ -1030,13 +1054,13 @@ class SettingsActivity : Activity() {
     //  SECTION BUILDERS
     // ════════════════════════════════════════════════════════════════════════
     private fun buildSetup(d: Float) {
-        add(sectionHeader("Setup", d))
+        add(sectionHeader(getString(R.string.s_setup), d))
         setupRows(d).forEach { add(it) }
         add(statusLine(d))
-        add(actionButton("↻  Replay the tour", d) { showTutorial(true) })
+        add(actionButton(getString(R.string.s_replay_the_tour), d) { showTutorial(true) })
 
-        add(sectionHeader("Make it yours", d))
-        add(sectionHeader("Quick theme", d))
+        add(sectionHeader(getString(R.string.s_make_it_yours), d))
+        add(sectionHeader(getString(R.string.s_quick_theme), d))
         addOpt(quickThemeTiles(d))
     }
 
@@ -1198,7 +1222,7 @@ class SettingsActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(0, 0, 0, (16*d).toInt())
         }
-        box.addView(sectionHeader("Get set up", d))
+        box.addView(sectionHeader(getString(R.string.s_get_set_up), d))
         setupRows(d).take(3).forEach { box.addView(it) }
         return box
     }
@@ -1222,7 +1246,7 @@ class SettingsActivity : Activity() {
             ).apply { bottomMargin = (16*d).toInt() }
             setOnClickListener { startActivity(Intent(this@SettingsActivity, DictionaryActivity::class.java)) }
             addView(TextView(this@SettingsActivity).apply {
-                text = "Dictionary & Thesaurus"; textSize = 17f; setTextColor(FG)
+                text = getString(R.string.tile_dictionary); textSize = 17f; setTextColor(FG)
                 setTypeface(null, Typeface.BOLD)
             })
         }
@@ -1242,7 +1266,7 @@ class SettingsActivity : Activity() {
             (layoutParams as LinearLayout.LayoutParams).rightMargin = (18*d).toInt()
         })
         row.addView(TextView(this).apply {
-            text = "Dictionary & Thesaurus"; textSize = 18f; setTextColor(FG)
+            text = getString(R.string.tile_dictionary); textSize = 18f; setTextColor(FG)
         })
         return row
     }
@@ -1254,14 +1278,14 @@ class SettingsActivity : Activity() {
             setPadding((10*d).toInt(), (15*d).toInt(), (10*d).toInt(), (15*d).toInt())
             isClickable = true
             background = GradientDrawable().apply { cornerRadius = 14*d; setColor(Color.TRANSPARENT) }
-            contentDescription = "Notes"
+            contentDescription = getString(R.string.notes_title)
             setOnClickListener { startActivity(Intent(this@SettingsActivity, NotesActivity::class.java)) }
         }
         row.addView(iconView("ic_fn_jot", 26, FG, d).apply {
             (layoutParams as LinearLayout.LayoutParams).rightMargin = (18*d).toInt()
         })
         row.addView(TextView(this).apply {
-            text = "Notes"; textSize = 18f; setTextColor(FG)
+            text = getString(R.string.notes_title); textSize = 18f; setTextColor(FG)
         })
         return row
     }
@@ -1273,17 +1297,17 @@ class SettingsActivity : Activity() {
             setPadding((10*d).toInt(), (15*d).toInt(), (10*d).toInt(), (15*d).toInt())
             isClickable = true
             background = GradientDrawable().apply { cornerRadius = 14*d; setColor(Color.TRANSPARENT) }
-            contentDescription = "Analytics and Trends. Typing speed, favourite words and habits, on this device only."
+            contentDescription = getString(R.string.analytics_row_desc)
             setOnClickListener { startActivity(Intent(this@SettingsActivity, AnalyticsActivity::class.java)) }
         }
         row.addView(iconView("ic_trends", 26, FG, d).apply {
             (layoutParams as LinearLayout.LayoutParams).rightMargin = (18*d).toInt()
         })
         row.addView(TextView(this).apply {
-            text = "Analytics & Trends"; textSize = 18f; setTextColor(FG)
+            text = getString(R.string.tile_analytics); textSize = 18f; setTextColor(FG)
         })
         row.addView(TextView(this).apply {
-            text = if (AnalyticsSettings.isOn(this@SettingsActivity)) "  on" else "  off"; textSize = 12.5f; setTextColor(SUB)
+            text = if (AnalyticsSettings.isOn(this@SettingsActivity)) getString(R.string.state_on_lower) else getString(R.string.state_off_lower); textSize = 12.5f; setTextColor(SUB)
         })
         return row
     }
@@ -1491,30 +1515,30 @@ class SettingsActivity : Activity() {
         // "Remove animations" setting is honoured automatically and needs no
         // toggle here (HorizKeebService watches it live); this is for people who
         // want the same effect without changing a system-wide setting.
-        add(sectionHeader("Accessibility", d))
-        add(boolCar("Reduce motion", "reduced_motion", false, d))
+        add(sectionHeader(getString(R.string.s_accessibility), d))
+        add(boolCar(getString(R.string.s_reduce_motion), "reduced_motion", false, d))
         // P7.4 — automatic trigger for the SAME reduced-motion path above, driven
         // by the OS's own Battery Saver state rather than a manual flip. On by
         // default (matches the spirit of Battery Saver itself); this toggle exists
         // purely for someone who wants full animations regardless of OS power state.
-        add(boolCar("Auto-reduce motion in Battery Saver", "auto_battery_reduced_motion", true, d, info = "Applies Reduce motion whenever Android's Battery Saver is on. Turn this off to keep full animations regardless."))
+        add(boolCar(getString(R.string.s_auto_reduce_motion_in_battery_save), "auto_battery_reduced_motion", true, d, info = "Applies Reduce motion whenever Android's Battery Saver is on. Turn this off to keep full animations regardless."))
 
-        add(carSelect("Keyboard Layout", "layout", "qwerty", listOf(
-            Opt("qwerty","QWERTY", seg = "QW"),
-            Opt("qwertz","QWERTZ", seg = "QZ"),
-            Opt("azerty","AZERTY", seg = "AZ"),
-            Opt("dvorak","Dvorak", seg = "DV"),
-            Opt("colemak","Colemak", seg = "CM")
+        add(carSelect(getString(R.string.s_keyboard_layout), "layout", "qwerty", listOf(
+            Opt("qwerty",getString(R.string.s_qwerty), seg = getString(R.string.s_qw)),
+            Opt("qwertz",getString(R.string.s_qwertz), seg = getString(R.string.s_qz)),
+            Opt("azerty",getString(R.string.s_azerty), seg = getString(R.string.s_az)),
+            Opt("dvorak",getString(R.string.s_dvorak), seg = getString(R.string.s_dv)),
+            Opt("colemak",getString(R.string.s_colemak), seg = getString(R.string.s_cm))
         ), d))
 
         // Round 22: tapping Custom remembers the geometry it was chosen from (layout_geometry_before_custom), so
         // someone who was on Ortholinear starts the grid editor — and the board, until a grid is saved — from the
         // ortho arrangement instead of the staggered one. Choosing Staggered/Ortho forgets it.
         var geometryNow = KbConfig.layoutGeometry(prefs)
-        add(carSelect("Grid Geometry", "layout_geometry", "staggered", listOf(
-            Opt("staggered","Staggered", seg = "Stag"),
-            Opt("ortho","Ortholinear", seg = "Ortho"),
-            Opt("custom","Custom Grid", seg = "Custom")
+        add(carSelect(getString(R.string.s_grid_geometry), "layout_geometry", "staggered", listOf(
+            Opt("staggered",getString(R.string.s_staggered), seg = getString(R.string.s_stag)),
+            Opt("ortho",getString(R.string.s_ortholinear), seg = getString(R.string.s_ortho)),
+            Opt("custom",getString(R.string.s_custom_grid), seg = getString(R.string.s_custom))
         ), d) { picked ->
             if (picked == "custom" && geometryNow != "custom") prefs.edit().putString("layout_geometry_before_custom", geometryNow).apply()
             else if (picked != "custom") prefs.edit().remove("layout_geometry_before_custom").apply()
@@ -1522,32 +1546,32 @@ class SettingsActivity : Activity() {
             customGridStarterRefresh?.invoke()
         })
 
-        add(sectionHeader("Custom Grid", d, "Every letter must be placed exactly once, or the board falls back to Staggered. Space, Enter, Backspace and Shift are movable too; any you leave out go to their default spot."))
+        add(sectionHeader(getString(R.string.s_custom_grid), d, "Every letter must be placed exactly once, or the board falls back to Staggered. Space, Enter, Backspace and Shift are movable too; any you leave out go to their default spot."))
         addOpt(customGridEditor(d))
 
-        add(boolCar("Uppercase keycaps", "caps_on_keys", true, d))
+        add(boolCar(getString(R.string.s_uppercase_keycaps), "caps_on_keys", true, d))
 
-        add(carSelect("Action / Enter Key", "enter_action", "auto", listOf(
-            Opt("auto","Auto", seg = "Auto"),
-            Opt("search","Search", icon = "ic_search"),
-            Opt("go","Go", seg = "Go"),
-            Opt("send","Send", icon = "ic_send"),
-            Opt("return","Return", seg = "⏎")
+        add(carSelect(getString(R.string.s_action_enter_key), "enter_action", "auto", listOf(
+            Opt("auto",getString(R.string.s_auto), seg = getString(R.string.s_auto)),
+            Opt("search",getString(R.string.s_search), icon = "ic_search"),
+            Opt("go",getString(R.string.s_go), seg = getString(R.string.s_go)),
+            Opt("send",getString(R.string.s_send), icon = "ic_send"),
+            Opt("return",getString(R.string.s_return), seg = "⏎")
         ), d))
 
-        add(sectionHeader("Extra Rows & Rails", d))
+        add(sectionHeader(getString(R.string.s_extra_rows_rails), d))
         add(rowsRailsCards(d))
-        add(carSelect("Rail Edges", "rail_shape", "round", listOf(
-            Opt("round","Rounded", icon = "ic_orb"),
-            Opt("flat","Flat", icon = "ic_layout_linear")
+        add(carSelect(getString(R.string.s_rail_edges), "rail_shape", "round", listOf(
+            Opt("round",getString(R.string.s_rounded), icon = "ic_orb"),
+            Opt("flat",getString(R.string.s_flat), icon = "ic_layout_linear")
         ), d))
 
-        add(sectionHeader("Alt Symbol Gesture", d))
+        add(sectionHeader(getString(R.string.s_alt_symbol_gesture), d))
         add(carSelect(null, "alt_gesture", "hold", listOf(
-            Opt("doubletap","Double Tap", icon = "ic_tap", badge = "2x"),
-            Opt("swipe","Swipe / Flick", icon = "ic_swipe"),
-            Opt("hold","Long Press", icon = "ic_hold"),
-            Opt("off","Off", icon = "ic_power", danger = true)
+            Opt("doubletap",getString(R.string.s_double_tap), icon = "ic_tap", badge = "2x"),
+            Opt("swipe",getString(R.string.s_swipe_flick), icon = "ic_swipe"),
+            Opt("hold",getString(R.string.s_long_press), icon = "ic_hold"),
+            Opt("off",getString(R.string.s_off), icon = "ic_power", danger = true)
         ), d))
 
         add(intSlider("Long-press hold (ms)", "longpress_ms", 150, 600, 400, d, unit = "ms"))
@@ -1558,46 +1582,46 @@ class SettingsActivity : Activity() {
             startIcon = R.drawable.ic_rabbit, endIcon = R.drawable.ic_turtle, unit = "ms"))
         add(dblTapCalibrator("dbltap_ms", 150, 500, 300, d))
 
-        add(sectionHeader("Landscape Layout", d))
+        add(sectionHeader(getString(R.string.s_landscape_layout), d))
         add(carSelect(null, "land_layout", "console", listOf(
-            Opt("console","Centre Console", icon = "ic_layout_console"),
-            Opt("linear","Linear", icon = "ic_layout_linear")
+            Opt("console",getString(R.string.s_centre_console), icon = "ic_layout_console"),
+            Opt("linear",getString(R.string.s_linear), icon = "ic_layout_linear")
         ), d))
         add(floatSlider("Console width", "land_split", 0.7f, 1.3f, 0.05f, 1.0f, d))
 
-        add(sectionHeader("One-handed", d))
+        add(sectionHeader(getString(R.string.s_one_handed), d))
         add(carSelect(null, "one_hand_side", "right", listOf(
-            Opt("left","Rail on Left", icon = "ic_hand_left"),
-            Opt("right","Rail on Right", icon = "ic_hand_right")
+            Opt("left",getString(R.string.s_rail_on_left), icon = "ic_hand_left"),
+            Opt("right",getString(R.string.s_rail_on_right), icon = "ic_hand_right")
         ), d))
 
         // P8 — floating keyboard. NOTE this needs NO permission at all (it is a
         // child view inside the IME's own window, not a system overlay), so the
         // setup checklist's "Allow display over other apps" row is deliberately
         // left alone — relabelling it here would be actively misleading.
-        add(sectionHeader("Floating keyboard", d))
-        add(boolCar("Floating keyboard", "float_mode", false, d))
+        add(sectionHeader(getString(R.string.s_floating_keyboard), d))
+        add(boolCar(getString(R.string.s_floating_keyboard), "float_mode", false, d))
         // float_preset is a STRING pref ("0"/"1"/"2") because carSelect reads and
         // writes String prefs; two prefs for one value would be worse than the
         // toIntOrNull() parse on the service side.
         add(carSelect(null, "float_preset", "2", listOf(
-            Opt("0","Small", seg = "S"),
-            Opt("1","Medium", seg = "M"),
-            Opt("2","Large", seg = "L")
+            Opt("0",getString(R.string.s_small), seg = getString(R.string.s_s)),
+            Opt("1",getString(R.string.s_medium), seg = getString(R.string.s_m)),
+            Opt("2",getString(R.string.s_large), seg = getString(R.string.s_l))
         ), d))
 
-        add(sectionHeader("Modifier Labels", d))
+        add(sectionHeader(getString(R.string.s_modifier_labels), d))
         add(carSelect(null, "mod_symbols_s", modSymToString(), listOf(
-            Opt("text","ctrl / alt", seg = "ctrl alt"),
+            Opt("text",getString(R.string.s_ctrl_alt), seg = getString(R.string.s_ctrl_alt2)),
             Opt("mac","⌃ / ⌥", seg = "⌃ ⌥")
         ), d) { v ->
             prefs.edit().putBoolean("mod_symbols", v == "mac").apply()
         })
 
-        add(sectionHeader("Ctrl Key Combos", d))
+        add(sectionHeader(getString(R.string.s_ctrl_key_combos), d))
         add(ctrlComboEditor(d))
 
-        add(sectionHeader("Ctrl+Shift Shortcuts", d))
+        add(sectionHeader(getString(R.string.s_ctrl_shift_shortcuts), d))
         add(ctrlShiftComboEditor(d))
     }
 
@@ -2229,7 +2253,7 @@ class SettingsActivity : Activity() {
                 textSize = 12f; setTextColor(SUB)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = (10*d).toInt() })
             puncHead.addView(TextView(this).apply {
-                text = if (puncOn) "On" else "Off"; gravity = Gravity.CENTER; textSize = 13.5f
+                text = if (puncOn) getString(R.string.state_on) else getString(R.string.s_off); gravity = Gravity.CENTER; textSize = 13.5f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(if (puncOn) Color.parseColor("#0A0910") else FG)
                 minimumWidth = (64*d).toInt(); minimumHeight = (44*d).toInt()
@@ -2586,11 +2610,11 @@ class SettingsActivity : Activity() {
     private fun modSymToString() = if (prefs.getBoolean("mod_symbols", false)) "mac" else "text"
 
     private fun buildAppearance(d: Float) {
-        add(boolCar("Reduce motion", "reduced_motion", false, d))
+        add(boolCar(getString(R.string.s_reduce_motion), "reduced_motion", false, d))
         // Shape FIRST, colour second: the colour tiles are rendered with the
         // classic (soft) caps, so picking the shape first sets the context —
         // candy/jelly/holo wear the colourways very differently.
-        add(sectionHeader("Keycap Shape", d))
+        add(sectionHeader(getString(R.string.s_keycap_shape), d))
         addOpt(keyShapeCards(d))
         // Cap size only exists for the sculpted candy/jelly caps (they float
         // within the key cell); the bevel styles always fill their cell. Shown/
@@ -2602,23 +2626,23 @@ class SettingsActivity : Activity() {
         }
         add(capSizeRow!!)
 
-        add(carSelect("Keycap Legend", "legend_style", "printed", listOf(
-            Opt("printed","Printed", seg = "Printed"),
-            Opt("blank","Blank", seg = "Blank"),
-            Opt("braille","Braille", seg = "Braille"),
-            Opt("stealth","Stealth", seg = "Stealth")
+        add(carSelect(getString(R.string.s_keycap_legend), "legend_style", "printed", listOf(
+            Opt("printed",getString(R.string.s_printed), seg = getString(R.string.s_printed)),
+            Opt("blank",getString(R.string.s_blank), seg = getString(R.string.s_blank)),
+            Opt("braille",getString(R.string.s_braille), seg = getString(R.string.s_braille)),
+            Opt("stealth",getString(R.string.s_stealth), seg = getString(R.string.s_stealth))
         ), d))
 
-        add(carSelect("Space Bar Animation", "space_anim", "none", listOf(
-            Opt("none","Off", seg = "Off"),
-            Opt("glow","Glow", seg = "Glow"),
-            Opt("pulse","Pulse", seg = "Pulse"),
-            Opt("fire","Fire", seg = "Fire"),
-            Opt("burst","Burst", seg = "Burst"),
-            Opt("scene","Scene", seg = "Scene")
+        add(carSelect(getString(R.string.s_space_bar_animation), "space_anim", "none", listOf(
+            Opt("none",getString(R.string.s_off), seg = getString(R.string.s_off)),
+            Opt("glow",getString(R.string.s_glow), seg = getString(R.string.s_glow)),
+            Opt("pulse",getString(R.string.s_pulse), seg = getString(R.string.s_pulse)),
+            Opt("fire",getString(R.string.s_fire), seg = getString(R.string.s_fire)),
+            Opt("burst",getString(R.string.s_burst), seg = getString(R.string.s_burst)),
+            Opt("scene",getString(R.string.s_scene), seg = getString(R.string.s_scene))
         ), d))
 
-        add(sectionHeader("Keys & Case Colour", d))
+        add(sectionHeader(getString(R.string.s_keys_case_colour), d))
         add(carSelect(null, "colorway", "black", listOf(
             Opt("black","Full Black", swatch = 0xFF161616.toInt()),
             Opt("silver","Silver", swatch = 0xFFC9C9C9.toInt()),
@@ -2628,15 +2652,15 @@ class SettingsActivity : Activity() {
             Opt("grey","Grey", swatch = 0xFF7A7A7A.toInt())
         ), d, onPick = { reRenderSection() }))
 
-        add(carSelect("Horizontal Swipe", "swipe_across", "glide", listOf(
-            Opt("glide","Glide-type", icon = "ic_swipe"),
-            Opt("delete","Wipe to delete", icon = "ic_eraser"),
-            Opt("off","Off", icon = "ic_power", danger = true)
+        add(carSelect(getString(R.string.s_horizontal_swipe), "swipe_across", "glide", listOf(
+            Opt("glide",getString(R.string.s_glide_type), icon = "ic_swipe"),
+            Opt("delete",getString(R.string.s_wipe_to_delete), icon = "ic_eraser"),
+            Opt("off",getString(R.string.s_off), icon = "ic_power", danger = true)
         ), d))
 
-        add(sectionHeader("Glide Trail", d))
+        add(sectionHeader(getString(R.string.s_glide_trail), d))
         add(carSelect(null, "glide_color", "", listOf(
-            Opt("","Match glow", swatch = ACCENT),
+            Opt("",getString(R.string.s_match_glow), swatch = ACCENT),
             Opt("#FF5CA2","Pink", swatch = 0xFFFF5CA2.toInt()),
             Opt("#3DA5FF","Blue", swatch = 0xFF3DA5FF.toInt()),
             Opt("#43A047","Green", swatch = 0xFF43A047.toInt()),
@@ -2647,7 +2671,7 @@ class SettingsActivity : Activity() {
 
         fretColorRow = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(sectionHeader("Fret Colour", d))
+            addView(sectionHeader(getString(R.string.s_fret_colour), d))
             addView(carSelect(null, "fret_colorway", "silver", listOf(
                 Opt("silver","Silver", swatch = 0xFFC9C9C9.toInt()),
                 Opt("black","Black", swatch = 0xFF1d1d1d.toInt()),
@@ -2659,7 +2683,7 @@ class SettingsActivity : Activity() {
             visibility = if (KbConfig.keyStyle(prefs) in KbConfig.NO_FRET_STYLES) View.GONE else View.VISIBLE
         }
         add(fretColorRow!!)
-        add(sectionHeader("Quick-pull Reveal", d))
+        add(sectionHeader(getString(R.string.s_quick_pull_reveal), d))
         // Matches the Kotlin config builders' own colour-conditional default
         // (HorizKeebService/KbConfig) — without this the picker highlighted
         // "Smoke" as pre-selected even on Silver, where the keyboard itself was
@@ -2675,7 +2699,7 @@ class SettingsActivity : Activity() {
         ), d))
 
 
-        add(sectionHeader("Glyph Colour", d))
+        add(sectionHeader(getString(R.string.s_glyph_colour), d))
         add(carSelect(null, "primary_color", "#f2f2f2", listOf(
             Opt("#f2f2f2","White", swatch = 0xFFF2F2F2.toInt()),
             Opt("#E9E4FF","Soft Lilac", swatch = 0xFFE9E4FF.toInt()),
@@ -2687,30 +2711,30 @@ class SettingsActivity : Activity() {
         add(contrastCheckHint(d))
         add(floatSlider("Glyph brightness", "glyph_bright", 0.3f, 1.0f, 0.05f, 1.0f, d))
 
-        add(sectionHeader("Colour-Blind Preview", d))
+        add(sectionHeader(getString(R.string.s_colour_blind_preview), d))
         add(carSelect(null, "color_blind_sim", "none", listOf(
-            Opt("none","Off", seg = "Off"),
-            Opt("deuteranopia","Deuteranopia", seg = "Deut"),
-            Opt("protanopia","Protanopia", seg = "Prot"),
-            Opt("tritanopia","Tritanopia", seg = "Trit")
+            Opt("none",getString(R.string.s_off), seg = getString(R.string.s_off)),
+            Opt("deuteranopia",getString(R.string.s_deuteranopia), seg = getString(R.string.s_deut)),
+            Opt("protanopia",getString(R.string.s_protanopia), seg = getString(R.string.s_prot)),
+            Opt("tritanopia",getString(R.string.s_tritanopia), seg = getString(R.string.s_trit))
         ), d))
-        add(carSelect("Glyph effect", "primary_effect", "none", listOf(
-            Opt("none","None", seg = "Off"),
-            Opt("glow","Glow", seg = "Glow"),
-            Opt("gradient","Gradient", seg = "Grad"),
-            Opt("shimmer","Shimmer", seg = "Shine"),
-            Opt("shift","Colour Shift", seg = "Shift")
+        add(carSelect(getString(R.string.s_glyph_effect), "primary_effect", "none", listOf(
+            Opt("none",getString(R.string.s_none), seg = getString(R.string.s_off)),
+            Opt("glow",getString(R.string.s_glow), seg = getString(R.string.s_glow)),
+            Opt("gradient",getString(R.string.s_gradient), seg = getString(R.string.s_grad)),
+            Opt("shimmer",getString(R.string.s_shimmer), seg = getString(R.string.s_shine)),
+            Opt("shift",getString(R.string.s_colour_shift), seg = getString(R.string.s_shift))
         ), d))
-        add(boolCar("Ambient-light brightness", "ambient_glyph", false, d))
-        add(boolCar("Icons glow on tap", "icon_glow", true, d))
+        add(boolCar(getString(R.string.s_ambient_light_brightness), "ambient_glyph", false, d))
+        add(boolCar(getString(R.string.s_icons_glow_on_tap), "icon_glow", true, d))
 
-        add(sectionHeader("Board Lighting", d))
+        add(sectionHeader(getString(R.string.s_board_lighting), d))
         add(carSelect(null, "key_light_effect", "none", listOf(
-            Opt("none","Off", seg = "Off"),
-            Opt("breathing","Breathing", seg = "Breathe"),
-            Opt("splash","Splash", seg = "Splash"),
-            Opt("gradient","Gradient", seg = "Grad"),
-            Opt("swirl","Swirl", seg = "Swirl")
+            Opt("none",getString(R.string.s_off), seg = getString(R.string.s_off)),
+            Opt("breathing",getString(R.string.s_breathing), seg = getString(R.string.s_breathe)),
+            Opt("splash",getString(R.string.s_splash), seg = getString(R.string.s_splash)),
+            Opt("gradient",getString(R.string.s_gradient), seg = getString(R.string.s_grad)),
+            Opt("swirl",getString(R.string.s_swirl), seg = getString(R.string.s_swirl))
         ), d))
         add(carSelect(null, "key_light_color", "", listOf(
             Opt("","Follow Glow", swatch = 0xFF8E7BFF.toInt()),
@@ -2719,12 +2743,12 @@ class SettingsActivity : Activity() {
             Opt("#36C58F","Green", swatch = 0xFF36C58F.toInt()),
             Opt("#FF7AB6","Pink", swatch = 0xFFFF7AB6.toInt())
         ), d, caseInsensitive = true, picker = true))
-        add(boolCar("Tint modifier keys", "mod_tint", false, d))
+        add(boolCar(getString(R.string.s_tint_modifier_keys), "mod_tint", false, d))
 
-        add(sectionHeader("Trackpad Row", d, "Hold and drag a tile to reorder it; drag it up into the tray to remove it. Up to 4 tiles fit on each side of the trackpad."))
+        add(sectionHeader(getString(R.string.s_trackpad_row), d, "Hold and drag a tile to reorder it; drag it up into the tray to remove it. Up to 4 tiles fit on each side of the trackpad."))
         addOpt(rowEditor(d))
 
-        add(sectionHeader("Alt Symbol Glyphs", d))
+        add(sectionHeader(getString(R.string.s_alt_symbol_glyphs), d))
         add(carSelect(null, "alt_color", "", listOf(
             Opt("","Follow Glow", swatch = 0xFF8E7BFF.toInt()),
             Opt("#f2f2f2","White", swatch = 0xFFF2F2F2.toInt()),
@@ -2732,15 +2756,15 @@ class SettingsActivity : Activity() {
             Opt("#36C58F","Green", swatch = 0xFF36C58F.toInt()),
             Opt("#FF7AB6","Pink", swatch = 0xFFFF7AB6.toInt())
         ), d, caseInsensitive = true, picker = true))
-        add(carSelect("Alt glyph effect", "alt_effect", "none", listOf(
-            Opt("none","None", seg = "Off"),
-            Opt("glow","Glow", seg = "Glow"),
-            Opt("gradient","Gradient", seg = "Grad"),
-            Opt("shimmer","Shimmer", seg = "Shine"),
-            Opt("shift","Colour Shift", seg = "Shift")
+        add(carSelect(getString(R.string.s_alt_glyph_effect), "alt_effect", "none", listOf(
+            Opt("none",getString(R.string.s_none), seg = getString(R.string.s_off)),
+            Opt("glow",getString(R.string.s_glow), seg = getString(R.string.s_glow)),
+            Opt("gradient",getString(R.string.s_gradient), seg = getString(R.string.s_grad)),
+            Opt("shimmer",getString(R.string.s_shimmer), seg = getString(R.string.s_shine)),
+            Opt("shift",getString(R.string.s_colour_shift), seg = getString(R.string.s_shift))
         ), d))
 
-        add(sectionHeader("Glow / Accent Colour", d))
+        add(sectionHeader(getString(R.string.s_glow_accent_colour), d))
         add(carSelect(null, "glow_color", "#8E7BFF", listOf(
             Opt("#8E7BFF","Violet", swatch = 0xFF8E7BFF.toInt()),
             Opt("#5AA0FF","Blue", swatch = 0xFF5AA0FF.toInt()),
@@ -2749,35 +2773,35 @@ class SettingsActivity : Activity() {
             Opt("#FFA43D","Amber", swatch = 0xFFFFA43D.toInt())
         ), d, caseInsensitive = true, picker = true))
 
-        add(sectionHeader("App Profiles", d))
+        add(sectionHeader(getString(R.string.s_app_profiles), d))
         addOpt(buildAppProfileTiles(d))
 
-        add(boolCar("Suggestion row", "sugg_row", true, d))
+        add(boolCar(getString(R.string.s_suggestion_row), "sugg_row", true, d))
         add(floatSlider("Suggestion size", "sugg_size", 0.8f, 1.6f, 0.05f, 1.0f, d))
         add(floatSlider("Suggestion magnification", "sugg_mag", 0f, 1.6f, 0.1f, 1.0f, d))
 
-        add(sectionHeader("CAPS-lock Light", d))
-        add(boolCar("Show CAPS indicator", "caps_bar", true, d))
-        add(carSelect("Light mode", "caps_mode", "battery", listOf(
-            Opt("caps","Caps lock", seg = "Caps"),
-            Opt("battery","Battery", seg = "Batt")
+        add(sectionHeader(getString(R.string.s_caps_lock_light), d))
+        add(boolCar(getString(R.string.s_show_caps_indicator), "caps_bar", true, d))
+        add(carSelect(getString(R.string.s_light_mode), "caps_mode", "battery", listOf(
+            Opt("caps",getString(R.string.s_caps_lock), seg = getString(R.string.s_caps)),
+            Opt("battery",getString(R.string.s_battery), seg = getString(R.string.s_batt))
         ), d,
             onPick = { reRenderSection() }))   // swap the colour block for the battery rules
         if ((prefs.getString("caps_mode", "battery") ?: "battery") == "battery") {
             // Battery lamp: three level colours + the % thresholds that switch between
             // them (mirrors the live rule in keyboard.html's updateCapsBar).
-            add(carSelect("Healthy colour", "batt_high_color", "#54E0B0", listOf(
+            add(carSelect(getString(R.string.s_healthy_colour), "batt_high_color", "#54E0B0", listOf(
                 Opt("#54E0B0","Green", swatch = 0xFF54E0B0.toInt()),
                 Opt("#9BE07B","Lime", swatch = 0xFF9BE07B.toInt()),
                 Opt("#2EC2B0","Teal", swatch = 0xFF2EC2B0.toInt())
             ), d, caseInsensitive = true, picker = true))
             add(intSlider("Healthy at or above", "batt_high", 30, 90, 60, d, unit = "%"))
-            add(carSelect("Middling colour", "batt_mid_color", "#FFA43D", listOf(
+            add(carSelect(getString(R.string.s_middling_colour), "batt_mid_color", "#FFA43D", listOf(
                 Opt("#FFA43D","Amber", swatch = 0xFFFFA43D.toInt()),
                 Opt("#F0B85A","Gold", swatch = 0xFFF0B85A.toInt()),
                 Opt("#F5D45A","Yellow", swatch = 0xFFF5D45A.toInt())
             ), d, caseInsensitive = true, picker = true))
-            add(carSelect("Low colour", "batt_low_color", "#FF5C5C", listOf(
+            add(carSelect(getString(R.string.s_low_colour), "batt_low_color", "#FF5C5C", listOf(
                 Opt("#FF5C5C","Red", swatch = 0xFFFF5C5C.toInt()),
                 Opt("#FF6B7A","Coral", swatch = 0xFFFF6B7A.toInt()),
                 Opt("#E0576A","Crimson", swatch = 0xFFE0576A.toInt())
@@ -2792,10 +2816,10 @@ class SettingsActivity : Activity() {
             ), d, caseInsensitive = true, picker = true))
         }
 
-        add(sectionHeader("Bottom Chin", d))
-        if (isPro()) add(boolCar("Show bottom chin", "chin_on", false, d))
+        add(sectionHeader(getString(R.string.s_bottom_chin), d))
+        if (isPro()) add(boolCar(getString(R.string.s_show_bottom_chin), "chin_on", false, d))
         else add(proLockedRow("Show bottom chin", "Hiding the bottom chin", d))
-        add(boolCar("Chin discovery tips", "chin_hints", true, d))
+        add(boolCar(getString(R.string.s_chin_discovery_tips), "chin_hints", true, d))
         if (isPro()) addOpt(EditText(this).apply {
             setText(prefs.getString("chin_text", "") ?: "")
             hint = "Engraved chin text (e.g. your name)"; setTextColor(FG)
@@ -2804,7 +2828,7 @@ class SettingsActivity : Activity() {
             setPadding((12*d).toInt(), (12*d).toInt(), (12*d).toInt(), (12*d).toInt())
             addTextChangedListener(simpleWatcher { prefs.edit().putString("chin_text", it).apply(); notifyChanged() })
         }) else add(proLockedRow("Engrave your own chin text", "Engraving your own chin text", d))
-        add(carSelect("Chin skin", "chin_bg", "", listOf(
+        add(carSelect(getString(R.string.s_chin_skin), "chin_bg", "", listOf(
             Opt("","Match board",swatch = 0xFF0D0D10.toInt()),
             Opt("leather","Leather", swatch = 0xFF2A1C14.toInt()),
             Opt("carbon","Carbon",   swatch = 0xFF1E1E22.toInt()),
@@ -2814,27 +2838,27 @@ class SettingsActivity : Activity() {
             Opt("glass","Glass",     swatch = 0xFFCFCFD4.toInt()),
             Opt("fret","Fret-match", swatch = 0xFFB0B0B0.toInt())
         ), d, picker = true))
-        add(actionButton("Use a custom image…", d) { pickChinImage() })
+        add(actionButton(getString(R.string.s_use_a_custom_image), d) { pickChinImage() })
         if ((prefs.getString("chin_bg", "") ?: "").startsWith("url(")) {
-            add(actionButton("Clear chin image", d) {
+            add(actionButton(getString(R.string.s_clear_chin_image), d) {
                 prefs.edit().putString("chin_bg", "").apply(); notifyChanged(); reRenderSection()
             })
         }
         add(intSlider("Chin height", "chin_h", 36, 120, 64, d))
 
-        add(carSelect("Chin Display", "chin_mode", "off", listOf(
-            Opt("off","Off", seg = "Off"),
-            Opt("text","Text", seg = "Text"),
-            Opt("marquee","Marquee", seg = "Marquee"),
-            Opt("clock","Clock", seg = "Clock"),
-            Opt("word","Word", seg = "Word"),
-            Opt("meter","Meter", seg = "Meter"),
-            Opt("eq","EQ", seg = "EQ")
+        add(carSelect(getString(R.string.s_chin_display), "chin_mode", "off", listOf(
+            Opt("off",getString(R.string.s_off), seg = getString(R.string.s_off)),
+            Opt("text",getString(R.string.s_text), seg = getString(R.string.s_text)),
+            Opt("marquee",getString(R.string.s_marquee), seg = getString(R.string.s_marquee)),
+            Opt("clock",getString(R.string.s_clock), seg = getString(R.string.s_clock)),
+            Opt("word",getString(R.string.s_word), seg = getString(R.string.s_word)),
+            Opt("meter",getString(R.string.s_meter), seg = getString(R.string.s_meter)),
+            Opt("eq",getString(R.string.s_eq), seg = getString(R.string.s_eq))
         ), d))
 
-        add(sectionHeader("Chin Decoration", d))
+        add(sectionHeader(getString(R.string.s_chin_decoration), d))
         add(stickerPalette(d))
-        add(actionButton("Clear all stickers", d) {
+        add(actionButton(getString(R.string.s_clear_all_stickers), d) {
             prefs.edit().putString("chin_stickers", "[]").apply(); notifyChanged()
         })
     }
@@ -2984,7 +3008,7 @@ class SettingsActivity : Activity() {
 
             // ── Paused in these apps — the only surface for _offApps ──
             if (offApps.isNotEmpty()) {
-                col.addView(sectionHeader("Paused in these apps", d))
+                col.addView(sectionHeader(getString(R.string.s_paused_in_these_apps), d))
                 offApps.sorted().forEach { pkg ->
                     col.addView(LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -3008,7 +3032,7 @@ class SettingsActivity : Activity() {
             }
 
             // ── Vertical word list, real 44dp touch targets ──
-            col.addView(sectionHeader("Learned words", d))
+            col.addView(sectionHeader(getString(R.string.s_learned_words), d))
             if (words.isEmpty()) {
                 col.addView(TextView(this).apply {
                     text = "Nothing learned yet."; textSize = 13f; setTextColor(Color.parseColor("#8a84a8"))
@@ -3040,7 +3064,7 @@ class SettingsActivity : Activity() {
             }
 
             // ── Phrasing (layer 2 pairs) ──
-            col.addView(sectionHeader("Learned phrasing", d))
+            col.addView(sectionHeader(getString(R.string.s_learned_phrasing), d))
             if (pairsMap.isEmpty()) {
                 col.addView(TextView(this).apply {
                     text = "No phrasing learned yet."; textSize = 13f; setTextColor(Color.parseColor("#8a84a8"))
@@ -3069,7 +3093,7 @@ class SettingsActivity : Activity() {
                         })
                     })
                 }
-                col.addView(actionButton("Forget all phrasing", d) {
+                col.addView(actionButton(getString(R.string.s_forget_all_phrasing), d) {
                     VernacularStore.clearAllPairs(store)
                     VernacularStore.save(prefs, store)
                     notifyChanged(); render()
@@ -3077,14 +3101,14 @@ class SettingsActivity : Activity() {
             }
 
             // ── Vernacular-only backup (item5-x3's merge-import) ──
-            col.addView(sectionHeader("Vernacular backup", d))
-            col.addView(actionButton("Export vernacular only", d) { exportVernacular() })
-            col.addView(actionButton("Import & merge vernacular", d) { importVernacularMergePick() })
+            col.addView(sectionHeader(getString(R.string.s_vernacular_backup), d))
+            col.addView(actionButton(getString(R.string.s_export_vernacular_only), d) { exportVernacular() })
+            col.addView(actionButton(getString(R.string.s_import_merge_vernacular), d) { importVernacularMergePick() })
 
             // ── Cross-links (not restated here) ──
-            col.addView(sectionHeader("See also", d))
-            col.addView(linkAction("Personal Dictionary →", d) { dlg.dismiss(); showSection("typing", "Personal Dictionary") })
-            col.addView(linkAction("Never Correct →", d) { dlg.dismiss(); showSection("typing", "Never Correct") })
+            col.addView(sectionHeader(getString(R.string.s_see_also), d))
+            col.addView(linkAction(getString(R.string.s_personal_dictionary2), d) { dlg.dismiss(); showSection("typing", "Personal Dictionary") })
+            col.addView(linkAction(getString(R.string.s_never_correct2), d) { dlg.dismiss(); showSection("typing", "Never Correct") })
         }
 
         render()
@@ -3425,37 +3449,37 @@ class SettingsActivity : Activity() {
     }
 
     private fun buildTrackpad(d: Float) {
-        add(sectionHeader("Cursor Control", d))
+        add(sectionHeader(getString(R.string.s_cursor_control), d))
         add(carSelect(null, "port_cursor", "pad", listOf(
-            Opt("pad","Optical Pad", icon = "ic_mouse"),
-            Opt("orb","Trackball Orb", icon = "ic_orb"),
-            Opt("joystick","Joystick", icon = "ic_joystick"),
-            Opt("off","Off", icon = "ic_power", danger = true)
+            Opt("pad",getString(R.string.s_optical_pad), icon = "ic_mouse"),
+            Opt("orb",getString(R.string.s_trackball_orb), icon = "ic_orb"),
+            Opt("joystick",getString(R.string.s_joystick), icon = "ic_joystick"),
+            Opt("off",getString(R.string.s_off), icon = "ic_power", danger = true)
         ), d,
             onPick = { reRenderSection() }))   // swap the colour picker to match the device
 
         if (KbConfig.keyStyle(prefs) == "holo") {
-            add(boolCar("Discreet holo trackpad", "holo_tpad_discreet", false, d))
+            add(boolCar(getString(R.string.s_discreet_holo_trackpad), "holo_tpad_discreet", false, d))
         }
 
-        add(sectionHeader("Precision Bloom", d))
+        add(sectionHeader(getString(R.string.s_precision_bloom), d))
         add(carSelect(null, "pad_bloom", "keyboard", listOf(
-            Opt("keyboard","Whole Keyboard", icon = "ic_keys"),
-            Opt("pad","Gridlined Pad", icon = "ic_trackpad")
+            Opt("keyboard",getString(R.string.s_whole_keyboard), icon = "ic_keys"),
+            Opt("pad",getString(R.string.s_gridlined_pad), icon = "ic_trackpad")
         ), d))
 
         // Vertical breathing room around the trackpad/function row (pushes the keys
         // down so the pad sits in a calmer band). 0 = flush, as before.
-        add(sectionHeader("Trackpad Row Spacing", d))
+        add(sectionHeader(getString(R.string.s_trackpad_row_spacing), d))
         add(intSlider("Space above the row", "pad_gap_top", 0, 120, 0, d))
         add(intSlider("Space below the row", "pad_gap_bottom", 0, 120, 0, d))
 
         // Multi-finger gesture mapping moved to its own Gestures section.
-        add(sectionHeader("Click Buttons", d))
+        add(sectionHeader(getString(R.string.s_click_buttons), d))
         add(carSelect(null, "tp_click_mode", "", listOf(
-            Opt("", "Ask when needed"),
+            Opt("", getString(R.string.s_ask_when_needed)),
             Opt("mouse", "Mouse clicks (needs Shizuku)", icon = "ic_mouse"),
-            Opt("shortcuts", "Copy / Paste", icon = "ic_keys")
+            Opt("shortcuts", getString(R.string.s_copy_paste), icon = "ic_keys")
         ), d))
 
         val cursorKind = prefs.getString("port_cursor", "pad") ?: "pad"
@@ -3464,10 +3488,10 @@ class SettingsActivity : Activity() {
             val isJoy = cursorKind == "joystick"
 
             // How the cursor responds to a drag.
-            add(sectionHeader("Cursor Feel", d))
+            add(sectionHeader(getString(R.string.s_cursor_feel), d))
             add(floatSlider("Sensitivity", "pad_sens", 0.4f, 2.2f, 0.1f, 1.0f, d))
             if (!isJoy) add(floatSlider("Acceleration", "pad_accel", 0.0f, 1.0f, 0.1f, 0.5f, d))
-            if (!isJoy) add(boolCar("Select gestures", "pad_select_gestures", true, d))
+            if (!isJoy) add(boolCar(getString(R.string.s_select_gestures), "pad_select_gestures", true, d))
 
             // P5.1 — trackpad editing-mode overlay: select/delete word·line·paragraph,
             // granular cursor jumps, clipboard preview. Long-pressing the pad is the
@@ -3477,21 +3501,21 @@ class SettingsActivity : Activity() {
             // The joystick swaps the pad/orb colour-&-bezel picker for a scrolling
             // gallery of stick skins.
             if (isJoy) {
-                add(sectionHeader("Joystick Style", d))
+                add(sectionHeader(getString(R.string.s_joystick_style), d))
                 addOpt(joyStyleScroller(d))
                 return
             }
             if (isOrb) {
-                if (isPro()) add(boolCar("Lively trackball colour", "trackball_lively", false, d))
+                if (isPro()) add(boolCar(getString(R.string.s_lively_trackball_colour), "trackball_lively", false, d))
                 else add(proLockedRow("Lively trackball colour", "The lively trackball finish", d))
             }
             // R8-9 — corner style only applies to the square optical pad; the
             // trackball orb is round regardless (no .cporb.padShape CSS rule,
             // and none needed — see NativeTrackpad.drawPad's own doc).
             if (!isOrb) {
-                add(carSelect("Trackpad shape", "pad_shape", "rounded", listOf(
-                    Opt("rounded","Rounded", icon = "ic_orb"),
-                    Opt("boxy","Boxy", icon = "ic_shape_sharp")
+                add(carSelect(getString(R.string.s_trackpad_shape), "pad_shape", "rounded", listOf(
+                    Opt("rounded",getString(R.string.s_rounded), icon = "ic_orb"),
+                    Opt("boxy",getString(R.string.s_boxy), icon = "ic_shape_sharp")
                 ), d))
             }
             val noun = if (isOrb) "Trackball" else "Optical Pad"
@@ -3499,14 +3523,14 @@ class SettingsActivity : Activity() {
             addOpt(cursorPlusPicker(isOrb, d))
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
                 setPadding(0, (8*d).toInt(), 0, 0) }
-            row.addView(actionButton("Custom colour", d) {
+            row.addView(actionButton(getString(R.string.s_custom_colour), d) {
                 if (!proGate("Custom colours")) return@actionButton
                 val initC = runCatching { Color.parseColor(prefs.getString("cursor_color", "#8E7BFF")) }.getOrDefault(ACCENT)
                 ColorPickerDialog.show(this, initC) { c ->
                     prefs.edit().putString("cursor_color", String.format("#%06X", 0xFFFFFF and c)).apply()
                     notifyChanged(); reRenderSection() }
             }.apply { (layoutParams as LinearLayout.LayoutParams).apply { width = 0; weight = 1f; rightMargin = (6*d).toInt() } })
-            row.addView(actionButton("⭕ Custom bezel", d) {
+            row.addView(actionButton(getString(R.string.s_custom_bezel), d) {
                 if (!proGate("Custom colours")) return@actionButton
                 val initC = runCatching { Color.parseColor(prefs.getString("cursor_ring", "#C9C9C9")) }.getOrDefault(0xFFC9C9C9.toInt())
                 ColorPickerDialog.show(this, initC) { c ->
@@ -4268,64 +4292,64 @@ class SettingsActivity : Activity() {
 
     private fun buildGestures(d: Float) {
         addOpt(hyleToggleRow("Multi-finger gestures", "multi_gestures", true, d))
-        add(sectionHeader("One-handed", d))
+        add(sectionHeader(getString(R.string.s_one_handed), d))
         addOpt(hyleToggleRow("Swipe trackpad row to toggle", "one_hand_gesture", false, d))
-        add(sectionHeader("Two-finger Swipes", d))
+        add(sectionHeader(getString(R.string.s_two_finger_swipes), d))
         addOpt(gestureToggleWheel("Swipe up", "gest_2up", "volume", d, mapOf("volume" to "Volume Up")))
         addOpt(gestureToggleWheel("Swipe down", "gest_2down", "volume", d, mapOf("volume" to "Volume Down")))
         addOpt(gestureToggleWheel("Swipe left", "gest_2left", "wordjump", d))
         addOpt(gestureToggleWheel("Swipe right", "gest_2right", "wordjump", d))
-        add(sectionHeader("Pinch", d))
+        add(sectionHeader(getString(R.string.s_pinch), d))
         addOpt(gestureToggleWheel("Pinch in", "gest_pinch_in", "none", d))
         addOpt(gestureToggleWheel("Pinch out", "gest_pinch_out", "none", d))
-        add(sectionHeader("Three-finger Swipes", d))
+        add(sectionHeader(getString(R.string.s_three_finger_swipes), d))
         addOpt(gestureToggleWheel("Swipe up", "gest_3up", "none", d))
         addOpt(gestureToggleWheel("Swipe down", "gest_3down", "none", d))
     }
 
     private fun buildTyping(d: Float) {
-        add(boolCar("Auto-capitalize sentences", "autocap_on", true, d))
-        add(boolCar("Double-space inserts period", "dblspace_on", true, d))
-        add(boolCar("Auto-replace spelling mistakes", "autocorrect_on", true, d))
+        add(boolCar(getString(R.string.s_auto_capitalize_sentences), "autocap_on", true, d))
+        add(boolCar(getString(R.string.s_double_space_inserts_period), "dblspace_on", true, d))
+        add(boolCar(getString(R.string.s_auto_replace_spelling_mistakes), "autocorrect_on", true, d))
         // round7/items5-6 — NEW, no keyboard.html equivalent. Deliberately its
         // own toggle rather than folded under "Auto-replace spelling
         // mistakes" above: NativeTypingEngine.applyPrefs reads fix_casing
         // independently of autocorrect_on, so turning typo-autocorrect off
         // must not silently take this with it.
-        add(boolCar("Fix acronyms & names", "fix_casing", true, d))
+        add(boolCar(getString(R.string.s_fix_acronyms_names), "fix_casing", true, d))
         add(boolCar("Microsoft → Microslop", "microslop", true, d))
-        add(boolCar("Auto-close brackets", "auto_pair", true, d))
-        add(boolCar("Continue lists", "list_continue", true, d))
-        add(boolCar("Auto-indent", "auto_indent", true, d))
-        add(boolCar("Smart paste cleanup", "smart_paste", true, d))
-        add(boolCar("Inline calculator", "inline_calc", true, d))
+        add(boolCar(getString(R.string.s_auto_close_brackets), "auto_pair", true, d))
+        add(boolCar(getString(R.string.s_continue_lists), "list_continue", true, d))
+        add(boolCar(getString(R.string.s_auto_indent), "auto_indent", true, d))
+        add(boolCar(getString(R.string.s_smart_paste_cleanup), "smart_paste", true, d))
+        add(boolCar(getString(R.string.s_inline_calculator), "inline_calc", true, d))
 
-        add(carSelect("Correction strength", "ac_strength", "balanced", listOf(
-            Opt("gentle","Gentle", seg = "Soft"),
-            Opt("balanced","Balanced", seg = "Std"),
-            Opt("aggressive","Aggressive", seg = "Bold")
+        add(carSelect(getString(R.string.s_correction_strength), "ac_strength", "balanced", listOf(
+            Opt("gentle",getString(R.string.s_gentle), seg = getString(R.string.s_soft)),
+            Opt("balanced",getString(R.string.s_balanced), seg = getString(R.string.s_std)),
+            Opt("aggressive",getString(R.string.s_aggressive), seg = getString(R.string.s_bold))
         ), d))
 
-        add(sectionHeader("Spoken Feedback", d))
+        add(sectionHeader(getString(R.string.s_spoken_feedback), d))
         add(carSelect(null, "speech_echo", "off", listOf(
-            Opt("off","Off", seg = "Off"),
-            Opt("char","Character", seg = "Char"),
-            Opt("word","Word", seg = "Word")
+            Opt("off",getString(R.string.s_off), seg = getString(R.string.s_off)),
+            Opt("char",getString(R.string.s_character), seg = getString(R.string.s_char)),
+            Opt("word",getString(R.string.s_word), seg = getString(R.string.s_word))
         ), d))
 
-        add(boolCar("Smart action chips", "smart_chips", true, d))
+        add(boolCar(getString(R.string.s_smart_action_chips), "smart_chips", true, d))
 
-        add(sectionHeader("Extra Dictionaries", d))
-        add(boolCar("Tech & coding terms", "dict_tech", false, d))
-        add(boolCar("Internet slang", "dict_slang", false, d))
-        add(boolCar("Common names", "dict_names", false, d))
+        add(sectionHeader(getString(R.string.s_extra_dictionaries), d))
+        add(boolCar(getString(R.string.s_tech_coding_terms), "dict_tech", false, d))
+        add(boolCar(getString(R.string.s_internet_slang), "dict_slang", false, d))
+        add(boolCar(getString(R.string.s_common_names), "dict_names", false, d))
 
-        add(sectionHeader("Your Vernacular", d))
-        add(boolCar("Learn my vernacular", "vernacular_on", true, d, info = "A word you type 3 times stops being autocorrected; nothing is learned in password fields, incognito tabs or private apps. Learned words are included in Settings backups."))
-        add(boolCar("Learn my phrasing", "vernacular_pairs_on", true, d))
-        add(boolCar("Etched spacebar glyphs", "state_glyphs", false, d))
+        add(sectionHeader(getString(R.string.s_your_vernacular), d))
+        add(boolCar(getString(R.string.s_learn_my_vernacular), "vernacular_on", true, d, info = "A word you type 3 times stops being autocorrected; nothing is learned in password fields, incognito tabs or private apps. Learned words are included in Settings backups."))
+        add(boolCar(getString(R.string.s_learn_my_phrasing), "vernacular_pairs_on", true, d))
+        add(boolCar(getString(R.string.s_etched_spacebar_glyphs), "state_glyphs", false, d))
         add(vernacularWordList(d))
-        add(linkAction("What Clackpad learned →", d) { showLearnedScreen() })
+        add(linkAction(getString(R.string.s_what_clackpad_learned), d) { showLearnedScreen() })
         run {
             val n = vernacularWords(vernacularStore()).size
             if (n > 0) add(actionButton("Forget all $n learned words", d) {
@@ -4334,7 +4358,7 @@ class SettingsActivity : Activity() {
             })
         }
 
-        add(sectionHeader("Personal Dictionary", d))
+        add(sectionHeader(getString(R.string.s_personal_dictionary), d))
         addOpt(EditText(this).apply {
             setText((prefs.getString("user_words", "") ?: "").replace(",", "\n"))
             hint = "clackpad\nasystemofcells\nbaliga"
@@ -4350,7 +4374,7 @@ class SettingsActivity : Activity() {
             })
             fixMultilineCaret(this)
         })
-        add(sectionHeader("Never Correct", d))
+        add(sectionHeader(getString(R.string.s_never_correct), d))
         // "teh" used to sit here as the example — a bad one, since "teh" is
         // exactly the kind of typo autocorrect SHOULD fix. "ok" and "gonna" are
         // real words people type on purpose that autocorrect tends to "fix" anyway.
@@ -4371,42 +4395,42 @@ class SettingsActivity : Activity() {
         // button, spacebar quick toggles). Two competing learn-from-typing
         // switches in one Settings screen would be worse than either alone,
         // so these are gone rather than duplicated.
-        add(sectionHeader("Typing Intelligence", d))
-        add(boolCar("Local proofreading", "proofread_on", true, d))
-        add(boolCar("Adaptive touch calibration", "touch_cal_on", true, d))
+        add(sectionHeader(getString(R.string.s_typing_intelligence), d))
+        add(boolCar(getString(R.string.s_local_proofreading), "proofread_on", true, d))
+        add(boolCar(getString(R.string.s_adaptive_touch_calibration), "touch_cal_on", true, d))
 
-        add(sectionHeader("Second Language", d))
+        add(sectionHeader(getString(R.string.s_second_language), d))
         addOpt(langChips(d))
 
-        add(sectionHeader("Voice, Stickers & Sign", d))
+        add(sectionHeader(getString(R.string.s_voice_stickers_sign), d))
         val micOk = androidx.core.content.ContextCompat.checkSelfPermission(
             this, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (!micOk) add(actionButton("Enable microphone for voice typing", d) {
+        if (!micOk) add(actionButton(getString(R.string.s_enable_microphone_for_voice_typing), d) {
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC)
-        }) else add(hint("Microphone enabled.", d))
-        add(carSelect("Voice Input", "voice_hold_mode", "false", listOf(
-            Opt("false", "Tap to talk", icon = "ic_tap"),
-            Opt("true", "Press & hold", icon = "ic_hold")
+        }) else add(hint(getString(R.string.s_microphone_enabled), d))
+        add(carSelect(getString(R.string.s_voice_input), "voice_hold_mode", "false", listOf(
+            Opt("false", getString(R.string.s_tap_to_talk), icon = "ic_tap"),
+            Opt("true", getString(R.string.s_press_hold), icon = "ic_hold")
         ), d,
             boolKey = true))
 
-        add(sectionHeader("Tools Panel Nav", d))
+        add(sectionHeader(getString(R.string.s_tools_panel_nav), d))
         add(carSelect(null, "nav_label_mode", "both", listOf(
-            Opt("both","Icon + Text", seg = "Both"),
-            Opt("icon","Icon Only", seg = "Icon"),
-            Opt("text","Text Only", seg = "Text")
+            Opt("both",getString(R.string.s_icon_text), seg = getString(R.string.s_both)),
+            Opt("icon",getString(R.string.s_icon_only), seg = getString(R.string.s_icon)),
+            Opt("text",getString(R.string.s_text_only), seg = getString(R.string.s_text))
         ), d))
         add(carSelect(null, "nav_bar_layout", "hfixed", listOf(
-            Opt("hscroll","Horizontal Scroll", seg = "Scroll"),
-            Opt("vscroll","Vertical Scroll", seg = "Vertical"),
-            Opt("hfixed","Horizontal Fixed", seg = "Fixed 7")
+            Opt("hscroll",getString(R.string.s_horizontal_scroll), seg = getString(R.string.s_scroll)),
+            Opt("vscroll",getString(R.string.s_vertical_scroll), seg = getString(R.string.s_vertical)),
+            Opt("hfixed",getString(R.string.s_horizontal_fixed), seg = getString(R.string.s_fixed_7))
         ), d,
             onPick = { reRenderSection() }))
         if ((prefs.getString("nav_bar_layout", "hfixed") ?: "hfixed") == "hfixed") {
             addOpt(navTabsPicker(d))
         }
 
-        add(sectionHeader("Snippets", d))
+        add(sectionHeader(getString(R.string.s_snippets), d))
         addOpt(EditText(this).apply {
             setText(prefs.getString("snippets", "") ?: "")
             hint = "/addr=221B Baker Street, London\n/sig=Sent from Clackpad, {date}\n/todo=- {cursor}"
@@ -4421,15 +4445,15 @@ class SettingsActivity : Activity() {
     }
 
     private fun buildFeedback(d: Float) {
-        add(boolCar("Key press popup", "popup_on", true, d))
-        add(boolCar("Vibrate on keypress", "vibrate_on", true, d))
+        add(boolCar(getString(R.string.s_key_press_popup), "popup_on", true, d))
+        add(boolCar(getString(R.string.s_vibrate_on_keypress), "vibrate_on", true, d))
         add(intSlider("Haptics intensity", "haptics_intensity_int", 0, 10, 7, d))
 
-        add(sectionHeader("Haptic effect", d))
+        add(sectionHeader(getString(R.string.s_haptic_effect), d))
         addOpt(buildHapticTiles(d))
         add(hapticTestRow(d))
 
-        add(sectionHeader("Per-Action Haptics", d))
+        add(sectionHeader(getString(R.string.s_per_action_haptics), d))
         add(intSlider("Typing keys", "hap_key", 0, 10, 10, d))
         addOpt(hapStyleChips("key", d))
         add(intSlider("Delete", "hap_del", 0, 10, 10, d))
@@ -4442,12 +4466,12 @@ class SettingsActivity : Activity() {
         addOpt(hapStyleChips("trackpad", d))
         add(intSlider("Trackball / joystick", "hap_trackball", 0, 10, 5, d))
         addOpt(hapStyleChips("trackball", d))
-        add(boolCar("Vibrate on autocorrect", "vibrate_autocorrect", false, d))
+        add(boolCar(getString(R.string.s_vibrate_on_autocorrect), "vibrate_autocorrect", false, d))
 
-        add(sectionHeader("Custom Haptic (Workbench)", d))
+        add(sectionHeader(getString(R.string.s_custom_haptic_workbench), d))
         add(hapticImportRow(d))
 
-        add(sectionHeader("Key Click Sound", d))
+        add(sectionHeader(getString(R.string.s_key_click_sound), d))
         addOpt(buildSoundTiles(d))
     }
 
@@ -4688,8 +4712,8 @@ class SettingsActivity : Activity() {
 
     private fun buildGifsAndStickers(d: Float) {
 
-        add(sectionHeader("My GIFs", d))
-        add(actionButton("➕  Add a GIF from your device", d) { pickGif() })
+        add(sectionHeader(getString(R.string.s_my_gifs), d))
+        add(actionButton(getString(R.string.s_add_a_gif_from_your_device), d) { pickGif() })
         // Never list before the bundled defaults have landed (blocks only if the copy is still
         // running, and only the first time): the grid must not open empty or half-filled.
         runCatching { DefaultGifs.seedIfNeeded(this, prefs, gifsDir()) }
@@ -4698,8 +4722,8 @@ class SettingsActivity : Activity() {
         if (gifs.isEmpty()) add(emptyBowl("No GIFs yet", d))
         else add(mediaGrid(gifs, d, "gifs"))
 
-        add(sectionHeader("My Stickers", d))
-        add(actionButton("➕  Add a sticker from your device", d) { pickSticker() })
+        add(sectionHeader(getString(R.string.s_my_stickers), d))
+        add(actionButton(getString(R.string.s_add_a_sticker_from_your_device), d) { pickSticker() })
         val stickerExts = setOf("png", "webp", "jpg", "jpeg")
         val stickers = stickersDir().listFiles { f -> f.isFile && stickerExts.contains(f.extension.lowercase()) }
             ?.sortedByDescending { it.lastModified() } ?: emptyArray<java.io.File>().toList()
@@ -4710,9 +4734,9 @@ class SettingsActivity : Activity() {
         // strictly opt-in" shape as BYO-AI below, so the default experience stays
         // fully offline unless the user deliberately turns this on and supplies
         // their own free Tenor API key (developers.google.com/tenor).
-        add(sectionHeader("Search GIFs Online", d))
+        add(sectionHeader(getString(R.string.s_search_gifs_online), d))
         addOpt(byoField("Tenor API key", "tenor_key", "paste your key…", true, d))
-        add(boolCar("Search GIFs online", "gif_online_enabled", false, d))
+        add(boolCar(getString(R.string.s_search_gifs_online2), "gif_online_enabled", false, d))
     }
 
     private fun pickGif() {
@@ -4991,34 +5015,34 @@ class SettingsActivity : Activity() {
         // on-device privacy for a request that is actually leaving the
         // device via a configured BYO endpoint.
         add(aiFeatureCardsRow(d))
-        add(boolCar("AI next-word predictions", "ai_predict", true, d))
-        add(boolCar("Smart sentence complete", "ai_complete", false, d))
+        add(boolCar(getString(R.string.s_ai_next_word_predictions), "ai_predict", true, d))
+        add(boolCar(getString(R.string.s_smart_sentence_complete), "ai_complete", false, d))
 
-        add(sectionHeader("Inline Translation", d))
+        add(sectionHeader(getString(R.string.s_inline_translation), d))
         addOpt(translateLangChips(d))
 
-        add(sectionHeader("Translate As You Type", d))
+        add(sectionHeader(getString(R.string.s_translate_as_you_type), d))
         if (isPro()) {
             add(carSelect(null, "auto_translate", "off", listOf(
-                Opt("off", "Off"),
-                Opt("sentence", "Each sentence · on-device", seg = "."),
-                Opt("paragraph", "Each paragraph · on-device", seg = "¶")
+                Opt("off", getString(R.string.s_off)),
+                Opt("sentence", getString(R.string.s_each_sentence_on_device), seg = "."),
+                Opt("paragraph", getString(R.string.s_each_paragraph_on_device), seg = "¶")
             ), d))
         } else {
             add(proLockedRow("Translate as you type", "Translate as you type", d))
         }
 
-        add(sectionHeader("Nooz Models", d))
+        add(sectionHeader(getString(R.string.s_nooz_models), d))
         buildNoozModelsSection(d)
 
-        add(sectionHeader("One-Click Models", d))
+        add(sectionHeader(getString(R.string.s_one_click_models), d))
         add(buildModelCoverflow(d))
 
-        add(sectionHeader("Bring Your Own AI", d, "Off by default. Text goes only to your own endpoint, only when you tap an AI action, and your key stays on this device."))
-        add(boolCar("Use my own AI endpoint", "byo_enabled", false, d))
+        add(sectionHeader(getString(R.string.s_bring_your_own_ai), d, "Off by default. Text goes only to your own endpoint, only when you tap an AI action, and your key stays on this device."))
+        add(boolCar(getString(R.string.s_use_my_own_ai_endpoint), "byo_enabled", false, d))
         add(buildByoAiCard(d))
 
-        add(sectionHeader("Downloadable On-device Model", d))
+        add(sectionHeader(getString(R.string.s_downloadable_on_device_model), d))
         val haveTask = LocalModelAi.isDownloaded(this)
         val haveGguf = LocalGgufAi.isDownloaded(this)
         val have = haveTask || haveGguf
@@ -5036,11 +5060,11 @@ class SettingsActivity : Activity() {
         add(actionButton(if (have) "Re-download model" else "Download model", d) {
             downloadModel(prefs.getString("localmodel_url", "")?.trim() ?: "", ModelCatalogue.Format.TASK, statusTv, manualProgressBar)
         })
-        add(actionButton("Import a .task file…", d) { pickModelFile() })
+        add(actionButton(getString(R.string.s_import_a_task_file), d) { pickModelFile() })
         if (have) {
-            add(boolCar("Use my downloaded model", "localmodel_enabled", false, d))
+            add(boolCar(getString(R.string.s_use_my_downloaded_model), "localmodel_enabled", false, d))
             // item6-x2 — confirmed, same as every other model-delete affordance.
-            add(actionButton("Delete model", d) {
+            add(actionButton(getString(R.string.s_delete_model), d) {
                 confirmDeleteModel(if (haveGguf) "your GGUF model" else "your .task model", "${sizeMb} MB") {
                     deleteActiveModel()
                 }
@@ -5061,10 +5085,10 @@ class SettingsActivity : Activity() {
 
     private fun buildNoozModelsSection(d: Float) {
         when (val result = NoozModelCatalog.query(this)) {
-            is NoozModelCatalog.Result.Unavailable -> add(hint("Nooz isn't installed.", d))
+            is NoozModelCatalog.Result.Unavailable -> add(hint(getString(R.string.s_nooz_isn_t_installed), d))
             is NoozModelCatalog.Result.Available -> {
                 if (result.models.isEmpty()) {
-                    add(hint("No free models listed right now — check back later.", d))
+                    add(hint(getString(R.string.s_no_free_models_listed_right_now_ch), d))
                 } else {
                     result.models.forEach { m -> add(noozModelCard(m, d)) }
                     if (result.models.any { it.state == "downloading" }) scheduleNoozPoll()
@@ -5107,13 +5131,13 @@ class SettingsActivity : Activity() {
         // progressPct needs no extra plumbing here.
         if (m.state == "downloading") card.addView(modelProgressBar(d).apply { progress = m.progressPct })
         when (m.state) {
-            "downloading" -> card.addView(actionButton("Cancel", d) {
+            "downloading" -> card.addView(actionButton(getString(R.string.s_cancel), d) {
                 NoozModelCatalog.cancelDownload(this, m.id); reRenderSection()
             })
-            "ready" -> card.addView(actionButton("Delete", d) {
+            "ready" -> card.addView(actionButton(getString(R.string.s_delete), d) {
                 NoozModelCatalog.deleteModel(this, m.id); reRenderSection()
             })
-            else -> if (fits) card.addView(actionButton("Download", d) {
+            else -> if (fits) card.addView(actionButton(getString(R.string.s_download), d) {
                 NoozModelCatalog.startDownload(this, m.id); reRenderSection()
             })
         }
@@ -5325,7 +5349,7 @@ class SettingsActivity : Activity() {
     private fun buildModelCoverflow(d: Float): View {
         val entries = ModelCatalogue.loadTiles(this)
         if (entries.isEmpty()) {
-            return hint("No catalogue entries are bundled in this build.", d)
+            return hint(getString(R.string.s_no_catalogue_entries_are_bundled_i), d)
         }
         val totalRam = deviceTotalRamBytes()
         val availableStorage = deviceAvailableStorageBytes()
@@ -5891,11 +5915,11 @@ class SettingsActivity : Activity() {
         // purgeExpiredClips() (SharedPreferences "clip_expiry", read by both
         // buildConfigJson() and KbConfig.buildPreviewJson() for consistency with
         // every other [CFG] key, though JS itself doesn't act on it).
-        add(carSelect("Clipboard history", "clip_expiry", "24h", listOf(
-            Opt("off", "Keep until cleared", seg = "Keep"),
-            Opt("1h", "1 Hour", seg = "1h"),
-            Opt("24h", "24 Hours", seg = "24h"),
-            Opt("7d", "7 Days", seg = "7d")
+        add(carSelect(getString(R.string.s_clipboard_history), "clip_expiry", "24h", listOf(
+            Opt("off", getString(R.string.s_keep_until_cleared), seg = getString(R.string.s_keep)),
+            Opt("1h", getString(R.string.s_1_hour), seg = getString(R.string.s_1h)),
+            Opt("24h", getString(R.string.s_24_hours), seg = getString(R.string.s_24h)),
+            Opt("7d", getString(R.string.s_7_days), seg = getString(R.string.s_7d))
         ), d))
 
         // P8.1 — typed-content recovery. DEFAULT OFF, and that is load-bearing:
@@ -5908,26 +5932,26 @@ class SettingsActivity : Activity() {
         // first-class, visually destructive-red segment. Enforcement lives in
         // HorizKeebService's recoveryArmed()/purgeExpiredRecoveryLocked();
         // buildConfigJson() and KbConfig.buildPreviewJson() both carry the key.
-        add(carSelect("Text recovery", "recovery_window", "off", listOf(
-            Opt("off", "Off", seg = "Off", danger = true),
-            Opt("60s", "1 Minute", seg = "1 min"),
-            Opt("5m", "5 Minutes", seg = "5 min")
+        add(carSelect(getString(R.string.s_text_recovery), "recovery_window", "off", listOf(
+            Opt("off", getString(R.string.s_off), seg = getString(R.string.s_off), danger = true),
+            Opt("60s", getString(R.string.s_1_minute), seg = getString(R.string.s_1_min)),
+            Opt("5m", getString(R.string.s_5_minutes), seg = getString(R.string.s_5_min))
         ), d, info = "Keeps your last 5 deleted typed texts in memory only, hidden until tapped, and clears them when the keyboard restarts. Password and incognito fields are never captured."))
 
         buildAnalyticsPrivacy(d)
 
-        add(sectionHeader("Curated presets", d))
-        add(actionButton("Check for known sensitive apps", d) { checkCuratedPresets() })
+        add(sectionHeader(getString(R.string.s_curated_presets), d))
+        add(actionButton(getString(R.string.s_check_for_known_sensitive_apps), d) { checkCuratedPresets() })
 
-        add(sectionHeader("Per-app rules", d,
+        add(sectionHeader(getString(R.string.s_per_app_rules), d,
             "Never learn: nothing you type in that app is added to your vernacular. Incognito also blocks clipboard capture, AI context and voice dictation there."))
-        add(actionButton("+ Add app rule", d) { showAppPickerDialog { pkg, label ->
+        add(actionButton(getString(R.string.s_add_app_rule), d) { showAppPickerDialog { pkg, label ->
             AppPrivacyRules.addOrUpdateRule(this, AppPrivacyRule(pkg, neverLearn = true, forceIncognito = true))
             toast("Added a rule for $label."); showSection("privacy")
         } })
         val rules = AppPrivacyRules.loadRules(this).sortedBy { it.packageName }
         if (rules.isEmpty()) {
-            add(hint("No per-app rules yet.", d))
+            add(hint(getString(R.string.s_no_per_app_rules_yet), d))
         } else {
             add(sectionHeader("${rules.size} rule${if (rules.size == 1) "" else "s"}", d))
             rules.forEach { add(privacyRuleRow(it, d)) }
@@ -5942,7 +5966,7 @@ class SettingsActivity : Activity() {
      * are not part of a config export and not restored from a backup (docs/ANALYTICS.md).
      */
     private fun buildAnalyticsPrivacy(d: Float) {
-        add(sectionHeader("Analytics & Trends", d,
+        add(sectionHeader(getString(R.string.s_analytics_trends), d,
             "Off by default; counts typing speed, words and apps on this phone only, never in private or password fields. Nothing is backed up or sent unless you press Export."))
         fun toggle(label: String, get: () -> Boolean, set: (Boolean) -> Unit, enabled: () -> Boolean = { true }): View {
             val row = LinearLayout(this).apply {
@@ -5959,14 +5983,14 @@ class SettingsActivity : Activity() {
             })
             return row
         }
-        addOpt(toggle("Count my typing",
+        addOpt(toggle(getString(R.string.s_count_my_typing),
             { AnalyticsSettings.isOn(this) }, { AnalyticsSettings.setOn(this, it) }))
-        addOpt(toggle("Remember which words",
+        addOpt(toggle(getString(R.string.s_remember_which_words),
             { prefs0().getBoolean(AnalyticsSettings.KEY_WORDS, false) }, { AnalyticsSettings.setWordLevel(this, it) }, { AnalyticsSettings.isOn(this) }))
-        addOpt(toggle("Use my frequent words",
+        addOpt(toggle(getString(R.string.s_use_my_frequent_words),
             { prefs0().getBoolean(AnalyticsSettings.KEY_USE_WORDS, false) }, { AnalyticsSettings.setUseWords(this, it) }, { AnalyticsSettings.wordLevel(this) }))
-        add(actionButton("Open Analytics & Trends", d) { startActivity(Intent(this, AnalyticsActivity::class.java)) })
-        add(linkAction("Delete all analytics data", d) {
+        add(actionButton(getString(R.string.s_open_analytics_trends), d) { startActivity(Intent(this, AnalyticsActivity::class.java)) })
+        add(linkAction(getString(R.string.s_delete_all_analytics_data), d) {
             android.app.AlertDialog.Builder(this).setTitle("Delete all analytics data?")
                 .setMessage("Everything analytics has counted is removed from this phone. Collection stays on or off as you set it.")
                 .setPositiveButton("Delete") { _, _ -> AnalyticsSettings.deleteAll(this); toast("Analytics data deleted."); showSection("privacy") }
@@ -5991,10 +6015,10 @@ class SettingsActivity : Activity() {
      * confirmation dialog, same as e.g. "Remove" on a per-app rule above.
      */
     private fun buildNetworkActivity(d: Float) {
-        add(sectionHeader("Network activity", d))
+        add(sectionHeader(getString(R.string.s_network_activity), d))
 
         if (!BuildConfig.CLACKPAD_DEBUG_METRICS) {
-            add(hint("Not recorded in release builds.", d))
+            add(hint(getString(R.string.s_not_recorded_in_release_builds), d))
         }
 
         val events = NetworkAudit.readPersisted(this).sortedByDescending { it.atMs }
@@ -6002,25 +6026,25 @@ class SettingsActivity : Activity() {
         val modelSites = setOf("SettingsActivity.downloadModel", "AiEngine.downloadFeature", "InkRecognizer.modelDownload")
         val modelEvents = events.filter { it.site in modelSites }
 
-        add(sectionHeader("Bring-your-own AI", d))
+        add(sectionHeader(getString(R.string.s_bring_your_own_ai2), d))
         val lastByo = byoEvents.firstOrNull()
         if (lastByo == null) {
-            add(hint("No BYO-AI requests logged.", d))
+            add(hint(getString(R.string.s_no_byo_ai_requests_logged), d))
         } else {
             add(networkEventRow(lastByo, d))
             if (byoEvents.size > 1) add(hint("+ ${byoEvents.size - 1} earlier request${if (byoEvents.size - 1 == 1) "" else "s"} in the log.", d))
         }
 
-        add(sectionHeader("Model downloads", d))
+        add(sectionHeader(getString(R.string.s_model_downloads), d))
         if (modelEvents.isEmpty()) {
-            add(hint("No model downloads logged.", d))
+            add(hint(getString(R.string.s_no_model_downloads_logged), d))
         } else {
             modelEvents.take(20).forEach { add(networkEventRow(it, d)) }
         }
 
-        add(sectionHeader("GIFs", d))
+        add(sectionHeader(getString(R.string.s_gifs), d))
 
-        add(actionButton("Clear log", d) {
+        add(actionButton(getString(R.string.s_clear_log), d) {
             NetworkAudit.clear(this)
             toast("Network activity log cleared.")
             showSection("privacy")
@@ -6144,7 +6168,7 @@ class SettingsActivity : Activity() {
             setPadding((12*d).toInt(), (5*d).toInt(), (12*d).toInt(), (5*d).toInt())
             isClickable = true
         }
-        offTv = cell("Off"); onTv = cell("On")
+        offTv = cell(getString(R.string.s_off)); onTv = cell(getString(R.string.state_on))
         fun restyle(on: Boolean) {
             onTv.background = GradientDrawable().apply { cornerRadius = 8*d; setColor(if (on) ACCENT else Color.TRANSPARENT) }
             offTv.background = GradientDrawable().apply { cornerRadius = 8*d; setColor(if (!on) Color.parseColor("#3A3550") else Color.TRANSPARENT) }
@@ -6253,7 +6277,7 @@ class SettingsActivity : Activity() {
         }
         val rows = apps.map { (pkg, label, icon) -> Triple(pkg, label, rowFor(pkg, label, icon)) }
         rows.forEach { (_, _, v) -> listHolder.addView(v) }
-        if (rows.isEmpty()) listHolder.addView(hint("No launchable apps found.", d))
+        if (rows.isEmpty()) listHolder.addView(hint(getString(R.string.s_no_launchable_apps_found), d))
 
         filterEt.addTextChangedListener(simpleWatcher { q ->
             val ql = q.trim().lowercase()
@@ -6450,31 +6474,31 @@ class SettingsActivity : Activity() {
     private fun buildAdvanced(d: Float) {
         add(spinShowcaseCard(d))
 
-        add(boolCar("Keep keyboard open", "perpetual_on", false, d))
-        add(boolCar("Collapse keyboard preview", "preview_collapsed", false, d) {
+        add(boolCar(getString(R.string.s_keep_keyboard_open), "perpetual_on", false, d))
+        add(boolCar(getString(R.string.s_collapse_keyboard_preview), "preview_collapsed", false, d) {
             setPreviewCollapsed(prefs.getBoolean("preview_collapsed", false))
         })
-        add(boolCar("Auto-hide preview while scrolling", "preview_autohide", false, d))
-        add(boolCar("Show live preview", "preview_enabled", true, d) {
+        add(boolCar(getString(R.string.s_auto_hide_preview_while_scrolling), "preview_autohide", false, d))
+        add(boolCar(getString(R.string.s_show_live_preview), "preview_enabled", true, d) {
             recreate()
         })
 
-        add(sectionHeader("Wordbook Review", d))
-        add(carSelect("New words per day", Wordbook.KEY_NEW_LIMIT, Wordbook.DEFAULT_NEW_LIMIT.toString(), listOf(
+        add(sectionHeader(getString(R.string.s_wordbook_review), d))
+        add(carSelect(getString(R.string.s_new_words_per_day), Wordbook.KEY_NEW_LIMIT, Wordbook.DEFAULT_NEW_LIMIT.toString(), listOf(
             Opt("5","5", seg = "5"),
             Opt("10","10", seg = "10"),
             Opt("20","20", seg = "20"),
             Opt("40","40", seg = "40"),
-            Opt("0","No limit", seg = "∞")
+            Opt("0",getString(R.string.s_no_limit), seg = "∞")
         ), d))
-        add(carSelect("Reviews per day", Wordbook.KEY_REVIEW_LIMIT, Wordbook.DEFAULT_REVIEW_LIMIT.toString(), listOf(
+        add(carSelect(getString(R.string.s_reviews_per_day), Wordbook.KEY_REVIEW_LIMIT, Wordbook.DEFAULT_REVIEW_LIMIT.toString(), listOf(
             Opt("50","50", seg = "50"),
             Opt("100","100", seg = "100"),
             Opt("200","200", seg = "200"),
             Opt("500","500", seg = "500"),
-            Opt("0","No limit", seg = "∞")
+            Opt("0",getString(R.string.s_no_limit), seg = "∞")
         ), d))
-        add(linkAction("Open Review", d) {
+        add(linkAction(getString(R.string.s_open_review), d) {
             startActivity(Intent(this, ReviewActivity::class.java))
         })
 
@@ -6488,43 +6512,43 @@ class SettingsActivity : Activity() {
         // literal is only this screen's fallback for an unset pref, so it
         // must agree with KbConfig or Settings would show "Matrix" selected
         // on a fresh install that's actually running "Drift".
-        add(carSelect("Dictionary landing effect", "dict_landing_fx", "drift", listOf(
-            Opt("matrix", "Matrix", seg = "Mtx"),
+        add(carSelect(getString(R.string.s_dictionary_landing_effect), "dict_landing_fx", "drift", listOf(
+            Opt("matrix", getString(R.string.s_matrix), seg = getString(R.string.s_mtx)),
             Opt("matrix_green", "Matrix (green)", seg = "Grn"),
-            Opt("drift", "Drift", seg = "Drf"),
-            Opt("off", "Off", seg = "Off"),
+            Opt("drift", getString(R.string.s_drift), seg = getString(R.string.s_drf)),
+            Opt("off", getString(R.string.s_off), seg = getString(R.string.s_off)),
         ), d))
 
-        add(sectionHeader("Backup & Restore", d))
-        add(linkAction("Save configuration to file", d) { exportConfig() })
-        add(linkAction("Load configuration from file", d) { importConfigPick() })
+        add(sectionHeader(getString(R.string.s_backup_restore), d))
+        add(linkAction(getString(R.string.s_save_configuration_to_file), d) { exportConfig() })
+        add(linkAction(getString(R.string.s_load_configuration_from_file), d) { importConfigPick() })
 
-        add(sectionHeader("Version History", d))
+        add(sectionHeader(getString(R.string.s_version_history), d))
         val h1 = prefs.getString("cfg_hist_1", null)
         val h2 = prefs.getString("cfg_hist_2", null)
-        if (h1 != null) add(linkAction("Restore version from " + relTime(prefs.getLong("cfg_hist_1_ts", 0L)), d) { confirmRestoreHistory(1) })
-        if (h2 != null) add(linkAction("Restore version from " + relTime(prefs.getLong("cfg_hist_2_ts", 0L)), d) { confirmRestoreHistory(2) })
-        if (h1 == null && h2 == null) add(hint("No prior versions yet.", d))
-        add(actionButton("Restore Defaults", d) { confirmRestoreDefaults() })
+        if (h1 != null) add(linkAction(getString(R.string.s_restore_version_from, relTime(prefs.getLong("cfg_hist_1_ts", 0L))), d) { confirmRestoreHistory(1) })
+        if (h2 != null) add(linkAction(getString(R.string.s_restore_version_from, relTime(prefs.getLong("cfg_hist_2_ts", 0L))), d) { confirmRestoreHistory(2) })
+        if (h1 == null && h2 == null) add(hint(getString(R.string.s_no_prior_versions_yet), d))
+        add(actionButton(getString(R.string.s_restore_defaults), d) { confirmRestoreDefaults() })
 
-        add(sectionHeader("Play", d))
-        add(linkAction("Clackpad Culture typing game", d) {
+        add(sectionHeader(getString(R.string.s_play), d))
+        add(linkAction(getString(R.string.s_clackpad_culture_typing_game), d) {
             startActivity(Intent(this, GameActivity::class.java))
         })
-        add(linkAction("Plain typing speed test", d) {
+        add(linkAction(getString(R.string.s_plain_typing_speed_test), d) {
             startActivity(Intent(this, TypingGameActivity::class.java))
         })
 
-        add(sectionHeader("Keyboard Engine", d))
-        add(boolCar("Native keyboard", "native_keyboard", KbConfig.nativeKeyboardWanted(prefs), d))
+        add(sectionHeader(getString(R.string.s_keyboard_engine), d))
+        add(boolCar(getString(R.string.s_native_keyboard), "native_keyboard", KbConfig.nativeKeyboardWanted(prefs), d))
         add(latencyStatsRow(d))
 
-        add(sectionHeader("Troubleshooting", d))
-        add(boolCar("Use simple keyboard", "force_fallback_keyboard", false, d))
+        add(sectionHeader(getString(R.string.s_troubleshooting), d))
+        add(boolCar(getString(R.string.s_use_simple_keyboard), "force_fallback_keyboard", false, d))
         // The healthCard() at the top of this section covers "something's off
         // right now"; this covers "what's crashed before" — every report
         // CrashRecovery has ever captured, not just whatever's still pending.
-        add(linkAction("View crash history", d) {
+        add(linkAction(getString(R.string.s_view_crash_history), d) {
             startActivity(Intent(this, CrashHistoryActivity::class.java))
         })
         // FIX-CRASHES F1 verify — debug-only. Makes keyboard.html's buildLandPort()
@@ -6655,9 +6679,9 @@ class SettingsActivity : Activity() {
     /** Clackpad Pro - one-time unlock. Lists perks; shows Unlock (with live price)
      *  or an "unlocked" state, plus Restore. The whole keyboard stays free. */
     private fun buildProSection(d: Float) {
-        add(sectionHeader("Clackpad Pro", d))
+        add(sectionHeader(getString(R.string.s_clackpad_pro), d))
         val pro = prefs.getBoolean("pro_unlocked", false)
-        add(hint("Clackpad is free forever — Pro is a one-time optional unlock.", d))
+        add(hint(getString(R.string.s_clackpad_is_free_forever_pro_is_a), d))
 
         // `soon = true` marks a perk that is announced but NOT yet shippable, so
         // the purchase page never implies it is buyable today. The Audio Effects
@@ -6677,7 +6701,7 @@ class SettingsActivity : Activity() {
         add(proFlipCard(d, pro, perks))
 
         if (pro) {
-            add(hint("Thank you for supporting Clackpad ♥", d))
+            add(hint(getString(R.string.s_thank_you_for_supporting_clackpad), d))
             return
         }
 
@@ -6690,11 +6714,11 @@ class SettingsActivity : Activity() {
         // above already handles a truthy flag from e.g. a restored backup on
         // either flavor, without ever reaching here.
         if (!BillingManager.STORE_BILLING_SUPPORTED) {
-            add(actionButton("Pro unlock — coming soon on this store", d) {}.apply {
+            add(actionButton(getString(R.string.s_pro_unlock_coming_soon_on_this_sto), d) {}.apply {
                 isEnabled = false
                 alpha = 0.5f
             })
-            add(hint("This build doesn't include Play Billing yet.", d))
+            add(hint(getString(R.string.s_this_build_doesn_t_include_play_bi), d))
             return
         }
 
@@ -6703,7 +6727,7 @@ class SettingsActivity : Activity() {
             val ok = billing?.launchPurchase(this) ?: false
             if (!ok) toast("Pro will be purchasable once the app is live on Play. Hang tight!")
         })
-        add(stepLink("Restore purchase", "", d).apply {
+        add(stepLink(getString(R.string.s_restore_purchase), "", d).apply {
             text = "Restore purchase"
             setOnClickListener { billing?.queryOwned(); toast("Checking your purchases…") }
         })
@@ -6712,26 +6736,24 @@ class SettingsActivity : Activity() {
     private fun buildAbout(d: Float) {
         // The hero, the house card and everything after the language picker live in
         // AboutSection (asystemofcells branding; see docs/BRANDING.md).
-        add(AboutSection.hero(this, d, "Version ${appVersion()} (build ${BuildConfig.VERSION_CODE})"))
+        add(AboutSection.hero(this, d, getString(R.string.about_version, appVersion(), BuildConfig.VERSION_CODE)))
 
-        add(sectionHeader("Interface Language", d))
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
-            add(carSelect(null, "app_lang", "", listOf(
-                Opt("", "System", icon = "ic_language", seg = "Auto"),
-                Opt("en", "English", icon = "ic_language", seg = "En"),
-                Opt("hi", "Hindi", icon = "ic_language", seg = "Hi"),
-                Opt("es", "Spanish", icon = "ic_language", seg = "Es"),
-                Opt("de", "German", icon = "ic_language", seg = "De")
-            ), d, onPick = { v ->
-                runCatching {
-                    val lm = getSystemService(android.app.LocaleManager::class.java)
-                    lm.applicationLocales = if (v.isBlank()) android.os.LocaleList.getEmptyLocaleList()
-                        else android.os.LocaleList.forLanguageTags(v)
-                }
-            }))
-        } else {
-            add(hint("Follows the system language on this Android version.", d))
-        }
+        add(sectionHeader(getString(R.string.s_interface_language), d))
+        // Language names stay in their own language (so a wrong pick is always readable). The pick is stored and
+        // applied by AppLocale (LocaleManager on Android 13+, a wrapped base context below), then the screen is
+        // recreated so the whole of Settings is re-read in the new language at once.
+        add(carSelect(null, AppLocale.KEY, "", listOf(
+            Opt("", getString(R.string.s_system), icon = "ic_language", seg = getString(R.string.s_auto)),
+            Opt("en", "English", icon = "ic_language", seg = "En"),
+            Opt("hi", "हिन्दी", icon = "ic_language", seg = "Hi"),
+            Opt("es", "Español", icon = "ic_language", seg = "Es"),
+            Opt("de", "Deutsch", icon = "ic_language", seg = "De")
+        ), d, onPick = { v ->
+            AppLocale.set(this, v)
+            // 13+: the system recreates the foreground activity on a locale change; below that, we do.
+            keepSectionOnRecreate = true
+            if (!AppLocale.platformHandlesLocale) recreate()
+        }))
 
         AboutSection.body(this, contentHolder) { sectionHeader(it, d) }
     }
@@ -7083,7 +7105,7 @@ class SettingsActivity : Activity() {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { topMargin = (8*d).toInt() }
             })
-            wrap.addView(actionButton("Edit", d) { rowEditorEditing = true; reRenderSection() },
+            wrap.addView(actionButton(getString(R.string.s_edit), d) { rowEditorEditing = true; reRenderSection() },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                     .apply { topMargin = (10*d).toInt() })
             return wrap
@@ -7355,11 +7377,11 @@ class SettingsActivity : Activity() {
             .apply { topMargin = (10*d).toInt() })
         wrap.addView(tray, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             .apply { topMargin = (14*d).toInt() })
-        val doneBtn = actionButton("Done", d) { rowEditorEditing = false; reRenderSection() }
+        val doneBtn = actionButton(getString(R.string.s_done), d) { rowEditorEditing = false; reRenderSection() }
         wrap.addView(doneBtn, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = (12*d).toInt() })
-        val resetBtn = actionButton("Reset row to default", d) {
+        val resetBtn = actionButton(getString(R.string.s_reset_row_to_default), d) {
             prefs.edit().remove("row_items").remove("strip_order").apply()
             items.clear(); items.addAll(KbConfig.rowItems(prefs).split(","))
             notifyChanged(); rebuild()
@@ -8399,7 +8421,7 @@ class SettingsActivity : Activity() {
             setPadding((18*d).toInt(), (7*d).toInt(), (18*d).toInt(), (7*d).toInt())
             isClickable = true
         }
-        offTv = cell("Off"); onTv = cell("On")
+        offTv = cell(getString(R.string.s_off)); onTv = cell(getString(R.string.state_on))
         fun restyle() {
             val on = prefs.getBoolean(key, def)
             onTv.background = GradientDrawable().apply { cornerRadius = 9*d; setColor(if (on) ACCENT else Color.TRANSPARENT) }
@@ -8737,14 +8759,14 @@ class SettingsActivity : Activity() {
         TextView(this).apply {
             this.text = "ⓘ"; textSize = 16f; setTextColor(SUB); gravity = Gravity.CENTER
             minimumWidth = (48*d).toInt(); minimumHeight = (48*d).toInt()
-            contentDescription = "About $about"
+            contentDescription = getString(R.string.about_option_desc, about)
             tag = if (legal) INFO_LEGAL_TAG else INFO_TAG
             isClickable = true; isFocusable = true
             setOnClickListener {
                 android.app.AlertDialog.Builder(this@SettingsActivity)
                     .setTitle(about)
                     .setMessage(text)
-                    .setPositiveButton("Got it", null)
+                    .setPositiveButton(getString(R.string.got_it), null)
                     .show()
             }
         }
@@ -8832,7 +8854,7 @@ class SettingsActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
         lateinit var body: TextView
-        header.addView(linkAction("Reset", d) {
+        header.addView(linkAction(getString(R.string.s_reset), d) {
             // InputLatencyProbe.reset also drops the in-memory ring buffers, not
             // just these two prefs — without that, a keyboard session already
             // running would just rewrite the "cleared" prefs from its stale
@@ -9781,13 +9803,13 @@ class SettingsActivity : Activity() {
 
     /** Coarse relative-time label ("just now" / "3 hours ago" / "5 days ago"). */
     private fun relTime(ts: Long): String {
-        if (ts <= 0L) return "previously"
+        if (ts <= 0L) return getString(R.string.ago_previously)
         val mins = (System.currentTimeMillis() - ts) / 60000
         return when {
-            mins < 1 -> "just now"
-            mins < 60 -> "$mins minute${if (mins == 1L) "" else "s"} ago"
-            mins < 1440 -> { val h = mins / 60; "$h hour${if (h == 1L) "" else "s"} ago" }
-            else -> { val days = mins / 1440; "$days day${if (days == 1L) "" else "s"} ago" }
+            mins < 1 -> getString(R.string.ago_just_now)
+            mins < 60 -> resources.getQuantityString(R.plurals.ago_minutes, mins.toInt(), mins.toInt())
+            mins < 1440 -> { val h = (mins / 60).toInt(); resources.getQuantityString(R.plurals.ago_hours, h, h) }
+            else -> { val days = (mins / 1440).toInt(); resources.getQuantityString(R.plurals.ago_days, days, days) }
         }
     }
 

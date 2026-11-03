@@ -47,6 +47,7 @@ import org.json.JSONArray
  * dark-palette idioms as SettingsActivity (no XML layouts here either).
  */
 class DictionaryActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(AppLocale.wrap(base))
 
     // item2-c: a shade warmer/lighter than Config's identical boxes, so the
     // two screens' cards read as different surfaces even at a glance.
@@ -137,14 +138,16 @@ class DictionaryActivity : Activity() {
         }
         header.addView(TextView(this).apply {
             text = "‹"; textSize = 28f; setTextColor(FG); gravity = Gravity.CENTER
-            contentDescription = "Back"; isClickable = true
+            contentDescription = getString(R.string.s_back); isClickable = true
             setOnClickListener { handleBack() }
         }, LinearLayout.LayoutParams((44*d).toInt(), (44*d).toInt()))
         // One line: the title only. The corpus attribution (a licence requirement) lives in the footer.
         header.addView(TextView(this).apply {
-            text = "Dictionary"; textSize = 17f; setTextColor(FG)
+            text = getString(R.string.s_dictionary); textSize = 17f; setTextColor(FG)
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL); letterSpacing = 0.02f
             maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+            // A longer translated title ("Wörterbuch") shrinks to fit beside the pill rather than clipping.
+            setAutoSizeTextTypeUniformWithConfiguration(11, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         header.addView(placePill(d))
         header.addView(reviewEntryPoint(d))
@@ -319,12 +322,12 @@ class DictionaryActivity : Activity() {
             }
             setOnClickListener { onClick() }
         }
-        track.addView(seg("Config", selected = false) {
+        track.addView(seg(getString(R.string.s_config), selected = false) {
             startActivity(Intent(this, SettingsActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             finish()
         })
-        track.addView(seg("Word", selected = true) {})
+        track.addView(seg(getString(R.string.s_word), selected = true) {})
         track.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             .apply { marginEnd = (10*d).toInt() }
         return track
@@ -339,7 +342,7 @@ class DictionaryActivity : Activity() {
             // item2-x3: a fixed id so the platform's automatic view-state
             // save/restore (selection, IME state) survives a rotation.
             id = R.id.dict_search
-            hint = "Look up a word…"; setHintTextColor(SUB); setTextColor(FG); textSize = 16f
+            hint = getString(R.string.s_look_up_a_word); setHintTextColor(SUB); setTextColor(FG); textSize = 16f
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             maxLines = 1; background = null
             imeOptions = EditorInfo.IME_ACTION_SEARCH
@@ -392,7 +395,7 @@ class DictionaryActivity : Activity() {
             setOnClickListener { startActivity(Intent(this@DictionaryActivity, ReviewActivity::class.java)) }
         }
         pill.addView(TextView(this).apply {
-            text = "Review"; textSize = 13.5f; setTextColor(ACCENT); setTypeface(null, Typeface.BOLD)
+            text = getString(R.string.s_review); textSize = 13.5f; setTextColor(ACCENT); setTypeface(null, Typeface.BOLD)
         })
         reviewCountBadge = TextView(this).apply {
             textSize = 11f; setTextColor(BG); setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
@@ -497,12 +500,12 @@ class DictionaryActivity : Activity() {
     // confirmation.
     private fun confirmClearWordbook() {
         android.app.AlertDialog.Builder(this)
-            .setTitle("Clear Wordbook?")
-            .setMessage("Removes every saved lookup. This can't be undone.")
-            .setPositiveButton("Clear all") { _, _ ->
+            .setTitle(getString(R.string.s_clear_wordbook))
+            .setMessage(getString(R.string.s_removes_every_saved_lookup_this_ca))
+            .setPositiveButton(getString(R.string.s_clear_all)) { _, _ ->
                 Wordbook.clear(this); refreshReviewBadge(); ClackpadWidgetProvider.refreshAllAsync(this); renderHistory()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getString(R.string.s_cancel), null)
             .show()
     }
 
@@ -513,7 +516,7 @@ class DictionaryActivity : Activity() {
     private fun renderLoading() {
         resultsHolder.removeAllViews()
         resultsHolder.addView(TextView(this).apply {
-            text = "Looking up…"; textSize = 14f; setTextColor(SUB)
+            text = getString(R.string.s_looking_up); textSize = 14f; setTextColor(SUB)
             setPadding(0, (20*d()).toInt(), 0, 0)
         })
         updateDriftDim(landing = false)
@@ -532,7 +535,7 @@ class DictionaryActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams((170*d).toInt(), (170*d).toInt()).apply { bottomMargin = (14*d).toInt() }
         })
         wrap.addView(TextView(this).apply {
-            text = "No entry for “$query”."; textSize = 15f; setTextColor(FG)
+            text = getString(R.string.dict_no_entry, query); textSize = 15f; setTextColor(FG)
             setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
         })
         resultsHolder.addView(wrap)
@@ -545,7 +548,7 @@ class DictionaryActivity : Activity() {
         resultsHolder.addView(headwordHeader(entry, typedQuery, d))
         addSenseList(entry.senses, d)
         if (entry.senses.isEmpty()) resultsHolder.addView(TextView(this).apply {
-            text = "No definitions on file for this entry."; textSize = 13f; setTextColor(SUB)
+            text = getString(R.string.s_no_definitions_on_file_for_this_en); textSize = 13f; setTextColor(SUB)
         })
         updateDriftDim(landing = false)
     }
@@ -572,15 +575,15 @@ class DictionaryActivity : Activity() {
         // MultiLangDict.hasThesaurus call sites in NativeDefineSheet.kt /
         // ToolsTabDefine.kt): the button simply doesn't appear for a
         // non-English result rather than opening a broken graph.
-        if (dictLang() == MultiLangDict.ENGLISH) row.addView(headAction("Map", "Open word map", d, bold = true) { openGraph(entry.word) })
+        if (dictLang() == MultiLangDict.ENGLISH) row.addView(headAction(getString(R.string.s_map), getString(R.string.dict_open_word_map), d, bold = true) { openGraph(entry.word) })
         // item2-f: pronounce. Hidden if TTS has no data for the current
         // dictionary language rather than mispronouncing it in English.
-        val speakBtn = headAction("🔈", "Pronounce", d) { speak(entry.word) }.apply { visibility = View.GONE }
+        val speakBtn = headAction("🔈", getString(R.string.s_pronounce), d) { speak(entry.word) }.apply { visibility = View.GONE }
         row.addView(speakBtn)
         ensureTts(entry.word) { available -> speakBtn.visibility = if (available) View.VISIBLE else View.GONE }
-        row.addView(headAction("⧉", "Copy word", d) { copyToClipboard(entry.word) })
+        row.addView(headAction("⧉", getString(R.string.dict_copy_word), d) { copyToClipboard(entry.word) })
         // item2-g: share -- a plain glyph next to copy; nothing on this screen advertises long-press.
-        row.addView(headAction("↗", "Share", d) { shareEntry(entry) })
+        row.addView(headAction("↗", getString(R.string.s_share), d) { shareEntry(entry) })
         col.addView(row)
         if (differs) col.addView(TextView(this).apply {
             text = "· ${entry.word}"; textSize = 15f; setTextColor(SUB)
@@ -610,7 +613,7 @@ class DictionaryActivity : Activity() {
         var moreRow: View? = null
         fun more(): View = TextView(this).apply {
             val n = senses.size - SENSES_SHOWN
-            text = "$n more ${if (n == 1) "sense" else "senses"}"
+            text = resources.getQuantityString(R.plurals.dict_more_senses, n, n)
             textSize = 13.5f; setTextColor(ACCENT); gravity = Gravity.CENTER_VERTICAL
             minHeight = (44*d).toInt(); isClickable = true
             setOnClickListener { visibility = View.GONE; hidden.forEach { it.visibility = View.VISIBLE } }
@@ -668,7 +671,8 @@ class DictionaryActivity : Activity() {
     }
 
     private fun posLabel(pos: String): String = when (pos) {
-        "n" -> "noun"; "v" -> "verb"; "adj" -> "adjective"; "adv" -> "adverb"; else -> pos
+        "n" -> getString(R.string.dict_pos_noun); "v" -> getString(R.string.dict_pos_verb)
+        "adj" -> getString(R.string.dict_pos_adjective); "adv" -> getString(R.string.dict_pos_adverb); else -> pos
     }
 
     /** ONE single-line, horizontally scrolling row of word chips (synonyms, then opposites, then related). */
@@ -717,11 +721,11 @@ class DictionaryActivity : Activity() {
                 .apply { bottomMargin = (6*d).toInt() }
         }
         headerRow.addView(TextView(this).apply {
-            text = "WORDBOOK"; textSize = 13f; setTextColor(FG)
+            text = getString(R.string.s_wordbook); textSize = 13f; setTextColor(FG)
             setTypeface(null, Typeface.BOLD); letterSpacing = 0.10f
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (arr.length() > 0) headerRow.addView(TextView(this).apply {
-            text = "Clear all"; textSize = 13f; setTextColor(RED); isClickable = true
+            text = getString(R.string.s_clear_all); textSize = 13f; setTextColor(RED); isClickable = true
             setOnClickListener { confirmClearWordbook() }
         })
         resultsHolder.addView(headerRow)
@@ -763,7 +767,7 @@ class DictionaryActivity : Activity() {
      *  it, letting the drifting words read straight through the empty
      *  Wordbook state like they do everywhere else on this screen now. */
     private fun emptyWordbookState(d: Float): View = TextView(this).apply {
-        text = "Nothing looked up yet."
+        text = getString(R.string.s_nothing_looked_up_yet)
         textSize = 14f; setTextColor(SUB); gravity = Gravity.CENTER
         setPadding(0, (28*d).toInt(), 0, (28*d).toInt())
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -908,13 +912,13 @@ class DictionaryActivity : Activity() {
     }
 
     private fun relTime(ts: Long): String {
-        if (ts <= 0L) return "previously"
+        if (ts <= 0L) return getString(R.string.ago_previously)
         val mins = (System.currentTimeMillis() - ts) / 60000
         return when {
-            mins < 1 -> "just now"
-            mins < 60 -> "$mins minute${if (mins == 1L) "" else "s"} ago"
-            mins < 1440 -> { val h = mins / 60; "$h hour${if (h == 1L) "" else "s"} ago" }
-            else -> { val days = mins / 1440; "$days day${if (days == 1L) "" else "s"} ago" }
+            mins < 1 -> getString(R.string.ago_just_now)
+            mins < 60 -> resources.getQuantityString(R.plurals.ago_minutes, mins.toInt(), mins.toInt())
+            mins < 1440 -> { val h = (mins / 60).toInt(); resources.getQuantityString(R.plurals.ago_hours, h, h) }
+            else -> { val days = (mins / 1440).toInt(); resources.getQuantityString(R.plurals.ago_days, days, days) }
         }
     }
 
@@ -929,7 +933,7 @@ class DictionaryActivity : Activity() {
     private fun copyToClipboard(text: String) {
         (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
             ?.setPrimaryClip(ClipData.newPlainText("word", text))
-        Toast.makeText(this, "Copied “$text”", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, getString(R.string.dict_copied, text), Toast.LENGTH_SHORT).show()
     }
 
     // ── item2-g: share ───────────────────────────────────────────────────────
@@ -945,8 +949,8 @@ class DictionaryActivity : Activity() {
             putExtra(Intent.EXTRA_SUBJECT, entry.word)
             putExtra(Intent.EXTRA_TEXT, body)
         }
-        startActivity(Intent.createChooser(send, "Share word"))
-    }.onFailure { Toast.makeText(this, "No app available to share.", Toast.LENGTH_SHORT).show() }
+        startActivity(Intent.createChooser(send, getString(R.string.s_share_word)))
+    }.onFailure { Toast.makeText(this, getString(R.string.s_no_app_available_to_share), Toast.LENGTH_SHORT).show() }
 
     // ── item2-f: pronunciation ───────────────────────────────────────────────
     /** Builds the engine lazily on first tap (construction can throw outright
@@ -1006,7 +1010,7 @@ class DictionaryActivity : Activity() {
             setOnClickListener { navigateTo(cached.word, pushTrailEntry = false) }
         }
         card.addView(TextView(this).apply {
-            text = "WORD OF THE DAY"; textSize = 11f; setTextColor(ACCENT)
+            text = getString(R.string.s_word_of_the_day); textSize = 11f; setTextColor(ACCENT)
             setTypeface(null, Typeface.BOLD); letterSpacing = 0.08f
         })
         card.addView(TextView(this).apply {
@@ -1056,9 +1060,9 @@ class DictionaryActivity : Activity() {
                 })
             }
         // Placeholder zeros immediately -- filled in off the main thread below.
-        val learnedCol = col("0", "LEARNED")
-        val wordbookCol = col("0", "IN WORDBOOK")
-        val dueCol = col("0", "DUE") { startActivity(Intent(this, ReviewActivity::class.java)) }
+        val learnedCol = col("0", getString(R.string.s_learned))
+        val wordbookCol = col("0", getString(R.string.s_in_wordbook))
+        val dueCol = col("0", getString(R.string.s_due)) { startActivity(Intent(this, ReviewActivity::class.java)) }
         row.addView(learnedCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(wordbookCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(dueCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -1138,7 +1142,7 @@ class DictionaryActivity : Activity() {
         fun paint(active: String) {
             val name = MultiLangDict.LANGS.firstOrNull { it.code == active }?.native ?: active
             chip.text = "$name ▾"
-            chip.contentDescription = "Dictionary language: $name"
+            chip.contentDescription = getString(R.string.dict_language_desc, name)
         }
         chip.setOnClickListener {
             val langs = MultiLangDict.LANGS
@@ -1183,7 +1187,7 @@ class DictionaryActivity : Activity() {
             val paths = MultiLangDict.strokes(ctx, ch.toString())
             if (paths == null) {
                 holder.addView(TextView(this).apply {
-                    text = "No stroke data for $ch"; textSize = 13f; setTextColor(SUB)
+                    text = getString(R.string.dict_no_stroke_data, ch.toString()); textSize = 13f; setTextColor(SUB)
                     setPadding(0, (4*d).toInt(), 0, (4*d).toInt())
                 })
             } else {

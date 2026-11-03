@@ -20,6 +20,8 @@ import android.widget.TextView
  * is installed is not checked (the apps' package names are not known to this one).
  */
 class SuiteActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(AppLocale.wrap(base))
+
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

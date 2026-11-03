@@ -39,6 +39,8 @@ import dev.aarso.crashrecovery.CrashReport
  * HTTP call.
  */
 class CrashHistoryActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(AppLocale.wrap(base))
+
 
     // Same dark palette DictionaryActivity uses for its own list screen — the
     // closest existing precedent for "a list of records + per-row action +

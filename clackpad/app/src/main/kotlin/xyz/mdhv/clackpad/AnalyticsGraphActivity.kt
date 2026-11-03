@@ -29,6 +29,8 @@ import androidx.core.view.WindowInsetsCompat
  * (`?all=1`). Everything is local: the page only talks to the `*.wordgraph.local` fake hosts answered from memory and assets.
  */
 class AnalyticsGraphActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(AppLocale.wrap(base))
+
 
     companion object {
         fun intent(context: Context): Intent = Intent(context, AnalyticsGraphActivity::class.java)

@@ -44,6 +44,8 @@ import java.io.File
  * 48 dp, TalkBack labels, a content column capped at 960 dp.
  */
 class AnalyticsActivity : Activity() {
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLocale.wrap(base))
+
 
     companion object {
         private const val REQ_SAVE = 7101
@@ -83,17 +85,18 @@ class AnalyticsActivity : Activity() {
             fun seg(label: String, i: Int, desc: String, click: () -> Unit) = TextView(context).apply {
                 text = label; textSize = 12.5f; gravity = Gravity.CENTER
                 minWidth = (56 * d).toInt(); minHeight = (48 * d).toInt()
+                setPadding((8 * d).toInt(), 0, (8 * d).toInt(), 0)
                 isClickable = true; isFocusable = true
-                contentDescription = desc + if (i == selected) ", selected" else ""
+                contentDescription = desc + if (i == selected) context.getString(R.string.tile_selected_suffix) else ""
                 if (i == selected) {
                     background = GradientDrawable().apply { cornerRadius = 20 * d; setColor(Color.parseColor("#241F37")) }
                     setTextColor(Color.parseColor("#F2F2F2")); setTypeface(null, Typeface.BOLD)
                 } else setTextColor(Color.parseColor("#8E8E9A"))
                 setOnClickListener { click() }
             }
-            track.addView(seg("Config", 0, "Customization", onConfig))
-            track.addView(seg("Word", 1, "Dictionary and Thesaurus", onWord))
-            track.addView(seg("Trends", 2, "Analytics and Trends", onTrends))
+            track.addView(seg(context.getString(R.string.s_config), 0, context.getString(R.string.s_customization), onConfig))
+            track.addView(seg(context.getString(R.string.s_word), 1, context.getString(R.string.s_dictionary_and_thesaurus), onWord))
+            track.addView(seg(context.getString(R.string.s_trends), 2, context.getString(R.string.s_analytics_and_trends), onTrends))
             return track
         }
     }
@@ -130,15 +133,15 @@ class AnalyticsActivity : Activity() {
         header.addView(TextView(this).apply {
             text = "‹"; textSize = 28f; setTextColor(FG); gravity = Gravity.CENTER
             minWidth = dp(48f); minHeight = dp(48f); isClickable = true; isFocusable = true
-            contentDescription = "Back"
+            contentDescription = getString(R.string.s_back)
             setOnClickListener { finish() }
         })
         header.addView(TextView(this).apply {
-            text = "Analytics & Trends"; textSize = 19f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
+            text = getString(R.string.s_analytics_trends); textSize = 19f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
             maxLines = 1; ellipsize = TextUtils.TruncateAt.END
             isAccessibilityHeading = true
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        exportButton = textButton("Export", "Export your analytics as a file or share it") { showExportDialog() }.apply { tag = TAG_EXPORT }
+        exportButton = textButton(getString(R.string.s_export), getString(R.string.an_export_desc)) { showExportDialog() }.apply { tag = TAG_EXPORT }
         header.addView(exportButton)
         root.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
@@ -187,32 +190,32 @@ class AnalyticsActivity : Activity() {
 
     /** The one-screen opt-in. Nothing is recorded until the user turns it on here (or in Settings > Privacy). */
     private fun renderConsent() {
-        content.addView(title("Before anything is counted"))
+        content.addView(title(getString(R.string.an_before_counted)))
         content.addView(card(null) {
-            addView(bullet("Counts words and speed on this phone only"))
-            addView(bullet("Never in password or incognito fields"))
-            addView(bullet("Delete or export any time"))
+            addView(bullet(getString(R.string.an_bullet_local)))
+            addView(bullet(getString(R.string.an_bullet_never_password)))
+            addView(bullet(getString(R.string.an_bullet_delete_export)))
         }, lp(top = 6, bottom = 12))
         var words = false
-        val wordsSwitch = switchRow("Also remember which words", "", false, true) { words = it }
+        val wordsSwitch = switchRow(getString(R.string.s_also_remember_which_words), "", false, true) { words = it }
         wordsSwitch.tag = TAG_SWITCH_WORDS
         content.addView(card(null) { addView(wordsSwitch) })
-        val turnOn = bigButton("Turn on analytics", "Turn on analytics and start counting", primary = true) {
+        val turnOn = bigButton(getString(R.string.s_turn_on_analytics), getString(R.string.an_turn_on_desc), primary = true) {
             AnalyticsSettings.setConsentSeen(this)
             AnalyticsSettings.setOn(this, true)
             AnalyticsSettings.setWordLevel(this, words)
             render()
         }.apply { tag = TAG_TURN_ON }
         content.addView(turnOn, lp(top = 4))
-        content.addView(bigButton("Not now", "Keep analytics off", primary = false) {
+        content.addView(bigButton(getString(R.string.s_not_now), getString(R.string.an_not_now_desc), primary = false) {
             AnalyticsSettings.setConsentSeen(this)
             render()
         }.apply { tag = TAG_NOT_NOW }, lp(top = 8))
     }
 
     private fun renderOff() {
-        content.addView(card("Analytics is off") {
-            addView(bigButton("Set up analytics", "Show the explanation and the switch", primary = true) {
+        content.addView(card(getString(R.string.s_analytics_is_off)) {
+            addView(bigButton(getString(R.string.an_set_up), getString(R.string.an_set_up_desc), primary = true) {
                 getSharedPreferences(AnalyticsSettings.PREFS, MODE_PRIVATE).edit().putBoolean(AnalyticsSettings.KEY_CONSENT_SEEN, false).apply()
                 render()
             }, lp(top = 6))
@@ -222,8 +225,8 @@ class AnalyticsActivity : Activity() {
     private fun renderDashboard(on: Boolean) {
         val snap = AnalyticsReport.build(this)
         if (!on) content.addView(banner(WARN) {
-            addView(tv("Collection is paused", 13.5f, FG, true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(textButton("Resume", "Turn analytics collection back on") { AnalyticsSettings.setOn(this@AnalyticsActivity, true); render() })
+            addView(tv(getString(R.string.an_paused), 13.5f, FG, true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(textButton(getString(R.string.an_resume), getString(R.string.an_resume_desc)) { AnalyticsSettings.setOn(this@AnalyticsActivity, true); render() })
         })
         snap.insights.forEach { content.addView(insightBanner(it, snap)) }
 
@@ -258,11 +261,13 @@ class AnalyticsActivity : Activity() {
         val delta = AnalyticsText.wpmDelta(w)
         val deltaColor = if (w.trend == WpmMath.Trend.DOWN) WARN else ChartPalette.GREEN
         val tiles = listOf(
-            kpi("Words", ChartMath.compact(t.words.toDouble()), "", 0, "Words typed: ${t.words}"),
-            kpi("WPM", w.average?.let { AnalyticsText.wpm(it) } ?: "–", delta, deltaColor,
-                w.average?.let { "Typing speed: ${AnalyticsText.wpm(it)} words per minute" + (if (delta.isNotEmpty()) ", trend $delta" else "") } ?: "Typing speed: not enough typing yet"),
-            kpi("Sessions", ChartMath.compact(t.sessions.toDouble()), "", 0, "Keyboard sessions: ${t.sessions}"),
-            kpi("Fixed", ChartMath.compact(t.fixesApplied.toDouble()), "", 0, "Mistakes fixed by autocorrect: ${t.fixesApplied}"),
+            kpi(getString(R.string.an_kpi_words), ChartMath.compact(t.words.toDouble()), "", 0, getString(R.string.an_kpi_words_desc, t.words)),
+            kpi(getString(R.string.an_wpm), w.average?.let { AnalyticsText.wpm(it) } ?: "–", delta, deltaColor,
+                w.average?.let {
+                    if (delta.isNotEmpty()) getString(R.string.an_kpi_wpm_trend_desc, AnalyticsText.wpm(it), delta) else getString(R.string.an_kpi_wpm_desc, AnalyticsText.wpm(it))
+                } ?: getString(R.string.an_kpi_wpm_none_desc)),
+            kpi(getString(R.string.an_kpi_sessions), ChartMath.compact(t.sessions.toDouble()), "", 0, getString(R.string.an_kpi_sessions_desc, t.sessions)),
+            kpi(getString(R.string.an_kpi_fixed), ChartMath.compact(t.fixesApplied.toDouble()), "", 0, getString(R.string.an_kpi_fixed_desc, t.fixesApplied)),
         )
         return grid(tiles, kpiColumns(contentWidthDp()), gap = 8).apply { tag = TAG_KPI }
     }
@@ -285,16 +290,16 @@ class AnalyticsActivity : Activity() {
             setPadding(dp(2f), dp(2f), dp(2f), dp(2f))
         }
         for (days in listOf(7, 30, 90)) track.addView(TextView(this@AnalyticsActivity).apply {
-            text = "${days}d"; textSize = 13f; gravity = Gravity.CENTER; fontFeatureSettings = "tnum"
+            text = getString(R.string.an_range_days, days); textSize = 13f; gravity = Gravity.CENTER; fontFeatureSettings = "tnum"
             minHeight = dp(48f); minWidth = dp(56f)
             isClickable = true; isFocusable = true
-            contentDescription = "Show the last $days days" + if (days == selected) ", selected" else ""
+            contentDescription = resources.getQuantityString(R.plurals.an_range_desc, days, days) + if (days == selected) getString(R.string.tile_selected_suffix) else ""
             if (days == selected) { setTextColor(FG); setTypeface(null, Typeface.BOLD); background = GradientDrawable().apply { cornerRadius = dp(11f).toFloat(); setColor(CARD2) } } else setTextColor(SUB)
             setOnClickListener { AnalyticsSettings.setRangeDays(this@AnalyticsActivity, days); render() }
         })
         addView(track, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(View(this@AnalyticsActivity), LinearLayout.LayoutParams(0, 1, 1f))
-        addView(textButton("Word graph ›", "Open the word graph of your most-used words and mistakes") { startActivity(AnalyticsGraphActivity.intent(this@AnalyticsActivity)) }
+        addView(textButton(getString(R.string.an_word_graph), getString(R.string.an_word_graph_desc)) { startActivity(AnalyticsGraphActivity.intent(this@AnalyticsActivity)) }
             .apply { tag = TAG_GRAPH })
     }
 
@@ -315,14 +320,14 @@ class AnalyticsActivity : Activity() {
         background = GradientDrawable().apply { cornerRadius = dp(14f).toFloat(); setColor(CARD); setStroke(dp(1f), ACCENT) }
         setPadding(dp(14f), dp(8f), dp(6f), dp(2f))
         layoutParams = lp(bottom = 10)
-        addView(tv(i.headline, 13.5f, FG, true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; isAccessibilityHeading = true })
+        addView(tv(insightHeadline(i), 13.5f, FG, true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; isAccessibilityHeading = true })
         val row = LinearLayout(this@AnalyticsActivity).apply { orientation = LinearLayout.HORIZONTAL }
         for (a in i.actions) {
             val (label, desc) = when (a) {
-                Insight.Action.ADD_TO_WORDS -> "Add" to "Add ${i.term} to my personal words"
-                Insight.Action.SAVE_NOTE -> "Note" to "Save ${i.term} as a note"
-                Insight.Action.SNOOZE -> "Snooze" to "Hide this tip for a week"
-                Insight.Action.DISMISS -> "Dismiss" to "Dismiss this tip"
+                Insight.Action.ADD_TO_WORDS -> getString(R.string.an_add) to getString(R.string.an_add_desc, i.term)
+                Insight.Action.SAVE_NOTE -> getString(R.string.an_note) to getString(R.string.an_note_desc, i.term)
+                Insight.Action.SNOOZE -> getString(R.string.an_snooze) to getString(R.string.an_snooze_desc)
+                Insight.Action.DISMISS -> getString(R.string.s_dismiss) to getString(R.string.an_dismiss_desc)
             }
             row.addView(textButton(label, desc) { onInsightAction(i, a, snap.today) }.apply { setPadding(dp(10f), 0, dp(10f), 0) })
         }
@@ -333,7 +338,7 @@ class AnalyticsActivity : Activity() {
         when (a) {
             Insight.Action.ADD_TO_WORDS -> {
                 val ok = AnalyticsInsights.addToMyWords(this, i.term)
-                toast(if (ok) "Added “${i.term}” to your words" else "Could not add that word")
+                toast(if (ok) getString(R.string.an_added, i.term) else getString(R.string.an_add_failed))
                 if (ok) AnalyticsInsights.dismiss(this, i.id)
             }
             Insight.Action.SAVE_NOTE -> {
@@ -342,7 +347,7 @@ class AnalyticsActivity : Activity() {
                     val gloss = runCatching { Dict.lookup(app, i.term)?.senses?.firstOrNull()?.gloss }.getOrNull()
                     val note = AnalyticsInsights.saveAsNote(app, i.term, i.count, gloss)
                     runOnUiThread {
-                        toast(if (note != null) "Saved a note about “${i.term}”" else "Could not save the note")
+                        toast(if (note != null) getString(R.string.an_note_saved, i.term) else getString(R.string.an_note_failed))
                         if (note != null) { AnalyticsInsights.dismiss(this, i.id); render() }
                     }
                 }.start()
@@ -360,13 +365,13 @@ class AnalyticsActivity : Activity() {
 
     private fun typingTile(s: AnalyticsSnapshot): View {
         val w = s.wpm
-        val cap = AnalyticsText.typingCaption(w)
-        val desc = w.average?.let { "Typing speed: ${AnalyticsText.wpm(it)} words per minute on average" + (cap?.let { c -> ". $c" } ?: "") } ?: "Typing speed: no data yet"
-        return tile("Typing speed", desc) {
+        val cap = AnalyticsText.typingCaption(resources, w)
+        val desc = w.average?.let { getString(R.string.an_typing_desc, AnalyticsText.wpm(it)) + (cap?.let { c -> ". $c" } ?: "") } ?: getString(R.string.an_typing_none_desc)
+        return tile(getString(R.string.an_tile_typing), desc) {
             if (w.series.none { it.value != null }) { addView(empty()); return@tile }
             val chart = LineChartView(this@AnalyticsActivity).apply { compact = true }
-            chart.setPoints(w.series.map { LineChartView.Point(AnalyticsText.shortDate(it.day), it.value, it.value?.let { v -> "${AnalyticsText.wpm(v)} WPM" } ?: "not enough typing") },
-                "Typing speed per day in words per minute", "WPM", ChartPalette.ACCENT)
+            chart.setPoints(w.series.map { LineChartView.Point(AnalyticsText.shortDate(it.day), it.value, it.value?.let { v -> getString(R.string.an_n_wpm, AnalyticsText.wpm(v)) } ?: getString(R.string.an_not_enough_typing)) },
+                getString(R.string.an_typing_chart_desc), getString(R.string.an_wpm), ChartPalette.ACCENT)
             addView(chart, chartLp)
             caption(cap)
         }
@@ -375,14 +380,14 @@ class AnalyticsActivity : Activity() {
     private fun wordsTile(s: AnalyticsSnapshot): View {
         val shown = s.topWords.take(4)
         val cap = AnalyticsText.wordsCaption(s.topWords)
-        return tile("Top words", if (shown.isEmpty()) "Top words: no data yet" else "Top words: " + shown.joinToString(", ") { "${it.word} ${it.count}" }) {
+        return tile(getString(R.string.an_tile_top_words), if (shown.isEmpty()) getString(R.string.an_top_words_none_desc) else getString(R.string.an_top_words_desc, shown.joinToString(", ") { "${it.word} ${it.count}" })) {
             if (!s.wordLevel && shown.isEmpty()) {
-                addView(empty("Words are off")); addView(wordLevelPrompt()); return@tile
+                addView(empty(getString(R.string.an_words_off))); addView(wordLevelPrompt()); return@tile
             }
             if (shown.isEmpty()) { addView(empty()); return@tile }
             val chart = BarChartView(this@AnalyticsActivity).apply { compact = true }
             chart.setBars(shown.map { BarChartView.Bar(it.word, it.count.toDouble(), color = if (it.personal) ChartPalette.GREEN else null) },
-                BarChartView.Orientation.HORIZONTAL, "Your most-used words and how many times you typed them")
+                BarChartView.Orientation.HORIZONTAL, getString(R.string.an_top_words_chart_desc))
             chart.onSelect = { i, _ -> shown.getOrNull(i)?.let { startActivity(Intent(this@AnalyticsActivity, DictionaryActivity::class.java).putExtra("word", it.word)) } }
             addView(chart, chartLp)
             caption(cap)
@@ -392,11 +397,11 @@ class AnalyticsActivity : Activity() {
     private fun appsTile(s: AnalyticsSnapshot): View {
         val shown = s.apps.take(4)
         val cap = AnalyticsText.appsCaption(s.apps, ::appLabel)
-        return tile("Apps", if (shown.isEmpty()) "Apps: no data yet" else "Apps by sessions: " + shown.joinToString(", ") { "${appLabel(it.pkg)} ${it.sessions}" }) {
+        return tile(getString(R.string.an_tile_apps), if (shown.isEmpty()) getString(R.string.an_apps_none_desc) else getString(R.string.an_apps_desc, shown.joinToString(", ") { "${appLabel(it.pkg)} ${it.sessions}" })) {
             if (shown.isEmpty()) { addView(empty()); return@tile }
             val chart = BarChartView(this@AnalyticsActivity).apply { compact = true }
             chart.setBars(shown.map { BarChartView.Bar(appLabel(it.pkg), it.sessions.toDouble(), "${it.sessions}") },
-                BarChartView.Orientation.HORIZONTAL, "Keyboard sessions by app", ChartPalette.BLUE)
+                BarChartView.Orientation.HORIZONTAL, getString(R.string.an_apps_chart_desc), ChartPalette.BLUE)
             addView(chart, chartLp)
             caption(cap)
         }
@@ -404,11 +409,11 @@ class AnalyticsActivity : Activity() {
 
     private fun languagesTile(s: AnalyticsSnapshot): View {
         val top = s.languages.take(4)
-        return tile("Languages", if (top.isEmpty()) "Languages: no data yet" else "Languages: " + top.joinToString(", ") { "${it.label} ${Math.round(it.share * 100)}%" }) {
+        return tile(getString(R.string.an_tile_languages), if (top.isEmpty()) getString(R.string.an_languages_none_desc) else getString(R.string.an_languages_desc, top.joinToString(", ") { "${it.label} ${Math.round(it.share * 100)}%" })) {
             if (top.isEmpty()) { addView(empty()); return@tile }
             val donut = DonutChartView(this@AnalyticsActivity).apply { compact = true }
             donut.setSlices(top.mapIndexed { i, l -> DonutChartView.Slice(l.label, l.words.toDouble(), "${Math.round(l.share * 100)}%", ChartPalette.series(i)) },
-                "Share of your words by language", ChartMath.compact(s.languages.sumOf { it.words }.toDouble()), "words")
+                getString(R.string.an_languages_chart_desc), ChartMath.compact(s.languages.sumOf { it.words }.toDouble()), getString(R.string.an_unit_words))
             addView(donut, LinearLayout.LayoutParams(dp(108f), dp(108f)).apply { gravity = Gravity.CENTER_HORIZONTAL })
             addView(legend(top.take(3).mapIndexed { i, l -> l.label to ChartPalette.series(i) to "${Math.round(l.share * 100)}%" }))
         }
@@ -416,15 +421,15 @@ class AnalyticsActivity : Activity() {
 
     private fun mistakesTile(s: AnalyticsSnapshot): View {
         val t = s.totals
-        val cap = AnalyticsText.mistakesCaption(t)
-        return tile("Mistakes", if (t.fixesApplied == 0L) "Mistakes: no data yet" else "Mistakes: ${t.fixesApplied} fixed by autocorrect, ${t.fixesReverted} reverted. $cap") {
+        val cap = AnalyticsText.mistakesCaption(resources, t)
+        return tile(getString(R.string.an_tile_mistakes), if (t.fixesApplied == 0L) getString(R.string.an_mistakes_none_desc) else getString(R.string.an_mistakes_desc, t.fixesApplied, t.fixesReverted, cap ?: "")) {
             if (t.fixesApplied == 0L) { addView(empty()); return@tile }
             val kept = (t.fixesApplied - t.fixesReverted).coerceAtLeast(0)
             val donut = DonutChartView(this@AnalyticsActivity).apply { compact = true }
             donut.setSlices(listOf(
-                DonutChartView.Slice("Fix kept", kept.toDouble(), "$kept", ChartPalette.GREEN),
-                DonutChartView.Slice("Reverted by you", t.fixesReverted.toDouble(), "${t.fixesReverted}", ChartPalette.AMBER),
-            ), "Autocorrect fixes you kept and fixes you reverted", "${t.fixesApplied}", "fixed")
+                DonutChartView.Slice(getString(R.string.an_fix_kept), kept.toDouble(), "$kept", ChartPalette.GREEN),
+                DonutChartView.Slice(getString(R.string.an_reverted), t.fixesReverted.toDouble(), "${t.fixesReverted}", ChartPalette.AMBER),
+            ), getString(R.string.an_mistakes_chart_desc), "${t.fixesApplied}", getString(R.string.an_unit_fixed))
             addView(donut, LinearLayout.LayoutParams(dp(108f), dp(108f)).apply { gravity = Gravity.CENTER_HORIZONTAL })
             caption(cap)
         }
@@ -432,90 +437,90 @@ class AnalyticsActivity : Activity() {
 
     private fun lookupsTile(s: AnalyticsSnapshot): View {
         val shown = s.lookupKinds.take(3)
-        val cap = AnalyticsText.lookupsCaption(s.lookups, s.lookupKinds)
-        return tile("Lookups", if (shown.isEmpty()) "Lookups: no data yet" else "Lookups: " + shown.joinToString(", ") { "${kindLabel(it.term)} ${it.count}" }) {
+        val cap = AnalyticsText.lookupsCaption(resources, s.lookups, s.lookupKinds)
+        return tile(getString(R.string.an_tile_lookups), if (shown.isEmpty()) getString(R.string.an_lookups_none_desc) else getString(R.string.an_lookups_desc, shown.joinToString(", ") { "${kindLabel(it.term)} ${it.count}" })) {
             if (shown.isEmpty()) { addView(empty()); return@tile }
             val chart = BarChartView(this@AnalyticsActivity).apply { compact = true }
             chart.setBars(shown.map { BarChartView.Bar(kindLabel(it.term), it.count.toDouble(), color = ChartPalette.BLUE) },
-                BarChartView.Orientation.HORIZONTAL, "Lookups by where you made them")
+                BarChartView.Orientation.HORIZONTAL, getString(R.string.an_lookups_chart_desc))
             addView(chart, chartLp)
             caption(cap)
         }
     }
 
     private fun testsTile(s: AnalyticsSnapshot): View {
-        val cap = AnalyticsText.testsCaption(s.speedTests, s.gameRuns)
-        return tile("Tests", "Tests and game: " + (cap ?: "no data yet")) {
+        val cap = AnalyticsText.testsCaption(resources, s.speedTests, s.gameRuns)
+        return tile(getString(R.string.an_tile_tests), getString(R.string.an_tests_desc, cap ?: getString(R.string.an_no_data_short))) {
             val ordered = s.speedTests.sortedBy { it.ts }.takeLast(20)
             if (ordered.size >= 2) {
                 val chart = LineChartView(this@AnalyticsActivity).apply { compact = true }
-                chart.setPoints(ordered.map { LineChartView.Point(AnalyticsText.shortDate(AnalyticsStore.dayOf(it.ts)), it.wpm, "${AnalyticsText.wpm(it.wpm)} WPM, ${Math.round(it.accuracy)}%") },
-                    "Speed test results, oldest to newest", "WPM", ChartPalette.BLUE)
+                chart.setPoints(ordered.map { LineChartView.Point(AnalyticsText.shortDate(AnalyticsStore.dayOf(it.ts)), it.wpm, getString(R.string.an_wpm_accuracy, AnalyticsText.wpm(it.wpm), Math.round(it.accuracy).toInt())) },
+                    getString(R.string.an_tests_chart_desc), getString(R.string.an_wpm), ChartPalette.BLUE)
                 addView(chart, chartLp)
             } else if (cap == null) addView(empty())
             caption(cap)
             val row = LinearLayout(this@AnalyticsActivity).apply { orientation = LinearLayout.HORIZONTAL }
-            row.addView(textButton("Test", "Open the typing speed test") { startActivity(Intent(this@AnalyticsActivity, TypingGameActivity::class.java)) }.apply { setPadding(0, 0, dp(14f), 0) })
-            row.addView(textButton("Game", "Open the Clackpad Culture typing game") { startActivity(Intent(this@AnalyticsActivity, GameActivity::class.java)) })
+            row.addView(textButton(getString(R.string.an_test), getString(R.string.an_test_desc)) { startActivity(Intent(this@AnalyticsActivity, TypingGameActivity::class.java)) }.apply { setPadding(0, 0, dp(14f), 0) })
+            row.addView(textButton(getString(R.string.an_game), getString(R.string.an_game_desc)) { startActivity(Intent(this@AnalyticsActivity, GameActivity::class.java)) })
             addView(row)
         }
     }
 
     private fun vernacularTile(s: AnalyticsSnapshot): View {
         val t = s.totals; val v = s.vernacular
-        val cap = AnalyticsText.vernacularCaption(v)
+        val cap = AnalyticsText.vernacularCaption(resources, v)
         val none = t.emoji + t.gifs + t.stickers + t.shortcuts + t.macros == 0L && v.personalCount == 0
-        return tile("Own words", if (none) "Own words: no data yet" else "Own words: ${v.personalCount} learned, ${t.emoji} emoji, ${t.gifs + t.stickers} GIFs and stickers, ${t.shortcuts + t.macros} shortcuts and macros") {
+        return tile(getString(R.string.an_tile_own_words), if (none) getString(R.string.an_own_none_desc) else getString(R.string.an_own_desc, v.personalCount, t.emoji, t.gifs + t.stickers, t.shortcuts + t.macros)) {
             if (none) { addView(empty()); return@tile }
             val chart = BarChartView(this@AnalyticsActivity).apply { compact = true }
             chart.setBars(listOf(
-                BarChartView.Bar("Emoji", t.emoji.toDouble(), color = ChartPalette.AMBER),
-                BarChartView.Bar("GIFs", (t.gifs + t.stickers).toDouble(), color = ChartPalette.PINK),
-                BarChartView.Bar("Shortcuts", (t.shortcuts + t.macros).toDouble(), color = ChartPalette.TEAL),
-            ), BarChartView.Orientation.HORIZONTAL, "Emoji, GIFs and stickers, and shortcuts and macros you used")
+                BarChartView.Bar(getString(R.string.s_emoji), t.emoji.toDouble(), color = ChartPalette.AMBER),
+                BarChartView.Bar(getString(R.string.an_gifs), (t.gifs + t.stickers).toDouble(), color = ChartPalette.PINK),
+                BarChartView.Bar(getString(R.string.an_shortcuts), (t.shortcuts + t.macros).toDouble(), color = ChartPalette.TEAL),
+            ), BarChartView.Orientation.HORIZONTAL, getString(R.string.an_own_chart_desc))
             addView(chart, chartLp)
             caption(cap)
         }
     }
 
     private fun activityTile(s: AnalyticsSnapshot): View {
-        val cap = AnalyticsText.habitsCaption(s.totals)
-        return tile("Activity", if (cap == null) "Activity: no data yet" else "Sessions per day, last 14 days. $cap") {
+        val cap = AnalyticsText.habitsCaption(resources, s.totals)
+        return tile(getString(R.string.an_tile_activity), if (cap == null) getString(R.string.an_activity_none_desc) else getString(R.string.an_activity_desc, cap)) {
             if (cap == null) { addView(empty()); return@tile }
             val chart = BarChartView(this@AnalyticsActivity).apply { compact = true }
-            chart.setBars(s.sessionsPerDay.map { BarChartView.Bar(AnalyticsText.shortDate(it.day), it.value ?: 0.0, "${(it.value ?: 0.0).toInt()} sessions") },
-                BarChartView.Orientation.VERTICAL, "Keyboard sessions per day, last 14 days", ChartPalette.TEAL)
+            chart.setBars(s.sessionsPerDay.map { BarChartView.Bar(AnalyticsText.shortDate(it.day), it.value ?: 0.0, resources.getQuantityString(R.plurals.an_n_sessions, (it.value ?: 0.0).toInt(), (it.value ?: 0.0).toInt())) },
+                BarChartView.Orientation.VERTICAL, getString(R.string.an_activity_chart_desc), ChartPalette.TEAL)
             addView(chart, chartLp)
             caption(cap)
         }
     }
 
-    private fun dataTile(s: AnalyticsSnapshot): View = tile("Your data", "Your data: stored on this phone only") {
+    private fun dataTile(s: AnalyticsSnapshot): View = tile(getString(R.string.an_tile_data), getString(R.string.an_data_desc)) {
         val store = AnalyticsStore.forContext(this@AnalyticsActivity)
-        addView(tv("On this phone only · ${formatBytes(store.sizeBytes())}" +
-            (if (s.dataFirstDay != null) " · ${AnalyticsText.shortDate(s.dataFirstDay)} to ${AnalyticsText.shortDate(s.dataLastDay ?: s.today)}" else ""), 12f, SUB).apply { setPadding(0, 0, 0, dp(4f)) })
-        addView(switchRow("Count my typing", "", AnalyticsSettings.isOn(this@AnalyticsActivity), true) {
+        addView(tv(getString(R.string.an_on_this_phone, formatBytes(store.sizeBytes())) +
+            (if (s.dataFirstDay != null) " · " + getString(R.string.an_date_range, AnalyticsText.shortDate(s.dataFirstDay), AnalyticsText.shortDate(s.dataLastDay ?: s.today)) else ""), 12f, SUB).apply { setPadding(0, 0, 0, dp(4f)) })
+        addView(switchRow(getString(R.string.an_count_typing), "", AnalyticsSettings.isOn(this@AnalyticsActivity), true) {
             AnalyticsSettings.setOn(this@AnalyticsActivity, it); render()
         }.apply { tag = TAG_SWITCH_MASTER })
-        addView(switchRow("Remember which words", "", AnalyticsSettings.prefs(this@AnalyticsActivity).getBoolean(AnalyticsSettings.KEY_WORDS, false), AnalyticsSettings.isOn(this@AnalyticsActivity)) {
+        addView(switchRow(getString(R.string.s_remember_which_words), "", AnalyticsSettings.prefs(this@AnalyticsActivity).getBoolean(AnalyticsSettings.KEY_WORDS, false), AnalyticsSettings.isOn(this@AnalyticsActivity)) {
             AnalyticsSettings.setWordLevel(this@AnalyticsActivity, it); render()
         }.apply { tag = TAG_SWITCH_WORDS })
-        addView(switchRow("Use my frequent words", "",
+        addView(switchRow(getString(R.string.an_use_frequent), "",
             AnalyticsSettings.prefs(this@AnalyticsActivity).getBoolean(AnalyticsSettings.KEY_USE_WORDS, false), AnalyticsSettings.wordLevel(this@AnalyticsActivity)) {
             AnalyticsSettings.setUseWords(this@AnalyticsActivity, it)
         }.apply { tag = TAG_SWITCH_BOOST })
-        addView(switchRow("Hide very common words", "", AnalyticsSettings.hideCommon(this@AnalyticsActivity), true) { AnalyticsSettings.setHideCommon(this@AnalyticsActivity, it); render() })
+        addView(switchRow(getString(R.string.an_hide_common), "", AnalyticsSettings.hideCommon(this@AnalyticsActivity), true) { AnalyticsSettings.setHideCommon(this@AnalyticsActivity, it); render() })
         val row = LinearLayout(this@AnalyticsActivity).apply { orientation = LinearLayout.HORIZONTAL }
         fun cell(b: TextView, last: Boolean) = row.addView(b.apply { textSize = 13f; setPadding(dp(4f), 0, dp(4f), 0) },
             LinearLayout.LayoutParams(0, dp(52f), 1f).apply { if (!last) rightMargin = dp(8f) })
-        cell(bigButton("Export", "Export your analytics as a JSON or CSV file, or share it", primary = false) { showExportDialog() }, false)
-        cell(bigButton("Delete words", "Delete the words, mistakes and lookups but keep the counts", primary = false) {
-            confirm("Delete the words?", "This removes your most-used words, spelling mistakes, lookup terms, emoji and shortcut names. The counts (speed, sessions, languages, totals) stay.") {
+        cell(bigButton(getString(R.string.s_export), getString(R.string.an_export_long_desc), primary = false) { showExportDialog() }, false)
+        cell(bigButton(getString(R.string.an_delete_words), getString(R.string.an_delete_words_desc), primary = false) {
+            confirm(getString(R.string.s_delete_the_words), getString(R.string.an_delete_words_msg)) {
                 store.deleteWordLevel(); AnalyticsBoost.clear(); AnalyticsCollector.get(this@AnalyticsActivity).discardPending(); render()
             }
         }.apply { tag = TAG_DELETE_WORDS }, false)
-        cell(bigButton("Delete all", "Delete all analytics data", primary = false, danger = true) {
-            confirm("Delete all analytics data?", "Everything analytics has counted is removed from this phone, including test results. Collection stays on or off as you set it.") {
+        cell(bigButton(getString(R.string.an_delete_all), getString(R.string.s_delete_all_analytics_data), primary = false, danger = true) {
+            confirm(getString(R.string.an_delete_all_title), getString(R.string.an_delete_all_msg)) {
                 AnalyticsSettings.deleteAll(this@AnalyticsActivity); render()
             }
         }.apply { tag = TAG_DELETE_ALL }, true)
@@ -540,8 +545,8 @@ class AnalyticsActivity : Activity() {
     }
 
     private fun showExportDialog() {
-        val items = arrayOf("Save JSON file (everything)", "Save CSV file (tables)", "Share JSON...", "Share CSV...")
-        AlertDialog.Builder(this).setTitle("Export analytics")
+        val items = arrayOf(getString(R.string.s_save_json_file_everything), getString(R.string.s_save_csv_file_tables), getString(R.string.s_share_json), getString(R.string.s_share_csv))
+        AlertDialog.Builder(this).setTitle(getString(R.string.s_export_analytics))
             .setItems(items) { _, which ->
                 val day = AnalyticsStore.dayOf(System.currentTimeMillis())
                 when (which) {
@@ -550,18 +555,18 @@ class AnalyticsActivity : Activity() {
                     2 -> shareFile(AnalyticsExport.fileName("json", day), "application/json", jsonExport().toByteArray(Charsets.UTF_8))
                     else -> shareFile(AnalyticsExport.fileName("csv", day), "text/csv", AnalyticsExport.csvBytes(AnalyticsExport.allCsv(fullSnapshot())))
                 }
-            }.setNegativeButton("Cancel", null).show()
+            }.setNegativeButton(getString(R.string.s_cancel), null).show()
     }
 
     /** A per-card CSV: asks save or share, then does it. */
     private fun exportCsv(name: String, csv: String) {
         val day = AnalyticsStore.dayOf(System.currentTimeMillis())
         val file = "clackpad-$name-${AnalyticsExport.dateOf(day)}.csv"
-        AlertDialog.Builder(this).setTitle("Export $name")
-            .setItems(arrayOf("Save CSV file", "Share CSV...")) { _, w ->
+        AlertDialog.Builder(this).setTitle(getString(R.string.an_export_named, name))
+            .setItems(arrayOf(getString(R.string.s_save_csv_file), getString(R.string.s_share_csv))) { _, w ->
                 val bytes = AnalyticsExport.csvBytes(csv)
                 if (w == 0) saveFile(file, "text/csv", bytes) else shareFile(file, "text/csv", bytes)
-            }.setNegativeButton("Cancel", null).show()
+            }.setNegativeButton(getString(R.string.s_cancel), null).show()
     }
 
     /** The Storage Access Framework: the user picks where the file goes. */
@@ -578,7 +583,7 @@ class AnalyticsActivity : Activity() {
         val uri = data?.data
         if (resultCode != RESULT_OK || uri == null || bytes == null) return
         val ok = runCatching { contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } != null }.getOrDefault(false)
-        toast(if (ok) "Saved" else "Could not save the file")
+        toast(if (ok) getString(R.string.s_saved) else getString(R.string.an_save_failed))
     }
 
     /** The share sheet: the file is written to a private cache folder and handed over with a one-shot read grant. */
@@ -589,7 +594,7 @@ class AnalyticsActivity : Activity() {
         val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
         val send = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri)
             .putExtra(Intent.EXTRA_SUBJECT, "Clackpad analytics").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        startActivity(Intent.createChooser(send, "Share analytics"))
+        startActivity(Intent.createChooser(send, getString(R.string.s_share_analytics)))
     }
 
     /** A shared export is a copy of private data: delete the old ones whenever this screen opens or shares again. */
@@ -604,15 +609,23 @@ class AnalyticsActivity : Activity() {
     }.getOrDefault(pkg)
 
     private fun kindLabel(kind: String): String = when (kind) {
-        "define" -> "Define sheet"; "similar" -> "Similar sheet"; "dict-tab" -> "Dictionary tab"; "dict-app" -> "Dictionary screen"
-        "search-dict" -> "Keyboard dictionary search"; else -> kind
+        "define" -> getString(R.string.an_kind_define); "similar" -> getString(R.string.an_kind_similar)
+        "dict-tab" -> getString(R.string.an_kind_dict_tab); "dict-app" -> getString(R.string.an_kind_dict_app)
+        "search-dict" -> getString(R.string.an_kind_search); else -> kind
+    }
+
+    /** The insight's sentence in the app language; the [Insight] itself carries English for the data layer. */
+    private fun insightHeadline(i: Insight): String = when (i.kind) {
+        Insight.Kind.LOOKUP_RECURRING -> getString(R.string.an_insight_lookup, i.term, i.count)
+        Insight.Kind.MISTAKE_RECURRING -> getString(R.string.an_insight_mistake, i.term)
+        else -> i.headline
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
     private fun confirm(title: String, msg: String, onYes: () -> Unit) {
         AlertDialog.Builder(this).setTitle(title).setMessage(msg)
-            .setPositiveButton("Delete") { _, _ -> onYes() }.setNegativeButton("Cancel", null).show()
+            .setPositiveButton(getString(R.string.s_delete)) { _, _ -> onYes() }.setNegativeButton(getString(R.string.s_cancel), null).show()
     }
 
     private fun lp(top: Int = 0, bottom: Int = 0) = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -668,7 +681,7 @@ class AnalyticsActivity : Activity() {
     }
 
 
-    private fun formatBytes(b: Long): String = when { b >= 1024 * 1024 -> "%.1f MB".format(b / 1048576.0); b >= 1024 -> "${b / 1024} KB"; else -> "$b bytes" }
+    private fun formatBytes(b: Long): String = when { b >= 1024 * 1024 -> "%.1f MB".format(b / 1048576.0); b >= 1024 -> "${b / 1024} KB"; else -> getString(R.string.an_n_bytes, b) }
 
     /** A dashboard tile: hairline border, 14 dp radius, a 1-3 word heading, then the chart; [desc] is what TalkBack reads for the whole tile. */
     private fun tile(title: String?, desc: String, build: LinearLayout.() -> Unit): LinearLayout = LinearLayout(this).apply {
@@ -681,14 +694,14 @@ class AnalyticsActivity : Activity() {
         build()
     }
 
-    private fun empty(text: String = "No data yet") = tv(text, 13f, SUB).apply { gravity = Gravity.CENTER; minHeight = dp(64f) }
+    private fun empty(text: String = getString(R.string.an_no_data)) = tv(text, 13f, SUB).apply { gravity = Gravity.CENTER; minHeight = dp(64f) }
 
     /** The one short line under a tile's chart; nothing when there is nothing to say. */
     private fun LinearLayout.caption(text: String?) {
         if (text != null) addView(tv(text, 11.5f, SUB).apply { fontFeatureSettings = "tnum"; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(4f), 0, dp(2f)) })
     }
 
-    private fun wordLevelPrompt(): View = textButton("Turn on", "Turn on word-level analytics") {
+    private fun wordLevelPrompt(): View = textButton(getString(R.string.an_turn_on), getString(R.string.an_turn_on_words_desc)) {
         AnalyticsSettings.setWordLevel(this@AnalyticsActivity, true); render()
     }
 

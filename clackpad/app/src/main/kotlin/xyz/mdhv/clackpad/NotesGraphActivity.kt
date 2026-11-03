@@ -34,6 +34,8 @@ import androidx.core.view.WindowInsetsCompat
  * memory and assets. No network code; external navigation is blocked.
  */
 class NotesGraphActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(AppLocale.wrap(base))
+
 
     companion object {
         const val EXTRA_FOCUS_NOTE = "focus_note_id"

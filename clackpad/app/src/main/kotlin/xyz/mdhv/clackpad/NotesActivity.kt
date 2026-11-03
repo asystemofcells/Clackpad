@@ -37,6 +37,8 @@ import androidx.core.view.WindowInsetsCompat
  * Built from plain views in the Dictionary/Settings dark look; no layout XML.
  */
 class NotesActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(AppLocale.wrap(base))
+
 
     companion object {
         private const val REQ_OPEN = 7001
@@ -64,8 +66,8 @@ class NotesActivity : Activity() {
                 } else setTextColor(Color.parseColor("#8E8E9A"))
                 setOnClickListener { click() }
             }
-            track.addView(seg("List", !graphSelected, "Chronological list", onList))
-            track.addView(seg("Graph", graphSelected, "Notes graph", onGraph))
+            track.addView(seg(context.getString(R.string.s_list), !graphSelected, context.getString(R.string.s_chronological_list), onList))
+            track.addView(seg(context.getString(R.string.s_graph), graphSelected, context.getString(R.string.s_notes_graph), onGraph))
             return track
         }
     }
@@ -102,7 +104,7 @@ class NotesActivity : Activity() {
             setPadding((18 * d).toInt(), (10 * d).toInt(), (10 * d).toInt(), (4 * d).toInt())
         }
         header.addView(TextView(this).apply {
-            text = "Notes"; textSize = 21f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
+            text = getString(R.string.s_notes); textSize = 21f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         header.addView(viewToggle(this, graphSelected = false, onList = {}, onGraph = { openGraph() }))
@@ -114,14 +116,14 @@ class NotesActivity : Activity() {
             setPadding((14 * d).toInt(), 0, (6 * d).toInt(), (6 * d).toInt())
         }
         search = EditText(this).apply {
-            hint = "Search notes or #tags"; setHintTextColor(SUB); setTextColor(FG); textSize = 15f
+            hint = getString(R.string.s_search_notes_or_tags); setHintTextColor(SUB); setTextColor(FG); textSize = 15f
             background = GradientDrawable().apply { cornerRadius = 22 * d; setColor(SEG) }
             setPadding((16 * d).toInt(), 0, (16 * d).toInt(), 0)
             minHeight = (48 * d).toInt()
             inputType = InputType.TYPE_CLASS_TEXT
             imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             maxLines = 1; isSingleLine = true
-            contentDescription = "Search notes"
+            contentDescription = getString(R.string.s_search_notes)
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
                 override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
@@ -129,8 +131,8 @@ class NotesActivity : Activity() {
             })
         }
         tools.addView(search, LinearLayout.LayoutParams(0, (48 * d).toInt(), 1f))
-        tools.addView(actionButton("Open", "Open a text or Markdown file as a note") { pickFile() })
-        tools.addView(actionButton("+ New", "Write a new note") { startActivityForResult(NoteEditorActivity.intent(this@NotesActivity, null), REQ_EDIT) })
+        tools.addView(actionButton(getString(R.string.s_open), getString(R.string.s_open_a_text_or_markdown_file_as_a)) { pickFile() })
+        tools.addView(actionButton(getString(R.string.s_new), getString(R.string.s_write_a_new_note)) { startActivityForResult(NoteEditorActivity.intent(this@NotesActivity, null), REQ_EDIT) })
         root.addView(tools, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         // ── the list ──
@@ -147,9 +149,9 @@ class NotesActivity : Activity() {
             setPadding((16 * d).toInt(), 0, (6 * d).toInt(), 0)
             addView(undoLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(TextView(this@NotesActivity).apply {
-                text = "UNDO"; textSize = 13.5f; setTextColor(ACCENT); setTypeface(null, Typeface.BOLD)
+                text = getString(R.string.s_undo); textSize = 13.5f; setTextColor(ACCENT); setTypeface(null, Typeface.BOLD)
                 gravity = Gravity.CENTER; minWidth = (72 * d).toInt(); minHeight = (48 * d).toInt()
-                contentDescription = "Undo delete"
+                contentDescription = getString(R.string.s_undo_delete)
                 isClickable = true; isFocusable = true
                 setOnClickListener { undoDelete() }
             })
@@ -184,8 +186,8 @@ class NotesActivity : Activity() {
         val shown = store.search(q, all)
         if (shown.isEmpty()) {
             listHolder.addView(TextView(this).apply {
-                text = if (all.isEmpty()) "No notes yet."
-                else "No notes match “${q.trim()}”."
+                text = if (all.isEmpty()) getString(R.string.s_no_notes_yet)
+                else getString(R.string.notes_no_match, q.trim())
                 textSize = 14.5f; setTextColor(SUB); gravity = Gravity.CENTER
                 setPadding((12 * d).toInt(), (48 * d).toInt(), (12 * d).toInt(), 0)
             })
@@ -251,7 +253,7 @@ class NotesActivity : Activity() {
     internal fun delete(id: String) {
         val removed = store.delete(id) ?: return
         pendingUndo = removed
-        undoLabel.text = "Deleted “${removed.displayTitle}”"
+        undoLabel.text = getString(R.string.notes_deleted, removed.displayTitle)
         undoBar.visibility = View.VISIBLE
         undoBar.removeCallbacks(hideUndo)
         undoBar.postDelayed(hideUndo, 7000)
@@ -280,7 +282,7 @@ class NotesActivity : Activity() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
                 Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
-        runCatching { startActivityForResult(i, REQ_OPEN) }.onFailure { toast("No file picker available.") }
+        runCatching { startActivityForResult(i, REQ_OPEN) }.onFailure { toast(getString(R.string.s_no_file_picker_available)) }
     }
 
     @Deprecated("Deprecated in Java")
@@ -299,7 +301,7 @@ class NotesActivity : Activity() {
                 reload()
                 pendingUndo = store.peekTrash(id)
                 if (pendingUndo != null) {
-                    undoLabel.text = "Deleted “${pendingUndo!!.displayTitle}”"
+                    undoLabel.text = getString(R.string.notes_deleted, pendingUndo!!.displayTitle)
                     undoBar.visibility = View.VISIBLE
                     undoBar.removeCallbacks(hideUndo)
                     undoBar.postDelayed(hideUndo, 7000)

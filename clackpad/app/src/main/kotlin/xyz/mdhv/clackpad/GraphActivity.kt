@@ -35,6 +35,8 @@ import java.io.ByteArrayInputStream
  * host that another app can lift wholesale.
  */
 class GraphActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(AppLocale.wrap(base))
+
 
     private lateinit var web: WebView
 
