@@ -1,0 +1,42 @@
+{
+  "schema": "clackpad-catalog/1",
+  "name": "Clackpad extensions",
+  "updated": "2026-11-03",
+  "extensions": [
+    {
+      "id": "dev.asystemofcells.frets.bbstyle",
+      "name": "Fret suggestions (BB-style)",
+      "version": "1.0.0",
+      "author": "A System of Cells",
+      "description": "Predicted words on the fret bars, inspired by classic physical-keyboard phones. Unofficial, non-commercial fan project.",
+      "permissions": [
+        "suggestions:surface"
+      ],
+      "package": "https://raw.githubusercontent.com/mbaliga/clackpad-extensions/main/dist/dev.asystemofcells.frets.bbstyle-1.0.0.cpx",
+      "sha256": "ce8606cb74babe8f93261f5e64d972bbf56cbb6b3db6e8eafcbdeeb49efddfd9",
+      "homepage": "https://github.com/mbaliga/clackpad-extensions",
+      "status": "fan-made",
+      "noncommercial": true,
+      "minClackpad": 50
+    },
+    {
+      "id": "dev.asystemofcells.sendto.obsidian",
+      "name": "Send to Obsidian",
+      "version": "1.0.0",
+      "author": "A System of Cells",
+      "description": "Sends text to your own Obsidian vault as notes. Unofficial community extension, not affiliated with Obsidian.",
+      "permissions": [
+        "typed:read",
+        "clipboard",
+        "folder:write",
+        "uri:obsidian"
+      ],
+      "package": "https://raw.githubusercontent.com/mbaliga/clackpad-extensions/main/dist/dev.asystemofcells.sendto.obsidian-1.0.0.cpx",
+      "sha256": "8ea4881fbaa9185683a8a60dd86e823f065c679a4292fa5cb872c33a2ed1885a",
+      "homepage": "https://github.com/mbaliga/clackpad-extensions",
+      "status": "community",
+      "noncommercial": true,
+      "minClackpad": 50
+    }
+  ]
+}

@@ -226,4 +226,69 @@ class ExtensionManifestTest {
         val m = ExtTestKit.parse(ExtTestKit.fullManifest()).manifest!!
         assertNotNull(m.action("obs")); assertNull(m.action("zzz")); assertNotNull(m.field("dir")); assertEquals("insertText", m.action("ins")!!.typeName)
     }
+
+    // ── round 28: what the first installable extensions needed
+    @Test fun `template sections are validated`() {
+        fun act(t: String) = mutate { m -> m.getJSONObject("contributes").getJSONArray("action").getJSONObject(0).put("template", t) }
+        assertTrue(act("{{#config.on}}[{{typed}}]{{/config.on}}{{^config.mode=b}}x{{/config.mode=b}}").ok)
+        assertRejected(act("{{#config.on}}never closed"), "never closed")
+        assertRejected(act("{{/config.on}}"), "closes a section that is not open")
+        assertRejected(act("{{#config.on}}x{{/config.vault}}"), "closes a section that is not open", "never closed")
+        assertRejected(act("{{#typed}}x{{/typed}}"), "bad section")
+        assertRejected(act("{{#config.nope}}x{{/config.nope}}"), "config field that does not exist")
+    }
+
+    @Test fun `a text option can be a template of the restricted vocabulary`() {
+        fun fld(j: String) = mutate { m -> m.getJSONArray("config").put(JSONObject(j)) }
+        assertTrue(fld("""{"key":"nm","type":"text","label":"N","default":"{{date}} {{title}}","template":true}""").ok)
+        assertRejected(fld("""{"key":"nm","type":"text","label":"N","default":"{{typed}}","template":true}"""), "not allowed in an option template")
+        assertRejected(fld("""{"key":"nm","type":"text","label":"N","default":"{{config.vault}}","template":true}"""), "not allowed in an option template")
+        assertRejected(fld("""{"key":"nm","type":"toggle","label":"N","template":true}"""), "only a text field can be a template")
+        assertRejected(fld("""{"key":"nm","type":"text","label":"N","template":"yes"}"""), "true or false")
+        assertTrue(ExtTestKit.parse(ExtTestKit.fullManifest()).manifest!!.config.none { it.template })
+    }
+
+    @Test fun `appendWhen names a choice option and its values`() {
+        fun save(extra: String) = mutate { m ->
+            m.getJSONObject("contributes").getJSONArray("action").put(JSONObject("""{"id":"s2","type":"saveToFolder","folder":"dir","template":"x",$extra}"""))
+        }
+        val ok = save("\"appendWhen\":{\"config\":\"mode\",\"in\":[\"b\"]}")
+        assertTrue(ok.issues.toString(), ok.ok)
+        val sp = ok.manifest!!.action("s2") as ActionSpec.SaveToFolder
+        assertEquals("mode", sp.appendKey); assertEquals(listOf("b"), sp.appendIn); assertFalse(sp.append)
+        assertRejected(save("\"appendWhen\":{\"config\":\"vault\",\"in\":[\"b\"]}"), "must name a choice option")
+        assertRejected(save("\"appendWhen\":{\"config\":\"mode\",\"in\":[\"zz\"]}"), "is not an option of mode")
+        assertRejected(save("\"mode\":\"append\",\"appendWhen\":{\"config\":\"mode\",\"in\":[\"b\"]}"), "either mode or appendWhen")
+        assertRejected(save("\"appendWhen\":{\"config\":\"mode\"}"), "1 to 24 option values")
+    }
+
+    @Test fun `openSettings is an action with no extras and a field can say what empty means`() {
+        val m = mutate { o ->
+            val c = o.getJSONObject("contributes")
+            c.getJSONArray("action").put(JSONObject("""{"id":"conn","type":"openSettings","label":"Connect"}"""))
+            c.getJSONArray("toolsTab").getJSONObject(0).getJSONArray("ui").put(JSONObject("""{"type":"field","config":"dir","label":"Vault","empty":"Not connected"}"""))
+        }
+        assertTrue(m.issues.toString(), m.ok)
+        assertEquals("openSettings", m.manifest!!.action("conn")!!.typeName)
+        assertEquals("Not connected", (m.manifest!!.toolsTabs[0].ui.last() as UiNode.Field).empty)
+        assertRejected(mutate { o -> o.getJSONObject("contributes").getJSONArray("action").put(JSONObject("""{"id":"conn","type":"openSettings","template":"x"}""")) }, "unknown key")
+    }
+
+    @Test fun `a surface can take its values from options`() {
+        fun surf(j: String) = mutate { m -> m.getJSONObject("contributes").put("suggestionSurface", JSONArray("[$j]")) }
+        val r = surf("""{"surface":"frets","layout":"above-next-letter","keepStrip":false,"fromConfig":{"maxCandidates":"size","keepStrip":"on"}}""")
+        assertTrue(r.issues.toString(), r.ok)
+        val s = r.manifest!!.suggestionSurfaces[0]
+        assertEquals("above-next-letter", s.layout); assertFalse(s.keepStrip)
+        val eff = s.resolved(mapOf("size" to "5", "on" to "true"))
+        assertEquals(5, eff.maxCandidates); assertTrue(eff.keepStrip)
+        assertEquals(3, s.resolved(mapOf("size" to "99")).maxCandidates)          // out of range falls back to the declared value
+        assertEquals(3, s.resolved(emptyMap()).maxCandidates)
+        assertRejected(surf("""{"surface":"frets","layout":"diagonal"}"""), "even or above-next-letter")
+        assertRejected(surf("""{"surface":"frets","keepStrip":"no"}"""), "true or false")
+        assertRejected(surf("""{"surface":"frets","fromConfig":{"surface":"size"}}"""), "cannot be driven")
+        assertRejected(surf("""{"surface":"frets","fromConfig":{"maxCandidates":"nope"}}"""), "does not exist")
+        assertRejected(surf("""{"surface":"frets","fromConfig":{"maxCandidates":"vault"}}"""), "needs a number option")
+        assertRejected(surf("""{"surface":"frets","fromConfig":{"gesture":"mode"}}"""), "not valid for gesture")
+    }
 }

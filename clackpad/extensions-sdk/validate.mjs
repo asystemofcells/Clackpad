@@ -24,6 +24,10 @@ const LOCALE = /^[a-z]{2,3}(-[A-Z]{2})?$/;
 const HOST = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/;
 const SIMPLE_VARS = new Set(['clipboard', 'selection', 'typed', 'title', 'date', 'time', 'datetime']);
 const CONFIG_TYPES = ['toggle', 'choice', 'text', 'number', 'color', 'folder'];
+const SECTION = /^([#^/])config\.([a-z][A-Za-z0-9_]{0,31})(?:=([A-Za-z0-9_-]{1,40}))?$/;
+const RESTRICTED = new Set(['title', 'date', 'time', 'datetime']);
+const BINDABLE = { fontSize: 'number', maxCandidates: 'number', colorRole: 'choice', gesture: 'choice', layout: 'choice', keepStrip: 'toggle', showOnLandscape: 'toggle' };
+const BIND_VALUES = { colorRole: ['text', 'accent', 'dim'], gesture: ['tap', 'flick-up', 'both'], layout: ['even', 'above-next-letter'] };
 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
@@ -52,7 +56,22 @@ export function validateManifest(m, { hostVersion = Infinity } = {}) {
   const templateProblems = (t, where) => {
     if (t.length > 4000) err(where, 'template longer than 4000 characters');
     if (t.replace(/\{\{\s*[^{}]*?\s*\}\}/g, '').match(/\{\{|\}\}/)) err(where, 'unbalanced {{ }}');
-    for (const tok of tokens(t)) if (!(SIMPLE_VARS.has(tok) || /^config\.[a-z][A-Za-z0-9_]{0,31}$/.test(tok) || /^param\.[a-z][A-Za-z0-9_]{0,31}$/.test(tok))) err(where, `unknown template variable {{${tok}}}`);
+    const open = [];
+    for (const tok of tokens(t)) {
+      if ('#^/'.includes(tok[0] || ' ')) {
+        const m = SECTION.exec(tok);
+        if (!m) { err(where, `bad section {{${tok}}} (use {{#config.key}}, {{#config.key=value}}, {{^config.key}} and {{/config.key}})`); continue; }
+        const sid = m[2] + (m[3] ? `=${m[3]}` : '');
+        if (m[1] === '/') { if (open[open.length - 1] === sid) open.pop(); else err(where, `{{/config.${sid}}} closes a section that is not open`); } else open.push(sid);
+        continue;
+      }
+      if (!(SIMPLE_VARS.has(tok) || /^config\.[a-z][A-Za-z0-9_]{0,31}$/.test(tok) || /^param\.[a-z][A-Za-z0-9_]{0,31}$/.test(tok))) err(where, `unknown template variable {{${tok}}}`);
+    }
+    if (open.length) err(where, `section {{#config.${open[open.length - 1]}}} is never closed`);
+  };
+  const restrictedProblems = (t, where) => {
+    templateProblems(t, where);
+    for (const tok of tokens(t)) if (!RESTRICTED.has(tok) && !/^param\.[a-z][A-Za-z0-9_]{0,31}$/.test(tok)) err(where, `{{${tok}}} is not allowed in an option template (only title, date, time, datetime, param.*)`);
   };
 
   unknown(m, ['schema', 'id', 'name', 'version', 'author', 'homepage', 'license', 'description', 'minClackpad', 'icon', 'contributes', 'permissions', 'config', 'i18n'], '');
@@ -96,7 +115,7 @@ export function validateManifest(m, { hostVersion = Infinity } = {}) {
   const configFields = (arr, p) => arr.forEach((f, i) => {
     const w = `${p}[${i}]`;
     if (!isObj(f)) return err(w, 'must be an object');
-    unknown(f, ['key', 'type', 'label', 'default', 'options', 'min', 'max', 'maxLength'], w);
+    unknown(f, ['key', 'type', 'label', 'default', 'options', 'min', 'max', 'maxLength', 'template'], w);
     const key = str(f, 'key', `${w}.`, 32);
     if (key && !KEY.test(key)) err(`${w}.key`, 'must match [a-z][A-Za-z0-9_]{0,31}');
     if (key && fields.some((x) => x.key === key)) err(`${w}.key`, `duplicate config key "${key}"`);
@@ -121,7 +140,12 @@ export function validateManifest(m, { hostVersion = Infinity } = {}) {
     if (type === 'number') { if (typeof f.min === 'number' && typeof f.max === 'number' && f.min > f.max) err(`${w}.min`, 'is greater than max'); }
     else if ('min' in f || 'max' in f) err(`${w}.min`, 'only a number has min/max');
     if ('maxLength' in f) { if (type !== 'text') err(`${w}.maxLength`, 'only a text field has maxLength'); else if (!Number.isInteger(f.maxLength) || f.maxLength < 1 || f.maxLength > 500) err(`${w}.maxLength`, 'must be 1 to 500'); }
-    if (key && type) fields.push({ key, type });
+    if ('template' in f) {
+      if (type !== 'text') err(`${w}.template`, 'only a text field can be a template');
+      else if (typeof f.template !== 'boolean') err(`${w}.template`, 'must be true or false');
+      else if (f.template && typeof f.default === 'string') restrictedProblems(f.default, `${w}.default`);
+    }
+    if (key && type) fields.push({ key, type, choices: type === 'choice' && Array.isArray(f.options) ? f.options.map((o) => o && o.value) : [] });
   });
   if ('config' in m) { if (!Array.isArray(m.config)) err('config', 'must be an array'); else configFields(m.config, 'config'); }
 
@@ -172,13 +196,27 @@ export function validateManifest(m, { hostVersion = Infinity } = {}) {
       const common = ['id', 'type', 'label', 'quick'];
       const tmpl = (k, req = true) => { const t = str(a, k, `${w}.`, 4000, req); if (t) templateProblems(t, `${w}.${k}`); return t; };
       const need = (p, why) => { if (!perms.includes(p)) err(w, `${why} needs the "${p}" permission`); };
-      const tplPerms = (t, where) => { if (!t) return; for (const tok of tokens(t)) { if (tok === 'typed' || tok === 'selection') need('typed:read', `{{${tok}}}`); if (tok === 'clipboard') need('clipboard', '{{clipboard}}'); const mm = /^config\.(.+)$/.exec(tok); if (mm && !fields.some((f) => f.key === mm[1])) err(where, `{{config.${mm[1]}}} names a config field that does not exist`); } };
+      const tplPerms = (t, where) => { if (!t) return; for (const tok of tokens(t)) { if (tok === 'typed' || tok === 'selection') need('typed:read', `{{${tok}}}`); if (tok === 'clipboard') need('clipboard', '{{clipboard}}'); const mm = /^config\.(.+)$/.exec(tok) || /^[#^/]config\.([a-z][A-Za-z0-9_]*)/.exec(tok); if (mm && !fields.some((f) => f.key === mm[1])) err(where, `{{config.${mm[1]}}} names a config field that does not exist`); } };
       switch (type) {
         case 'insertText': unknown(a, [...common, 'template'], w); tplPerms(tmpl('template'), `${w}.template`); break;
         case 'copyToClipboard': unknown(a, [...common, 'template'], w); need('clipboard', 'copyToClipboard'); tplPerms(tmpl('template'), `${w}.template`); break;
         case 'share': unknown(a, [...common, 'template', 'subject'], w); tplPerms(tmpl('template'), `${w}.template`); { const s = str(a, 'subject', `${w}.`, 100, false); if (s) { templateProblems(s, `${w}.subject`); tplPerms(s, `${w}.subject`); } } break;
         case 'openUri': { unknown(a, [...common, 'uriTemplate'], w); const t = tmpl('uriTemplate'); if (t) { tplPerms(t, `${w}.uriTemplate`); const scheme = t.split(':')[0].toLowerCase(); if (!t.includes(':') || scheme.includes('{{') || !URI_SCHEMES.has(scheme)) err(`${w}.uriTemplate`, `must start with a literal scheme from: ${[...URI_SCHEMES].sort().join(', ')}`); else need(`uri:${scheme}`, `a ${scheme}: link`); } break; }
-        case 'saveToFolder': { unknown(a, [...common, 'folder', 'fileName', 'template', 'mode'], w); need('folder:write', 'saveToFolder'); const f = str(a, 'folder', `${w}.`, 32); const fn = tmpl('fileName', false); const t = tmpl('template'); tplPerms(fn, `${w}.fileName`); tplPerms(t, `${w}.template`); const mode = str(a, 'mode', `${w}.`, 10, false); if (mode && mode !== 'append' && mode !== 'create') err(`${w}.mode`, 'must be append or create'); if (f && fields.find((x) => x.key === f)?.type !== 'folder') err(`${w}.folder`, `must name a config field of type folder ("${f}" is not one)`); break; }
+        case 'saveToFolder': { unknown(a, [...common, 'folder', 'fileName', 'template', 'mode', 'appendWhen'], w); need('folder:write', 'saveToFolder'); const f = str(a, 'folder', `${w}.`, 32); const fn = tmpl('fileName', false); const t = tmpl('template'); tplPerms(fn, `${w}.fileName`); tplPerms(t, `${w}.template`); const mode = str(a, 'mode', `${w}.`, 10, false); if (mode && mode !== 'append' && mode !== 'create') err(`${w}.mode`, 'must be append or create'); if (f && fields.find((x) => x.key === f)?.type !== 'folder') err(`${w}.folder`, `must name a config field of type folder ("${f}" is not one)`);
+          if ('appendWhen' in a) {
+            const aw = a.appendWhen;
+            if (!isObj(aw)) err(`${w}.appendWhen`, 'must be an object {"config": key, "in": [values]}');
+            else {
+              unknown(aw, ['config', 'in'], `${w}.appendWhen`);
+              if ('mode' in a) err(`${w}.appendWhen`, 'use either mode or appendWhen, not both');
+              const k = str(aw, 'config', `${w}.appendWhen.`, 32); const fld = fields.find((x) => x.key === k);
+              if (!Array.isArray(aw.in) || aw.in.length < 1 || aw.in.length > 24) err(`${w}.appendWhen.in`, '1 to 24 option values');
+              else aw.in.forEach((v, j) => { if (typeof v !== 'string' || v.length < 1 || v.length > 40) err(`${w}.appendWhen.in[${j}]`, 'must be a short string'); else if (fld && fld.type === 'choice' && !fld.choices.includes(v)) err(`${w}.appendWhen.in`, `"${v}" is not an option of ${k}`); });
+              if (k && fld && fld.type !== 'choice') err(`${w}.appendWhen.config`, `must name a choice option ("${k}" is not one)`);
+            }
+          }
+          break; }
+        case 'openSettings': unknown(a, common, w); break;
         case 'launchExtensionPage': { unknown(a, [...common, 'page'], w); const pg = str(a, 'page', `${w}.`, LIMITS.pathChars); if (pg && safePath(pg, `${w}.page`)) { if (!pg.endsWith('.html')) err(`${w}.page`, 'must be an .html file in the package'); else refs.push(pg); } break; }
         default: if (type) err(`${w}.type`, `unknown action type "${type}"`);
       }
@@ -207,7 +245,7 @@ export function validateManifest(m, { hostVersion = Infinity } = {}) {
         else if (nt === 'button') button(n, nw);
         else if (nt === 'row') { unknown(n, ['type', 'children'], nw); if (!Array.isArray(n.children) || n.children.length < 1 || n.children.length > 3) err(`${nw}.children`, 'a row holds 1 to 3 buttons'); else n.children.forEach((b, k) => { if (!isObj(b) || b.type !== 'button') err(`${nw}.children[${k}]`, 'a row holds only buttons'); else button(b, `${nw}.children[${k}]`); }); }
         else if (nt === 'list') { unknown(n, ['type', 'items'], nw); if (!Array.isArray(n.items) || n.items.length < 1 || n.items.length > 24) err(`${nw}.items`, 'a list holds 1 to 24 items'); else n.items.forEach((it, k) => { const iw = `${nw}.items[${k}]`; if (!isObj(it)) return err(iw, 'must be an object'); unknown(it, ['label', 'action', 'params'], iw); str(it, 'label', `${iw}.`, 60); const a = str(it, 'action', `${iw}.`, 32); if (a) actionRef(a, `${iw}.action`); params(it, iw); }); }
-        else if (nt === 'field') { unknown(n, ['type', 'config', 'label'], nw); const k = str(n, 'config', `${nw}.`, 32); str(n, 'label', `${nw}.`, 40); if (k && !fields.some((f) => f.key === k)) err(`${nw}.config`, 'names a config field that does not exist'); }
+        else if (nt === 'field') { unknown(n, ['type', 'config', 'label', 'empty'], nw); const k = str(n, 'config', `${nw}.`, 32); str(n, 'label', `${nw}.`, 40); str(n, 'empty', `${nw}.`, 40, false); if (k && !fields.some((f) => f.key === k)) err(`${nw}.config`, 'names a config field that does not exist'); }
         else if (nt === 'divider') unknown(n, ['type'], nw);
         else if (nt) err(`${nw}.type`, `unknown UI element "${nt}"`);
       });
@@ -215,7 +253,7 @@ export function validateManifest(m, { hostVersion = Infinity } = {}) {
     arr('suggestionSurface', 4).forEach((s, i) => {
       const w = `contributes.suggestionSurface[${i}]`; surfCount++;
       if (!isObj(s)) return err(w, 'must be an object');
-      unknown(s, ['surface', 'fontSize', 'colorRole', 'maxCandidates', 'placement', 'gesture', 'showOnLandscape', 'acceptSource'], w);
+      unknown(s, ['surface', 'fontSize', 'colorRole', 'maxCandidates', 'placement', 'gesture', 'showOnLandscape', 'acceptSource', 'layout', 'keepStrip', 'fromConfig'], w);
       if (s.surface !== 'frets') err(`${w}.surface`, 'the only surface is "frets"');
       if ('fontSize' in s && (!Number.isInteger(s.fontSize) || s.fontSize < 8 || s.fontSize > 18)) err(`${w}.fontSize`, 'must be an integer 8 to 18 (sp)');
       if ('colorRole' in s && !['text', 'accent', 'dim'].includes(s.colorRole)) err(`${w}.colorRole`, 'must be text, accent or dim');
@@ -223,6 +261,20 @@ export function validateManifest(m, { hostVersion = Infinity } = {}) {
       if ('placement' in s) { if (!Array.isArray(s.placement)) err(`${w}.placement`, 'must be an array of fret numbers'); else s.placement.forEach((v, j) => { if (![0, 1, 2].includes(v)) err(`${w}.placement[${j}]`, 'a fret number is 0, 1 or 2 (top to bottom)'); else if (s.placement.indexOf(v) !== j) err(`${w}.placement[${j}]`, `duplicate fret ${v}`); }); }
       if ('gesture' in s && !['tap', 'flick-up', 'both'].includes(s.gesture)) err(`${w}.gesture`, 'must be tap, flick-up or both');
       if ('showOnLandscape' in s && typeof s.showOnLandscape !== 'boolean') err(`${w}.showOnLandscape`, 'must be true or false');
+      if ('layout' in s && !['even', 'above-next-letter'].includes(s.layout)) err(`${w}.layout`, 'must be even or above-next-letter');
+      if ('keepStrip' in s && typeof s.keepStrip !== 'boolean') err(`${w}.keepStrip`, 'must be true or false');
+      if ('fromConfig' in s) {
+        if (!isObj(s.fromConfig)) err(`${w}.fromConfig`, 'must be an object {surface field: config key}');
+        else for (const [fld, key] of Object.entries(s.fromConfig)) {
+          const fw = `${w}.fromConfig.${fld}`;
+          if (!(fld in BINDABLE)) { err(fw, `cannot be driven by an option (one of: ${Object.keys(BINDABLE).join(', ')})`); continue; }
+          if (typeof key !== 'string' || !KEY.test(key)) { err(fw, 'must be a config key'); continue; }
+          const cf = fields.find((x) => x.key === key);
+          if (!cf) err(fw, 'names a config field that does not exist');
+          else if (cf.type !== BINDABLE[fld]) err(fw, `needs a ${BINDABLE[fld]} option ("${key}" is ${cf.type})`);
+          else if (cf.type === 'choice' && BIND_VALUES[fld]) for (const v of cf.choices) if (!BIND_VALUES[fld].includes(v)) err(fw, `option value "${v}" is not valid for ${fld}`);
+        }
+      }
       if ('acceptSource' in s && s.acceptSource !== 'host') err(`${w}.acceptSource`, 'must be "host": the keyboard supplies the candidates, extensions never do');
     });
     if (surfCount && !perms.includes('suggestions:surface')) err('contributes.suggestionSurface', 'a suggestion surface needs the "suggestions:surface" permission');

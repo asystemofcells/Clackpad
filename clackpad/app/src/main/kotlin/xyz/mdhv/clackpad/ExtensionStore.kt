@@ -296,7 +296,7 @@ class ExtensionStore(
     fun fits(f: ConfigField, v: String): Boolean = when (f.type) {
         ConfigType.TOGGLE -> v == "true" || v == "false"
         ConfigType.CHOICE -> f.choices.any { it.value == v }
-        ConfigType.TEXT -> v.length <= f.maxLength && v.none { it < ' ' && it != '\n' }
+        ConfigType.TEXT -> v.length <= f.maxLength && v.none { it < ' ' && it != '\n' } && (!f.template || ExtTemplate.restrictedProblems(v).isEmpty())
         ConfigType.NUMBER -> v.toDoubleOrNull()?.let { n -> n.isFinite() && (f.min == null || n >= f.min) && (f.max == null || n <= f.max) } == true
         ConfigType.COLOR -> Regex("#[0-9A-Fa-f]{6}").matches(v)
         ConfigType.FOLDER -> v.startsWith("content://") && v.length < 1000

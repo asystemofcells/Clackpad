@@ -42,6 +42,10 @@ class AndroidExtensionActionEnv(private val context: Context, private val commit
         context.startActivity(ExtensionPageActivity.intent(context, extId, page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
     } catch (e: ActivityNotFoundException) { false }
 
+    override fun openSettings(extId: String): Boolean = try {
+        context.startActivity(ExtensionsActivity.intent(context, extId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+    } catch (e: ActivityNotFoundException) { false }
+
     override fun saveToFolder(folderUri: String, fileName: String, content: String, append: Boolean): Boolean =
         ExtensionFolderWriter.write(context, folderUri, fileName, content, append)
 }
@@ -72,8 +76,7 @@ object ExtensionFolderWriter {
                 out.toByteArray()
             } ?: ByteArray(0)
             if (old.size > MAX_EXISTING) return@runCatching false
-            val sep = if (old.isNotEmpty() && old.last() != '\n'.code.toByte()) "\n\n" else if (old.isNotEmpty()) "\n" else ""
-            cr.openOutputStream(hit, "wt")?.use { it.write(old); it.write((sep + content).toByteArray(Charsets.UTF_8)) } ?: return@runCatching false
+            cr.openOutputStream(hit, "wt")?.use { it.write(appended(old, content)) } ?: return@runCatching false
             return@runCatching true
         }
         val target = if (hit == null) fileName else uniqueName(fileName, existing.keys)
@@ -82,6 +85,12 @@ object ExtensionFolderWriter {
         cr.openOutputStream(created, "wt")?.use { it.write(content.toByteArray(Charsets.UTF_8)) } ?: return@runCatching false
         true
     }.getOrDefault(false)
+
+    /** The bytes of a file after an append: a blank line separates the new text from what was there ("\n" if it already ends a line). */
+    fun appended(old: ByteArray, content: String): ByteArray {
+        val sep = if (old.isNotEmpty() && old.last() != '\n'.code.toByte()) "\n\n" else if (old.isNotEmpty()) "\n" else ""
+        return old + (sep + content).toByteArray(Charsets.UTF_8)
+    }
 
     fun uniqueName(name: String, taken: Set<String>): String {
         if (name !in taken) return name

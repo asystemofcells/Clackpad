@@ -99,8 +99,9 @@ class ExtensionToolsTabView(
                 setOnClickListener { _ -> run(it.action, it.params) }
             }, LayoutParams(match, target))
             is UiNode.Field -> body.addView(TextView(context).apply {
-                val v = live?.config?.get(n.key).orEmpty()
-                text = n.label + ": " + v.ifEmpty { context.getString(R.string.ext_field_unset) }
+                val raw = live?.config?.get(n.key).orEmpty()
+                val v = if (live?.manifest?.field(n.key)?.type == ConfigType.FOLDER) folderLabel(raw) else raw
+                text = if (v.isEmpty() && n.empty.isNotEmpty()) n.empty else n.label + ": " + v.ifEmpty { context.getString(R.string.ext_field_unset) }
                 sp(this, FONT); setTextColor(glow); gravity = Gravity.CENTER_VERTICAL; minHeight = target; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
                 isClickable = true; isFocusable = true; contentDescription = text
                 setOnClickListener { openSettings() }
@@ -125,11 +126,16 @@ class ExtensionToolsTabView(
         val store = ExtensionStore.forContext(context)
         val runner = ActionRunner(AndroidExtensionActionEnv(context) { host.commitText(it) })
         when (val r = runner.run(ext, actionId, params, gesture)) {
-            ActionResult.Done -> { host.vibrate("action"); say(context.getString(R.string.ext_msg_done), true); store.recordSuccess(ext.extId) }
+            ActionResult.Done -> { host.vibrate("action"); if (spec is ActionSpec.OpenSettings) return env.closePanel(); say(context.getString(R.string.ext_msg_done), true); store.recordSuccess(ext.extId) }
             is ActionResult.Refused -> say(context.getString(refusalText(r.why)), false)
             ActionResult.Failed -> { say(context.getString(R.string.ext_msg_failed), false); store.recordFailure(ext.extId, "action ${actionId}") }
         }
     }
+
+    /** A granted folder as the user knows it: its last path segment ("MyVault"), never the content:// address. */
+    private fun folderLabel(uri: String): String = runCatching {
+        android.net.Uri.parse(uri).lastPathSegment?.substringAfterLast(':')?.trimEnd('/')?.substringAfterLast('/')
+    }.getOrNull().orEmpty()
 
     private fun refusalText(w: ExtRefusal): Int = when (w) {
         ExtRefusal.PRIVATE_FIELD -> R.string.ext_msg_private
@@ -174,6 +180,6 @@ object ActionRunnerUse {
         is ActionSpec.Share -> ExtTemplate.tokens(spec.template) + ExtTemplate.tokens(spec.subject)
         is ActionSpec.OpenUri -> ExtTemplate.tokens(spec.uriTemplate)
         is ActionSpec.SaveToFolder -> ExtTemplate.tokens(spec.template) + ExtTemplate.tokens(spec.fileName)
-        is ActionSpec.LaunchPage -> emptyList()
+        is ActionSpec.LaunchPage, is ActionSpec.OpenSettings -> emptyList()
     }.toSet()
 }

@@ -27,6 +27,8 @@ interface ExtActionEnv {
     fun share(text: String, subject: String): Boolean
     fun copy(text: String): Boolean
     fun launchPage(extId: String, page: String): Boolean
+    /** Opens the extension's own page in Clackpad Settings. */
+    fun openSettings(extId: String): Boolean = false
     fun nowMillis(): Long = System.currentTimeMillis()
 }
 
@@ -56,7 +58,31 @@ object ExtTemplateEngine {
     const val MAX_URI = 8_000
 
     fun expand(template: String, escape: ExtEscape, resolve: (String) -> String?): String =
-        TOKEN.replace(template) { m -> escape(resolve(m.groupValues[1]).orEmpty(), escape) }
+        TOKEN.replace(sections(template, resolve)) { m -> escape(resolve(m.groupValues[1]).orEmpty(), escape) }
+
+    private val SECTION = Regex("""\{\{\s*([#^/]config\.[a-z][A-Za-z0-9_]{0,31}(?:=[A-Za-z0-9_-]{1,40})?)\s*\}\}""")
+
+    /**
+     * Resolves `{{#config.k}}..{{/config.k}}` (shown when the option is on or non-empty), `{{^config.k}}` (when it is
+     * not) and `=value` (a choice equals value) BEFORE any value is inserted, so nothing a user typed can open or close
+     * a section. Sections only read options, never typed text.
+     */
+    private fun sections(template: String, resolve: (String) -> String?): String {
+        if (!template.contains("{{#") && !template.contains("{{^")) return template
+        val sb = StringBuilder(template.length); val on = ArrayList<Boolean>(); var last = 0
+        for (m in SECTION.findAll(template)) {
+            if (on.all { it }) sb.append(template, last, m.range.first)
+            last = m.range.last + 1
+            val tok = m.groupValues[1]
+            if (tok[0] == '/') { if (on.isNotEmpty()) on.removeAt(on.size - 1); continue }
+            val body = tok.substring(1); val eq = if (body.contains('=')) body.substringAfter('=') else null
+            val v = resolve(body.substringBefore('=')).orEmpty()
+            val truth = if (eq != null) v == eq else v.isNotEmpty() && v != "false"
+            on += if (tok[0] == '#') truth else !truth
+        }
+        if (on.all { it }) sb.append(template, last, template.length)
+        return sb.toString()
+    }
 
     fun escape(v: String, e: ExtEscape): String = when (e) {
         ExtEscape.TEXT -> v
@@ -75,9 +101,12 @@ object ExtTemplateEngine {
     }
 
     fun fileName(s: String): String {
-        val cleaned = s.map { if (it < ' ' || it in "/\\:*?\"<>|") ' ' else it }.joinToString("")
-            .replace(Regex("\\s+"), " ").trim().trimStart('.').take(80).trim()
-        return cleaned
+        // Also drops [ ] # ^, which a vault's links cannot contain. A long name keeps its extension (a note must end in .md).
+        val c = s.map { if (it < ' ' || it in "/\\:*?\"<>|[]#^") ' ' else it }.joinToString("")
+            .replace(Regex("\\s+"), " ").trim().trimStart('.')
+        val dot = c.lastIndexOf('.')
+        val keep = if (c.length > 80 && dot > 0 && c.length - dot <= 6) c.length - dot else 0
+        return if (keep > 0) c.take(80 - keep).trim() + c.substring(dot) else c.take(80).trim()
     }
 }
 
@@ -117,18 +146,20 @@ class ActionRunner(private val env: ExtActionEnv) {
             name == "typed" -> typed.take(ExtTemplateEngine.MAX_TEXT)
             name == "selection" -> selection.take(ExtTemplateEngine.MAX_TEXT)
             name == "clipboard" -> clip.take(ExtTemplateEngine.MAX_TEXT)
-            name == "title" -> params["title"] ?: titleOf(typed.ifBlank { selection }, now)
+            name == "title" -> params["title"] ?: titleOf(typed.ifBlank { selection }.ifBlank { clip }, now)
             name == "date" -> SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now)
             name == "time" -> SimpleDateFormat("HH:mm", Locale.US).format(now)
             name == "datetime" -> SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(now)
             name.startsWith("config.") -> name.removePrefix("config.").let { k ->
-                if (ext.manifest.field(k)?.type == ConfigType.FOLDER) "" else ext.config[k]
+                val f = ext.manifest.field(k)
+                if (f?.type == ConfigType.FOLDER) "" else if (f?.template == true) ext.config[k]?.let { optionTemplate(it, ::resolve) } else ext.config[k]
             }
             name.startsWith("param.") -> params[name.removePrefix("param.")]
             else -> null
         }
 
         return when (spec) {
+            is ActionSpec.OpenSettings -> done(env.openSettings(ext.extId))
             is ActionSpec.InsertText -> text(spec.template, ::resolve)?.let { done(env.insertText(it)) } ?: ActionResult.Refused(ExtRefusal.TOO_LONG)
             is ActionSpec.Copy -> text(spec.template, ::resolve)?.let { done(env.copy(it)) } ?: ActionResult.Refused(ExtRefusal.TOO_LONG)
             is ActionSpec.Share -> {
@@ -149,7 +180,8 @@ class ActionRunner(private val env: ExtActionEnv) {
                 val name = ExtTemplateEngine.expand(spec.fileName, ExtEscape.FILENAME, ::resolve).let { ExtTemplateEngine.fileName(it) }
                     .ifEmpty { "note.md" }
                 val body = text(spec.template, ::resolve) ?: return ActionResult.Refused(ExtRefusal.TOO_LONG)
-                done(env.saveToFolder(folder, name, body, spec.append))
+                val append = spec.append || (spec.appendKey != null && ext.config[spec.appendKey] in spec.appendIn)
+                done(env.saveToFolder(folder, name, body, append))
             }
             is ActionSpec.LaunchPage -> done(env.launchPage(ext.extId, spec.page))
         }
@@ -166,8 +198,12 @@ class ActionRunner(private val env: ExtActionEnv) {
         is ActionSpec.Share -> listOf(spec.template, spec.subject)
         is ActionSpec.OpenUri -> listOf(spec.uriTemplate)
         is ActionSpec.SaveToFolder -> listOf(spec.template, spec.fileName)
-        is ActionSpec.LaunchPage -> emptyList()
+        is ActionSpec.LaunchPage, is ActionSpec.OpenSettings -> emptyList()
     }
+
+    /** An option whose value is a template: one level, and only title/date/time/param.* (never typed text or other options). */
+    private fun optionTemplate(value: String, outer: (String) -> String?): String =
+        ExtTemplateEngine.expand(value, ExtEscape.TEXT) { n -> if (n in ExtTemplate.RESTRICTED_VARS || n.startsWith("param.")) outer(n) else null }
 
     /** First non-blank line, shortened: the default {{title}}. With no text at all, a dated placeholder. */
     fun titleOf(text: String, now: Date): String {
