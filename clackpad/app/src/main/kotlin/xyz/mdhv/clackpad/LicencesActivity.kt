@@ -24,6 +24,8 @@ import android.widget.TextView
  * was printed inline before is one tap away, and NOTICE.md still carries them all.
  */
 class LicencesActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(AppLocale.wrap(base))
+
 
     private val expanded = LicenceGroup.values().associateWith { true }.toMutableMap()
     private lateinit var body: LinearLayout

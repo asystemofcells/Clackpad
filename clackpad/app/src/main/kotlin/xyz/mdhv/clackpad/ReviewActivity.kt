@@ -35,6 +35,8 @@ import android.widget.TextView
  * fuzz-free so the labels don't shuffle while the user is reading them.
  */
 class ReviewActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(AppLocale.wrap(base))
+
 
     private val BG     = Color.parseColor("#000000")
     private val CARD   = Color.parseColor("#101018")

@@ -69,10 +69,10 @@ internal object AboutSection {
             setPadding(v.dp(9), v.dp(2), v.dp(9), v.dp(2))
         })
         eyebrow.addView(TextView(a).apply {
-            text = "  by ${HouseBrand.NAME}"; textSize = 13f; setTextColor(HouseBrand.INK_MUTED)
+            text = a.getString(R.string.about_by, HouseBrand.NAME); textSize = 13f; setTextColor(HouseBrand.INK_MUTED)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         })
-        eyebrow.contentDescription = "A daily cell by ${HouseBrand.NAME}"
+        eyebrow.contentDescription = a.getString(R.string.about_eyebrow_desc, HouseBrand.NAME)
         hero.addView(eyebrow)
         return hero
     }
@@ -84,37 +84,37 @@ internal object AboutSection {
     fun body(a: Activity, into: LinearLayout, header: (String) -> View) {
         val v = SuiteViews(a)
 
-        into.addView(header("The house"))
+        into.addView(header(a.getString(R.string.about_the_house)))
         into.addView(houseCard(a, v))
 
-        into.addView(header("Contact"))
-        into.addView(linkRow(a, v, "Email  ${HouseBrand.SUPPORT_EMAIL}", "Email ${HouseBrand.SUPPORT_EMAIL}") {
+        into.addView(header(a.getString(R.string.about_contact)))
+        into.addView(linkRow(a, v, a.getString(R.string.about_email_row, HouseBrand.SUPPORT_EMAIL), a.getString(R.string.about_email_desc, HouseBrand.SUPPORT_EMAIL)) {
             SuiteViews.openUrl(a, "mailto:${HouseBrand.SUPPORT_EMAIL}")
         })
-        into.addView(linkRow(a, v, "Contact page", "Open the ${HouseBrand.NAME} contact page in your browser") {
+        into.addView(linkRow(a, v, a.getString(R.string.about_contact_page), a.getString(R.string.about_contact_page_desc, HouseBrand.NAME)) {
             SuiteViews.openUrl(a, HouseBrand.CONTACT_URL)
         })
 
-        into.addView(header("Support"))
+        into.addView(header(a.getString(R.string.about_support)))
         into.addView(supportCard(a, v))
 
-        into.addView(header("Links"))
-        into.addView(linkRow(a, v, "Website: ${HouseBrand.NAME}.com", "Open ${HouseBrand.NAME}.com in your browser") {
+        into.addView(header(a.getString(R.string.about_links)))
+        into.addView(linkRow(a, v, a.getString(R.string.about_website, HouseBrand.NAME), a.getString(R.string.about_website_desc, HouseBrand.NAME)) {
             SuiteViews.openUrl(a, HouseBrand.SITE)
         })
-        into.addView(linkRow(a, v, "Clackpad on ${HouseBrand.NAME}", "Open the Clackpad page in your browser") {
+        into.addView(linkRow(a, v, a.getString(R.string.about_clackpad_on, HouseBrand.NAME), a.getString(R.string.about_clackpad_on_desc)) {
             SuiteViews.openUrl(a, HouseBrand.CLACKPAD_URL)
         })
-        into.addView(linkRow(a, v, "About the house", "Open the about page in your browser") {
+        into.addView(linkRow(a, v, a.getString(R.string.about_about_house), a.getString(R.string.about_about_house_desc)) {
             SuiteViews.openUrl(a, HouseBrand.ABOUT_URL)
         })
-        into.addView(linkRow(a, v, "Privacy policy", "Open the privacy policy in your browser") {
+        into.addView(linkRow(a, v, a.getString(R.string.about_privacy_policy), a.getString(R.string.about_privacy_policy_desc)) {
             SuiteViews.openUrl(a, HouseBrand.PRIVACY_URL)
         })
 
-        into.addView(header("Licences & attribution"))
+        into.addView(header(a.getString(R.string.about_licences_title)))
         val n = LicenceCatalog.all.size
-        into.addView(linkRow(a, v, "Licences & attribution  ·  $n components", "Licences and attribution, $n components. Opens the list.", chevron = true) {
+        into.addView(linkRow(a, v, a.getString(R.string.about_licences_row, n), a.getString(R.string.about_licences_desc, n), chevron = true) {
             a.startActivity(Intent(a, LicencesActivity::class.java))
         })
     }
@@ -160,13 +160,13 @@ internal object AboutSection {
             })
             val count = suite.apps.size
             card.addView(TextView(a).apply {
-                text = "The whole house  ·  $count apps  ›"; textSize = 14f
+                text = a.getString(R.string.about_whole_house, count); textSize = 14f
                 setTextColor(HouseBrand.CLACKPAD_ACCENT)
                 typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
                 gravity = Gravity.CENTER_VERTICAL
                 minimumHeight = v.dp(52)
                 isClickable = true; isFocusable = true
-                contentDescription = "The whole house, $count apps. Opens the list."
+                contentDescription = a.getString(R.string.about_whole_house_desc, count)
                 setOnClickListener { a.startActivity(Intent(a, SuiteActivity::class.java)) }
             })
         } else {
@@ -186,7 +186,7 @@ internal object AboutSection {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = v.dp(8) }
             isClickable = true; isFocusable = true
-            contentDescription = "Tip Jar. If Clackpad's useful to you, buy me a coffee. Opens ko-fi in your browser."
+            contentDescription = a.getString(R.string.about_tip_desc)
             setOnClickListener { SuiteViews.openUrl(a, HouseBrand.TIP_JAR_URL) }
         }
         val icon = a.resources.getIdentifier("ic_tipjar", "drawable", a.packageName)
@@ -198,11 +198,11 @@ internal object AboutSection {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             addView(TextView(a).apply {
-                text = "Tip Jar"; textSize = 16f; setTextColor(HouseBrand.INK)
+                text = a.getString(R.string.about_tip_title); textSize = 16f; setTextColor(HouseBrand.INK)
                 typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             })
             addView(TextView(a).apply {
-                text = "If Clackpad's useful to you, buy me a coffee."; textSize = 12.5f
+                text = a.getString(R.string.about_tip_body); textSize = 12.5f
                 setTextColor(HouseBrand.INK_MUTED)
             })
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
