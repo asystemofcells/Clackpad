@@ -9,9 +9,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Where a theme pack contributed by an extension goes. The theme engine (ThemeRegistry/ThemeStore) lives in another
- * change; until it lands this is a no-op, and the store/registry compile and test without it. When it lands, set
- * [current] to an adapter that calls `ThemeRegistry.register(pack, source = "ext:<extId>")`.
+ * Where a theme pack contributed by an extension goes. The default is [RegistryThemeSink], the adapter onto the theme
+ * engine ([ThemeRegistry]); tests swap in a recorder or [NoOp], so the store needs no Android and no engine to test.
  */
 interface ThemeSink {
     fun register(extId: String, packJson: String)
@@ -23,7 +22,7 @@ interface ThemeSink {
     }
 
     companion object {
-        @Volatile var current: ThemeSink = NoOp
+        @Volatile var current: ThemeSink = RegistryThemeSink
     }
 }
 
@@ -245,8 +244,10 @@ class ExtensionStore(
         for (k in prefs.keys("ext.$id.")) prefs.put(k, null)
         File(root, id).deleteRecursively()
         reg.rec.remove(id)
+        val themesBefore = extensionThemeIds()
         ThemeSink.current.unregister(id)
         persist(reg)
+        fallBackIfActiveGone(themesBefore)
     }
 
     /** A page, action or tab of [id] threw. After [FAILURE_LIMIT] in a row it is switched off, with a reason line. */
@@ -329,9 +330,24 @@ class ExtensionStore(
                 .put("themes", themes))
         }
         atomicWrite(snapshotFile, JSONObject().put("v", 1).put("safe", reg.safe).put("ext", ext).toString())
+        val themesBefore = extensionThemeIds()
         syncThemes(reg)
+        fallBackIfActiveGone(themesBefore)
         val ls = synchronized(lock) { ArrayList(listeners) }
         ls.forEach { runCatching { it() } }
+    }
+
+    private fun extensionThemeIds(): Set<String> =
+        ThemeRegistry.all().filter { it.source == ThemeSource.EXTENSION }.map { it.pack.id }.toSet()
+
+    /**
+     * If the active theme (`theme_active`) was contributed by an extension that is now disabled, removed or in safe
+     * mode, reset the pref to Default instead of leaving a dangling id. [ThemeApply.overlay] would ignore the unknown
+     * id anyway; resetting makes the picker show Default as selected and keeps the pref honest.
+     */
+    private fun fallBackIfActiveGone(before: Set<String>) {
+        val active = prefs.get(ThemeStore.ACTIVE_KEY)?.takeIf { it.isNotBlank() } ?: return
+        if (active in before && ThemeRegistry.get(active) == null) prefs.put(ThemeStore.ACTIVE_KEY, null)
     }
 
     private fun syncThemes(reg: Reg) {

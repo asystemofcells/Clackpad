@@ -84,6 +84,7 @@ class SettingsActivity : Activity() {
     // see buildPreviewDock. Mutually exclusive with [preview]: exactly one of the
     // two is non-null whenever the dock has a live keyboard mounted at all.
     private var nativePreview: NativeKeyboardView? = null
+    private val PREVIEW_FRET_WORDS = listOf("the", "and", "you", "that", "have")
     // The definition/thesaurus sheet laid over [nativePreview] inside the dock — the
     // same [NativeDefineSheet] the keyboard opens from its strip's Define/Similar
     // actions, so the Live Preview behaves like the real board instead of ignoring them.
@@ -9371,6 +9372,7 @@ class SettingsActivity : Activity() {
     /** One row per theme: preview chip, name, a tick on the active one, and a delete button on imported ones. */
     private fun themePickerRow(d: Float): View {
         ThemeStore.ensureLoaded(this)
+        ExtensionThemes.sync(this)
         val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; tag = OPTION_TAG }
         val active = (prefs.getString(ThemeStore.ACTIVE_KEY, ThemeRegistry.DEFAULT_ID) ?: ThemeRegistry.DEFAULT_ID)
             .ifBlank { ThemeRegistry.DEFAULT_ID }
@@ -10092,6 +10094,8 @@ class SettingsActivity : Activity() {
             nativePreview = nv
             nv.applyPrefs(prefs)
             nv.onFieldStart()
+            // An enabled extension's `frets` surface shows in the preview with starter words (typing shows real ones).
+            if (ExtensionRegistry.surfaceFor("frets") != null) nv.setSuggestions(PREVIEW_FRET_WORDS)
             // Full dock width; the view measures its own height from that width
             // (see NativeKeyboardView.onMeasure) — no previewSizePx() math needed.
             // The board sits in a WRAP_CONTENT frame with the definition sheet over it,
@@ -10274,7 +10278,13 @@ class SettingsActivity : Activity() {
         }
         // No suggestion lookup is wired into the live preview (same reasoning as
         // PreviewBridge's clipHistory()/gifList() no-ops) — the strip just stays empty.
-        override fun onPrefixChanged(prefix: String) { nativePreview?.setSuggestions(emptyList()) }
+        override fun onPrefixChanged(prefix: String) {
+            // The strip stays empty in the preview; only an enabled `frets` surface gets words, from the same dictionary.
+            val words = if (ExtensionRegistry.surfaceFor("frets") == null) emptyList()
+                else if (prefix.isEmpty()) PREVIEW_FRET_WORDS
+                else runCatching { NativeSuggest.suggest(this@SettingsActivity, prefix, 5) }.getOrDefault(emptyList())
+            nativePreview?.setSuggestions(words)
+        }
         // The strip's pinned Define / Similar actions open the same sheet the real board does.
         override fun onDefineRequest(word: String, similar: Boolean) {
             val sheet = previewDefineSheet ?: return

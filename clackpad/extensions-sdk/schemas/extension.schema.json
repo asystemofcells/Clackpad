@@ -60,7 +60,7 @@
     },
     "theme": {
       "type": "object", "additionalProperties": false,
-      "properties": { "file": { "type": "string", "pattern": "\\.json$", "description": "Path to a clackpad-theme/1 JSON in the package." }, "pack": { "type": "object", "required": ["schema"], "properties": { "schema": { "const": "clackpad-theme/1" } } } },
+      "properties": { "file": { "type": "string", "pattern": "\\.json$", "description": "Path to a clackpad-theme/1 JSON in the package." }, "pack": { "type": "object", "required": ["format"], "properties": { "format": { "const": "clackpad-theme/1" } } } },
       "oneOf": [{ "required": ["file"] }, { "required": ["pack"] }]
     },
     "button": {
@@ -103,7 +103,8 @@
         "placement": { "type": "array", "uniqueItems": true, "items": { "enum": [0, 1, 2] } },
         "gesture": { "enum": ["tap", "flick-up", "both"] },
         "showOnLandscape": { "type": "boolean" },
-        "acceptSource": { "const": "host" }
+        "acceptSource": { "const": "host" },
+        "replaceStrip": { "type": "boolean" }
       }
     }
   }

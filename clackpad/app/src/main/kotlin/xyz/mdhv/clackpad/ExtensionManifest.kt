@@ -107,6 +107,8 @@ data class SuggestionSurfaceSpec(
     val gesture: String,
     val showOnLandscape: Boolean,
     val acceptSource: String,
+    /** The suggestion strip gives up its candidate chips while the frets show them (default false: the strip stays). */
+    val replaceStrip: Boolean = false,
 )
 
 data class ThemeContribution(val file: String?, val inlineJson: String?)
@@ -406,7 +408,9 @@ object ExtensionManifestParser {
                 if (path(file, "$path.file") && !file.endsWith(".json")) err("$path.file", "must be a .json file")
                 out += ThemeContribution(file, null)
             } else {
-                if (pack!!.optString("schema") != "clackpad-theme/1") err("$path.pack.schema", "must be \"clackpad-theme/1\"")
+                // The theme engine is the authority on its own format: the same parser that registers the pack checks it here.
+                if (pack!!.optString("format") != ThemeLimits.FORMAT) err("$path.pack.format", "must be \"clackpad-theme/1\"")
+                else ThemeParser.parseJson(pack.toString()).let { r -> if (r.pack == null) err("$path.pack", "not a valid clackpad-theme/1 pack: ${r.errors.firstOrNull() ?: "invalid"}") }
                 out += ThemeContribution(null, pack.toString())
             }
         }
@@ -550,7 +554,7 @@ object ExtensionManifestParser {
 
         fun surface(s: JSONObject?, path: String, out: MutableList<SuggestionSurfaceSpec>) {
             if (s == null) { err(path, "must be an object"); return }
-            unknownKeys(s, setOf("surface", "fontSize", "colorRole", "maxCandidates", "placement", "gesture", "showOnLandscape", "acceptSource"), path)
+            unknownKeys(s, setOf("surface", "fontSize", "colorRole", "maxCandidates", "placement", "gesture", "showOnLandscape", "acceptSource", "replaceStrip"), path)
             val surface = str(s, "surface", "$path.", 16)
             if (surface != null && surface != "frets") err("$path.surface", "the only surface is \"frets\"")
             val fs = s.opt("fontSize") ?: 12
@@ -574,8 +578,10 @@ object ExtensionManifestParser {
             if (land !is Boolean) err("$path.showOnLandscape", "must be true or false")
             val src = str(s, "acceptSource", "$path.", 10, false) ?: "host"
             if (src != "host") err("$path.acceptSource", "must be \"host\": the keyboard supplies the candidates, extensions never do")
-            if (surface == "frets" && fs is Int && mc is Int && land is Boolean)
-                out += SuggestionSurfaceSpec(surface, fs, role, mc, placement.sorted(), gesture, land, src)
+            val rs = s.opt("replaceStrip") ?: false
+            if (rs !is Boolean) err("$path.replaceStrip", "must be true or false")
+            if (surface == "frets" && fs is Int && mc is Int && land is Boolean && rs is Boolean)
+                out += SuggestionSurfaceSpec(surface, fs, role, mc, placement.sorted(), gesture, land, src, rs)
         }
 
         fun crossCheck(perms: List<String>, config: List<ConfigField>, actions: List<ActionSpec>, tabs: List<ToolsTabSpec>, surfaces: List<SuggestionSurfaceSpec>) {

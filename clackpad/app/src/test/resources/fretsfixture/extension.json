@@ -1,0 +1,15 @@
+{
+  "schema": "clackpad-extension/1",
+  "id": "test.fixture.frets",
+  "name": "Frets Fixture",
+  "version": "1.0.0",
+  "author": "Test",
+  "description": "Test-only fixture: turns on the frets suggestion surface.",
+  "minClackpad": 1,
+  "permissions": ["suggestions:surface"],
+  "contributes": {
+    "suggestionSurface": [
+      { "surface": "frets", "fontSize": 12, "colorRole": "text", "maxCandidates": 3, "placement": [0, 1, 2], "gesture": "both", "showOnLandscape": true, "acceptSource": "host", "replaceStrip": false }
+    ]
+  }
+}

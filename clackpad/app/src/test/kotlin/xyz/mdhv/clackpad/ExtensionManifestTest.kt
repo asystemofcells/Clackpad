@@ -209,11 +209,11 @@ class ExtensionManifestTest {
     @Test fun `theme contributions`() {
         fun th(j: String) = mutate { m -> m.getJSONObject("contributes").put("theme", JSONArray("[$j]")) }
         assertRejected(th("""{}"""), "exactly one")
-        assertRejected(th("""{"file":"a.json","pack":{"schema":"clackpad-theme/1"}}"""), "exactly one")
+        assertRejected(th("""{"file":"a.json","pack":{"format":"clackpad-theme/1"}}"""), "exactly one")
         assertRejected(th("""{"file":"../a.json"}"""), "safe relative path")
         assertRejected(th("""{"file":"a.txt"}"""), ".json")
-        assertRejected(th("""{"pack":{"schema":"other"}}"""), "clackpad-theme/1")
-        assertTrue(th("""{"pack":{"schema":"clackpad-theme/1","id":"x","name":"X"}}""").ok)
+        assertRejected(th("""{"pack":{"format":"other"}}"""), "clackpad-theme/1")
+        assertTrue(th("""{"pack":{"format":"clackpad-theme/1","id":"xx","name":"X"}}""").ok)
     }
 
     @Test fun `i18n`() {

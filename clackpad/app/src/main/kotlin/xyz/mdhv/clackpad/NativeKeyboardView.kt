@@ -923,6 +923,15 @@ class NativeKeyboardView @JvmOverloads constructor(
         shiftUp(cancelled = true)
     }
     private var suggestions: List<String> = emptyList()
+    // ── `frets` suggestion surface (FretSurface / FretSuggestionModel): null config = off, nothing below runs.
+    private val fretSurface = FretSurface(context, landscape = false)
+    /** True while [suggestions] starts with the typed word [setSuggestions] prepended (it is not a candidate for the frets). */
+    private var suggHasVerbatim = false
+    private var fretPointerId = -1
+    private var fretFlickId = -1
+    private var fretFlickSeg = -1
+    private var fretFlickX = 0f
+    private var fretFlickY = 0f
     /** item14 — index into [suggestions] of "the best suggestion". Usually 0
      *  (also 0 in the REST/empty-prefix state, which has no typed word to
      *  show), but 1 whenever [setSuggestions] has prepended the user's own
@@ -1701,6 +1710,7 @@ class NativeKeyboardView @JvmOverloads constructor(
     fun applyPrefs(userPrefs: SharedPreferences, glowOverride: Int? = null) {
         // The active theme pack (if any) is laid over the user's prefs; with none this IS userPrefs.
         val p = ThemeApply.overlay(context, userPrefs)
+        if (fretSurface.reload()) { if (fretSurface.active) fretFeed(); invalidate() }
         val colorway = p.getString("colorway", "black") ?: "black"
         val fretColorway = p.getString("fret_colorway", "silver") ?: "silver"
         val keyStyle = KbConfig.keyStyle(p)
@@ -1920,6 +1930,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         val maxH = resources.displayMetrics.heightPixels * 0.58f
         if (maxH > 0f && g.kbh * s > maxH) s = maxH / g.kbh
         scale = s
+        fretSurface.layoutStale = true
         xOffset = paddingLeft + (cw - g.kbw * s) / 2f
         casePainter.setScale(s)
         keycapPainter.setScale(s)
@@ -2028,6 +2039,8 @@ class NativeKeyboardView @JvmOverloads constructor(
         // CAP_* flag, types lower-case from its first letter. The autocap pref only switches off.
         capsRequest = capsRequestBits and FieldCaps.MASK
         suggestions = emptyList()
+        suggHasVerbatim = false
+        fretSurface.clear()
         primarySuggIndex = 0
         selectedWord = ""
         symLayer = false
@@ -2095,8 +2108,63 @@ class NativeKeyboardView @JvmOverloads constructor(
         suggestions = if (prepend) (listOf(verbatim!!) + capped).take(MAX_CANDIDATES) else capped
         primarySuggIndex = if (prepend && suggestions.size > 1) 1 else 0
         selectedWord = verbatim.orEmpty()
+        suggHasVerbatim = prepend
+        if (fretSurface.active) fretFeed()
         updateSuggestionLayout()
         invalidate()
+    }
+
+    /** Hands the real candidates (the typed word excluded) to the frets. Only reached with a surface configured. */
+    private fun fretFeed() {
+        if (fretSurface.layoutStale) buildFretLayout()
+        val from = if (suggHasVerbatim) 1 else 0
+        fretSurface.update(if (from >= suggestions.size) emptyList() else suggestions.subList(from, suggestions.size), prefix.length)
+        notifyA11yKeysChanged()
+    }
+
+    /** The three fret bars (portrait: one per row gap) and, per letter, the bar above its row and its key's centre. */
+    private fun buildFretLayout() {
+        val g = geometry
+        val lb = IntArray(26) { -1 }
+        val lc = FloatArray(26)
+        val bands = ArrayList<FretSuggestionModel.Band>(3)
+        if (theme.keyStyle != "katli" && scale > 0f) {
+            val e = fretSurface.edge()
+            val ys = intArrayOf(g.fr1Y, g.fr2Y, g.fr3Y)
+            val hs = intArrayOf(g.r1H, g.r2H, g.r3H)
+            for (i in 0..2) bands += FretSuggestionModel.Band(i, g.keyAreaL + e, g.keyAreaL + g.keyAreaW - e, ys[i].toFloat(), g.fh.toFloat(), hs[i].toFloat())
+            if (!symLayer) for (k in keys) {
+                if (k.kind != PortraitKeyPlan.Kind.LETTER || k.row !in 0..2 || k.label.length != 1) continue
+                val ch = k.label[0].lowercaseChar()
+                if (ch in 'a'..'z') { lb[ch - 'a'] = k.row; lc[ch - 'a'] = k.x + k.w / 2f }
+            }
+        }
+        fretSurface.setLayout(bands, lb, lc, scale)
+    }
+
+    /** True while the frets have words to show and nothing else owns the suggestion band. */
+    private fun fretShown(): Boolean {
+        if (!fretSurface.active || stripSilent() || !stripCandidateMode() || theme.keyStyle == "katli") return false
+        if (fretSurface.layoutStale) buildFretLayout()
+        return fretSurface.segs.isNotEmpty()
+    }
+
+    /** `replaceStrip`: the strip's candidate chips give way while the frets show the same words. */
+    private fun fretReplacesStrip(): Boolean = fretSurface.config?.replaceStrip == true && fretShown()
+
+    private fun fretAccept(i: Int) {
+        val s = fretSurface.segs.getOrNull(i) ?: return
+        acceptSuggestion(s.word)
+    }
+
+    /** TEST-ONLY seams for the frets. */
+    internal fun fretSurfaceForTest(): FretSurface = fretSurface
+    internal fun fretShownForTest(): Boolean = fretShown()
+    internal fun fretPlatePxForTest(i: Int): RectF? {
+        if (!fretShown()) return null
+        val s = fretSurface.segs.getOrNull(i) ?: return null
+        val r = fretSurface.plateRect(s)
+        return RectF(r.left * scale + xOffset, r.top * scale, r.right * scale + xOffset, r.bottom * scale)
     }
 
     /**
@@ -2228,6 +2296,8 @@ class NativeKeyboardView @JvmOverloads constructor(
         suggestions = emptyList()
         selectedWord = ""
         primarySuggIndex = 0
+        suggHasVerbatim = false
+        fretSurface.clear()
         updateSuggestionLayout()
     }
 
@@ -2700,6 +2770,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         stripDragging = false
         popupKey = null
 
+        fretSurface.layoutStale = true
         val rows: Array<List<String>> = if (symLayer) SYM_ROWS else KeyLayouts.forName(layoutName).rows()
         // Phase 4 gap fix — a custom grid only ever replaces the LETTERS
         // layer, never the ?123 symbols layer: SYM_ROWS is a fixed 26-symbol
@@ -3749,6 +3820,8 @@ class NativeKeyboardView @JvmOverloads constructor(
         }
         if (deferredSpaceIndex >= 0) drawKey(canvas, keys[deferredSpaceIndex], isKeyPressed(deferredSpaceIndex), nowMs)
         popupKey?.let { drawPopup(canvas, it) }
+        // The frets' words: raised plates over the bars, above the keys they overlap by a few dp.
+        if (fretShown()) fretSurface.draw(canvas, scale, theme, theme.glowColor, g.fretRects.isNotEmpty())
         // The CTRL pill sits at y=10 — right in the function row's band in Trackpad-Row mode,
         // where the row has its own lit ctrl tile; nothing else may draw into that band.
         if (!stripSilent()) drawCtrlPopup(canvas, g)
@@ -4036,7 +4109,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         // other mode above returned already), so it is drawn here, not from [onDraw].
         drawProofreadChip(canvas)
 
-        if (suggestions.isEmpty() || suggRects.isEmpty()) return
+        if (suggestions.isEmpty() || suggRects.isEmpty() || fretReplacesStrip()) return
         val viewport = stripViewport()
         val selected = selectedSuggIndex()
         canvas.save()
@@ -4969,6 +5042,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         // Round 22 — the pinned actions' touch boxes spill a few dp past the block into the typed-word slot:
         // a point an action owns is never also a candidate.
         if (stripActionAt(xd, yd) >= 0) return -1
+        if (fretReplacesStrip()) return -1
         // round-5/item5 — candidates are CLIPPED to the viewport when drawn
         // ([drawSuggestionStrip]), so a point over the pinned actions must
         // not hit a candidate scrolled underneath them either: an invisible
@@ -5105,6 +5179,14 @@ class NativeKeyboardView @JvmOverloads constructor(
                 functionRowPointerId = -1
             }
         }
+        // The top fret sits right under the function row, whose view is taller than its drawn band and so reaches over
+        // that fret: a touch on a word's plate belongs to the word, not to the row's empty bottom edge.
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN && fretSurface.active && fretShown() &&
+            fretSurface.tapHit(toDesignX(ev.getX(0)), toDesignY(ev.getY(0))) >= 0
+        ) {
+            functionRowPointerId = -1
+            return onTouchEvent(ev)
+        }
         return super.dispatchTouchEvent(ev)
     }
 
@@ -5172,6 +5254,11 @@ class NativeKeyboardView @JvmOverloads constructor(
                 // Round 20 — in Trackpad-Row mode that band is the function row's, not the strip's:
                 // swallow the touch, never route it to the (silent) strip.
                 if (yd < geometry.suggH) { if (!stripSilent()) onStripDown(xd, yd); return true }
+                // A word on a fret takes the touch under its plate; nothing else on the key rows is affected.
+                if (fretSurface.active && fretShown()) {
+                    val fi = fretSurface.tapHit(xd, yd)
+                    if (fi >= 0) { fretSurface.pressed = fi; fretPointerId = id; invalidate(); return true }
+                }
                 val ki = keyAt(xd, yd)
                 // glide-capture-robust — a touch-down that lands in a column
                 // gap or on a fret hits no key rect, so the branch below never
@@ -5183,6 +5270,10 @@ class NativeKeyboardView @JvmOverloads constructor(
                 // a gap-down changes: no key is pressed, so no tap can fire on
                 // release, exactly as before.
                 if (ki < 0) { armGlideFromGapDown(id, xd, yd); return true }
+                if (fretSurface.config?.flickEnabled == true && fretShown()) {
+                    val fs = fretSurface.flickStart(xd, yd)
+                    if (fs >= 0) { fretFlickId = id; fretFlickSeg = fs; fretFlickX = xd; fretFlickY = yd }
+                }
                 pointerKeys.put(id, ki)
                 onKeyDown(keys[ki], id, xd, yd)
                 invalidate()
@@ -5273,6 +5364,12 @@ class NativeKeyboardView @JvmOverloads constructor(
                         changed = true
                     }
                 }
+                if (fretPointerId >= 0) {
+                    val fpi = event.findPointerIndex(fretPointerId)
+                    if (fpi >= 0 && fretSurface.tapHit(toDesignX(event.getX(fpi)), toDesignY(event.getY(fpi))) != fretSurface.pressed) {
+                        fretSurface.pressed = -1; changed = true
+                    }
+                }
                 if (pressedSugg >= 0 && event.pointerCount > 0) {
                     val xd = toDesignX(event.getX(0)); val yd = toDesignY(event.getY(0))
                     val si = suggAt(xd, yd)
@@ -5331,6 +5428,13 @@ class NativeKeyboardView @JvmOverloads constructor(
                 // round-5/item1 — same "this pointer belongs to query mode"
                 // early-out as the ACTION_MOVE branch above.
                 if (id == searchPointerId) { onSearchUp(uxd, uyd); return true }
+                if (id == fretPointerId) {
+                    val was = fretSurface.pressed
+                    fretPointerId = -1; fretSurface.pressed = -1
+                    if (was >= 0 && fretSurface.tapHit(uxd, uyd) == was) fretAccept(was)
+                    invalidate()
+                    return true
+                }
                 if ((pressedSugg >= 0 || pressedPrimaryChip || pressedProofread || pressedPendingChoice >= 0 ||
                         pressedGlideAlt >= 0 || pressedSmartChip >= 0 || pressedStripAction >= 0 ||
                         // round-10/item4 — a swipe off the pinned action rect
@@ -5359,6 +5463,11 @@ class NativeKeyboardView @JvmOverloads constructor(
                 // is exactly where the word's last letter lives. Recorded
                 // before [hadRealGlide] is read so both the deliberateness gate
                 // and the decode see the same, complete stroke.
+                // A flick up from the key under a fret word inserts that word instead of typing the letter.
+                val fretFlick = id == fretFlickId && fretFlickFired(uxd, uyd)
+                if (fretFlick && id == glidePointerId) {
+                    setGlideTrail(null); glidePointerId = -1; glideVisited.clear(); glidePath.clear()
+                }
                 if (id == glidePointerId) glideSample(uxd, uyd)
                 // item3c — captured BEFORE tryFireGlide() (which unconditionally
                 // clears [glideVisited]): whether this pointer's stroke ever
@@ -5387,7 +5496,7 @@ class NativeKeyboardView @JvmOverloads constructor(
                 // keycap's own hit-rect, and keyboard.html's per-element touch
                 // CAPTURE keeps receiving that touch's events regardless (see
                 // [tryFireAltGesture]'s own doc).
-                val altGestureFired = !hadRealGlide && !glideFired && tryFireAltGesture(id, uxd, uyd)
+                val altGestureFired = !fretFlick && !hadRealGlide && !glideFired && tryFireAltGesture(id, uxd, uyd)
                 val ki = pointerKeys.get(id, -1)
                 if (ki >= 0 && ki < keys.size) {
                     val k = keys[ki]
@@ -5395,7 +5504,7 @@ class NativeKeyboardView @JvmOverloads constructor(
                     // cancelHolds(): a long press already typed the alt
                     // character, and a held backspace already ran its repeat, so
                     // neither may fire once more on release.
-                    val consumed = glideFired || hadRealGlide || altGestureFired || consumedPointers.get(id, false) ||
+                    val consumed = glideFired || hadRealGlide || altGestureFired || fretFlick || consumedPointers.get(id, false) ||
                         (k.kind == PortraitKeyPlan.Kind.BKSP && delRepeated)
                     cancelHolds(id)
                     pointerKeys.delete(id)
@@ -5423,6 +5532,7 @@ class NativeKeyboardView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_CANCEL -> {
                 cancelAllHolds()
+                fretPointerId = -1; fretFlickId = -1; fretSurface.pressed = -1
                 pointerKeys.clear()
                 releaseShiftKeyPress()
                 // stage3/item C — keyboard.html's own hard-won touchcancel
@@ -5765,6 +5875,15 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  real suggestion-accept path ([acceptSuggestion]) without simulating a
      *  full touch sequence over a real suggestion-strip rect. */
     internal fun acceptSuggestionForTest(word: String) = acceptSuggestion(word)
+
+    /** Release of a touch that began on the key row under a fret word: true (and the word inserted) when it flicked up. */
+    private fun fretFlickFired(ux: Float, uy: Float): Boolean {
+        val seg = fretFlickSeg
+        fretFlickId = -1; fretFlickSeg = -1
+        if (!fretShown() || !fretSurface.isFlick(ux - fretFlickX, uy - fretFlickY)) return false
+        fretAccept(seg)
+        return true
+    }
 
     private fun onKeyDown(k: PortraitKeyPlan.KeySlot, pointerId: Int, x: Float, y: Float) {
         when (k.kind) {
@@ -7349,14 +7468,18 @@ class NativeKeyboardView @JvmOverloads constructor(
         val provider = keyNodeProvider ?: KeyGridNodeProvider().also { keyNodeProvider = it }
         val idx = when (event.action) {
             MotionEvent.ACTION_HOVER_EXIT -> -1
-            else -> keyAt(toDesignX(event.x), toDesignY(event.y))
+            else -> {
+                val hx = toDesignX(event.x); val hy = toDesignY(event.y)
+                val fi = if (fretSurface.active && fretShown()) fretSurface.plateAt(hx, hy) else -1
+                if (fi >= 0) fretNodeId(fi) else keyAt(hx, hy)
+            }
         }
         if (idx != hoveredKeyIndex) {
-            if (hoveredKeyIndex in keys.indices) {
+            if (hoveredKeyIndex >= 0 && hoveredKeyIndex != shiftNodeId()) {
                 sendA11yEventForVirtualKey(hoveredKeyIndex, AccessibilityEvent.TYPE_VIEW_HOVER_EXIT)
             }
             hoveredKeyIndex = idx
-            if (idx in keys.indices) {
+            if (idx >= 0 && idx != shiftNodeId()) {
                 sendA11yEventForVirtualKey(idx, AccessibilityEvent.TYPE_VIEW_HOVER_ENTER)
             }
         }
@@ -7383,6 +7506,32 @@ class NativeKeyboardView @JvmOverloads constructor(
         SHIFT_LOCKED -> "shift, locked"
         SHIFT_ON -> "shift, on"
         else -> "shift, off"
+    }
+
+    /** Fret word [i] is virtual node `keys.size + 1 + i` (right after the shift node); -1 when [id] is not one. */
+    private fun fretNodeId(i: Int): Int = keys.size + 1 + i
+    private fun fretNodeIndex(id: Int): Int {
+        val i = id - keys.size - 1
+        return if (i >= 0 && fretShown() && i < fretSurface.segs.size) i else -1
+    }
+
+    private fun createFretNodeInfo(i: Int): AccessibilityNodeInfo? {
+        val seg = fretSurface.segs.getOrNull(i) ?: return null
+        val pr = fretSurface.plateRect(seg)
+        val info = AccessibilityNodeInfo.obtain(this, fretNodeId(i))
+        info.contentDescription = context.getString(R.string.fret_suggestion_cd, seg.word)
+        info.className = "android.widget.Button"
+        info.isClickable = true; info.isEnabled = true; info.isVisibleToUser = true
+        val inParent = Rect(
+            (pr.left * scale + xOffset).roundToInt(), (pr.top * scale).roundToInt(),
+            (pr.right * scale + xOffset).roundToInt(), (pr.bottom * scale).roundToInt(),
+        )
+        info.setBoundsInParent(inParent)
+        val loc = IntArray(2)
+        getLocationOnScreen(loc)
+        info.setBoundsInScreen(Rect(loc[0] + inParent.left, loc[1] + inParent.top, loc[0] + inParent.right, loc[1] + inParent.bottom))
+        info.addAction(AccessibilityNodeInfo.ACTION_CLICK)
+        return info
     }
 
     private fun createShiftNodeInfo(): AccessibilityNodeInfo? {
@@ -7458,9 +7607,11 @@ class NativeKeyboardView @JvmOverloads constructor(
                 val info = AccessibilityNodeInfo.obtain(this@NativeKeyboardView)
                 for (i in keys.indices) info.addChild(this@NativeKeyboardView, i)
                 if (shiftTileRectPx() != null) info.addChild(this@NativeKeyboardView, shiftNodeId())
+                if (fretShown()) for (i in fretSurface.segs.indices) info.addChild(this@NativeKeyboardView, fretNodeId(i))
                 return info
             }
             if (virtualViewId == shiftNodeId()) return createShiftNodeInfo()
+            fretNodeIndex(virtualViewId).let { fi -> if (fi >= 0) return createFretNodeInfo(fi) }
             val k = keys.getOrNull(virtualViewId) ?: return null
             val rectPx = keyRectPx(k)
             val info = AccessibilityNodeInfo.obtain(this@NativeKeyboardView, virtualViewId)
@@ -7509,6 +7660,9 @@ class NativeKeyboardView @JvmOverloads constructor(
                 return true
             }
             if (action != AccessibilityNodeInfo.ACTION_CLICK) return false
+            fretNodeIndex(virtualViewId).let { fi ->
+                if (fi >= 0) { fretAccept(fi); sendA11yEventForVirtualKey(virtualViewId, AccessibilityEvent.TYPE_VIEW_CLICKED); return true }
+            }
             if (virtualViewId == shiftNodeId() && shiftTileRectPx() != null) {
                 // A click has no press/release pair: the plain-tap path, which
                 // locks on a quick second click and releases a lock on any.

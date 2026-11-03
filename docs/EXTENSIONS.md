@@ -42,7 +42,7 @@ Rules that shape everything:
 Copy the starter and change it:
 
 ```sh
-cp -r clackpad/extensions-sdk/templates/hello my-ext
+cp -r clackpad/extensions-sdk/templates/hello my-ext   # or templates/theme for a theme pack
 cd my-ext
 ```
 
@@ -108,7 +108,9 @@ Package limits: at most **5 MB** packed, **200** entries, **16 MB** unpacked in 
 "contributes": { "theme": [ { "file": "themes/dusk.json" } ] }
 ```
 
-Each entry gives exactly one of `file` (path to a `clackpad-theme/1` JSON in the package) or `pack` (the theme inline). Max 4. The host's theme engine validates and registers the pack while the extension is enabled and unregisters it when it is disabled or removed. The theme format belongs to the theme engine; see `clackpad/extensions-sdk/schemas/theme.schema.link.json`.
+Each entry gives exactly one of `file` (path to a `clackpad-theme/1` JSON in the package) or `pack` (the theme inline). Max 4. The pack's format key is `"format": "clackpad-theme/1"` and the file is checked at install by the theme engine's own parser ([THEMING.md](THEMING.md) has the format); a pack the engine would reject refuses the package.
+
+While the extension is enabled each pack is registered with `ThemeRegistry` (owner = the extension id) and appears in **Settings > Appearance > Theme**, where the user selects it like any theme. Disabling, removing or Safe mode unregisters it; if it was the active theme the choice resets to Default. The keyboard learns of it through the same snapshot file as every other contribution. An extension cannot take a built-in theme id or another owner's. Starter: `clackpad/extensions-sdk/templates/theme`.
 
 ### `toolsTab`: a Tools Panel tab
 
@@ -170,6 +172,9 @@ Configures the keyboard's built-in **frets** suggestion surface (the silver bars
 | `gesture` | `tap`, `flick-up`, `both` | `tap` |
 | `showOnLandscape` | boolean | `true` |
 | `acceptSource` | `host` only | `host` |
+| `replaceStrip` | boolean: the strip's candidate chips give way while the frets show the words | `false` |
+
+How the host draws it (the extension supplies only the table above): up to `maxCandidates` of the words the strip already holds (the typed word excluded) sit on the fret above the key of the letter that follows the typed prefix (typed `th`, candidate `that` -> over `A`), one short word per bar segment, as a raised plate on the bar; a taken spot slides the word along its bar, then to the widest free stretch, then truncates with an ellipsis (min 44 dp wide), and anything that fits nowhere is dropped. `gesture` `tap` inserts on a tap of the plate; `flick-up` inserts when a flick up starts on the key row under the word (that key does not type); `both` allows either. Insertion goes through the exact path of a strip tap (autocorrect, space, learning, privacy). Nothing shows in password, incognito or never-learn fields, with Safe mode, on the Katli board, or while a chip owns the strip. Skins without visible frets get the same plate on a thin neutral backing; each word is a TalkBack node ("Suggestion: word"). The tap zone is the bar plus at most 14 dp (7 above and 7 below): that strip of key edge beside a word is the price of the thin bar; every other key tap is unaffected. With no such extension enabled none of this code runs.
 
 ### `settingsPage`: option fields
 

@@ -93,7 +93,14 @@ object ThemeApply {
         val id = p.getString(ThemeStore.ACTIVE_KEY, "") ?: ""
         if (id.isBlank() || id == ThemeRegistry.DEFAULT_ID) return p
         ThemeStore.ensureLoaded(context)
-        val ov = ThemeRegistry.get(id)?.overrides ?: return p
+        var entry = ThemeRegistry.get(id)
+        // An id nobody here knows, or one an extension supplied, is checked against the extension snapshot (one stat):
+        // a keyboard process that started after the install learns the theme; a disabled extension's theme goes away.
+        if (entry == null || entry.source == ThemeSource.EXTENSION) {
+            ExtensionThemes.sync(context)
+            entry = ThemeRegistry.get(id)
+        }
+        val ov = entry?.overrides ?: return p
         return if (ov.isEmpty()) p else ThemedPrefs(p, ov)
     }
 }
