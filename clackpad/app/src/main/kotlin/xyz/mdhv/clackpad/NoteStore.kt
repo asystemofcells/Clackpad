@@ -35,6 +35,7 @@ class NoteStore(val dir: File, private val clock: () -> Long = System::currentTi
         const val TRASH_KEEP_MS = 7L * 24 * 60 * 60 * 1000
         private const val TMP = ".tmp"
         private const val TRASH = ".trash"
+        private const val CANVAS_FILE = ".canvas.json"
 
         @Volatile private var shared: NoteStore? = null
 
@@ -96,9 +97,10 @@ class NoteStore(val dir: File, private val clock: () -> Long = System::currentTi
         Note(id, body, NoteFormat.createdFromId(id) ?: modified, modified, meta)
     }.getOrNull()
 
-    /** Create a note. [meta] is the optional front matter (title/source/from). Null if too large. */
-    fun create(body: String, meta: Map<String, String> = emptyMap()): Note? = synchronized(lock) {
-        val now = clock()
+    /** Create a note. [meta] is the optional front matter (title/source/from). [createdAt]/[modifiedAt] let an
+     *  import keep a file's own dates. Null if too large. */
+    fun create(body: String, meta: Map<String, String> = emptyMap(), createdAt: Long? = null, modifiedAt: Long? = null): Note? = synchronized(lock) {
+        val now = createdAt ?: clock()
         val base = NoteFormat.idFor(now, body, meta[NoteFormat.KEY_TITLE])
         var id = base
         var n = 2
@@ -107,6 +109,7 @@ class NoteStore(val dir: File, private val clock: () -> Long = System::currentTi
         if (text.toByteArray(StandardCharsets.UTF_8).size > MAX_BYTES) return null
         dir.mkdirs()
         atomicWrite(file(id), text)
+        modifiedAt?.let { file(id).setLastModified(it) }
         read(file(id))
     }
 
@@ -183,6 +186,32 @@ class NoteStore(val dir: File, private val clock: () -> Long = System::currentTi
         var n = 0
         trashDir.listFiles()?.forEach { if (it.isFile && it.lastModified() < cutoff && it.delete()) n++ }
         n
+    }
+
+    // ── canvas sidecar ──
+
+    private val canvasFile get() = File(dir, CANVAS_FILE)
+
+    /**
+     * The Canvas view's board: where each note's card sits, plus the board settings. One hidden JSON sidecar
+     * (`.canvas.json`, schema in [CanvasJson]) beside the notes, so the notes stay bare Markdown and "export is
+     * copy the folder" still holds. No file = an empty board (every note is then auto-placed by [CanvasReconcile]);
+     * an unreadable file is parked as `.canvas.json.bad` and also reads as empty, so damage never blocks Notes.
+     */
+    fun loadCanvas(): CanvasState = synchronized(lock) {
+        val f = canvasFile
+        if (!f.isFile) return CanvasState()
+        val text = runCatching { String(f.readBytes(), StandardCharsets.UTF_8) }.getOrNull()
+        CanvasJson.parse(text.orEmpty()) ?: run {
+            runCatching { Files.move(f.toPath(), File(dir, "$CANVAS_FILE.bad").toPath(), StandardCopyOption.REPLACE_EXISTING) }
+            CanvasState()
+        }
+    }
+
+    /** Persist [state] atomically. */
+    fun saveCanvas(state: CanvasState) = synchronized(lock) {
+        runCatching { atomicWrite(canvasFile, CanvasJson.write(state)) }
+        Unit
     }
 
     /**

@@ -20,4 +20,10 @@
          as action_edit_trackpad_row above. -->
     <item name="action_lock_caps" type="id" />
     <item name="action_unlock_caps" type="id" />
+
+    <!-- The Notes canvas card's custom TalkBack actions: nudge a card across the board without dragging it. -->
+    <item name="action_card_left" type="id" />
+    <item name="action_card_right" type="id" />
+    <item name="action_card_up" type="id" />
+    <item name="action_card_down" type="id" />
 </resources>
