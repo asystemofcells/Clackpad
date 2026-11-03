@@ -310,17 +310,13 @@ class AnalyticsActivityTest {
         assertEquals(GameActivity::class.java.name, shadowOf(a).nextStartedActivity.component!!.className)
     }
 
-    @Test fun `the section pill goes to Settings and the Dictionary and Trends is selected`() {
+    @Test fun `the header has no section pill, only back, the title and Export`() {
         populate()
         val a = open()
-        assertTrue(byDesc(a, "Analytics and Trends")!!.contentDescription.toString().endsWith("selected"))
-        byDesc(a, "Customization")!!.performClick()
-        val i = shadowOf(a).nextStartedActivity
-        assertEquals(SettingsActivity::class.java.name, i.component!!.className)
-        assertTrue(i.flags and Intent.FLAG_ACTIVITY_CLEAR_TOP != 0 && i.flags and Intent.FLAG_ACTIVITY_SINGLE_TOP != 0)
-        val b = open()
-        byDesc(b, "Dictionary and Thesaurus")!!.performClick()
-        assertEquals(DictionaryActivity::class.java.name, shadowOf(b).nextStartedActivity.component!!.className)
+        assertNull(byDesc(a, "Customization"))
+        assertNull(byDesc(a, "Dictionary and Thesaurus"))
+        assertNull(byDesc(a, "Analytics and Trends"))
+        assertNotNull(byDesc(a, "Back"))
     }
 
     // ───────────────────────── the switches and delete ─────────────────────────

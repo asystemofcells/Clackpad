@@ -3,22 +3,18 @@ package xyz.mdhv.clackpad
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 
 /**
- * item2-a — the Config|Word pill in DictionaryActivity's header: "Config"
- * must be present, clickable, and hand off to SettingsActivity. Also serves
- * as a smoke test for the wider onCreate rewrite (item1-c/item2-c/d/e/f):
- * building the Activity end to end must not crash.
+ * The Dictionary header is back arrow, title and Review: no Config | Word pill (the Settings home tiles are the way
+ * between sections). Also a smoke test for the wider onCreate rewrite: building the Activity end to end must not crash.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -31,31 +27,14 @@ class DictionaryHeaderTest {
     }
 
     @Test
-    fun `Config pill is present, clickable, and opens Settings`() {
+    fun `the header has no Config or Word pill`() {
         val controller = Robolectric.buildActivity(DictionaryActivity::class.java).setup()
         val activity = controller.get()
         ShadowLooper.idleMainLooper()
 
-        val views = findAll(activity.window.decorView)
-        val configLabel = views.filterIsInstance<TextView>().firstOrNull { it.text.toString() == "Config" }
-        assertNotNull("expected a 'Config' label in the header pill", configLabel)
-        assertTrue("the 'Config' label must be clickable", configLabel!!.isClickable)
-
-        configLabel.performClick()
-
-        val started = shadowOf(activity).nextStartedActivity
-        assertNotNull("expected startActivity to have been called", started)
-        assertEquals(SettingsActivity::class.java.name, started!!.component!!.className)
-    }
-
-    @Test
-    fun `the Word segment is present and reads as selected`() {
-        val controller = Robolectric.buildActivity(DictionaryActivity::class.java).setup()
-        val activity = controller.get()
-        ShadowLooper.idleMainLooper()
-
-        val views = findAll(activity.window.decorView)
-        val wordLabel = views.filterIsInstance<TextView>().firstOrNull { it.text.toString() == "Word" }
-        assertNotNull("expected a 'Word' label in the header pill", wordLabel)
+        val labels = findAll(activity.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }
+        assertFalse("no Config segment", labels.contains("Config"))
+        assertFalse("no Word segment", labels.contains("Word"))
+        assertTrue("the title and Review remain", labels.contains("Dictionary") && labels.contains("Review"))
     }
 }

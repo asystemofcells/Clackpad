@@ -122,7 +122,6 @@
     <string name="s_colour_blind_preview">Vista previa para daltonismo</string>
     <string name="s_colour_shift">Cambio de color</string>
     <string name="s_common_names">Nombres comunes</string>
-    <string name="s_config">Ajustes</string>
     <string name="s_continue_lists">Continuar listas</string>
     <string name="s_copy_paste">Copiar / Pegar</string>
     <string name="s_correction_strength">Intensidad de corrección</string>
@@ -384,7 +383,6 @@
     <string name="s_trackpad_row_spacing">Espaciado de la fila del trackpad</string>
     <string name="s_trackpad_shape">Forma del trackpad</string>
     <string name="s_translate_as_you_type">Traducir mientras escribes</string>
-    <string name="s_trends">Tendencias</string>
     <string name="s_trit">Trit</string>
     <string name="s_tritanopia">Tritanopía</string>
     <string name="s_troubleshooting">Solución de problemas</string>
@@ -466,7 +464,6 @@
     <string name="dict_pos_adjective">adjetivo</string>
     <string name="dict_pos_adverb">adverbio</string>
     <string name="dict_copied">Copiado «%1$s»</string>
-    <string name="dict_language_desc">Idioma del diccionario: %1$s</string>
     <string name="dict_no_stroke_data">Sin datos de trazos para %1$s</string>
     <string name="an_export_desc">Exporta tus analíticas como archivo o compártelas</string>
     <string name="an_before_counted">Antes de contar nada</string>
@@ -610,4 +607,19 @@
         <item quantity="one">%d día activo</item>
         <item quantity="other">%d días activos</item>
     </plurals>
+    <string name="lang_en">Inglés</string>
+    <string name="lang_de">Alemán</string>
+    <string name="lang_fr">Francés</string>
+    <string name="lang_it">Italiano</string>
+    <string name="lang_es">Español</string>
+    <string name="lang_ja">Japonés</string>
+    <string name="lang_ko">Coreano</string>
+    <string name="lang_zh">Chino</string>
+    <string name="lang_ar">Árabe</string>
+    <string name="tile_notes_sub">Apunta, enlaza, grafo</string>
+    <string name="tile_notes_desc">Notas. Apunta ideas, enlázalas y mira el grafo.</string>
+    <string name="tile_extensions">Extensiones</string>
+    <string name="tile_extensions_sub">Complementos</string>
+    <string name="tile_extensions_desc">Extensiones. Complementos para Clackpad.</string>
+    <string name="ext_empty">Aún no hay extensiones</string>
 </resources>

@@ -122,7 +122,6 @@
     <string name="s_colour_blind_preview">रंग-अंधता पूर्वावलोकन</string>
     <string name="s_colour_shift">रंग बदलाव</string>
     <string name="s_common_names">आम नाम</string>
-    <string name="s_config">कॉन्फ़िग</string>
     <string name="s_continue_lists">सूचियाँ जारी रखें</string>
     <string name="s_copy_paste">कॉपी / पेस्ट</string>
     <string name="s_correction_strength">सुधार की तीव्रता</string>
@@ -384,7 +383,6 @@
     <string name="s_trackpad_row_spacing">ट्रैकपैड पंक्ति की दूरी</string>
     <string name="s_trackpad_shape">ट्रैकपैड का आकार</string>
     <string name="s_translate_as_you_type">टाइप करते समय अनुवाद</string>
-    <string name="s_trends">रुझान</string>
     <string name="s_trit">ट्रि</string>
     <string name="s_tritanopia">ट्रिटानोपिया</string>
     <string name="s_troubleshooting">समस्या निवारण</string>
@@ -466,7 +464,6 @@
     <string name="dict_pos_adjective">विशेषण</string>
     <string name="dict_pos_adverb">क्रिया-विशेषण</string>
     <string name="dict_copied">“%1$s” कॉपी किया गया</string>
-    <string name="dict_language_desc">शब्दकोश की भाषा: %1$s</string>
     <string name="dict_no_stroke_data">%1$s के लिए स्ट्रोक डेटा नहीं है</string>
     <string name="an_export_desc">अपने विश्लेषण को फ़ाइल के रूप में निर्यात करें या साझा करें</string>
     <string name="an_before_counted">कुछ भी गिनने से पहले</string>
@@ -610,4 +607,19 @@
         <item quantity="one">%d सक्रिय दिन</item>
         <item quantity="other">%d सक्रिय दिन</item>
     </plurals>
+    <string name="lang_en">अंग्रेज़ी</string>
+    <string name="lang_de">जर्मन</string>
+    <string name="lang_fr">फ़्रेंच</string>
+    <string name="lang_it">इतालवी</string>
+    <string name="lang_es">स्पेनिश</string>
+    <string name="lang_ja">जापानी</string>
+    <string name="lang_ko">कोरियाई</string>
+    <string name="lang_zh">चीनी</string>
+    <string name="lang_ar">अरबी</string>
+    <string name="tile_notes_sub">लिखें, जोड़ें, ग्राफ़</string>
+    <string name="tile_notes_desc">नोट्स। विचार लिखें, उन्हें जोड़ें और ग्राफ़ देखें।</string>
+    <string name="tile_extensions">एक्सटेंशन</string>
+    <string name="tile_extensions_sub">ऐड-ऑन</string>
+    <string name="tile_extensions_desc">एक्सटेंशन। Clackpad के लिए ऐड-ऑन।</string>
+    <string name="ext_empty">अभी कोई एक्सटेंशन नहीं</string>
 </resources>

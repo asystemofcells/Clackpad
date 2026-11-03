@@ -122,7 +122,6 @@
     <string name="s_colour_blind_preview">Vorschau bei Farbfehlsichtigkeit</string>
     <string name="s_colour_shift">Farbwechsel</string>
     <string name="s_common_names">Häufige Namen</string>
-    <string name="s_config">Setup</string>
     <string name="s_continue_lists">Listen fortsetzen</string>
     <string name="s_copy_paste">Kopieren / Einfügen</string>
     <string name="s_correction_strength">Korrekturstärke</string>
@@ -384,7 +383,6 @@
     <string name="s_trackpad_row_spacing">Abstand der Trackpad-Zeile</string>
     <string name="s_trackpad_shape">Trackpad-Form</string>
     <string name="s_translate_as_you_type">Beim Tippen übersetzen</string>
-    <string name="s_trends">Trends</string>
     <string name="s_trit">Trit</string>
     <string name="s_tritanopia">Tritanopie</string>
     <string name="s_troubleshooting">Fehlerbehebung</string>
@@ -466,7 +464,6 @@
     <string name="dict_pos_adjective">Adjektiv</string>
     <string name="dict_pos_adverb">Adverb</string>
     <string name="dict_copied">„%1$s“ kopiert</string>
-    <string name="dict_language_desc">Wörterbuchsprache: %1$s</string>
     <string name="dict_no_stroke_data">Keine Strichdaten für %1$s</string>
     <string name="an_export_desc">Analyse als Datei exportieren oder teilen</string>
     <string name="an_before_counted">Bevor etwas gezählt wird</string>
@@ -610,4 +607,19 @@
         <item quantity="one">%d aktiver Tag</item>
         <item quantity="other">%d aktive Tage</item>
     </plurals>
+    <string name="lang_en">Englisch</string>
+    <string name="lang_de">Deutsch</string>
+    <string name="lang_fr">Französisch</string>
+    <string name="lang_it">Italienisch</string>
+    <string name="lang_es">Spanisch</string>
+    <string name="lang_ja">Japanisch</string>
+    <string name="lang_ko">Koreanisch</string>
+    <string name="lang_zh">Chinesisch</string>
+    <string name="lang_ar">Arabisch</string>
+    <string name="tile_notes_sub">Notieren, verknüpfen, Graph</string>
+    <string name="tile_notes_desc">Notizen. Ideen notieren, verknüpfen und den Graphen ansehen.</string>
+    <string name="tile_extensions">Erweiterungen</string>
+    <string name="tile_extensions_sub">Add-ons</string>
+    <string name="tile_extensions_desc">Erweiterungen. Add-ons für Clackpad.</string>
+    <string name="ext_empty">Noch keine Erweiterungen</string>
 </resources>
