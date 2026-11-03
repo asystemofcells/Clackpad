@@ -18,6 +18,7 @@ This document is the reference. Everything here is enforced by the app at instal
 - [Versioning and compatibility](#versioning-and-compatibility)
 - [Security model: what extensions can not do](#security-model)
 - [Legal and IP note for fan-made extensions](#legal-and-ip-note)
+- [Worked examples: two installable extensions](#worked-examples)
 
 ## Concepts
 
@@ -138,7 +139,7 @@ UI elements (max 60 per tab, nesting at most 3):
 | `button` | `label` (40), `action`, `params`, `primary` | runs the named action |
 | `row` | `children`: 1 to 3 buttons | buttons side by side |
 | `list` | `items`: 1 to 24 of `{label (60), action, params}` | each row is a 48 dp tap target |
-| `field` | `config` (a config key), `label` | shows the option's current value; tap opens the extension's page in Settings (a tab cannot host a text field, since the panel *is* the keyboard) |
+| `field` | `config` (a config key), `label`, optional `empty` (40) | shows the option's current value (a `folder` option shows its folder name); `empty` replaces "label: not set" while it is empty, e.g. "Not connected"; tap opens the extension's page in Settings (a tab cannot host a text field, since the panel *is* the keyboard) |
 | `divider` | | |
 
 `params` is up to 8 `{key: string}` pairs (value max 200), exposed to the action as `{{param.key}}`. Every `action` must name an action declared in the same manifest. All targets are at least 44 dp.
@@ -170,6 +171,11 @@ Configures the keyboard's built-in **frets** suggestion surface (the silver bars
 | `gesture` | `tap`, `flick-up`, `both` | `tap` |
 | `showOnLandscape` | boolean | `true` |
 | `acceptSource` | `host` only | `host` |
+| `layout` | `even` (spread over the chosen frets), `above-next-letter` (each candidate over the key it would type next) | `even` |
+| `keepStrip` | boolean: keep the built-in suggestion strip (false lets the frets replace it) | `true` |
+| `fromConfig` | `{surface field: config key}`: the user's option overrides the declared value. Bindable: `fontSize`, `maxCandidates` (number options), `colorRole`, `gesture`, `layout` (choice options whose values are the field's values), `keepStrip`, `showOnLandscape` (toggles) | none |
+
+The host reads the effective values with `SuggestionSurfaceSpec.resolved(config)`; a stored value that does not fit falls back to the declared one.
 
 ### `settingsPage`: option fields
 
@@ -187,10 +193,11 @@ Common keys: `id` (unique, `[a-z][A-Za-z0-9_-]{0,31}`), `type`, optional `label`
 |---|---|---|---|
 | `insertText` | `template` | types the expanded text into the focused field | variables' permissions |
 | `openUri` | `uriTemplate` | opens a link with `ACTION_VIEW` | `uri:<scheme>` |
-| `saveToFolder` | `folder` (a `folder` config key), `fileName` (template, default `{{title}}.md`), `template`, `mode` `create` or `append` | writes a text file into the folder the user granted | `folder:write` |
+| `saveToFolder` | `folder` (a `folder` config key), `fileName` (template, default `{{title}}.md`), `template`, `mode` `create` or `append`, or instead of `mode` `appendWhen` `{"config": key, "in": [values]}` (append while that choice option holds one of the values, else create) | writes a text file into the folder the user granted | `folder:write` |
 | `share` | `template`, `subject` | system share sheet (`ACTION_SEND`, text/plain) | variables' permissions |
 | `copyToClipboard` | `template` | puts the expanded text on the clipboard | `clipboard` |
 | `launchExtensionPage` | `page` (an `.html` in the package) | opens the sandboxed page | none |
+| `openSettings` | none | opens this extension's own screen in Clackpad Settings (its options and permissions), e.g. a "Connect" button | none |
 
 `openUri` schemes are limited to `obsidian`, `logseq`, `https`, `mailto`, `geo`; the template must start with the scheme as literal text (never a variable), and the matching `uri:<scheme>` permission must be declared.
 
@@ -205,6 +212,12 @@ Common keys: `id` (unique, `[a-z][A-Za-z0-9_-]{0,31}`), `type`, optional `label`
 | `{{date}}` `{{time}}` `{{datetime}}` | `2026-01-31`, `14:05`, `2026-01-31 14:05` (device time zone) | none |
 | `{{config.key}}` | the option's current value (a `folder` option expands to empty) | none |
 | `{{param.key}}` | a parameter passed by the button or page, else empty | none |
+
+### Sections and option templates
+
+- **Sections** show text depending on an option, decided before any value is inserted (so typed text can never open or close one): `{{#config.key}}..{{/config.key}}` when a toggle is on or a text option is non-empty, `{{#config.key=value}}..{{/config.key=value}}` when a choice equals `value`, `{{^config.key}}..{{/config.key}}` for the opposite. They nest and work in every template, including `fileName` and `uriTemplate`.
+- **Option templates**: a `text` option with `"template": true` holds a small template (only `{{title}}`, `{{date}}`, `{{time}}`, `{{datetime}}`, `{{param.x}}`) that is expanded one level wherever `{{config.key}}` uses it, so the user can choose a file-name pattern. It can never reach typed text, the clipboard or other options; invalid values are refused when saved.
+- A long file name keeps its extension, and `[ ] # ^` are replaced like other reserved characters (a vault's links cannot contain them). `{{title}}` also falls back to the first line of the clipboard when only `{{clipboard}}` is used.
 
 A template that uses a variable without the matching permission is **rejected at install**. If the text is empty (`{{typed}}` with nothing typed) the action refuses rather than sending a blank note.
 
@@ -359,3 +372,30 @@ Clackpad does not ship third-party keyboard layouts, logos, fonts or sounds, and
 - List your `license` in the manifest and ship the licence text of anything you include.
 - **Fan-made, non-commercial**: an extension that imitates the behaviour of a third-party product, or draws on another community's work, belongs in the catalog as `"status": "fan-made", "noncommercial": true`, is distributed free, and says so in its description. The catalog shows a `fan-made` chip and `non-commercial` label, and the app never bundles it.
 - Catalog maintainers may refuse or remove an entry that bundles third-party assets or misuses a name; the app also lets users install from anywhere, at their own risk, with a stronger warning.
+
+## Worked examples
+
+Two real extensions live in the repository's `extensions/` folder. They are **not** bundled in the app: they are built to `.cpx`, listed in `extensions/index.json` and meant to be published in the separate `clackpad-extensions` repository. `extensions/build.sh` validates, packs deterministically and regenerates the index; `ExampleExtensionsTest` installs the committed packages and checks what they do.
+
+### Example 1: Fret suggestions (BB-style) (`extensions/blackberry-style-frets`)
+
+A pure-configuration extension: no action, no tab, no page. It exists to show how an extension **styles** a host surface without ever seeing text.
+
+- `permissions: ["suggestions:surface"]`: the only permission, and the only thing the user is told at install.
+- `contributes.suggestionSurface` declares the defaults for the `frets` surface. The keyboard supplies the candidates (`acceptSource: "host"`); the extension chooses how many (1 to 5), how they are accepted (tap, flick up, both), where they sit (`layout`: above the likely next letter, or evenly), whether the old strip stays (`keepStrip`), font size, colour role and landscape.
+- `contributes.settingsPage` declares seven option fields, and `fromConfig` ties each surface field to the option that drives it. That is why the extension needs no code: the host resolves `maxCandidates` from the `count` option, `layout` from `placement`, and so on, and a value that does not fit falls back to the declared default.
+- Legal hygiene, as the legal note above asks: the description says "inspired by classic physical-keyboard phones", the `NOTICE.md` states the project is independent, unofficial and non-commercial, trademarks belong to their owners, the icon is drawn from scratch (`extensions/tools/make-icons.sh`), and the catalog entry is `fan-made` + `noncommercial`.
+
+### Example 2: Send to Obsidian (`extensions/send-to-obsidian`)
+
+The most capable declarative extension: options, four actions and a Tools Panel tab, still with no code.
+
+- **Permissions, each used by something visible**: `typed:read` (Send typed text), `clipboard` (Send clipboard), `folder:write` (the vault folder), `uri:obsidian` (Open vault).
+- **How a note reaches the vault**: the `dir` option is a `folder` field. The user picks the vault folder once with the system tree picker; `saveToFolder` writes `.md` files into it, and Obsidian (and its sync) simply sees new files. No plugin, no network. `obsidian://new` would also work, but needs the text in the link; `obsidian://open` is used only by *Open vault*.
+- **Three modes with one action**: `mode` is a `choice` option (`new`, `daily`, `one`). `appendWhen` makes the action append for `daily` and `one` and create otherwise. `fileName` picks the right name option with `{{#config.mode=...}}` sections; the name options are `"template": true` so the user can type `{{date}} {{title}}`. A new note never overwrites (`name (2).md`); an append adds a blank line, then a `## HH:mm` heading and the text.
+- **Optional frontmatter**: a `{{#config.frontmatter}}` section wraps the `---` block (only for new notes); a nested `{{#config.tags}}` section drops the `tags:` line when the option is empty.
+- **Privacy**: both send actions use `{{typed}}` / `{{clipboard}}`, so the privacy gate refuses them in password, incognito and never-learn fields. *Open vault* uses neither and works everywhere. Text is read only when the user taps.
+- **The tab**: a `field` bound to the `dir` option is the status row (`Vault: <folder>` or, via `empty`, `Not connected`); buttons run `sendTyped`, `sendClipboard`, `openInObsidian`; `connect` is an `openSettings` action that opens the extension's screen, where the folder picker lives (a tab cannot host a picker, since the panel is the keyboard).
+- Not affiliated with Obsidian: the description and `NOTICE.md` say so, the icon is original, and the catalog status is `community`.
+
+Build and check both: `extensions/build.sh` (add `--check` in CI); the tests are `tests/extensions-examples.test.js` and `ExampleExtensionsTest`.

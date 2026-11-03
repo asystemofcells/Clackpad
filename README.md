@@ -30,6 +30,9 @@ Developers: [`docs/EXTENSIONS.md`](docs/EXTENSIONS.md) (reference and 10-minute
 quick start), [`docs/EXTENSIONS_CATALOG.md`](docs/EXTENSIONS_CATALOG.md), and the
 SDK in [`clackpad/extensions-sdk/`](clackpad/extensions-sdk/) (`validate.mjs`,
 `pack.mjs`, JSON Schemas, a `hello` starter). `npm test` covers the validator.
+Two worked, annotated examples (fret suggestions and Send to Obsidian) are at the end of
+[`docs/EXTENSIONS.md`](docs/EXTENSIONS.md#worked-examples); their source packages, built `.cpx`
+files and catalog index are in [`extensions/`](extensions/) (not bundled in the app).
 
 ## Web configurator (Studio)
 

@@ -63,6 +63,8 @@ data class ConfigField(
     val min: Double? = null,
     val max: Double? = null,
     val maxLength: Int = 200,
+    /** A text option whose value is itself a small template (`{{date}} {{title}}`), expanded when `{{config.key}}` uses it. */
+    val template: Boolean = false,
 )
 
 sealed class UiNode {
@@ -71,7 +73,7 @@ sealed class UiNode {
     data class Row(val children: List<Button>) : UiNode()
     data class ListNode(val items: List<ListItem>) : UiNode()
     /** A text option bound to config [key]: shown read-only on the panel; edited in the extension's page in Settings. */
-    data class Field(val key: String, val label: String) : UiNode()
+    data class Field(val key: String, val label: String, val empty: String = "") : UiNode()
     object Divider : UiNode()
 }
 
@@ -88,13 +90,18 @@ sealed class ActionSpec {
     data class SaveToFolder(
         override val id: String, override val label: String, override val quick: Boolean,
         val folderKey: String, val fileName: String, val template: String, val append: Boolean,
+        /** Append only when the choice option [appendKey] currently holds one of [appendIn] (else a new file is created). */
+        val appendKey: String? = null, val appendIn: List<String> = emptyList(),
     ) : ActionSpec()
+    /** Opens this extension's own page in Clackpad Settings (its options and permissions). No data leaves; needs no permission. */
+    data class OpenSettings(override val id: String, override val label: String, override val quick: Boolean) : ActionSpec()
     data class Share(override val id: String, override val label: String, override val quick: Boolean, val template: String, val subject: String) : ActionSpec()
     data class Copy(override val id: String, override val label: String, override val quick: Boolean, val template: String) : ActionSpec()
     data class LaunchPage(override val id: String, override val label: String, override val quick: Boolean, val page: String) : ActionSpec()
     val typeName: String get() = when (this) {
         is InsertText -> "insertText"; is OpenUri -> "openUri"; is SaveToFolder -> "saveToFolder"
         is Share -> "share"; is Copy -> "copyToClipboard"; is LaunchPage -> "launchExtensionPage"
+        is OpenSettings -> "openSettings"
     }
 }
 
@@ -107,7 +114,37 @@ data class SuggestionSurfaceSpec(
     val gesture: String,
     val showOnLandscape: Boolean,
     val acceptSource: String,
-)
+    /** `even` (candidates spread across the chosen frets) or `above-next-letter` (each over the key it would type next). */
+    val layout: String = "even",
+    /** True keeps the built-in strip beside the frets; false lets the extension's frets replace it. */
+    val keepStrip: Boolean = true,
+    /** Surface field -> config key: the user's option overrides the declared value (see [resolved]). */
+    val fromConfig: Map<String, String> = emptyMap(),
+) {
+    /** The effective values once the user's options are applied; a value that does not fit its field falls back to the declared one. */
+    fun resolved(config: Map<String, String>): SuggestionSurfaceSpec {
+        fun v(field: String) = fromConfig[field]?.let { config[it] }
+        return copy(
+            fontSizeSp = v("fontSize")?.toDoubleOrNull()?.toInt()?.takeIf { it in 8..18 } ?: fontSizeSp,
+            colorRole = v("colorRole")?.takeIf { it in COLOR_ROLES } ?: colorRole,
+            maxCandidates = v("maxCandidates")?.toDoubleOrNull()?.toInt()?.takeIf { it in 1..5 } ?: maxCandidates,
+            gesture = v("gesture")?.takeIf { it in GESTURES } ?: gesture,
+            layout = v("layout")?.takeIf { it in LAYOUTS } ?: layout,
+            keepStrip = v("keepStrip")?.let { it == "true" } ?: keepStrip,
+            showOnLandscape = v("showOnLandscape")?.let { it == "true" } ?: showOnLandscape,
+        )
+    }
+    companion object {
+        val COLOR_ROLES = setOf("text", "accent", "dim")
+        val GESTURES = setOf("tap", "flick-up", "both")
+        val LAYOUTS = setOf("even", "above-next-letter")
+        /** The surface fields a config option may drive, and the config type each one needs. */
+        val BINDABLE = mapOf(
+            "fontSize" to ConfigType.NUMBER, "maxCandidates" to ConfigType.NUMBER, "colorRole" to ConfigType.CHOICE,
+            "gesture" to ConfigType.CHOICE, "layout" to ConfigType.CHOICE, "keepStrip" to ConfigType.TOGGLE, "showOnLandscape" to ConfigType.TOGGLE,
+        )
+    }
+}
 
 data class ThemeContribution(val file: String?, val inlineJson: String?)
 
@@ -152,7 +189,21 @@ object ExtTemplate {
     private val CONFIG_VAR = Regex("""config\.([a-z][A-Za-z0-9_]{0,31})""")
     private val PARAM_VAR = Regex("""param\.([a-z][A-Za-z0-9_]{0,31})""")
 
+    /** `{{#config.key}}..{{/config.key}}` shows its body when the option is on/non-empty; `{{^..}}` when it is not; `=value` tests a choice. */
+    val SECTION_TOKEN = Regex("""([#^/])config\.([a-z][A-Za-z0-9_]{0,31})(?:=([A-Za-z0-9_-]{1,40}))?""")
+    /** Variables a template-valued option (`"template": true`) may use: nothing that reads the user's text or other options. */
+    val RESTRICTED_VARS = setOf("title", "date", "time", "datetime")
+
     fun tokens(template: String): List<String> = TOKEN.findAll(template).map { it.groupValues[1] }.toList()
+
+    fun isSection(token: String) = token.isNotEmpty() && token[0] in "#^/"
+
+    /** Problems of an option value that is itself a template: syntax plus the restricted vocabulary. */
+    fun restrictedProblems(template: String): List<String> {
+        val out = ArrayList(problems(template))
+        for (t in tokens(template)) if (t !in RESTRICTED_VARS && !PARAM_VAR.matches(t)) out += "{{$t}} is not allowed in an option template (only title, date, time, datetime, param.*)"
+        return out
+    }
 
     /** Problems with the template's syntax and variable names alone (permissions are checked separately). */
     fun problems(template: String): List<String> {
@@ -160,14 +211,27 @@ object ExtTemplate {
         if (template.length > ExtensionLimits.MAX_TEMPLATE_CHARS) out += "template longer than ${ExtensionLimits.MAX_TEMPLATE_CHARS} characters"
         val stripped = TOKEN.replace(template, "")
         if (stripped.contains("{{") || stripped.contains("}}")) out += "unbalanced {{ }}"
+        val open = ArrayList<String>()
         for (t in tokens(template)) {
+            if (isSection(t)) {
+                val m = SECTION_TOKEN.matchEntire(t)
+                if (m == null) { out += "bad section {{$t}} (use {{#config.key}}, {{#config.key=value}}, {{^config.key}} and {{/config.key}})"; continue }
+                val id = m.groupValues[2] + (m.groupValues[3].let { if (it.isEmpty()) "" else "=$it" })
+                if (m.groupValues[1] == "/") { if (open.lastOrNull() == id) open.removeAt(open.size - 1) else out += "{{/config.$id}} closes a section that is not open" }
+                else open += id
+                continue
+            }
             if (t in SIMPLE_VARS || CONFIG_VAR.matches(t) || PARAM_VAR.matches(t)) continue
             out += "unknown template variable {{$t}}"
         }
+        if (open.isNotEmpty()) out += "section {{#config.${open.last()}}} is never closed"
+        if (out.size > 8) return out.take(8)
         return out
     }
 
-    fun configKeys(template: String): List<String> = tokens(template).mapNotNull { CONFIG_VAR.matchEntire(it)?.groupValues?.get(1) }
+    fun configKeys(template: String): List<String> = tokens(template).mapNotNull {
+        CONFIG_VAR.matchEntire(it)?.groupValues?.get(1) ?: SECTION_TOKEN.matchEntire(it)?.groupValues?.get(2)
+    }
 
     /** Permissions a template needs: {{typed}} / {{selection}} need `typed:read`; {{clipboard}} needs `clipboard`. */
     fun requiredPermissions(template: String): Set<String> {
@@ -342,7 +406,7 @@ object ExtensionManifestParser {
                 val p = "$path[$i]"
                 val f = a.optJSONObject(i)
                 if (f == null) { err(p, "must be an object"); continue }
-                unknownKeys(f, setOf("key", "type", "label", "default", "options", "min", "max", "maxLength"), p)
+                unknownKeys(f, setOf("key", "type", "label", "default", "options", "min", "max", "maxLength", "template"), p)
                 val key = str(f, "key", "$p.", 32)
                 if (key != null && !KEY.matches(key)) err("$p.key", "must match [a-z][A-Za-z0-9_]{0,31}")
                 if (key != null && out.any { it.key == key }) err("$p.key", "duplicate config key \"$key\"")
@@ -392,7 +456,17 @@ object ExtensionManifestParser {
                     else maxLength = ml
                 }
                 if (default != null && type == ConfigType.TEXT && default.length > maxLength) err("$p.default", "longer than maxLength")
-                out += ConfigField(key, type, label, default, choices, min, max, maxLength)
+                var isTemplate = false
+                if (f.has("template")) {
+                    val tv = f.opt("template")
+                    if (type != ConfigType.TEXT) err("$p.template", "only a text field can be a template")
+                    else if (tv !is Boolean) err("$p.template", "must be true or false")
+                    else {
+                        isTemplate = tv
+                        if (tv && default != null) for (pr in ExtTemplate.restrictedProblems(default)) err("$p.default", pr)
+                    }
+                }
+                out += ConfigField(key, type, label, default, choices, min, max, maxLength, isTemplate)
             }
         }
 
@@ -451,14 +525,28 @@ object ExtensionManifestParser {
                     if (t != null) out += ActionSpec.Share(id, label, quick, t, s)
                 }
                 "saveToFolder" -> {
-                    unknownKeys(a, common + setOf("folder", "fileName", "template", "mode"), path)
+                    unknownKeys(a, common + setOf("folder", "fileName", "template", "mode", "appendWhen"), path)
                     val folder = str(a, "folder", "$path.", 32)
                     val fn = tmpl("fileName", false) ?: "{{title}}.md"
                     val t = tmpl("template")
                     val mode = str(a, "mode", "$path.", 10, false) ?: "create"
                     if (mode != "append" && mode != "create") err("$path.mode", "must be append or create")
-                    if (folder != null && t != null) out += ActionSpec.SaveToFolder(id, label, quick, folder, fn, t, mode == "append")
+                    var aKey: String? = null; var aIn = emptyList<String>()
+                    if (a.has("appendWhen")) {
+                        val aw = a.optJSONObject("appendWhen")
+                        if (aw == null) err("$path.appendWhen", "must be an object {\"config\": key, \"in\": [values]}")
+                        else {
+                            unknownKeys(aw, setOf("config", "in"), "$path.appendWhen")
+                            if (a.has("mode")) err("$path.appendWhen", "use either mode or appendWhen, not both")
+                            aKey = str(aw, "config", "$path.appendWhen.", 32)
+                            val ia = aw.optJSONArray("in")
+                            if (ia == null || ia.length() == 0 || ia.length() > 24) err("$path.appendWhen.in", "1 to 24 option values")
+                            else aIn = (0 until ia.length()).mapNotNull { i -> (ia.opt(i) as? String)?.takeIf { it.length in 1..40 } ?: run { err("$path.appendWhen.in[$i]", "must be a short string"); null } }
+                        }
+                    }
+                    if (folder != null && t != null) out += ActionSpec.SaveToFolder(id, label, quick, folder, fn, t, mode == "append", aKey, aIn)
                 }
+                "openSettings" -> { unknownKeys(a, common, path); out += ActionSpec.OpenSettings(id, label, quick) }
                 "launchExtensionPage" -> {
                     unknownKeys(a, common + "page", path)
                     val pg = str(a, "page", "$path.", ExtensionLimits.MAX_PATH_CHARS)
@@ -522,9 +610,10 @@ object ExtensionManifestParser {
                     }
                 }
                 "field" -> {
-                    unknownKeys(n, setOf("type", "config", "label"), path)
+                    unknownKeys(n, setOf("type", "config", "label", "empty"), path)
                     val k = str(n, "config", "$path.", 32); val l = str(n, "label", "$path.", 40)
-                    if (k != null && l != null) UiNode.Field(k, l) else null
+                    val em = str(n, "empty", "$path.", 40, false).orEmpty()
+                    if (k != null && l != null) UiNode.Field(k, l, em) else null
                 }
                 "divider" -> { unknownKeys(n, setOf("type"), path); UiNode.Divider }
                 null -> null
@@ -550,7 +639,7 @@ object ExtensionManifestParser {
 
         fun surface(s: JSONObject?, path: String, out: MutableList<SuggestionSurfaceSpec>) {
             if (s == null) { err(path, "must be an object"); return }
-            unknownKeys(s, setOf("surface", "fontSize", "colorRole", "maxCandidates", "placement", "gesture", "showOnLandscape", "acceptSource"), path)
+            unknownKeys(s, setOf("surface", "fontSize", "colorRole", "maxCandidates", "placement", "gesture", "showOnLandscape", "acceptSource", "layout", "keepStrip", "fromConfig"), path)
             val surface = str(s, "surface", "$path.", 16)
             if (surface != null && surface != "frets") err("$path.surface", "the only surface is \"frets\"")
             val fs = s.opt("fontSize") ?: 12
@@ -574,8 +663,26 @@ object ExtensionManifestParser {
             if (land !is Boolean) err("$path.showOnLandscape", "must be true or false")
             val src = str(s, "acceptSource", "$path.", 10, false) ?: "host"
             if (src != "host") err("$path.acceptSource", "must be \"host\": the keyboard supplies the candidates, extensions never do")
-            if (surface == "frets" && fs is Int && mc is Int && land is Boolean)
-                out += SuggestionSurfaceSpec(surface, fs, role, mc, placement.sorted(), gesture, land, src)
+            val layout = str(s, "layout", "$path.", 20, false) ?: "even"
+            if (layout !in SuggestionSurfaceSpec.LAYOUTS) err("$path.layout", "must be even or above-next-letter")
+            val keep = s.opt("keepStrip") ?: true
+            if (keep !is Boolean) err("$path.keepStrip", "must be true or false")
+            val bind = LinkedHashMap<String, String>()
+            if (s.has("fromConfig")) {
+                val fc = s.optJSONObject("fromConfig")
+                if (fc == null) err("$path.fromConfig", "must be an object {surface field: config key}")
+                else {
+                    val it = fc.keys()
+                    while (it.hasNext()) {
+                        val k = it.next()
+                        if (k !in SuggestionSurfaceSpec.BINDABLE) { err("$path.fromConfig.$k", "cannot be driven by an option (one of: ${SuggestionSurfaceSpec.BINDABLE.keys.joinToString()})"); continue }
+                        val v = fc.opt(k)
+                        if (v is String && KEY.matches(v)) bind[k] = v else err("$path.fromConfig.$k", "must be a config key")
+                    }
+                }
+            }
+            if (surface == "frets" && fs is Int && mc is Int && land is Boolean && keep is Boolean)
+                out += SuggestionSurfaceSpec(surface, fs, role, mc, placement.sorted(), gesture, land, src, layout, keep, bind)
         }
 
         fun crossCheck(perms: List<String>, config: List<ConfigField>, actions: List<ActionSpec>, tabs: List<ToolsTabSpec>, surfaces: List<SuggestionSurfaceSpec>) {
@@ -604,7 +711,12 @@ object ExtensionManifestParser {
                         if (config.firstOrNull { it.key == a.folderKey }?.type != ConfigType.FOLDER)
                             err("$p.folder", "must name a config field of type folder (\"${a.folderKey}\" is not one)")
                     }
-                    is ActionSpec.LaunchPage -> {}
+                    is ActionSpec.LaunchPage, is ActionSpec.OpenSettings -> {}
+                }
+                if (a is ActionSpec.SaveToFolder && a.appendKey != null) {
+                    val f = config.firstOrNull { it.key == a.appendKey }
+                    if (f?.type != ConfigType.CHOICE) err("$p.appendWhen.config", "must name a choice option (\"${a.appendKey}\" is not one)")
+                    else for (v in a.appendIn) if (f.choices.none { it.value == v }) err("$p.appendWhen.in", "\"$v\" is not an option of ${a.appendKey}")
                 }
             }
             val actionIds = actions.map { it.id }.toSet()
@@ -622,6 +734,16 @@ object ExtensionManifestParser {
                 t.ui.forEachIndexed { i, n -> walk(n, "contributes.toolsTab[$ti].ui[$i]") }
             }
             if (surfaces.isNotEmpty()) need(ExtPerm.SUGGESTIONS_SURFACE, "contributes.suggestionSurface", "a suggestion surface")
+            for ((si, sp) in surfaces.withIndex()) for ((field, key) in sp.fromConfig) {
+                val cf = config.firstOrNull { it.key == key }
+                val want = SuggestionSurfaceSpec.BINDABLE.getValue(field)
+                if (cf == null) err("contributes.suggestionSurface[$si].fromConfig.$field", "names a config field that does not exist")
+                else if (cf.type != want) err("contributes.suggestionSurface[$si].fromConfig.$field", "needs a ${want.wire} option (\"$key\" is ${cf.type.wire})")
+                else if (cf.type == ConfigType.CHOICE) {
+                    val ok = when (field) { "colorRole" -> SuggestionSurfaceSpec.COLOR_ROLES; "gesture" -> SuggestionSurfaceSpec.GESTURES; else -> SuggestionSurfaceSpec.LAYOUTS }
+                    for (c in cf.choices) if (c.value !in ok) err("contributes.suggestionSurface[$si].fromConfig.$field", "option value \"${c.value}\" is not valid for $field")
+                }
+            }
             for (p in perms) {
                 if (p.startsWith("uri:")) {
                     val s = p.removePrefix("uri:")

@@ -123,6 +123,8 @@ object ExtTestKit {
         override fun share(text: String, subject: String): Boolean { shared += text to subject; return ok }
         override fun copy(text: String): Boolean { copied += text; return ok }
         override fun launchPage(extId: String, page: String): Boolean { pages += extId to page; return ok }
+        val settingsOpened = ArrayList<String>()
+        override fun openSettings(extId: String): Boolean { settingsOpened += extId; return ok }
         override fun nowMillis() = now
     }
 

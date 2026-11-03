@@ -206,4 +206,60 @@ class ExtensionActionsTest {
         val e = ext("""{"id":"i","type":"insertText","template":"{{typed}}{{typed}}{{typed}}"}""", listOf("typed:read"))
         refused(runner.run(e, "i", emptyMap(), ExtGestureContext(false, "x".repeat(60_000), null)), ExtRefusal.TOO_LONG)
     }
+
+    // ── round 28: sections, option templates, conditional append, openSettings
+    private val modeCfg = """[{"key":"dir","type":"folder","label":"D"},{"key":"mode","type":"choice","label":"M","default":"new","options":[{"value":"new","label":"New"},{"value":"daily","label":"Daily"}]},
+        |{"key":"fm","type":"toggle","label":"F","default":true},{"key":"tags","type":"text","label":"T","default":""},{"key":"nm","type":"text","label":"N","default":"{{date}} {{title}}","template":true}]""".trimMargin()
+
+    @Test fun `sections show their body by option value and are decided before any text is inserted`() {
+        val a = """{"id":"i","type":"insertText","template":"{{#config.fm}}F{{/config.fm}}|{{^config.fm}}notF{{/config.fm}}|{{#config.mode=new}}N{{/config.mode=new}}{{#config.mode=daily}}D{{/config.mode=daily}}|{{#config.tags}}[{{config.tags}}]{{/config.tags}}|{{typed}}"}"""
+        val e = ext(a, listOf("typed:read"), modeCfg, mapOf("tags" to "x, y"))
+        runner.run(e, "i", emptyMap(), ExtGestureContext(false, "{{#config.fm}}hi{{/config.fm}}", null))
+        assertEquals("F||N|[x, y]|{{#config.fm}}hi{{/config.fm}}", env.inserted.single())      // typed text that looks like a section is literal
+        env.inserted.clear()
+        runner.run(ext(a, listOf("typed:read"), modeCfg, mapOf("fm" to "false", "mode" to "daily", "tags" to "")), "i", emptyMap(), typed)
+        assertEquals("|notF|D||Buy milk\nand eggs & #bread", env.inserted.single())
+        env.inserted.clear()
+        val nested = """{"id":"i","type":"insertText","template":"{{#config.fm}}a{{#config.mode=daily}}b{{/config.mode=daily}}c{{/config.fm}}d"}"""
+        runner.run(ext(nested, emptyList(), modeCfg, mapOf("mode" to "daily")), "i", emptyMap(), typed)
+        runner.run(ext(nested, emptyList(), modeCfg), "i", emptyMap(), typed)
+        runner.run(ext(nested, emptyList(), modeCfg, mapOf("fm" to "false", "mode" to "daily")), "i", emptyMap(), typed)
+        assertEquals(listOf("abcd", "acd", "d"), env.inserted)
+    }
+
+    @Test fun `an option template expands one level with only title date time and params`() {
+        val a = """{"id":"s","type":"saveToFolder","folder":"dir","fileName":"{{config.nm}}.md","template":"{{typed}}"}"""
+        val e = ext(a, listOf("typed:read", "folder:write"), modeCfg, mapOf("dir" to "content://x/tree/t"))
+        runner.run(e, "s", emptyMap(), typed)
+        assertEquals("2026-01-01 Buy milk.md", env.saves.single().name)
+        env.saves.clear()
+        // an option template can never reach typed text, the clipboard or other options, even if the stored value tries to
+        val sneaky = ext(a, listOf("typed:read", "folder:write"), modeCfg, mapOf("dir" to "content://x/tree/t", "nm" to "{{typed}}{{clipboard}}{{config.tags}}z"))
+        runner.run(sneaky, "s", emptyMap(), typed)
+        assertEquals("z.md", env.saves.single().name)
+        assertTrue(ExtensionStore(ExtTestKit.tmp(), MemoryExtPrefs()).fits(ExtTestKit.parse(JSONObject("""{"schema":"clackpad-extension/1","id":"com.example.t","name":"T","version":"1.0.0","author":"A","description":"d","minClackpad":1,"config":$modeCfg,"contributes":{}}""")).manifest!!.field("nm")!!, "{{date}} x"))
+    }
+
+    @Test fun `append follows the chosen option and a long name keeps its extension`() {
+        val a = """{"id":"s","type":"saveToFolder","folder":"dir","fileName":"{{title}}.md","template":"{{typed}}","appendWhen":{"config":"mode","in":["daily"]}}"""
+        val dir = mapOf("dir" to "content://x/tree/t")
+        runner.run(ext(a, listOf("typed:read", "folder:write"), modeCfg, dir), "s", emptyMap(), typed)
+        runner.run(ext(a, listOf("typed:read", "folder:write"), modeCfg, dir + ("mode" to "daily")), "s", emptyMap(), typed)
+        assertEquals(listOf(false, true), env.saves.map { it.append })
+        assertEquals("x".repeat(77) + ".md", ExtTemplateEngine.fileName("x".repeat(200) + ".md"))
+        assertEquals("a b c d", ExtTemplateEngine.fileName("a[b]c#d"))
+        assertEquals("a b", ExtTemplateEngine.fileName("a^b"))
+    }
+
+    @Test fun `the title comes from the clipboard when that is what is sent`() {
+        val a = """{"id":"s","type":"saveToFolder","folder":"dir","fileName":"{{title}}.md","template":"{{clipboard}}"}"""
+        env.clip = "# Heading line\nbody"
+        runner.run(ext(a, listOf("clipboard", "folder:write"), modeCfg, mapOf("dir" to "content://x/tree/t")), "s", emptyMap(), ExtGestureContext.NONE)
+        assertEquals("Heading line.md", env.saves.single().name)
+    }
+
+    @Test fun `openSettings asks the host and needs no permission, even in a private field`() {
+        val open = ext("""{"id":"o","type":"openSettings"}""")
+        assertEquals(ActionResult.Done, runner.run(open, "o", emptyMap(), ExtGestureContext.BLOCKED))
+    }
 }
