@@ -62,10 +62,13 @@ class DictionaryActivity : Activity() {
     private val SERIF  = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
 
     private val TRAIL_MAX = 20
+    private val SENSES_SHOWN = 3
+    private val MAX_CHIPS = 6
 
     private lateinit var searchBox: EditText
     private lateinit var resultsHolder: LinearLayout
     private lateinit var reviewCountBadge: TextView
+    private lateinit var sourceFooter: TextView
     private var density = 1f
 
     // item1-c: a screen-level backdrop, not merely an empty-state one --
@@ -130,29 +133,19 @@ class DictionaryActivity : Activity() {
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding((18*d).toInt(), (16*d).toInt(), (18*d).toInt(), (4*d).toInt())
+            setPadding((10*d).toInt(), (10*d).toInt(), (18*d).toInt(), (2*d).toInt())
         }
         header.addView(TextView(this).apply {
-            text = "‹"; textSize = 28f; setTextColor(FG)
-            setPadding(0, 0, (16*d).toInt(), 0); isClickable = true
+            text = "‹"; textSize = 28f; setTextColor(FG); gravity = Gravity.CENTER
+            contentDescription = "Back"; isClickable = true
             setOnClickListener { handleBack() }
-        })
-        // item2-a/item2-c: a title column (short "Dictionary" + a serif
-        // corpus-attribution subtitle) built together since both hang off
-        // these same four lines.
-        val titleCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        titleCol.addView(TextView(this).apply {
+        }, LinearLayout.LayoutParams((44*d).toInt(), (44*d).toInt()))
+        // One line: the title only. The corpus attribution (a licence requirement) lives in the footer.
+        header.addView(TextView(this).apply {
             text = "Dictionary"; textSize = 17f; setTextColor(FG)
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL); letterSpacing = 0.02f
             maxLines = 1; ellipsize = TextUtils.TruncateAt.END
-        })
-        titleCol.addView(TextView(this).apply {
-            text = if (dictLang() == MultiLangDict.ENGLISH) "WordNet 3.0 · offline"
-                else MultiLangDict.sourceLine(dictLang()).substringBefore(" ·")
-            textSize = 12f; setTextColor(SUB); typeface = SERIF
-            maxLines = 1; ellipsize = TextUtils.TruncateAt.END
-        })
-        header.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         header.addView(placePill(d))
         header.addView(reviewEntryPoint(d))
         root.addView(header)
@@ -162,9 +155,14 @@ class DictionaryActivity : Activity() {
             setPadding((18*d).toInt(), (8*d).toInt(), (18*d).toInt(), (18*d).toInt())
         }
         body.addView(searchField(d))
-        body.addView(languagePicker(d))
         resultsHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(resultsHolder)
+        sourceFooter = TextView(this).apply {
+            textSize = 11f; setTextColor(SUB); typeface = SERIF; gravity = Gravity.CENTER
+            setPadding(0, (18*d).toInt(), 0, 0)
+        }
+        body.addView(sourceFooter)
+        paintSourceFooter()
 
         val scroll = ScrollView(this).apply { isFillViewport = true }
         scroll.addView(body, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -254,7 +252,7 @@ class DictionaryActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refreshReviewBadge()
-        wordDriftView?.takeIf { it.visibility == View.VISIBLE }?.resume()
+        wordDriftView?.takeIf { it.visibility == View.VISIBLE && landingContentView != null }?.resume()
     }
 
     // Belt-and-braces alongside WordDriftView's own window-visibility hook:
@@ -368,11 +366,13 @@ class DictionaryActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(icon)
             addView(searchBox, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(languagePicker(d), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { marginStart = (8*d).toInt() })
         }
         val underline = View(this).apply { setBackgroundColor(BORDER) }
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, 0, 0, (16*d).toInt())
+            setPadding(0, 0, 0, (10*d).toInt())
             addView(row)
             addView(underline, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (1*d).toInt().coerceAtLeast(1))
                 .apply { topMargin = (2*d).toInt() })
@@ -543,7 +543,7 @@ class DictionaryActivity : Activity() {
         resultsHolder.removeAllViews()
         val d = density
         resultsHolder.addView(headwordHeader(entry, typedQuery, d))
-        entry.senses.forEach { sn -> resultsHolder.addView(senseCard(sn, d)) }
+        addSenseList(entry.senses, d)
         if (entry.senses.isEmpty()) resultsHolder.addView(TextView(this).apply {
             text = "No definitions on file for this entry."; textSize = 13f; setTextColor(SUB)
         })
@@ -560,7 +560,7 @@ class DictionaryActivity : Activity() {
             // e.g. "wrangled · wrangle" — same order as the keyboard's own sheet.
             // item2-c: serif, larger -- definitional prose reads as a
             // dictionary, not a settings list.
-            text = typedQuery; textSize = 30f; setTextColor(FG)
+            text = typedQuery; textSize = 32f; setTextColor(FG)
             typeface = SERIF; setTypeface(SERIF, Typeface.BOLD)
             isClickable = true; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
             setOnLongClickListener { copyToClipboard(typedQuery); true }
@@ -572,35 +572,15 @@ class DictionaryActivity : Activity() {
         // MultiLangDict.hasThesaurus call sites in NativeDefineSheet.kt /
         // ToolsTabDefine.kt): the button simply doesn't appear for a
         // non-English result rather than opening a broken graph.
-        if (dictLang() == MultiLangDict.ENGLISH) row.addView(TextView(this).apply {
-            text = "Map"; textSize = 14.5f; setTextColor(ACCENT); setTypeface(null, Typeface.BOLD)
-            setPadding((14*d).toInt(), 0, 0, 0); isClickable = true
-            setOnClickListener { openGraph(entry.word) }
-        })
+        if (dictLang() == MultiLangDict.ENGLISH) row.addView(headAction("Map", "Open word map", d, bold = true) { openGraph(entry.word) })
         // item2-f: pronounce. Hidden if TTS has no data for the current
         // dictionary language rather than mispronouncing it in English.
-        val speakBtn = TextView(this).apply {
-            text = "🔈"; textSize = 17f; setTextColor(ACCENT)
-            setPadding((14*d).toInt(), 0, 0, 0); isClickable = true
-            contentDescription = "Pronounce"
-            visibility = View.GONE
-            setOnClickListener { speak(entry.word) }
-        }
+        val speakBtn = headAction("🔈", "Pronounce", d) { speak(entry.word) }.apply { visibility = View.GONE }
         row.addView(speakBtn)
         ensureTts(entry.word) { available -> speakBtn.visibility = if (available) View.VISIBLE else View.GONE }
-        row.addView(TextView(this).apply {
-            text = "⧉"; textSize = 17f; setTextColor(ACCENT)
-            setPadding((14*d).toInt(), 0, 0, 0); isClickable = true
-            setOnClickListener { copyToClipboard(entry.word) }
-        })
-        // item2-g: share -- a plain second glyph next to copy; nothing on
-        // this screen advertises long-press, so it isn't hidden behind one.
-        row.addView(TextView(this).apply {
-            text = "↗"; textSize = 17f; setTextColor(ACCENT)
-            setPadding((14*d).toInt(), 0, 0, 0); isClickable = true
-            contentDescription = "Share"
-            setOnClickListener { shareEntry(entry) }
-        })
+        row.addView(headAction("⧉", "Copy word", d) { copyToClipboard(entry.word) })
+        // item2-g: share -- a plain glyph next to copy; nothing on this screen advertises long-press.
+        row.addView(headAction("↗", "Share", d) { shareEntry(entry) })
         col.addView(row)
         if (differs) col.addView(TextView(this).apply {
             text = "· ${entry.word}"; textSize = 15f; setTextColor(SUB)
@@ -610,30 +590,80 @@ class DictionaryActivity : Activity() {
         return col
     }
 
-    private fun senseCard(sn: DictSense, d: Float): View {
+    /** One 44dp-high tap target for the headword row: a glyph or word, accent coloured, with a spoken label. */
+    private fun headAction(label: String, desc: String, d: Float, bold: Boolean = false, onClick: () -> Unit): TextView =
+        TextView(this).apply {
+            text = label; textSize = if (bold) 14.5f else 18f; setTextColor(ACCENT); gravity = Gravity.CENTER
+            if (bold) setTypeface(null, Typeface.BOLD)
+            minWidth = (44*d).toInt(); minHeight = (44*d).toInt()
+            if (bold) setPadding((6*d).toInt(), 0, (6*d).toInt(), 0)
+            contentDescription = desc; isClickable = true
+            setOnClickListener { onClick() }
+        }
+
+    /** The senses as a plain list: one POS header per run of the same part of speech, then one compact row per
+     *  sense. The first [SENSES_SHOWN] rows are visible; the rest sit behind a single "N more senses" row. */
+    private fun addSenseList(senses: List<DictSense>, d: Float) {
+        val groups = senses.groupBy { it.pos }
+        var shown = 0
+        val hidden = ArrayList<View>()
+        var moreRow: View? = null
+        fun more(): View = TextView(this).apply {
+            val n = senses.size - SENSES_SHOWN
+            text = "$n more ${if (n == 1) "sense" else "senses"}"
+            textSize = 13.5f; setTextColor(ACCENT); gravity = Gravity.CENTER_VERTICAL
+            minHeight = (44*d).toInt(); isClickable = true
+            setOnClickListener { visibility = View.GONE; hidden.forEach { it.visibility = View.VISIBLE } }
+        }
+        for ((pos, group) in groups) {
+            val header = TextView(this).apply {
+                text = posLabel(pos).uppercase(); textSize = 11f; setTextColor(ACCENT)
+                setTypeface(null, Typeface.BOLD); letterSpacing = 0.08f
+                setPadding(0, (14*d).toInt(), 0, (2*d).toInt())
+            }
+            var headerAdded = false
+            for (sn in group) {
+                val extra = shown >= SENSES_SHOWN
+                if (extra && moreRow == null) { moreRow = more(); resultsHolder.addView(moreRow) }
+                if (!headerAdded) {
+                    resultsHolder.addView(header); headerAdded = true
+                    if (extra) { header.visibility = View.GONE; hidden.add(header) }
+                }
+                val row = senseRow(sn, d)
+                if (extra) { row.visibility = View.GONE; hidden.add(row) }
+                resultsHolder.addView(row)
+                shown++
+            }
+        }
+    }
+
+    /** A sense: the gloss (two lines, tap to expand and show its example in muted italic) over at most one
+     *  horizontally scrolling row of chips. Synonyms navigate on tap; opposites are reference-only. */
+    private fun senseRow(sn: DictSense, d: Float): View {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply { setColor(CARD); cornerRadius = 14*d; setStroke((1*d).toInt(), BORDER) }
-            setPadding((14*d).toInt(), (12*d).toInt(), (14*d).toInt(), (12*d).toInt())
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { bottomMargin = (10*d).toInt() }
+            setPadding(0, (8*d).toInt(), 0, (8*d).toInt())
         }
-        box.addView(TextView(this).apply {
-            text = posLabel(sn.pos).uppercase(); textSize = 11f; setTextColor(ACCENT)
-            setTypeface(null, Typeface.BOLD); letterSpacing = 0.08f
-            setPadding(0, 0, 0, (4*d).toInt())
-        })
-        box.addView(TextView(this).apply {
-            // item2-c: serif, more generous line height -- definitional
-            // prose, unlike the label above it.
-            text = DictEntryRenderer.styledGloss(sn.gloss, sn.examples); textSize = 16.5f; setTextColor(FG); typeface = SERIF
-            setLineSpacing(0f, 1.30f)
+        val full = DictEntryRenderer.styledGloss(sn.gloss, sn.examples)
+        val bare = DictEntryRenderer.bareGloss(sn.gloss)
+        val gloss = TextView(this).apply {
+            text = bare; textSize = 16f; setTextColor(FG); typeface = SERIF
+            setLineSpacing(0f, 1.2f); maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+            minHeight = (32*d).toInt(); gravity = Gravity.CENTER_VERTICAL
             isClickable = true
+            var open = false
+            setOnClickListener {
+                open = !open
+                text = if (open) full else bare
+                maxLines = if (open) Int.MAX_VALUE else 2
+            }
             setOnLongClickListener { copyToClipboard(sn.gloss); true }
-        })
-        if (sn.syn.isNotEmpty()) box.addView(chipRow("also", sn.syn, tappable = true, d))
-        if (sn.ant.isNotEmpty()) box.addView(chipRow("opposite", sn.ant, tappable = false, d))
-        if (sn.related.isNotEmpty() && sn.syn.size < 3) box.addView(chipRow("related", sn.related, tappable = true, d))
+        }
+        box.addView(gloss)
+        val chips = sn.syn.map { it to true } + sn.ant.map { it to false } +
+            (if (sn.syn.size < 3) sn.related.map { it to true } else emptyList())
+        val distinct = chips.distinctBy { it.first }.take(MAX_CHIPS)
+        if (distinct.isNotEmpty()) box.addView(chipRow(distinct, d))
         return box
     }
 
@@ -641,21 +671,17 @@ class DictionaryActivity : Activity() {
         "n" -> "noun"; "v" -> "verb"; "adj" -> "adjective"; "adv" -> "adverb"; else -> pos
     }
 
-    /** A labelled, horizontally-scrolling row of word chips. Synonyms navigate
-     *  the thesaurus on tap; antonyms are reference-only (still copyable via
-     *  long-press) — same asymmetry as the keyboard's own definition sheet. */
-    private fun chipRow(label: String, words: List<String>, tappable: Boolean, d: Float): View {
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, (8*d).toInt(), 0, 0) }
-        col.addView(TextView(this).apply { text = label; textSize = 11f; setTextColor(SUB); letterSpacing = 0.05f })
-        val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, (6*d).toInt(), 0, 0)
+    /** ONE single-line, horizontally scrolling row of word chips (synonyms, then opposites, then related). */
+    private fun chipRow(words: List<Pair<String, Boolean>>, d: Float): View {
+        val scroller = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = (4*d).toInt() }
         }
-        words.forEach { w -> row.addView(wordChip(w, tappable, d)) }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        words.forEach { (w, tappable) -> row.addView(wordChip(w, tappable, d)) }
         scroller.addView(row)
-        col.addView(scroller)
-        return col
+        return scroller
     }
 
     private fun wordChip(word: String, tappable: Boolean, d: Float): View =
@@ -799,7 +825,7 @@ class DictionaryActivity : Activity() {
         view.visibility = View.VISIBLE
         // Round 23: whichever field is chosen rests until a swipe engages it (see DriftGestureStage).
         view.engageOnSwipe = true
-        view.resume()
+        if (landingContentView != null) view.resume() else { view.alpha = 0f; view.pause() }
     }
 
     /** item1-c: the field dims behind actual content (a result or a
@@ -819,13 +845,16 @@ class DictionaryActivity : Activity() {
         landingContentView = avoidTarget
         if (avoidTarget == null) view.avoidRect = null
         if (view.visibility != View.VISIBLE) return
-        // item11: was 1f -- the landing state is still the most content-dense
-        // state on this screen (word-of-day + stats + WORDBOOK + the list or
-        // its one-line empty state), so it reads as a calm backdrop rather
-        // than the loudest state anywhere on screen. R5-6 removed the boxes
-        // that used to sit between this field and that content, not the
-        // dimming itself.
-        view.animate().alpha(if (landing) 0.55f else 0.35f).setDuration(180L).start()
+        // Round 26: the field lives on the empty landing state only. Under an entry, the Wordbook list, "Looking
+        // up" or "No entry" the background is plain: no word is drawn (alpha 0) and the loop is parked.
+        view.animate().cancel()
+        if (landing) {
+            view.animate().alpha(0.55f).setDuration(180L).start()
+            view.resume()
+        } else {
+            view.alpha = 0f
+            view.pause()
+        }
         avoidTarget?.post { assignAvoidRect(avoidTarget) }
     }
 
@@ -1061,6 +1090,11 @@ class DictionaryActivity : Activity() {
     // language of the word I am looking up". They are genuinely different
     // questions — you can type English and look up 漢字 — and lang2's code list
     // is only the eleven Latin-script languages glide typing can aim at.
+    /** The corpus attribution (a licence requirement; also listed on the Licences screen), kept out of the header. */
+    private fun paintSourceFooter() {
+        sourceFooter.text = MultiLangDict.sourceLine(dictLang())
+    }
+
     private fun dictLang(): String =
         getSharedPreferences("clackpad", MODE_PRIVATE).getString("dict_lang", MultiLangDict.ENGLISH)
             ?: MultiLangDict.ENGLISH
@@ -1087,56 +1121,43 @@ class DictionaryActivity : Activity() {
     private fun switchDictLang(code: String) {
         setDictLang(code)
         languagePickerPaint?.invoke(code)
+        paintSourceFooter()
         configureDriftView()
     }
 
-    /** Horizontally scrolling chip row, one per bundled language, labelled in
-     *  the language's own name — someone hunting for Japanese scans for 日本語,
-     *  not "Japanese". Switching re-runs whatever is already in the box. */
+    /** One chip showing the active language (in its own name -- someone hunting for Japanese scans for 日本語, not
+     *  "Japanese") that opens the list of bundled languages. Switching re-runs whatever is already in the box. */
     private fun languagePicker(d: Float): View {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, (4*d).toInt(), 0, (8*d).toInt())
+        val chip = TextView(this).apply {
+            textSize = 13f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            minHeight = (44*d).toInt()
+            setPadding((14*d).toInt(), 0, (12*d).toInt(), 0)
+            background = GradientDrawable().apply { cornerRadius = 22*d; setColor(Color.parseColor("#33FFFFFF")) }
+            isClickable = true
         }
-        val chips = HashMap<String, TextView>()
         fun paint(active: String) {
-            for ((code, tv) in chips) {
-                val on = code == active
-                tv.setTextColor(if (on) Color.WHITE else SUB)
-                tv.background = GradientDrawable().apply {
-                    cornerRadius = 14*d
-                    setColor(if (on) ACCENT else Color.parseColor("#22FFFFFF"))
-                }
-            }
+            val name = MultiLangDict.LANGS.firstOrNull { it.code == active }?.native ?: active
+            chip.text = "$name ▾"
+            chip.contentDescription = "Dictionary language: $name"
         }
-        for (lang in MultiLangDict.LANGS) {
-            val tv = TextView(this).apply {
-                text = lang.native; textSize = 13f
-                setPadding((12*d).toInt(), (6*d).toInt(), (12*d).toInt(), (6*d).toInt())
-                isClickable = true
-                setOnClickListener {
-                    if (dictLang() == lang.code) return@setOnClickListener
-                    // item1-x1: the word source and typeface both depend on
-                    // the dictionary language -- switchDictLang (below) is
-                    // also what navigateTo calls for a Wordbook history tap,
-                    // so the picker's own chip tap and a history tap can
-                    // never leave the chip highlight and the pref disagreeing.
+        chip.setOnClickListener {
+            val langs = MultiLangDict.LANGS
+            android.app.AlertDialog.Builder(this)
+                .setItems(langs.map { it.native }.toTypedArray()) { _, i ->
+                    val lang = langs[i]
+                    if (dictLang() == lang.code) return@setItems
+                    // item1-x1: the word source and typeface both depend on the dictionary language --
+                    // switchDictLang is also what navigateTo calls for a Wordbook history tap, so the chip
+                    // and the pref can never disagree.
                     switchDictLang(lang.code)
-                    val q = searchBox?.text?.toString().orEmpty()
+                    val q = searchBox.text?.toString().orEmpty()
                     if (q.isNotBlank()) performLookup(q.trim())
                 }
-            }
-            chips[lang.code] = tv
-            row.addView(tv, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { rightMargin = (8*d).toInt() })
+                .show()
         }
         languagePickerPaint = ::paint
         paint(dictLang())
-        return HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(row)
-        }
+        return chip
     }
 
     /** Reading line (kana / tone-marked pinyin) plus a stroke-order diagram for
@@ -1173,11 +1194,9 @@ class DictionaryActivity : Activity() {
                 })
             }
         }
-        // Required on every dictionary screen, not just in About — see
-        // MultiLangDict.sourceLine.
-        holder.addView(TextView(this).apply {
-            text = MultiLangDict.sourceLine(lang) +
-                if (drewStrokes) "\n" + MultiLangDict.STROKE_SOURCE else ""
+        // The dictionary's own attribution is the screen footer (paintSourceFooter); only the stroke source is added here.
+        if (drewStrokes) holder.addView(TextView(this).apply {
+            text = MultiLangDict.STROKE_SOURCE
             textSize = 10.5f; setTextColor(SUB)
             setPadding(0, (14*d).toInt(), 0, (6*d).toInt())
         })
@@ -1228,7 +1247,7 @@ private class DriftGestureStage(
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val speed = swipe.onEvent(ev)
         val handled = super.dispatchTouchEvent(ev)
-        if (speed != null) driftView.engage(speed)
+        if (speed != null && driftView.alpha > 0f) driftView.engage(speed)
         return handled
     }
 }
