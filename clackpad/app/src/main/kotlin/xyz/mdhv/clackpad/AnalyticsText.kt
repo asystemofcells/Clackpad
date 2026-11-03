@@ -5,8 +5,8 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 /**
- * The plain-language headline of each Analytics card, computed from the snapshot so it is testable and the screen only
- * lays it out. One honest sentence each; when there is nothing to say yet the sentence says so.
+ * The few words under each Analytics tile (and the KPI deltas), computed from the snapshot so they are testable and the
+ * screen only lays them out. A caption is at most about six words; null means the tile has nothing to add.
  */
 object AnalyticsText {
 
@@ -15,91 +15,58 @@ object AnalyticsText {
 
     fun wpm(v: Double): String = Math.round(v).toString()
 
-    fun typingHeadline(w: WpmSummary): String {
-        val avg = w.average ?: return "Not enough typing measured yet. Type a few messages and your speed appears here."
-        val base = "You type about ${wpm(avg)} words a minute"
+    /** "↑3" / "↓2" / "→": the change in WPM on the week before, or just the trend arrow when there is no comparison. */
+    fun wpmDelta(w: WpmSummary): String {
+        val arrow = trendArrow(w.trend)
         val last = w.lastWeek; val prev = w.prevWeek
-        return when (w.trend) {
-            WpmMath.Trend.UP -> base + if (last != null && prev != null) ", up ${wpm(last - prev)} on the week before." else ", and climbing."
-            WpmMath.Trend.DOWN -> base + if (last != null && prev != null) ", down ${wpm(prev - last)} on the week before." else ", a little slower lately."
-            WpmMath.Trend.FLAT -> "$base, steady week to week."
-            WpmMath.Trend.UNKNOWN -> "$base."
-        }
+        if (arrow.isEmpty() || last == null || prev == null || w.trend == WpmMath.Trend.FLAT) return arrow
+        return arrow + wpm(Math.abs(last - prev))
     }
 
     fun trendArrow(t: WpmMath.Trend): String = when (t) {
         WpmMath.Trend.UP -> "↑"; WpmMath.Trend.DOWN -> "↓"; WpmMath.Trend.FLAT -> "→"; WpmMath.Trend.UNKNOWN -> ""
     }
 
-    fun testsHeadline(tests: List<AnalyticsTestRow>, game: List<AnalyticsTestRow>): String {
+    fun typingCaption(w: WpmSummary): String? = w.bestBurst?.let { "Best burst ${wpm(it)}" }
+
+    fun testsCaption(tests: List<AnalyticsTestRow>, game: List<AnalyticsTestRow>): String? {
         val best = tests.maxByOrNull { it.wpm }
         return when {
-            best == null && game.isEmpty() -> "No speed test or game results yet. Take the one-minute test below."
-            best == null -> "Your best game run: ${wpm(game.maxOf { it.wpm })} WPM."
-            else -> "Your best speed test: ${wpm(best.wpm)} WPM at ${Math.round(best.accuracy)}% accuracy" +
-                (if (tests.size > 1) ", across ${tests.size} tests." else ".")
+            best != null -> "Best ${wpm(best.wpm)} WPM, ${Math.round(best.accuracy)}%"
+            game.isNotEmpty() -> "Game best ${wpm(game.maxOf { it.wpm })} WPM"
+            else -> null
         }
     }
 
-    fun wordsHeadline(words: List<WordCount>, wordLevel: Boolean): String = when {
-        !wordLevel && words.isEmpty() -> "Turn on “Remember which words” to see the words you use most."
-        words.isEmpty() -> "No words counted yet. Type for a while and your favourites appear here."
-        else -> "Your most-used word is “${words.first().word}”, typed ${words.first().count} times."
-    }
+    fun wordsCaption(words: List<WordCount>): String? = words.firstOrNull()?.let { "“${it.word}” ×${it.count}" }
 
-    fun mistakesHeadline(m: List<MistakeStat>, t: Totals, wordLevel: Boolean): String = when {
-        t.fixesApplied == 0L && m.isEmpty() -> "No spelling fixes yet. When autocorrect fixes a typo, it is counted here."
-        else -> {
-            val kept = if (t.fixesApplied > 0) Math.round(((t.fixesApplied - t.fixesReverted).coerceAtLeast(0)) * 100.0 / t.fixesApplied).toInt() else 100
-            "Autocorrect fixed ${t.fixesApplied} spelling mistakes; you kept the fix $kept% of the time." +
-                (if (!wordLevel) " Turn on word-level to see which words." else "")
-        }
-    }
+    /** Share of autocorrect fixes the user kept, as a whole percent; null with no fixes. */
+    fun keptPercent(t: Totals): Int? =
+        if (t.fixesApplied <= 0) null else Math.round(((t.fixesApplied - t.fixesReverted).coerceAtLeast(0)) * 100.0 / t.fixesApplied).toInt()
 
-    fun lookupsHeadline(l: List<TermStat>, kinds: List<TermStat>): String {
+    fun mistakesCaption(t: Totals): String? = keptPercent(t)?.let { "$it% kept" }
+
+    fun lookupsCaption(l: List<TermStat>, kinds: List<TermStat>): String? {
         val total = kinds.sumOf { it.count }
-        return when {
-            total == 0L -> "No lookups yet. Define and Similar, the Dictionary tab and the Dictionary screen all count."
-            l.isNotEmpty() -> "You looked things up $total times. Most often: “${l.first().term}” (${l.first().count})."
-            else -> "You looked things up $total times."
-        }
+        return if (l.isNotEmpty()) "“${l.first().term}” ×${l.first().count}" else if (total > 0) "$total lookups" else null
     }
 
-    fun appsHeadline(apps: List<AppStat>, label: (String) -> String): String {
-        if (apps.isEmpty()) return "No app activity yet. Clackpad counts a session each time the keyboard opens in an app."
+    fun appsCaption(apps: List<AppStat>, label: (String) -> String): String? {
+        if (apps.isEmpty()) return null
         val total = apps.sumOf { it.sessions }.coerceAtLeast(1)
-        val top = apps.first()
-        return "Most of your typing happens in ${label(top.pkg)}: ${Math.round(top.sessions * 100.0 / total)}% of keyboard sessions."
+        return "${label(apps.first().pkg)} ${Math.round(apps.first().sessions * 100.0 / total)}%"
     }
 
-    fun languagesHeadline(l: List<LangStat>): String {
-        if (l.isEmpty()) return "No words counted yet."
-        val known = l.filter { it.code != LangGuess.UNKNOWN }
-        val top = known.firstOrNull() ?: return "Most of your words were names, slang or words no dictionary here knows."
-        return "${Math.round(top.share * 100)}% of your words were ${top.label}" +
-            (if (known.size > 1) ", the rest ${known.drop(1).take(2).joinToString(" and ") { it.label }}." else ".")
+    fun languagesCaption(l: List<LangStat>): String? {
+        val top = l.firstOrNull { it.code != LangGuess.UNKNOWN } ?: return null
+        return "${top.label} ${Math.round(top.share * 100)}%"
     }
 
-    fun vernacularHeadline(v: VernacularSummary, t: Totals): String {
-        val parts = ArrayList<String>()
-        if (v.personalCount > 0) parts += "${v.personalCount} words that are yours"
-        if (t.emoji > 0) parts += "${t.emoji} emoji"
-        if (t.gifs + t.stickers > 0) parts += "${t.gifs + t.stickers} GIFs and stickers"
-        if (t.shortcuts + t.macros > 0) parts += "${t.shortcuts + t.macros} shortcuts and macros"
-        return if (parts.isEmpty()) "Your own words, emoji and shortcuts show up here as the keyboard learns them."
-        else "Your keyboard has picked up " + parts.joinToString(", ") + "."
-    }
+    fun vernacularCaption(v: VernacularSummary): String? = if (v.personalCount > 0) "${v.personalCount} words of yours" else null
 
-    fun habitsHeadline(t: Totals): String = when {
-        t.words == 0L -> "No typing counted yet."
-        t.streakDays >= 2 -> "You have typed ${t.streakDays} days in a row."
-        else -> "You typed on ${t.activeDays} of the last days in this range."
-    }
-
-    fun savedHeadline(t: Totals): String {
-        if (t.suggestionTaps == 0L) return "Suggestions have not saved you any keystrokes yet."
-        val would = t.keys + t.keystrokesSaved
-        val pct = if (would > 0) Math.round(t.keystrokesSaved * 100.0 / would).toInt() else 0
-        return "Suggestions saved you about ${t.keystrokesSaved} keystrokes ($pct% of what you would have typed)."
+    fun habitsCaption(t: Totals): String? = when {
+        t.words == 0L -> null
+        t.streakDays >= 2 -> "${t.streakDays}-day streak"
+        else -> "${t.activeDays} active days"
     }
 }

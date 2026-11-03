@@ -51,7 +51,7 @@ class AnalyticsReportTest {
         assertEquals(0, s.totals.streakDays)
         assertEquals(30, s.wpm.series.size)
         assertTrue(s.wpm.series.all { it.value == null })
-        assertTrue(AnalyticsText.typingHeadline(s.wpm).startsWith("Not enough typing measured yet"))
+        assertNull(AnalyticsText.typingCaption(s.wpm)); assertEquals("", AnalyticsText.wpmDelta(s.wpm))
     }
 
     @Test fun `daily wpm is chars over five per active minute, and days without enough typing are null`() {
@@ -73,7 +73,7 @@ class AnalyticsReportTest {
         val s = snap()
         assertEquals(WpmMath.Trend.UP, s.wpm.trend)
         assertTrue(s.wpm.lastWeek!! > s.wpm.prevWeek!!)
-        assertTrue(AnalyticsText.typingHeadline(s.wpm).contains("up "))
+        assertTrue(AnalyticsText.wpmDelta(s.wpm).startsWith("↑")); assertTrue(AnalyticsText.typingCaption(s.wpm)!!.startsWith("Best burst "))
         assertEquals("↑", AnalyticsText.trendArrow(s.wpm.trend))
     }
 
@@ -118,7 +118,7 @@ class AnalyticsReportTest {
         assertEquals(93, teh.keptPercent)                                  // (31-2)/31
         val gonna = m.single { it.typo == "gonna" }
         assertEquals(0, gonna.keptPercent)                                  // reverted every time: the user insists
-        assertTrue(AnalyticsText.mistakesHeadline(m, snap().totals, true).contains("Autocorrect fixed 83 spelling mistakes"))
+        assertEquals(83L, snap().totals.fixesApplied); assertTrue(AnalyticsText.mistakesCaption(snap().totals)!!.endsWith("% kept"))
     }
 
     @Test fun `apps rank by sessions, never include clackpad, and carry their words`() {
@@ -129,7 +129,7 @@ class AnalyticsReportTest {
         assertEquals(120L, apps.first().sessions); assertEquals(5400L, apps.first().words)
         assertTrue(apps.none { it.pkg == ctx.packageName })
         assertEquals(6, apps.size)
-        assertTrue(AnalyticsText.appsHeadline(apps) { it.substringAfterLast('.') }.startsWith("Most of your typing happens in whatsapp: 40%"))
+        assertEquals("whatsapp 40%", AnalyticsText.appsCaption(apps) { it.substringAfterLast('.') })
     }
 
     @Test fun `language shares are words per bucket over all words, biggest first`() {
@@ -140,7 +140,7 @@ class AnalyticsReportTest {
         assertEquals(8200.0 / total, l.first().share, 1e-9)
         assertEquals(1.0, l.sumOf { it.share }, 1e-9)
         assertEquals("English", l.first().label)
-        assertTrue(AnalyticsText.languagesHeadline(l).startsWith("${Math.round(8200.0 / total * 100)}% of your words were English"))
+        assertEquals("English ${Math.round(8200.0 / total * 100)}%", AnalyticsText.languagesCaption(l))
     }
 
     @Test fun `lookups by kind and by term, and the recurring one becomes an insight`() {
@@ -176,7 +176,7 @@ class AnalyticsReportTest {
         assertTrue(t.words > 0 && t.keys > 0)
         assertEquals(83L, t.emoji); assertEquals(9L, t.gifs); assertEquals(4L, t.stickers); assertEquals(17L, t.shortcuts); assertEquals(3L, t.macros)
         assertTrue(t.keystrokesSaved > 0 && t.suggestionTaps > 0)
-        assertTrue(AnalyticsText.savedHeadline(t).startsWith("Suggestions saved you about ${t.keystrokesSaved} keystrokes"))
+        assertTrue(t.keystrokesSaved > 0)
         assertEquals(14, snap().sessionsPerDay.size)
         assertEquals(t.streakDays, AnalyticsReport.streak(store.daily(AnalyticsKeys.WORDS, today - 400, today).keys, today))
     }
@@ -199,8 +199,8 @@ class AnalyticsReportTest {
         assertTrue(s.topWords.isEmpty() && s.mistakes.isEmpty() && s.lookups.isEmpty() && s.insights.isEmpty())
         assertFalse(s.wordLevel)
         assertTrue(s.apps.isNotEmpty() && s.languages.isNotEmpty() && s.wpm.average != null)
-        assertTrue(AnalyticsText.wordsHeadline(s.topWords, false).startsWith("Turn on"))
-        assertTrue(AnalyticsText.mistakesHeadline(s.mistakes, s.totals, false).endsWith("Turn on word-level to see which words."))
+        assertNull(AnalyticsText.wordsCaption(s.topWords))
+        assertNull(AnalyticsText.lookupsCaption(s.lookups, emptyList()))
     }
 
     @Test fun `test and game results come back newest first`() {
@@ -208,18 +208,25 @@ class AnalyticsReportTest {
         val s = snap()
         assertEquals(9, s.speedTests.size); assertEquals(4, s.gameRuns.size)
         assertTrue(s.speedTests.zipWithNext().all { (a, b) -> a.ts >= b.ts })
-        assertTrue(AnalyticsText.testsHeadline(s.speedTests, s.gameRuns).startsWith("Your best speed test: "))
-        assertEquals("Your best game run: 42 WPM.", AnalyticsText.testsHeadline(emptyList(), s.gameRuns))
+        assertTrue(AnalyticsText.testsCaption(s.speedTests, s.gameRuns)!!.startsWith("Best "))
+        assertEquals("Game best 42 WPM", AnalyticsText.testsCaption(emptyList(), s.gameRuns))
     }
 
-    @Test fun `all headlines say something sensible with nothing to show`() {
+    @Test fun `all captions are null with nothing to show`() {
         val s = snap()
-        assertNotNull(AnalyticsText.testsHeadline(s.speedTests, s.gameRuns)); assertTrue(AnalyticsText.testsHeadline(emptyList(), emptyList()).startsWith("No speed test"))
-        assertTrue(AnalyticsText.lookupsHeadline(emptyList(), emptyList()).startsWith("No lookups"))
-        assertTrue(AnalyticsText.appsHeadline(emptyList()) { it }.startsWith("No app activity"))
-        assertEquals("No words counted yet.", AnalyticsText.languagesHeadline(emptyList()))
-        assertTrue(AnalyticsText.vernacularHeadline(s.vernacular, s.totals).startsWith("Your own words"))
-        assertEquals("No typing counted yet.", AnalyticsText.habitsHeadline(s.totals))
-        assertTrue(AnalyticsText.savedHeadline(s.totals).contains("not saved you any"))
+        assertNull(AnalyticsText.testsCaption(s.speedTests, s.gameRuns)); assertNull(AnalyticsText.lookupsCaption(emptyList(), emptyList()))
+        assertNull(AnalyticsText.appsCaption(emptyList()) { it }); assertNull(AnalyticsText.languagesCaption(emptyList()))
+        assertNull(AnalyticsText.vernacularCaption(s.vernacular)); assertNull(AnalyticsText.habitsCaption(s.totals))
+        assertNull(AnalyticsText.mistakesCaption(s.totals))
+    }
+
+    @Test fun `captions stay short enough for a tile`() {
+        withData()
+        val s = snap()
+        val caps = listOf(AnalyticsText.typingCaption(s.wpm), AnalyticsText.testsCaption(s.speedTests, s.gameRuns), AnalyticsText.wordsCaption(s.topWords),
+            AnalyticsText.mistakesCaption(s.totals), AnalyticsText.lookupsCaption(s.lookups, s.lookupKinds), AnalyticsText.appsCaption(s.apps) { it.substringAfterLast('.') },
+            AnalyticsText.languagesCaption(s.languages), AnalyticsText.vernacularCaption(s.vernacular), AnalyticsText.habitsCaption(s.totals))
+        assertTrue(caps.count { it != null } >= 7)
+        for (c in caps.filterNotNull()) assertTrue("'$c'", c.split(' ').size <= 6)
     }
 }

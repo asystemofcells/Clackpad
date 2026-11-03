@@ -83,6 +83,9 @@ abstract class ChartBase(context: Context) : View(context) {
     protected val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
 
+    /** Dashboard-tile size: smaller type, shorter plot, no axis numbers. Set before the data. */
+    var compact = false
+
     /** The one selected index (tap), or -1. */
     var selected = -1
         protected set
@@ -149,7 +152,7 @@ class BarChartView(context: Context) : ChartBase(context) {
     private val rects = ArrayList<RectF>()
 
     private val rowH get() = 48f * d
-    private val colChartH get() = 120f * d
+    private val colChartH get() = (if (compact) 84f else 120f) * d
 
     fun setBars(bars: List<Bar>, orientation: Orientation, title: String, color: Int = ChartPalette.ACCENT) {
         this.bars = bars; this.orientation = orientation; this.title = title; this.color = color
@@ -202,8 +205,8 @@ class BarChartView(context: Context) : ChartBase(context) {
 
     private fun drawRanking(c: Canvas, maxV: Double) {
         val w = width.toFloat()
-        val labelW = min(w * 0.38f, 150f * d)
-        val valueW = 44f * d
+        val labelW = if (compact) min(w * 0.42f, 110f * d) else min(w * 0.38f, 150f * d)
+        val valueW = (if (compact) 30f else 44f) * d
         val trackL = labelW + 6f * d
         val trackR = w - valueW
         bars.forEachIndexed { i, b ->
@@ -211,12 +214,14 @@ class BarChartView(context: Context) : ChartBase(context) {
             val cy = r.centerY()
             if (i == selected) { fill.color = Color.parseColor("#1B1830"); c.drawRoundRect(r.left, r.top + 2f * d, r.right, r.bottom - 2f * d, 10f * d, 10f * d, fill) }
             text.textAlign = Paint.Align.LEFT
+            text.textSize = (if (compact) 11.5f else 12f) * sp
             c.drawText(ellipsize(b.label, text, labelW - 6f * d), 6f * d, cy + text.textSize * 0.35f, text)
             fill.color = ChartPalette.TRACK
-            c.drawRoundRect(trackL, cy - 7f * d, trackR, cy + 7f * d, 7f * d, 7f * d, fill)
+            val half = (if (compact) 4f else 7f) * d
+            c.drawRoundRect(trackL, cy - half, trackR, cy + half, half, half, fill)
             fill.color = b.color ?: color
             val len = max(6f * d, ((trackR - trackL) * (b.value / maxV)).toFloat())
-            c.drawRoundRect(trackL, cy - 7f * d, trackL + len, cy + 7f * d, 7f * d, 7f * d, fill)
+            c.drawRoundRect(trackL, cy - half, trackL + len, cy + half, half, half, fill)
             sub.textAlign = Paint.Align.RIGHT
             c.drawText(b.valueText, w - 6f * d, cy + sub.textSize * 0.35f, sub)
             sub.textAlign = Paint.Align.LEFT
@@ -281,13 +286,13 @@ class LineChartView(context: Context) : ChartBase(context) {
 
     override val count: Int get() = points.size
 
-    private val padL get() = 30f * d
-    private val padR get() = 8f * d
+    private val padL get() = (if (compact) 4f else 30f) * d
+    private val padR get() = (if (compact) 4f else 8f) * d
     private val padT get() = 14f * d
-    private val padB get() = 22f * d
+    private val padB get() = (if (compact) 18f else 22f) * d
 
     override fun onMeasure(w: Int, h: Int) {
-        setMeasuredDimension(MeasureSpec.getSize(w).let { if (it == 0) (320 * d).toInt() else it }, (150f * d).toInt())
+        setMeasuredDimension(MeasureSpec.getSize(w).let { if (it == 0) (320 * d).toInt() else it }, ((if (compact) 96f else 150f) * d).toInt())
     }
 
     private fun xFor(i: Int): Float {
@@ -330,10 +335,12 @@ class LineChartView(context: Context) : ChartBase(context) {
             val y = padT + (height - padT - padB) * g / 2f
             c.drawLine(padL, y, width - padR, y, stroke)
         }
-        sub.textAlign = Paint.Align.RIGHT
-        c.drawText(ChartMath.compact(hi), padL - 4f * d, padT + sub.textSize * 0.35f, sub)
-        c.drawText(ChartMath.compact(lo), padL - 4f * d, height - padB + sub.textSize * 0.35f, sub)
-        sub.textAlign = Paint.Align.LEFT
+        if (!compact) {
+            sub.textAlign = Paint.Align.RIGHT
+            c.drawText(ChartMath.compact(hi), padL - 4f * d, padT + sub.textSize * 0.35f, sub)
+            c.drawText(ChartMath.compact(lo), padL - 4f * d, height - padB + sub.textSize * 0.35f, sub)
+            sub.textAlign = Paint.Align.LEFT
+        }
         // the line, broken at gaps
         stroke.color = color; stroke.strokeWidth = 2.2f * d
         val path = Path(); var open = false
@@ -384,7 +391,7 @@ class DonutChartView(context: Context) : ChartBase(context) {
     override val count: Int get() = slices.size
 
     override fun onMeasure(w: Int, h: Int) {
-        val side = min(MeasureSpec.getSize(w).let { if (it == 0) (200 * d).toInt() else it }, (190f * d).toInt())
+        val side = min(MeasureSpec.getSize(w).let { if (it == 0) (200 * d).toInt() else it }, ((if (compact) 108f else 190f) * d).toInt())
         setMeasuredDimension(side, side)
     }
 
@@ -436,12 +443,13 @@ class DonutChartView(context: Context) : ChartBase(context) {
             start += sw + gap
         }
         stroke.strokeCap = Paint.Cap.ROUND
-        text.textAlign = Paint.Align.CENTER; text.typeface = Typeface.DEFAULT_BOLD; text.textSize = 20f * sp
+        text.textAlign = Paint.Align.CENTER; text.typeface = Typeface.DEFAULT_BOLD; text.textSize = (if (compact) 15f else 20f) * sp
         val sel = if (selected in slices.indices) slices[selected] else null
         c.drawText(sel?.valueText ?: centre1, cx, cy + 2f * d, text)
         text.typeface = Typeface.DEFAULT; text.textSize = 12f * sp
         sub.textAlign = Paint.Align.CENTER
-        c.drawText(sel?.label?.take(18) ?: centre2, cx, cy + 20f * d, sub)
+        if (compact) { val keep = sub.textSize; sub.textSize = 10f * sp; c.drawText(sel?.label?.take(10) ?: centre2, cx, cy + 14f * d, sub); sub.textSize = keep }
+        else c.drawText(sel?.label?.take(18) ?: centre2, cx, cy + 20f * d, sub)
         sub.textAlign = Paint.Align.LEFT; text.textAlign = Paint.Align.LEFT
     }
 }

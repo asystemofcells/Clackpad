@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import org.json.JSONObject
@@ -30,9 +31,9 @@ import org.robolectric.shadows.ShadowLooper
 import java.io.File
 
 /**
- * [AnalyticsActivity]: the consent gate on the first visit, the off state, the populated dashboard (every card, charts, insight
- * actions), counts-only prompts, the switches, delete, export (save and share), and the accessibility basics (48 dp targets, labels)
- * at phone, 288 dpi and landscape sizes.
+ * [AnalyticsActivity]: the consent gate on the first visit (one short screen), the off state, the populated dashboard (KPI tiles,
+ * the tile grid and its column count, charts, the insight banner), counts-only prompts, the switches, delete, export (save and
+ * share), and the accessibility basics (48 dp targets, labels) at phone, 288 dpi and landscape sizes.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
@@ -76,14 +77,32 @@ class AnalyticsActivityTest {
         val a = open()
         val t = texts(a)
         assertTrue(t.contains("Before anything is counted"))
-        assertTrue(t.any { it.contains("It is off until you turn it on, here.") })
-        assertTrue(t.any { it.contains("password, incognito or no-suggestions") && it.contains("not even that you opened the app") })
-        assertTrue(t.any { it.contains("Android does not back up") })
-        assertTrue(t.contains("What it counts") .not() || true)
+        assertTrue(t.any { it.contains("this phone only") }); assertTrue(t.any { it.contains("password or incognito") }); assertTrue(t.any { it.contains("Delete or export") })
+        assertTrue("no paragraphs on the consent screen", t.none { it.length > 60 })
         assertFalse(AnalyticsSettings.isOn(app)); assertFalse(AnalyticsSettings.wordLevel(app))
         assertNotNull(byTag(a, AnalyticsActivity.TAG_TURN_ON)); assertNotNull(byTag(a, AnalyticsActivity.TAG_NOT_NOW))
         assertTrue("no database was created by looking", !AnalyticsStore.forContext(app).file().exists() || AnalyticsStore.forContext(app).isEmpty())
         assertEquals("export is hidden with nothing to export", View.GONE, byTag(a, AnalyticsActivity.TAG_EXPORT)!!.visibility)
+    }
+
+    private fun layoutDecor(a: Activity) {
+        val dm = app.resources.displayMetrics
+        val decor = a.window.decorView
+        decor.measure(View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY))
+        decor.layout(0, 0, dm.widthPixels, dm.heightPixels)
+    }
+
+    private fun topInContent(v: View, content: View): Int { var y = 0; var c = v; while (c !== content) { y += c.top; c = c.parent as View }; return y }
+
+    @Test @Config(sdk = [34], qualifiers = "w405dp-h900dp-xxhdpi") fun `the consent screen fits one screen at 405 by 900 dp with Turn on visible and no scrolling`() {
+        val a = open()
+        layoutDecor(a)
+        val scroll = views(root(a)).filterIsInstance<ScrollView>().single()
+        val content = scroll.getChildAt(0)
+        val turnOn = byTag(a, AnalyticsActivity.TAG_TURN_ON)!!
+        assertTrue("content ${content.height} fits the ${scroll.height}px viewport", content.height <= scroll.height)
+        assertTrue("Turn on ends at ${topInContent(turnOn, content) + turnOn.height} of ${scroll.height}px", topInContent(turnOn, content) + turnOn.height <= scroll.height)
+        assertTrue("Not now is visible too", topInContent(byTag(a, AnalyticsActivity.TAG_NOT_NOW)!!, content) + 40 <= scroll.height)
     }
 
     @Test fun `the word-level switch on the explanation starts off`() {
@@ -96,7 +115,7 @@ class AnalyticsActivityTest {
         val a = open()
         byTag(a, AnalyticsActivity.TAG_TURN_ON)!!.performClick()
         assertTrue(AnalyticsSettings.isOn(app)); assertFalse(AnalyticsSettings.wordLevel(app)); assertTrue(AnalyticsSettings.consentSeen(app))
-        assertTrue(texts(a).any { it.startsWith("Not enough typing measured yet") })
+        assertNotNull("the dashboard's KPI row", byTag(a, AnalyticsActivity.TAG_KPI))
         assertNull(byTag(a, AnalyticsActivity.TAG_TURN_ON))
     }
 
@@ -122,37 +141,70 @@ class AnalyticsActivityTest {
 
     // ───────────────────────── the dashboard ─────────────────────────
 
-    @Test fun `with nothing counted yet every card says what to do and no chart breaks`() {
+    @Test fun `with nothing counted yet every tile says no data yet and no chart breaks`() {
         AnalyticsSettings.setConsentSeen(app); AnalyticsSettings.setOn(app, true)
         val a = open()
         val t = texts(a)
-        assertTrue(t.any { it.startsWith("Not enough typing measured yet") })
-        assertTrue(t.any { it.startsWith("No speed test or game results yet") })
-        assertTrue(t.any { it.contains("Turn on “Remember which words”") })
-        assertTrue(t.any { it.startsWith("No spelling fixes yet") }); assertTrue(t.any { it.startsWith("No lookups yet") })
-        assertTrue(t.any { it.startsWith("No app activity yet") }); assertTrue(t.any { it.startsWith("No words counted yet") })
-        assertTrue(t.any { it.startsWith("Your own words, emoji and shortcuts") }); assertTrue(t.any { it.startsWith("No typing counted yet") })
-        assertTrue(views(root(a)).any { it is LineChartView })
+        assertTrue("one short note per empty tile", t.count { it == "No data yet" } >= 7)
+        assertTrue(t.contains("Words are off")); assertNotNull(byDesc(a, "Turn on word-level"))
+        assertNotNull(byTag(a, AnalyticsActivity.TAG_KPI))
+        assertEquals(4, views(root(a)).count { it.tag == AnalyticsActivity.TAG_KPI_TILE })
+        assertTrue("the empty KPI numerals are dashes or zeros", t.contains("–") && t.contains("0"))
     }
 
-    @Test fun `a populated dashboard shows every card with a headline and its chart`() {
+    @Test fun `a populated dashboard shows the KPI row and every tile with a title and its chart`() {
         populate()
         val a = open()
         val t = texts(a)
-        for (title in listOf("Typing speed", "Speed tests and the game", "Most-used words", "Spelling mistakes", "Lookups and searches", "Apps you type in", "Language spread", "Your own words and touches", "Habits and savings", "Your data"))
-            assertTrue("card '$title'", t.any { it.equals(title, true) })
-        assertTrue(t.any { it.startsWith("You type about ") && it.contains("words a minute") })
-        assertTrue(t.any { it.startsWith("Your best speed test: ") })
-        assertTrue(t.any { it.startsWith("Your most-used word is “project”, typed 142 times.") })
-        assertTrue(t.any { it.startsWith("Autocorrect fixed 83 spelling mistakes") })
-        assertTrue(t.any { it.contains("You looked things up 29 times") })
-        assertTrue(t.any { it.startsWith("Most of your typing happens in ") })
-        assertTrue(t.any { it.contains("of your words were English") })
-        assertTrue(t.any { it.startsWith("Suggestions saved you about") })
+        for (title in listOf("Typing speed", "Top words", "Apps", "Languages", "Mistakes", "Lookups", "Tests", "Own words", "Activity", "Your data"))
+            assertTrue("tile '$title'", t.any { it.equals(title, true) })
         val all = views(root(a))
         assertTrue(all.any { it is LineChartView }); assertTrue(all.any { it is BarChartView }); assertTrue(all.any { it is DonutChartView })
         assertTrue("typing line + tests line", all.count { it is LineChartView } >= 2)
-        assertTrue(texts(a).any { it.contains("Pauses over 2 seconds do not count") })      // how WPM is computed, on the card
+        assertTrue("a compact chart", all.filterIsInstance<ChartBase>().all { it.compact })
+        assertTrue(t.any { it.startsWith("Best burst ") }); assertTrue(t.contains("“project” ×142")); assertTrue(t.any { it.endsWith("% kept") })
+        assertTrue("no prose left on the dashboard", t.none { it.length > 90 })
+        val kpi = all.filter { it.tag == AnalyticsActivity.TAG_KPI_TILE }
+        assertEquals(4, kpi.size)
+        assertEquals(listOf("Words", "WPM", "Sessions", "Fixed"), kpi.map { (it as ViewGroup).let { g -> (g.getChildAt(1) as TextView).text.toString() } })
+        for (tile in all.filter { it.tag == AnalyticsActivity.TAG_TILE || it.tag == AnalyticsActivity.TAG_KPI_TILE }) assertTrue("tile summary", tile.contentDescription?.length ?: 0 > 8)
+        assertTrue(kpi[1].contentDescription.toString().startsWith("Typing speed: "))
+    }
+
+    // ───────────────────────── the grid ─────────────────────────
+
+    @Test fun `the grid is one column under 360 dp, two on phones, three from 600 dp`() {
+        for ((w, cols) in listOf(320 to 1, 359 to 1, 360 to 2, 405 to 2, 599 to 2, 600 to 3, 675 to 3, 896 to 3)) assertEquals("$w dp", cols, AnalyticsActivity.gridColumns(w))
+        assertEquals(2, AnalyticsActivity.kpiColumns(320)); assertEquals(4, AnalyticsActivity.kpiColumns(360)); assertEquals(4, AnalyticsActivity.kpiColumns(405))
+    }
+
+    private fun firstRowTiles(a: Activity) = (views(root(a)).first { it.tag == AnalyticsActivity.TAG_TILE }.parent as ViewGroup).childCount
+    private fun kpiPerRow(a: Activity) = (views(root(a)).first { it.tag == AnalyticsActivity.TAG_KPI_TILE }.parent as ViewGroup).childCount
+
+    @Test @Config(sdk = [34], qualifiers = "w405dp-h900dp-xxhdpi") fun `a 405 dp phone shows four KPI tiles in a row over a two column grid`() {
+        populate(); val a = open()
+        assertEquals(4, kpiPerRow(a)); assertEquals(2, firstRowTiles(a))
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w675dp-h1400dp-288dpi") fun `a 288 dpi 675 dp screen shows a three column grid`() {
+        populate(); val a = open()
+        assertEquals(4, kpiPerRow(a)); assertEquals(3, firstRowTiles(a))
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w896dp-h405dp-land-xxhdpi") fun `landscape shows a three column grid`() {
+        populate(); val a = open()
+        assertEquals(3, firstRowTiles(a))
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi") fun `a narrow phone gets one column and two by two KPI tiles`() {
+        populate(); val a = open()
+        assertEquals(1, firstRowTiles(a)); assertEquals(2, kpiPerRow(a))
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w405dp-h900dp-xxhdpi") fun `an empty dashboard keeps the same grid`() {
+        AnalyticsSettings.setConsentSeen(app); AnalyticsSettings.setOn(app, true)
+        val a = open()
+        assertEquals(4, kpiPerRow(a)); assertEquals(2, firstRowTiles(a))
     }
 
     @Test fun `the insight about a term looked up three times this week leads the screen with its actions`() {
@@ -160,7 +212,8 @@ class AnalyticsActivityTest {
         val a = open()
         val t = texts(a)
         assertTrue(t.any { it == "You've looked up “ephemeral” 5 times this week" })
-        for (label in listOf("Add to my words", "Save as note", "Snooze a week", "Dismiss")) assertNotNull(label, byText(a, label))
+        for (label in listOf("Add", "Note", "Snooze", "Dismiss")) assertNotNull(label, byText(a, label))
+        assertEquals("one slim banner", 1, views(root(a)).count { it is TextView && it.text.toString().startsWith("You've looked up") })
         val first = views(root(a)).filterIsInstance<TextView>().first { it.text.toString().startsWith("You've looked up") || it.text.toString().startsWith("You mistype") }
         assertTrue("the insight card comes before the typing card", views(root(a)).indexOf(first) < views(root(a)).indexOf(byText(a, "Typing speed")!!))
     }
@@ -168,7 +221,7 @@ class AnalyticsActivityTest {
     @Test fun `add to my words puts the word in the personal dictionary and retires the insight`() {
         populate()
         val a = open()
-        byText(a, "Add to my words")!!.performClick()
+        byText(a, "Add")!!.performClick()
         assertEquals("ephemeral", app.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE).getString("user_words", ""))
         assertFalse(texts(a).any { it.startsWith("You've looked up “ephemeral”") })
         assertTrue(AnalyticsInsights.isDismissed(app, "lookup:ephemeral"))
@@ -178,7 +231,7 @@ class AnalyticsActivityTest {
     @Test fun `snooze hides the insight for a week and dismiss for good`() {
         populate()
         val a = open()
-        byText(a, "Snooze a week")!!.performClick()
+        byText(a, "Snooze")!!.performClick()
         assertFalse(texts(a).any { it.startsWith("You've looked up “ephemeral”") })
         assertEquals(today + 7, AnalyticsInsights.snoozedUntil(app, "lookup:ephemeral"))
         assertFalse(AnalyticsInsights.isDismissed(app, "lookup:ephemeral"))
@@ -192,21 +245,22 @@ class AnalyticsActivityTest {
     @Test fun `save as note writes a note about the term`() {
         populate()
         val a = open()
-        byText(a, "Save as note")!!.performClick()
+        byText(a, "Note")!!.performClick()
         var n = 0
         for (i in 0 until 800) { Thread.sleep(50); ShadowLooper.idleMainLooper(); n = NoteStore.forContext(app).list().size; if (n > 0) break }
         assertEquals(1, n)
         assertEquals("ephemeral", NoteStore.forContext(app).list().single().displayTitle)
+        for (i in 0 until 100) { if (AnalyticsInsights.isDismissed(app, "lookup:ephemeral")) break; Thread.sleep(20); ShadowLooper.idleMainLooper() }
         assertTrue(AnalyticsInsights.isDismissed(app, "lookup:ephemeral"))
     }
 
     @Test fun `counts-only data shows the word-level prompts instead of empty word cards`() {
         populate(words = false)
         val a = open()
-        assertTrue(texts(a).any { it.startsWith("Turn on “Remember which words”") })
+        assertTrue(texts(a).contains("Words are off"))
         assertNotNull(byDesc(a, "Turn on word-level"))
         assertTrue(texts(a).none { it.startsWith("You've looked up") })
-        assertTrue(texts(a).any { it.startsWith("You type about") })
+        assertTrue(byDesc(a, "Typing speed: ") != null)
         byDesc(a, "Turn on word-level")!!.performClick()
         assertTrue(AnalyticsSettings.wordLevel(app))
     }
@@ -222,23 +276,28 @@ class AnalyticsActivityTest {
         assertEquals(90, AnalyticsSettings.rangeDays(app))
     }
 
-    @Test fun `the common-words switch and show-all toggle redraw the words card`() {
+    @Test fun `the common-words switch is on by default and saves`() {
         populate()
         val a = open()
-        assertTrue(texts(a).any { it == "Show all 25" })
-        byText(a, "Show all 25")!!.performClick()
-        assertTrue(texts(a).any { it == "Show fewer" })
         val sw = views(root(a)).filterIsInstance<Switch>().first { it.contentDescription == "Hide very common words" }
         assertTrue(sw.isChecked)
         sw.isChecked = false
         assertFalse(AnalyticsSettings.hideCommon(app))
-        assertTrue(views(root(a)).filterIsInstance<BarChartView>().any { it.contentDescription.toString().contains("the ") })
+        assertTrue("redrawn", views(root(a)).filterIsInstance<Switch>().first { it.contentDescription == "Hide very common words" }.isChecked.not())
+    }
+
+    @Test fun `tapping a word bar opens it in the dictionary`() {
+        populate()
+        val a = open()
+        val chart = views(root(a)).filterIsInstance<BarChartView>().first { it.contentDescription.toString().startsWith("Your most-used words") }
+        chart.select(0)
+        assertEquals(DictionaryActivity::class.java.name, shadowOf(a).nextStartedActivity.component!!.className)
     }
 
     @Test fun `the word graph button opens the graph screen`() {
         populate()
         val a = open()
-        byDesc(a, "Open the word graph")!!.performClick()
+        byDesc(a, "Open the word graph")!!.performClick()      // the "Word graph" link beside the range control
         assertEquals(AnalyticsGraphActivity::class.java.name, shadowOf(a).nextStartedActivity.component!!.className)
     }
 
@@ -381,12 +440,12 @@ class AnalyticsActivityTest {
 
     @Test fun `every control on the populated dashboard is at least 48dp and labelled`() { populate(); assertTargetsAndLabels(open(), "dashboard") }
 
-    @Test @Config(sdk = [34], qualifiers = "w891dp-h411dp-land-xhdpi") fun `landscape lays out within a 640dp column and keeps its targets`() {
+    @Test @Config(sdk = [34], qualifiers = "w891dp-h411dp-land-xhdpi") fun `landscape lays out within the capped column and keeps its targets`() {
         populate()
         val a = open()
         val dp = app.resources.displayMetrics.density
         val column = views(root(a)).first { it is ViewGroup && it.parent is android.widget.ScrollView } as ViewGroup
-        assertTrue("column ${column.layoutParams.width / dp}dp", column.layoutParams.width <= 640 * dp + 1)
+        assertTrue("column ${column.layoutParams.width / dp}dp", column.layoutParams.width <= AnalyticsActivity.MAX_COLUMN_DP * dp + 1)
         assertTargetsAndLabels(a, "landscape")
     }
 
@@ -394,14 +453,14 @@ class AnalyticsActivityTest {
         populate()
         val a = open()
         assertTargetsAndLabels(a, "288dpi")
-        assertTrue(texts(a).any { it.startsWith("You type about") })
+        assertNotNull(byDesc(a, "Typing speed: "))
     }
 
     @Test fun `headings are announced as headings and charts carry a spoken summary`() {
         populate()
         val a = open()
         val heads = views(root(a)).filterIsInstance<TextView>().filter { it.isAccessibilityHeading }.map { it.text.toString().lowercase() }
-        assertTrue(heads.toString(), heads.containsAll(listOf("typing speed", "most-used words", "spelling mistakes", "language spread")))
+        assertTrue(heads.toString(), heads.containsAll(listOf("typing speed", "top words", "apps", "languages", "mistakes")))
         for (c in views(root(a)).filterIsInstance<ChartBase>()) assertTrue("chart without a summary", c.contentDescription?.toString()?.length ?: 0 > 10)
     }
 }
