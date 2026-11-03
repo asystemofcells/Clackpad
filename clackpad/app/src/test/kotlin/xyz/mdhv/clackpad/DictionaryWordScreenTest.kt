@@ -27,7 +27,7 @@ import org.robolectric.shadows.ShadowLooper
 
 /**
  * Round 26 -- the app's Dictionary > Word screen is a quiet list: no drifting words under an entry, a one-line header
- * (the corpus attribution lives in the footer), search + ONE language chip, a headword row of 44dp actions, and the senses
+ * (the corpus attribution lives in the footer), search + one row of language tiles, a headword row of 44dp actions, and the senses
  * grouped by part of speech (first three shown, the rest behind "N more senses", at most one chip row per sense).
  * Renders "harbor" at phone density to build/device-parity/ (gated by -Dskinparity, like the other parity renders).
  */
@@ -83,7 +83,7 @@ class DictionaryWordScreenTest {
         val all = texts(a)
         val title = all.first { it.text.toString() == "Dictionary" }
         val header = title.parent as ViewGroup
-        assertTrue("the header has back, title, Config|Word, Review only", header.childCount <= 4)
+        assertTrue("the header has back, title and Review only", header.childCount <= 3)
         assertEquals("the attribution appears once, as the footer", 1, all.count { it.text.toString().startsWith("WordNet 3.0") })
         // no attribution under the title
         val col = (0 until header.childCount).map { header.getChildAt(it) }
@@ -93,13 +93,42 @@ class DictionaryWordScreenTest {
     }
 
     @Test
-    fun `one language chip replaces the row of language chips`() {
+    fun `the languages are one scrolling row of tiles with the code large and the name below`() {
         val a = open("harbor")
-        val chip = texts(a).first { it.contentDescription?.toString()?.startsWith("Dictionary language") == true }
-        assertEquals("English ▾", chip.text.toString())
-        assertTrue("44dp touch height", chip.minHeight >= (44 * a.resources.displayMetrics.density).toInt())
-        for (other in listOf("Deutsch", "Français", "Italiano", "Español"))
-            assertFalse("$other must not be a standing chip", texts(a).any { it.text.toString() == other })
+        val d = a.resources.displayMetrics.density
+        val tiles = findAll(a.window.decorView).filter { it.tag == DictLangTiles.TAG }
+        assertEquals(MultiLangDict.LANGS.size, tiles.size)
+        assertTrue("one row", tiles.map { it.parent }.distinct().size == 1)
+        for (t in tiles) {
+            assertTrue("tile at least 44dp tall", t.height >= 44 * d - 1)
+            assertTrue("tile at least 72dp wide", t.width >= 72 * d - 1)
+        }
+        val en = tiles[0] as ViewGroup
+        val code = en.getChildAt(0) as TextView
+        val name = en.getChildAt(1) as TextView
+        assertEquals("En", code.text.toString()); assertEquals("English", name.text.toString())
+        assertTrue("code is the larger line", code.textSize > name.textSize)
+        assertEquals("English, selected", en.contentDescription.toString())
+        assertTrue(en.isSelected)
+        assertEquals("German", tiles[1].contentDescription.toString())
+        for (stale in listOf("English ▾")) assertFalse(texts(a).any { it.text.toString() == stale })
+        // the row sits under the search field and costs little height
+        val search = a.findViewById<View>(R.id.dict_search)
+        val loc = IntArray(2); val sloc = IntArray(2)
+        tiles[0].getLocationInWindow(loc); search.getLocationInWindow(sloc)
+        assertTrue("under the search field", loc[1] >= sloc[1] + search.height - 1)
+    }
+
+    @Test
+    fun `tapping a language tile switches the dictionary language and selection`() {
+        val a = open(null)
+        val tiles = findAll(a.window.decorView).filter { it.tag == DictLangTiles.TAG }
+        tiles[1].performClick()
+        ShadowLooper.idleMainLooper()
+        val pref = RuntimeEnvironment.getApplication().getSharedPreferences("clackpad", Context.MODE_PRIVATE).getString("dict_lang", null)
+        assertEquals("de", pref)
+        assertTrue(tiles[1].isSelected); assertFalse(tiles[0].isSelected)
+        assertEquals("German, selected", tiles[1].contentDescription.toString())
     }
 
     @Test
@@ -149,6 +178,13 @@ class DictionaryWordScreenTest {
     fun `render harbor at a lower density`() {
         Assume.assumeTrue(System.getProperty("skinparity") != null)
         shoot("lowdpi")
+    }
+
+    @Test
+    @Config(qualifiers = "es-w405dp-h900dp-xxhdpi")
+    fun `render harbor in Spanish`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        shoot("es")
     }
 
     private fun shoot(prefix: String) {

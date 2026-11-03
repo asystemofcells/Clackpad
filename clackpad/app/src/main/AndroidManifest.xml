@@ -154,6 +154,12 @@
             android:theme="@style/Theme.HorizKeeb.Config" />
 
         <activity
+            android:name=".ExtensionsActivity"
+            android:label="Extensions"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
+
+        <activity
             android:name=".NoteEditorActivity"
             android:label="Note"
             android:exported="false"

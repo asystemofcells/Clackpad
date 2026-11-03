@@ -53,18 +53,19 @@ class AnalyticsEntryPointsTest {
 
     // ───────────────────────── Config's home ─────────────────────────
 
-    @Test fun `the home presents three sections side by side and customization is where you are`() {
+    @Test fun `the home presents the five sections and customization is where you are`() {
         val a = settings()
         val tiles = views(rootOf(a)).filter { (it.tag as? String)?.startsWith("section-tile:") == true }
-        assertEquals(listOf("Customization", "Dictionary & Thesaurus", "Analytics & Trends"), tiles.map { (it.tag as String).removePrefix("section-tile:") })
+        assertEquals(listOf("Customization", "Dictionary & Thesaurus", "Analytics & Trends", "Notes", "Extensions"), tiles.map { (it.tag as String).removePrefix("section-tile:") })
         assertTrue(tiles[0].contentDescription.toString().endsWith("selected"))
         assertFalse(tiles[1].contentDescription.toString().endsWith("selected"))
         val dp = app.resources.displayMetrics.density
-        for (t in tiles) { assertTrue(t.isClickable && t.isFocusable); assertTrue("tile at least 96dp: ${t.minimumHeight / dp}", t.minimumHeight >= 96 * dp - 1) }
-        assertTrue("the three tiles share one row", tiles.map { it.parent }.distinct().size == 1)
+        for (t in tiles) { assertTrue(t.isClickable && t.isFocusable); assertTrue("tile at least 48dp: ${t.minimumHeight / dp}", t.minimumHeight >= 48 * dp - 1) }
+        for (t in tiles.take(3)) assertTrue("top tile at least 96dp", t.minimumHeight >= 96 * dp - 1)
+        assertEquals("three tiles in the top row, two below", listOf(3, 2), tiles.groupBy { it.parent }.values.map { it.size })
     }
 
-    @Test fun `the dictionary and analytics tiles open their screens and customization stays put`() {
+    @Test fun `the section tiles open their screens and customization stays put`() {
         val a = settings()
         val tiles = views(rootOf(a)).filter { (it.tag as? String)?.startsWith("section-tile:") == true }
         tiles[0].performClick()
@@ -73,6 +74,10 @@ class AnalyticsEntryPointsTest {
         assertEquals(DictionaryActivity::class.java.name, shadowOf(a).nextStartedActivity.component!!.className)
         tiles[2].performClick()
         assertEquals(AnalyticsActivity::class.java.name, shadowOf(a).nextStartedActivity.component!!.className)
+        tiles[3].performClick()
+        assertEquals(NotesActivity::class.java.name, shadowOf(a).nextStartedActivity.component!!.className)
+        tiles[4].performClick()
+        assertEquals(ExtensionsActivity::class.java.name, shadowOf(a).nextStartedActivity.component!!.className)
     }
 
     @Test fun `the old section list is all still there, with analytics beside dictionary and notes`() {

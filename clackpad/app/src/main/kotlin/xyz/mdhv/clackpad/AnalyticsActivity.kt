@@ -73,32 +73,6 @@ class AnalyticsActivity : Activity() {
         fun kpiColumns(widthDp: Int): Int = if (widthDp < 360) 2 else 4
 
         fun intent(context: Context): Intent = Intent(context, AnalyticsActivity::class.java)
-
-        /** The Config | Word | Trends pill the three sections share; [selected] 0, 1 or 2. Each segment is a 48 dp target. */
-        fun sectionPill(context: Context, selected: Int, onConfig: () -> Unit, onWord: () -> Unit, onTrends: () -> Unit): View {
-            val d = context.resources.displayMetrics.density
-            val track = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                background = GradientDrawable().apply { cornerRadius = 22 * d; setColor(Color.parseColor("#15131D")); setStroke(d.toInt().coerceAtLeast(1), Color.parseColor("#23202F")) }
-                setPadding((2 * d).toInt(), (2 * d).toInt(), (2 * d).toInt(), (2 * d).toInt())
-            }
-            fun seg(label: String, i: Int, desc: String, click: () -> Unit) = TextView(context).apply {
-                text = label; textSize = 12.5f; gravity = Gravity.CENTER
-                minWidth = (56 * d).toInt(); minHeight = (48 * d).toInt()
-                setPadding((8 * d).toInt(), 0, (8 * d).toInt(), 0)
-                isClickable = true; isFocusable = true
-                contentDescription = desc + if (i == selected) context.getString(R.string.tile_selected_suffix) else ""
-                if (i == selected) {
-                    background = GradientDrawable().apply { cornerRadius = 20 * d; setColor(Color.parseColor("#241F37")) }
-                    setTextColor(Color.parseColor("#F2F2F2")); setTypeface(null, Typeface.BOLD)
-                } else setTextColor(Color.parseColor("#8E8E9A"))
-                setOnClickListener { click() }
-            }
-            track.addView(seg(context.getString(R.string.s_config), 0, context.getString(R.string.s_customization), onConfig))
-            track.addView(seg(context.getString(R.string.s_word), 1, context.getString(R.string.s_dictionary_and_thesaurus), onWord))
-            track.addView(seg(context.getString(R.string.s_trends), 2, context.getString(R.string.s_analytics_and_trends), onTrends))
-            return track
-        }
     }
 
     private val BG = Color.parseColor("#000000")
@@ -125,7 +99,7 @@ class AnalyticsActivity : Activity() {
         density = resources.displayMetrics.density
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BG) }
 
-        // ── header: back, title, section pill, Export ──
+        // ── header: back, title, Export ──
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(6f), dp(6f), dp(10f), dp(2f))
@@ -144,14 +118,6 @@ class AnalyticsActivity : Activity() {
         exportButton = textButton(getString(R.string.s_export), getString(R.string.an_export_desc)) { showExportDialog() }.apply { tag = TAG_EXPORT }
         header.addView(exportButton)
         root.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-
-        root.addView(LinearLayout(this).apply {
-            gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(4f))
-            addView(sectionPill(this@AnalyticsActivity, 2,
-                onConfig = { startActivity(Intent(this@AnalyticsActivity, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)); finish() },
-                onWord = { startActivity(Intent(this@AnalyticsActivity, DictionaryActivity::class.java)) },
-                onTrends = {}))
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16f), dp(6f), dp(16f), dp(28f)) }
         scroll = ScrollView(this).apply { isFillViewport = false }

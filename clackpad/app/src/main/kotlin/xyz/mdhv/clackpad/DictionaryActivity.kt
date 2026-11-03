@@ -146,10 +146,9 @@ class DictionaryActivity : Activity() {
             text = getString(R.string.s_dictionary); textSize = 17f; setTextColor(FG)
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL); letterSpacing = 0.02f
             maxLines = 1; ellipsize = TextUtils.TruncateAt.END
-            // A longer translated title ("Wörterbuch") shrinks to fit beside the pill rather than clipping.
+            // A longer translated title ("Wörterbuch") shrinks to fit beside Review rather than clipping.
             setAutoSizeTextTypeUniformWithConfiguration(11, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        header.addView(placePill(d))
         header.addView(reviewEntryPoint(d))
         root.addView(header)
 
@@ -298,41 +297,6 @@ class DictionaryActivity : Activity() {
         }
     }
 
-    // ── Config | Dictionary pill (item2-a) ──────────────────────────────────
-    /** Two-segment pill mirrored (not shared -- see the note at the bottom of
-     *  this file) in SettingsActivity.showHome(). "Word" is selected and
-     *  inert here; "Config" hands off to Settings with SINGLE_TOP so an
-     *  already-running Settings instance (with its scroll position and live
-     *  preview WebView intact) is resumed rather than recreated. */
-    private fun placePill(d: Float): View {
-        val track = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            background = GradientDrawable().apply { cornerRadius = 16*d; setColor(SEG); setStroke((1*d).toInt(), BORDER) }
-            setPadding((2*d).toInt(), (2*d).toInt(), (2*d).toInt(), (2*d).toInt())
-        }
-        fun seg(label: String, selected: Boolean, onClick: () -> Unit): TextView = TextView(this).apply {
-            text = label; textSize = 12.5f
-            setPadding((11*d).toInt(), (5*d).toInt(), (11*d).toInt(), (5*d).toInt())
-            isClickable = true
-            if (selected) {
-                background = GradientDrawable().apply { cornerRadius = 13*d; setColor(SEGSEL) }
-                setTextColor(FG); setTypeface(null, Typeface.BOLD)
-            } else {
-                background = null; setTextColor(Color.parseColor("#8E8E9A"))
-            }
-            setOnClickListener { onClick() }
-        }
-        track.addView(seg(getString(R.string.s_config), selected = false) {
-            startActivity(Intent(this, SettingsActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-            finish()
-        })
-        track.addView(seg(getString(R.string.s_word), selected = true) {})
-        track.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            .apply { marginEnd = (10*d).toInt() }
-        return track
-    }
-
     // ── search field ─────────────────────────────────────────────────────────
     private fun searchField(d: Float): View {
         val icon = iconView("ic_search", 18, SUB, d).apply {
@@ -369,8 +333,6 @@ class DictionaryActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(icon)
             addView(searchBox, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(languagePicker(d), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { marginStart = (8*d).toInt() })
         }
         val underline = View(this).apply { setBackgroundColor(BORDER) }
         return LinearLayout(this).apply {
@@ -379,6 +341,8 @@ class DictionaryActivity : Activity() {
             addView(row)
             addView(underline, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (1*d).toInt().coerceAtLeast(1))
                 .apply { topMargin = (2*d).toInt() })
+            addView(languagePicker(d), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = (6*d).toInt() })
         }
     }
 
@@ -1107,7 +1071,7 @@ class DictionaryActivity : Activity() {
         getSharedPreferences("clackpad", MODE_PRIVATE).edit().putString("dict_lang", code).apply()
     }
 
-    // item1-x1 / BUG B fix: [languagePicker] assigns this to its own chip
+    // item1-x1 / BUG B fix: [languagePicker] assigns this to its own tile
     // repaint closure so code OUTSIDE that function (navigateTo, for a
     // Wordbook history tap carrying a different language than whatever's
     // currently selected) can keep the picker's own highlighted chip in
@@ -1129,39 +1093,20 @@ class DictionaryActivity : Activity() {
         configureDriftView()
     }
 
-    /** One chip showing the active language (in its own name -- someone hunting for Japanese scans for 日本語, not
-     *  "Japanese") that opens the list of bundled languages. Switching re-runs whatever is already in the box. */
+    /** The row of [DictLangTiles] under the search field (code big, name small; the active one in the accent). Switching
+     *  re-runs whatever is already in the box. */
     private fun languagePicker(d: Float): View {
-        val chip = TextView(this).apply {
-            textSize = 13f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
-            minHeight = (44*d).toInt()
-            setPadding((14*d).toInt(), 0, (12*d).toInt(), 0)
-            background = GradientDrawable().apply { cornerRadius = 22*d; setColor(Color.parseColor("#33FFFFFF")) }
-            isClickable = true
+        val row = DictLangTiles.build(this, MultiLangDict.LANGS, ACCENT, dictLang()) { code ->
+            if (dictLang() == code) return@build
+            // item1-x1: the word source and typeface both depend on the dictionary language --
+            // switchDictLang is also what navigateTo calls for a Wordbook history tap, so the tiles
+            // and the pref can never disagree.
+            switchDictLang(code)
+            val q = searchBox.text?.toString().orEmpty()
+            if (q.isNotBlank()) performLookup(q.trim())
         }
-        fun paint(active: String) {
-            val name = MultiLangDict.LANGS.firstOrNull { it.code == active }?.native ?: active
-            chip.text = "$name ▾"
-            chip.contentDescription = getString(R.string.dict_language_desc, name)
-        }
-        chip.setOnClickListener {
-            val langs = MultiLangDict.LANGS
-            android.app.AlertDialog.Builder(this)
-                .setItems(langs.map { it.native }.toTypedArray()) { _, i ->
-                    val lang = langs[i]
-                    if (dictLang() == lang.code) return@setItems
-                    // item1-x1: the word source and typeface both depend on the dictionary language --
-                    // switchDictLang is also what navigateTo calls for a Wordbook history tap, so the chip
-                    // and the pref can never disagree.
-                    switchDictLang(lang.code)
-                    val q = searchBox.text?.toString().orEmpty()
-                    if (q.isNotBlank()) performLookup(q.trim())
-                }
-                .show()
-        }
-        languagePickerPaint = ::paint
-        paint(dictLang())
-        return chip
+        languagePickerPaint = row.select
+        return row.view
     }
 
     /** Reading line (kana / tone-marked pinyin) plus a stroke-order diagram for

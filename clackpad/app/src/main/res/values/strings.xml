@@ -129,7 +129,6 @@
     <string name="s_colour_blind_preview">Colour-Blind Preview</string>
     <string name="s_colour_shift">Colour Shift</string>
     <string name="s_common_names">Common names</string>
-    <string name="s_config">Config</string>
     <string name="s_continue_lists">Continue lists</string>
     <string name="s_copy_paste">Copy / Paste</string>
     <string name="s_correction_strength">Correction strength</string>
@@ -398,7 +397,6 @@
     <string name="s_trackpad_row_spacing">Trackpad Row Spacing</string>
     <string name="s_trackpad_shape">Trackpad shape</string>
     <string name="s_translate_as_you_type">Translate As You Type</string>
-    <string name="s_trends">Trends</string>
     <string name="s_trit">Trit</string>
     <string name="s_tritanopia">Tritanopia</string>
     <string name="s_troubleshooting">Troubleshooting</string>
@@ -480,7 +478,6 @@
     <string name="dict_pos_adjective">adjective</string>
     <string name="dict_pos_adverb">adverb</string>
     <string name="dict_copied">Copied “%1$s”</string>
-    <string name="dict_language_desc">Dictionary language: %1$s</string>
     <string name="dict_no_stroke_data">No stroke data for %1$s</string>
     <string name="an_export_desc">Export your analytics as a file or share it</string>
     <string name="an_before_counted">Before anything is counted</string>
@@ -624,4 +621,19 @@
         <item quantity="one">%d active day</item>
         <item quantity="other">%d active days</item>
     </plurals>
+    <string name="lang_en">English</string>
+    <string name="lang_de">German</string>
+    <string name="lang_fr">French</string>
+    <string name="lang_it">Italian</string>
+    <string name="lang_es">Spanish</string>
+    <string name="lang_ja">Japanese</string>
+    <string name="lang_ko">Korean</string>
+    <string name="lang_zh">Chinese</string>
+    <string name="lang_ar">Arabic</string>
+    <string name="tile_notes_sub">Jot, link, graph</string>
+    <string name="tile_notes_desc">Notes. Jot ideas, link them and see the graph.</string>
+    <string name="tile_extensions">Extensions</string>
+    <string name="tile_extensions_sub">Add-ons</string>
+    <string name="tile_extensions_desc">Extensions. Add-ons for Clackpad.</string>
+    <string name="ext_empty">No extensions yet</string>
 </resources>
