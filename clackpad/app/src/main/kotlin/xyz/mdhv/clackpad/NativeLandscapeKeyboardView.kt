@@ -973,7 +973,9 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      *  own parameter of the same name — the resolved App Profiles accent
      *  colour for the focused app, parsed ONCE by the caller. `null` means no
      *  override (the Settings live preview always passes null). */
-    fun applyPrefs(p: SharedPreferences, glowOverride: Int? = null) {
+    fun applyPrefs(userPrefs: SharedPreferences, glowOverride: Int? = null) {
+        // The active theme pack (if any) is laid over the user's prefs; with none this IS userPrefs.
+        val p = ThemeApply.overlay(context, userPrefs)
         val colorway = p.getString("colorway", "black") ?: "black"
         val fretColorway = p.getString("fret_colorway", "silver") ?: "silver"
         val keyStyle = KbConfig.keyStyle(p)
