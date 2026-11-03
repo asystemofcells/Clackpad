@@ -610,4 +610,13 @@
         <item quantity="one">%d día activo</item>
         <item quantity="other">%d días activos</item>
     </plurals>
+    <string name="s_theme">Tema</string>
+    <string name="s_theme_default">Predeterminado</string>
+    <string name="s_import_theme">Importar tema…</string>
+    <string name="s_delete_theme_cd">Eliminar el tema %1$s</string>
+    <string name="s_theme_deleted">Tema eliminado.</string>
+    <string name="s_theme_imported">Tema «%1$s» aplicado.</string>
+    <string name="s_theme_imported_adjusted">Tema «%1$s» aplicado (colores ajustados para mejorar la legibilidad).</string>
+    <string name="s_theme_import_failed">No se pudo importar ese tema. %1$s</string>
+    <string name="s_theme_picker_unavailable">No hay selector de archivos disponible.</string>
 </resources>

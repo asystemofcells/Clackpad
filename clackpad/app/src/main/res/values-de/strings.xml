@@ -610,4 +610,13 @@
         <item quantity="one">%d aktiver Tag</item>
         <item quantity="other">%d aktive Tage</item>
     </plurals>
+    <string name="s_theme">Design</string>
+    <string name="s_theme_default">Standard</string>
+    <string name="s_import_theme">Design importieren…</string>
+    <string name="s_delete_theme_cd">Design %1$s löschen</string>
+    <string name="s_theme_deleted">Design gelöscht.</string>
+    <string name="s_theme_imported">Design „%1$s“ angewendet.</string>
+    <string name="s_theme_imported_adjusted">Design „%1$s“ angewendet (Farben für die Lesbarkeit angepasst).</string>
+    <string name="s_theme_import_failed">Dieses Design konnte nicht importiert werden. %1$s</string>
+    <string name="s_theme_picker_unavailable">Keine Dateiauswahl verfügbar.</string>
 </resources>

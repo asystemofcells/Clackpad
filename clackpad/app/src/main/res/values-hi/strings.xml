@@ -610,4 +610,13 @@
         <item quantity="one">%d सक्रिय दिन</item>
         <item quantity="other">%d सक्रिय दिन</item>
     </plurals>
+    <string name="s_theme">थीम</string>
+    <string name="s_theme_default">डिफ़ॉल्ट</string>
+    <string name="s_import_theme">थीम आयात करें…</string>
+    <string name="s_delete_theme_cd">थीम %1$s हटाएँ</string>
+    <string name="s_theme_deleted">थीम हटाई गई।</string>
+    <string name="s_theme_imported">थीम “%1$s” लागू की गई।</string>
+    <string name="s_theme_imported_adjusted">थीम “%1$s” लागू की गई (पठनीयता के लिए रंग समायोजित)।</string>
+    <string name="s_theme_import_failed">वह थीम आयात नहीं हो सकी। %1$s</string>
+    <string name="s_theme_picker_unavailable">कोई फ़ाइल चयनकर्ता उपलब्ध नहीं है।</string>
 </resources>

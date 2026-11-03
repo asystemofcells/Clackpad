@@ -5853,7 +5853,7 @@ class HorizKeebService : InputMethodService() {
      *  `setTheme` doc), so every other [SkinTheme] field is left at its
      *  default. */
     private fun toolsGlowColor(): Int = runCatching {
-        Color.parseColor(prefs().getString("glow_color", "#8E7BFF"))
+        Color.parseColor(ThemeApply.overlay(this, prefs()).getString("glow_color", "#8E7BFF"))
     }.getOrDefault(Color.parseColor("#8E7BFF"))
 
     private fun pushToolsTheme() {

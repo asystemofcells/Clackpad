@@ -1698,7 +1698,9 @@ class NativeKeyboardView @JvmOverloads constructor(
      * colour as an explicit argument now instead of re-reading the pref, so
      * none of them can disagree with the board about which app is focused.
      */
-    fun applyPrefs(p: SharedPreferences, glowOverride: Int? = null) {
+    fun applyPrefs(userPrefs: SharedPreferences, glowOverride: Int? = null) {
+        // The active theme pack (if any) is laid over the user's prefs; with none this IS userPrefs.
+        val p = ThemeApply.overlay(context, userPrefs)
         val colorway = p.getString("colorway", "black") ?: "black"
         val fretColorway = p.getString("fret_colorway", "silver") ?: "silver"
         val keyStyle = KbConfig.keyStyle(p)

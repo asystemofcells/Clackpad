@@ -801,6 +801,7 @@ class SettingsActivity : Activity() {
         SearchEntry("keys", "One-handed mode", "One-handed", "single hand thumb reachability small rail"),
         SearchEntry("keys", "Modifier labels", "Modifier Labels", "ctrl alt mac glyphs control option labels"),
         SearchEntry("keys", "Ctrl key combos", "Ctrl Key Combos", "shortcuts copy paste cut select all undo redo control commands custom keyboard shortcuts"),
+        SearchEntry("appearance", "Theme", "Theme", "theme pack import cptheme hyle radiant reflective skin look custom install delete"),
         SearchEntry("appearance", "Keys and case colour", "Keys & Case Colour", "theme colour color colourway colorway black silver violet forest skin"),
         SearchEntry("appearance", "Keycap shape", "Keycap Shape", "keys form soft sharp angled candy jelly holo stone granite silhouette bevel style"),
         SearchEntry("appearance", "Keycap legend", "Keycap Legend", "blank braille stealth glyph letters printed hidden low contrast dots"),
@@ -2611,6 +2612,9 @@ class SettingsActivity : Activity() {
 
     private fun buildAppearance(d: Float) {
         add(boolCar(getString(R.string.s_reduce_motion), "reduced_motion", false, d))
+        add(sectionHeader(getString(R.string.s_theme), d))
+        addOpt(themePickerRow(d))
+        add(actionButton(getString(R.string.s_import_theme), d) { pickTheme() })
         // Shape FIRST, colour second: the colour tiles are rendered with the
         // classic (soft) caps, so picking the shape first sets the context —
         // candy/jelly/holo wear the colourways very differently.
@@ -9335,7 +9339,83 @@ class SettingsActivity : Activity() {
     private val REQ_STICKER = 4809
     private val REQ_EXPORT_VERN = 4810
     private val REQ_IMPORT_VERN_MERGE = 4811
+    private val REQ_THEME = 4812
     private val MAX_KEYSOUND_BYTES = 512 * 1024
+
+    // ── Theme packs (ThemePack / ThemeRegistry / ThemeStore) ───────────────────────────────
+    /** One row per theme: preview chip, name, a tick on the active one, and a delete button on imported ones. */
+    private fun themePickerRow(d: Float): View {
+        ThemeStore.ensureLoaded(this)
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; tag = OPTION_TAG }
+        val active = (prefs.getString(ThemeStore.ACTIVE_KEY, ThemeRegistry.DEFAULT_ID) ?: ThemeRegistry.DEFAULT_ID)
+            .ifBlank { ThemeRegistry.DEFAULT_ID }
+        for (e in ThemeRegistry.all()) {
+            val id = e.pack.id
+            val label = if (id == ThemeRegistry.DEFAULT_ID) getString(R.string.s_theme_default) else e.pack.name
+            val sel = id == active
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = (52*d).toInt(); isClickable = true
+                setPadding((8*d).toInt(), 0, 0, 0)
+                contentDescription = label
+                background = GradientDrawable().apply {
+                    cornerRadius = 12*d; setColor(Color.TRANSPARENT)
+                    setStroke(((if (sel) 2f else 1f)*d).toInt(), if (sel) ACCENT else Color.parseColor("#2A2738"))
+                }
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    .apply { topMargin = (6*d).toInt() }
+                setOnClickListener {
+                    prefs.edit().putString(ThemeStore.ACTIVE_KEY, id).apply()
+                    forcePreviewRefresh(); reRenderSection()
+                }
+            }
+            row.addView(View(this).apply {
+                background = GradientDrawable().apply { cornerRadius = 8*d; setColor(e.pack.swatchColor()); setStroke((1*d).toInt(), Color.parseColor("#3A3750")) }
+                layoutParams = LinearLayout.LayoutParams((32*d).toInt(), (32*d).toInt()).apply { rightMargin = (12*d).toInt() }
+            })
+            row.addView(TextView(this).apply {
+                text = label; textSize = 15f; setTextColor(if (sel) ACCENT else FG)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            if (e.source == ThemeSource.IMPORTED) {
+                row.addView(TextView(this).apply {
+                    text = "\u2715"; textSize = 18f; setTextColor(SUB); gravity = Gravity.CENTER
+                    minimumWidth = (48*d).toInt(); minimumHeight = (48*d).toInt(); isClickable = true
+                    contentDescription = getString(R.string.s_delete_theme_cd, label)
+                    setOnClickListener {
+                        ThemeStore.of(this@SettingsActivity).uninstall(id)
+                        if (id == active) prefs.edit().putString(ThemeStore.ACTIVE_KEY, ThemeRegistry.DEFAULT_ID).apply()
+                        toast(getString(R.string.s_theme_deleted)); forcePreviewRefresh(); reRenderSection()
+                    }
+                })
+            }
+            wrap.addView(row)
+        }
+        return wrap
+    }
+
+    private fun pickTheme() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "*/*" }
+        try { startActivityForResult(intent, REQ_THEME) }
+        catch (e: Exception) { toast(getString(R.string.s_theme_picker_unavailable)) }
+    }
+
+    private fun importTheme(uri: Uri) {
+        try {
+            val cap = ThemeLimits.MAX_BUNDLE_BYTES + 1
+            val bytes = contentResolver.openInputStream(uri)?.use { ins ->
+                val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(8192)
+                while (out.size() < cap) { val n = ins.read(buf, 0, minOf(buf.size, cap - out.size())); if (n < 0) break; out.write(buf, 0, n) }
+                out.toByteArray()
+            } ?: run { toast(getString(R.string.s_theme_import_failed, "")); return }
+            val r = ThemeStore.of(this).install(bytes)
+            val pack = r.pack
+            if (pack == null) { toast(getString(R.string.s_theme_import_failed, r.errors.firstOrNull() ?: "")); return }
+            prefs.edit().putString(ThemeStore.ACTIVE_KEY, pack.id).apply()
+            toast(getString(if (r.warnings.any { it.contains("auto-corrected") }) R.string.s_theme_imported_adjusted else R.string.s_theme_imported, pack.name))
+            forcePreviewRefresh(); reRenderSection()
+        } catch (e: Exception) { toast(getString(R.string.s_theme_import_failed, "")) }
+    }
 
     private fun pickChinImage() {
         if (!proGate("Your own chin image")) return
@@ -9634,6 +9714,7 @@ class SettingsActivity : Activity() {
             REQ_STICKER -> importSticker(uri)
             REQ_MODEL -> importModelFile(uri)
             REQ_HAPTIC -> importHaptic(uri)
+            REQ_THEME -> importTheme(uri)
         }
     }
 
