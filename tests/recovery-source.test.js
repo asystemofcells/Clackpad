@@ -382,7 +382,7 @@ test('P8.1: eviction is bounded and there is no pin to escape expiry', () => {
 test('P8.1: the shipped default is off, in both config builders and Settings', () => {
   const settings = readFileSync(
     path.join(__dirname, '..', 'clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/SettingsActivity.kt'), 'utf8');
-  assert.match(settings, /carSelect\("Text recovery",\s*"recovery_window",\s*"off"/,
+  assert.match(settings, /carSelect\((?:"Text recovery"|getString\(R\.string\.s_text_recovery\)),\s*"recovery_window",\s*"off"/,
     'the Settings control must default to off');
   const kbconfig = readFileSync(
     path.join(__dirname, '..', 'clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/KbConfig.kt'), 'utf8');
