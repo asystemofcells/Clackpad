@@ -62,8 +62,95 @@ is instant.
 
 ## The Notes screen and graph
 
-`NotesActivity`: list newest-first grouped by creation day, title + snippet + tags, search, long-press delete with
-Undo bar, New, Open file, **List | Graph** toggle. `NotesGraphActivity` hosts the graph.
+`NotesActivity` has three views behind one segmented switcher (**List | Canvas | Graph**, 48dp segments, remembered in
+`clackpad_prefs` as `notes_view`; `notes_view_base` is the last List/Canvas choice). List: newest-first grouped by
+creation day, title + snippet + tags, search, long-press delete with Undo bar. Canvas and Graph are below. New and
+Open file sit beside the search box; the header carries board settings (canvas only) and a menu with
+**Export notes...**, **Import zip...**, **Import folder...**. Graph is hosted by `NotesGraphActivity` (a WebView does
+not belong inside the list screen); it carries the same switcher, and List/Canvas there remember the choice and finish.
+A remembered Graph opens the graph on a fresh launch over the base view. The graph page keeps its own title search;
+Notes' search box filters the list and dims non-matching canvas cards.
+
+## Canvas
+
+`NoteCanvasView`: a native Canvas view, an infinite pan/zoom board of note cards.
+
+- **Gestures:** drag a card to move it (it comes to the front); drag empty board or two fingers to pan with momentum
+  from the shared `FlingScroller` (off under Reduce motion); pinch zooms 0.25x-3x about the fingers; tap opens the
+  editor; long-press opens the card menu (Open, Colour, Style post-it/page, Bring to front, Delete from canvas, which
+  only hides the card: the note stays); double-tap on empty board adds a note there. **New** adds one at the view centre.
+- **Cards:** *post-it* (150x150, tiny deterministic tilt, palette yellow/pink/blue/green/orange/lilac) or *page*
+  (200x250, cream paper, title line, ruled excerpt). Ink is black/white for contrast unless set.
+- **Links:** `[[wikilinks]]` and split-from are solid curves, shared `#tag` hubs a faint dashed chain (`NoteGraph` edges).
+- **Smooth when large:** only cards intersecting the viewport are drawn, text layouts are cached (400) and rebuilt only
+  when the note, card size or ink changes, below 0.5x the excerpt is dropped and below 0.3x cards are plain blocks.
+- **TalkBack:** one virtual node per visible card, "Note: Title, post-it, at x 100, y 40", with open, menu and custom
+  actions Move left/right/up/down (40 units), so nothing needs a drag.
+- **Board settings sheet** (header icon): background dark / paper / grid / dots, default page colour, ink colour (swatch
+  row + hex field each), Fit all, Show all notes (unhides cards deleted from the canvas). No drawing, no shapes.
+
+### Data model
+
+One hidden sidecar `notes/.canvas.json` (`NoteStore.loadCanvas/saveCanvas`, atomic like notes; the notes themselves
+stay bare Markdown and `list()` ignores it). World units are dp at zoom 1.
+
+```
+{"version":1,"bg":"dark","pageColor":"#FBF6E9","ink":"","tx":0.0,"ty":0.0,"zoom":1.0,
+ "cards":[{"id":"20261001-090000-lisbon-trip","x":0.0,"y":0.0,"w":150.0,"h":150.0,"style":"postit","color":"","z":0}]}
+```
+`color`/`ink` empty = default; `hidden:true` marks "Delete from canvas". Migration: no file = empty board; a note with no
+card is auto-placed (oldest first, row-major on a 4-wide 190-unit grid, first cell free of other cards); a damaged
+file is parked as `.canvas.json.bad` and reads as empty; unknown keys/newer versions are read as far as they go; a
+card whose note was deleted stays (Undo restores its place) until over 500 orphans pile up. Saved once per gesture,
+never per frame.
+
+## Export and import
+
+**Export notes...** (menu) asks for a format, then Save as zip (`ACTION_CREATE_DOCUMENT`), Write to a folder
+(`ACTION_OPEN_DOCUMENT_TREE`) or Share (`ACTION_SEND` of a zip in `cache/exports/`, via the existing FileProvider).
+Everything is local. `NoteExport` is pure and deterministic (UTC ISO dates, stored zip dated 1980-01-01, notes
+oldest first); tests pin the bytes and a SHA-256 of the Obsidian zip.
+
+Names: title with path and wikilink-reserved characters (backslash, slash, colon, `* ? " < > | # ^ [ ]`) and control
+characters replaced by a space, whitespace collapsed, a trailing `.md/.txt` and edge dots removed, 100 chars max,
+Windows reserved names get `_`, empty is `Untitled`; clashes (case-insensitive) get ` 2`, ` 3`, the oldest note keeps
+the plain name.
+
+**Obsidian vault** - `<Name>.md` per note plus `Clackpad.canvas` ([JSON Canvas](https://jsoncanvas.org): `file` nodes
+with x/y/width/height/colour in z order, `arrow` edges for links, hidden cards left out):
+```
+---
+created: 2026-10-01T09:00:00Z
+modified: 2026-10-01T10:00:00Z
+tags:
+  - travel
+---
+# Lisbon trip
+See [[Packing list|Packing: list]] and [[Nowhere]]. #travel
+```
+`[[Title]]` is rewritten to the file name (`[[file|original]]`) only when they differ; code, unresolved links untouched.
+
+**Logseq graph** - `pages/<Name>.md` (properties, then one `- ` block per paragraph, continuation lines indented two
+spaces, list items one block each, fenced code kept whole) and `journals/yyyy_MM_dd.md` (UTC day) listing that day's notes:
+```
+created:: 2026-10-01T12:00:00Z
+modified:: 2026-10-01T12:00:00Z
+tags:: [[travel]], [[gear]]
+
+- # Packing: list
+  Passport. #travel #gear
+- charger
+```
+Logseq has no `[[page|alias]]`, so a renamed link is `[Packing: list]([[Packing list]])`.
+
+**Plain Markdown zip** - bare bodies under the same names (links converted as for Obsidian).
+
+**Import** (`NoteVaultImport`, menu: Import zip / Import folder, same limits as Open: 2 MiB per file, 5000 files, 64 MiB,
+hidden folders and path traversal skipped). Reads Obsidian front matter (`created`/`date`, `modified`/`updated`,
+`tags`/`tag` as list, `[a, b]` or comma text, `title`) and Logseq `key::` properties; dates are kept; tags found only in
+properties are appended as a `#tag` line; the file name becomes the note title when the first line does not already
+say it, so `[[wikilinks]]` still resolve. Re-importing the same vault skips notes whose title and text match.
+Not done: Logseq block properties/nesting, attachments, `logseq/config.edn`.
 
 ### Graph = the shared `word-graph` page, fed notes
 
@@ -119,7 +206,9 @@ does the same** (reproduced against the WordNet data); no native selection of se
 
 ## Tests
 
-`NoteTextTest`, `NoteStoreTest`, `NoteGraphTest`, `NotesGraphPageTest` (patch + hosts), `NoteImportTest` (decoding,
+`NoteCanvasTest` (geometry, sidecar, store migration, reconcile, links), `NoteCanvasViewTest` (Robolectric gestures,
+draw economy, TalkBack), `NotesViewsTest` (switcher, persistence, settings sheet), `NoteExportTest`,
+`NoteVaultImportTest` (round trips), render `DeviceParityNotesViewsRenderTest`, `NoteTextTest`, `NoteStoreTest`, `NoteGraphTest`, `NotesGraphPageTest` (patch + hosts), `NoteImportTest` (decoding,
 capture rules, day grouping), `NotesScreensTest` (list, import, door, manifest), `NoteEditorActivityTest`,
 `NotesGraphActivityTest`, `JotSettingsTest`, `HorizKeebServiceJotTest` (capture through the real board and an
 InputConnection), `JotEntryPointsTest`; renders `DeviceParityJot*RenderTest` (`-Dskinparity=1`).

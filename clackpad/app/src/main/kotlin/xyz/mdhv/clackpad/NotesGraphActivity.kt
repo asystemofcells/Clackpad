@@ -57,11 +57,13 @@ class NotesGraphActivity : Activity() {
         val notes = store.list()
         graph = NoteGraph.build(notes)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.parseColor("#07060D")) }
-        // Native List | Graph toggle, the same one the list screen carries, so each view is one tap from the other.
+        // The same List | Canvas | Graph switcher Notes carries; List and Canvas remember the choice and go back.
         val d = resources.displayMetrics.density
         root.addView(LinearLayout(this).apply {
-            gravity = Gravity.CENTER; setPadding(0, (4 * d).toInt(), 0, (4 * d).toInt())
-            addView(NotesActivity.viewToggle(this@NotesGraphActivity, graphSelected = true, onList = { finish() }, onGraph = {}))
+            gravity = Gravity.CENTER; setPadding((14 * d).toInt(), (6 * d).toInt(), (14 * d).toInt(), (4 * d).toInt())
+            addView(NotesActivity.viewSwitcher(this@NotesGraphActivity, NotesView.GRAPH) { v ->
+                if (v != NotesView.GRAPH) { NotesActivity.saveView(this@NotesGraphActivity, v); finish() }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         if (notes.isEmpty()) {
