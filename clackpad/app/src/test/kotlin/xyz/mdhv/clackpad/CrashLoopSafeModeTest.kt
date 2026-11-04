@@ -225,7 +225,13 @@ class CrashLoopSafeModeTest {
         val throwing = object : SharedPreferences by real {
             override fun getString(key: String?, defValue: String?): String? = throw IllegalStateException("theme overlay blew up")
         }
-        val thrown = try { ThemeApply.overlay(app, throwing); null } catch (e: IllegalStateException) { e }!!
+        // Since the runtime-containment pass the overlay swallows a failure of its own (a per-feature kill switch), so it no
+        // longer propagates by itself; what the crash path must still do is attribute a throwable that DOES escape from theme
+        // code (another theme entry point, or a containment that has given up) to the theme.
+        ThemeApply.overlay(app, throwing)
+        val thrown = IllegalStateException("theme overlay blew up").apply {
+            stackTrace = arrayOf(StackTraceElement("xyz.mdhv.clackpad.ThemeApply", "overlay", "ThemeApply.kt", 1))
+        }
         crash(thrown)
         assertTrue(File(app.filesDir, "crash_suspect.txt").readText().startsWith("THEME"))
         val applied = CrashAttribution.applyPending(app)!!

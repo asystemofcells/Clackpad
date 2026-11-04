@@ -195,14 +195,15 @@ class ToolsTabAiTest {
     }
 
     @Test
-    fun `tapping the Pro hint under the locked cards opens the Pro settings`() {
+    fun `tapping a locked card still opens the Pro settings and the reserved strip under the cards is inert`() {
         val host = FakeHost(proUnlocked = false)
         val view = newView(host)
-        val hint = cards(view).layout.hint!!
-        // Blank strip beside the centred hint is inert.
-        tap(view, 40f, hint.centerY)
-        assertTrue(host.calls.isEmpty())
+        val l = cards(view).layout
+        val hint = l.hint!!
         tap(view, W / 2f, hint.centerY)
+        assertTrue(host.calls.isEmpty())
+        val card = l.cards.first()
+        tap(view, card.centerX, card.centerY)
         assertEquals(listOf("openProSettings(AI rewriting)"), host.calls)
     }
 
@@ -349,7 +350,7 @@ class ToolsTabAiTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun `free tone cards are drawn padlocked and dimmed, with the hint under them`() {
+    fun `free tone cards are drawn padlocked and dimmed, with nothing drawn under them`() {
         val view = newView(FakeHost(proUnlocked = false))
         val c = cards(view)
         val bmp = drawn(view)
@@ -363,8 +364,8 @@ class ToolsTabAiTest {
         // Icon and label at 70% white over the card: nothing reaches full white.
         val bright = maxChannel(bmp, android.graphics.Rect(box.left, (box.top + 70 * s).toInt(), box.right, box.bottom))
         assertTrue("locked content max=$bright", bright in 150..210)
-        val hint = maxChannel(bmp, android.graphics.Rect(0, box.bottom + 4, W, H))
-        assertTrue("hint strip max=$hint", hint > 0x60)
+        val below = maxChannel(bmp, android.graphics.Rect(0, box.bottom + 4, W, H))
+        assertEquals("no 'part of Clackpad Pro' line under the cards", 0, below)
     }
 
     @Test

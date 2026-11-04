@@ -207,10 +207,12 @@ class AnalyticsEntryPointsTest {
         return out
     }
 
-    @Test fun `the backup rules exclude the analytics database and preferences and nothing else, and include no other data change`() {
+    @Test fun `the backup rules exclude the analytics data and the secret store and nothing else, and include no other data change`() {
         val files = rules(R.xml.backup_rules)
         assertTrue("only excludes, so everything else keeps being backed up as before", files.all { it.kind == "exclude" })
-        assertEquals(setOf("database/analytics.db", "database/analytics.db-journal", "database/analytics.db-wal", "database/analytics.db-shm", "sharedpref/clackpad_analytics.xml"),
+        assertEquals(setOf("database/analytics.db", "database/analytics.db-journal", "database/analytics.db-wal", "database/analytics.db-shm", "sharedpref/clackpad_analytics.xml",
+            // round 30: the user's API keys live in their own file (SecretPrefs) and are never backed up
+            "sharedpref/clackpad_secrets.xml"),
             files.map { it.domain + "/" + it.path }.toSet())
         val ext = rules(R.xml.data_extraction_rules)
         for (section in listOf("cloud-backup", "device-transfer")) {

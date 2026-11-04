@@ -620,7 +620,9 @@ class AiTabView(
             )
         }
         canvas.restore()
-        l.hint?.let { drawProHint(canvas, duW, proHintBounds(duW, it)) }
+        // The "part of Clackpad Pro" line under the cards is no longer drawn (owner: not needed). Its strip stays reserved in the
+        // layout so the cards keep the size the free row was tuned to (four whole cards and a peeking fifth); the padlocks on
+        // the cards say it, and a tap on a card still opens Pro.
     }
 
     private fun proHintText(duW: Float): String {
@@ -1208,9 +1210,8 @@ class AiTabView(
                     onTranslateChipTapped(c.layout.chip, duX, duY)
                 } else {
                     val i = toneCardAt(c, duX, duY)
-                    val onHint = c.layout.hint?.let { proHintBounds(duW, it).contains(duX, duY) } ?: false
                     when {
-                        c.locked && (i != null || onHint) -> host.openProSettings(PRO_FEATURE)
+                        c.locked && i != null -> host.openProSettings(PRO_FEATURE)
                         i != null -> onToneTapped(TONES[i].first)
                     }
                 }
