@@ -107,14 +107,15 @@
         "showOnLandscape": { "type": "boolean" },
         "acceptSource": { "const": "host" },
         "layout": { "enum": ["even", "above-next-letter"], "default": "above-next-letter", "description": "above-next-letter: each candidate over the key it would type next (falls back to an even spread when it does not fit); even: spread over the chosen frets." },
+        "look": { "enum": ["plate", "text"], "default": "plate", "description": "plate: each word on a raised plate on the bar; text: the classic plain-text look (no plate, the word hangs on the fret)." },
         "keepStrip": { "type": "boolean", "default": true, "description": "true keeps the built-in suggestion strip; false lets the frets replace it." },
         "replaceStrip": { "type": "boolean", "default": false, "description": "Alias: the inverse of keepStrip. Say one of the two; if both are present they must be opposite." },
         "fromConfig": {
           "type": "object", "additionalProperties": false,
-          "description": "Surface field -> config key: the user's option overrides the declared value. Types: number for fontSize/maxCandidates, choice for colorRole/gesture/layout, toggle for keepStrip/showOnLandscape.",
+          "description": "Surface field -> config key: the user's option overrides the declared value. Types: number for fontSize/maxCandidates, choice for colorRole/gesture/layout/look, toggle for keepStrip/showOnLandscape.",
           "properties": {
             "fontSize": { "$ref": "#/$defs/key" }, "maxCandidates": { "$ref": "#/$defs/key" }, "colorRole": { "$ref": "#/$defs/key" },
-            "gesture": { "$ref": "#/$defs/key" }, "layout": { "$ref": "#/$defs/key" }, "keepStrip": { "$ref": "#/$defs/key" }, "showOnLandscape": { "$ref": "#/$defs/key" }
+            "gesture": { "$ref": "#/$defs/key" }, "layout": { "$ref": "#/$defs/key" }, "look": { "$ref": "#/$defs/key" }, "keepStrip": { "$ref": "#/$defs/key" }, "showOnLandscape": { "$ref": "#/$defs/key" }
           }
         }
       }

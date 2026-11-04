@@ -45,12 +45,14 @@ class DeviceParityExampleFretsRenderTest {
         for ((k, v) in opts) check(store.setConfig(id, k, v))
     }
 
-    private fun portrait(name: String, opts: Map<String, String>) {
+    private val wh = listOf("Why", "Who", "Which", "When")
+
+    private fun portrait(name: String, opts: Map<String, String>, w: List<String> = words, prefix: String = "th", seed: (android.content.SharedPreferences.Editor) -> Unit = {}) {
         install(opts)
-        val f = DeviceParityHarness.build()
+        val f = DeviceParityHarness.build(seed)
         f.view.listener = FretSurfaceViewTest.Rec()
-        f.view.setWordState("th", "th")
-        f.view.setSuggestions(words)
+        f.view.setWordState(prefix, prefix)
+        f.view.setSuggestions(w)
         DeviceParityHarness.snap(f, name)
     }
 
@@ -59,6 +61,52 @@ class DeviceParityExampleFretsRenderTest {
         portrait("examplefrets_p405_5_above.png", mapOf("count" to "5"))
         portrait("examplefrets_p405_5_even.png", mapOf("count" to "5", "placement" to "even"))
         portrait("examplefrets_p405_5_even_nostrip.png", mapOf("count" to "5", "placement" to "even", "keepStrip" to "false"))
+    }
+
+    @Test fun looks405() {
+        val four = mapOf("count" to "4", "gesture" to "both")
+        for (look in listOf("plate", "text")) {
+            portrait("examplefrets_look_${look}_p405_default.png", four + ("look" to look), wh, "wh")
+            portrait("examplefrets_look_${look}_p405_chalk.png", four + ("look" to look), wh, "wh") { it.putString("key_style", "chalk") }
+            portrait("examplefrets_look_${look}_p405_accent.png", four + ("look" to look) + ("colorRole" to "accent"), wh, "wh")
+        }
+    }
+
+    @Test @Config(qualifiers = "w675dp-h1400dp-288dpi")
+    fun looks675() {
+        for (look in listOf("plate", "text")) portrait("examplefrets_look_${look}_p675_default.png", mapOf("count" to "4", "look" to look), wh, "wh")
+    }
+
+    @Test @Config(qualifiers = "w896dp-h405dp-land-xxhdpi")
+    fun looksLandscape896() {
+        for (look in listOf("plate", "text")) landscape("examplefrets_look_${look}_land_default.png", mapOf("count" to "4", "look" to look), wh, "wh")
+        landscape("examplefrets_look_text_land_chalk.png", mapOf("count" to "4", "look" to "text"), wh, "wh") { it.putString("key_style", "chalk") }
+    }
+
+    private fun landscape(name: String, opts: Map<String, String>, w: List<String> = words, prefix: String = "th", seed: (android.content.SharedPreferences.Editor) -> Unit = {}) {
+        install(opts)
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        val prefs = app.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear().also(seed).commit()
+        val service = Robolectric.buildService(HorizKeebService::class.java).create().get()
+        val container = FrameLayout(service)
+        val view = NativeLandscapeKeyboardView(service)
+        view.applyPrefs(prefs)
+        view.listener = FretSurfaceViewTest.Rec()
+        container.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        DeviceParityHarness.setField(service, "nativeLandscapeView", view)
+        DeviceParityHarness.setField(service, "usingNative", true)
+        DeviceParityHarness.setField(service, "rootContainer", container)
+        val width = app.resources.displayMetrics.widthPixels
+        view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        val h = view.measuredHeight
+        container.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        container.layout(0, 0, width, h)
+        view.setWordState(prefix, prefix)
+        view.setSuggestions(w)
+        val bmp = Bitmap.createBitmap(container.width, container.height, Bitmap.Config.ARGB_8888)
+        container.draw(Canvas(bmp))
+        File(DeviceParityHarness.outDir, name).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     @Test @Config(qualifiers = "w896dp-h405dp-land-xxhdpi")

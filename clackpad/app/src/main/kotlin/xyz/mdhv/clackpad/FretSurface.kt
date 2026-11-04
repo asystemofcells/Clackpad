@@ -24,6 +24,12 @@ import xyz.mdhv.clackpad.FretSuggestionModel.Seg
  * holo, stone, chalk, slate) gets the same plate on a thin neutral backing so the word still has a surface. There is no
  * animation at all, so Reduce motion needs nothing special.
  *
+ * LOOK `text` (the classic predictive-text look): no plate, no border, no raised shadow. Each word is plain, medium-weight
+ * text in the board's legend ink (or the configured colour role), about 60% of the key legend size (11 to 16 sp), with a
+ * 1 px soft halo for legibility on any skin, its baseline sitting on the fret line so it hangs there over its key. Placement
+ * and overlap handling are the model's, unchanged; the tap zone is the label's text box plus the bounded extra of the plate
+ * look (never smaller), and flick-up is unchanged.
+ *
  * TOUCH TRADE-OFF. The bar is thin (about 7 dp portrait, 4 dp landscape), so a label's tap zone is its plate: the bar plus
  * [EXTRA_DP] (14 dp at most, 7 above and 7 below), only under a word. That 7 dp strip of the key edge beside a label is the
  * price; everywhere else, and for every key tap away from a label, the key rows are untouched. The flick-up gesture's
@@ -39,6 +45,11 @@ internal class FretSurface(private val context: Context, private val landscape: 
         private const val PAD_X_DP = 7f
         private const val GAP_DP = 5f
         private const val EDGE_DP = 6f
+        /** Key legend size in design units (letters render about 50 du tall in the keycap painters) and the text look's share of it. */
+        private const val LEGEND_DU = 50f
+        private const val TEXT_FRAC = .6f
+        private const val TEXT_MIN_SP = 11f
+        private const val TEXT_MAX_SP = 16f
     }
 
     var config: FretConfig? = null
@@ -114,6 +125,7 @@ internal class FretSurface(private val context: Context, private val landscape: 
 
     /** Label text size in px: the configured sp, held to what a plate of bar + [EXTRA_DP] can carry. */
     private fun textPx(bandHdu: Float): Float {
+        if (config?.textLook == true) return (LEGEND_DU * TEXT_FRAC * scale).coerceIn(TEXT_MIN_SP * scaledDensity, TEXT_MAX_SP * scaledDensity)
         val maxPlate = bandHdu * scale + EXTRA_DP * density
         return minOf(config!!.fontSizeSp * scaledDensity, maxPlate / 1.42f)
     }
@@ -148,16 +160,27 @@ internal class FretSurface(private val context: Context, private val landscape: 
         return (plateHpx(bh) / scale - bh).coerceIn(0f, EXTRA_DP * duPerDp())
     }
 
-    private fun plateHpx(bandHdu: Float): Float =
-        (textPx(bandHdu) * 1.42f).coerceIn(bandHdu * scale, bandHdu * scale + EXTRA_DP * density)
+    /** Plate height in px. The text look keeps the plate look's tap geometry (sized from the configured font), so the zone never shrinks. */
+    private fun plateHpx(bandHdu: Float): Float {
+        val t = if (config?.textLook == true) minOf(config!!.fontSizeSp * scaledDensity, (bandHdu * scale + EXTRA_DP * density) / 1.42f) else textPx(bandHdu)
+        return (t * 1.42f).coerceIn(bandHdu * scale, bandHdu * scale + EXTRA_DP * density)
+    }
+
+    /** How far the tap zone reaches above the bar, in design units: half the plate's extra; the text look reaches up over its text box (at most [EXTRA_DP]). */
+    private fun upDu(): Float {
+        val bh = layout.bands.firstOrNull()?.h ?: return 0f
+        val half = extraTotalDu() / 2f
+        if (config?.textLook != true) return half
+        return maxOf(half, minOf(textPx(bh) / scale, EXTRA_DP * duPerDp()))
+    }
 
     fun tapHit(x: Float, y: Float): Int = Containment.guard(Containment.Feature.FRETS, -1) {
-        if (config?.tapEnabled == true && segs.isNotEmpty()) FretSuggestionModel.tapHit(segs, layout, x, y, extraTotalDu()) else -1
+        if (config?.tapEnabled == true && segs.isNotEmpty()) FretSuggestionModel.tapHit(segs, layout, x, y, extraTotalDu(), upDu()) else -1
     }
 
     /** The label whose plate holds (x, y) whatever the gesture setting is (screen-reader exploration reaches every word). */
     fun plateAt(x: Float, y: Float): Int = Containment.guard(Containment.Feature.FRETS, -1) {
-        if (segs.isNotEmpty()) FretSuggestionModel.tapHit(segs, layout, x, y, extraTotalDu()) else -1
+        if (segs.isNotEmpty()) FretSuggestionModel.tapHit(segs, layout, x, y, extraTotalDu(), upDu()) else -1
     }
 
     fun flickStart(x: Float, y: Float): Int = Containment.guard(Containment.Feature.FRETS, -1) {
@@ -169,6 +192,10 @@ internal class FretSurface(private val context: Context, private val landscape: 
     /** The plate of [s] in design units (for accessibility bounds and tests). */
     fun plateRect(s: Seg, out: RectF = RectF()): RectF {
         val b = layout.bands[s.band]
+        if (config?.textLook == true) {
+            out.set(s.x, maxOf(0f, b.y - upDu()), s.right, b.y + b.h + extraTotalDu() / 2f)
+            return out
+        }
         val half = (b.h + extraTotalDu()) / 2f
         val cy = b.y + b.h / 2f
         val top = maxOf(0f, cy - half)
@@ -189,6 +216,7 @@ internal class FretSurface(private val context: Context, private val landscape: 
         val bh = layout.bands.first().h
         val tpx = textPx(bh)
         textPaint.textSize = tpx
+        if (c.textLook) { drawTextLook(canvas, c, theme, accent); return }
         val ph = plateHpx(bh)
         val light = KbConfig.boardTone(theme.keyStyle) == KbConfig.BoardTone.LIGHT
         val ft = SkinTokens.fret(theme.fretColorway)
@@ -239,6 +267,29 @@ internal class FretSurface(private val context: Context, private val landscape: 
             val base = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
             canvas.drawText(s.text, rect.centerX(), base, textPaint)
         }
+    }
+
+    /** The classic look: plain words hanging on the fret line over their keys; see the class comment. */
+    private fun drawTextLook(canvas: Canvas, c: FretConfig, theme: SkinTheme, accent: Int) {
+        val light = KbConfig.boardTone(theme.keyStyle) == KbConfig.BoardTone.LIGHT
+        // the word stands over the key row above the bar: judge legibility against a typical key face of the board's tone
+        val keyFace = if (light) 0xFFE9E5D9.toInt() else 0xFF22212A.toInt()
+        val ink = if (light) 0xFF1A1A1C.toInt() else SkinTokens.INK
+        val color = when (c.colorRole) {
+            "accent" -> readable(accent, keyFace)
+            "dim" -> readable(withAlpha(ink, 0xB4), keyFace)
+            else -> readable(ink, keyFace)
+        }
+        val halo = if (AccentInk.luminance(color) > 0.4) 0xB3000000.toInt() else 0xB3FFFFFF.toInt()
+        textPaint.setShadowLayer(density * 1.2f, 0f, density * .4f, halo)
+        for ((i, s) in segs.withIndex()) {
+            val b = layout.bands[s.band]
+            // baseline on the bar's top line (kept on screen under the view's top edge)
+            val base = maxOf(b.y * scale, -textPaint.ascent())
+            textPaint.color = if (i == pressed) withAlpha(color, 0x99) else color
+            canvas.drawText(s.text, (s.x + s.w / 2f) * scale, base, textPaint)
+        }
+        textPaint.clearShadowLayer()
     }
 
     // ── colour helpers

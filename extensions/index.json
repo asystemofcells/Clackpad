@@ -6,14 +6,14 @@
     {
       "id": "dev.asystemofcells.frets.bbstyle",
       "name": "Fret suggestions (BB-style)",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "author": "A System of Cells",
       "description": "Predicted words on the fret bars, inspired by classic physical-keyboard phones. Unofficial, non-commercial fan project.",
       "permissions": [
         "suggestions:surface"
       ],
-      "package": "https://raw.githubusercontent.com/mbaliga/clackpad-extensions/main/dist/dev.asystemofcells.frets.bbstyle-1.0.0.cpx",
-      "sha256": "ce8606cb74babe8f93261f5e64d972bbf56cbb6b3db6e8eafcbdeeb49efddfd9",
+      "package": "https://raw.githubusercontent.com/mbaliga/clackpad-extensions/main/dist/dev.asystemofcells.frets.bbstyle-1.1.0.cpx",
+      "sha256": "eaacf79553cbf6ddd7d00748378bb2a55538d3314db1111bb19282c71593177f",
       "homepage": "https://github.com/mbaliga/clackpad-extensions",
       "status": "fan-made",
       "noncommercial": true,

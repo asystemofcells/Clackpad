@@ -119,6 +119,8 @@ data class SuggestionSurfaceSpec(
     /** True keeps the built-in strip beside the frets; false lets the extension's frets replace it. The manifest may also
      *  say it as `replaceStrip` (its inverse); both names read the same field, see [replaceStrip]. */
     val keepStrip: Boolean = true,
+    /** `plate` (a raised plate on the bar, the default) or `text` (the classic plain-text look: no plate, the word hangs on the fret). */
+    val look: String = "plate",
     /** Surface field -> config key: the user's option overrides the declared value (see [resolved]). */
     val fromConfig: Map<String, String> = emptyMap(),
 ) {
@@ -134,6 +136,7 @@ data class SuggestionSurfaceSpec(
             gesture = v("gesture")?.takeIf { it in GESTURES } ?: gesture,
             layout = v("layout")?.takeIf { it in LAYOUTS } ?: layout,
             keepStrip = v("keepStrip")?.let { it == "true" } ?: keepStrip,
+            look = v("look")?.takeIf { it in LOOKS } ?: look,
             showOnLandscape = v("showOnLandscape")?.let { it == "true" } ?: showOnLandscape,
         )
     }
@@ -141,10 +144,11 @@ data class SuggestionSurfaceSpec(
         val COLOR_ROLES = setOf("text", "accent", "dim")
         val GESTURES = setOf("tap", "flick-up", "both")
         val LAYOUTS = setOf("even", "above-next-letter")
+        val LOOKS = setOf("plate", "text")
         /** The surface fields a config option may drive, and the config type each one needs. */
         val BINDABLE = mapOf(
             "fontSize" to ConfigType.NUMBER, "maxCandidates" to ConfigType.NUMBER, "colorRole" to ConfigType.CHOICE,
-            "gesture" to ConfigType.CHOICE, "layout" to ConfigType.CHOICE, "keepStrip" to ConfigType.TOGGLE, "showOnLandscape" to ConfigType.TOGGLE,
+            "gesture" to ConfigType.CHOICE, "layout" to ConfigType.CHOICE, "look" to ConfigType.CHOICE, "keepStrip" to ConfigType.TOGGLE, "showOnLandscape" to ConfigType.TOGGLE,
         )
     }
 }
@@ -648,7 +652,7 @@ object ExtensionManifestParser {
 
         fun surface(s: JSONObject?, path: String, out: MutableList<SuggestionSurfaceSpec>) {
             if (s == null) { err(path, "must be an object"); return }
-            unknownKeys(s, setOf("surface", "fontSize", "colorRole", "maxCandidates", "placement", "gesture", "showOnLandscape", "acceptSource", "layout", "keepStrip", "fromConfig", "replaceStrip"), path)
+            unknownKeys(s, setOf("surface", "fontSize", "colorRole", "maxCandidates", "placement", "gesture", "showOnLandscape", "acceptSource", "layout", "keepStrip", "fromConfig", "replaceStrip", "look"), path)
             val surface = str(s, "surface", "$path.", 16)
             if (surface != null && surface != "frets") err("$path.surface", "the only surface is \"frets\"")
             val fs = s.opt("fontSize") ?: 12
@@ -679,6 +683,8 @@ object ExtensionManifestParser {
             val keep: Boolean = (keep0 as? Boolean) ?: (rep0 as? Boolean)?.not() ?: true
             val layout = str(s, "layout", "$path.", 20, false) ?: "above-next-letter"
             if (layout !in SuggestionSurfaceSpec.LAYOUTS) err("$path.layout", "must be even or above-next-letter")
+            val look = str(s, "look", "$path.", 10, false) ?: "plate"
+            if (look !in SuggestionSurfaceSpec.LOOKS) err("$path.look", "must be plate or text")
             val bind = LinkedHashMap<String, String>()
             if (s.has("fromConfig")) {
                 val fc = s.optJSONObject("fromConfig")
@@ -694,7 +700,7 @@ object ExtensionManifestParser {
                 }
             }
             if (surface == "frets" && fs is Int && mc is Int && land is Boolean)
-                out += SuggestionSurfaceSpec(surface, fs, role, mc, placement.sorted(), gesture, land, src, layout, keep, bind)
+                out += SuggestionSurfaceSpec(surface, fs, role, mc, placement.sorted(), gesture, land, src, layout, keep, look, bind)
         }
 
         fun crossCheck(perms: List<String>, config: List<ConfigField>, actions: List<ActionSpec>, tabs: List<ToolsTabSpec>, surfaces: List<SuggestionSurfaceSpec>) {
@@ -752,7 +758,7 @@ object ExtensionManifestParser {
                 if (cf == null) err("contributes.suggestionSurface[$si].fromConfig.$field", "names a config field that does not exist")
                 else if (cf.type != want) err("contributes.suggestionSurface[$si].fromConfig.$field", "needs a ${want.wire} option (\"$key\" is ${cf.type.wire})")
                 else if (cf.type == ConfigType.CHOICE) {
-                    val ok = when (field) { "colorRole" -> SuggestionSurfaceSpec.COLOR_ROLES; "gesture" -> SuggestionSurfaceSpec.GESTURES; else -> SuggestionSurfaceSpec.LAYOUTS }
+                    val ok = when (field) { "colorRole" -> SuggestionSurfaceSpec.COLOR_ROLES; "gesture" -> SuggestionSurfaceSpec.GESTURES; "look" -> SuggestionSurfaceSpec.LOOKS; else -> SuggestionSurfaceSpec.LAYOUTS }
                     for (c in cf.choices) if (c.value !in ok) err("contributes.suggestionSurface[$si].fromConfig.$field", "option value \"${c.value}\" is not valid for $field")
                 }
             }

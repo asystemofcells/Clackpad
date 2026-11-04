@@ -62,6 +62,14 @@ test('the validator understands the new template, append and surface rules', asy
   assert.ok(errs((c) => { c.contributes.action[0].appendWhen.in = ['nope']; }).some((e) => e.includes('is not an option')));
   assert.ok(errs((c) => { c.contributes.settingsPage.fields[3].default = '{{typed}}'; }).some((e) => e.includes('not allowed in an option template')));
   const f = JSON.parse(fs.readFileSync(path.join(ext, 'blackberry-style-frets', 'extension.json'), 'utf8'));
+  const lk = JSON.parse(JSON.stringify(f));
+  lk.contributes.suggestionSurface[0].look = 'neon';
+  assert.ok(v.validateManifest(lk).errors.some((e) => e.includes('must be plate or text')));
+  const lk2 = JSON.parse(JSON.stringify(f));
+  lk2.contributes.settingsPage.fields.find((x) => x.key === 'look').options.push({ value: 'neon', label: 'Neon' });
+  assert.ok(v.validateManifest(lk2).errors.some((e) => e.includes('is not valid for look')));
+  assert.equal(f.contributes.suggestionSurface[0].look, 'plate');
+  assert.equal(f.version, '1.1.0');
   f.contributes.suggestionSurface[0].fromConfig.gesture = 'count';
   assert.ok(v.validateManifest(f).errors.some((e) => e.includes('needs a choice option')));
 });
