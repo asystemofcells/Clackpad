@@ -57,9 +57,14 @@ object CrashRedactor {
     private val JSON_FRAGMENT = Regex("""[{\[].*""")
 
     /** Every secret string currently stored by the user, to be removed verbatim from report text. */
-    fun secretsFrom(prefs: SharedPreferences): List<String> = runCatching {
+    fun secretsFrom(prefs: SharedPreferences, secretStore: SharedPreferences? = null): List<String> = runCatching {
         val out = LinkedHashSet<String>()
-        for (k in SECRET_PREF_KEYS) runCatching { prefs.getString(k, null) }.getOrNull()?.trim()?.let { out += it }
+        for (k in SECRET_PREF_KEYS) {
+            // The keys live in their own file since round 30 (SecretPrefs); read it directly so this also works when the crash
+            // happens before SecretPrefs.init, and still read the legacy copy in clackpad_prefs.
+            runCatching { prefs.getString(k, null) }.getOrNull()?.trim()?.let { out += it }
+            runCatching { secretStore?.getString(k, null) }.getOrNull()?.trim()?.let { out += it }
+        }
         // Extension options: a text field, a folder grant (content://), a template. All user data.
         for ((k, v) in prefs.all) if (k.startsWith("ext.") && v is String) out += v.trim()
         out.filter { it.length >= MIN_SECRET_LEN }.sortedByDescending { it.length }
@@ -70,7 +75,10 @@ object CrashRedactor {
         val app = context.applicationContext ?: context
         return { text ->
             val secrets = runCatching {
-                secretsFrom(app.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE))
+                secretsFrom(
+                    app.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE),
+                    app.getSharedPreferences(SecretPrefs.FILE, Context.MODE_PRIVATE),
+                )
             }.getOrDefault(emptyList())
             redact(text, secrets)
         }
