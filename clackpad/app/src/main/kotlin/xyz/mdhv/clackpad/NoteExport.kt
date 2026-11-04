@@ -69,11 +69,13 @@ object NoteExport {
     fun assignNames(notes: List<Note>): Map<String, String> {
         val used = HashSet<String>()
         val out = LinkedHashMap<String, String>()
+        val next = HashMap<String, Int>()   // resumes the " n" search per title: 30k identical titles must not be quadratic
         for (n in oldestFirst(notes)) {
             val base = sanitizeName(n.displayTitle)
             var name = base
-            var i = 2
+            var i = next[base.lowercase(Locale.ROOT)] ?: 2
             while (!used.add(name.lowercase(Locale.ROOT))) name = "$base ${i++}"
+            next[base.lowercase(Locale.ROOT)] = i
             out[n.id] = name
         }
         return out

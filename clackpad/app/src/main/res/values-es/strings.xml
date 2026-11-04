@@ -750,4 +750,6 @@
     <string name="ext_perm_net">Se conecta a %1$s (solo páginas)</string>
     <string name="ext_perm_unknown">Permiso desconocido: %1$s</string>
     <string name="fret_suggestion_cd">Sugerencia: %1$s</string>
+    <string name="wordbook_recovered">Tus palabras guardadas estaban dañadas, así que se apartó el archivo y la lista empieza de cero.</string>
+    <string name="analytics_recovered">Tus estadísticas de escritura estaban dañadas, así que se apartó el archivo y el historial empieza de cero.</string>
 </resources>

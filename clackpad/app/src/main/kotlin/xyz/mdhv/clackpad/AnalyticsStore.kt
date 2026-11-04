@@ -229,7 +229,7 @@ class AnalyticsStore(
     }
 
     /** True once after the history had to be started afresh because its file was damaged. */
-    fun takeRecoveryNotice(): Boolean = DbRecovery.take(app, dbName)
+    fun takeRecoveryNotice(): Boolean { synchronized(lock) { runCatching { db() } }; return DbRecovery.take(app, dbName) }   // opening is what finds the damage
 
     fun close() { synchronized(lock) { runCatching { helper?.close() }; helper = null; checked = false } }
 

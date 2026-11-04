@@ -136,6 +136,7 @@ class AnalyticsActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (AnalyticsStore.forContext(this).takeRecoveryNotice()) android.widget.Toast.makeText(this, R.string.analytics_recovered, android.widget.Toast.LENGTH_LONG).show()
         render()
     }
 

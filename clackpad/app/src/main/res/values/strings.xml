@@ -764,4 +764,6 @@
     <string name="ext_perm_net">Connects to %1$s (pages only)</string>
     <string name="ext_perm_unknown">Unknown permission: %1$s</string>
     <string name="fret_suggestion_cd">Suggestion: %1$s</string>
+    <string name="wordbook_recovered">Your saved words were damaged, so the file was set aside and the list starts fresh.</string>
+    <string name="analytics_recovered">Your typing statistics were damaged, so the file was set aside and the history starts fresh.</string>
 </resources>

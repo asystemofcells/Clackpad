@@ -163,4 +163,14 @@ class InputFuzzNotesTest {
         assertEquals(5000, s.imported)
         assertEquals(0, NoteVaultImport.importAll(store, entries).imported)
     }
+
+    @Test(timeout = 60_000) fun `export names stay linear for identical titles and hostile titles stay safe`() {
+        val notes = (0 until 30_000).map { note(it, "same title\nbody") }
+        val names = FuzzKit.within(30_000, "assignNames") { NoteExport.assignNames(notes) }
+        assertEquals(30_000, names.values.map { it.lowercase() }.toSet().size)
+        for (s in FuzzKit.NASTY_STRINGS + FuzzKit.hugeString(1_000_000)) {
+            val n = NoteExport.sanitizeName(s)
+            assertTrue("'$n'", n.isNotEmpty() && n.length <= 100 && n.none { it < ' ' || it == '/' || it == '\\' } && !n.startsWith(".") && n != "..")
+        }
+    }
 }

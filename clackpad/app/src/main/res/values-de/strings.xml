@@ -750,4 +750,6 @@
     <string name="ext_perm_net">Verbindet mit %1$s (nur Seiten)</string>
     <string name="ext_perm_unknown">Unbekannte Berechtigung: %1$s</string>
     <string name="fret_suggestion_cd">Vorschlag: %1$s</string>
+    <string name="wordbook_recovered">Deine gespeicherten Wörter waren beschädigt. Die Datei wurde beiseitegelegt und die Liste beginnt neu.</string>
+    <string name="analytics_recovered">Deine Tippstatistik war beschädigt. Die Datei wurde beiseitegelegt und der Verlauf beginnt neu.</string>
 </resources>

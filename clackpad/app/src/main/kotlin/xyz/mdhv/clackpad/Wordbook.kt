@@ -243,7 +243,7 @@ object Wordbook {
     }
 
     /** True once after the deck had to be started afresh because its file was damaged; the Dictionary screen mentions it. */
-    fun takeRecoveryNotice(context: Context): Boolean = DbRecovery.take(context.applicationContext, DB_NAME)
+    fun takeRecoveryNotice(context: Context): Boolean { runCatching { db(context) }; return DbRecovery.take(context.applicationContext, DB_NAME) }   // opening is what finds the damage
 
     /**
      * Test-only seam: drops the cached [Helper] (closing its connection
