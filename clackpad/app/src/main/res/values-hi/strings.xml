@@ -191,6 +191,7 @@
     <string name="s_graph">ग्राफ़</string>
     <string name="s_grid_geometry">ग्रिड ज्यामिति</string>
     <string name="s_gridlined_pad">ग्रिडलाइन पैड</string>
+    <string name="s_bloom_size">ब्लूम आकार</string>
     <string name="s_haptic_effect">हैप्टिक प्रभाव</string>
     <string name="s_healthy_colour">स्वस्थ रंग</string>
     <string name="s_horizontal_fixed">क्षैतिज स्थिर</string>

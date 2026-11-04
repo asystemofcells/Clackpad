@@ -8441,7 +8441,8 @@ function attachOrb(el){
   if(padMode) el.classList.add('padmode');
   // Resolve the bloom target lazily — padBloomEl is created later in buildPortrait,
   // so capturing it now would be null (that was why the full-keyboard bloom never showed).
-  const tgt=()=>padMode?el:padBloomEl;
+  const padOff=CFG.padBloom==='off';   // 'off' → no dot grid at all (no target to paint)
+  const tgt=()=>padOff?null:padMode?el:padBloomEl;
   function bloom(cx,cy){
     const target=tgt();
     if(!target||!rect||!rect.width) return;

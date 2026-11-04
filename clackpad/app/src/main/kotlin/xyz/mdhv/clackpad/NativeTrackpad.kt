@@ -20,6 +20,7 @@ import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
 
@@ -193,7 +194,10 @@ enum class PadChrome { PORTRAIT, LANDPORT }
  * denser 9px dot+hairline grid ([drawBloomDots]'s `gridlined` branch) drawn
  * INSIDE the now-enlarged pad — both real, not approximated, PROVIDED the
  * host has set `clipChildren=false` up the view tree (see
- * `updateEngageTransform`'s own doc for exactly which ancestors).
+ * [setBloomExpanded]'s own doc for exactly which ancestors). Since round 34
+ * BOTH scopes really expand the portrait pad (2.4x "keyboard", 3.2x "pad",
+ * or the "Bloom size" override) once the finger moves past a ~6dp slop, and
+ * "off" does neither that nor any dot grid.
  *
  * The baseline "pop out 2.4× outside my own box" engage animation every
  * OTHER pad state still gets (pad_bloom=='keyboard', discreet holo, the
@@ -302,10 +306,14 @@ class NativeTrackpad @JvmOverloads constructor(
      *  own doc); every other pad chrome/colourway combination is unaffected. */
     private var colorway: String = "black"
     private var holoTpadDiscreet = false
-    /** `pad_bloom` — "keyboard" (default) | "pad", coerced by
+    /** `pad_bloom` — "keyboard" (default) | "pad" | "off", coerced by
      *  [TrackpadMath.normalizePadBloomMode]. See this class's own doc and
      *  [padBloomEnlarge]/[drawBloomDots] for what each scope actually does. */
     private var padBloomMode: String = "keyboard"
+    /** `pad_bloom_size` — the "Bloom size" multiplier override (0 = the mode's own default). */
+    private var padBloomSize = 0f
+    /** `reduced_motion` — the expansion then jumps instead of easing. */
+    private var reduceMotion = false
     /** R8-9 — `pad_shape`: "rounded" (default, the dp(8f) capped corner, see [padCornerRadiusPx]) |
      *  "boxy" (a tighter dp(4f) corner for a more square-cornered look). See
      *  [KbConfig.padShape]'s own doc — NEW beyond keyboard.html, whose
@@ -366,6 +374,8 @@ class NativeTrackpad @JvmOverloads constructor(
         colorway = p.getString("colorway", "black") ?: "black"
         holoTpadDiscreet = p.getBoolean("holo_tpad_discreet", false)
         padBloomMode = TrackpadMath.normalizePadBloomMode(p.getString("pad_bloom", "keyboard"))
+        padBloomSize = p.getFloat("pad_bloom_size", 0f)
+        reduceMotion = p.getBoolean("reduced_motion", false)
         padShape = KbConfig.padShape(p)
         startOrStopHueLoop()
         updateEngageTransform()
@@ -436,6 +446,8 @@ class NativeTrackpad @JvmOverloads constructor(
 
     // ── live gesture state ───────────────────────────────────────────────
     private var down = false
+    // Screen-space (rawX/rawY) so the pad's own scale never changes the finger path the
+    // cursor math sees: a View's local coordinates shrink by its scale while it is expanded.
     private var downX = 0f
     private var downY = 0f
     private var lastX = 0f
@@ -467,6 +479,18 @@ class NativeTrackpad @JvmOverloads constructor(
      *  paints after release) and [animateBloomAlpha] is what drives it. */
     private var bloomAlpha = 0f
     private var bloomFadeAnimator: ValueAnimator? = null
+
+    /** The gesture currently wants the pad expanded (finger moved past the slop). */
+    private var bloomExpanded = false
+    /** 0 = resting size, 1 = fully expanded; what [applyExpandProgress] turns into scale/shift. */
+    private var expandProgress = 0f
+    private var expandAnimator: ValueAnimator? = null
+    /** Shift (px, at progress 1) that keeps the expanded pad inside the window. */
+    private var expandShiftX = 0f
+    private var expandShiftY = 0f
+    /** Test seams: ease-out durations of the expansion; `<= 0` jumps (reduce-motion does the same). */
+    internal var bloomGrowMs: Long = TrackpadMath.BLOOM_GROW_MS
+    internal var bloomShrinkMs: Long = TrackpadMath.BLOOM_SHRINK_MS
     /** Test seam ONLY — [NativeTrackpadRenderTest] sets this to 0 before
      *  dispatching its touch so its single, immediate `view.draw(canvas)`
      *  call captures the fully-settled bloom for skin-parity screenshots,
@@ -535,6 +559,14 @@ class NativeTrackpad @JvmOverloads constructor(
     // ─────────────────────────────────────────────────────────────────────
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        // While easing back from an expansion the View is still larger than the pad: a NEW touch
+        // that lands only on that leftover margin belongs to the buttons underneath, so decline it.
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && !down && expandProgress > 0f) {
+            val s = scaleX
+            val offX = abs((event.x - width / 2f) * s + translationX)
+            val offY = abs((event.y - height / 2f) * s + translationY)
+            if (offX > width / 2f || offY > height / 2f) return false
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> handleDown(event)
             MotionEvent.ACTION_POINTER_DOWN -> handleSecondDown()
@@ -547,18 +579,17 @@ class NativeTrackpad @JvmOverloads constructor(
     }
 
     private fun handleDown(e: MotionEvent) {
-        val x = e.x; val y = e.y
+        val x = e.rawX; val y = e.rawY
         down = true
         engaged = true
         animateBloomAlpha(1f)
-        updateEngageTransform()
         downX = x; downY = y; lastX = x; lastY = y
         downTimeMs = System.currentTimeMillis()
         moved = false
         accX = 0f; accY = 0f
         lpFired = false
         suppressNextTap = false
-        updateBloom(x, y)
+        updateBloom(e.x, e.y)
 
         // Double-tap-then-drag arms a select-drag immediately, same as
         // attachOrb's own `selecting = tapStreak===1 && near && withinTapMs`.
@@ -609,7 +640,7 @@ class NativeTrackpad @JvmOverloads constructor(
 
     private fun handleMove(e: MotionEvent) {
         if (!down || lpFired) return
-        val x = e.x; val y = e.y
+        val x = e.rawX; val y = e.rawY
         val ddx = x - lastX
         val ddy = y - lastY
         lastX = x; lastY = y
@@ -619,7 +650,11 @@ class NativeTrackpad @JvmOverloads constructor(
             if (!selecting) handler.removeCallbacks(armSelectRunnable)
             handler.removeCallbacks(openEditRunnable)
         }
-        updateBloom(x, y)
+        // The pad expands as soon as the finger starts to move (a select-drag included), well
+        // before the 10dp "moved" test above, so the bloom is there while the cursor starts to go.
+        if (!bloomExpanded && padBloomEnlarge() &&
+            TrackpadMath.bloomSlopReached(x - downX, y - downY, dp(TrackpadMath.BLOOM_SLOP_DP))) setBloomExpanded(true)
+        updateBloom(e.x, e.y)
 
         // Horizontal axis: selection-drag OR cursor-drag, never both.
         var cursorStepsX = 0
@@ -660,7 +695,7 @@ class NativeTrackpad @JvmOverloads constructor(
         down = false
         engaged = false
         animateBloomAlpha(0f)
-        updateEngageTransform()
+        setBloomExpanded(false)
 
         if (lpFired) {
             // The long press already opened the overlay — don't also treat
@@ -680,7 +715,7 @@ class NativeTrackpad @JvmOverloads constructor(
 
         val wasTap = !moved && (System.currentTimeMillis() - downTimeMs) < TAP_MS
         if (wasTap) {
-            val x = e.x; val y = e.y
+            val x = e.rawX; val y = e.rawY
             val near = hypot((x - lastTapX).toDouble(), (y - lastTapY).toDouble()) < dp(TAP_DIST_DP)
             tapStreak = if (near && System.currentTimeMillis() - lastTapTimeMs < TAP_MS) tapStreak + 1 else 1
             lastTapTimeMs = System.currentTimeMillis(); lastTapX = x; lastTapY = y
@@ -703,7 +738,7 @@ class NativeTrackpad @JvmOverloads constructor(
         down = false; engaged = false; selecting = false
         lpFired = false; secondDown = false; suppressNextTap = false
         animateBloomAlpha(0f)
-        updateEngageTransform()
+        setBloomExpanded(false)
         invalidate()
     }
 
@@ -724,7 +759,9 @@ class NativeTrackpad @JvmOverloads constructor(
      * without an explicit shadow-looper `idle()` — a real device's
      * Choreographer ticks it every frame like any other property animation.
      */
-    private fun animateBloomAlpha(target: Float) {
+    private fun animateBloomAlpha(wanted: Float) {
+        // pad_bloom=='off' draws none of the dot grid, so the fade never leaves 0.
+        val target = if (padBloomMode == "off") 0f else wanted
         bloomFadeAnimator?.cancel()
         if (bloomFadeMs <= 0L || !ValueAnimator.areAnimatorsEnabled()) {
             bloomAlpha = target
@@ -758,6 +795,7 @@ class NativeTrackpad @JvmOverloads constructor(
         handler.removeCallbacks(openEditRunnable)
         handler.removeCallbacks(hueRunnable)
         hueLooping = false
+        resetBloomExpansion()
         super.onDetachedFromWindow()
     }
 
@@ -861,45 +899,88 @@ class NativeTrackpad @JvmOverloads constructor(
      *  holo_tpad_discreet, matching the JS's own AND gate on both classes. */
     private fun discreetHolo(): Boolean = keyStyle == "holo" && holoTpadDiscreet
 
-    /** True for keyboard.html's `.cporbpad.padmode` — pad_bloom=='pad' on
-     *  the square optical pad, portrait only. Both gates matter: `attachOrb`
-     *  only ever runs on the two portrait call sites (keyboard.html:10512,
-     *  10525 — [PadChrome.LANDPORT] has its own, completely separate
-     *  `attachLandPad`, unaffected by `pad_bloom`), and no `.cporb.padmode`
-     *  CSS rule exists at all — the orb keeps the plain "keyboard"-scope
-     *  look no matter what pad_bloom is set to. Independent of
-     *  [discreetHolo] — the reference stacks both as separate, unrelated
-     *  rule sets (compare keyboard.html:296-320 to :2704-2715), so a
-     *  discreet-holo pad with pad_bloom=='pad' still pops out and gets the
-     *  internal gridlined bloom; nothing here reads [discreetHolo] or vice
-     *  versa. */
+    /** True when a drag across the portrait square pad really expands it (a View scale).
+     *  Both "keyboard" (2.4x) and "pad" (3.2x) do; "off" never does. Portrait optical pad
+     *  only: `attachOrb` runs on the two portrait call sites (keyboard.html:10512, 10525),
+     *  [PadChrome.LANDPORT] has its own separate `attachLandPad`, and no `.cporb.padmode`
+     *  rule exists, so the orb and the landscape console pad are deliberately unchanged.
+     *  Independent of [discreetHolo], like the reference's two unrelated rule sets. */
     private fun padBloomEnlarge(): Boolean =
-        padChrome == PadChrome.PORTRAIT && portCursor == "pad" && padBloomMode == "pad"
+        padChrome == PadChrome.PORTRAIT && portCursor == "pad" && padBloomMode != "off"
+
+    /** The expanded scale for the current mode and "Bloom size" override. */
+    private fun bloomTargetScale(): Float = TrackpadMath.engagedPadScale(padBloomMode, padBloomSize)
 
     /**
-     * Applies [TrackpadMath.engagedPadScale] as a real `View.scaleX`/`scaleY`
-     * transform — the ONE place pad_bloom=='pad' gets an actual scale-up
-     * instead of the same-bounds brighten every other engaged pad state
-     * still falls back to (see this class's own doc). Android's default
-     * pivot (width/2, height/2) already matches the CSS's own
-     * `transform-origin:50% 50%`, so no pivot bookkeeping is needed here.
-     *
-     * For this to actually draw OVER neighbouring rows instead of being
-     * clipped at an ancestor's own bounds, [NativeFunctionRow] (this view's
-     * direct parent) and the keyboard root ([NativeKeyboardView]) both set
-     * `clipChildren=false` once, in their own `init` blocks — see those
-     * classes' own comments at that call site. [PadChrome.LANDPORT] never
-     * reaches a non-1f scale ([padBloomEnlarge] is portrait-only), so
-     * [NativeLandscapeKeyboardView] needs no matching change.
-     *
-     * Called on every engage/disengage transition ([handleDown]/[handleUp]/
-     * [handleCancel]) and once from [applyPrefs] so a pad_bloom/port_cursor
-     * change while idle can't leave a stale scale behind.
+     * Starts (finger moved past the slop) or ends (release/cancel) the pad's real
+     * View.scaleX/scaleY expansion, an ease-out [bloomGrowMs] / [bloomShrinkMs] tween of
+     * [expandProgress] that [applyExpandProgress] turns into scale and a horizontal shift.
+     * Android's default pivot (width/2, height/2) is the pad's centre. Reduce-motion,
+     * disabled animators and a `<= 0` seam duration jump instead. The pad can overflow its
+     * row only because [NativeFunctionRow] and [NativeKeyboardView] set `clipChildren=false`.
      */
-    private fun updateEngageTransform() {
-        val scale = if (engaged && padBloomEnlarge()) TrackpadMath.engagedPadScale(padBloomMode) else 1f
+    private fun setBloomExpanded(on: Boolean) {
+        if (on == bloomExpanded) return
+        bloomExpanded = on
+        expandAnimator?.cancel()
+        expandAnimator = null
+        val target = if (on) 1f else 0f
+        if (on && expandProgress == 0f) computeBloomShift()
+        val ms = if (on) bloomGrowMs else bloomShrinkMs
+        if (ms <= 0L || reduceMotion || !ValueAnimator.areAnimatorsEnabled()) {
+            applyExpandProgress(target)
+            return
+        }
+        expandAnimator = ValueAnimator.ofFloat(expandProgress, target).apply {
+            duration = ms
+            interpolator = android.view.animation.DecelerateInterpolator()
+            addUpdateListener { applyExpandProgress(it.animatedValue as Float) }
+            start()
+        }
+    }
+
+    /** Shift (px, x then y) that keeps the pad, expanded about its centre, inside the window:
+     *  sideways so it never leaves the screen, and down/up so the top is not cut off by the
+     *  keyboard window (the pad sits in the top row). */
+    private fun computeBloomShift() {
+        // Walked by hand (layout position + translation up the parents) rather than
+        // getLocationInWindow: this runs at the resting size, and it works detached too.
+        var x = left + translationX
+        var y = top + translationY
+        var v: View = this
+        while (true) {
+            val p = v.parent as? View ?: break
+            x += p.left + p.translationX - p.scrollX
+            y += p.top + p.translationY - p.scrollY
+            v = p
+        }
+        expandShiftX = 0f; expandShiftY = 0f
+        if (width <= 0 || height <= 0) return
+        val s = bloomTargetScale()
+        expandShiftX = TrackpadMath.bloomShiftX(x + width / 2f, width * s / 2f, v.width.toFloat())
+        expandShiftY = TrackpadMath.bloomShiftX(y + height / 2f, height * s / 2f, v.height.toFloat())
+    }
+
+    private fun applyExpandProgress(p: Float) {
+        expandProgress = p
+        val scale = 1f + (bloomTargetScale() - 1f) * p
         scaleX = scale
         scaleY = scale
+        translationX = expandShiftX * p
+        translationY = expandShiftY * p
+    }
+
+    /** Puts the pad back to its resting size at once (pref change, detach). */
+    private fun resetBloomExpansion() {
+        expandAnimator?.cancel()
+        expandAnimator = null
+        bloomExpanded = false
+        applyExpandProgress(0f)
+    }
+
+    /** A pad_bloom / port_cursor change while idle cannot leave a stale scale behind. */
+    private fun updateEngageTransform() {
+        if (!down || !padBloomEnlarge()) resetBloomExpansion()
     }
 
     /**
@@ -985,7 +1066,7 @@ class NativeTrackpad @JvmOverloads constructor(
             }
         }
 
-        if (bloomAlpha > 0f) drawBloomDots(canvas, r.left, r.top, r.width(), r.height(), bloomAlpha)
+        if (bloomAlpha > 0f && padBloomMode != "off") drawBloomDots(canvas, r.left, r.top, r.width(), r.height(), bloomAlpha)
 
         // Engaged state: keyboard.html pops the pad out 2.4×/3.2×; a
         // same-bounds View approximates that with a brighter fill + glow ring
@@ -1329,7 +1410,7 @@ class NativeTrackpad @JvmOverloads constructor(
             fillPaint.shader = null
         }
 
-        if (bloomAlpha > 0f) drawBloomDots(canvas, orbCx - orbR, orbCy - orbR, orbR * 2f, orbR * 2f, bloomAlpha)
+        if (bloomAlpha > 0f && padBloomMode != "off") drawBloomDots(canvas, orbCx - orbR, orbCy - orbR, orbR * 2f, orbR * 2f, bloomAlpha)
         canvas.restore()
 
         if (finish != null) {

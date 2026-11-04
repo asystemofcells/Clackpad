@@ -94,30 +94,61 @@ object TrackpadMath {
 
     /**
      * `(CFG.padBloom||'keyboard')==='pad'`'s own coercion (keyboard.html
-     * ~8261) — "pad" is the only value that means anything different; every
+     * ~8261), plus "off" (NEW beyond keyboard.html: no expansion, no dot grid).
+     * "pad" and "off" are the only values that mean anything different; every
      * other value (unset, a stale/foreign string) behaves like the default
      * "keyboard" scope. [NativeTrackpad.applyPrefs] is the only caller.
      */
-    fun normalizePadBloomMode(raw: String?): String = if (raw == "pad") "pad" else "keyboard"
+    fun normalizePadBloomMode(raw: String?): String = when (raw) {
+        "pad" -> "pad"
+        "off" -> "off"
+        else -> "keyboard"
+    }
+
+    /** `.cporbpad.engaged{transform:scale(2.4)}` — the baseline pop-out ("Whole Keyboard"). */
+    const val BLOOM_SCALE_KEYBOARD = 2.4f
+    /** `.cporbpad.padmode.engaged{transform:scale(3.2)}` — "Gridlined Pad". */
+    const val BLOOM_SCALE_PAD = 3.2f
+    /** The "Bloom size" slider's range: a multiplier override of the mode's own scale. */
+    const val BLOOM_SIZE_MIN = 1.5f
+    const val BLOOM_SIZE_MAX = 4f
+    /** Finger travel (dp) before the pad starts to expand, so a plain tap never blooms. */
+    const val BLOOM_SLOP_DP = 6f
+    /** Ease-out grow once the finger moves / ease back on release or cancel (ms). */
+    const val BLOOM_GROW_MS = 120L
+    const val BLOOM_SHRINK_MS = 160L
 
     /**
-     * `.cporbpad.padmode.engaged{transform:scale(3.2)}` — the square pad's
-     * engage-time pop-out factor under pad_bloom=='pad' ("Gridlined Pad"),
-     * bigger than the `.cporbpad.engaged{transform:scale(2.4)}` baseline pop
-     * every OTHER engaged pad state (pad_bloom=='keyboard' included) still
-     * gets, because the internal gridlined bloom
-     * (`.cporbpad.padmode::after`) needs room for a whole fingertip inside
-     * the pad itself. Returns 1f (no scale) for "keyboard" DELIBERATELY —
-     * that baseline 2.4x pop is a separate, pre-existing approximation
-     * ([NativeTrackpad.drawPad]'s same-bounds brighten, shared by every pad
-     * style including discreet holo) this task does not touch; only
-     * pad_bloom=='pad' gets a REAL View.scaleX/scaleY transform (see
-     * [NativeTrackpad]'s own `updateEngageTransform`). Never consulted for
-     * the orb or for [PadChrome.LANDPORT] — see
-     * [NativeTrackpad]'s `padBloomEnlarge()` gate, which is what actually
-     * restricts this to the square portrait pad, matching `attachOrb`'s two
-     * call sites (both portrait, keyboard.html:10512/10525) and the absence
-     * of any `.cporb.padmode`/`.lport-tpad.padmode` CSS rule.
+     * The square pad's expanded scale while a finger drags across it: 2.4x for
+     * "keyboard" ("Whole Keyboard", the reference's `.cporbpad.engaged` baseline),
+     * 3.2x for "pad" ("Gridlined Pad", `.cporbpad.padmode.engaged`, room for the
+     * gridlined bloom), 1f for "off". [sizeOverride] is the `pad_bloom_size`
+     * multiplier: below [BLOOM_SIZE_MIN] (0 = unset) means the mode's own default,
+     * otherwise it is clamped to at most [BLOOM_SIZE_MAX]. Never consulted for the
+     * orb or [PadChrome.LANDPORT] — [NativeTrackpad]'s `padBloomEnlarge()` gate
+     * restricts it to the portrait square pad (keyboard.html's `attachOrb` only
+     * runs on the two portrait call sites and no `.cporb.padmode` rule exists).
      */
-    fun engagedPadScale(padBloomMode: String): Float = if (padBloomMode == "pad") 3.2f else 1f
+    fun engagedPadScale(padBloomMode: String, sizeOverride: Float = 0f): Float {
+        if (padBloomMode == "off") return 1f
+        if (sizeOverride >= BLOOM_SIZE_MIN) return sizeOverride.coerceAtMost(BLOOM_SIZE_MAX)
+        return if (padBloomMode == "pad") BLOOM_SCALE_PAD else BLOOM_SCALE_KEYBOARD
+    }
+
+    /** True once the finger is strictly more than [slopPx] from where it landed. */
+    fun bloomSlopReached(dx: Float, dy: Float, slopPx: Float): Boolean =
+        dx * dx + dy * dy > slopPx * slopPx
+
+    /**
+     * Horizontal shift (px) that keeps a pad of half-width [halfExtent] (already
+     * scaled), centred on [centreX], inside [0, [rootWidth]]; 0 when it already fits.
+     * Axis-agnostic: [NativeTrackpad] uses it for the vertical axis too.
+     */
+    fun bloomShiftX(centreX: Float, halfExtent: Float, rootWidth: Float): Float {
+        if (rootWidth <= 0f || halfExtent * 2f >= rootWidth) return 0f
+        val left = centreX - halfExtent
+        if (left < 0f) return -left
+        val over = centreX + halfExtent - rootWidth
+        return if (over > 0f) -over else 0f
+    }
 }
