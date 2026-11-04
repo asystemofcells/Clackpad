@@ -61,7 +61,7 @@ class ExampleExtensionsTest {
     @After fun tearDown() { ExtensionsActivity.testStore = null; ExtensionRegistry.resetForTest() }
 
     private fun install(id: String, enable: Boolean = true): InstallOutcome {
-        val pkg = (ExtensionPackageReader.read(cpx(id), 50) as? PackageResult.Ok)?.pkg ?: error("package $id does not load")
+        val pkg = (ExtensionPackageReader.read(cpx(id), BuildConfig.VERSION_CODE) as? PackageResult.Ok)?.pkg ?: error("package $id does not load")
         return store.install(pkg, ExtSource.CATALOG, if (id == frets) "fan-made" else "community").also { if (enable) store.setEnabled(id, true); reload() }
     }
 
@@ -71,7 +71,7 @@ class ExampleExtensionsTest {
 
     @Test fun `both packages load, install switched off, and contribute nothing until enabled`() {
         for (id in listOf(frets, obsidian)) {
-            val r = ExtensionPackageReader.read(cpx(id), 50)
+            val r = ExtensionPackageReader.read(cpx(id), BuildConfig.VERSION_CODE)
             assertTrue("$id: $r", r is PackageResult.Ok)
             val out = install(id, enable = false)
             assertTrue(out.toString(), out is InstallOutcome.Installed)
@@ -86,7 +86,7 @@ class ExampleExtensionsTest {
 
     @Test fun `the packages carry their licence and notice and no third-party marks`() {
         for (id in listOf(frets, obsidian)) {
-            val pkg = (ExtensionPackageReader.read(cpx(id), 50) as PackageResult.Ok).pkg
+            val pkg = (ExtensionPackageReader.read(cpx(id), BuildConfig.VERSION_CODE) as PackageResult.Ok).pkg
             assertTrue(pkg.files.keys.containsAll(listOf("extension.json", "icon.png", "LICENSE", "NOTICE.md", "README.md", "CHANGELOG.md")))
             assertEquals("MIT", pkg.manifest.license)
             val notice = pkg.files.getValue("NOTICE.md").decodeToString()
@@ -96,20 +96,20 @@ class ExampleExtensionsTest {
                 for (mark in listOf("blackberry", "research in motion", "rim ")) assertFalse("$id/$name mentions $mark", t.contains(mark))
             }
         }
-        val m = (ExtensionPackageReader.read(cpx(frets), 50) as PackageResult.Ok).pkg.manifest
+        val m = (ExtensionPackageReader.read(cpx(frets), BuildConfig.VERSION_CODE) as PackageResult.Ok).pkg.manifest
         assertTrue(m.description.contains("inspired by"))
     }
 
     @Test fun `the catalog index lists both with the real sha256 and parses in the app`() {
         val text = File(repo, "index.json").readText()
-        val r = CatalogClient.parse(text, 50) as CatalogResult.Ok
+        val r = CatalogClient.parse(text, BuildConfig.VERSION_CODE) as CatalogResult.Ok
         assertEquals(0, r.skipped)
         assertEquals(listOf(frets, obsidian).sorted(), r.entries.map { it.id })
         for (e in r.entries) {
             val bytes = cpx(e.id)
             assertEquals(e.id, sha256Hex(bytes), e.sha256)
             assertTrue(e.noncommercial)
-            val m = (ExtensionPackageReader.read(bytes, 50) as PackageResult.Ok).pkg.manifest
+            val m = (ExtensionPackageReader.read(bytes, BuildConfig.VERSION_CODE) as PackageResult.Ok).pkg.manifest
             assertEquals(m.version, e.version); assertEquals(m.permissions.toSet(), e.permissions.toSet())
             assertTrue(e.packageUrl.startsWith("https://raw.githubusercontent.com/mbaliga/clackpad-extensions/main/dist/"))
         }
@@ -338,7 +338,7 @@ class ExampleExtensionsTest {
         draw(open(null), "example_list.png")
         for (id in listOf(frets, obsidian)) {
             val a = open(null)
-            a.confirmInstall((ExtensionPackageReader.read(cpx(id), 50) as PackageResult.Ok).pkg, ExtSource.SIDELOAD, "sideloaded")
+            a.confirmInstall((ExtensionPackageReader.read(cpx(id), BuildConfig.VERSION_CODE) as PackageResult.Ok).pkg, ExtSource.SIDELOAD, "sideloaded")
             val dlg = ShadowDialog.getLatestDialog() as AlertDialog
             drawView(dlg.window!!.decorView, "example_install_${if (id == frets) "frets" else "obsidian"}.png")
             dlg.dismiss()

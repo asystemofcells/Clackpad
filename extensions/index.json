@@ -13,11 +13,11 @@
         "suggestions:surface"
       ],
       "package": "https://raw.githubusercontent.com/mbaliga/clackpad-extensions/main/dist/dev.asystemofcells.frets.bbstyle-1.1.0.cpx",
-      "sha256": "eaacf79553cbf6ddd7d00748378bb2a55538d3314db1111bb19282c71593177f",
+      "sha256": "9cb3b60e57735ed79775bd319a16d33a85edc4d885ef3a8afd937ed6612cab96",
       "homepage": "https://github.com/mbaliga/clackpad-extensions",
       "status": "fan-made",
       "noncommercial": true,
-      "minClackpad": 50
+      "minClackpad": 51
     },
     {
       "id": "dev.asystemofcells.sendto.obsidian",

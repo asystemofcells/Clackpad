@@ -44,7 +44,7 @@ class ExampleFretsEndToEndTest {
         prefs.edit().clear().commit()
         store = ExtensionStore.forContext(app)
         val bytes = File(repo, "dist").listFiles()!!.first { it.name.startsWith("$id-") && it.name.endsWith(".cpx") }.readBytes()
-        val pkg = (ExtensionPackageReader.read(bytes, 50) as PackageResult.Ok).pkg
+        val pkg = (ExtensionPackageReader.read(bytes, BuildConfig.VERSION_CODE) as PackageResult.Ok).pkg
         check(store.install(pkg, ExtSource.CATALOG, "fan-made") is InstallOutcome.Installed)
         store.setEnabled(id, true)
     }

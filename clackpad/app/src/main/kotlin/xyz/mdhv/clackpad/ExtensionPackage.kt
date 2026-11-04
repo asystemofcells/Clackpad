@@ -11,7 +11,9 @@ class ExtensionPackage(val manifest: ExtensionManifest, val files: Map<String, B
 
 sealed class PackageResult {
     class Ok(val pkg: ExtensionPackage) : PackageResult()
-    class Rejected(val issues: List<ExtIssue>) : PackageResult()
+    class Rejected(val issues: List<ExtIssue>) : PackageResult() {
+        override fun toString(): String = "Rejected(" + issues.joinToString("; ") { (if (it.path.isEmpty()) "" else it.path + ": ") + it.message } + ")"
+    }
 }
 
 fun sha256Hex(bytes: ByteArray): String =
