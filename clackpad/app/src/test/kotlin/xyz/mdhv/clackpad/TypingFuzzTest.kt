@@ -225,11 +225,15 @@ class TypingFuzzTest {
             }
             r.settle(quietMs = 20L, maxMs = 2000L)
         }
+        // The suite shares one worker JVM, so the heap at the start carries whatever earlier tests left (lazily loaded
+        // classes, Robolectric caches). A leak keeps growing; one-off warm-up does not. So the measure is the growth over
+        // the SECOND half of the run, after the first half has paid for every cache.
         burst(2_000)
-        val warm = usedHeapMb()
-        burst(18_000)
+        burst(8_000)
+        val mid = usedHeapMb()
+        burst(10_000)
         checkInvariants(r, log)
         val after = usedHeapMb()
-        assertTrue("heap grew from ${warm}MB to ${after}MB over 18k further events", after - warm < 48)
+        assertTrue("heap grew from ${mid}MB to ${after}MB over the last 10k events", after - mid < 48)
     }
 }
