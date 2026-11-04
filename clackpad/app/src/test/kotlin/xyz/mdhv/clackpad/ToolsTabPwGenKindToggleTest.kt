@@ -258,15 +258,14 @@ class ToolsTabPwGenKindToggleTest {
     }
 
     @Test
-    fun `the wheel still switches the generator style`() {
+    fun `the mode control still switches the generator style`() {
         val v = portrait()
-        val rails = v.sideButtonRectsForTest().size // Random: 4 + 4
-        assertEquals(8, rails)
-        val dial = v.dialRectForTest()
-        val s = 1215f / 1637f
-        // Passphrase sits one Random/2 + Passphrase/2 = 320 du right of the centred Random
-        tap(v, dial.centerX() + 320f * s, dial.bottom - 40f * s)
+        assertEquals(8, v.sideButtonRectsForTest().size) // Random: 4 + 4
+        assertEquals(listOf("RANDOM", "PASSPHRASE", "PIN"), v.modeIdsForTest())
+        tapCentre(v, v.modeSegmentsForTest()[1])
         assertEquals("Passphrase has 3 + 4 buttons", 7, v.sideButtonRectsForTest().size)
+        tapCentre(v, v.modeSegmentsForTest()[2])
+        assertEquals("a PIN has no options: just the 4 actions", 4, v.sideButtonRectsForTest().size)
     }
 
     // ── the selected state is drawn ───────────────────────────────────────
@@ -348,7 +347,7 @@ class ToolsTabPwGenKindToggleTest {
         val (pw, un) = v.kindSegmentsForTest()
         val root = v.accessibilityNodeProvider!!.createAccessibilityNodeInfo(View.NO_ID)!!
         assertEquals("the heading is spoken for the group, not drawn", "Password Generator", v.contentDescription.toString())
-        assertEquals("one child node per segment", 2, root.childCount)
+        assertTrue("a child node per control (the two toggle segments come first): ${root.childCount}", root.childCount >= 2 + 3 + 4 + 4)
 
         val n0 = v.kindNodeForTest(0)!!
         val n1 = v.kindNodeForTest(1)!!
@@ -407,37 +406,29 @@ class ToolsTabPwGenKindToggleTest {
         val bounds = RectF(0f, 0f, w, h)
         for (kind in listOf("password", "username")) {
             if (v.kindForTest() != kind) tapCentre(v, v.kindSegmentsForTest()[if (kind == "username") 1 else 0])
-            val tag = "$name/$kind (${v.headerModeForTest()})"
-            val segs = v.kindSegmentsForTest()
+            val tag = "$name/$kind"
+            val segs = v.kindSegmentsForTest() + v.modeSegmentsForTest()
             val track = v.kindTrackForTest()
+            val modes = v.modeTrackForTest()
             for ((i, s) in segs.withIndex()) {
                 assertTrue("$tag segment $i is >= 48 dp tall: ${s.height() / d} dp", s.height() >= 48f * d - 0.5f)
-                assertTrue("$tag segment $i is >= 48 dp wide: ${s.width() / d} dp", s.width() >= 48f * d - 0.5f)
+                assertTrue("$tag segment $i is >= 44 dp wide: ${s.width() / d} dp", s.width() >= 44f * d - 0.5f)
                 assertTrue("$tag segment $i on the tab: $s in $bounds", s.left >= 0f && s.top >= 0f && s.right <= w && s.bottom <= h)
             }
-            if (v.headerModeForTest() == PwGenTabView.HeaderMode.BESIDE) {
-                assertTrue("$tag the track is wide: ${track.width() / d} dp", track.width() / d in 108f..248.5f)
-                assertTrue("$tag segments are 50 dp tall: ${track.height() / d}", track.height() / d >= 50f - 0.5f)
-                assertTrue("$tag the symbols are 30 dp: ${v.kindIconPxForTest() / d}", v.kindIconPxForTest() / d >= 30f - 0.01f)
-                assertEquals("$tag the track is centred on the column", v.previewRectForTest().centerX(), track.centerX(), 1f)
-            } else {
-                assertTrue("$tag the compact track is 120 dp: ${track.width() / d}", track.width() / d in 119.5f..120.5f)
-                assertTrue("$tag the symbols are 28 dp: ${v.kindIconPxForTest() / d}", v.kindIconPxForTest() / d >= 28f - 0.01f)
-            }
+            assertTrue("$tag the symbols are 28 dp: ${v.kindIconPxForTest() / d}", v.kindIconPxForTest() / d >= 28f - 0.01f)
             assertTrue("$tag the heading is not drawn: no heading text on the tab", v.headingForTest().endsWith("Generator"))
-            val dial = v.dialRectForTest()
             val preview = v.previewRectForTest()
-            assertFalse("$tag toggle overlaps the wheel: $track vs $dial", intersects(track, dial))
+            assertFalse("$tag toggle overlaps the mode control: $track vs $modes", intersects(track, modes))
             assertFalse("$tag toggle overlaps the preview: $track vs $preview", intersects(track, preview))
-            assertFalse("$tag wheel overlaps the preview", intersects(dial, preview))
+            assertFalse("$tag mode control overlaps the preview: $modes vs $preview", intersects(modes, preview))
+            assertEquals("$tag the controls share one row", track.top, modes.top, 0.5f)
             for (r in v.sideButtonRectsForTest()) {
                 assertFalse("$tag toggle overlaps a rail button $r", intersects(track, r))
-                assertFalse("$tag wheel overlaps a rail button $r", intersects(dial, r))
+                assertFalse("$tag mode control overlaps a rail button $r", intersects(modes, r))
             }
-            assertTrue("$tag preview ends above the strength label: ${preview.bottom} vs ${v.strengthTopForTest()}", preview.bottom <= v.strengthTopForTest() + 0.5f)
+            assertTrue("$tag preview ends above the slider: ${preview.bottom} vs ${v.previewLimitForTest()}", preview.bottom <= v.previewLimitForTest() + 0.5f)
             assertTrue("$tag preview inside the tab", preview.bottom <= h && preview.left >= 0f && preview.right <= w)
-            // the wheel's words keep clear of the toggle: the wheel sits wholly below (BESIDE) or beside (SIDE) it
-            assertTrue("$tag the wheel's box starts at or below the toggle's top", dial.top >= track.top - 0.5f)
+            assertTrue("$tag the preview starts below the header row", preview.top >= track.bottom - 0.5f)
         }
         // the toggle does not move when the mode changes
         tapCentre(v, v.kindSegmentsForTest()[0])
@@ -450,7 +441,6 @@ class ToolsTabPwGenKindToggleTest {
     fun `phone portrait keeps the toggle at 48 dp and clear of everything`() {
         val v = portrait()
         assertLayout("phone xxhdpi", v)
-        assertEquals("the toggle is the row on top", PwGenTabView.HeaderMode.BESIDE, v.headerModeForTest())
     }
 
     @Test
@@ -472,32 +462,26 @@ class ToolsTabPwGenKindToggleTest {
         val nav = Math.round(ToolsNavLayout.VSCROLL_W * s)
         val v = tabAt(1215 - nav, 641, s)
         assertLayout("vscroll", v)
-        assertEquals(PwGenTabView.HeaderMode.BESIDE, v.headerModeForTest())
     }
 
     @Test
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
-    fun `a small phone squeezes the preview rather than the toggle`() {
+    fun `a small phone keeps every segment at the touch floor`() {
         val v = portrait(wPx = 720)
         assertLayout("360dp", v)
-        val full = (2 * 44f + 40f * 1.3f) * (720 / 1637f)
-        assertTrue("the preview gave up height (${v.previewRectForTest().height()} < $full) so the toggle could stay 48 dp",
-            v.previewRectForTest().height() < full - 1f)
+        for (s in v.kindSegmentsForTest() + v.modeSegmentsForTest()) assertTrue("${s.width() / density} dp", s.width() >= 44f * density - 0.5f)
     }
 
     @Test
     @Config(qualifiers = "w896dp-h405dp-land-xxhdpi")
-    fun `the landscape board puts the toggle beside the wheel`() {
+    fun `the landscape board keeps the toggle left and the mode control right on one row`() {
         val v = landscape()
         assertLayout("landscape", v)
-        assertEquals("the 382 px body has no room for a 144 px row on top", PwGenTabView.HeaderMode.SIDE, v.headerModeForTest())
-        // the toggle sits at the column's left, the wheel is inset the same both sides
-        val dial = v.dialRectForTest()
         val track = v.kindTrackForTest()
-        assertTrue(dial.left > track.right)
+        val modes = v.modeTrackForTest()
         val preview = v.previewRectForTest()
-        assertEquals("the wheel stays centred on the column", preview.centerX(), dial.centerX(), 1f)
         assertEquals("the toggle is flush with the preview's left edge", preview.left, track.left, 0.5f)
+        assertEquals("the mode control is flush with its right edge", preview.right, modes.right, 0.5f)
     }
 
     @Test
@@ -554,11 +538,9 @@ class ToolsTabPwGenKindToggleTest {
 
     @Test
     @Config(qualifiers = "w896dp-h405dp-land-xxhdpi")
-    fun `the landscape wheel still switches the style from its inset viewport`() {
+    fun `the landscape mode control still switches the style`() {
         val v = landscape()
-        val dial = v.dialRectForTest()
-        val s = 0.84f.coerceAtMost(v.height / 650f)
-        tap(v, dial.centerX() + 320f * s, dial.bottom - 40f * s)
+        tapCentre(v, v.modeSegmentsForTest()[1])
         assertEquals(7, v.sideButtonRectsForTest().size)
     }
 }

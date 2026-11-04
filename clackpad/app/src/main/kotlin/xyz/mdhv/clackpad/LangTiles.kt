@@ -168,7 +168,7 @@ internal object LangTiles {
     const val WRAP_MIN_ROW_H_DP = 40f
     /** Settings grids (12 and 18 tiles) wrap at this width: a row must not squeeze them. */
     const val SETTINGS_MIN_TILE_W_DP = 48f
-    const val GAP_DP = 2.5f
+    const val GAP_DP = 4f
     /** The touch floor: every tile's touch box (the tile plus half a gap each side) is at least this wide and
      *  tall (round 22). A one-row layout trims its side padding, down to half a gap, to reach it, so nine
      *  tiles fit unscrolled from `9 x 44` = 396dp up. */
@@ -475,6 +475,7 @@ internal class LangTilePainter {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val thin = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.MITER; strokeMiter = 2f }
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.LEFT
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -580,10 +581,6 @@ internal class LangTilePainter {
             stroke.color = c.tileStroke
             canvas.drawRoundRect(r.left + sw / 2f, r.top + sw / 2f, r.right - sw / 2f, r.bottom - sw / 2f, radius, radius, stroke)
         }
-        if (pressed) {
-            fill.color = c.pressedWash
-            canvas.drawRoundRect(r, radius, radius, fill)
-        }
         val glyphInk = if (selected) c.selectedInk else c.glyphInk
         val labelInk = if (selected) c.selectedLabelInk else c.labelInk
 
@@ -597,6 +594,12 @@ internal class LangTilePainter {
             canvas.scale(g.scale, g.scale)
             canvas.translate(-(glyph.bounds.left + glyph.bounds.right) / 2f, -(glyph.bounds.top + glyph.bounds.bottom) / 2f)
             canvas.drawPath(glyph.path, glyphPaint)
+            // The light weight: the same outline stroked in the tile's own fill, which eats GLYPH_THIN_UNITS/2
+            // off every edge of every stem (a 90-unit Noto stem reads ~65), crisp at any size. The generated
+            // outlines stay as they are.
+            thin.color = if (selected) c.accent else c.tileFill
+            thin.strokeWidth = GLYPH_THIN_UNITS
+            canvas.drawPath(glyph.path, thin)
             canvas.restore()
         } else if (!g.side) {
             // a code with no outline yet: its label, big, in the glyph's place
@@ -608,17 +611,23 @@ internal class LangTilePainter {
         labelPaint.textSize = g.labelSize
         labelPaint.color = labelInk
         canvas.drawText(tile.label, g.labelLeft, g.labelBaseline, labelPaint)
+        if (pressed) {
+            fill.color = c.pressedWash
+            canvas.drawRoundRect(r, radius, radius, fill)
+        }
     }
 
     companion object {
-        /** Glyph em size as a fraction of the tile height (the brief: about 60%). */
-        const val GLYPH_EM_FRAC = 0.60f
+        /** Glyph em size as a fraction of the tile height: 0.38, was 0.60 until round 32 ("too large, the cards look cramped"). */
+        const val GLYPH_EM_FRAC = 0.38f
         /** Fraction of the tile's width a glyph may use, either side. */
         const val GLYPH_SIDE_PAD = 0.07f
         /** Top of the glyph zone, as a fraction of the tile height. */
-        const val GLYPH_PAD_TOP = 0.06f
+        const val GLYPH_PAD_TOP = 0.10f
         /** Air kept between the glyph zone's foot and the label's cap line. */
-        const val GLYPH_LABEL_GAP_DP = 2.5f
+        const val GLYPH_LABEL_GAP_DP = 4f
+        /** Glyph-space width of the fill-coloured stroke that thins the glyph (design units of the 1000-unit em). */
+        const val GLYPH_THIN_UNITS = 26f
         const val LABEL_BASELINE_Y = 0.89f
         const val LABEL_DP = 11.5f
         /** A Latin capital's height / a descender's depth, as fractions of the font size. */
@@ -631,7 +640,7 @@ internal class LangTilePainter {
         /** Tiles shorter than this (dp) and at least [SIDE_MIN_ASPECT] times as wide as tall go side by side. */
         const val SIDE_BY_SIDE_BELOW_DP = 40f
         const val SIDE_MIN_ASPECT = 1.5f
-        const val SIDE_EM_FRAC = 0.64f
+        const val SIDE_EM_FRAC = 0.46f
         const val SIDE_ZONE_H = 0.74f
         const val SIDE_GAP_FRAC = 0.16f
         const val SIDE_PAD = 0.06f

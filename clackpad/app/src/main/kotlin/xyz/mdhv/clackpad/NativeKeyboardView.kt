@@ -30,6 +30,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** stage3/item A — AutoPair.PAIRS keys+values plus AutoPair.QUOTES: the ONLY
@@ -3159,6 +3161,14 @@ class NativeKeyboardView @JvmOverloads constructor(
         val kind = searchKind ?: return
         if (geometry.funcH <= 0 || searchResults.isEmpty()) { searchScrollX = 0f; return }
         val band = searchResultsBand()
+        if (kind == KeyboardSearchKind.JOT) {
+            // Jot's Save / Undo / Done are real buttons ([JotStripMath]), not the generic pills
+            val lay = JotStripMath.layout(searchResults, band, jotDuPerDp()) { searchResultPaint.textSize = jotFontDu(); searchResultPaint.measureText(it) }
+            searchResultRects.addAll(lay.rects)
+            searchTotalW = lay.totalWidth
+            searchScrollX = SearchModeMath.clampScroll(searchScrollX, searchTotalW, band.width())
+            return
+        }
         val cellH = (band.height() - 2 * SEARCH_CELL_INSET).coerceAtLeast(1f)
         searchResultPaint.textSize = SEARCH_PILL_FONT
         val widths = searchResults.map { r ->
@@ -3178,10 +3188,15 @@ class NativeKeyboardView @JvmOverloads constructor(
         searchScrollX = SearchModeMath.clampScroll(searchScrollX, searchTotalW, band.width())
     }
 
+    /** Design units per dp (the Jot buttons are sized in dp). */
+    private fun jotDuPerDp(): Float = resources.displayMetrics.density / scale
+    private fun jotFontDu(): Float = JotStripMath.FONT_DP * jotDuPerDp()
+    internal fun jotDuPerDpForTest(): Float = jotDuPerDp()
+
     /** Which result box contains this point (scroll folded in), or -1. */
     private fun searchResultAt(xd: Float, yd: Float): Int {
         for (i in searchResultRects.indices) {
-            val r = searchResultRects[i]
+            val r = if (searchKind == KeyboardSearchKind.JOT) JotStripMath.hitBox(searchResultRects[i], jotDuPerDp()) else searchResultRects[i]
             if (yd >= r.top && yd <= r.bottom && xd >= r.left + searchScrollX && xd <= r.right + searchScrollX) return i
         }
         return -1
@@ -4489,7 +4504,8 @@ class NativeKeyboardView @JvmOverloads constructor(
                     searchResultPaint.clearShadowLayer()
                     drawCenteredDesign(canvas, value, box, searchResultPaint)
                 }
-                KeyboardSearchKind.DICT, KeyboardSearchKind.CLIP, KeyboardSearchKind.TEXT, KeyboardSearchKind.SMART_ACTION_APPS, KeyboardSearchKind.JOT -> {
+                KeyboardSearchKind.JOT -> drawJotButton(canvas, box, value, pressed)
+                KeyboardSearchKind.DICT, KeyboardSearchKind.CLIP, KeyboardSearchKind.TEXT, KeyboardSearchKind.SMART_ACTION_APPS -> {
                     ribbonFillPaint.color = if (pressed) Color.argb(40, 255, 255, 255) else Color.argb(15, 255, 255, 255)
                     canvas.drawRoundRect(box, SEARCH_PILL_RADIUS, SEARCH_PILL_RADIUS, ribbonFillPaint)
                     searchResultPaint.color = Color.parseColor("#E4E4EC")
@@ -4531,6 +4547,30 @@ class NativeKeyboardView @JvmOverloads constructor(
             }
         }
         canvas.restore()
+    }
+
+    /** One Jot button ([JotStripMath]): Save is the accent one, the rest the quiet [StripChipStyle.NEUTRAL]. */
+    private fun drawJotButton(canvas: Canvas, r: RectF, text: String, pressed: Boolean) {
+        val style = if (JotStripMath.isPrimary(text)) StripChipStyle.PRIMARY else StripChipStyle.NEUTRAL
+        val accent = theme.glowColor or (0xFF shl 24)
+        val light = theme.keyStyle in KbConfig.LIGHT_BOARD_STYLES
+        val (fill, ink) = StripChipMath.colors(style, accent, light, pressed)
+        ribbonFillPaint.shader = null
+        ribbonFillPaint.color = fill
+        val rad = StripChipMath.radius(r.height())
+        canvas.drawRoundRect(r, rad, rad, ribbonFillPaint)
+        val ring = StripChipMath.pressRing(style, pressed, ink)
+        if (ring != 0) {
+            val w = StripChipMath.PRESS_RING_W
+            chipRingPaint.color = ring
+            chipRingPaint.strokeWidth = w
+            canvas.drawRoundRect(r.left + w / 2f, r.top + w / 2f, r.right - w / 2f, r.bottom - w / 2f, rad - w / 2f, rad - w / 2f, chipRingPaint)
+        }
+        searchResultPaint.typeface = chipBoldFace
+        searchResultPaint.textSize = jotFontDu()
+        searchResultPaint.color = ink
+        searchResultPaint.clearShadowLayer()
+        drawCenteredDesign(canvas, ellipsize(text, r.width() - 2f * JotStripMath.PAD_DP * jotDuPerDp() + 2f, searchResultPaint), r, searchResultPaint)
     }
 
     /** [ellipsize]'s twin for a live query: keeps the END of the string (what
@@ -5302,6 +5342,8 @@ class NativeKeyboardView @JvmOverloads constructor(
                 // (whose own child View is GONE for the duration, which is
                 // why this event reaches us at all).
                 if (searchActive) {
+                    // Jot's buttons take touches a little above their band (see [JotStripMath.hitBox]) before the strip does
+                    if (searchKind == KeyboardSearchKind.JOT && searchResultAt(xd, yd) >= 0) { onSearchResultsDown(id, xd, yd); return true }
                     if (yd < geometry.suggH) { onSearchStripDown(id, xd, yd); return true }
                     if (searchResultsBand().contains(xd, yd)) { onSearchResultsDown(id, xd, yd); return true }
                 }
