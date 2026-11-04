@@ -3507,8 +3507,17 @@ class SettingsActivity : Activity() {
         add(sectionHeader(getString(R.string.s_precision_bloom), d))
         add(carSelect(null, "pad_bloom", "keyboard", listOf(
             Opt("keyboard",getString(R.string.s_whole_keyboard), icon = "ic_keys"),
-            Opt("pad",getString(R.string.s_gridlined_pad), icon = "ic_trackpad")
-        ), d))
+            Opt("pad",getString(R.string.s_gridlined_pad), icon = "ic_trackpad"),
+            Opt("off",getString(R.string.s_off), icon = "ic_power")
+        ), d, onPick = { reRenderSection() }))
+        // Expansion multiplier while the finger drags across the pad: the slider rests at the
+        // mode's own default (2.4x Whole Keyboard / 3.2x Gridlined Pad) until it is moved.
+        val bloomMode = TrackpadMath.normalizePadBloomMode(prefs.getString("pad_bloom", "keyboard"))
+        if (bloomMode != "off") {
+            val bloomDef = TrackpadMath.engagedPadScale(bloomMode)
+            add(floatSlider(getString(R.string.s_bloom_size), "pad_bloom_size",
+                1.5f, 4.0f, 0.1f, bloomDef, d))   // = TrackpadMath.BLOOM_SIZE_MIN..MAX
+        }
 
         // Vertical breathing room around the trackpad/function row (pushes the keys
         // down so the pad sits in a calmer band). 0 = flush, as before.

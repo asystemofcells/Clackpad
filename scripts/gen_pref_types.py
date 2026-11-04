@@ -31,7 +31,7 @@ for f in sorted(root.glob("*.kt")):
 
 # Slider bounds: SettingsActivity's intSlider/floatSlider(label, key, min, max, ...) are the UI's own contract for a key.
 ranges = {}
-slider = re.compile(r'(?:intSlider|floatSlider)\(\s*"[^"]*",\s*"([A-Za-z0-9_.]+)",\s*(-?[0-9.]+)f?,\s*(-?[0-9.]+)f?')
+slider = re.compile(r'(?:intSlider|floatSlider)\(\s*(?:"[^"]*"|getString\(R\.string\.\w+\)),\s*"([A-Za-z0-9_.]+)",\s*(-?[0-9.]+)f?,\s*(-?[0-9.]+)f?')
 for m in slider.finditer((root / "SettingsActivity.kt").read_text()):
     ranges[m.group(1)] = (m.group(2), m.group(3))
 

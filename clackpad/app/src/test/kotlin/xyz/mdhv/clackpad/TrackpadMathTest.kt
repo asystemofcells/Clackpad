@@ -1,6 +1,8 @@
 package xyz.mdhv.clackpad
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -102,23 +104,56 @@ class TrackpadMathTest {
     }
 
     // ── pad_bloom scope (SettingsActivity's "Precision Bloom" picker,
-    //    keyboard.html's `(CFG.padBloom||'keyboard')==='pad'`) ─────────────
+    //    keyboard.html's `(CFG.padBloom||'keyboard')==='pad'`, plus 'off') ──
     @Test
-    fun `normalizePadBloomMode is 'pad' only for exactly 'pad', 'keyboard' otherwise`() {
+    fun `normalizePadBloomMode keeps 'pad' and 'off', 'keyboard' otherwise`() {
         assertEquals("pad", TrackpadMath.normalizePadBloomMode("pad"))
+        assertEquals("off", TrackpadMath.normalizePadBloomMode("off"))
         assertEquals("keyboard", TrackpadMath.normalizePadBloomMode("keyboard"))
         assertEquals("keyboard", TrackpadMath.normalizePadBloomMode(null))
         assertEquals("keyboard", TrackpadMath.normalizePadBloomMode(""))
+        assertEquals("keyboard", TrackpadMath.normalizePadBloomMode("OFF"))
         assertEquals("keyboard", TrackpadMath.normalizePadBloomMode("bogus"))
     }
 
     @Test
-    fun `engagedPadScale is 3_2x for 'pad' and 1x (no scale) for 'keyboard'`() {
-        // .cporbpad.padmode.engaged{transform:scale(3.2)} vs the baseline
-        // .cporbpad.engaged{transform:scale(2.4)} every other engaged pad
-        // keeps as a same-bounds brighten (1f — no real scale) instead.
+    fun `engagedPadScale is 2_4x keyboard, 3_2x pad, 1x off`() {
+        assertEquals(2.4f, TrackpadMath.engagedPadScale("keyboard"), EPS)
         assertEquals(3.2f, TrackpadMath.engagedPadScale("pad"), EPS)
-        assertEquals(1.0f, TrackpadMath.engagedPadScale("keyboard"), EPS)
-        assertEquals(1.0f, TrackpadMath.engagedPadScale("anything-else"), EPS)
+        assertEquals(1.0f, TrackpadMath.engagedPadScale("off"), EPS)
+        assertEquals(2.4f, TrackpadMath.engagedPadScale("anything-else"), EPS)
+    }
+
+    @Test
+    fun `bloom size override replaces the mode default within 1_5 to 4 and never revives off`() {
+        assertEquals(1.5f, TrackpadMath.engagedPadScale("keyboard", 1.5f), EPS)
+        assertEquals(3.0f, TrackpadMath.engagedPadScale("pad", 3.0f), EPS)
+        assertEquals(4.0f, TrackpadMath.engagedPadScale("keyboard", 9f), EPS)
+        // unset (0) and out-of-range-low values fall back to the mode's own default
+        assertEquals(2.4f, TrackpadMath.engagedPadScale("keyboard", 0f), EPS)
+        assertEquals(3.2f, TrackpadMath.engagedPadScale("pad", 1.2f), EPS)
+        assertEquals(1.0f, TrackpadMath.engagedPadScale("off", 3f), EPS)
+    }
+
+    @Test
+    fun `bloomSlopReached is strictly beyond the slop radius`() {
+        assertFalse(TrackpadMath.bloomSlopReached(0f, 0f, 18f))
+        assertFalse(TrackpadMath.bloomSlopReached(18f, 0f, 18f))
+        assertFalse(TrackpadMath.bloomSlopReached(12f, 12f, 18f))   // 16.97 < 18
+        assertTrue(TrackpadMath.bloomSlopReached(13f, 13f, 18f))    // 18.38 > 18
+        assertTrue(TrackpadMath.bloomSlopReached(0f, -18.5f, 18f))
+    }
+
+    @Test
+    fun `bloomShiftX keeps the expanded pad inside the window`() {
+        // fits: no shift
+        assertEquals(0f, TrackpadMath.bloomShiftX(200f, 50f, 400f), EPS)
+        // overflows the left edge by 10 -> shift right 10
+        assertEquals(10f, TrackpadMath.bloomShiftX(40f, 50f, 400f), EPS)
+        // overflows the right edge by 20 -> shift left 20
+        assertEquals(-20f, TrackpadMath.bloomShiftX(370f, 50f, 400f), EPS)
+        // unknown / degenerate window: leave it alone
+        assertEquals(0f, TrackpadMath.bloomShiftX(10f, 50f, 0f), EPS)
+        assertEquals(0f, TrackpadMath.bloomShiftX(10f, 250f, 400f), EPS)
     }
 }

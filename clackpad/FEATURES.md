@@ -361,7 +361,10 @@ keyboard falls back silently.
 - **Trackball chrome:** silver, gold, rose, blue (plus marble and glowing
   finishes under Pro)
 - **Precision bloom:** the dot-grid glow can scope to the whole keyboard or just
-  the pad
+  the pad, or be switched off. Dragging a finger across the portrait pad makes it
+  grow (2.4x for the whole-keyboard scope, 3.2x for the gridlined pad, or your
+  own "Bloom size" from 1.5x to 4x) once the finger has moved a few dp; a plain
+  tap does not grow it. Cursor speed is the same as without the growth
 - **Spacing:** independent gaps above and below the trackpad row
 - **Discreet mode** *(holo style only):* the pad dissolves into the case — faint
   grid lines, no rim
