@@ -14,6 +14,32 @@ true after each release (verify when changing the AI layer or adding any SDK).
 
 Because nothing is collected or shared, most of the form collapses to "No".
 
+### Optional, user-initiated network features (all off until the user turns them on)
+
+Re-audited in round 30 against the code (`scripts/audit_network_calls.sh` allowlist: `RemoteAi.kt`, `RemoteGif.kt`,
+`SettingsActivity.kt` model download, `ExtensionHttp.kt`). Each is HTTPS only (`network_security_config.xml` refuses cleartext).
+
+| Feature | What leaves the device | To whom | When |
+|---|---|---|---|
+| Bring your own AI (Settings → AI) | The text the user asked the AI to rewrite / complete / translate, plus the user's own API key | The endpoint the user typed | Only after the user switches it on, enters endpoint + key, and taps an AI action |
+| Online GIF search (Settings → GIFs) | The search words and the user's own Tenor key | Google Tenor (`tenor.googleapis.com`) | Only after the user switches it on, pastes a Tenor key, and searches |
+| Model download (Settings → AI) | Nothing but the GET for the URL the user pasted (`https://` only) | That host | Only when the user taps Download |
+| Extension catalog / packages / pages | A plain GET; no text, no identifiers | The catalog source (default `raw.githubusercontent.com`), the package host, hosts an enabled extension declared | Only on a user tap |
+
+The first two do send user-supplied content off the device, to a destination the user configured with their own credentials. Whether the
+Play form should answer "No" to "collects or shares user data" or declare an optional, user-initiated "Other user-generated content" /
+"Search history" flow is a judgement for the account owner (Play's exemptions for user-initiated transfers to a service the user chose may
+apply). This file used to say nothing about either feature and claimed there was no INTERNET permission for input handling; the permission
+is declared (`INTERNET`, for exactly the rows above). If the form is answered "No", keep the in-app wording that these are the user's own
+accounts and endpoints, as it is today.
+
+### Backup and restore
+
+Android Auto Backup / device transfer are on. Excluded (`backup_rules.xml`, `data_extraction_rules.xml`): the user's API keys and
+the clipboard history (`clackpad_secrets.xml`), and Analytics & Trends (`analytics.db`, `clackpad_analytics.xml`). Included: settings,
+snippets, learned words and notes, so a new phone starts where the old one left off. This is the platform's own backup of the user's
+data to the user's own account; the developer receives nothing. See `docs/SECURITY.md` for the full table.
+
 ### Extensions (Settings → Extensions)
 
 User-initiated network requests only: the public extension catalog (`index.json`),
@@ -39,16 +65,16 @@ its justification.
 
 - All typing, prediction, glide decoding, and AI (Gemini Nano via ML Kit GenAI +
   on-device Smart Reply) run **on-device**. No keyboard input is transmitted.
-- The app declares **no INTERNET permission for input handling** and performs no
-  network calls with user text.
+- The app declares the `INTERNET` permission, but **input handling never uses it**: no keystroke, prediction, glide or
+  on-device AI call touches the network. The only paths that carry user-supplied text are the two opt-in ones in the table above.
 - The ML Kit GenAI / Smart Reply SDKs may download their **models** from Google
   Play services on-device; this transfers model files, never user text.
-  **This form describes the `play` store flavor.** The `foss` flavor (for
-  F-Droid/non-Play stores) ships without Play Billing or any ML Kit SDK at
-  all — see `docs/ARCHITECTURE_NOTES.md` §15 — so for that build the only
-  possible model download is the pre-existing, user-initiated MediaPipe
-  `.task` download, already covered by the sentence above about no data
-  being collected or shared.
+  **This form describes the one build the repository produces today.**
+  `docs/ARCHITECTURE_NOTES.md` §15 describes a `play`/`foss` flavor split
+  (a `foss` build without Play Billing or ML Kit), but `app/build.gradle.kts`
+  declares no `productFlavors`: there is currently a single variant per build
+  type, and it includes Play Billing and ML Kit. If the flavors land, a `foss`
+  build only removes things, so this form stays correct for it.
 - **"Data collected: None" was re-verified when P8.1 (typed-content recovery)
   landed, and still holds.** That feature does keep verbatim recently-typed text
   — so it is worth stating explicitly why it does not change this form rather

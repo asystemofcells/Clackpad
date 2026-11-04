@@ -553,6 +553,8 @@ class SettingsActivity : Activity() {
         else super.onBackPressed()
     }
 
+    // Pre-13 path only: on 13+ the OnBackInvokedCallback registered in onCreate handles back (plain Activity, no AndroidX shim).
+    @android.annotation.SuppressLint("GestureBackNavigation")
     @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
     override fun onBackPressed() {
         performBackNavigation()
@@ -4941,7 +4943,7 @@ class SettingsActivity : Activity() {
      * `getBoolean(..., false)`'s same default.
      */
     private fun byoCardState(): Pair<String, AiCardSpec.State> {
-        val key = prefs.getString("byo_key", "")?.trim().orEmpty()
+        val key = SecretPrefs.get(prefs, "byo_key").trim()
         if (key.isEmpty()) return "No key yet" to AiCardSpec.State.AMBER
         if (!prefs.contains("byo_test_ok")) return "Key saved — not tested yet" to AiCardSpec.State.SUB
         return if (prefs.getBoolean("byo_test_ok", false)) {
@@ -5228,8 +5230,9 @@ class SettingsActivity : Activity() {
         url: String, format: ModelCatalogue.Format, statusTv: TextView, progressBar: ProgressBar? = null,
         onSuccess: (() -> Unit)? = null
     ) {
-        if (url.isBlank() || !(url.startsWith("http://") || url.startsWith("https://"))) {
-            toast("Enter a valid model URL first."); return
+        // https only: the file is handed to a native model loader, so a tampered plain-http download is not acceptable.
+        if (url.isBlank() || !url.startsWith("https://", ignoreCase = true)) {
+            toast("Enter a valid https:// model URL first."); return
         }
         // P2.5 — runtime audit witness, debug builds only. Logged BEFORE
         // DownloadManager.enqueue() fires the request; host only, never the
@@ -5833,7 +5836,7 @@ class SettingsActivity : Activity() {
             letterSpacing = 0.06f; setTypeface(null, Typeface.BOLD)
         })
         wrap.addView(EditText(this).apply {
-            setText(prefs.getString(key, "") ?: "")
+            setText(if (key in SecretPrefs.KEYS) SecretPrefs.get(prefs, key) else prefs.getString(key, "") ?: "")
             hint = hintText
             setTextColor(FG); setHintTextColor(Color.parseColor("#555566")); textSize = 15f
             setBackgroundColor(CARD)
@@ -5842,7 +5845,10 @@ class SettingsActivity : Activity() {
                 InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             setSingleLine(true)
-            addTextChangedListener(simpleWatcher { prefs.edit().putString(key, it.trim()).apply(); notifyChanged() })
+            addTextChangedListener(simpleWatcher {
+                if (key in SecretPrefs.KEYS) SecretPrefs.put(prefs, key, it.trim()) else prefs.edit().putString(key, it.trim()).apply()
+                notifyChanged()
+            })
         })
         return wrap
     }
@@ -9525,7 +9531,7 @@ class SettingsActivity : Activity() {
      * Anything added here must be a value the app can re-derive or re-verify on
      * its own; a genuine user *setting* does not belong in this set.
      */
-    private val NON_PORTABLE_PREFS = setOf("pro_unlocked")
+    private val NON_PORTABLE_PREFS = setOf("pro_unlocked") + SecretPrefs.KEYS
 
     /**
      * crash-oom1 — [maybeSnapshotHistory]'s own bookkeeping keys, which must
@@ -9755,7 +9761,11 @@ class SettingsActivity : Activity() {
 
     private fun importConfigFrom(uri: Uri) {
         try {
-            val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: return
+            // Reachable from any app (exported VIEW): refuse our own private files, and never read an unbounded stream
+            // into memory (a multi-GB "config" would OOM the process the keyboard lives in).
+            if (IntentGuards.isOwnPrivateFile(dataDir, uri.scheme, uri.path)) { toast("Not a Clackpad config."); return }
+            val text = contentResolver.openInputStream(uri)?.use { IntentGuards.readTextBounded(it) }
+            if (text == null) { toast("That file is too large to be a Clackpad config."); return }
             if (!applyConfigJsonText(text)) { toast("Not a Clackpad config."); return }
             toast("Settings restored.")
             recreate()
@@ -10028,6 +10038,9 @@ class SettingsActivity : Activity() {
         }
     }
 
+    // SetJavaScriptEnabled: the live preview is the bundled keyboard.html (file:///android_asset/, preview=1) behind a
+    // no-op-ish PreviewBridge; no remote or user-supplied content is loaded and nothing here reaches the network.
+    @android.annotation.SuppressLint("SetJavaScriptEnabled")
     private fun buildPreviewDock(d: Float): View {
         val gap8 = (8 * d).toInt()
         val dock = LinearLayout(this).apply {
@@ -10126,6 +10139,7 @@ class SettingsActivity : Activity() {
         val pv = WebView(this).apply {
             settings.apply {
                 javaScriptEnabled = true; domStorageEnabled = true
+                allowFileAccess = false; allowContentAccess = false   // android_asset (the page itself) is unaffected
                 setSupportZoom(false); builtInZoomControls = false; displayZoomControls = false
                 loadWithOverviewMode = true; useWideViewPort = true
                 cacheMode = WebSettings.LOAD_NO_CACHE

@@ -47,6 +47,9 @@ class ClackpadApp : android.app.Application() {
         super.onCreate()
         runCatching { CrashRecovery.install(this, appLabel = "Clackpad") }
             .onFailure { android.util.Log.e("Clackpad", "CrashRecovery.install failed", it) }
+        // API keys live in their own preferences file (see SecretPrefs); this moves any legacy value out of clackpad_prefs.
+        runCatching { SecretPrefs.init(this, getSharedPreferences("clackpad_prefs", MODE_PRIVATE)) }
+            .onFailure { android.util.Log.e("Clackpad", "SecretPrefs.init failed", it) }
         // POST-MORTEM P1 — before anything else can run, ask the OS what killed us
         // last time. Cheap: with no liveness stamp (the ordinary case) it returns
         // after a single prefs read, without touching ActivityManager at all.

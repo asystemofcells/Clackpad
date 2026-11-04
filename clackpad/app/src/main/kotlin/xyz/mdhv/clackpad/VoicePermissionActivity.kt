@@ -31,6 +31,7 @@ import androidx.core.content.ContextCompat
  * retry the next tap already gives for free.
  */
 class VoicePermissionActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(AppLocale.wrap(base))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

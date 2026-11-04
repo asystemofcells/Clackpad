@@ -24,6 +24,7 @@ import androidx.core.view.WindowInsetsControllerCompat
  * the cross-promo deep links. Fully offline.
  */
 class GameActivity : Activity() {
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLocale.wrap(base))
 
     private lateinit var web: WebView
 
@@ -51,6 +52,9 @@ class GameActivity : Activity() {
         web = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            // file:///android_asset/ is unaffected by these two; nothing else on disk or in a provider is reachable.
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
             setBackgroundColor(0xFF070611.toInt())
             isHapticFeedbackEnabled = false
             addJavascriptInterface(GameBridge(this@GameActivity), "GameBridge")

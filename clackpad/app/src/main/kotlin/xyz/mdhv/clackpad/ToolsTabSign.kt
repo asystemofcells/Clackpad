@@ -313,6 +313,9 @@ class SignTabView(
         drawingStroke = false
     }
 
+    // WrongThread: Bitmap.compress is flagged @WorkerThread, but this is a one-off PNG of the signature box (a few ms), and the
+    // result must go straight to the InputConnection, which is main-thread only; a hop would only add a race with panel close.
+    @android.annotation.SuppressLint("WrongThread")
     private fun insertSignature() {
         if (strokes.isEmpty()) return
         val w = width.coerceAtLeast(1)

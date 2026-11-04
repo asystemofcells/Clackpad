@@ -67,6 +67,8 @@ class GraphActivity : Activity() {
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
+                allowFileAccess = false
+                allowContentAccess = false
                 setSupportZoom(false)
                 builtInZoomControls = false
                 displayZoomControls = false

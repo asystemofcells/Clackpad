@@ -181,7 +181,7 @@ object AnalyticsExport {
         val sb = StringBuilder()
         var inQuotes = false
         var i = 0
-        val t = text.removePrefix("﻿")
+        val t = text.removePrefix("\uFEFF")
         fun endCell() { cur.add(sb.toString()); sb.setLength(0) }
         while (i < t.length) {
             val c = t[i]

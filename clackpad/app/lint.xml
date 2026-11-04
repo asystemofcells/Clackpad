@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lint policy. Errors fail the build (abortOnError). Only the issue ids below are turned down, each with the reason it is
+     accepted; every other warning stays visible in the report. Nothing is baselined wholesale and no id is turned down
+     "because there are a lot of them" without saying why that is a property of the code base and not of a bug. -->
+<lint>
+    <!-- Style: 1000+ call sites would move to androidx.core KTX extensions (edit.apply{}, toUri(), ...). Behaviour-neutral churn. -->
+    <issue id="UseKtx" severity="ignore" />
+
+    <!-- Every View here is built in code and never inflated from XML, so the (Context, AttributeSet) constructors lint asks for are dead code. -->
+    <issue id="ViewConstructor" severity="ignore" />
+
+    <!-- The custom-drawn keyboard / painters allocate Paint, Path and RectF in draw paths by design (cached where it matters;
+         measured by docs/PERF_BUDGETS.md and the render tests), and the report is dominated by the debug-only metrics overlay. -->
+    <issue id="DrawAllocation" severity="ignore" />
+
+    <!-- resources.getIdentifier is deliberate (keycap_*, tile_theme_*, joy_style_*, ic_*): the names come from data, and the
+         families are protected from shrinking by res/raw/keep.xml (ProguardRulesTest checks every call site is covered). -->
+    <issue id="DiscouragedApi" severity="ignore" />
+
+    <!-- Dependency freshness is a release-policy question, not a defect; versions and known-old libraries are listed with
+         reasons in docs/SECURITY.md. (digital-ink-recognition was bumped because of Aligned16KB, which stays enabled.) -->
+    <issue id="GradleDependency" severity="ignore" />
+    <issue id="NewerVersionAvailable" severity="ignore" />
+    <issue id="AndroidGradlePluginVersion" severity="ignore" />
+
+    <!-- Two launcher entries (Clackpad, Dictionary) share art on purpose, and the monochrome themed icon is a shape on purpose. -->
+    <issue id="IconDuplicates" severity="ignore" />
+    <issue id="IconLauncherShape" severity="ignore" />
+
+    <!-- SharedPreferences.commit() is used on purpose where the write must be on disk before the process can die
+         (KeyboardPostMortem's liveness stamp, SecretPrefs' migration, DefaultStickers' seed marker). -->
+    <issue id="ApplySharedPref" severity="ignore" />
+
+    <!-- The four singletons lint names each keep context.applicationContext (checked), never an Activity or Service. -->
+    <issue id="StaticFieldLeak">
+        <ignore path="**/AiEngine.kt" />
+        <ignore path="**/AnalyticsCollector.kt" />
+        <ignore path="**/AnalyticsStore.kt" />
+        <ignore path="**/Wordbook.kt" />
+    </issue>
+
+    <!-- The portrait-locked Culture game is a fixed-aspect canvas by design; it is not reachable from the keyboard. -->
+    <issue id="LockedOrientationActivity" severity="ignore" />
+
+    <!-- android:localeConfig / enableOnBackInvokedCallback are API 33+ attributes that older platforms simply ignore. -->
+    <issue id="UnusedAttribute" severity="ignore" />
+
+    <!-- The one hit is "%1$d Tage in Folge" (days in a row), which is correct German; lint's dictionary only knows "infolge". -->
+    <issue id="Typos">
+        <ignore path="**/values-de/strings.xml" />
+    </issue>
+</lint>

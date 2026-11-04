@@ -275,6 +275,8 @@ class DictionaryActivity : Activity() {
         super.onDestroy()
     }
 
+    // Pre-13 path only: on 13+ the OnBackInvokedCallback registered in onCreate handles back (plain Activity, no AndroidX shim).
+    @android.annotation.SuppressLint("GestureBackNavigation")
     @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
     override fun onBackPressed() = handleBack()
 

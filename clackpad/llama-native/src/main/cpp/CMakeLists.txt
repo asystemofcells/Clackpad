@@ -2,6 +2,14 @@ cmake_minimum_required(VERSION 3.22.1)
 
 project("clackpad-llama" LANGUAGES C CXX)
 
+# 16 KB page-size support. Google Play requires every native library in an app that targets Android 15+ to be loadable
+# on 16 KB-page devices (lint's Aligned16KB flagged libclackpad-llama.so). NDK r27 (pinned in build.gradle.kts) still
+# links at 4 KB alignment by default; r28+ defaults to 16 KB. Set before FetchContent_MakeAvailable so llama.cpp's own
+# shared targets (libllama/libggml*) get it too.
+set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,-z,max-page-size=16384")
+set(CMAKE_MODULE_LINKER_FLAGS "${CMAKE_MODULE_LINKER_FLAGS} -Wl,-z,max-page-size=16384")
+set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,-z,max-page-size=16384")
+
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_STANDARD 17)

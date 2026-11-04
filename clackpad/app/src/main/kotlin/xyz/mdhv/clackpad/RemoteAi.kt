@@ -71,6 +71,8 @@ object RemoteAi {
                     NetworkAudit.record(ctx, "RemoteAi.chat", runCatching { URL(cfg.endpoint).host }.getOrDefault("(unparsable)"))
                     val con = (URL(cfg.endpoint).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
+                        // A redirect would re-send the Authorization header (the user's key) to whatever host it names.
+                        instanceFollowRedirects = false
                         connectTimeout = 12_000; readTimeout = 30_000
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json")
@@ -105,14 +107,14 @@ object RemoteAi {
     }
 
     fun configFrom(p: SharedPreferences) = Config(
-        endpoint = p.getString("byo_endpoint", "")?.trim() ?: "",
-        key = p.getString("byo_key", "")?.trim() ?: "",
+        endpoint = SecretPrefs.get(p, "byo_endpoint").trim(),
+        key = SecretPrefs.get(p, "byo_key").trim(),
         model = p.getString("byo_model", "")?.trim() ?: ""
     )
 
     /** True only when the user has switched BYO-AI on AND provided an endpoint + key. */
     fun enabled(p: SharedPreferences): Boolean =
         p.getBoolean("byo_enabled", false) &&
-            !p.getString("byo_endpoint", "").isNullOrBlank() &&
-            !p.getString("byo_key", "").isNullOrBlank()
+            SecretPrefs.get(p, "byo_endpoint").isNotBlank() &&
+            SecretPrefs.get(p, "byo_key").isNotBlank()
 }

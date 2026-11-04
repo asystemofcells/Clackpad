@@ -81,7 +81,7 @@ object NoteImport {
                 }
             }
         }
-        return Result.Ok(text.removePrefix("﻿").replace("\r\n", "\n").replace('\r', '\n'))
+        return Result.Ok(text.removePrefix("\uFEFF").replace("\r\n", "\n").replace('\r', '\n'))
     }
 
     /** The note title an imported file keeps: its file name, falling back to "Imported file". */
