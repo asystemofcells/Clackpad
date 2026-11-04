@@ -45,8 +45,20 @@ import dev.aarso.crashrecovery.CrashRecovery
 class ClackpadApp : android.app.Application() {
     override fun onCreate() {
         super.onCreate()
-        runCatching { CrashRecovery.install(this, appLabel = "Clackpad") }
-            .onFailure { android.util.Log.e("Clackpad", "CrashRecovery.install failed", it) }
+        // ROUND 30: the sanitizer redacts keys, folders, paths and quoted text BEFORE a report is written (see
+        // CrashRedactor); the context wrapper gives the recovery screen the in-app language below Android 13.
+        runCatching {
+            CrashRecovery.install(this, appLabel = "Clackpad", sanitizer = CrashRedactor.sanitizer(this), contextWrapper = AppLocale::wrap)
+        }.onFailure { android.util.Log.e("Clackpad", "CrashRecovery.install failed", it) }
+        // Chained in front of the module's handler: marks a crash that came from an extension or a theme, so the NEXT
+        // start can switch that one off (see CrashAttribution). A marker-file check and a directory listing of names
+        // are the whole cost of the two calls below on an ordinary start.
+        runCatching { CrashAttribution.install(this) }
+            .onFailure { android.util.Log.e("Clackpad", "CrashAttribution.install failed", it) }
+        runCatching { CrashAttribution.applyPending(this) }
+            .onFailure { android.util.Log.e("Clackpad", "applying a crash attribution failed", it) }
+        runCatching { SafeMode.applyIfLooping(this) }
+            .onFailure { android.util.Log.e("Clackpad", "crash-loop guard failed", it) }
         // POST-MORTEM P1 — before anything else can run, ask the OS what killed us
         // last time. Cheap: with no liveness stamp (the ordinary case) it returns
         // after a single prefs read, without touching ActivityManager at all.

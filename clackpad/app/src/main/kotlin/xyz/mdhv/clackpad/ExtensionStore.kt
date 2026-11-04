@@ -260,6 +260,19 @@ class ExtensionStore(
         persist(reg)
     }
 
+    /**
+     * A CRASH was attributed to [id]'s code (see [CrashAttribution]). One crash is worse than a soft failure, so it
+     * does not wait for [FAILURE_LIMIT]: the extension is switched off at once, with the same kind of reason line, and
+     * the user can switch it back on. Idempotent; an unknown or already-off id changes nothing.
+     */
+    fun disableForCrash(id: String) = synchronized(lock) {
+        val reg = loadReg()
+        val r = reg.rec[id] ?: return
+        if (!r.enabled) return
+        reg.rec[id] = r.copy(enabled = false, disabledReason = "stopped after a crash")
+        persist(reg)
+    }
+
     fun recordSuccess(id: String) = synchronized(lock) {
         val reg = loadReg()
         val r = reg.rec[id] ?: return

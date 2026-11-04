@@ -62,6 +62,8 @@ class CrashHistoryActivity : Activity() {
     // TransactionTooLargeException on the mailto Intent extra on some mail
     // apps — see emailAll().
     private val EMAIL_ALL_BODY_CAP = 300_000
+    // Characters of one report drawn on screen (the mail gets up to EMAIL_ALL_BODY_CAP).
+    private val DISPLAY_CAP = 20_000
 
     private var density = 1f
     private lateinit var listHolder: LinearLayout
@@ -82,11 +84,13 @@ class CrashHistoryActivity : Activity() {
         }
         header.addView(TextView(this).apply {
             text = "‹"; textSize = 28f; setTextColor(FG)
-            setPadding(0, 0, (16*d).toInt(), 0); isClickable = true
+            // A 48dp target (the glyph alone was ~20dp wide) that TalkBack reads as a button.
+            gravity = Gravity.CENTER; minWidth = (48*d).toInt(); minHeight = (48*d).toInt()
+            isClickable = true; contentDescription = getString(R.string.crash_hist_back)
             setOnClickListener { finish() }
         })
         header.addView(TextView(this).apply {
-            text = "Crash History"; textSize = 19f; setTextColor(FG)
+            text = getString(R.string.crash_hist_title); textSize = 19f; setTextColor(FG)
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL); letterSpacing = 0.02f
             maxLines = 1; ellipsize = TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -129,19 +133,21 @@ class CrashHistoryActivity : Activity() {
             setPadding(0, 0, 0, (10*d).toInt())
         }
         headerRow.addView(TextView(this).apply {
-            text = "CRASH HISTORY"; textSize = 13f; setTextColor(FG)
+            text = getString(R.string.crash_hist_heading); textSize = 13f; setTextColor(FG)
             setTypeface(null, Typeface.BOLD); letterSpacing = 0.10f
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         // Only shown once there is something to act on — an empty history
         // offering "Email all"/"Clear all" would be a dead end either way.
         if (entries.isNotEmpty()) {
             headerRow.addView(TextView(this).apply {
-                text = "Email all"; textSize = 13f; setTextColor(ACCENT); isClickable = true
+                text = getString(R.string.crash_hist_email_all); textSize = 13f; setTextColor(ACCENT); isClickable = true
+                gravity = Gravity.CENTER_VERTICAL; minHeight = (48*d).toInt()
                 setPadding(0, 0, (16*d).toInt(), 0)
                 setOnClickListener { emailAll(entries) }
             })
             headerRow.addView(TextView(this).apply {
-                text = "Clear all"; textSize = 13f; setTextColor(RED); isClickable = true
+                text = getString(R.string.crash_hist_clear_all); textSize = 13f; setTextColor(RED); isClickable = true
+                gravity = Gravity.CENTER_VERTICAL; minHeight = (48*d).toInt()
                 setOnClickListener { confirmClearAll() }
             })
         }
@@ -164,7 +170,7 @@ class CrashHistoryActivity : Activity() {
     }
 
     private fun emptyState(d: Float): View = TextView(this).apply {
-        text = "No crashes recorded."
+        text = getString(R.string.crash_hist_empty)
         textSize = 14f; setTextColor(SUB); gravity = Gravity.CENTER
         setPadding(0, (28*d).toInt(), 0, (28*d).toInt())
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -187,7 +193,8 @@ class CrashHistoryActivity : Activity() {
 
         val summary = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            isClickable = true
+            isClickable = true; minimumHeight = (48*d).toInt()
+            contentDescription = getString(R.string.crash_hist_row_cd, entry.headline, relTime(entry.whenMillis ?: 0L))
         }
         val textCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         textCol.addView(TextView(this).apply {
@@ -213,7 +220,9 @@ class CrashHistoryActivity : Activity() {
             setPadding(0, (10*d).toInt(), 0, 0)
         }
         detail.addView(TextView(this).apply {
-            text = entry.fullReport; textSize = 12f; setTextColor(SUB)
+            // The screen shows at most DISPLAY_CAP characters of a report (a legacy entry written before the module
+            // capped traces can be enormous, and a selectable TextView that size stalls the UI); the mail carries more.
+            text = shown(entry.fullReport); textSize = 12f; setTextColor(SUB)
             typeface = Typeface.MONOSPACE
             setTextIsSelectable(true)
             background = GradientDrawable().apply { setColor(CARD); cornerRadius = 10*d }
@@ -224,12 +233,14 @@ class CrashHistoryActivity : Activity() {
             setPadding(0, (10*d).toInt(), 0, 0)
         }
         actions.addView(TextView(this).apply {
-            text = "Email this one"; textSize = 13.5f; setTextColor(ACCENT); isClickable = true
+            text = getString(R.string.crash_hist_email_one); textSize = 13.5f; setTextColor(ACCENT); isClickable = true
+            gravity = Gravity.CENTER_VERTICAL; minHeight = (48*d).toInt()
             setPadding(0, 0, (20*d).toInt(), 0)
             setOnClickListener { emailOne(entry) }
         })
         actions.addView(TextView(this).apply {
-            text = "Remove"; textSize = 13.5f; setTextColor(RED); isClickable = true
+            text = getString(R.string.crash_hist_remove); textSize = 13.5f; setTextColor(RED); isClickable = true
+            gravity = Gravity.CENTER_VERTICAL; minHeight = (48*d).toInt(); minWidth = (48*d).toInt()
             setOnClickListener { confirmRemove(entry) }
         })
         detail.addView(actions)
@@ -251,17 +262,17 @@ class CrashHistoryActivity : Activity() {
             // Every entry CrashRecovery itself writes carries a real timestamp
             // (it's the file name) — this only guards a hypothetical corrupt
             // or foreign file, so there's nothing to key a removal on.
-            toast("Can't remove this one — it has no timestamp.")
+            toast(getString(R.string.crash_hist_no_timestamp))
             return
         }
         AlertDialog.Builder(this)
-            .setTitle("Remove this report?")
-            .setMessage("Removes just this one crash report. This can't be undone.")
-            .setPositiveButton("Remove") { _, _ ->
+            .setTitle(getString(R.string.crash_hist_remove_title))
+            .setMessage(getString(R.string.crash_hist_remove_msg))
+            .setPositiveButton(getString(R.string.crash_hist_remove)) { _, _ ->
                 CrashRecovery.removeHistoryEntry(this, whenMillis)
                 renderList()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getString(R.string.crash_hist_cancel), null)
             .show()
     }
 
@@ -269,13 +280,13 @@ class CrashHistoryActivity : Activity() {
      *  for its bulk "Clear all". */
     private fun confirmClearAll() {
         AlertDialog.Builder(this)
-            .setTitle("Clear crash history?")
-            .setMessage("Removes every saved crash report on this device. This can't be undone.")
-            .setPositiveButton("Clear all") { _, _ ->
+            .setTitle(getString(R.string.crash_hist_clear_title))
+            .setMessage(getString(R.string.crash_hist_clear_msg))
+            .setPositiveButton(getString(R.string.crash_hist_clear_all)) { _, _ ->
                 CrashRecovery.clearHistory(this)
                 renderList()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getString(R.string.crash_hist_cancel), null)
             .show()
     }
 
@@ -292,10 +303,10 @@ class CrashHistoryActivity : Activity() {
             data = Uri.parse("mailto:")
             putExtra(Intent.EXTRA_EMAIL, arrayOf(SUPPORT_EMAIL))
             putExtra(Intent.EXTRA_SUBJECT, subject)
-            putExtra(Intent.EXTRA_TEXT, entry.fullReport)
+            putExtra(Intent.EXTRA_TEXT, CrashReport.capTrace(entry.fullReport, EMAIL_ALL_BODY_CAP))
         }
-        runCatching { startActivity(Intent.createChooser(intent, "Email crash report")) }
-            .onFailure { toast("No email app found") }
+        runCatching { startActivity(Intent.createChooser(intent, getString(R.string.crash_hist_chooser_one))) }
+            .onFailure { toast(getString(R.string.crash_hist_no_email)) }
     }
 
     /**
@@ -333,8 +344,8 @@ class CrashHistoryActivity : Activity() {
             putExtra(Intent.EXTRA_SUBJECT, subject)
             putExtra(Intent.EXTRA_TEXT, body.toString())
         }
-        runCatching { startActivity(Intent.createChooser(intent, "Email crash reports")) }
-            .onFailure { toast("No email app found") }
+        runCatching { startActivity(Intent.createChooser(intent, getString(R.string.crash_hist_chooser_all))) }
+            .onFailure { toast(getString(R.string.crash_hist_no_email)) }
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
@@ -343,15 +354,18 @@ class CrashHistoryActivity : Activity() {
      *  own copies of this helper — kept local rather than shared, matching
      *  how those two already each keep their own rather than a common one. */
     private fun relTime(ts: Long): String {
-        if (ts <= 0L) return "previously"
+        if (ts <= 0L) return getString(R.string.ago_previously)
         val mins = (System.currentTimeMillis() - ts) / 60000
         return when {
-            mins < 1 -> "just now"
-            mins < 60 -> "$mins minute${if (mins == 1L) "" else "s"} ago"
-            mins < 1440 -> { val h = mins / 60; "$h hour${if (h == 1L) "" else "s"} ago" }
-            else -> { val days = mins / 1440; "$days day${if (days == 1L) "" else "s"} ago" }
+            mins < 1 -> getString(R.string.ago_just_now)
+            mins < 60 -> resources.getQuantityString(R.plurals.ago_minutes, mins.toInt(), mins.toInt())
+            mins < 1440 -> { val h = (mins / 60).toInt(); resources.getQuantityString(R.plurals.ago_hours, h, h) }
+            else -> { val days = (mins / 1440).toInt(); resources.getQuantityString(R.plurals.ago_days, days, days) }
         }
     }
+
+    private fun shown(report: String): String =
+        if (report.length <= DISPLAY_CAP) report else report.take(DISPLAY_CAP) + "\n…"
 
     // ── test-only accessors (mirrors DictionaryActivity's *ForTest convention) ─
     internal fun listHolderForTest(): LinearLayout = listHolder

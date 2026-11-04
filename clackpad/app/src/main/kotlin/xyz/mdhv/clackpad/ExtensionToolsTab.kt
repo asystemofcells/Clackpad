@@ -125,7 +125,16 @@ class ExtensionToolsTabView(
         val gesture = host.extensionGesture(readText = tokens.any { it == "typed" || it == "selection" || it == "title" })
         val store = ExtensionStore.forContext(context)
         val runner = ActionRunner(AndroidExtensionActionEnv(context) { host.commitText(it) })
-        when (val r = runner.run(ext, actionId, params, gesture)) {
+        // A side effect that THROWS (a host callback, a stale folder grant) used to escape here and kill the keyboard,
+        // without the registry ever hearing of it. Caught, it is an ordinary failure and counts toward auto-disable; the
+        // breadcrumb names the extension for CrashAttribution if something does get past this.
+        val outcome = try {
+            CrashAttribution.inExtension(ext.extId) { runner.run(ext, actionId, params, gesture) }
+        } catch (e: Exception) {
+            android.util.Log.e("Clackpad", "extension action threw", e)
+            ActionResult.Failed
+        }
+        when (val r = outcome) {
             ActionResult.Done -> { host.vibrate("action"); if (spec is ActionSpec.OpenSettings) return env.closePanel(); say(context.getString(R.string.ext_msg_done), true); store.recordSuccess(ext.extId) }
             is ActionResult.Refused -> say(context.getString(refusalText(r.why)), false)
             ActionResult.Failed -> { say(context.getString(R.string.ext_msg_failed), false); store.recordFailure(ext.extId, "action ${actionId}") }

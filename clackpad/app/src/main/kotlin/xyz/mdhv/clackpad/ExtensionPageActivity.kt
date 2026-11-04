@@ -99,7 +99,7 @@ class ExtensionPageActivity : Activity() {
         w.addJavascriptInterface(object {
             @JavascriptInterface fun call(callId: Int, method: String, args: String) {
                 io.execute {
-                    val reply = runCatching { bridge.dispatch(method, args) }.getOrElse {
+                    val reply = runCatching { CrashAttribution.inExtension(id) { bridge.dispatch(method, args) } }.getOrElse {
                         store.recordFailure(id, "bridge error"); BridgeReply.err("internal error")
                     }
                     main.post { web?.evaluateJavascript("window.__cpResolve($callId,${reply.ok},${org.json.JSONObject.quote(reply.json)})", null) }
