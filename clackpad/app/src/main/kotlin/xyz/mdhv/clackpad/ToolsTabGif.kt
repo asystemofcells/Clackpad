@@ -227,12 +227,13 @@ internal class GifTitleDrawable(private val title: String) : Drawable() {
  * [ImageDecoder] itself produces (a still [Drawable] for a non-animated
  * GIF), or `null` (draw the grey placeholder) if decoding fails outright.
  */
-private class GifThumbnailLoader(private val context: Context) {
+internal class GifThumbnailLoader(private val context: Context) {
     private val cache = HashMap<String, Drawable>()
     private val inflight = HashSet<String>()
-    private val executor = Executors.newSingleThreadExecutor { r ->
+    private fun newExecutor() = Executors.newSingleThreadExecutor { r ->
         Thread(r, "gif-thumb").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
     }
+    private var executor = newExecutor()
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var shutdown = false
 
@@ -242,6 +243,8 @@ private class GifThumbnailLoader(private val context: Context) {
      *  MAIN thread at most once per call; `null` means "draw the
      *  placeholder". Never throws. */
     fun load(name: String, onReady: (Drawable?) -> Unit) {
+        // Thumbnails are optional: once they have failed repeatedly the grid keeps its readable placeholders.
+        if (Containment.isDisabled(Containment.Feature.THUMBNAILS)) { onReady(null); return }
         cache[name]?.let { onReady(it); return }
         val file = File(gifsDir(), name)
         if (!file.exists()) {
@@ -249,7 +252,10 @@ private class GifThumbnailLoader(private val context: Context) {
             return
         }
         if (!inflight.add(name)) return // a previous request will deliver via the cache once done
-        executor.execute {
+        // A view that detached (shutdown) and drew again is back on screen: a shut-down executor would throw
+        // RejectedExecutionException out of onDraw, so it is rebuilt instead.
+        if (executor.isShutdown) { executor = newExecutor(); shutdown = false }
+        try { executor.execute {
             val drawable = runCatching {
                 val source = ImageDecoder.createSource(file)
                 ImageDecoder.decodeDrawable(source)
@@ -258,8 +264,10 @@ private class GifThumbnailLoader(private val context: Context) {
                 inflight.remove(name)
                 if (shutdown) return@post
                 if (drawable != null) cache[name] = drawable
-                onReady(drawable)
+                Containment.guard(Containment.Feature.THUMBNAILS, Unit) { onReady(drawable) }
             }
+        } } catch (_: java.util.concurrent.RejectedExecutionException) {
+            inflight.remove(name); onReady(null)
         }
     }
 

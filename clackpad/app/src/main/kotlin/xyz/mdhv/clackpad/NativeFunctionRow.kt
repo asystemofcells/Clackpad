@@ -957,6 +957,12 @@ class NativeFunctionRow(
         return true
     }
 
+    /** A hold still pending when the row leaves the screen must not fire into a host that has moved on. */
+    override fun onDetachedFromWindow() {
+        reset()
+        super.onDetachedFromWindow()
+    }
+
     private fun reset() {
         handler.removeCallbacks(longPressRunnable)
         trackingPointerId = -1

@@ -794,4 +794,5 @@
     <string name="safe_history">Crash history</string>
     <string name="wordbook_recovered">Your saved words were damaged, so the file was set aside and the list starts fresh.</string>
     <string name="analytics_recovered">Your typing statistics were damaged, so the file was set aside and the history starts fresh.</string>
+    <string name="note_save_failed">Couldn\'t save this note: storage is full. Your text is still here.</string>
 </resources>

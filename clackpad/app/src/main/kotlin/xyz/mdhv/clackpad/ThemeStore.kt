@@ -90,7 +90,10 @@ class ThemeStore(private val dir: File) {
  * pack) it returns [p] itself, so the default render is the exact old code path.
  */
 object ThemeApply {
-    fun overlay(context: Context, p: SharedPreferences): SharedPreferences {
+    fun overlay(context: Context, p: SharedPreferences): SharedPreferences =
+        Containment.guard(Containment.Feature.THEME_OVERLAY, p) { overlayUnguarded(context, p) }
+
+    private fun overlayUnguarded(context: Context, p: SharedPreferences): SharedPreferences {
         val id = p.getString(ThemeStore.ACTIVE_KEY, "") ?: ""
         if (id.isBlank() || id == ThemeRegistry.DEFAULT_ID) return p
         ThemeStore.ensureLoaded(context)

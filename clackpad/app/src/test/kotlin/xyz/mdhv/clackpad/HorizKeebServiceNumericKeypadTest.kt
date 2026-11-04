@@ -156,6 +156,11 @@ class HorizKeebServiceNumericKeypadTest {
             calls.add("deleteSurroundingText($beforeLength,$afterLength)")
             return super.deleteSurroundingText(beforeLength, afterLength)
         }
+        // Backspace deletes one code point now (a 4-byte emoji is one backspace); it is still a surroundingText delete.
+        override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean {
+            calls.add("deleteSurroundingTextInCodePoints($beforeLength,$afterLength)")
+            return super.deleteSurroundingTextInCodePoints(beforeLength, afterLength)
+        }
         override fun performEditorAction(editorAction: Int): Boolean {
             calls.add("performEditorAction($editorAction)")
             return super.performEditorAction(editorAction)

@@ -30,6 +30,9 @@ import java.util.Locale
  */
 class NoteStore(val dir: File, private val clock: () -> Long = System::currentTimeMillis) {
 
+    /** TEST SEAM: how a scratch file is opened for writing (a disk-full fake throws from its stream). */
+    internal var openOutput: (File) -> java.io.OutputStream = { FileOutputStream(it) }
+
     companion object {
         const val MAX_BYTES = 2 * 1024 * 1024
         const val TRASH_KEEP_MS = 7L * 24 * 60 * 60 * 1000
@@ -50,6 +53,9 @@ class NoteStore(val dir: File, private val clock: () -> Long = System::currentTi
 
         /** Drops the cached [forContext] instance — tests that swap the app's files dir. */
         internal fun resetShared() { shared = null }
+
+        /** Test seam: make [forContext] hand out [store] (its [dir] must be the app's notes dir). */
+        internal fun installShared(store: NoteStore) { shared = store }
     }
 
     private val lock = Any()
@@ -79,15 +85,22 @@ class NoteStore(val dir: File, private val clock: () -> Long = System::currentTi
         val bytes = text.toByteArray(StandardCharsets.UTF_8)
         require(bytes.size <= MAX_BYTES) { "note too large" }
         val tmp = File(target.parentFile, target.name + TMP)
-        FileOutputStream(tmp).use { out ->
-            out.write(bytes)
-            out.flush()
-            out.fd.sync()
-        }
         try {
-            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        } catch (e: AtomicMoveNotSupportedException) {
-            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            openOutput(tmp).use { out ->
+                out.write(bytes)
+                out.flush()
+                (out as? FileOutputStream)?.fd?.sync()
+            }
+            try {
+                Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (e: AtomicMoveNotSupportedException) {
+                Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } catch (t: Throwable) {
+            // A failed write (disk full) must not leave its half-file behind: recover() would later promote a lone
+            // scratch file to a real, truncated note.
+            runCatching { tmp.delete() }
+            throw t
         }
     }
 

@@ -154,6 +154,25 @@ object DefaultStickers {
      * Safe to call from every onCreate: once storedVersion >= SEED_VERSION
      * this returns immediately having done nothing.
      */
+    /**
+     * Copies one asset to `<dst>.seeding.tmp` and renames it into place, so [dst] is either absent or whole. A plain
+     * `outputStream()` copy killed mid-way (or out of space) left a TRUNCATED file under the final name, which the
+     * "skip files that exist" plan then kept forever. A failure removes the scratch file and rethrows.
+     */
+    internal fun copyAtomically(
+        open: () -> java.io.InputStream, dst: File,
+        openOutput: (File) -> java.io.OutputStream = { java.io.FileOutputStream(it) },
+    ) {
+        val tmp = File(dst.parentFile, dst.name + ".seeding.tmp")
+        try {
+            open().use { input -> openOutput(tmp).use { output -> input.copyTo(output) } }
+            if (!tmp.renameTo(dst)) throw java.io.IOException("could not move ${tmp.name} into place")
+        } catch (t: Throwable) {
+            runCatching { tmp.delete() }
+            throw t
+        }
+    }
+
     fun seedIfNeeded(context: Context, prefs: SharedPreferences, dir: File) {
         val storedVersion = when {
             prefs.contains(PREF_VERSION) -> prefs.getInt(PREF_VERSION, 0)
@@ -179,23 +198,25 @@ object DefaultStickers {
                     .onFailure { android.util.Log.e("Clackpad", "failed to delete legacy sticker $name", it) }
             }
 
+            var allCopied = true
             for (copy in seedPlan.copies) {
-                runCatching {
+                val ok = runCatching {
                     val dst = File(dir, copy.destName)
-                    context.assets.open("default_stickers/${copy.assetRelPath}").use { input ->
-                        dst.outputStream().use { output -> input.copyTo(output) }
-                    }
+                    copyAtomically({ context.assets.open("default_stickers/${copy.assetRelPath}") }, dst)
                     dst.setLastModified(seedTime - copy.index * 1000L)
                 }.onFailure {
                     android.util.Log.e("Clackpad", "failed to seed default sticker ${copy.assetRelPath}", it)
-                }
+                }.isSuccess
+                if (!ok) allCopied = false
             }
 
             // commit(), not apply(): the IME process can be SIGKILLed at any
             // time. A lost write just re-seeds (idempotent — already-copied
             // files are skipped by name next time); a premature one would
-            // record "done" before the copies actually landed on disk.
-            prefs.edit().putInt(PREF_VERSION, SEED_VERSION).commit()
+            // record "done" before the copies actually landed on disk. For the
+            // same reason a copy that FAILED (disk full) leaves the version
+            // unrecorded, so the next start tries again instead of never.
+            if (allCopied) prefs.edit().putInt(PREF_VERSION, SEED_VERSION).commit()
         }.start()
     }
 }

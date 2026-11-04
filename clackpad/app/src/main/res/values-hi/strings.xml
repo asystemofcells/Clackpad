@@ -780,4 +780,5 @@
     <string name="safe_history">क्रैश इतिहास</string>
     <string name="wordbook_recovered">आपके सहेजे गए शब्द क्षतिग्रस्त थे, इसलिए फ़ाइल अलग रख दी गई और सूची नए सिरे से शुरू हुई।</string>
     <string name="analytics_recovered">आपके टाइपिंग आँकड़े क्षतिग्रस्त थे, इसलिए फ़ाइल अलग रख दी गई और इतिहास नए सिरे से शुरू हुआ।</string>
+    <string name="note_save_failed">नोट सेव नहीं हो सका: स्टोरेज भरा है। आपका टेक्स्ट अभी यहीं है।</string>
 </resources>

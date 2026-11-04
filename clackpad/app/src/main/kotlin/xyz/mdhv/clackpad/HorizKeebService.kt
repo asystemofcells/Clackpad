@@ -711,7 +711,12 @@ class HorizKeebService : InputMethodService() {
                 android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
                 android.text.InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
                 android.text.InputType.TYPE_TEXT_VARIATION_URI,
-                android.text.InputType.TYPE_TEXT_VARIATION_FILTER -> true
+                android.text.InputType.TYPE_TEXT_VARIATION_FILTER,
+                // A password is the most literal text there is: two spaces in it must stay two spaces (double-space-to-period
+                // used to turn "pass  word" into "pass. word" and silently change the secret).
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD,
+                android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+                android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD -> true
                 else -> false
             }
         }
@@ -1784,10 +1789,28 @@ class HorizKeebService : InputMethodService() {
             ic.commitText("", 1)   // clear the selection
             noteSelectionLoss(sel.toString())
         } else {
-            ic.deleteSurroundingText(1, 0)
-            noteBackwardLoss(1)
+            noteBackwardLoss(deleteCodePointBefore(ic))
         }
         MacroRecorder.record("deleteBack")
+    }
+
+    /**
+     * Backspace over ONE code point, not one UTF-16 unit: `deleteSurroundingText(1, 0)` on a 4-byte emoji removes only
+     * its low surrogate and leaves a lone high half in the user's text (a tofu box the next backspace has to clear).
+     * `deleteSurroundingTextInCodePoints` is a single call, so the hot backspace path gains no IPC; an editor whose
+     * connection does not implement it (returns false) gets the old one-unit delete. Returns the UTF-16 units the
+     * recovery ledger should treat as lost.
+     */
+    private fun deleteCodePointBefore(ic: android.view.inputmethod.InputConnection): Int {
+        val units = synchronized(recoveryLock) {
+            val n = authoredTail.length
+            if (n >= 2 && Character.isLowSurrogate(authoredTail[n - 1]) && Character.isHighSurrogate(authoredTail[n - 2])) 2 else 1
+        }
+        if (!runCatching { ic.deleteSurroundingTextInCodePoints(1, 0) }.getOrDefault(false)) {
+            ic.deleteSurroundingText(1, 0)
+            return 1
+        }
+        return units
     }
 
     /** Shared body of `AndroidBridge.deleteForward`/[ToolsHost.deleteForward]. */
@@ -1912,7 +1935,7 @@ class HorizKeebService : InputMethodService() {
         val ei = currentInputEditorInfo ?: return
         val f = java.io.File(gifsDir(), name)
         if (!f.exists()) return
-        runCatching { AnalyticsCollector.get(this).used(AnalyticsKeys.GIF_N) }
+        analyticsSafe { AnalyticsCollector.get(this).used(AnalyticsKeys.GIF_N) }
         val mimes = androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(ei)
         val accepts = mimes.any { android.content.ClipDescription.compareMimeTypes("image/gif", it) }
         if (!accepts) {
@@ -1969,7 +1992,7 @@ class HorizKeebService : InputMethodService() {
         val ei = currentInputEditorInfo ?: return
         val f = java.io.File(stickersDir(), name)
         if (!f.exists()) return
-        runCatching { AnalyticsCollector.get(this).used(AnalyticsKeys.STICKER_N) }
+        analyticsSafe { AnalyticsCollector.get(this).used(AnalyticsKeys.STICKER_N) }
         val mime = when (f.extension.lowercase()) {
             "webp" -> "image/webp"
             "jpg", "jpeg" -> "image/jpeg"
@@ -4401,7 +4424,7 @@ class HorizKeebService : InputMethodService() {
             val ic = currentInputConnection ?: return
             val sel = ic.getSelectedText(0)
             if (!sel.isNullOrEmpty()) ic.commitText("", 1)   // clear the selection
-            else ic.deleteSurroundingText(1, 0)
+            else deleteCodePointBefore(ic)
             clearAuthored()
         }
         override fun onEnter() {
@@ -5345,8 +5368,7 @@ class HorizKeebService : InputMethodService() {
                 ic.commitText("", 1)   // clear the selection
                 noteSelectionLoss(sel.toString())
             } else {
-                ic.deleteSurroundingText(1, 0)
-                noteBackwardLoss(1)
+                noteBackwardLoss(deleteCodePointBefore(ic))
             }
             // typing-1/RISK 6 — only reached when onBackspaceIntercept() did
             // NOT already handle this press (see that override below); still
@@ -6159,7 +6181,7 @@ class HorizKeebService : InputMethodService() {
     private fun doOpenDefineSheet(word: String, similar: Boolean) {
         // Analytics & Trends: a Define / Similar lookup (also reached from the keyboard's dictionary search). The collector
         // applies the private-field gate and the 30 s same-term de-duplication.
-        runCatching { AnalyticsCollector.get(this).lookup(word, if (similar) "similar" else "define") }
+        analyticsSafe { AnalyticsCollector.get(this).lookup(word, if (similar) "similar" else "define") }
         val c = rootContainer ?: return
         val sheet = ensureDefineSheet(c)
         syncDefineSheetGeometry()
@@ -9620,7 +9642,7 @@ class HorizKeebService : InputMethodService() {
         // Analytics & Trends (docs/ANALYTICS.md): tell the collector which field this is and whether it is private. The gate
         // is the Jotpad one, word for word (JotCapture.blocked): a password / incognito / no-suggestions field, a
         // force-incognito app or a never-learn app records NOTHING, not even a session. Never throws.
-        runCatching {
+        analyticsSafe {
             AnalyticsBoost.refreshConfig(this)
             AnalyticsCollector.get(this).onFieldStart(pkg, JotCapture.blocked(currentPrivateMode, currentNeverLearnField, isSensitiveField(info)), restarting)
         }
@@ -10198,8 +10220,11 @@ class HorizKeebService : InputMethodService() {
     }
 
     /** Analytics & Trends' typing-speed meter, called from the key path: a flag read and a few additions, never throws. */
-    private fun analyticsKey() { try { AnalyticsCollector.get(this).onKey(android.os.SystemClock.uptimeMillis()) } catch (_: Throwable) {} }
-    private fun analyticsBackspace() { try { AnalyticsCollector.get(this).onBackspace(android.os.SystemClock.uptimeMillis()) } catch (_: Throwable) {} }
+    private fun analyticsKey() = analyticsSafe { AnalyticsCollector.get(this).onKey(android.os.SystemClock.uptimeMillis()) }
+    private fun analyticsBackspace() = analyticsSafe { AnalyticsCollector.get(this).onBackspace(android.os.SystemClock.uptimeMillis()) }
+
+    /** Analytics is optional: failures are counted and, after [Containment.LIMIT], the hooks go quiet for the session (never the typing path). */
+    private inline fun analyticsSafe(block: () -> Unit) = Containment.guard(Containment.Feature.ANALYTICS, Unit, block)
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
@@ -10232,7 +10257,7 @@ class HorizKeebService : InputMethodService() {
         maybeReassertPerpetual()
         clearInlineSuggestions()
         closeDefineSheet()   // round-5/item5 — see onStartInputView
-        runCatching { AnalyticsCollector.get(this).onKeyboardHidden() }   // Analytics: close the speed burst, flush the batch
+        analyticsSafe { AnalyticsCollector.get(this).onKeyboardHidden() }   // Analytics: close the speed burst, flush the batch
         runCatching { InputLatencyProbe.persist(prefs()) }
         // typing-2/item C — flush the debounced vernacular write now rather
         // than let up to SAVE_DEBOUNCE_MS of learning sit unpersisted while
@@ -10244,7 +10269,7 @@ class HorizKeebService : InputMethodService() {
         super.onWindowHidden()
         cancelReadyWatchdog()   // HEALTH-RECOVERY H1 — see onFinishInputView
         KeyboardPostMortem.markKeyboardOffScreen(this)   // POST-MORTEM P1 — ditto
-        runCatching { AnalyticsCollector.get(this).onKeyboardHidden() }   // Analytics: see onFinishInputView
+        analyticsSafe { AnalyticsCollector.get(this).onKeyboardHidden() }   // Analytics: see onFinishInputView
         hideOverlay()
         stopAmbientGlyph()
         maybeReassertPerpetual()
@@ -10299,7 +10324,7 @@ class HorizKeebService : InputMethodService() {
         // Owner-requested latency numbers: last chance to flush whatever the
         // periodic every-25-samples writes in InputLatencyProbe haven't yet.
         runCatching { InputLatencyProbe.persist(prefs()) }
-        runCatching { AnalyticsCollector.get(this).onKeyboardHidden() }   // Analytics: last chance to write the batch
+        analyticsSafe { AnalyticsCollector.get(this).onKeyboardHidden() }   // Analytics: last chance to write the batch
         // P2.5b — stop pushing into a WebView that's about to be gone.
         NetworkIndicator.detach()
         // aipredict-leaks-smartreply-client — release the shared ML Kit

@@ -190,6 +190,21 @@ class NoteEditorActivity : Activity() {
         main.removeCallbacks(saveRunnable)
         val text = edit.text.toString()
         if (text == lastSaved) return
+        try {
+            writeNote(text)
+        } catch (e: java.io.IOException) {
+            // Disk full / read-only storage: the text is still in the editor and lastSaved is unchanged, so the next
+            // flush tries again. One calm line, not one per keystroke.
+            if (!saveFailureShown) { saveFailureShown = true; toast(getString(R.string.note_save_failed)) }
+            return
+        }
+        saveFailureShown = false
+        refreshLinks()
+    }
+
+    private var saveFailureShown = false
+
+    private fun writeNote(text: String) {
         val id = noteId
         if (id == null) {
             if (text.isBlank()) return                      // never create an empty note
@@ -206,7 +221,6 @@ class NoteEditorActivity : Activity() {
             }
             lastSaved = text
         }
-        refreshLinks()
     }
 
     internal fun currentNoteId(): String? = noteId

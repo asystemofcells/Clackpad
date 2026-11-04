@@ -217,11 +217,12 @@ private val LAND_STICKERS: List<String> =
  * a decode, so this stays cheap enough to call from the UI thread) — only an
  * EXISTING file's actual pixel decode is pushed to the background thread.
  */
-private class StickerThumbnailLoader(private val context: Context) {
+internal class StickerThumbnailLoader(private val context: Context) {
     private val cache = LruCache<String, Bitmap>(64)
-    private val executor = Executors.newSingleThreadExecutor { r ->
+    private fun newExecutor() = Executors.newSingleThreadExecutor { r ->
         Thread(r, "sticker-thumb").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
     }
+    private var executor = newExecutor()
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var shutdown = false
 
@@ -233,6 +234,7 @@ private class StickerThumbnailLoader(private val context: Context) {
      *  exactly once; `null` means "draw the placeholder tile" (missing file
      *  or a failed decode) — never throws. */
     fun load(name: String, reqPx: Int, onReady: (Bitmap?) -> Unit) {
+        if (Containment.isDisabled(Containment.Feature.THUMBNAILS)) { onReady(null); return }
         val k = cacheKey(name, reqPx)
         cache.get(k)?.let { onReady(it); return }
         val file = File(stickersDir(), name)
@@ -240,13 +242,17 @@ private class StickerThumbnailLoader(private val context: Context) {
             onReady(null)
             return
         }
-        executor.execute {
+        // Re-attached after a detach: rebuild rather than throw RejectedExecutionException out of onDraw.
+        if (executor.isShutdown) { executor = newExecutor(); shutdown = false }
+        try { executor.execute {
             val bmp = runCatching { decodeBounded(file, reqPx) }.getOrNull()
             main.post {
                 if (shutdown) return@post
                 if (bmp != null) cache.put(k, bmp)
-                onReady(bmp)
+                Containment.guard(Containment.Feature.THUMBNAILS, Unit) { onReady(bmp) }
             }
+        } } catch (_: java.util.concurrent.RejectedExecutionException) {
+            onReady(null)
         }
     }
 

@@ -2142,14 +2142,21 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     /** Hands the real candidates (the typed word excluded) to the frets. Only reached with a surface configured. */
     private fun fretFeed() {
-        if (fretSurface.layoutStale) buildFretLayout()
-        val from = if (suggHasVerbatim) 1 else 0
-        fretSurface.update(if (from >= suggestions.size) emptyList() else suggestions.subList(from, suggestions.size), prefix.length)
+        Containment.guardOr(Containment.Feature.FRETS, { fretSurface.disable() }) {
+            if (fretSurface.layoutStale) buildFretLayout()
+            val from = if (suggHasVerbatim) 1 else 0
+            fretSurface.update(if (from >= suggestions.size) emptyList() else suggestions.subList(from, suggestions.size), prefix.length)
+            true
+        }
         notifyA11yKeysChanged()
     }
 
     /** The three fret bars (portrait: one per row gap) and, per letter, the bar above its row and its key's centre. */
     private fun buildFretLayout() {
+        Containment.guardOr(Containment.Feature.FRETS, { fretSurface.disable() }) { buildFretLayoutUnguarded(); true }
+    }
+
+    private fun buildFretLayoutUnguarded() {
         val g = geometry
         val lb = IntArray(26) { -1 }
         val lc = FloatArray(26)
@@ -6858,7 +6865,7 @@ class NativeKeyboardView @JvmOverloads constructor(
             if (prefix.isNotEmpty()) lastWord = prefix else { prefixLeadCap = false; rightFragment = "" }
             listener?.onPrefixChanged(prefix)
         }
-        if (tail.isNotEmpty()) tail = tail.dropLast(1)
+        if (tail.isNotEmpty()) tail = tail.dropLast(if (tail.length >= 2 && Character.isLowSurrogate(tail.last()) && Character.isHighSurrogate(tail[tail.length - 2])) 2 else 1)   // a 4-byte emoji is ONE backspace
         // bug(5) — keyboard.html's own doDeleteBack (9308-9314) re-arms
         // auto-cap right after every ordinary backspace ("after deleting
         // back to a sentence start / empty field, the next letter should

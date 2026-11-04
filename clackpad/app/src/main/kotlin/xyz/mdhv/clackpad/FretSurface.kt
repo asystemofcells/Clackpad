@@ -68,7 +68,18 @@ internal class FretSurface(private val context: Context, private val landscape: 
     private var scale = 1f
 
     /** Re-reads the registry (one `stat`). Returns true when the on/off state or the configuration changed. */
-    fun reload(): Boolean {
+    fun reload(): Boolean = Containment.guardOr(Containment.Feature.FRETS, { offAfterFailure() }) { reloadUnguarded() }
+
+    /** A throw anywhere in the frets: they go off (no config, no labels) and the strip is the suggestion surface again. */
+    fun disable(): Boolean = offAfterFailure()
+
+    private fun offAfterFailure(): Boolean {
+        val was = config != null
+        config = null; segs = emptyList(); cands = emptyList(); pressed = -1
+        return was
+    }
+
+    private fun reloadUnguarded(): Boolean {
         ExtensionRegistry.attach(context.applicationContext?.filesDir ?: context.filesDir)
         ExtensionRegistry.refreshIfChanged()
         val entry = ExtensionRegistry.surfaceFor("frets")
@@ -96,7 +107,7 @@ internal class FretSurface(private val context: Context, private val landscape: 
         val k = duPerDp()
         layout = FretLayout(bands, lb, lc, MIN_SEG_DP * k, PAD_X_DP * k, GAP_DP * k)
         layoutStale = false
-        place()
+        Containment.guardOr(Containment.Feature.FRETS, { offAfterFailure() }) { place(); true }
     }
 
     fun edge(): Float = EDGE_DP * duPerDp()
@@ -118,7 +129,7 @@ internal class FretSurface(private val context: Context, private val landscape: 
         if (config == null) return
         cands = candidates
         this.prefixLen = prefixLen
-        place()
+        Containment.guardOr(Containment.Feature.FRETS, { offAfterFailure() }) { place(); true }
     }
 
     fun clear() { if (segs.isNotEmpty() || cands.isNotEmpty()) { segs = emptyList(); cands = emptyList(); pressed = -1 } }
@@ -140,15 +151,18 @@ internal class FretSurface(private val context: Context, private val landscape: 
     private fun plateHpx(bandHdu: Float): Float =
         (textPx(bandHdu) * 1.42f).coerceIn(bandHdu * scale, bandHdu * scale + EXTRA_DP * density)
 
-    fun tapHit(x: Float, y: Float): Int =
+    fun tapHit(x: Float, y: Float): Int = Containment.guard(Containment.Feature.FRETS, -1) {
         if (config?.tapEnabled == true && segs.isNotEmpty()) FretSuggestionModel.tapHit(segs, layout, x, y, extraTotalDu()) else -1
+    }
 
     /** The label whose plate holds (x, y) whatever the gesture setting is (screen-reader exploration reaches every word). */
-    fun plateAt(x: Float, y: Float): Int =
+    fun plateAt(x: Float, y: Float): Int = Containment.guard(Containment.Feature.FRETS, -1) {
         if (segs.isNotEmpty()) FretSuggestionModel.tapHit(segs, layout, x, y, extraTotalDu()) else -1
+    }
 
-    fun flickStart(x: Float, y: Float): Int =
+    fun flickStart(x: Float, y: Float): Int = Containment.guard(Containment.Feature.FRETS, -1) {
         if (config?.flickEnabled == true && segs.isNotEmpty()) FretSuggestionModel.flickStartHit(segs, layout, x, y) else -1
+    }
 
     fun isFlick(dx: Float, dy: Float): Boolean = FretSuggestionModel.isFlickUp(dx, dy, FLICK_MIN_DP * duPerDp())
 
@@ -165,6 +179,10 @@ internal class FretSurface(private val context: Context, private val landscape: 
     // ── drawing (px; [canvas] is already translated by the view's x offset)
 
     fun draw(canvas: Canvas, scale: Float, theme: SkinTheme, accent: Int, hasBars: Boolean) {
+        Containment.guardOr(Containment.Feature.FRETS, { offAfterFailure() }) { drawUnguarded(canvas, scale, theme, accent, hasBars); true }
+    }
+
+    private fun drawUnguarded(canvas: Canvas, scale: Float, theme: SkinTheme, accent: Int, hasBars: Boolean) {
         val c = config ?: return
         if (segs.isEmpty()) return
         this.scale = scale

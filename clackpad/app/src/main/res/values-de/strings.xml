@@ -780,4 +780,5 @@
     <string name="safe_history">Absturzverlauf</string>
     <string name="wordbook_recovered">Deine gespeicherten Wörter waren beschädigt. Die Datei wurde beiseitegelegt und die Liste beginnt neu.</string>
     <string name="analytics_recovered">Deine Tippstatistik war beschädigt. Die Datei wurde beiseitegelegt und der Verlauf beginnt neu.</string>
+    <string name="note_save_failed">Die Notiz konnte nicht gespeichert werden: Speicher voll. Dein Text ist noch da.</string>
 </resources>
