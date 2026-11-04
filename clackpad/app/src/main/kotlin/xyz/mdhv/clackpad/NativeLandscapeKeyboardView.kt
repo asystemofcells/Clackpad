@@ -418,6 +418,8 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      *  [setSuggestions] prepended the typed word (see its doc), else 0. */
     private var primarySuggIndex = 0
     private var prefix = ""
+    /** round 29 — see [NativeKeyboardView]'s own field: the letters right AFTER the caret while it is inside a word. */
+    private var rightFragment = ""
     /** Whether the word in [prefix] was started with a typed capital — see
      *  [NativeKeyboardView.prefixLeadCap]'s own doc ([prefix] is always lower-case). */
     private var prefixLeadCap = false
@@ -1162,6 +1164,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      *  otherwise — and a caps lock never survives into a new field. */
     fun onFieldStart(realBefore: String = "", capsRequestBits: Int = FieldCaps.DEFAULT) {
         prefix = ""
+        rightFragment = ""
         prefixLeadCap = false
         tail = realBefore.takeLast(TAIL_MAX)
         capsRequest = capsRequestBits and FieldCaps.MASK
@@ -1212,7 +1215,8 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      */
     fun setSuggestions(words: List<String>, echoTyped: Boolean = true) {
         val capped = words.take(MAX_CANDIDATES)
-        val verbatim = if (!echoTyped || prefix.isEmpty()) null else FieldCaps.glideCase(prefix, prefixLeadCap, typesAllCaps())
+        // round 29 — inside a word the echo is the whole token, not the half before the caret
+        val verbatim = if (!echoTyped || prefix.isEmpty()) null else FieldCaps.glideCase(prefix, prefixLeadCap, typesAllCaps()) + rightFragment
         val prepend = verbatim != null && capped.firstOrNull()?.equals(verbatim, ignoreCase = true) != true
         suggestions = if (prepend) (listOf(verbatim!!) + capped).take(MAX_CANDIDATES) else capped
         primarySuggIndex = if (prepend && suggestions.size > 1) 1 else 0
@@ -1301,6 +1305,20 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     fun typesAllCaps(): Boolean = shiftState == SHIFT_LOCKED || FieldCaps.capitalisesEveryLetter(autocap, capsRequest)
 
     fun currentPrefix(): String = prefix
+
+    /** round 29 — twin of [NativeKeyboardView.currentRightFragment]. */
+    fun currentRightFragment(): String = rightFragment
+
+    /** round 29 — twin of [NativeKeyboardView.seedWordAroundCaret]: the caret landed INSIDE a word. */
+    fun seedWordAroundCaret(before: String, right: String) {
+        val left = WordPrefixRules.leftWordOf(before)
+        if (left.isEmpty() || right.isEmpty()) return
+        prefix = left.lowercase()
+        prefixLeadCap = left[0].isUpperCase()
+        rightFragment = right
+        listener?.onPrefixChanged(prefix)
+        invalidate()
+    }
 
     /** typing-1/item G — see [NativeKeyboardView.setPendingChoice]'s own doc;
      *  landport lays the pair out inside [LandportGeometry.stripRect] (see
@@ -1399,6 +1417,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      *  [tail] from [before] — the real text preceding the NEW caret. */
     fun onCursorMovedExternally(before: String) {
         prefix = ""
+        rightFragment = ""
         prefixLeadCap = false
         tail = before.takeLast(TAIL_MAX)
         clearStaleCandidates()
@@ -3933,6 +3952,18 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      *  path a real tap does. */
     private fun acceptSuggestion(word: String) {
         listener?.onFeedback("suggest")
+        if (rightFragment.isNotEmpty() && prefix.isNotEmpty()) {
+            // round 29 — twin of [NativeKeyboardView.acceptSuggestion]'s caret-inside-a-word branch
+            listener?.onMidWordSuggestionPicked(word, prefix.length, rightFragment.length)
+            tail = (tail.dropLast(prefix.length) + word).takeLast(TAIL_MAX)
+            prefix = ""
+            prefixLeadCap = false
+            rightFragment = ""
+            listener?.onTypingBoundary(tail)
+            autoCapFromTail()
+            listener?.onPrefixChanged("")
+            return
+        }
         listener?.onSuggestionPicked(word, prefix)
         tail = (tail.dropLast(prefix.length) + word + " ").takeLast(TAIL_MAX)
         prefix = ""
@@ -4585,7 +4616,15 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         // keyboard.html calls fixLoneI() BEFORE committing the char that closes the word:
         // the field still has the "i" as its last char, so a single backspace+recommit is
         // right. (This board used to run it for ENTER only, so "i think" stayed "i think".)
-        if (breaksWord || digit) fixLoneI()
+        // round 29 — twin of [NativeKeyboardView.commit]'s caret-inside-a-word rule (see there).
+        if (prefix.isEmpty()) rightFragment = ""
+        val midWord = rightFragment.isNotEmpty() && prefix.isNotEmpty()
+        val midApostrophe = midWord && ch.length == 1 && (ch[0] == '\'' || ch[0] == '’')
+        val closesWord = (breaksWord || digit) && !midApostrophe
+        if (midApostrophe && prefix == "i" && rightFragment.lowercase() in MID_I_SUFFIX) {
+            fixLoneI()
+            if (prefix == "I") { prefix = "i"; prefixLeadCap = true }
+        } else if (closesWord && !midWord) fixLoneI()
         // stage3/item A (RISK 9 — landscape must not silently miss a stage's
         // correction) — same veto point as NativeKeyboardView.commit's own,
         // reusing its PAIR_TRIGGER_CHARS set so the two boards can never
@@ -4605,15 +4644,16 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             listener?.onChar(" ")
             tail = (tail + " ").takeLast(TAIL_MAX)
         }
-        if (breaksWord || digit) {
+        if (closesWord) {
             // item8-e: raised here too — this view duplicates the commit path
             // rather than sharing NativeKeyboardView's (see that hook's own
             // kdoc), so a hook fired only from the portrait board would make
             // any future autocorrect-on-word-boundary feature silently
             // portrait-only with no error anywhere.
             if (prefix.isNotEmpty()) {
-                listener?.onWordFinalised(prefix, ch)
+                if (!midWord) listener?.onWordFinalised(prefix, ch)
                 prefix = ""; prefixLeadCap = false
+                rightFragment = ""
                 listener?.onPrefixChanged("")
             }
             // migration/auto-translate — see [NativeKeyboardListener.onTypingBoundary]'s own doc.
@@ -4639,7 +4679,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private fun noteBackspace() {
         if (prefix.isNotEmpty()) {
             prefix = prefix.dropLast(1)
-            if (prefix.isEmpty()) prefixLeadCap = false
+            if (prefix.isEmpty()) { prefixLeadCap = false; rightFragment = "" }
             listener?.onPrefixChanged(prefix)
         }
         if (tail.isNotEmpty()) tail = tail.dropLast(1)

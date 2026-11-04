@@ -42,6 +42,9 @@ import kotlin.math.roundToInt
  *  other's private companion object. */
 val PAIR_TRIGGER_CHARS: Set<Char> = setOf('(', ')', '[', ']', '{', '}', '"')
 
+/** round 29 — what may follow the apostrophe of `i'm` / `i'll` / `i've` / `i'd` (both boards, caret-inside-a-word rule). */
+val MID_I_SUFFIX: Set<String> = setOf("m", "ll", "ve", "d")
+
 // ── glide-capture-robust — the constants BOTH boards' glide capture shares.
 // File-level for exactly the reason [PAIR_TRIGGER_CHARS] just above is: the
 // portrait and landport views each have their own private companion object and
@@ -114,6 +117,12 @@ interface NativeKeyboardListener {
      * resets that belief with [NativeKeyboardView.onFieldStart].
      */
     fun onSuggestionPicked(word: String, replacing: String)
+    /**
+     * round 29 — a suggestion was tapped while the caret stands INSIDE a word. The host replaces the WHOLE token: it deletes
+     * [replacingBefore] characters before the caret and [replacingAfter] after it, commits [word] (no trailing space: the
+     * text after the token is already there) and leaves the caret right after it. Never called with [replacingAfter] == 0.
+     */
+    fun onMidWordSuggestionPicked(word: String, replacingBefore: Int, replacingAfter: Int) {}
     /**
      * The word-so-far changed. The host should look up completions and push them
      * back with [NativeKeyboardView.setSuggestions]. Empty means "nothing being
@@ -544,6 +553,17 @@ object WordPrefixRules {
      *  "fix" this function back to preserving case without also removing
      *  [NativeKeyboardView.prefixLeadCap] and its host-side re-casing. */
     fun append(prefix: String, ch: String): String = prefix + ch.lowercase()
+
+    /** round 29 — a character a word is made of for the caret-inside-a-word rule: a letter or an apostrophe (either). */
+    fun isWordChar(c: Char): Boolean = c.isLetter() || c == '\'' || c == '’'
+
+    /** round 29 — the letters (and apostrophes) that end [before], as the field has them; a quote mark opening the word is not
+     *  part of it, so `'hello` gives `hello`. Empty when the caret does not stand right after a word. */
+    fun leftWordOf(before: String): String = before.takeLastWhile { isWordChar(it) }.trimStart('\'', '’')
+
+    /** round 29 — the letters (and apostrophes) that start [after], as the field has them; a closing quote is not part of the
+     *  word. Empty when the caret does not stand right before a word. */
+    fun rightWordOf(after: String): String = after.takeWhile { isWordChar(it) }.trimEnd('\'', '’')
 
     /** `[.!?]["')\]]?\s+\z` — matched against the FULL trailing text with a
      *  true end-of-input anchor (`\z`, not `$`: Java/Kotlin's `$` matches
@@ -1013,6 +1033,10 @@ class NativeKeyboardView @JvmOverloads constructor(
     private var pressedSmartChip = -1
 
     private var prefix = ""
+    /** round 29 — the letters standing right AFTER the caret while it is INSIDE a word ([prefix] then holds the part before the
+     *  caret, seeded by [seedWordAroundCaret] and grown by typing); empty at the end of a word, the only state until round 29.
+     *  The word is one token, left + right: the strip echoes and offers the whole of it and a tap replaces all of it. */
+    private var rightFragment = ""
     /** item8-d: [WordPrefixRules.append] always lowercases (load-bearing for
      *  item8-a — see its own kdoc), so a word typed with an initial capital
      *  ("Lond") is indistinguishable from "lond" by the time it reaches
@@ -2031,6 +2055,7 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     fun onFieldStart(realBefore: String = "", capsRequestBits: Int = FieldCaps.DEFAULT) {
         prefix = ""
+        rightFragment = ""
         prefixLeadCap = false
         lastWord = ""
         tail = realBefore.takeLast(TAIL_MAX)
@@ -2103,7 +2128,8 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  between the tap and the host's next push — see [acceptSuggestion]. */
     fun setSuggestions(words: List<String>, echoTyped: Boolean = true) {
         val capped = words.take(MAX_CANDIDATES)
-        val verbatim = if (!echoTyped || prefix.isEmpty()) null else FieldCaps.glideCase(prefix, prefixLeadCap, typesAllCaps())
+        // round 29 — inside a word the echo is the whole token, not the half before the caret
+        val verbatim = if (!echoTyped || prefix.isEmpty()) null else FieldCaps.glideCase(prefix, prefixLeadCap, typesAllCaps()) + rightFragment
         val prepend = verbatim != null && capped.firstOrNull()?.equals(verbatim, ignoreCase = true) != true
         suggestions = if (prepend) (listOf(verbatim!!) + capped).take(MAX_CANDIDATES) else capped
         primarySuggIndex = if (prepend && suggestions.size > 1) 1 else 0
@@ -2470,6 +2496,26 @@ class NativeKeyboardView @JvmOverloads constructor(
     /** The prefix this view believes is being typed (what a suggestion replaces). */
     fun currentPrefix(): String = prefix
 
+    /** round 29 — see [rightFragment]; the host reads it (main thread, no field read) to ask for whole-token candidates. */
+    fun currentRightFragment(): String = rightFragment
+
+    /**
+     * round 29 — the caret has just landed INSIDE a word ([before] / [right]: the letters before and after it, as the field
+     * has them, see [WordPrefixRules.leftWordOf] / [WordPrefixRules.rightWordOf]): the board adopts the part before it as the
+     * word being typed and remembers the part after it, so typing on and the strip work on the whole token. Letters on only one
+     * side (the caret at the start or the end of a word) change nothing — that is the ordinary state, with no prefix. Main thread.
+     */
+    fun seedWordAroundCaret(before: String, right: String) {
+        val left = WordPrefixRules.leftWordOf(before)
+        if (left.isEmpty() || right.isEmpty()) return
+        prefix = left.lowercase()
+        prefixLeadCap = left[0].isUpperCase()
+        lastWord = prefix
+        rightFragment = right
+        listener?.onPrefixChanged(prefix)
+        invalidate()
+    }
+
     /** The suggestion ribbon's current on-screen height, in pixels — the same
      *  band [onStripDown]/[onStripUp] hit-test against (`yd < geometry.suggH`,
      *  a DESIGN-unit comparison), converted through this view's own [scale].
@@ -2654,6 +2700,7 @@ class NativeKeyboardView @JvmOverloads constructor(
      */
     fun onCursorMovedExternally(before: String) {
         prefix = ""
+        rightFragment = ""
         prefixLeadCap = false
         tail = before.takeLast(TAIL_MAX)
         clearStaleCandidates()
@@ -5836,6 +5883,20 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  rect. */
     private fun acceptSuggestion(word: String) {
         listener?.onFeedback("suggest")
+        if (rightFragment.isNotEmpty() && prefix.isNotEmpty()) {
+            // round 29 — the caret is inside a word: the whole token goes, before AND after the caret, and no space is added
+            listener?.onMidWordSuggestionPicked(word, prefix.length, rightFragment.length)
+            selectedWord = word
+            lastWord = prefix
+            tail = (tail.dropLast(prefix.length) + word).takeLast(TAIL_MAX)
+            prefix = ""
+            prefixLeadCap = false
+            rightFragment = ""
+            listener?.onTypingBoundary(tail)
+            autoCapFromTail()
+            listener?.onPrefixChanged("")
+            return
+        }
         listener?.onSuggestionPicked(word, prefix)
         // round-5/item5 — the truthful highlight follows the field: from this
         // instant the tapped word IS what is in the text, so it (not the
@@ -6692,7 +6753,18 @@ class NativeKeyboardView @JvmOverloads constructor(
         // last-committed char at this point, which is what makes a single
         // backspace+recommit correct instead of eating the char we're about to
         // send.
-        if (breaksWord || digit) fixLoneI()
+        // round 29 — INSIDE a word (letters on both sides of the caret) the typed character joins or splits ONE word:
+        // an apostrophe is part of the token (`i'|m`), whatever key typed it; anything else that closes a word splits it,
+        // and neither half is a word to fix, correct or learn. The lone "i" before an apostrophe that makes it `i'm`,
+        // `i'll`, `i've` or `i'd` is the pronoun and becomes "I" right here (the whole token then reads `I'm`).
+        if (prefix.isEmpty()) rightFragment = ""   // a word that starts here is not "inside" the one after the caret
+        val midWord = rightFragment.isNotEmpty() && prefix.isNotEmpty()
+        val midApostrophe = midWord && ch.length == 1 && (ch[0] == '\'' || ch[0] == '’')
+        val closesWord = (breaksWord || digit) && !midApostrophe
+        if (midApostrophe && prefix == "i" && rightFragment.lowercase() in MID_I_SUFFIX) {
+            fixLoneI()
+            if (prefix == "I") { prefix = "i"; prefixLeadCap = true }   // the field says "I" now; [prefix] stays lower-case
+        } else if (closesWord && !midWord) fixLoneI()
         // stage3/item A — AutoPair veto point: only ever asked about the 7
         // bracket/quote/closer characters (PAIR_TRIGGER_CHARS), so letters,
         // digits and every OTHER punctuation mark skip this entirely — no
@@ -6731,14 +6803,16 @@ class NativeKeyboardView @JvmOverloads constructor(
             listener?.onChar(" ")
             tail = (tail + " ").takeLast(TAIL_MAX)
         }
-        if (breaksWord || digit) {
+        if (closesWord) {
             // Keep the just-finished word as the chin's "word" mode fallback
             // (keyboard.html's `chinLastWord` — see [lastWord]'s own doc) BEFORE
             // it's cleared below.
             if (prefix.isNotEmpty()) {
                 lastWord = prefix
-                listener?.onWordFinalised(prefix, ch)   // item8-e
+                if (!midWord) listener?.onWordFinalised(prefix, ch)   // item8-e
                 prefix = ""; prefixLeadCap = false
+                // round 29 — what stood after the caret is a word of its own now, with the caret at its start
+                rightFragment = ""
                 listener?.onPrefixChanged("")
             }
             // migration/auto-translate — checkAutoCap()'s OTHER half, fired
@@ -6781,7 +6855,7 @@ class NativeKeyboardView @JvmOverloads constructor(
     private fun noteBackspace() {
         if (prefix.isNotEmpty()) {
             prefix = prefix.dropLast(1)
-            if (prefix.isNotEmpty()) lastWord = prefix else prefixLeadCap = false
+            if (prefix.isNotEmpty()) lastWord = prefix else { prefixLeadCap = false; rightFragment = "" }
             listener?.onPrefixChanged(prefix)
         }
         if (tail.isNotEmpty()) tail = tail.dropLast(1)

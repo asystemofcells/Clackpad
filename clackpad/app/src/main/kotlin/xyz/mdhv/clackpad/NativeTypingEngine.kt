@@ -1506,8 +1506,23 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
      * dictionary work, only for which prefix the reply still matches (see
      * that call site's own `nativeSuggestGen`).
      */
-    fun candidates(prefix: String, leadCap: Boolean, allCaps: Boolean = false, onResult: (List<String>) -> Unit) {
+    fun candidates(prefix: String, leadCap: Boolean, allCaps: Boolean = false, right: String = "", onResult: (List<String>) -> Unit) {
         val p = prefsRef
+        // round 29 — the caret is INSIDE a word (letters on both sides): the unit is the whole token, left + right, never the
+        // half before the caret ([midWordCandidates]). [right] is empty on every ordinary keystroke, which keeps the path below
+        // exactly what it was (no extra read, no extra work).
+        if (right.isNotEmpty() && prefix.isNotEmpty()) {
+            val before = host.textBeforeCursor(CONTEXT_READ)
+            val leftRaw = if (before.length >= prefix.length) before.substring(before.length - prefix.length) else prefix
+            val ctxText = stripTypedPrefix(before, prefix)
+            val atFieldStart = before.length < CONTEXT_READ
+            host.background {
+                ensureEngine()
+                val out = runCatching { midWordCandidates(leftRaw, right, p, ctxText, atFieldStart, leadCap, allCaps) }.getOrDefault(emptyList())
+                host.main { onResult(out) }
+            }
+            return
+        }
         // 5a — CFG.aiPredict (keyboard.html:4457) is defined in the JS but
         // never actually consumed anywhere in keyboard.html (grepped: the
         // flag exists, `suggestWords`/refreshSugg never read it) — there is
@@ -1581,6 +1596,35 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
                 }
             }
         }
+    }
+
+    /**
+     * round 29 — the strip for a caret INSIDE a word: [leftRaw] (what stands before the caret, as in the field) plus [right]
+     * (what stands after it) is ONE token, and every entry replaces all of it. First the token's own fix (`i'm` -> `I'm`, a
+     * restored apostrophe, a typo), then the words that continue it; an entry that reads exactly as the field already does is
+     * dropped, and a suffix-only fragment (`'m`) is never a candidate because nothing here is built from the half after the
+     * caret alone. Same shields as the end-of-word path: nothing in a code / address field, the never-correct list honoured.
+     * Background thread only.
+     */
+    private fun midWordCandidates(
+        leftRaw: String, right: String, p: SharedPreferences?, ctxText: String, atFieldStart: Boolean,
+        leadCap: Boolean, allCaps: Boolean,
+    ): List<String> {
+        val tokenRaw = leftRaw + right
+        val lower = tokenRaw.lowercase()
+        val out = LinkedHashSet<String>()
+        if (!verbatimField && !autocorrect.isProtected(lower.replace('’', '\''))) {
+            ContractionPolicy.capitaliseI(lower)?.let { out.add(it) }
+            if (out.isEmpty() && autocorrectOn && lower.length >= 2 && SIMPLE_LOWER.matches(lower)) {
+                val wctx = WordCtx.parse(ctxText + tokenRaw, tokenRaw, "") ?: WordCtx.NONE
+                autocorrect.fixFor(lower, wctx)?.takeIf { it != lower }?.let { f ->
+                    out.add(if (allCaps || (tokenRaw.length > 1 && tokenRaw == tokenRaw.uppercase())) f.uppercase()
+                        else if (tokenRaw[0].isUpperCase()) f.replaceFirstChar { c -> c.uppercase() } else f)
+                }
+            }
+        }
+        out.addAll(recase(buildCandidates(lower, p, prevWordFromField(ctxText), ctxText, atFieldStart), leadCap, allCaps))
+        return out.filter { it != tokenRaw }.take(12)
     }
 
     private fun recase(out: List<String>, leadCap: Boolean, allCaps: Boolean = false): List<String> = when {

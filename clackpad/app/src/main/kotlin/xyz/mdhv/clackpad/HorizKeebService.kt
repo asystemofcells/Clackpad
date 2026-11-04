@@ -633,6 +633,8 @@ class HorizKeebService : InputMethodService() {
     private var tpAccY = 0f
 
     companion object {
+        /** round 29 — how much of the text after the caret is read to find the word the caret stands inside ([seedWordAroundCaret]). */
+        private const val MID_WORD_READ = 32
         private const val INITIAL_REPEAT_DELAY_MS = 380L
         private const val REPEAT_INTERVAL_MS      = 95L   // ~10 Hz
         // WebView CSS-px → screen-px gain for the real pointer (tunable feel).
@@ -1068,6 +1070,7 @@ class HorizKeebService : InputMethodService() {
             val before = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: ""
             if (isLandscape()) nativeLandscapeView?.onCursorMovedExternally(before)
             else nativeView?.onCursorMovedExternally(before)
+            seedWordAroundCaret(activeBoardView(), before)   // round 29 — a drag that ends inside a word
             return
         }
         val v = mainView ?: return
@@ -5207,6 +5210,36 @@ class HorizKeebService : InputMethodService() {
         return currentInputConnection?.getTextBeforeCursor(n, 0)?.toString() ?: ""
     }
 
+    /**
+     * round 29 — the caret just landed (a tap, an arrow key, a field start with the caret in the text): when it stands INSIDE
+     * a word — a letter or apostrophe on each side — the board adopts the whole word around it ([NativeKeyboardView.
+     * seedWordAroundCaret]) so typing there and the strip work on the whole token, not the half before the caret. [before] is
+     * the text the caller has already read before the caret; the ONE extra read (the [MID_WORD_READ] characters after the
+     * caret) happens only when [before] ends in a word character, so a caret after a space or punctuation, and every ordinary
+     * keystroke, cost nothing. Never in a password / no-suggestions / incognito field: there is nothing to suggest, and the
+     * text after the caret is not read at all.
+     */
+    private fun seedWordAroundCaret(view: View?, before: String) {
+        if (view !is NativeKeyboardView && view !is NativeLandscapeKeyboardView) return
+        if (before.isEmpty() || !WordPrefixRules.isWordChar(before.last())) return
+        if (currentPrivateMode || isSensitiveField(currentInputEditorInfo)) return
+        val after = currentInputConnection?.getTextAfterCursor(MID_WORD_READ, 0)?.toString() ?: return
+        val right = WordPrefixRules.rightWordOf(after)
+        if (right.isEmpty()) return
+        when (view) {
+            is NativeKeyboardView -> view.seedWordAroundCaret(before, right)
+            is NativeLandscapeKeyboardView -> view.seedWordAroundCaret(before, right)
+            else -> {}
+        }
+    }
+
+    /** round 29 — the letters after the caret the LIVE board holds while the caret is inside a word ("" otherwise). */
+    private fun activeBoardRightFragment(): String = when (val v = activeBoardView()) {
+        is NativeKeyboardView -> v.currentRightFragment()
+        is NativeLandscapeKeyboardView -> v.currentRightFragment()
+        else -> ""
+    }
+
     // P8.1/RECOVERY-NATIVE — the native keyboard IS keyboard-authored typing,
     // exactly like the WebView/AndroidBridge path, so its ordinary edits now
     // feed the SAME authorship ledger doCommitText/doTypeKey/doDeleteBack do:
@@ -5400,6 +5433,34 @@ class HorizKeebService : InputMethodService() {
             engine().bumpEpoch()
             runCatching { engine().analyticsSuggestionPicked(word, replacing.length) }   // Analytics: a word typed + keystrokes saved
         }
+        // round 29 — a chip tapped while the caret stands INSIDE a word: the WHOLE token is replaced, the part before the caret
+        // AND the part after it, in one batch; nothing outside the word is touched and the caret ends right after the new text.
+        // The field is checked first (it must still read exactly what the board believes: [replacingBefore] letters before the
+        // caret and [replacingAfter] after it, all word characters), so a stale chip changes nothing.
+        override fun onMidWordSuggestionPicked(word: String, replacingBefore: Int, replacingAfter: Int) {
+            lastSelfEditMs = System.currentTimeMillis()
+            val ic = currentInputConnection ?: return
+            val left = ic.getTextBeforeCursor(replacingBefore, 0)?.toString() ?: return
+            val right = ic.getTextAfterCursor(replacingAfter, 0)?.toString() ?: return
+            val leftOk = left.length >= replacingBefore && left.takeLast(replacingBefore).all { WordPrefixRules.isWordChar(it) }
+            val rightOk = right.length >= replacingAfter && right.take(replacingAfter).all { WordPrefixRules.isWordChar(it) }
+            if (!leftOk || !rightOk) { engine().bumpEpoch(); return }
+            // R10-1/5 — see [lastSelfEditNetDelta]'s own doc: the caret ends right after [word], i.e. moves by its length
+            // minus what stood before it.
+            lastSelfEditNetDelta = word.length - replacingBefore
+            ic.beginBatchEdit()
+            ic.deleteSurroundingText(replacingBefore, replacingAfter)
+            ic.commitText(word, 1)
+            ic.endBatchEdit()
+            // P8.1 — the part before the caret is a loss like any replaced prefix, the new word is authored; the part after
+            // the caret is not part of the ledger (it only ever tracks what stands before the caret).
+            noteBackwardLoss(replacingBefore)
+            noteAuthored(word)
+            InputLatencyProbe.onCommit("native")
+            clearInlineSuggestions()
+            engine().bumpEpoch()
+            runCatching { engine().analyticsSuggestionPicked(word, replacingBefore) }
+        }
         // typing-1/item D — the boundary. The interface already declares
         // onWordFinalised (fired by both boards' commit paths); this is its
         // first real implementor.
@@ -5539,7 +5600,8 @@ class HorizKeebService : InputMethodService() {
             val leadCap = activeBoardPrefixLeadCap()
             // round 22 fix-up — a field that wants every letter a capital, or the caps lock: the completions read that way
             val allCaps = activeBoardTypesAllCaps()
-            engine().candidates(prefix, leadCap, allCaps) { out ->
+            // round 29 — inside a word the candidates are the whole token's (left + right of the caret)
+            engine().candidates(prefix, leadCap, allCaps, activeBoardRightFragment()) { out ->
                 if (gen == nativeSuggestGen) {
                     nativeView?.setSuggestions(out)
                     nativeLandscapeView?.setSuggestions(out)
@@ -6893,7 +6955,9 @@ class HorizKeebService : InputMethodService() {
                 (it.parent as? ViewGroup)?.removeView(it)
                 it.applyPrefs(prefs(), resolveGlowOverride())
                 it.enterLabel = fieldActionName(currentInputEditorInfo)
-                it.onFieldStart(realFieldBefore(), fieldCapsRequest(currentInputEditorInfo))
+                val before = realFieldBefore()
+                it.onFieldStart(before, fieldCapsRequest(currentInputEditorInfo))
+                seedWordAroundCaret(it, before)
                 c.addView(it, FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             }
@@ -6942,7 +7006,9 @@ class HorizKeebService : InputMethodService() {
                 it.applyPrefs(prefs(), resolveGlowOverride())
                 it.setInputMode(currentAdaptiveMode)
                 it.enterLabel = fieldActionName(currentInputEditorInfo)
-                it.onFieldStart(realFieldBefore(), fieldCapsRequest(currentInputEditorInfo))
+                val before = realFieldBefore()
+                it.onFieldStart(before, fieldCapsRequest(currentInputEditorInfo))
+                seedWordAroundCaret(it, before)
                 c.addView(it, FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             }
@@ -9712,8 +9778,8 @@ class HorizKeebService : InputMethodService() {
                 runCatching {
                     val glowOverride = resolveGlowOverride()
                     when (nv) {
-                        is NativeKeyboardView -> { nv.applyPrefs(prefs(), glowOverride); nv.setInputMode(currentAdaptiveMode); nv.enterLabel = fieldActionName(info); nv.onFieldStart(realFieldBefore(), fieldCapsRequest(info)) }
-                        is NativeLandscapeKeyboardView -> { nv.applyPrefs(prefs(), glowOverride); nv.enterLabel = fieldActionName(info); nv.onFieldStart(realFieldBefore(), fieldCapsRequest(info)) }
+                        is NativeKeyboardView -> { nv.applyPrefs(prefs(), glowOverride); nv.setInputMode(currentAdaptiveMode); nv.enterLabel = fieldActionName(info); val b = realFieldBefore(); nv.onFieldStart(b, fieldCapsRequest(info)); seedWordAroundCaret(nv, b) }
+                        is NativeLandscapeKeyboardView -> { nv.applyPrefs(prefs(), glowOverride); nv.enterLabel = fieldActionName(info); val b = realFieldBefore(); nv.onFieldStart(b, fieldCapsRequest(info)); seedWordAroundCaret(nv, b) }
                         // round-10/item13-14 — no onFieldStart(): the numeric
                         // keypad carries no prefix/suggestion/shift state to
                         // reset (see [NativeNumericKeypad]'s own doc on why
@@ -10020,6 +10086,8 @@ class HorizKeebService : InputMethodService() {
             // nativeView/nativeLandscapeView calls just above, every time —
             // see [NativeTypingEngine.onCaretMovedExternally]'s own doc.
             engine().onCaretMovedExternally()
+            // round 29 — a tap that lands INSIDE a word makes that word the one being edited (whole-token strip)
+            seedWordAroundCaret(activeBoardView(), before)
             return
         }
         val v = mainView ?: return

@@ -154,6 +154,13 @@ or one-handed widths. Taps keep each icon's normal action. Three reveal styles:
   box or an address field asks for none); the Settings switch can only turn it off. It owns the sentence
   capital and the lone `i`. The acronym table (`usa` → `USA`) and Microslop have switches of their own,
   and a contraction fix (`im` → `I’m`, `i'm` → `I'm`) is not a capitalisation, so it happens either way
+- **Editing inside a word** — with the caret between two letters (a tap into `i|m`, a trackpad drag that
+  ends there) the whole word is the unit: the strip echoes and offers the whole token (`I'm`, never the
+  fragment `'m`), a chip replaces all of it (before and after the caret, no extra space) and leaves the
+  caret after it, and an apostrophe typed into a lone `i` that makes `i'm` / `i'll` / `i've` / `i'd`
+  turns it into `I` at once. A space typed inside a word splits it and fixes neither half. The text
+  after the caret is read once, only when the caret lands after a letter, and never in password,
+  no-suggestions or incognito fields; typing itself reads nothing more
 - **Next word and completion** from an on-device n-gram model, with your own vernacular on top
 - **Double-space → period**
 - **Never-correct list** — words autocorrect must leave alone

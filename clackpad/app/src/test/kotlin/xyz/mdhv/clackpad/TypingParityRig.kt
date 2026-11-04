@@ -278,6 +278,19 @@ class TypingRig private constructor(
         advance(10L)
     }
 
+    /**
+     * The user taps the caret to [pos] in the field's existing text: the field moves it and the framework tells
+     * the service (Robolectric never calls `onUpdateSelection` by itself). The short sleep takes the call out of
+     * the service's 250 ms self-edit window, i.e. makes it what it is on the phone: not an echo of our own edit.
+     */
+    fun caretTo(pos: Int) {
+        val old = edit.selectionStart
+        edit.setSelection(pos)
+        Thread.sleep(300)
+        service.onUpdateSelection(old, old, pos, pos, -1, -1)
+        settle()
+    }
+
     /** One key tap, then wait for the async pipeline if [settle]. */
     fun letter(c: Char, settle: Boolean = true) { tapAt(letterPx(c)); if (settle) settle() }
     fun space(settle: Boolean = true) { tapAt(spacePx()); if (settle) settle() }
