@@ -188,7 +188,9 @@ class ManifestResult(val manifest: ExtensionManifest?, val issues: List<ExtIssue
 /** `{{name}}` templates: the variable vocabulary, parsing, and the permission each variable implies. */
 object ExtTemplate {
     val SIMPLE_VARS = setOf("clipboard", "selection", "typed", "title", "date", "time", "datetime")
-    private val TOKEN = Regex("""\{\{\s*([^{}]*?)\s*\}\}""")
+    // Unambiguous on purpose: `\s*(..*?)\s*` is cubic on "{{" plus thousands of spaces; the name is trimmed in code instead.
+    private val TOKEN = Regex("""\{\{([^{}]*)\}\}""")
+    internal fun trimWs(s: String) = s.trim { it == ' ' || it in "\t\n\u000B\u000C\r" }
     private val CONFIG_VAR = Regex("""config\.([a-z][A-Za-z0-9_]{0,31})""")
     private val PARAM_VAR = Regex("""param\.([a-z][A-Za-z0-9_]{0,31})""")
 
@@ -197,7 +199,7 @@ object ExtTemplate {
     /** Variables a template-valued option (`"template": true`) may use: nothing that reads the user's text or other options. */
     val RESTRICTED_VARS = setOf("title", "date", "time", "datetime")
 
-    fun tokens(template: String): List<String> = TOKEN.findAll(template).map { it.groupValues[1] }.toList()
+    fun tokens(template: String): List<String> = TOKEN.findAll(template).map { trimWs(it.groupValues[1]) }.toList()
 
     fun isSection(token: String) = token.isNotEmpty() && token[0] in "#^/"
 

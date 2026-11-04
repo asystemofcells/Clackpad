@@ -110,12 +110,17 @@ class ExtensionStore(
         fun forContext(context: android.content.Context): ExtensionStore {
             val app = context.applicationContext ?: context
             val dir = File(app.filesDir, "extensions")
-            return ExtensionStore(
+            val store = ExtensionStore(
                 dir, SharedExtPrefs(app.getSharedPreferences("clackpad_prefs", android.content.Context.MODE_PRIVATE)),
                 ExtUriGrants { u -> runCatching { app.contentResolver.releasePersistableUriPermission(android.net.Uri.parse(u), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } },
                 hostVersion = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).let { if (android.os.Build.VERSION.SDK_INT >= 28) it.longVersionCode.toInt() else @Suppress("DEPRECATION") it.versionCode } }.getOrDefault(Int.MAX_VALUE),
             )
+            // Once per process: undo whatever a killed install/update/uninstall left half done.
+            if (recovered.add(dir.path)) runCatching { store.recover() }
+            return store
         }
+
+        private val recovered = java.util.Collections.synchronizedSet(HashSet<String>())
     }
 
     private val lock = Any()
@@ -164,6 +169,49 @@ class ExtensionStore(
         FileOutputStream(tmp).use { it.write(text.toByteArray(Charsets.UTF_8)); it.fd.sync() }
         try { Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING) }
         catch (e: java.io.IOException) { Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING) }
+    }
+
+    /**
+     * Cleans up after a process that died mid-install, mid-update or mid-uninstall; call once when the store is opened.
+     *  - `.stage-<id>` (a half-unpacked package) is deleted; `.old-<id>` is put back when its extension has no folder
+     *    (the swap died between its two renames) and deleted otherwise; stray `*.tmp` files are deleted.
+     *  - A registry record with no readable package is dropped (the uninstall that died had already removed the files).
+     *  - A package whose manifest asks for a permission its record never approved (an update whose files landed but whose
+     *    registry write did not) is switched OFF and its record brought up to date: no new power without a new decision.
+     * Returns how many things it changed.
+     */
+    fun recover(): Int = synchronized(lock) {
+        var n = 0
+        root.listFiles()?.forEach { f ->
+            val name = f.name
+            when {
+                f.isDirectory && name.startsWith(".stage-") -> { f.deleteRecursively(); n++ }
+                f.isDirectory && name.startsWith(".old-") -> {
+                    val id = name.removePrefix(".old-")
+                    if (ID_OK.matches(id) && !File(root, id).exists()) f.renameTo(File(root, id)) else f.deleteRecursively()
+                    n++
+                }
+                f.isFile && name.endsWith(".tmp") -> { f.delete(); n++ }
+            }
+        }
+        if (!registryFile.isFile) return n
+        val reg = loadReg()
+        var changed = false
+        for (r in reg.rec.values.toList()) {
+            val inst = load(r)
+            if (inst == null) { File(root, r.id).deleteRecursively(); reg.rec.remove(r.id); changed = true; continue }
+            val perms = inst.manifest.permissions
+            if (!perms.all { it in r.permissions } || inst.manifest.version != r.version) {
+                val askedMore = !perms.all { it in r.permissions }
+                reg.rec[r.id] = r.copy(
+                    version = inst.manifest.version, permissions = perms,
+                    enabled = r.enabled && !askedMore, disabledReason = if (r.enabled && askedMore) "update was interrupted and asks for new permissions" else r.disabledReason,
+                )
+                changed = true
+            }
+        }
+        if (changed) { persist(reg); n++ }
+        n
     }
 
     // ── queries

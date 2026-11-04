@@ -260,6 +260,8 @@ object ThemeParser {
             }
         } catch (e: java.io.IOException) {
             return ThemeResult(null, listOf("not a readable .cptheme archive"), warnings)
+        } catch (e: IllegalArgumentException) {
+            return ThemeResult(null, listOf("not a readable .cptheme archive"), warnings)   // an entry name that is not valid UTF-8
         }
         val j = json ?: return ThemeResult(null, listOf("theme.json missing from the archive"), warnings)
         val r = parseJson(j, images)
