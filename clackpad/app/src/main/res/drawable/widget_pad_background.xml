@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A pad (one action button) or the look-up bar on a widget: the Dictionary
+     screen's chip fill (SEG) with the card border. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="@color/widget_pad" />
+    <corners android:radius="@dimen/widget_inner_radius" />
+    <stroke android:width="1dp" android:color="@color/widget_stroke" />
+</shape>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget-picker preview below API 31: a label and three list rows, each with
+     a dot in front. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="220dp" android:height="140dp"
+    android:viewportWidth="220" android:viewportHeight="140">
+    <path android:fillColor="@color/widget_bg" android:strokeColor="@color/widget_stroke" android:strokeWidth="1"
+        android:pathData="M18,0.5 L202,0.5 A17.5,17.5 0 0 1 219.5,18 L219.5,122 A17.5,17.5 0 0 1 202,139.5 L18,139.5 A17.5,17.5 0 0 1 0.5,122 L0.5,18 A17.5,17.5 0 0 1 18,0.5 Z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M14,14 h70 v7 h-70 Z" />
+    <path android:fillColor="@color/widget_accent"
+        android:pathData="M18,42 m-4,0 a4,4 0 1 0 8,0 a4,4 0 1 0 -8,0 M18,72 m-4,0 a4,4 0 1 0 8,0 a4,4 0 1 0 -8,0" />
+    <path android:strokeColor="@color/widget_accent" android:strokeWidth="1.5" android:fillColor="#00000000"
+        android:pathData="M18,102 m-4,0 a4,4 0 1 0 8,0 a4,4 0 1 0 -8,0" />
+    <path android:fillColor="@color/widget_fg" android:pathData="M30,37 h90 v10 h-90 Z M30,67 h70 v10 h-70 Z M30,97 h80 v10 h-80 Z" />
+    <path android:fillColor="@color/widget_sub" android:pathData="M170,38 h36 v8 h-36 Z M170,68 h36 v8 h-36 Z M170,98 h36 v8 h-36 Z" />
+</vector>

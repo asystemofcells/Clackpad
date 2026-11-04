@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget-picker preview below API 31: five labelled bars, one per box. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="220dp" android:height="150dp"
+    android:viewportWidth="220" android:viewportHeight="150">
+    <path android:fillColor="@color/widget_bg" android:strokeColor="@color/widget_stroke" android:strokeWidth="1"
+        android:pathData="M18,0.5 L202,0.5 A17.5,17.5 0 0 1 219.5,18 L219.5,132 A17.5,17.5 0 0 1 202,149.5 L18,149.5 A17.5,17.5 0 0 1 0.5,132 L0.5,18 A17.5,17.5 0 0 1 18,0.5 Z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M14,14 h70 v7 h-70 Z" />
+    <path android:fillColor="@color/widget_sub" android:pathData="M14,36 h40 v7 h-40 Z M14,58 h40 v7 h-40 Z M14,80 h40 v7 h-40 Z M14,102 h40 v7 h-40 Z M14,124 h40 v7 h-40 Z" />
+    <path android:fillColor="@color/widget_track" android:pathData="M64,36 h120 v6 h-120 Z M64,58 h120 v6 h-120 Z M64,80 h120 v6 h-120 Z M64,102 h120 v6 h-120 Z M64,124 h120 v6 h-120 Z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M64,36 h80 v6 h-80 Z M64,58 h50 v6 h-50 Z M64,80 h34 v6 h-34 Z M64,102 h20 v6 h-20 Z M64,124 h60 v6 h-60 Z" />
+    <path android:fillColor="@color/widget_fg" android:pathData="M194,35 h12 v9 h-12 Z M194,57 h12 v9 h-12 Z M194,79 h12 v9 h-12 Z M194,101 h12 v9 h-12 Z M194,123 h12 v9 h-12 Z" />
+</vector>

@@ -18,6 +18,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -152,6 +153,14 @@ object Dict {
  */
 class DictionaryActivity : Activity() {
 
+    companion object {
+        /** Word to open on (widgets, Graph's own "word" extra uses the same key). */
+        const val EXTRA_WORD = "word"
+        /** Open with the search field focused and the keyboard up: the
+         *  home-screen Look Up widget's bar, which cannot hold a text field. */
+        const val EXTRA_FOCUS_SEARCH = "focus_search"
+    }
+
     private val BG     = Color.parseColor("#000000")
     private val CARD   = Color.parseColor("#101018")
     private val SEG    = Color.parseColor("#15131D")
@@ -233,12 +242,21 @@ class DictionaryActivity : Activity() {
 
         setContentView(root)
 
-        val prefill = intent?.getStringExtra("word")
+        val prefill = intent?.getStringExtra(EXTRA_WORD)
         if (!prefill.isNullOrBlank()) {
             setSearchText(prefill)
             navigateTo(prefill, pushTrailEntry = false)
         } else {
             renderHistory()
+        }
+        if (intent?.getBooleanExtra(EXTRA_FOCUS_SEARCH, false) == true) {
+            searchBox.requestFocus()
+            // STATE_VISIBLE, not ALWAYS_VISIBLE: show the keyboard on this
+            // forward navigation only, so it doesn't pop back over the entry
+            // every time the window regains focus (back from Review or Graph,
+            // a dialog closing). Keep whatever adjust mode the window has.
+            val adjust = window.attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
+            window.setSoftInputMode(adjust or WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
         }
     }
 

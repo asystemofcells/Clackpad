@@ -1,135 +1,110 @@
 package xyz.mdhv.clackpad
 
-import android.app.PendingIntent
-import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.view.View
 import android.widget.RemoteViews
 
 /**
- * Home-screen widget. RemoteViews cannot host a text input, so there is
- * deliberately no search box here — this is a look-then-tap surface:
+ * The original home-screen widget, "Review & Word of the Day" (card template).
+ * The class name, manifest entry and the provider XML's file name
+ * (clackpad_widget_info.xml) are unchanged so widgets already placed keep
+ * working; that XML's attributes now support resizing (docs/widgets.md).
+ * RemoteViews cannot host a text input, so this is a look-then-tap surface:
  *
- *  1. If a flashcard is due, show that word (prompt only — never the
- *     definition, or "reveal" would be pointless) and tap opens Review.
- *  2. Otherwise show the word of the day (see WordOfDay.kt) with its first
- *     gloss, and tap opens the Dictionary already looked up on that word.
+ *  1. If a flashcard is due, show that word (prompt only, never the
+ *     definition, or "reveal" would be pointless) and tap opens Review. With
+ *     Settings › Privacy "counts only" on, the word becomes "A card is due".
+ *  2. Otherwise show the word of the day (WordOfDay.kt) with its first gloss,
+ *     and tap opens the Dictionary already looked up on that word.
  *
- * Refreshed on the platform's own schedule (updatePeriodMillis, floored to 30
- * minutes — see clackpad_widget_info.xml) and on ACTION_DATE_CHANGED so the
- * word-of-the-day face rolls over right at midnight instead of waiting up to
- * half an hour; DictionaryActivity and ReviewActivity also call [refreshAll]
- * right after a Wordbook write so a visible widget reflects a card just
- * reviewed or a word just looked up immediately, not on the next tick.
+ * Sizes: small is the label and the word; medium adds the due count or date
+ * and one line of body; large adds the card's box (review face) or a second
+ * sense and the related words (word-of-the-day face), plus two buttons. The
+ * review face prints an "as of" time on medium and large, since its count can
+ * lapse if the boundary redraw is late.
+ *
+ * Refreshes are pushed (ClackpadWidgets.refreshAll after every Wordbook write
+ * in the Dictionary, Review and Settings screens) and one inexact alarm
+ * redraws at midnight or when the next card falls due. ACTION_DATE_CHANGED is
+ * still in the manifest filter and handled below, but nothing relies on it.
  *
  * Deliberately NOT registered for BOOT_COMPLETED: that broadcast requires the
  * RECEIVE_BOOT_COMPLETED permission, and the brief calls for no new
- * permissions. It's also redundant — AppWidgetManager re-arms every widget's
- * periodic-update alarm itself after boot and fires one immediately, with no
- * permission of this app's own required for that path.
+ * permissions. It is also redundant: after boot the system sends every placed
+ * widget an APPWIDGET_UPDATE itself, which re-renders and re-arms the alarm.
  */
-class ClackpadWidgetProvider : AppWidgetProvider() {
+class ClackpadWidgetProvider : ClackpadWidgetBase<ClackpadWidgetProvider.Faces>() {
 
-    // Both entry points hand the work to a background thread via goAsync().
-    // A periodic widget update usually arrives when this app's process is NOT
-    // already running, so the in-memory caches Dict/WordOfDay keep are cold and
-    // the refresh has to read dict_full_en.txt (1 MB) plus a definition shard
-    // off disk. That is far too much to do on a BroadcastReceiver's main-thread
-    // callback, which has a hard time budget and no business blocking at all.
-    // goAsync() keeps the broadcast alive while a worker finishes.
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        val pending = goAsync()
-        Thread {
-            try { ids.forEach { refresh(context, manager, it) } } finally { pending.finish() }
-        }.start()
+    /** Exactly one of the two faces is set; a null [wordOfDay] with no
+     *  [review] is the error face (dictionary assets unreadable). */
+    data class Faces(val review: ReviewFace?, val wordOfDay: WordCard?)
+
+    override val breakpoints = WidgetSizing.CARD
+
+    /** Lenient Wordbook read on purpose: an unreadable Wordbook has no due
+     *  card, so this widget falls through to the word of the day, which
+     *  claims nothing about the Wordbook. */
+    override fun load(context: Context): Faces {
+        val review = WidgetDeck.reviewFace(
+            Wordbook.loadEntries(context), System.currentTimeMillis(), showWords = !ClackpadWidgets.wordsHidden(context)
+        )
+        if (review != null) return Faces(review, null)
+        return Faces(null, WordOfDay.pick(context)?.let { WidgetWordCard.from(it) })
+    }
+
+    override fun build(context: Context, widgetId: Int, size: WidgetSize, data: Result<Faces>): RemoteViews {
+        val faces = data.getOrNull()
+        val review = faces?.review
+            ?: return WordOfDayWidgetProvider.wordCard(context, widgetId, size, faces?.wordOfDay, System.currentTimeMillis())
+        return reviewCard(context, widgetId, size, review, System.currentTimeMillis())
+    }
+
+    private fun reviewCard(context: Context, widgetId: Int, size: WidgetSize, face: ReviewFace, now: Long): RemoteViews {
+        val rv = RemoteViews(context.packageName, WordOfDayWidgetProvider.cardLayout(size))
+        val label = context.getString(R.string.widget_label_review)
+        val count = ClackpadWidgets.dueCount(context, face.dueCount)
+        // The prompt only. Showing the gloss here would defeat "try to recall
+        // it before you reveal it". A withheld word becomes a plain count.
+        rv.setTextViewText(R.id.widget_word, face.word ?: context.getString(R.string.widget_review_withheld))
+        rv.setOnClickPendingIntent(android.R.id.background, ClackpadWidgets.tap(context, widgetId, ClackpadWidgets.Tap.REVIEW))
+        if (size == WidgetSize.SMALL) {
+            rv.setTextViewText(R.id.widget_label, ClackpadWidgets.join(context, label, count))
+            return rv
+        }
+        rv.setTextViewText(R.id.widget_label, label)
+        rv.setTextViewText(R.id.widget_meta, count)
+        val asOf = ClackpadWidgets.asOf(context, now)
+        if (size == WidgetSize.MEDIUM) {
+            rv.setTextViewText(R.id.widget_sub, ClackpadWidgets.join(context, context.getString(R.string.widget_review_prompt), asOf))
+            return rv
+        }
+        rv.setTextViewText(R.id.widget_sub, context.getString(R.string.widget_review_prompt))
+        WordOfDayWidgetProvider.showText(
+            rv, R.id.widget_sub2,
+            ClackpadWidgets.join(context, context.getString(R.string.widget_review_box, face.box, Wordbook.BOX_COUNT), asOf)
+        )
+        rv.setViewVisibility(R.id.widget_extra, View.GONE)
+        rv.setViewVisibility(R.id.widget_actions, View.VISIBLE)
+        WordOfDayWidgetProvider.action(context, rv, widgetId, R.id.widget_action1, R.string.widget_action_review,
+            context.getString(R.string.widget_cd_review), ClackpadWidgets.Tap.REVIEW)
+        WordOfDayWidgetProvider.action(context, rv, widgetId, R.id.widget_action2, R.string.widget_action_wordbook,
+            context.getString(R.string.widget_cd_wordbook), ClackpadWidgets.Tap.WORDBOOK)
+        return rv
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action != Intent.ACTION_DATE_CHANGED) return
-        val pending = goAsync()
-        Thread {
-            try { refreshAll(context) } finally { pending.finish() }
-        }.start()
+        if (intent.action == Intent.ACTION_DATE_CHANGED) ClackpadWidgets.refreshAll(context)
     }
 
     companion object {
-        private const val REQUEST_REVIEW = 8801
-        private const val REQUEST_DICTIONARY = 8802
+        /** Redraw every Clackpad widget (all five kinds). Kept under its old
+         *  name for the Dictionary and Review screens; now just sends each
+         *  provider an update broadcast, so it no longer blocks. */
+        fun refreshAll(context: Context) = ClackpadWidgets.refreshAll(context)
 
-        /** Nudge every placed widget. Callers on the main thread (the Dictionary
-         *  and Review screens, after a Wordbook write) must use [refreshAllAsync];
-         *  this one does blocking asset reads. */
-        fun refreshAll(context: Context) {
-            val manager = AppWidgetManager.getInstance(context)
-            val ids = manager.getAppWidgetIds(ComponentName(context, ClackpadWidgetProvider::class.java))
-            ids.forEach { refresh(context, manager, it) }
-        }
-
-        /** Fire-and-forget refresh for callers already on the main thread. */
-        fun refreshAllAsync(context: Context) {
-            val app = context.applicationContext
-            Thread { runCatching { refreshAll(app) } }.start()
-        }
-
-        private fun refresh(context: Context, manager: AppWidgetManager, id: Int) {
-            // Blocking: reads assets. Only ever reached from a background thread
-            // (see onUpdate/onReceive above and refreshAllAsync).
-            manager.updateAppWidget(id, buildViews(context))
-        }
-
-        private fun buildViews(context: Context): RemoteViews {
-            val due = Wordbook.nextDue(context)
-            return if (due != null) dueViews(context, due) else wordOfDayViews(context)
-        }
-
-        private fun dueViews(context: Context, entry: Wordbook.Entry): RemoteViews {
-            val count = Wordbook.dueCount(context)
-            return RemoteViews(context.packageName, R.layout.widget_clackpad).apply {
-                setTextViewText(R.id.widget_label, "REVIEW")
-                setTextViewText(R.id.widget_meta, if (count == 1) "1 due" else "$count due")
-                setTextViewText(R.id.widget_word, entry.word)
-                // The prompt only — showing the gloss here would defeat the
-                // whole point of "try to recall it before you reveal it".
-                setTextViewText(R.id.widget_sub, "Tap to recall it in Review")
-                setOnClickPendingIntent(R.id.widget_root, openActivity(context, ReviewActivity::class.java, null, REQUEST_REVIEW))
-            }
-        }
-
-        private fun wordOfDayViews(context: Context): RemoteViews {
-            val entry = WordOfDay.pick(context)
-            return RemoteViews(context.packageName, R.layout.widget_clackpad).apply {
-                setTextViewText(R.id.widget_label, "WORD OF THE DAY")
-                setTextViewText(R.id.widget_meta, "")
-                if (entry != null) {
-                    setTextViewText(R.id.widget_word, entry.word)
-                    setTextViewText(R.id.widget_sub, entry.senses.firstOrNull()?.gloss ?: "")
-                    setOnClickPendingIntent(
-                        R.id.widget_root,
-                        openActivity(context, DictionaryActivity::class.java, entry.word, REQUEST_DICTIONARY)
-                    )
-                } else {
-                    // Asset read failed, or nothing in the band resolved — should
-                    // not happen, but land somewhere useful rather than a blank card.
-                    setTextViewText(R.id.widget_word, "Clackpad")
-                    setTextViewText(R.id.widget_sub, "Open the dictionary")
-                    setOnClickPendingIntent(
-                        R.id.widget_root,
-                        openActivity(context, DictionaryActivity::class.java, null, REQUEST_DICTIONARY)
-                    )
-                }
-            }
-        }
-
-        private fun openActivity(context: Context, target: Class<*>, word: String?, requestCode: Int): PendingIntent {
-            val intent = Intent(context, target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (!word.isNullOrBlank()) intent.putExtra("word", word)
-            return PendingIntent.getActivity(
-                context, requestCode, intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-        }
+        /** Same as [refreshAll]; kept so existing main-thread callers compile. */
+        fun refreshAllAsync(context: Context) = ClackpadWidgets.refreshAll(context)
     }
 }

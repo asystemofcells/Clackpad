@@ -129,10 +129,16 @@
             android:exported="true"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 
-        <!-- Home-screen widget: due flashcard, or word of the day when nothing's
-             due. ACTION_DATE_CHANGED (not BOOT_COMPLETED — see the class doc)
-             refreshes the word-of-the-day face right at midnight; the platform
-             also delivers ACTION_APPWIDGET_UPDATE per updatePeriodMillis. -->
+        <!-- Home-screen widgets (docs/widgets.md). Providers are exported, as every
+             launcher must be able to bind them; each has small/medium/large layouts.
+             No BOOT_COMPLETED anywhere (no new permissions): after boot the system
+             sends placed widgets an APPWIDGET_UPDATE itself.
+
+             Review & Word of the Day: the original widget; class name, label and
+             provider XML file name unchanged so already-placed widgets keep
+             working (its attributes now support resizing; see docs/widgets.md).
+             ACTION_DATE_CHANGED stays as a harmless extra; the midnight redraw
+             comes from WidgetRefreshReceiver's alarm. -->
         <receiver
             android:name=".ClackpadWidgetProvider"
             android:label="@string/widget_name"
@@ -144,6 +150,68 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/clackpad_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".WordOfDayWidgetProvider"
+            android:label="@string/widget_wotd_name"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_wotd_info" />
+        </receiver>
+
+        <receiver
+            android:name=".DueDeckWidgetProvider"
+            android:label="@string/widget_deck_name"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_deck_info" />
+        </receiver>
+
+        <receiver
+            android:name=".LeitnerBoxesWidgetProvider"
+            android:label="@string/widget_boxes_name"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_boxes_info" />
+        </receiver>
+
+        <receiver
+            android:name=".LookupPadWidgetProvider"
+            android:label="@string/widget_pads_name"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_pads_info" />
+        </receiver>
+
+        <!-- Not exported: the widgets' boundary alarm (midnight / next card due,
+             an inexact AlarmManager.setWindow, no exact-alarm permission) plus clock,
+             time-zone and language changes, which the system delivers to
+             non-exported receivers. Redraws every widget. -->
+        <receiver
+            android:name=".WidgetRefreshReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+            </intent-filter>
         </receiver>
 
         <service

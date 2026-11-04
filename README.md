@@ -18,6 +18,8 @@ The Android IME app lives in [`clackpad/`](clackpad/), see its
 - [`docs/PERF_BUDGETS.md`](docs/PERF_BUDGETS.md) — latency spans + budgets.
 - [`docs/MANUAL_TEST_CHECKLIST.md`](docs/MANUAL_TEST_CHECKLIST.md) — every
   device-only verification step, with exact `adb` commands.
+- [`docs/widgets.md`](docs/widgets.md) — the five home-screen widgets: sizes,
+  data, refresh, taps, privacy, and what only a device can verify.
 
 ## Store flavors: `play` + `foss`
 

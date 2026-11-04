@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget-picker preview below API 31: a look-up bar over a row of three pads. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="220dp" android:height="130dp"
+    android:viewportWidth="220" android:viewportHeight="130">
+    <path android:fillColor="@color/widget_bg" android:strokeColor="@color/widget_stroke" android:strokeWidth="1"
+        android:pathData="M18,0.5 L202,0.5 A17.5,17.5 0 0 1 219.5,18 L219.5,112 A17.5,17.5 0 0 1 202,129.5 L18,129.5 A17.5,17.5 0 0 1 0.5,112 L0.5,18 A17.5,17.5 0 0 1 18,0.5 Z" />
+    <path android:fillColor="@color/widget_pad" android:strokeColor="@color/widget_stroke" android:strokeWidth="1"
+        android:pathData="M18,10 h184 a8,8 0 0 1 8,8 v28 a8,8 0 0 1 -8,8 h-184 a8,8 0 0 1 -8,-8 v-28 a8,8 0 0 1 8,-8 Z" />
+    <path android:strokeColor="@color/widget_sub" android:strokeWidth="2" android:fillColor="#00000000"
+        android:pathData="M28,32 m-6,0 a6,6 0 1 0 12,0 a6,6 0 1 0 -12,0 M33,37 L38,42" />
+    <path android:fillColor="@color/widget_sub" android:pathData="M46,28 h90 v8 h-90 Z" />
+    <path android:fillColor="@color/widget_pad" android:strokeColor="@color/widget_stroke" android:strokeWidth="1"
+        android:pathData="M18,62 h48 a8,8 0 0 1 8,8 v40 a8,8 0 0 1 -8,8 h-48 a8,8 0 0 1 -8,-8 v-40 a8,8 0 0 1 8,-8 Z M86,62 h48 a8,8 0 0 1 8,8 v40 a8,8 0 0 1 -8,8 h-48 a8,8 0 0 1 -8,-8 v-40 a8,8 0 0 1 8,-8 Z M154,62 h48 a8,8 0 0 1 8,8 v40 a8,8 0 0 1 -8,8 h-48 a8,8 0 0 1 -8,-8 v-40 a8,8 0 0 1 8,-8 Z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M36,76 h12 v12 h-12 Z M104,76 h12 v12 h-12 Z M172,76 h12 v12 h-12 Z" />
+    <path android:fillColor="@color/widget_fg" android:pathData="M26,96 h32 v6 h-32 Z M94,96 h32 v6 h-32 Z M162,96 h32 v6 h-32 Z" />
+</vector>

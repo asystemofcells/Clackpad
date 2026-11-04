@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget-picker preview below API 31: a card with a label, a headword and two
+     lines of gloss. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="220dp" android:height="110dp"
+    android:viewportWidth="220" android:viewportHeight="110">
+    <path android:fillColor="@color/widget_bg" android:strokeColor="@color/widget_stroke" android:strokeWidth="1"
+        android:pathData="M18,0.5 L202,0.5 A17.5,17.5 0 0 1 219.5,18 L219.5,92 A17.5,17.5 0 0 1 202,109.5 L18,109.5 A17.5,17.5 0 0 1 0.5,92 L0.5,18 A17.5,17.5 0 0 1 18,0.5 Z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M14,14 h70 v7 h-70 Z" />
+    <path android:fillColor="@color/widget_fg" android:pathData="M14,32 h96 v16 h-96 Z" />
+    <path android:fillColor="@color/widget_sub" android:pathData="M14,60 h180 v7 h-180 Z M14,74 h132 v7 h-132 Z" />
+</vector>

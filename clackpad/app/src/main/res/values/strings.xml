@@ -4,4 +4,140 @@
     <string name="ime_name">Clackpad</string>
     <string name="widget_name">Clackpad: Review &amp; Word of the Day</string>
     <string name="widget_description">Shows a due flashcard to review, or a new word of the day when nothing\'s due. Tap to open.</string>
+
+    <!-- Home-screen widgets (docs/widgets.md). Names and picker descriptions. -->
+    <string name="widget_wotd_name">Clackpad: Word of the Day</string>
+    <string name="widget_wotd_description">Today\'s word from the on-device dictionary, with its meanings and related words. A new word at midnight.</string>
+    <string name="widget_deck_name">Clackpad: Due Cards</string>
+    <string name="widget_deck_description">Which Wordbook cards are due for review, and when the next ones come up.</string>
+    <string name="widget_boxes_name">Clackpad: Leitner Boxes</string>
+    <string name="widget_boxes_description">How the words in your Wordbook are spread across the five review boxes.</string>
+    <string name="widget_pads_name">Clackpad: Look Up</string>
+    <string name="widget_pads_description">Look up a word, or jump straight to Review, the Wordbook, the word graph, the typing test, the Culture game or the keyboard settings.</string>
+
+    <!-- Shared states and labels -->
+    <string name="widget_loading">Loading…</string>
+    <string name="widget_label_review">Review</string>
+    <string name="widget_label_wotd">Word of the day</string>
+    <string name="widget_label_deck">Due cards</string>
+    <string name="widget_label_boxes">Leitner boxes</string>
+    <string name="widget_as_of">as of %1$s</string>
+    <string name="widget_join">%1$s · %2$s</string>
+    <string name="widget_wordbook_error">Couldn\'t read your Wordbook. Tap to open the Dictionary.</string>
+    <plurals name="widget_due_count">
+        <item quantity="one">%d due</item>
+        <item quantity="other">%d due</item>
+    </plurals>
+    <!-- Settings › Privacy "Home-screen widgets: counts only" is on. -->
+    <string name="widget_words_hidden">Words are hidden on the home screen. Change it in Settings › Privacy.</string>
+    <plurals name="widget_withheld">
+        <item quantity="one">%d word not shown</item>
+        <item quantity="other">%d words not shown</item>
+    </plurals>
+
+    <!-- Review & Word of the Day (card) -->
+    <string name="widget_review_prompt">Tap to recall it in Review</string>
+    <string name="widget_review_withheld">A card is due</string>
+    <string name="widget_review_box">Box %1$d of %2$d</string>
+    <string name="widget_wotd_error_title">Dictionary</string>
+    <!-- Small word-of-the-day error face: under the WORD OF THE DAY label, in
+         the headword slot, so it must stay short. -->
+    <string name="widget_wotd_error_short">Not loaded</string>
+    <string name="widget_wotd_error_body">Today\'s word couldn\'t be loaded. Tap to open the dictionary.</string>
+    <string name="widget_pos_noun">noun</string>
+    <string name="widget_pos_verb">verb</string>
+    <string name="widget_pos_adj">adjective</string>
+    <string name="widget_pos_adv">adverb</string>
+    <string name="widget_also">also: %1$s</string>
+    <string name="widget_opposite">opposite: %1$s</string>
+
+    <!-- Actions (pads and buttons) and their spoken descriptions -->
+    <string name="widget_action_look_up">Look up</string>
+    <string name="widget_action_graph">Word graph</string>
+    <string name="widget_action_graph_short">Graph</string>
+    <string name="widget_action_review">Review</string>
+    <string name="widget_action_wordbook">Wordbook</string>
+    <string name="widget_action_typing">Typing</string>
+    <string name="widget_action_culture">Culture</string>
+    <string name="widget_action_keyboard">Keyboard</string>
+    <string name="widget_search_hint">Look up a word…</string>
+    <string name="widget_cd_search">Open the dictionary to look up a word</string>
+    <string name="widget_cd_look_up_word">Look up %1$s in the dictionary</string>
+    <string name="widget_cd_graph_word">Open the word graph for %1$s</string>
+    <string name="widget_cd_graph">Open the word graph</string>
+    <string name="widget_cd_review">Open Review</string>
+    <string name="widget_cd_wordbook">Open the Wordbook</string>
+    <string name="widget_cd_typing">Open the typing speed test</string>
+    <string name="widget_cd_culture">Open the Clackpad Culture game</string>
+    <string name="widget_cd_keyboard">Open the keyboard settings</string>
+
+    <!-- Due cards (list) -->
+    <string name="widget_deck_due_now">due now</string>
+    <string name="widget_deck_cards">cards</string>
+    <string name="widget_deck_tap_review">Tap to review</string>
+    <string name="widget_deck_next">Next: %1$s</string>
+    <string name="widget_deck_nothing_due">Nothing due</string>
+    <string name="widget_deck_empty_title">No cards yet</string>
+    <string name="widget_deck_empty_body">Look up a word in the Dictionary and it joins your deck.</string>
+    <string name="widget_deck_mark_due">●</string>
+    <string name="widget_deck_mark_later">○</string>
+    <string name="widget_deck_state_due">due</string>
+    <string name="widget_deck_state_later">coming up</string>
+    <string name="widget_deck_tomorrow">tomorrow</string>
+    <plurals name="widget_deck_in_wordbook">
+        <item quantity="one">%d card in your Wordbook</item>
+        <item quantity="other">%d cards in your Wordbook</item>
+    </plurals>
+
+    <!-- Leitner boxes (progress) -->
+    <plurals name="widget_boxes_words">
+        <item quantity="one">%d word</item>
+        <item quantity="other">%d words</item>
+    </plurals>
+    <string name="widget_boxes_value">%1$d of %2$d</string>
+    <string name="widget_boxes_in_box">in box %1$d</string>
+    <string name="widget_boxes_top">%1$d of %2$d in box %3$d</string>
+    <string name="widget_box_n">Box %1$d</string>
+    <string name="widget_box_daily">daily</string>
+    <plurals name="widget_box_every_days">
+        <item quantity="one">every %d day</item>
+        <item quantity="other">every %d days</item>
+    </plurals>
+    <string name="widget_boxes_empty_title">No words yet</string>
+    <string name="widget_boxes_empty_body">Look up a word in the Dictionary to start your first box.</string>
+    <plurals name="widget_boxes_due">
+        <item quantity="one">%d due now</item>
+        <item quantity="other">%d due now</item>
+    </plurals>
+    <plurals name="widget_cd_box">
+        <item quantity="one">Box %1$d: %2$d of %3$d word</item>
+        <item quantity="other">Box %1$d: %2$d of %3$d words</item>
+    </plurals>
+
+    <!-- Widget-picker preview samples (API 31+ previewLayout only; never shown on
+         a placed widget). Real WordNet entries from assets/defs. -->
+    <string name="widget_preview_word" translatable="false">lucid</string>
+    <string name="widget_preview_sense" translatable="false">adjective · (of language) transparently clear</string>
+    <string name="widget_preview_also" translatable="false">also: limpid, pellucid, perspicuous</string>
+    <string name="widget_preview_review_word" translatable="false">ample</string>
+    <string name="widget_preview_due" translatable="false">3 due</string>
+    <string name="widget_preview_date" translatable="false">Wed 4 Nov</string>
+    <string name="widget_preview_row1" translatable="false">ample</string>
+    <string name="widget_preview_row2" translatable="false">candid</string>
+    <string name="widget_preview_row3" translatable="false">serene</string>
+    <string name="widget_preview_box2" translatable="false">due · Box 2</string>
+    <string name="widget_preview_box1" translatable="false">due · Box 1</string>
+    <string name="widget_preview_fri" translatable="false">Fri</string>
+    <string name="widget_preview_words" translatable="false">24 words</string>
+    <string name="widget_preview_top" translatable="false">5 of 24 in box 5</string>
+    <string name="widget_preview_c1" translatable="false">8</string>
+    <string name="widget_preview_c2" translatable="false">6</string>
+    <string name="widget_preview_c3" translatable="false">3</string>
+    <string name="widget_preview_c4" translatable="false">2</string>
+    <string name="widget_preview_c5" translatable="false">5</string>
+    <string name="widget_preview_b1" translatable="false">Box 1</string>
+    <string name="widget_preview_b2" translatable="false">Box 2</string>
+    <string name="widget_preview_b3" translatable="false">Box 3</string>
+    <string name="widget_preview_b4" translatable="false">Box 4</string>
+    <string name="widget_preview_b5" translatable="false">Box 5</string>
 </resources>

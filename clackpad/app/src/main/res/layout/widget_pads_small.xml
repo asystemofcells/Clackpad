@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- pads template, small (about 2x1 / 2x2): too narrow for three 48 dp pads,
+     so it collapses to the look-up bar alone; the whole widget is that one
+     tap target. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    style="@style/ClackpadWidget.Root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:gravity="center_vertical"
+    android:orientation="vertical"
+    android:paddingTop="10dp"
+    android:paddingBottom="10dp">
+
+    <LinearLayout
+        android:id="@+id/pad_search"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/widget_touch"
+        android:background="@drawable/widget_pad_background"
+        android:contentDescription="@string/widget_cd_search"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp">
+
+        <ImageView
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_search"
+            android:tint="@color/widget_sub" />
+
+        <TextView
+            style="@style/ClackpadWidget.Row"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
+            android:importantForAccessibility="no"
+            android:text="@string/widget_search_hint"
+            android:textColor="@color/widget_sub" />
+    </LinearLayout>
+</LinearLayout>

@@ -14,6 +14,7 @@
 - **Quick-pull menus:** hold a function-strip icon and pull down — a reveal blooms over the keys and shows one item at a time; sliding back up cancels, lifting commits. Per-icon specs (`QP_SPECS` in `keyboard.html`): clipboard = last 3 clips, emoji/symbols/punctuation = fine-stepped scroll through many with a position counter, one-handed = pick a mode. Shift is excluded (own press logic). Reveal style is user-selectable (Settings → Appearance → Quick-pull Reveal, `quick_pull_fx`): fog (key-colorway mist, default), glow (always white), material (keycap-colour disc growing from centre). Plain taps keep each icon's normal action. Portrait only.
 - **Phase 7 (compliance):** `docs/privacy.md` + `docs/data-safety.md` written; policy linked in Settings → About (host at `mdhv.xyz/clackpad/privacy` before submission). No input-text logging; data safety = no data collected/shared.
 - **Pro / billing:** `proUnlocked` flag + `mdhv.xyz` chin watermark logic in place; Play Billing wired for the $1 one-time unlock.
+- **Home-screen widgets (2026-11-04, `docs/widgets.md`):** five App Widgets, each with small/medium/large layouts: the original Review & Word of the Day (same class + XML, now responsive), Word of the Day, Due Cards (list), Leitner Boxes (progress), Look Up (search bar + pads into Review, Wordbook, word graph, typing test, Culture, settings). Real Wordbook/WordNet data only; own palette (day + night), no Hyle; no new permission, network or dependency; typed input never read; Wordbook words pass a headword filter (config import is untrusted), and Settings › Privacy › "Widgets: counts only" (off by default) hides them all. Pushed on every Wordbook write + one inexact alarm (10-minute window) at midnight / next card due (`updatePeriodMillis` now 0). Pure logic JVM-tested (`WidgetModelsTest`, 28 tests); **not yet seen on a device**.
 
 ## Next steps
 
@@ -23,4 +24,5 @@
 
 ## Owner-verified
 
+- Home-screen widgets: rendering, resizing, taps, redraw timing and TalkBack on the owner's launcher(s) — the checklist is in `docs/widgets.md` §Owner-verify.
 - On-device inference (Gemini Nano 5b/5c), haptics, and all IME runtime behaviour are **owner-verified on a real device** — the build env has no device/emulator and cannot exercise them.

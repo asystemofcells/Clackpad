@@ -610,6 +610,7 @@ class SettingsActivity : Activity() {
         SearchEntry("advanced", "Keep keyboard open", "Keep Keyboard Open", "perpetual always show stay dismiss collapse hide never auto-hide"),
         SearchEntry("advanced", "Backup and restore", "Backup & Restore", "export import settings save transfer config json"),
         SearchEntry("advanced", "Clackpad Pro", "Clackpad Pro", "purchase unlock premium buy upgrade billing"),
+        SearchEntry("privacy", "Widgets: counts only", null, "home screen widget launcher words hide hidden counts wordbook due cards"),
         SearchEntry("about", "About Clackpad", null, "version links privacy policy website contact apps"),
         SearchEntry("about", "Licenses & Attribution", "Licenses & Attribution", "licenses attribution wordnet princeton credits open source dictionary thesaurus"),
         // "dictionary" isn't one of SECTIONS — it's a whole separate Activity — so
@@ -3976,6 +3977,17 @@ class SettingsActivity : Activity() {
             "restarts. Note: switching away from a field also saves the draft you typed there, even " +
             "if the app kept it. Off by default."))
 
+        // Home-screen widgets (docs/widgets.md). Off by default, like everything
+        // else on this screen: the Due Cards widget and the original Review &
+        // Word of the Day widget show Wordbook words (dictionary lookups, never
+        // typed text). On = counts only. Redraws placed widgets right away.
+        add(boolCar("Widgets: counts only", ClackpadWidgets.PREF_WORDS_HIDDEN, false, d,
+            "The Due Cards and Review & Word of the Day home-screen widgets show words from your Wordbook " +
+            "(words you looked up in the Dictionary). The home screen is visible to anyone holding your phone; " +
+            "turn this on to show only how many cards are due. Off by default.") {
+            ClackpadWidgets.refreshAll(this)
+        })
+
         add(sectionHeader("Curated presets", d))
         add(hint("A short, illustrative list of well-known authenticator and password-manager apps — not exhaustive, and deliberately NOT including banking apps (too many, too regional, impossible to keep current). Checks only what's actually installed on this device; adds nothing until you confirm.", d))
         add(actionButton("Check for known sensitive apps", d) { checkCuratedPresets() })
@@ -7308,6 +7320,8 @@ class SettingsActivity : Activity() {
         try {
             val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: return
             if (!applyConfigJsonText(text)) { toast("Not a Clackpad config."); return }
+            // A config carries the Wordbook too; redraw the home-screen widgets.
+            ClackpadWidgetProvider.refreshAllAsync(this)
             toast("Settings restored.")
             recreate()
         } catch (e: Exception) { toast("Couldn't read that config file.") }
@@ -7374,7 +7388,10 @@ class SettingsActivity : Activity() {
             .setTitle("Restore this version?")
             .setMessage("Replaces ALL current settings with how they were ${relTime(ts)}. This can't be undone beyond the next checkpoint.")
             .setPositiveButton("Restore") { _, _ ->
-                if (applyConfigJsonText(json)) { toast("Settings restored."); recreate() }
+                if (applyConfigJsonText(json)) {
+                    ClackpadWidgetProvider.refreshAllAsync(this)   // Wordbook may have changed
+                    toast("Settings restored."); recreate()
+                }
                 else toast("Couldn't read that version.")
             }
             .setNegativeButton("Cancel", null)
@@ -7388,6 +7405,7 @@ class SettingsActivity : Activity() {
             .setPositiveButton("Restore Defaults") { _, _ ->
                 maybeSnapshotHistory()
                 prefs.edit().clear().apply()
+                ClackpadWidgetProvider.refreshAllAsync(this)   // clears the Wordbook too
                 toast("Settings restored to defaults.")
                 recreate()
             }

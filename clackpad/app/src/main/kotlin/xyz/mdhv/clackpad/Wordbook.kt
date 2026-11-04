@@ -13,8 +13,9 @@ import org.json.JSONObject
  *
  * Shared by DictionaryActivity (which records lookups and shows a due-count
  * badge), ReviewActivity (which reads/advances the deck) and the home-screen
- * widget (which peeks the next due word) so all three agree on one on-disk
- * shape instead of each parsing prefs their own way.
+ * widgets (which read the due queue and box counts, see docs/widgets.md) so
+ * they all agree on one on-disk shape instead of each parsing prefs their own
+ * way.
  *
  * Row shape: {"w":<word>,"t":<epochMillis added/last looked up>,
  * "b":<Leitner box 1-5>,"d":<epochMillis next due>}. Rows written before
@@ -33,6 +34,10 @@ object Wordbook {
     private val DAY_MS = 24L * 60 * 60 * 1000
 
     data class Entry(val word: String, val addedAt: Long, val box: Int, val dueAt: Long)
+
+    /** Days between reviews for a box (1-5), for the Leitner-boxes widget's
+     *  row labels. Read-only view of [INTERVAL_DAYS]. */
+    fun intervalDays(box: Int): Int = INTERVAL_DAYS[box.coerceIn(1, BOX_COUNT) - 1]
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -56,8 +61,19 @@ object Wordbook {
      *  keep rendering untouched fields it doesn't otherwise care about). */
     fun rows(context: Context): JSONArray = loadRaw(context)
 
-    fun loadEntries(context: Context): List<Entry> {
-        val arr = loadRaw(context)
+    fun loadEntries(context: Context): List<Entry> = entriesOf(loadRaw(context))
+
+    /** Like [loadEntries], but throws when a stored Wordbook is present and is
+     *  not a JSON array (for example a config import that cut the string short),
+     *  instead of reading it as empty. The home-screen widgets use this so they
+     *  can say "Couldn't read your Wordbook" rather than "No cards yet". A
+     *  missing pref is still an empty Wordbook. */
+    fun loadEntriesStrict(context: Context): List<Entry> {
+        val raw = prefs(context).getString(KEY, null) ?: return emptyList()
+        return entriesOf(JSONArray(raw))
+    }
+
+    private fun entriesOf(arr: JSONArray): List<Entry> {
         val out = ArrayList<Entry>(arr.length())
         for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { o -> toEntry(o)?.let(out::add) }
         return out
