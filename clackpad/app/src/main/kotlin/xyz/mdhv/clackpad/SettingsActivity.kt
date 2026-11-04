@@ -273,6 +273,16 @@ class SettingsActivity : Activity() {
         // recoverable crash into an unrecoverable one. getSharedPreferences is a
         // cheap, side-effect-free call that cannot itself be the thing that died.
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // ROUND 30: after a crash LOOP, SafeMode has already switched off extensions, the theme and analytics (from
+        // ClackpadApp.onCreate); say so once, in front of the ordinary recovery screen.
+        val safeNotice = runCatching { SafeMode.noticeDue(this) }.getOrDefault(false)
+        // Marked seen BEFORE it is shown: a notice that itself failed to start must not come back on every launch.
+        if (safeNotice) runCatching { SafeMode.markNoticeSeen(this) }
+        if (safeNotice && runCatching { startActivity(Intent(this, SafeModeActivity::class.java)) }.isSuccess) {
+            recoveringFromCrash = true
+            finish()
+            return
+        }
         val recovering = runCatching {
             CrashRecovery.maybeShowRecovery(this, appLabel = "Clackpad", contactEmail = SUPPORT_EMAIL)
         }.onFailure {
