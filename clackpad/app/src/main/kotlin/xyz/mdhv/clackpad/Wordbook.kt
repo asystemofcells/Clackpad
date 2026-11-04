@@ -3,6 +3,7 @@ package xyz.mdhv.clackpad
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONArray
 import org.json.JSONObject
@@ -214,12 +215,35 @@ object Wordbook {
 
     @Volatile private var helper: Helper? = null
 
+    @Volatile private var checked = false
+
     private fun db(context: Context): SQLiteDatabase {
         val h = helper ?: synchronized(this) {
             helper ?: Helper(context.applicationContext).also { helper = it }
         }
+        val d = try { h.writableDatabase } catch (e: SQLiteException) {
+            if (!DbRecovery.isDamage(e)) throw e
+            return parkAndReopen(context)
+        }
+        if (!checked) {
+            if (!DbRecovery.healthy(d, "SELECT word FROM $TABLE LIMIT 1")) return parkAndReopen(context)
+            checked = true
+        }
+        return d
+    }
+
+    /** A damaged file is renamed to wordbook.db.bad and the deck starts empty (see [DbRecovery]). */
+    @Synchronized private fun parkAndReopen(context: Context): SQLiteDatabase {
+        runCatching { helper?.close() }
+        helper = null
+        DbRecovery.park(context.applicationContext, DB_NAME)
+        val h = Helper(context.applicationContext).also { helper = it }
+        checked = true
         return h.writableDatabase
     }
+
+    /** True once after the deck had to be started afresh because its file was damaged; the Dictionary screen mentions it. */
+    fun takeRecoveryNotice(context: Context): Boolean = DbRecovery.take(context.applicationContext, DB_NAME)
 
     /**
      * Test-only seam: drops the cached [Helper] (closing its connection
@@ -236,6 +260,7 @@ object Wordbook {
     internal fun closeForTest() {
         runCatching { helper?.close() }
         helper = null
+        checked = false
     }
 
     private fun valuesFor(

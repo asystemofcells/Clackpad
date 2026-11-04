@@ -9588,7 +9588,7 @@ class SettingsActivity : Activity() {
             when (v) {
                 is Boolean -> { item.put("t", "b"); item.put("v", v) }
                 is Int     -> { item.put("t", "i"); item.put("v", v) }
-                is Float   -> { item.put("t", "f"); item.put("v", v.toDouble()) }
+                is Float   -> { if (!v.isFinite()) continue; item.put("t", "f"); item.put("v", v.toDouble()) }   // JSON has no NaN: put() would throw and the whole export with it
                 is Long    -> { item.put("t", "l"); item.put("v", v) }
                 is String  -> { item.put("t", "s"); item.put("v", v) }
                 else -> continue
@@ -9834,6 +9834,7 @@ class SettingsActivity : Activity() {
             }
         }
         e.apply()
+        PrefSanitizer.sanitize(prefs)   // a file can carry NaN, or a number far outside a slider's range
         if (wrongType > 0) {
             toast(if (wrongType == 1) "1 setting in this file was ignored (wrong type)."
                   else "$wrongType settings in this file were ignored (wrong type).")

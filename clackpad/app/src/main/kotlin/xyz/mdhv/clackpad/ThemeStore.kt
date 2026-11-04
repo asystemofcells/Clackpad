@@ -50,6 +50,7 @@ class ThemeStore(private val dir: File) {
     fun loadAll(): Int {
         var n = 0
         dir.listFiles { f -> f.name.endsWith(EXT) }?.sortedBy { it.name }?.take(MAX_INSTALLED)?.forEach { f ->
+            if (f.length() > ThemeLimits.MAX_BUNDLE_BYTES) return@forEach   // never read a planted multi-GB file into memory
             val r = runCatching { ThemeParser.parseBundle(f.readBytes()) }.getOrNull()
             val p = r?.pack
             if (p != null && ThemeRegistry.register(p, ThemeSource.IMPORTED)) n++

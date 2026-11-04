@@ -206,10 +206,32 @@ class AnalyticsStore(
     @Volatile private var helper: Helper? = null
     private fun db(): SQLiteDatabase {
         val h = helper ?: synchronized(lock) { helper ?: Helper().also { helper = it } }
-        return h.writableDatabase
+        val d = try { h.writableDatabase } catch (e: android.database.sqlite.SQLiteException) {
+            if (!DbRecovery.isDamage(e)) throw e
+            return parkAndReopen()
+        }
+        if (!checked) {
+            if (!DbRecovery.healthy(d, "SELECT n FROM c LIMIT 1")) return parkAndReopen()
+            checked = true
+        }
+        return d
     }
 
-    fun close() { synchronized(lock) { runCatching { helper?.close() }; helper = null } }
+    @Volatile private var checked = false
+
+    /** A damaged analytics.db is renamed to analytics.db.bad and the history starts empty (see [DbRecovery]). */
+    private fun parkAndReopen(): SQLiteDatabase = synchronized(lock) {
+        runCatching { helper?.close() }
+        helper = null
+        DbRecovery.park(app, dbName)
+        checked = true
+        Helper().also { helper = it }.writableDatabase
+    }
+
+    /** True once after the history had to be started afresh because its file was damaged. */
+    fun takeRecoveryNotice(): Boolean = DbRecovery.take(app, dbName)
+
+    fun close() { synchronized(lock) { runCatching { helper?.close() }; helper = null; checked = false } }
 
     /** Is there a database file on disk at all (used by tests and the "size" line)? */
     fun file(): File = app.getDatabasePath(dbName)

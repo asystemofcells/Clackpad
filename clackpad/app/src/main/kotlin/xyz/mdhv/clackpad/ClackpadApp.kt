@@ -47,6 +47,9 @@ class ClackpadApp : android.app.Application() {
         super.onCreate()
         runCatching { CrashRecovery.install(this, appLabel = "Clackpad") }
             .onFailure { android.util.Log.e("Clackpad", "CrashRecovery.install failed", it) }
+        // A value of the wrong type (a restored backup, an import) would make getInt/getBoolean throw on the keyboard's
+        // first read; drop those before any component reads a pref.
+        runCatching { PrefSanitizer.sanitize(getSharedPreferences("clackpad_prefs", MODE_PRIVATE)) }
         // POST-MORTEM P1 — before anything else can run, ask the OS what killed us
         // last time. Cheap: with no liveness stamp (the ordinary case) it returns
         // after a single prefs read, without touching ActivityManager at all.
