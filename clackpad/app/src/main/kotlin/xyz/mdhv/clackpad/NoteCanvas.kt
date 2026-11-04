@@ -259,7 +259,7 @@ object CanvasJson {
 
     /** Null when [text] is not a canvas document at all. Unknown keys and newer versions are read as far as they go. */
     fun parse(text: String): CanvasState? {
-        val root = try { JSONObject(text) } catch (e: JSONException) { return null }
+        val root = try { JSONObject(text) } catch (e: JSONException) { return null } catch (e: StackOverflowError) { return null }
         val cards = LinkedHashMap<String, CanvasCard>()
         val arr = root.optJSONArray("cards") ?: JSONArray()
         for (i in 0 until arr.length()) {

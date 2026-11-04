@@ -25,9 +25,13 @@ object ThemeDtcg {
         val warnings = ArrayList<String>()
         val tokens = try { JSONObject(tokensJson) } catch (e: JSONException) {
             return ThemeResult(null, listOf("tokens: not valid JSON"), warnings)
+        } catch (e: StackOverflowError) {
+            return ThemeResult(null, listOf("tokens: nested too deeply"), warnings)
         }
         val map = try { JSONObject(mapping) } catch (e: JSONException) {
             return ThemeResult(null, listOf("mapping: not valid JSON"), warnings)
+        } catch (e: StackOverflowError) {
+            return ThemeResult(null, listOf("mapping: nested too deeply"), warnings)
         }
         val pack = JSONObject().put("format", ThemeLimits.FORMAT)
         map.optJSONObject("meta")?.let { m ->

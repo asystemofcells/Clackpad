@@ -68,6 +68,9 @@ object DeviceParityHarness {
         f.container.layout(0, 0, w, h)
     }
 
+    /** Optional hook run between the prefs seeding and the service's first read (InputFuzzPrefsTest runs PrefSanitizer here). */
+    @Volatile var afterSeed: ((SharedPreferences) -> Unit)? = null
+
     /** [seedPrefs] runs on a cleared `clackpad_prefs` before the service is
      *  created, so anything the service reads in `onCreate` (clip history,
      *  emoji recents, …) can be seeded there. */
@@ -79,6 +82,7 @@ object DeviceParityHarness {
         val app = RuntimeEnvironment.getApplication()
         val prefs = app.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
         prefs.edit().clear().also(seedPrefs).commit()
+        afterSeed?.invoke(prefs)   // round 30: lets a test run what ClackpadApp.onCreate does (PrefSanitizer) between the restore and the first read
         val service = Robolectric.buildService(HorizKeebService::class.java).create().get()
 
         val container = FrameLayout(service)

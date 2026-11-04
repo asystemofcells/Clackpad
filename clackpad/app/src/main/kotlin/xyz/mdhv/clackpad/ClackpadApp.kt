@@ -50,6 +50,9 @@ class ClackpadApp : android.app.Application() {
         runCatching {
             CrashRecovery.install(this, appLabel = "Clackpad", sanitizer = CrashRedactor.sanitizer(this), contextWrapper = AppLocale::wrap)
         }.onFailure { android.util.Log.e("Clackpad", "CrashRecovery.install failed", it) }
+        // A value of the wrong type (a restored backup, an import) would make getInt/getBoolean throw on the keyboard's
+        // first read; drop those before any component reads a pref.
+        runCatching { PrefSanitizer.sanitize(getSharedPreferences("clackpad_prefs", MODE_PRIVATE)) }
         // Chained in front of the module's handler: marks a crash that came from an extension or a theme, so the NEXT
         // start can switch that one off (see CrashAttribution). A marker-file check and a directory listing of names
         // are the whole cost of the two calls below on an ordinary start.

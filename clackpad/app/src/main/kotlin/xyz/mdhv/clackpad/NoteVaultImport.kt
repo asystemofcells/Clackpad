@@ -148,7 +148,7 @@ object NoteVaultImport {
     fun readZip(stream: InputStream): List<Entry> {
         val out = ArrayList<Entry>()
         var total = 0L
-        ZipInputStream(stream).use { zin ->
+        try { ZipInputStream(stream).use { zin ->
             while (out.size < MAX_FILES) {
                 val e = zin.nextEntry ?: break
                 if (e.isDirectory || !isNoteFile(e.name.replace('\\', '/'))) continue
@@ -168,6 +168,8 @@ object NoteVaultImport {
                 val path = e.name.replace('\\', '/')
                 out += Entry(path, if (tooBig) NoteImport.Result.Refused("too large") else NoteImport.decode(buf.toByteArray()))
             }
+        } } catch (e: IllegalArgumentException) {
+            throw java.io.IOException("corrupt zip", e)   // ZipInputStream raises this for an entry name that is not valid UTF-8
         }
         return out
     }

@@ -260,6 +260,8 @@ object ThemeParser {
             }
         } catch (e: java.io.IOException) {
             return ThemeResult(null, listOf("not a readable .cptheme archive"), warnings)
+        } catch (e: IllegalArgumentException) {
+            return ThemeResult(null, listOf("not a readable .cptheme archive"), warnings)   // an entry name that is not valid UTF-8
         }
         val j = json ?: return ThemeResult(null, listOf("theme.json missing from the archive"), warnings)
         val r = parseJson(j, images)
@@ -275,6 +277,8 @@ object ThemeParser {
         }
         val root = try { JSONObject(text) } catch (e: JSONException) {
             return ThemeResult(null, listOf("not valid JSON"), warnings)
+        } catch (e: StackOverflowError) {
+            return ThemeResult(null, listOf("nested too deeply"), warnings)
         }
         val c = Ctx(errors, warnings)
         c.known(root, "", setOf("format", "id", "name", "author", "version", "description", "palette", "keys", "board", "glow", "type", "motion"))

@@ -778,4 +778,6 @@
     <string name="safe_undo">Desactivar el modo seguro</string>
     <string name="safe_undone">El modo seguro está desactivado. Todo vuelve a estar como estaba.</string>
     <string name="safe_history">Historial de fallos</string>
+    <string name="wordbook_recovered">Tus palabras guardadas estaban dañadas, así que se apartó el archivo y la lista empieza de cero.</string>
+    <string name="analytics_recovered">Tus estadísticas de escritura estaban dañadas, así que se apartó el archivo y el historial empieza de cero.</string>
 </resources>

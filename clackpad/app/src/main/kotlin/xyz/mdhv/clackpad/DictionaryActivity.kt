@@ -253,6 +253,8 @@ class DictionaryActivity : Activity() {
     // the badge is recomputed on every return here rather than cached.
     override fun onResume() {
         super.onResume()
+        // A damaged wordbook.db was set aside as .bad and the deck started fresh: say so once, calmly.
+        if (Wordbook.takeRecoveryNotice(this)) android.widget.Toast.makeText(this, R.string.wordbook_recovered, android.widget.Toast.LENGTH_LONG).show()
         refreshReviewBadge()
         wordDriftView?.takeIf { it.visibility == View.VISIBLE && landingContentView != null }?.resume()
     }

@@ -110,6 +110,8 @@ object ExtensionPackageReader {
             return reject("corrupt zip data")
         } catch (e: java.io.IOException) {
             return reject("corrupt zip data")
+        } catch (e: IllegalArgumentException) {
+            return reject("corrupt zip data")   // ZipInputStream throws this for an entry name that is not valid UTF-8
         }
         if (files.keys != cds.map { it.name }.toSet()) return reject("the zip directory and its entries disagree")
 
@@ -146,7 +148,7 @@ object ExtensionPackageReader {
         val n = if (isDir) name.dropLast(1) else name
         if (n.isEmpty()) return "has an empty name"
         if (name.length > ExtensionLimits.MAX_PATH_CHARS) return "has a path longer than ${ExtensionLimits.MAX_PATH_CHARS} characters"
-        if (n.startsWith("/") || n.contains('\\') || n.contains(':') || n.any { it < ' ' || it == '\u007f' }) return "is not a safe relative path"
+        if (n.startsWith("/") || n.contains('\\') || n.contains(':') || n.any { it < ' ' || it == '\u007f' || Character.getType(it) == Character.FORMAT.toInt() }) return "is not a safe relative path"   // FORMAT = bidi overrides, zero-width marks
         if (n.split('/').any { it == ".." || it == "." || it.isEmpty() }) return "uses a path traversal or empty segment"
         if (!isDir) {
             val parts = n.substringAfterLast('/').split('.').drop(1).map { it.lowercase() }

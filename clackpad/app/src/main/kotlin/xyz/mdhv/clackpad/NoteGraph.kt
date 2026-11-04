@@ -111,11 +111,14 @@ class NoteGraph private constructor(val nodes: List<NoteNode>, val edges: List<N
 
             val nodes = ArrayList<NoteNode>()
             val used = HashSet<String>()
+            val nextSuffix = HashMap<String, Int>()   // resumes the " (n)" search, so 30k identical titles are not quadratic
             fun unique(raw: String): String {
                 val base = clean(raw).ifEmpty { "Untitled" }
                 var label = base
-                var n = 2
+                val key = base.lowercase(Locale.ROOT)
+                var n = nextSuffix[key] ?: 2
                 while (!used.add(label.lowercase(Locale.ROOT))) label = "$base ($n)".also { n++ }
+                nextSuffix[key] = n
                 return label
             }
 

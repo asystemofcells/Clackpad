@@ -113,10 +113,12 @@ object NoteText {
         val out = ArrayList<Mark>()
         val links = ArrayList<IntRange>()
         for (m in LINK.findAll(text)) { out += Mark(m.range.first, m.range.last + 1, true); links += m.range }
+        var li = 0   // both match lists ascend, so one moving index replaces a scan of every link per tag (quadratic on a 2 MB note)
         for (m in TAG.findAll(text)) {
             val tag = m.groupValues[1]
             if (tag.length > TAG_MAX || tag.none { it.isLetter() }) continue
-            if (links.any { m.range.first in it }) continue
+            while (li < links.size && links[li].last < m.range.first) li++
+            if (li < links.size && m.range.first in links[li]) continue
             out += Mark(m.range.first, m.range.last + 1, false)
         }
         return out.sortedBy { it.start }

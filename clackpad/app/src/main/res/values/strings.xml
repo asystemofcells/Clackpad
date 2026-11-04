@@ -792,4 +792,6 @@
     <string name="safe_undo">Turn safe mode off</string>
     <string name="safe_undone">Safe mode is off. Everything is back as it was.</string>
     <string name="safe_history">Crash history</string>
+    <string name="wordbook_recovered">Your saved words were damaged, so the file was set aside and the list starts fresh.</string>
+    <string name="analytics_recovered">Your typing statistics were damaged, so the file was set aside and the history starts fresh.</string>
 </resources>

@@ -53,12 +53,27 @@ enum class ExtEscape { TEXT, URI, FILENAME }
  *  - A variable the host does not define is rejected at validation; at run time an unresolved name expands to "".
  */
 object ExtTemplateEngine {
-    private val TOKEN = Regex("""\{\{\s*([^{}]*?)\s*\}\}""")
+    private val TOKEN = Regex("""\{\{([^{}]*)\}\}""")   // not `\s*(..*?)\s*`: that is cubic on "{{" + spaces (see ExtTemplate)
     const val MAX_TEXT = 100_000
     const val MAX_URI = 8_000
 
-    fun expand(template: String, escape: ExtEscape, resolve: (String) -> String?): String =
-        TOKEN.replace(sections(template, resolve)) { m -> escape(resolve(m.groupValues[1]).orEmpty(), escape) }
+    /**
+     * The output is cut at [MAX_TEXT] + 1 characters: every caller refuses anything over its own cap (all at most
+     * [MAX_TEXT]), so a short template with many tokens cannot multiply a 100 KB value into hundreds of MB.
+     */
+    fun expand(template: String, escape: ExtEscape, resolve: (String) -> String?): String {
+        val src = sections(template, resolve)
+        val sb = StringBuilder(minOf(src.length, MAX_TEXT) + 16)
+        var last = 0
+        for (m in TOKEN.findAll(src)) {
+            sb.append(src, last, m.range.first); last = m.range.last + 1
+            if (sb.length > MAX_TEXT) break
+            sb.append(escape(resolve(ExtTemplate.trimWs(m.groupValues[1])).orEmpty(), escape))
+            if (sb.length > MAX_TEXT) break
+        }
+        if (sb.length <= MAX_TEXT) sb.append(src, last, src.length)
+        return if (sb.length > MAX_TEXT + 1) sb.substring(0, MAX_TEXT + 1) else sb.toString()
+    }
 
     private val SECTION = Regex("""\{\{\s*([#^/]config\.[a-z][A-Za-z0-9_]{0,31}(?:=[A-Za-z0-9_-]{1,40})?)\s*\}\}""")
 
@@ -102,11 +117,22 @@ object ExtTemplateEngine {
 
     fun fileName(s: String): String {
         // Also drops [ ] # ^, which a vault's links cannot contain. A long name keeps its extension (a note must end in .md).
-        val c = s.map { if (it < ' ' || it in "/\\:*?\"<>|[]#^") ' ' else it }.joinToString("")
-            .replace(Regex("\\s+"), " ").trim().trimStart('.')
+        // Controls, DEL, and invisible format characters (bidi overrides, zero-width marks) cannot disguise a name; a lone
+        // surrogate would be written as '?', so it goes too.
+        val sb = StringBuilder(s.length)
+        for ((i, ch) in s.withIndex()) {
+            val paired = (Character.isHighSurrogate(ch) && i + 1 < s.length && Character.isLowSurrogate(s[i + 1])) ||
+                (Character.isLowSurrogate(ch) && i > 0 && Character.isHighSurrogate(s[i - 1]))
+            val bad = ch < ' ' || ch == '\u007f' || ch in "/\\:*?\"<>|[]#^" || Character.getType(ch) == Character.FORMAT.toInt() ||
+                ((Character.isHighSurrogate(ch) || Character.isLowSurrogate(ch)) && !paired)
+            sb.append(if (bad) ' ' else ch)
+        }
+        val c = sb.toString().replace(Regex("\\s+"), " ").trim().trimStart { it == '.' || it == ' ' }   // "../x" becomes "x", not a hidden ".. x"
+        // A cut never lands between the halves of an emoji.
+        fun cut(t: String, n: Int) = if (n in 1 until t.length && Character.isHighSurrogate(t[n - 1])) t.take(n - 1) else t.take(n)
         val dot = c.lastIndexOf('.')
         val keep = if (c.length > 80 && dot > 0 && c.length - dot <= 6) c.length - dot else 0
-        return if (keep > 0) c.take(80 - keep).trim() + c.substring(dot) else c.take(80).trim()
+        return if (keep > 0) cut(c, 80 - keep).trim() + c.substring(dot) else cut(c, 80).trim()
     }
 }
 

@@ -778,4 +778,6 @@
     <string name="safe_undo">Abgesicherten Modus beenden</string>
     <string name="safe_undone">Der abgesicherte Modus ist beendet. Alles ist wieder wie zuvor.</string>
     <string name="safe_history">Absturzverlauf</string>
+    <string name="wordbook_recovered">Deine gespeicherten Wörter waren beschädigt. Die Datei wurde beiseitegelegt und die Liste beginnt neu.</string>
+    <string name="analytics_recovered">Deine Tippstatistik war beschädigt. Die Datei wurde beiseitegelegt und der Verlauf beginnt neu.</string>
 </resources>

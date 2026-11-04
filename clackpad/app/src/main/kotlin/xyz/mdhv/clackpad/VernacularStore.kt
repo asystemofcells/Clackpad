@@ -133,7 +133,7 @@ object VernacularStore {
      * once per change instead of once per keystroke. The returned object is SHARED — never mutate it.
      */
     fun loadCached(prefs: SharedPreferences): JSONObject {
-        val raw = prefs.getString(PREF_KEY, "{}") ?: "{}"
+        val raw = runCatching { prefs.getString(PREF_KEY, "{}") }.getOrNull() ?: "{}"   // per keystroke: a wrong-typed pref must not throw
         val hit = cachedStore
         if (hit != null && raw === cachedRaw) return hit
         val parsed = runCatching { JSONObject(raw) }.getOrDefault(JSONObject())

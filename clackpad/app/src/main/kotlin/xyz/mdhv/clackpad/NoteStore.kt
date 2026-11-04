@@ -36,6 +36,7 @@ class NoteStore(val dir: File, private val clock: () -> Long = System::currentTi
         private const val TMP = ".tmp"
         private const val TRASH = ".trash"
         private const val CANVAS_FILE = ".canvas.json"
+        private const val CANVAS_MAX_BYTES = 8L * 1024 * 1024
 
         @Volatile private var shared: NoteStore? = null
 
@@ -63,7 +64,8 @@ class NoteStore(val dir: File, private val clock: () -> Long = System::currentTi
     fun recover(): Int = synchronized(lock) {
         var n = 0
         dir.listFiles()?.forEach { f ->
-            if (f.isFile && f.name.endsWith(NoteFormat.EXT + TMP)) {
+            if (f.isFile && f.name == CANVAS_FILE + TMP) { f.delete(); n++ }   // a canvas save that died before its rename: the old sidecar is intact
+            else if (f.isFile && f.name.endsWith(NoteFormat.EXT + TMP)) {
                 val real = File(dir, f.name.removeSuffix(TMP))
                 if (real.exists()) f.delete() else f.renameTo(real)
                 n++
@@ -201,8 +203,10 @@ class NoteStore(val dir: File, private val clock: () -> Long = System::currentTi
     fun loadCanvas(): CanvasState = synchronized(lock) {
         val f = canvasFile
         if (!f.isFile) return CanvasState()
-        val text = runCatching { String(f.readBytes(), StandardCharsets.UTF_8) }.getOrNull()
-        CanvasJson.parse(text.orEmpty()) ?: run {
+        // A board is a few KB per hundred cards; anything past the cap is damage, parked without being read into memory.
+        val text = if (f.length() > CANVAS_MAX_BYTES) null else runCatching { String(f.readBytes(), StandardCharsets.UTF_8) }.getOrNull()
+        val parsed = try { CanvasJson.parse(text.orEmpty()) } catch (e: StackOverflowError) { null }   // pathologically nested JSON
+        parsed ?: run {
             runCatching { Files.move(f.toPath(), File(dir, "$CANVAS_FILE.bad").toPath(), StandardCopyOption.REPLACE_EXISTING) }
             CanvasState()
         }
