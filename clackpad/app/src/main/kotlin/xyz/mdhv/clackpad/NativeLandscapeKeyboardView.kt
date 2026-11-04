@@ -1228,9 +1228,12 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
 
     /** Hands the real candidates (the typed word excluded) to the frets. Only reached with a surface configured. */
     private fun fretFeed() {
-        if (fretSurface.layoutStale) buildFretLayout()
-        val from = if (suggHasVerbatim) 1 else 0
-        fretSurface.update(if (from >= suggestions.size) emptyList() else suggestions.subList(from, suggestions.size), prefix.length)
+        Containment.guardOr(Containment.Feature.FRETS, { fretSurface.disable() }) {
+            if (fretSurface.layoutStale) buildFretLayout()
+            val from = if (suggHasVerbatim) 1 else 0
+            fretSurface.update(if (from >= suggestions.size) emptyList() else suggestions.subList(from, suggestions.size), prefix.length)
+            true
+        }
         notifyA11yKeysChanged()
     }
 
@@ -1239,6 +1242,10 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      * chrome frame frets after them carry no words) and, per letter, the bar above its row in its own half.
      */
     private fun buildFretLayout() {
+        Containment.guardOr(Containment.Feature.FRETS, { fretSurface.disable() }) { buildFretLayoutUnguarded(); true }
+    }
+
+    private fun buildFretLayoutUnguarded() {
         val g = geometry
         val lb = IntArray(26) { -1 }
         val lc = FloatArray(26)
@@ -4682,7 +4689,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             if (prefix.isEmpty()) { prefixLeadCap = false; rightFragment = "" }
             listener?.onPrefixChanged(prefix)
         }
-        if (tail.isNotEmpty()) tail = tail.dropLast(1)
+        if (tail.isNotEmpty()) tail = tail.dropLast(if (tail.length >= 2 && Character.isLowSurrogate(tail.last()) && Character.isHighSurrogate(tail[tail.length - 2])) 2 else 1)   // a 4-byte emoji is ONE backspace
         // keyboard.html's doDeleteBack re-arms auto-cap after every ordinary backspace
         // ("after deleting back to a sentence start / empty field, the next letter should
         // capitalise again") — without it the one-shot spent by the first typed letter was

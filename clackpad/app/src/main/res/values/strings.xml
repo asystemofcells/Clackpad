@@ -764,4 +764,5 @@
     <string name="ext_perm_net">Connects to %1$s (pages only)</string>
     <string name="ext_perm_unknown">Unknown permission: %1$s</string>
     <string name="fret_suggestion_cd">Suggestion: %1$s</string>
+    <string name="note_save_failed">Couldn\'t save this note: storage is full. Your text is still here.</string>
 </resources>

@@ -332,18 +332,23 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
     private fun analyticsLang(word: String): String =
         LangGuess.of(word, { autocorrect.wordSet().contains(it) && it !in analyticsPersonal && it !in analyticsLang2Only }, lang2) { it in analyticsLang2Only }
 
-    private fun analyticsWord(word: String) { analytics.wordTyped(word, analyticsLang(word)) }
+    /** Analytics is optional: a throw (the collector, the language guess, a dictionary read it triggers) must never cut a commit short. */
+    private inline fun analyticsSafe(block: () -> Unit) = Containment.guard(Containment.Feature.ANALYTICS, Unit, block)
+
+    private fun analyticsWord(word: String) = analyticsSafe { analytics.wordTyped(word, analyticsLang(word)) }
 
     /** The user reverted [to] back to [from]: counted as a reverted spelling fix, never for a casing/brand fix. */
     private fun noteRevert(from: String, to: String) {
         if (!lastFixWasTypo) return
-        analytics.spellingFix(from.lowercase(), to.lowercase(), true)
-        analytics.wordReverted(from.lowercase(), to.lowercase())
+        analyticsSafe {
+            analytics.spellingFix(from.lowercase(), to.lowercase(), true)
+            analytics.wordReverted(from.lowercase(), to.lowercase())
+        }
     }
 
     /** A suggestion-strip tap typed [word] after [typedPrefixLen] typed letters: a word typed, and keystrokes saved. */
     fun analyticsSuggestionPicked(word: String, typedPrefixLen: Int) {
-        analytics.suggestionTaken(word, typedPrefixLen)
+        analyticsSafe { analytics.suggestionTaken(word, typedPrefixLen) }
         val w = word.trim().lowercase()
         if (w.isNotEmpty()) analyticsWord(w)
     }
@@ -1061,7 +1066,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         if (out == orig) { analyticsWord(word); return }
         // Analytics: the corrected word is what was typed; only a spelling fix (not casing/brand) is a "mistake".
         lastFixWasTypo = kind == FixKind.TYPO
-        if (lastFixWasTypo) analytics.spellingFix(orig.lowercase(), out.lowercase(), false)
+        if (lastFixWasTypo) analyticsSafe { analytics.spellingFix(orig.lowercase(), out.lowercase(), false) }
         analyticsWord(out.lowercase())
         // glide-wipes-recovery-ledger — expectSuffix (typo+breaker) is a
         // loss, out+breaker is the corrected keyboard-authored text; see
@@ -1319,6 +1324,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         val snip = matchSnippet(tail)
         if (snip != null) { applySnippet(snip, tail); return true }
         if (prefix.isNotEmpty()) return false   // a genuine word boundary — caller finalises it normally
+        if (verbatimField) return false   // an address, a password or code is left exactly as typed: "  " stays two spaces
         if (!dblSpaceOn || dblSpaceMark == null || dblSpaceMark != tail.takeLast(DBLSP_TAIL)) return false
         val dsSrc = host.textBeforeCursor(2).ifEmpty { tail.takeLast(2) }
         if (!DOUBLE_SPACE_RE.containsMatchIn(dsSrc)) return false
@@ -1359,7 +1365,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         }
         host.apply(ops)
         host.feedback("action")
-        analytics.snippet(snip.k)
+        analyticsSafe { analytics.snippet(snip.k) }
         // The caret may now sit INSIDE finalText (a {cursor} marker moved it
         // back) — the tail mirror must only carry what precedes it, not the
         // whole expansion.

@@ -208,12 +208,15 @@ class NativeToolsPanel(
         private var extGen = -1
         private var extCache: List<NavTabSpec> = emptyList()
         private fun extSpecs(): List<NavTabSpec> {
-            val g = ExtensionRegistry.generation
-            if (g != extGen) {
-                extCache = ExtensionRegistry.toolsTabs().map { NavTabSpec(it.navId, it.tab.title, textIcon = it.tab.icon) }
-                extGen = g
+            if (Containment.isDisabled(Containment.Feature.EXTENSION_TAB)) return emptyList()
+            return Containment.guard(Containment.Feature.EXTENSION_TAB, emptyList()) {
+                val g = ExtensionRegistry.generation
+                if (g != extGen) {
+                    extCache = ExtensionRegistry.toolsTabs().map { NavTabSpec(it.navId, it.tab.title, textIcon = it.tab.icon) }
+                    extGen = g
+                }
+                extCache
             }
-            return extCache
         }
 
         /**
@@ -433,8 +436,10 @@ class NativeToolsPanel(
     fun open(tab: String, suppressNav: Boolean = false, pinInNav: Boolean = false) {
         navSuppressed = suppressNav
         // Extensions: one stat of the snapshot file when the panel opens, never on the typing path.
-        ExtensionRegistry.attach(context.filesDir)
-        ExtensionRegistry.refreshIfChanged()
+        Containment.guard(Containment.Feature.EXTENSION_TAB, Unit) {
+            ExtensionRegistry.attach(context.filesDir)
+            ExtensionRegistry.refreshIfChanged()
+        }
         if (pinInNav && !suppressNav && !listedInNav(tab) && specFor(tab) != null) pinnedTabId = tab
         revealPending = landscape
         switchTabInternal(tab)
@@ -667,8 +672,12 @@ class NativeToolsPanel(
         currentTabId = id
         currentTabView?.let { removeView(it) }
         val factory = registry[id]
-        val extTab = if (factory == null && id.startsWith(ExtensionRegistry.NAV_PREFIX)) ExtensionRegistry.tab(id) else null
-        val view = (if (extTab != null) ExtensionToolsTabView(context, host, TabEnv(), extTab) else factory?.create(context, host, TabEnv()))
+        // An extension's tab is optional: a throw while finding or building it leaves the "coming soon" placeholder, not a dead keyboard.
+        val extView: View? = if (factory == null && id.startsWith(ExtensionRegistry.NAV_PREFIX))
+            Containment.guard(Containment.Feature.EXTENSION_TAB, null as View?) {
+                ExtensionRegistry.tab(id)?.let { ExtensionToolsTabView(context, host, TabEnv(), it) }
+            } else null
+        val view = (extView ?: factory?.create(context, host, TabEnv()))
             ?: emptyMessageView("Coming to the native keyboard soon")
         currentTabView = view
         // drawChild clips each child itself; only a bleeding tab needs the

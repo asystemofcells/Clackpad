@@ -54,10 +54,13 @@ object NoteImporter {
         return when (result) {
             is NoteImport.Result.Refused -> Outcome.Refused(result.reason)
             is NoteImport.Result.Ok -> {
-                val note = store.create(result.text, mapOf(
-                    NoteFormat.KEY_TITLE to NoteImport.titleFor(name),
-                    NoteFormat.KEY_SOURCE to key,
-                )) ?: return Outcome.Refused("That file is too large for a note.")
+                val note = try {
+                    store.create(result.text, mapOf(
+                        NoteFormat.KEY_TITLE to NoteImport.titleFor(name),
+                        NoteFormat.KEY_SOURCE to key,
+                    ))
+                } catch (e: java.io.IOException) { return Outcome.Refused("There is not enough free space to save that.") }
+                    ?: return Outcome.Refused("That file is too large for a note.")
                 Outcome.Imported(note, existing = false)
             }
         }
@@ -67,7 +70,8 @@ object NoteImporter {
     fun importText(context: Context, text: String, store: NoteStore = NoteStore.forContext(context)): Outcome {
         val clean = JotCapture.normalize(text)
         if (clean.isEmpty()) return Outcome.Refused("Nothing to save.")
-        val note = store.create(clean) ?: return Outcome.Refused("That text is too large for a note.")
+        val note = try { store.create(clean) } catch (e: java.io.IOException) { return Outcome.Refused("There is not enough free space to save that.") }
+            ?: return Outcome.Refused("That text is too large for a note.")
         return Outcome.Imported(note, existing = false)
     }
 

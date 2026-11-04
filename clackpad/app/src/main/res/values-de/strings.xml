@@ -750,4 +750,5 @@
     <string name="ext_perm_net">Verbindet mit %1$s (nur Seiten)</string>
     <string name="ext_perm_unknown">Unbekannte Berechtigung: %1$s</string>
     <string name="fret_suggestion_cd">Vorschlag: %1$s</string>
+    <string name="note_save_failed">Die Notiz konnte nicht gespeichert werden: Speicher voll. Dein Text ist noch da.</string>
 </resources>

@@ -119,6 +119,11 @@ class ExtensionToolsTabView(
     }
 
     private fun run(actionId: String, params: Map<String, String>) {
+        // The runner reports its own failures; this catches what it does not (a host or registry throw) so a tap never kills the IME.
+        Containment.guardOr(Containment.Feature.EXTENSION_TAB, { say(context.getString(R.string.ext_msg_failed), false) }) { runUnguarded(actionId, params) }
+    }
+
+    private fun runUnguarded(actionId: String, params: Map<String, String>) {
         val ext = live ?: return say(context.getString(R.string.ext_msg_unavailable), false)
         val spec = ext.manifest.action(actionId) ?: return say(context.getString(R.string.ext_msg_unavailable), false)
         val tokens = ActionRunnerUse.tokens(spec)

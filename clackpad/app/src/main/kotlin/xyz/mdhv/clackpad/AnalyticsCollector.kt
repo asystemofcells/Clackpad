@@ -73,11 +73,15 @@ class AnalyticsCollector internal constructor(
 
         /** The one collector for this process (the IME and the Analytics screens run in the same one). */
         fun get(context: Context): AnalyticsCollector {
+            failOnGetForTest?.let { throw it }
             val app = context.applicationContext ?: context
             return shared ?: synchronized(this) {
                 shared ?: AnalyticsCollector(app, { AnalyticsStore.forContext(app) }).also { it.refreshConfig(); shared = it }
             }
         }
+
+        /** Test-only: make [get] throw, to prove a failing collector cannot reach the typing path (see [Containment]). */
+        @Volatile internal var failOnGetForTest: RuntimeException? = null
 
         /** Test-only: drop the shared collector so the next [get] builds a fresh one over the (reset) store. */
         internal fun resetForTest() { synchronized(this) { shared?.shutdown(); shared = null } }

@@ -192,6 +192,16 @@ class NativeJoystick @JvmOverloads constructor(
         if (hypot(x - lpStartX, y - lpStartY) > dp(10f)) { lpMoved = true; handler.removeCallbacks(longPressRunnable) }
     }
 
+    /** The view left the screen mid-gesture (keyboard hidden, panel swapped): the 16 ms steering loop and the long
+     *  press must not outlive it and keep moving the user's caret. */
+    override fun onDetachedFromWindow() {
+        handler.removeCallbacksAndMessages(null)
+        active = false; pointerId = -1; lpFired = false
+        nx = 0f; ny = 0f; accX = 0f; accY = 0f
+        nubDx = 0f; nubDy = 0f
+        super.onDetachedFromWindow()
+    }
+
     private fun end() {
         handler.removeCallbacks(longPressRunnable)
         handler.removeCallbacks(tickRunnable)
