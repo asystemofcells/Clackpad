@@ -302,7 +302,7 @@ object DefaultGifs {
      */
     fun noteDeleted(context: Context, prefs: SharedPreferences, fileName: String) {
         if (entries(context).none { it.destName == fileName }) return
-        val now = HashSet(prefs.getStringSet(PREF_DELETED, null).orEmpty())
+        val now = HashSet(runCatching { prefs.getStringSet(PREF_DELETED, null) }.getOrNull().orEmpty())
         if (now.add(fileName)) prefs.edit().putStringSet(PREF_DELETED, now).apply()
     }
 
@@ -333,7 +333,7 @@ object DefaultGifs {
     private fun sourceFor(context: Context): Source = sourceForTest ?: AssetsSource(appContext(context))
 
     /** True while some default is still to be seeded — a cheap pref read, safe on the main thread. */
-    fun isSeedPending(prefs: SharedPreferences): Boolean = prefs.getInt(PREF_VERSION, 0) < SEED_VERSION
+    fun isSeedPending(prefs: SharedPreferences): Boolean = (runCatching { prefs.getInt(PREF_VERSION, 0) }.getOrDefault(0)) < SEED_VERSION
 
     /**
      * Seeds the default GIFs into [dir] if the stored version is behind, and
@@ -388,7 +388,7 @@ object DefaultGifs {
         dir: File,
         openOutput: (File) -> OutputStream,
     ): Boolean {
-        val stored = prefs.getInt(PREF_VERSION, 0)
+        val stored = runCatching { prefs.getInt(PREF_VERSION, 0) }.getOrDefault(0)
         if (stored >= SEED_VERSION) return true
         val key = dir.absolutePath
         if (key in failedDirs) return false
@@ -399,7 +399,7 @@ object DefaultGifs {
             for (e in entries) File(dir, e.destName + TEMP_SUFFIX).let { if (it.exists()) it.delete() }
             retireLegacy(dir, stored)
             val existing = dir.list()?.toSet().orEmpty()
-            val deleted = prefs.getStringSet(PREF_DELETED, null)?.toSet().orEmpty()
+            val deleted = runCatching { prefs.getStringSet(PREF_DELETED, null)?.toSet() }.getOrNull().orEmpty()
             var allLanded = true
             for (c in plan(entries, existing, stored, deleted)) {
                 if (!copyOne(source, dir, c, openOutput)) allLanded = false

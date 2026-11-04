@@ -116,7 +116,7 @@ object Wordbook {
     // ── database ─────────────────────────────────────────────────────────────
 
     private class Helper(private val app: Context) :
-        SQLiteOpenHelper(app, DB_NAME, null, DB_VERSION) {
+        SQLiteOpenHelper(app, DB_NAME, null, DB_VERSION, DbRecovery.handler(app, DB_NAME)) {
 
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL(

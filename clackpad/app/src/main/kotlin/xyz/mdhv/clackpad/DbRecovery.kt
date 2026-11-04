@@ -1,6 +1,7 @@
 package xyz.mdhv.clackpad
 
 import android.content.Context
+import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteDatabaseCorruptException
 import android.database.sqlite.SQLiteException
@@ -22,6 +23,17 @@ internal object DbRecovery {
     fun isDamage(t: Throwable): Boolean = generateSequence(t) { it.cause }.any {
         it is SQLiteDatabaseCorruptException ||
             (it is SQLiteException && (it.message.orEmpty().let { m -> "no such table" in m || "no such column" in m || "not a database" in m || "malformed" in m }))
+    }
+
+    /**
+     * The handler SQLiteDatabase calls when it meets corruption while opening: the framework default DELETES the file,
+     * this one parks it ([park]) and the framework then retries the open, which creates a fresh empty database.
+     */
+    fun handler(context: Context, name: String) = DatabaseErrorHandler { db ->
+        // Corruption met while OPENING arrives with the database not open yet, and the framework then retries the open on
+        // this very object, so closing it here would make the retry fail (the framework's own default only closes an open one).
+        if (db.isOpen) runCatching { db.close() }
+        park(context.applicationContext, name)
     }
 
     /** One cheap structural check plus a probe of the table the store cannot live without. Runs once per process. */

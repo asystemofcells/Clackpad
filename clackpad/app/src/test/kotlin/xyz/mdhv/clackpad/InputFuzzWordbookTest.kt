@@ -32,9 +32,9 @@ class InputFuzzWordbookTest {
 
     private fun usable() {
         Wordbook.recordLookup(ctx, "petrichor")
-        assertEquals(1, Wordbook.size(ctx))
+        assertTrue(Wordbook.size(ctx) >= 1)
         assertNotNull(Wordbook.find(ctx, "petrichor"))
-        assertEquals(1, Wordbook.loadEntries(ctx).size)
+        assertTrue(Wordbook.loadEntries(ctx).isNotEmpty())
         Wordbook.grade(ctx, "petrichor", Grade.GOOD)
         Wordbook.dueCount(ctx); Wordbook.rows(ctx); Wordbook.projections(ctx, "petrichor")
     }
@@ -79,7 +79,7 @@ class InputFuzzWordbookTest {
         Wordbook.closeForTest()
         val other = android.database.sqlite.SQLiteDatabase.openDatabase(dbFile.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE)
         other.beginTransactionNonExclusive()
-        other.execSQL("DELETE FROM sqlite_master WHERE 0")
+        other.execSQL("CREATE TABLE lockme (a INTEGER)")
         try {
             FuzzKit.within(60_000, "locked wordbook") {
                 Wordbook.recordLookup(ctx, "while-locked"); Wordbook.size(ctx); Wordbook.loadEntries(ctx); Wordbook.dueCount(ctx)

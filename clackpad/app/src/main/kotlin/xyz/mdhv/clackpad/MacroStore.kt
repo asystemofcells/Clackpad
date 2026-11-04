@@ -45,7 +45,7 @@ class MacroStore(context: Context) {
      *  `Object.keys()`'s de-facto insertion-order iteration the JS list
      *  relies on, made an explicit contract here instead of an accident of
      *  engine behaviour). */
-    fun list(): List<MacroMath.Macro> = MacroMath.decodeMacros(prefs.getString(KEY_MACROS, null) ?: "[]")
+    fun list(): List<MacroMath.Macro> = MacroMath.decodeMacros(runCatching { prefs.getString(KEY_MACROS, null) }.getOrNull() ?: "[]")   // a wrong-typed pref reads as "no macros"
 
     /** One macro by [name], or `null` if there is none. */
     fun get(name: String): MacroMath.Macro? = list().firstOrNull { it.name == name }

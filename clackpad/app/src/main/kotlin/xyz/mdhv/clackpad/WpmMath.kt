@@ -104,8 +104,9 @@ object WpmMath {
      * [flatPct] percent reads as FLAT.
      */
     fun trend(values: List<Double?>, window: Int = 7, flatPct: Double = 3.0): Trend {
-        val recent = values.takeLast(window).filterNotNull()
-        val before = values.dropLast(window).takeLast(window).filterNotNull()
+        val w = window.coerceAtLeast(1)   // a zero or negative window would make takeLast throw
+        val recent = values.takeLast(w).filterNotNull()
+        val before = values.dropLast(w).takeLast(w).filterNotNull()
         if (recent.size < 2 || before.size < 2) return Trend.UNKNOWN
         val a = recent.average(); val b = before.average()
         if (b <= 0) return Trend.UNKNOWN

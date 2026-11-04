@@ -269,6 +269,8 @@ object ExtensionManifestParser {
             return ManifestResult(null, listOf(ExtIssue("", "extension.json is not valid JSON")))
         } catch (e: Exception) {
             return ManifestResult(null, listOf(ExtIssue("", "extension.json could not be read")))
+        } catch (e: StackOverflowError) {   // thousands of nested brackets: the platform parser recurses
+            return ManifestResult(null, listOf(ExtIssue("", "extension.json is nested too deeply")))
         }
         return V(hostVersion).run(root)
     }

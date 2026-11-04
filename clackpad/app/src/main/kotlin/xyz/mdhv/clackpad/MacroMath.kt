@@ -93,7 +93,7 @@ object MacroMath {
         JSONArray().apply { steps.forEach { put(encodeStep(it)) } }
 
     fun decodeSteps(json: String): List<MacroStep> {
-        val arr = try { JSONArray(json) } catch (e: Exception) { return emptyList() }
+        val arr = try { JSONArray(json) } catch (e: Exception) { return emptyList() } catch (e: StackOverflowError) { return emptyList() }
         val out = ArrayList<MacroStep>(arr.length())
         for (i in 0 until arr.length()) decodeStep(arr.optJSONObject(i))?.let { out += it }
         return out
@@ -128,7 +128,7 @@ object MacroMath {
     /** Tolerant decode: a non-object entry, or one missing a string `name`,
      *  is skipped. Any top-level parse failure returns an empty list. */
     fun decodeMacros(json: String): List<Macro> {
-        val arr = try { JSONArray(json) } catch (e: Exception) { return emptyList() }
+        val arr = try { JSONArray(json) } catch (e: Exception) { return emptyList() } catch (e: StackOverflowError) { return emptyList() }
         val out = ArrayList<Macro>(arr.length())
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue

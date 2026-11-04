@@ -277,6 +277,8 @@ object ThemeParser {
         }
         val root = try { JSONObject(text) } catch (e: JSONException) {
             return ThemeResult(null, listOf("not valid JSON"), warnings)
+        } catch (e: StackOverflowError) {
+            return ThemeResult(null, listOf("nested too deeply"), warnings)
         }
         val c = Ctx(errors, warnings)
         c.known(root, "", setOf("format", "id", "name", "author", "version", "description", "palette", "keys", "board", "glow", "type", "motion"))

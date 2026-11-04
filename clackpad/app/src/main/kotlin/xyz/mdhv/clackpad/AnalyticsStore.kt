@@ -181,7 +181,7 @@ class AnalyticsStore(
     private val app: Context = context.applicationContext ?: context
     private val lock = Any()
 
-    private inner class Helper : SQLiteOpenHelper(app, dbName, null, DB_VERSION) {
+    private inner class Helper : SQLiteOpenHelper(app, dbName, null, DB_VERSION, DbRecovery.handler(app, dbName)) {
         override fun onConfigure(db: SQLiteDatabase) {
             super.onConfigure(db)
             runCatching { db.execSQL("PRAGMA secure_delete = ON") }
