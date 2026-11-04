@@ -25,8 +25,8 @@ android {
         // overrides — are each handled explicitly; see the P3.2 notes in
         // docs/REMAINING.md and the inset/back wiring in SettingsActivity.
         targetSdk = 36
-        versionCode = 51
-        versionName = "1.3.0"
+        versionCode = 170
+        versionName = "4.1.0"
         // MediaPipe ships native libs for every ABI; real phones are arm only, so
         // drop the x86/x86_64 (emulator) variants to keep the APK ~28 MB smaller.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
