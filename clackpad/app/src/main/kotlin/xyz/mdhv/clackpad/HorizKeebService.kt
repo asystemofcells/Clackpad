@@ -2414,6 +2414,7 @@ class HorizKeebService : InputMethodService() {
           runCatching {
             post("openUri") {
                 runCatching {
+                    if (!IntentGuards.isSafeViewUri(uri)) return@runCatching   // keyboard.html asks; only plain link/call/mail/map schemes go out
                     val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uri))
                     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     startActivity(intent)
@@ -5502,6 +5503,7 @@ class HorizKeebService : InputMethodService() {
         // typing-6/item — renderSmartActionChips's three onClick handlers.
         override fun onSmartChipOpen(uri: String) {
             runCatching {
+                if (!IntentGuards.isSafeViewUri(uri)) return@runCatching
                 val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(uri))
                 intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                 startActivity(intent)
@@ -5525,6 +5527,7 @@ class HorizKeebService : InputMethodService() {
         // and that's the ONLY exception this needs to swallow here.
         override fun onAppSuggestOpen(uri: String) {
             runCatching {
+                if (!IntentGuards.isSafeViewUri(uri)) return@runCatching
                 val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(uri))
                 intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                 startActivity(intent)
@@ -6064,7 +6067,7 @@ class HorizKeebService : InputMethodService() {
             out.put(o)
         }
 
-        val byoKey = (p.getString("byo_key", "") ?: "").trim()
+        val byoKey = SecretPrefs.get(p, "byo_key").trim()
         val byoEnabled = p.getBoolean("byo_enabled", false)
         val remoteState = when { byoKey.isEmpty() -> "needs_key"; !byoEnabled -> "key_off"; else -> null }
         for ((mono, name) in listOf("Ai" to "OpenAI", "An" to "Anthropic", "GA" to "Google AI", "Gr" to "Groq", "OR" to "OpenRouter")) {
@@ -7091,6 +7094,10 @@ class HorizKeebService : InputMethodService() {
     // like an IME that never overrode these methods at all — Android falls
     // straight back to its own dropdown, i.e. today's behaviour, unchanged.
 
+    // RestrictedApi: androidx.autofill 1.1.0 marks the generic BaseBuilder.setBackground/setPadding @RestrictTo(LIBRARY) in
+    // its metadata, but they are the documented public way to style a ViewStyle/TextViewStyle chip (and the only way, as the
+    // concrete builders inherit them). Revisit when androidx.autofill is bumped.
+    @android.annotation.SuppressLint("RestrictedApi")
     override fun onCreateInlineSuggestionsRequest(uiExtras: Bundle): InlineSuggestionsRequest? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
         if (!usingNative) return null
@@ -7415,7 +7422,7 @@ class HorizKeebService : InputMethodService() {
      *  `optBoolean("pinned", false)` below just defaults it, no separate
      *  migration branch needed. */
     private fun loadClipHistory() = synchronized(clipLock) {
-        val raw = prefs().getString("clip_history", "") ?: ""
+        val raw = SecretPrefs.get(prefs(), "clip_history")
         clipHistory.clear()
         if (raw.isBlank()) return@synchronized
         val parsed = runCatching {
@@ -7455,7 +7462,7 @@ class HorizKeebService : InputMethodService() {
                 .put("sensitive", item.sensitive)
                 .put("pinned", item.pinned))
         }
-        prefs().edit().putString("clip_history", arr.toString()).apply()
+        SecretPrefs.put(prefs(), "clip_history", arr.toString())   // off the backed-up / exportable prefs file
     }
 
     /** [clipHistory] serialised for JS — see the `clipHistory()` bridge
@@ -10430,11 +10437,19 @@ class HorizKeebService : InputMethodService() {
      * application-context-wrapped Context instead, so the spare WebView built
      * before it's ever shown isn't tied to a window/service context this early.
      */
+    // SetJavaScriptEnabled: the keyboard IS a page (keyboard.html, bundled in the APK). It loads only file:///android_asset/,
+    // reaches no network (every other host is answered locally in shouldInterceptRequest), and exposes one bridge whose
+    // methods are the @JavascriptInterface-annotated ones in AndroidBridge. No remote or user-supplied content is ever loaded.
+    @android.annotation.SuppressLint("SetJavaScriptEnabled")
     private fun makeKeyboardWebView(mode: String, side: String?, opaque: Boolean, ctx: Context = this): WebView =
         WebView(ctx).apply {
             settings.apply {
                 javaScriptEnabled    = true
                 domStorageEnabled    = true
+                // file:///android_asset/keyboard.html is unaffected; gifs/stickers/dictionaries are served through
+                // shouldInterceptRequest, so no other file or content: URL needs to be reachable from the page.
+                allowFileAccess      = false
+                allowContentAccess   = false
                 setSupportZoom(false)
                 builtInZoomControls  = false
                 displayZoomControls  = false
@@ -10553,7 +10568,7 @@ class HorizKeebService : InputMethodService() {
                     if (u.host == "gifs.clackpad.local") {
                         val name = u.lastPathSegment ?: return null
                         val f = java.io.File(gifsDir(), name)
-                        if (f.exists() && f.canonicalPath.startsWith(gifsDir().canonicalPath)) {
+                        if (f.exists() && IntentGuards.isInside(gifsDir(), f)) {
                             return runCatching {
                                 android.webkit.WebResourceResponse("image/gif", null, java.io.FileInputStream(f))
                             }.getOrNull()
@@ -10564,7 +10579,7 @@ class HorizKeebService : InputMethodService() {
                     if (u.host == "stickers.clackpad.local") {
                         val name = u.lastPathSegment ?: return null
                         val f = java.io.File(stickersDir(), name)
-                        if (f.exists() && f.canonicalPath.startsWith(stickersDir().canonicalPath)) {
+                        if (f.exists() && IntentGuards.isInside(stickersDir(), f)) {
                             val mime = when (f.extension.lowercase()) {
                                 "webp" -> "image/webp"
                                 "jpg", "jpeg" -> "image/jpeg"

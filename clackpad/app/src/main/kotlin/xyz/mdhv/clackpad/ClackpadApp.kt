@@ -50,6 +50,9 @@ class ClackpadApp : android.app.Application() {
         runCatching {
             CrashRecovery.install(this, appLabel = "Clackpad", sanitizer = CrashRedactor.sanitizer(this), contextWrapper = AppLocale::wrap)
         }.onFailure { android.util.Log.e("Clackpad", "CrashRecovery.install failed", it) }
+        // API keys live in their own preferences file (see SecretPrefs); this moves any legacy value out of clackpad_prefs.
+        runCatching { SecretPrefs.init(this, getSharedPreferences("clackpad_prefs", MODE_PRIVATE)) }
+            .onFailure { android.util.Log.e("Clackpad", "SecretPrefs.init failed", it) }
         // A value of the wrong type (a restored backup, an import) would make getInt/getBoolean throw on the keyboard's
         // first read; drop those before any component reads a pref.
         runCatching { PrefSanitizer.sanitize(getSharedPreferences("clackpad_prefs", MODE_PRIVATE)) }

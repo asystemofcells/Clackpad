@@ -145,10 +145,14 @@ class ExtensionsActivity : Activity() {
     }
 
     override fun onDestroy() {
-        backInvokedCallback?.let { runCatching { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) } }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+            backInvokedCallback?.let { runCatching { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) } }
         super.onDestroy()
     }
 
+    // The platform OnBackInvokedCallback registered in onCreate (API 33+) is what handles back on 13+ at targetSdk 36;
+    // this override is the pre-13 path. The activity stays a plain android.app.Activity (no AndroidX dispatcher shim).
+    @android.annotation.SuppressLint("GestureBackNavigation")
     @Deprecated("handled by the platform back callback on API 33+")
     override fun onBackPressed() = handleBack()
 

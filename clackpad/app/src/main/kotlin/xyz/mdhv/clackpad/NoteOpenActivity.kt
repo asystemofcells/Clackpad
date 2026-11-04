@@ -19,9 +19,15 @@ import android.widget.Toast
  * finishes, or toasts why it could not (too large, binary, not UTF-8).
  */
 class NoteOpenActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(AppLocale.wrap(base))
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        handle(intent)
+        // Exported, and in the same process as the keyboard: whatever a foreign intent makes throw must not escape.
+        runCatching { handle(intent) }.onFailure {
+            android.util.Log.w("Clackpad", "NoteOpenActivity could not handle the intent", it)
+            Toast.makeText(this, "Could not open that.", Toast.LENGTH_LONG).show()
+        }
         finish()
     }
 

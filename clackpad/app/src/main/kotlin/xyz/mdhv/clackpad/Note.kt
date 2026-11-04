@@ -96,7 +96,7 @@ object NoteFormat {
      * as ordinary body text.
      */
     fun parse(text: String): Pair<Map<String, String>, String> {
-        val t = text.removePrefix("﻿")
+        val t = text.removePrefix("\uFEFF")
         if (!t.startsWith(FENCE + "\n") && !t.startsWith(FENCE + "\r\n")) return emptyMap<String, String>() to t
         val lines = t.split('\n')
         val close = (1..minOf(MAX_FM_LINES, lines.size - 1)).firstOrNull { lines[it].trimEnd() == FENCE }

@@ -51,6 +51,7 @@ import android.widget.Toast
  * dev.aarso.crashrecovery.CrashRecoveryActivity.
  */
 class FarewellActivity : Activity() {
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLocale.wrap(base))
 
     // The Config screen's palette, so this reads as the same app.
     private val BG     = Color.parseColor("#000000")

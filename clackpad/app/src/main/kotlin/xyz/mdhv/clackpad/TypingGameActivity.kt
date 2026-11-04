@@ -22,6 +22,7 @@ import android.widget.TextView
  * Fully offline; nothing typed here leaves the device.
  */
 class TypingGameActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(AppLocale.wrap(base))
 
     private val BG     = Color.parseColor("#0C0B14")
     private val FG     = Color.parseColor("#E9E9EC")

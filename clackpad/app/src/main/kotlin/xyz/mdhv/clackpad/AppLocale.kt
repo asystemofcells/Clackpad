@@ -46,7 +46,7 @@ object AppLocale {
     /** Apply [tag] ("" = system): LocaleManager on 13+ (so the system screen agrees), the pref everywhere. */
     fun set(c: Context, tag: String) {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, tag).apply()
-        if (platformHandlesLocale) runCatching {
+        if (platformHandlesLocale && Build.VERSION.SDK_INT >= 33) runCatching {
             val lm = c.getSystemService(android.app.LocaleManager::class.java)
             lm.applicationLocales = if (tag.isEmpty()) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(tag)
         }
@@ -54,6 +54,7 @@ object AppLocale {
 
     /** 13+: the user may have changed the language in the system screen; mirror it into the pref so the picker agrees. */
     private fun syncFromSystem(c: Context) {
+        if (Build.VERSION.SDK_INT < 33) return   // LocaleManager does not exist below 13 (platformHandlesLocale is only true there in tests)
         runCatching {
             val lm = c.getSystemService(android.app.LocaleManager::class.java)
             val cur = lm.applicationLocales

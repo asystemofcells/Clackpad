@@ -8,12 +8,13 @@ core design constraint, not an afterthought.
 ## The short version
 
 - **No keystrokes ever leave your device.** Everything you type is processed
-  locally and sent only to the app you are typing into.
+  locally and sent only to the app you are typing into. (The one exception is text you yourself send with an optional,
+  off-by-default feature; see "Optional features that contact a server you choose".)
 - **No data is collected.** Clackpad has no analytics service, no accounts, no servers. (The optional, off-by-default
   **Analytics & Trends** screen counts how you type *on your phone only* for you to look at; see below. Nothing in it is ever
   sent anywhere.)
-- **No data is shared** with us or any third party.
-- **AI features run entirely on-device.** Next-word prediction, rewrite/tone
+- **No data is shared** with us or any third party, beyond what you send yourself through those two optional features.
+- **AI features run entirely on-device** (unless you switch on Bring your own AI). Next-word prediction, rewrite/tone
   tools, smart complete, glide typing, and dual-language suggestions all run
   locally. No text is transmitted for any of them.
 
@@ -92,18 +93,36 @@ Some features store data **locally only**, in the keyboard's private storage:
     words. It never applies to bring-your-own-key AI and is off by default.
   - Full details: `docs/ANALYTICS.md`.
 
-None of this is transmitted off the device, and there is no remote backup.
+None of this is transmitted off the device by Clackpad. If you use Android's own **Auto Backup** (a phone setting, to your own
+Google account), it can include your settings, snippets, learned words and notes so a new phone starts where the old one left off.
+It never includes your API keys, your clipboard history or Analytics & Trends, which Clackpad excludes. Clackpad has no backup
+service of its own.
+
+## Optional features that contact a server you choose
+
+Two features send something you provide to a server **you** set up, and only after you switch them on:
+
+- **Bring your own AI**: when you tap an AI action, the text you chose to rewrite, complete or translate is sent, with your own API
+  key, to the endpoint you entered. Nothing is sent otherwise.
+- **Online GIF search**: when you search, the words you typed and your own Tenor key are sent to Google's Tenor service.
+
+Extensions, and the optional model download, make plain HTTPS requests you start; they carry nothing you typed. Everything is HTTPS;
+plain http is refused. Your keys are kept in a private file that is not part of any backup or exported settings file.
 
 ## Permissions
 
 - **Display over other apps** (optional) — used only to draw the landscape
   keyboard. It is not used to read screen contents.
 - **Vibrate** — haptic feedback while typing.
+- **Microphone** (optional) — only when you tap the mic for dictation; asked at that moment, and prefers on-device recognition.
+- **Notifications** (optional) — occasional tips.
+- **Internet** — only for the optional features in the next section; never for typing.
 - **Shizuku** (optional) — if you enable it, the trackpad can drive a real
   system pointer. This is local device control; nothing is transmitted.
 
-Clackpad requests **no internet permission for keyboard input**, and does not
-upload what you type under any circumstances.
+Clackpad does not use the internet for keyboard input, and does not upload what
+you type under any circumstances. The only text that can leave your phone is what
+you explicitly send through the two optional features below.
 
 ## On-device AI
 
@@ -114,8 +133,8 @@ Google or to us — it is processed locally and discarded after the result is
 produced. On unsupported devices these features stay hidden and the classical
 on-device dictionary is used instead.
 
-If you installed Clackpad from F-Droid or another non-Play store (the
-`foss` build), none of the above applies: that build has no Play Billing and
+If a non-Play build (the planned `foss` flavor for F-Droid; the repository does
+not produce one yet) is ever published, none of the above applies to it: that build has no Play Billing and
 no ML Kit at all, so Gemini Nano and Smart Reply are simply not present.
 Rewrite/tone and smart-complete still work if you set up "Bring your own AI"
 with your own endpoint, or download the optional open on-device model —

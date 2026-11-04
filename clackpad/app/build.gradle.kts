@@ -144,7 +144,14 @@ android {
             // every reflective lookup, and this is the release where the owner
             // needs the keyboard-health traces to be trustworthy. Flip it in its
             // own release, after a manual pass over every Settings screen.
-            isMinifyEnabled = false
+            //
+            // ROUND 30: the shipped default is unchanged (OFF), but the flip is now
+            // a switch instead of an edit, so the R8 build can be produced and
+            // checked on demand: `./gradlew :app:assembleRelease -Pclackpad.minify=true`
+            // then `scripts/check_r8_release.sh` (mapping + keep-rule proof) and the
+            // checklist in docs/RELEASE_CHECKLIST.md. The rules in proguard-rules.pro
+            // are what that run exercises; ProguardRulesTest pins them.
+            isMinifyEnabled = providers.gradleProperty("clackpad.minify").orNull == "true"
             // Keep this OFF even after minify is flipped on. SettingsActivity,
             // DictionaryActivity and ReviewActivity resolve nearly every drawable
             // reflectively through resources.getIdentifier(...) — including the
@@ -170,6 +177,20 @@ android {
             }
             buildConfigField("boolean", "CLACKPAD_DEBUG_METRICS", "false")
         }
+    }
+
+    // Interface language (AppLocale, Settings > About > Language): below Android 13 the app applies the chosen locale
+    // itself, so the Play-delivered install must carry ALL of values-hi/-es/-de, not just the device's language. With the
+    // default per-language splits a Spanish-phone user who picks Hindi would get English (lint: AppBundleLocaleChanges).
+    // Four small string tables; the bundle grows by well under 100 KB.
+    bundle {
+        language { enableSplit = false }
+    }
+
+    // lint.xml documents every issue id that is turned down and why; everything else stays on, and errors fail the build.
+    lint {
+        lintConfig = file("lint.xml")
+        abortOnError = true
     }
 
     compileOptions {
@@ -261,7 +282,9 @@ dependencies {
     implementation("com.google.mlkit:smart-reply:17.0.4")
     // Handwriting → text (Draw mode). On-device; the language model downloads on
     // first use and recognition then runs locally.
-    implementation("com.google.mlkit:digital-ink-recognition:18.1.0")
+    // 19.0.0 (was 18.1.0): the only change that matters here is that its libdigitalink.so is 16 KB page-aligned
+    // (18.1.0's was not; lint Aligned16KB), which Google Play requires for apps targeting Android 15+.
+    implementation("com.google.mlkit:digital-ink-recognition:19.0.0")
     implementation("com.google.mlkit:genai-rewriting:1.0.0-beta1")
     implementation("com.google.mlkit:genai-proofreading:1.0.0-beta1")
     // Inline translation (value-add): classic on-device NMT, not chipset-gated —

@@ -39,6 +39,8 @@ object NoteImporter {
                 runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             }
         }
+        if (IntentGuards.isOwnPrivateFile(context.dataDir, uri.scheme, uri.path))
+            return Outcome.Refused("That file is not one Clackpad can open.")
         val key = uri.toString()
         store.list().firstOrNull { it.source == key }?.let { return Outcome.Imported(it, existing = true) }
 

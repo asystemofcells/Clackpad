@@ -205,8 +205,9 @@ test('P8.1: every noteAuthored() call site is an AUTHORSHIP site, enumerated her
     'doTypeKey',            // digits/letters sent as real KeyEvents (bridge + native panel)
     'onChar',               // native keyboard, per-character commit — see the note above
     'onFixLoneI',           // native keyboard, lone-i auto-cap correction — see the note above
+    'onMidWordSuggestionPicked', // round 29: a chip tapped with the caret inside a word; same ledger rule as onSuggestionPicked (prefix = loss, picked word = authored)
     'onSuggestionPicked',   // native keyboard, suggestion accept — see the note above
-    'performEnter',         // a newline is an ordinary authored character (×2 branches)
+    'performEnter',        // a newline is an ordinary authored character (×2 branches)
   ]);
   // The un-record path is reachable ONLY from the explicit swipe-restore bridge
   // method. If it ever becomes reachable from the generic commit path, the

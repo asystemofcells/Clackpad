@@ -10,4 +10,6 @@
     <exclude domain="database" path="analytics.db-wal" />
     <exclude domain="database" path="analytics.db-shm" />
     <exclude domain="sharedpref" path="clackpad_analytics.xml" />
+    <!-- The user's own API keys (SecretPrefs): never copied off the device. -->
+    <exclude domain="sharedpref" path="clackpad_secrets.xml" />
 </full-backup-content>

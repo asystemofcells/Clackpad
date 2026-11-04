@@ -46,7 +46,7 @@ object NoteVaultImport {
     }
 
     fun parseMarkdown(path: String, rawText: String): Parsed {
-        var text = rawText.removePrefix("﻿").replace("\r\n", "\n").replace('\r', '\n')
+        var text = rawText.removePrefix("\uFEFF").replace("\r\n", "\n").replace('\r', '\n')
         var created: Long? = null
         var modified: Long? = null
         var title: String? = null
