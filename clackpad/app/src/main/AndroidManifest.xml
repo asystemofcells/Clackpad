@@ -19,6 +19,10 @@
          enters their own endpoint + key. No network traffic otherwise. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Keyboard-and-mouse devices (desktop-mode windows, Chromebook-class) have no
+         touchscreen; without this Play filters the app off them. Phones unaffected. -->
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
     <!-- Phase 2: Shizuku pointer injection needs this -->
     <!-- <uses-permission android:name="android.permission.INJECT_EVENTS" /> -->
 
@@ -28,6 +32,7 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/Theme.HorizKeeb"
         android:supportsRtl="false"
+        android:resizeableActivity="true"
         android:enableOnBackInvokedCallback="true">
 
         <!-- Clackpad Config is the app's landing screen (launcher). No action bar:
@@ -49,6 +54,11 @@
                 <data android:scheme="content" android:mimeType="application/json" />
                 <data android:scheme="file" android:mimeType="application/json" />
             </intent-filter>
+            <layout
+                android:defaultWidth="640dp"
+                android:defaultHeight="720dp"
+                android:minWidth="360dp"
+                android:minHeight="480dp" />
         </activity>
 
         <!-- Dictionary & thesaurus (WordNet 3.0), native views, no WebView. Reachable
@@ -58,7 +68,13 @@
             android:name=".DictionaryActivity"
             android:label="Clackpad Dictionary"
             android:exported="false"
-            android:theme="@style/Theme.HorizKeeb.Config" />
+            android:theme="@style/Theme.HorizKeeb.Config">
+            <layout
+                android:defaultWidth="640dp"
+                android:defaultHeight="720dp"
+                android:minWidth="360dp"
+                android:minHeight="480dp" />
+        </activity>
 
         <!-- Second launcher icon for the same activity — same target, its own
              MAIN/LAUNCHER entry point and label, no separate art (reuses the app icon). -->
@@ -84,13 +100,25 @@
             android:name=".GraphActivity"
             android:label="Word Graph"
             android:exported="false"
-            android:theme="@style/Theme.HorizKeeb.Config" />
+            android:theme="@style/Theme.HorizKeeb.Config">
+            <layout
+                android:defaultWidth="640dp"
+                android:defaultHeight="720dp"
+                android:minWidth="360dp"
+                android:minHeight="480dp" />
+        </activity>
 
         <activity
             android:name=".ReviewActivity"
             android:label="Review"
             android:exported="false"
-            android:theme="@style/Theme.HorizKeeb.Config" />
+            android:theme="@style/Theme.HorizKeeb.Config">
+            <layout
+                android:defaultWidth="640dp"
+                android:defaultHeight="720dp"
+                android:minWidth="360dp"
+                android:minHeight="480dp" />
+        </activity>
 
         <!-- No action bar: like Config, this screen draws its own title. See the
              Theme.HorizKeeb.Typing comment in res/values/themes.xml. -->
@@ -98,7 +126,13 @@
             android:name=".TypingGameActivity"
             android:label="Typing Speed Test"
             android:exported="false"
-            android:theme="@style/Theme.HorizKeeb.Typing" />
+            android:theme="@style/Theme.HorizKeeb.Typing">
+            <layout
+                android:defaultWidth="640dp"
+                android:defaultHeight="720dp"
+                android:minWidth="360dp"
+                android:minHeight="480dp" />
+        </activity>
 
         <activity
             android:name=".GameActivity"
