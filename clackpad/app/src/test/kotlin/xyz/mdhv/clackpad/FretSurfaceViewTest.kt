@@ -427,6 +427,144 @@ class FretSurfaceViewTest {
         }
     }
 
+    // ── look: text (the classic plain-text look) against plate
+
+    private fun enableLook(look: String) = FretFixture.enable(root) { FretFixture.surface(it).put("look", look) }
+
+    private fun render(v: NativeKeyboardView): android.graphics.Bitmap {
+        val bmp = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888)
+        v.draw(android.graphics.Canvas(bmp))
+        return bmp
+    }
+
+    /** The same board with the frets switched off for the draw only: the pixels a label must leave alone. */
+    private fun bare(look: String, vararg words: String): android.graphics.Bitmap {
+        enableLook(look)
+        val (v, _) = board()
+        offer(v, *words)
+        v.fretSurfaceForTest().configureForTest(null)
+        return render(v)
+    }
+
+    private fun lum(c: Int) = (0.299 * android.graphics.Color.red(c) + 0.587 * android.graphics.Color.green(c) + 0.114 * android.graphics.Color.blue(c)).toInt()
+
+    @Test fun `look defaults to plate and text comes from the manifest`() {
+        FretFixture.enable(root)
+        assertEquals("plate", board().first.fretSurfaceForTest().config!!.look)
+        enableLook("text")
+        assertTrue(board().first.fretSurfaceForTest().config!!.textLook)
+    }
+
+    @Test fun `text look draws no plate - only light text pixels differ from the bare board`() {
+        val base = bare("text", "that", "the", "this")
+        enableLook("text")
+        val (v, _) = board()
+        offer(v, "that", "the", "this")
+        val bmp = render(v)
+        var textPx = 0
+        for (i in v.fretSurfaceForTest().segs.indices) {
+            val p = v.fretPlatePxForTest(i)!!
+            val seg = v.fretSurfaceForTest().segs[i]
+            val side = dp(4f).toInt()
+            // the label's side margins (inside the 44 dp slot, outside the word) are untouched: no plate, no border
+            for (x in p.left.toInt() + 1 until p.left.toInt() + side) for (y in p.top.toInt() until p.bottom.toInt())
+                assertEquals("margin pixel $x,$y of '${seg.word}'", base.getPixel(x, y), bmp.getPixel(x, y))
+            for (x in p.right.toInt() - side until p.right.toInt() - 1) for (y in p.top.toInt() until p.bottom.toInt())
+                assertEquals("margin pixel $x,$y of '${seg.word}'", base.getPixel(x, y), bmp.getPixel(x, y))
+            for (x in p.left.toInt() until p.right.toInt()) for (y in p.top.toInt() until p.bottom.toInt())
+                if (bmp.getPixel(x, y) != base.getPixel(x, y) && lum(bmp.getPixel(x, y)) > 170) textPx++
+        }
+        assertTrue("light text pixels drawn: $textPx", textPx > 40)
+    }
+
+    @Test fun `plate look still paints its plate across the whole label`() {
+        val base = bare("plate", "that", "the", "this")
+        enableLook("plate")
+        val (v, _) = board()
+        offer(v, "that", "the", "this")
+        val bmp = render(v)
+        for (i in v.fretSurfaceForTest().segs.indices) {
+            val p = v.fretPlatePxForTest(i)!!
+            val x = p.left.toInt() + dp(4f).toInt(); val y = p.centerY().toInt()
+            assertTrue("plate pixel differs at $x,$y", base.getPixel(x, y) != bmp.getPixel(x, y))
+        }
+    }
+
+    @Test fun `text look puts its words on the fret line over the same keys as the plate look`() {
+        enableLook("plate")
+        val (pv, _) = board()
+        offer(pv, "that", "the", "this")
+        val plate = pv.fretSurfaceForTest().segs.map { Triple(it.word, it.band, it.x + it.w / 2f) }
+        val base = bare("text", "that", "the", "this")
+        enableLook("text")
+        val (v, _) = board()
+        offer(v, "that", "the", "this")
+        val text = v.fretSurfaceForTest().segs.map { Triple(it.word, it.band, it.x + it.w / 2f) }
+        assertEquals(plate.map { it.first }, text.map { it.first })
+        assertEquals(plate.map { it.second }, text.map { it.second })
+        for (i in plate.indices) assertEquals(plate[i].third, text[i].third, 1f)
+        // the glyphs hang on the bar's top line: the lowest bright changed pixel is near it, never far below
+        val bmp = render(v)
+        for (i in v.fretSurfaceForTest().segs.indices) {
+            val s = v.fretSurfaceForTest().segs[i]
+            val barTop = v.designToViewYForTest(v.fretSurfaceForTest().layout.bands[s.band].y).toInt()
+            val p = v.fretPlatePxForTest(i)!!
+            var lowest = -1
+            for (y in maxOf(0, barTop - dp(30f).toInt())..(barTop + dp(8f).toInt())) for (x in p.left.toInt() until p.right.toInt())
+                if (bmp.getPixel(x, y) != base.getPixel(x, y) && lum(bmp.getPixel(x, y)) > 170) lowest = maxOf(lowest, y)
+            assertTrue("'${s.word}' has glyph pixels", lowest > 0)
+            assertTrue("'${s.word}' hangs on the line: lowest glyph pixel $lowest vs bar top $barTop", lowest in (barTop - dp(2f).toInt())..(barTop + dp(6f).toInt()))
+        }
+    }
+
+    @Test fun `tap zone of the text look covers the plate look's zone and reaches at most 14 dp above the bar`() {
+        enableLook("plate")
+        val (pv, _) = board()
+        offer(pv, "that", "the", "this")
+        val plateZones = pv.fretSurfaceForTest().segs.indices.map { pv.fretPlatePxForTest(it)!! }
+        enableLook("text")
+        val (v, rec) = board()
+        offer(v, "that", "the", "this")
+        val s = v.fretSurfaceForTest()
+        for (i in s.segs.indices) {
+            val z = v.fretPlatePxForTest(i)!!; val pz = plateZones[i]
+            assertTrue("text zone ${z.top}..${z.bottom} covers plate zone ${pz.top}..${pz.bottom}", z.top <= pz.top + 1 && z.bottom >= pz.bottom - 1)
+            val barTop = v.designToViewYForTest(s.layout.bands[s.segs[i].band].y)
+            assertTrue("reach above the bar ${barTop - z.top}px <= 14dp", barTop - z.top <= dp(14f) + 1)
+        }
+        val z = v.fretPlatePxForTest(1)!!
+        tap(v, z.centerX(), z.centerY())
+        assertEquals(listOf("the" to "th"), rec.picked)
+    }
+
+    @Test fun `text look flick-up and TalkBack nodes are the same as the plate look`() {
+        fun nodes(look: String): List<String> {
+            enableLook(look)
+            val (v, _) = board()
+            offer(v, "that", "the", "this")
+            val provider = v.accessibilityNodeProvider!!
+            return (0 until 400).mapNotNull { provider.createAccessibilityNodeInfo(it)?.contentDescription?.toString() }.filter { it.startsWith("Suggestion: ") }
+        }
+        assertEquals(nodes("plate"), nodes("text"))
+        enableLook("text")
+        val (v, rec) = board()
+        offer(v, "that", "the", "this")
+        val s = v.fretSurfaceForTest()
+        val bar = s.layout.bands[s.segs[1].band]
+        val x = v.designToViewXForTest(s.segs[1].x + s.segs[1].w / 2f); val y = v.designToViewYForTest(bar.y + bar.h + bar.belowH / 2f)
+        flick(v, x, y, -(bar.belowH * v.scaleForTest() * 0.9f).coerceAtLeast(dp(40f)))
+        assertEquals(listOf("the" to "th"), rec.picked)
+    }
+
+    @Test fun `text look draws on every key style without throwing`() {
+        FretFixture.enable(root) { FretFixture.surface(it).put("maxCandidates", 5).put("look", "text") }
+        for (style in listOf("soft", "sharp", "angled", "candy", "jelly", "holo", "stone", "chalk", "slate", "katli")) {
+            val (v, _) = board { it.putString("key_style", style) }
+            offer(v, "that", "the", "this", "through", "thing")
+            render(v)
+        }
+    }
+
     @Suppress("unused") private fun unusedRect(): RectF = RectF()
     @Suppress("unused") private fun assertNN(x: Any?) = assertNotNull(x)
 }

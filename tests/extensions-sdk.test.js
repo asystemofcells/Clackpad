@@ -44,6 +44,7 @@ const bad = [
   ['button to missing action', (m) => { m.contributes.toolsTab[0].ui.push({ type: 'button', label: 'x', action: 'nope' }); }, 'unknown action'],
   ['page traversal', (m) => { m.contributes.action[1].page = '../x.html'; }, 'safe relative path'],
   ['icon not png', (m) => { m.icon = 'icon.jpg'; }, '.png'],
+  ['fret surface with an unknown look', (m) => { m.permissions.push('suggestions:surface'); m.contributes.suggestionSurface = [{ surface: 'frets', look: 'neon' }]; }, 'must be plate or text'],
   ['fret surface without permission', (m) => { m.contributes.suggestionSurface = [{ surface: 'frets' }]; }, 'suggestions:surface'],
 ];
 for (const [name, f, frag] of bad) {

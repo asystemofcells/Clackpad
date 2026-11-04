@@ -26,8 +26,8 @@ const SIMPLE_VARS = new Set(['clipboard', 'selection', 'typed', 'title', 'date',
 const CONFIG_TYPES = ['toggle', 'choice', 'text', 'number', 'color', 'folder'];
 const SECTION = /^([#^/])config\.([a-z][A-Za-z0-9_]{0,31})(?:=([A-Za-z0-9_-]{1,40}))?$/;
 const RESTRICTED = new Set(['title', 'date', 'time', 'datetime']);
-const BINDABLE = { fontSize: 'number', maxCandidates: 'number', colorRole: 'choice', gesture: 'choice', layout: 'choice', keepStrip: 'toggle', showOnLandscape: 'toggle' };
-const BIND_VALUES = { colorRole: ['text', 'accent', 'dim'], gesture: ['tap', 'flick-up', 'both'], layout: ['even', 'above-next-letter'] };
+const BINDABLE = { fontSize: 'number', maxCandidates: 'number', colorRole: 'choice', gesture: 'choice', layout: 'choice', look: 'choice', keepStrip: 'toggle', showOnLandscape: 'toggle' };
+const BIND_VALUES = { colorRole: ['text', 'accent', 'dim'], gesture: ['tap', 'flick-up', 'both'], layout: ['even', 'above-next-letter'], look: ['plate', 'text'] };
 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
@@ -253,7 +253,7 @@ export function validateManifest(m, { hostVersion = Infinity } = {}) {
     arr('suggestionSurface', 4).forEach((s, i) => {
       const w = `contributes.suggestionSurface[${i}]`; surfCount++;
       if (!isObj(s)) return err(w, 'must be an object');
-      unknown(s, ['surface', 'fontSize', 'colorRole', 'maxCandidates', 'placement', 'gesture', 'showOnLandscape', 'acceptSource', 'layout', 'keepStrip', 'fromConfig', 'replaceStrip'], w);
+      unknown(s, ['surface', 'fontSize', 'colorRole', 'maxCandidates', 'placement', 'gesture', 'showOnLandscape', 'acceptSource', 'layout', 'keepStrip', 'fromConfig', 'replaceStrip', 'look'], w);
       if (s.surface !== 'frets') err(`${w}.surface`, 'the only surface is "frets"');
       if ('fontSize' in s && (!Number.isInteger(s.fontSize) || s.fontSize < 8 || s.fontSize > 18)) err(`${w}.fontSize`, 'must be an integer 8 to 18 (sp)');
       if ('colorRole' in s && !['text', 'accent', 'dim'].includes(s.colorRole)) err(`${w}.colorRole`, 'must be text, accent or dim');
@@ -262,6 +262,7 @@ export function validateManifest(m, { hostVersion = Infinity } = {}) {
       if ('gesture' in s && !['tap', 'flick-up', 'both'].includes(s.gesture)) err(`${w}.gesture`, 'must be tap, flick-up or both');
       if ('showOnLandscape' in s && typeof s.showOnLandscape !== 'boolean') err(`${w}.showOnLandscape`, 'must be true or false');
       if ('layout' in s && !['even', 'above-next-letter'].includes(s.layout)) err(`${w}.layout`, 'must be even or above-next-letter');
+      if ('look' in s && !['plate', 'text'].includes(s.look)) err(`${w}.look`, 'must be plate or text');
       if ('keepStrip' in s && typeof s.keepStrip !== 'boolean') err(`${w}.keepStrip`, 'must be true or false');
       if ('replaceStrip' in s && typeof s.replaceStrip !== 'boolean') err(`${w}.replaceStrip`, 'must be true or false');
       if (typeof s.keepStrip === 'boolean' && typeof s.replaceStrip === 'boolean' && s.keepStrip === s.replaceStrip) err(`${w}.replaceStrip`, 'contradicts keepStrip (replaceStrip is the inverse of keepStrip: say one, or make them opposite)');

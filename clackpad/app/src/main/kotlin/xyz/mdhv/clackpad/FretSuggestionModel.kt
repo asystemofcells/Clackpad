@@ -66,14 +66,17 @@ object FretSuggestionModel {
         val replaceStrip: Boolean = false,
         /** `above-next-letter` (default) or `even`: with `even` no word seeks the key it would type next. */
         val layout: String = "above-next-letter",
+        /** `plate` (raised plate on the bar, default) or `text` (plain words hanging on the fret, no plate). */
+        val look: String = "plate",
     ) {
+        val textLook: Boolean get() = look == "text"
         val tapEnabled: Boolean get() = gesture == "tap" || gesture == "both"
         val flickEnabled: Boolean get() = gesture == "flick-up" || gesture == "both"
 
         companion object {
             fun of(s: SuggestionSurfaceSpec) = FretConfig(
                 s.fontSizeSp, s.colorRole, s.maxCandidates.coerceIn(1, MAX_CANDIDATES), s.placement, s.gesture,
-                s.showOnLandscape, s.replaceStrip, s.layout,
+                s.showOnLandscape, s.replaceStrip, s.layout, s.look,
             )
         }
     }
@@ -214,15 +217,15 @@ object FretSuggestionModel {
     // ── hit testing (design units). [extra] is the bounded tap zone beyond the bar (total, split above/below).
 
     /** The visible plate / tap zone of [s]: the bar plus [extraTotal] (the label is centred on the bar). */
-    fun plateTop(layout: FretLayout, s: Seg, extraTotal: Float): Float = layout.bands[s.band].y - extraTotal / 2f
+    fun plateTop(layout: FretLayout, s: Seg, extraTotal: Float, up: Float = extraTotal / 2f): Float = layout.bands[s.band].y - up
     fun plateBottom(layout: FretLayout, s: Seg, extraTotal: Float): Float = layout.bands[s.band].let { it.y + it.h + extraTotal / 2f }
 
     /** Index into [segs] of the label whose tap zone contains (x, y), or -1. */
-    fun tapHit(segs: List<Seg>, layout: FretLayout, x: Float, y: Float, extraTotal: Float): Int {
+    fun tapHit(segs: List<Seg>, layout: FretLayout, x: Float, y: Float, extraTotal: Float, up: Float = extraTotal / 2f): Int {
         for (i in segs.indices) {
             val s = segs[i]
             if (x < s.x || x > s.right) continue
-            if (y >= plateTop(layout, s, extraTotal) && y <= plateBottom(layout, s, extraTotal)) return i
+            if (y >= plateTop(layout, s, extraTotal, up) && y <= plateBottom(layout, s, extraTotal)) return i
         }
         return -1
     }

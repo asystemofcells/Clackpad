@@ -286,6 +286,18 @@ class ExtensionManifestTest {
         assertRejected(surf("""{"surface":"frets","replaceStrip":"yes"}"""), "true or false")
     }
 
+    @Test fun `a surface look is plate or text, defaults to plate and can come from an option`() {
+        fun surf(j: String) = mutate { m -> m.getJSONObject("contributes").put("suggestionSurface", JSONArray("[$j]")) }
+        assertEquals("plate", surf("""{"surface":"frets"}""").manifest!!.suggestionSurfaces[0].look)
+        assertEquals("text", surf("""{"surface":"frets","look":"text"}""").manifest!!.suggestionSurfaces[0].look)
+        assertRejected(surf("""{"surface":"frets","look":"neon"}"""), "plate or text")
+        assertRejected(surf("""{"surface":"frets","look":1}"""), "must be a string")
+        val s = SuggestionSurfaceSpec("frets", 12, "text", 3, listOf(0, 1, 2), "tap", true, "host", fromConfig = mapOf("look" to "lk"))
+        assertEquals("text", s.resolved(mapOf("lk" to "text")).look)
+        assertEquals("plate", s.resolved(mapOf("lk" to "neon")).look)       // a value that does not fit falls back to the declared one
+        assertEquals("plate", s.resolved(emptyMap()).look)
+    }
+
     @Test fun `a surface can take its values from options`() {
         fun surf(j: String) = mutate { m -> m.getJSONObject("contributes").put("suggestionSurface", JSONArray("[$j]")) }
         val r = surf("""{"surface":"frets","layout":"above-next-letter","keepStrip":false,"fromConfig":{"maxCandidates":"size","keepStrip":"on"}}""")

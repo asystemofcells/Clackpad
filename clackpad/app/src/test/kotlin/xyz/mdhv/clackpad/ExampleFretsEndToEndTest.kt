@@ -161,6 +161,22 @@ class ExampleFretsEndToEndTest {
         assertEquals(listOf("the" to "th"), rec.picked)
     }
 
+    @Test fun `the Look option switches the surface between the raised plate and the classic text`() {
+        assertEquals("plate", board().first.fretSurfaceForTest().config!!.look)             // the default keeps today's look
+        opt("look", "text")
+        val (v, rec) = board()
+        val s = v.fretSurfaceForTest()
+        assertTrue(s.config!!.textLook)
+        assertEquals(listOf("that", "the", "this"), s.segs.map { it.word })
+        assertTrue("landscape follows", land().fretSurfaceForTest().config!!.textLook)
+        val p = v.fretPlatePxForTest(1)!!
+        tap(v, p.centerX(), p.centerY())
+        assertEquals("tapping a classic-text word inserts it", listOf("the" to "th"), rec.picked)
+        opt("look", "plate")
+        assertEquals("plate", board().first.fretSurfaceForTest().config!!.look)
+        assertFalse("an unknown value is refused", store.setConfig(id, "look", "neon"))
+    }
+
     @Test fun `font size and colour role reach the config and landscape follows its toggle`() {
         opt("fontSize", "16"); opt("colorRole", "accent")
         val c = board().first.fretSurfaceForTest().config!!
