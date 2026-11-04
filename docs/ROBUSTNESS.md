@@ -35,8 +35,6 @@ Settings down with it.
 What is deliberately not guarded: the bundled assets (dictionary shards, `suite.json`, the default-GIF manifest) are
 shipped inside the APK and checked by their own build-time tests, so they are not fuzzed for runtime corruption.
 
-# Clackpad: robustness
-
 ## Runtime containment
 
 The keyboard must never crash, hang or corrupt the user's text because an OPTIONAL feature misbehaved. `Containment`
