@@ -5,10 +5,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.view.MotionEvent
@@ -16,12 +14,12 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
-import android.widget.OverScroller
 import android.widget.RadioButton
 import androidx.core.content.ContextCompat
 import java.security.SecureRandom
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -38,25 +36,21 @@ import kotlin.math.roundToInt
  * Every geometric constant below was verified against
  * `scripts/tools_panel_ref.mjs --tab pwgen`'s `ref/tab_pwgen.json` — rects
  * AND `getComputedStyle` dumps for the kind pill, big password readout, the
- * mode dial's items (including their per-item computed `opacity`/`color`,
- * used to reverse-engineer [applyDialRecede]'s exact curve), every stack
- * button's icon rect, and the slider row — not eyeballed off a screenshot.
+ * mode dial's items, every stack button's icon rect, and the slider row — not eyeballed off a screenshot (the dial,
+ * and the strength word, are gone since round 32: see below).
  * See each section's own doc for the specific measurement it is pinned to.
  *
- * MODE TOGGLE: the reference's two tiny "Password"/"Username" text pills are now a two-segment
- * toggle of symbols — a KEY and a USER ([PwGenKindIcons]) — each segment a 48 dp tap target on one
- * dark track, the selected one an accent inset (the Voice tab's Hold/Tap look). It is sized in dp, so
- * its place is decided by [HeaderMode]. There is NO heading: the toggle alone heads the tab, a wide, centred
- * control (about two thirds of the column on a phone) with big symbols, and the heading text ("Password
- * Generator" / "Username Generator") is what TalkBack announces for the tab ([contentDescription]), not drawn.
+ * HEADER ROW (round 32): one row of 48 dp segments across the top of the centre column. At its left the
+ * Password / Username toggle, a KEY and a USER ([PwGenKindIcons]) on one dark track, the selected segment an accent
+ * inset (the Voice tab's Hold/Tap look); at its right the MODE control, icon-only: dice / words / # for Random /
+ * Passphrase / PIN, a mask / a text cursor for Anonymous / From recent text ([ToolsIcons]). It replaces the
+ * horizontally-scrolling wheel of words that used to sit under the toggle. There is NO heading and no word on
+ * the tab: TalkBack announces the heading ("Password Generator" / "Username Generator", [contentDescription]) and every
+ * control's name ([a11yEntries]).
  *
- * MODE DIAL: a real horizontally-scrolling, snap-to-centre strip — see
- * [DialItem]/[recomputeDial]/[drawDial]/[settleDial] — porting
- * `padDialEnds`+`centerStripOn`+`applyDialRecede` (keyboard.html
- * ~4948-4980, ~4993-5013; `renderPwGenTab()` calls `applyDialRecede`, NOT
- * the size-changing `applyMag` — the dial's active item never changes
- * SIZE, only colour/weight/opacity, confirmed by the reference JSON's
- * per-item `transform:'none'`).
+ * SIDE COLUMNS: the right one is four icon-only buttons (close, refresh, copy, check; Use is accent-filled). The left
+ * one's N option buttons are N EQUAL heights that together fill the right column's height ([columnHeights]): one
+ * option fills it, two take half each. The strength is the slider's coloured bar and thumb; its word is spoken only.
  *
  * CLIPBOARD: [ToolsHost] has no `copyToClipboard` method (the old
  * `AndroidBridge.copyToClipboard` this tab's JS predecessor calls) — but
@@ -112,7 +106,10 @@ class PwGenTabView(
         private const val OUTER_PAD_BOTTOM = 16f
         private const val OUTER_PAD_H = 26f
         private const val OUTER_GAP = 16f
-        private const val SIDE_COL_W = 160f          // .cppwgen-side{flex:0 0 160px}
+        /** The side columns' width, du (the reference's 160, now 180 so an icon button is 44 dp wide on the 405 dp phone;
+         *  [recompute] never lets it under [TOUCH_MIN_DP]). */
+        private const val SIDE_COL_W = 180f
+        private const val TOUCH_MIN_DP = 44f
         private const val SIDE_BTN_GAP = 14f         // .cppwgen-side{gap:14px}
         private const val SIDE_BTN_H = 144f          // measured: 4 buttons + 3 gaps fill the column
         private const val STACKBTN_RADIUS = 24f
@@ -120,60 +117,31 @@ class PwGenTabView(
         private const val STACKBTN_FONT = ToolsType.LABEL
         /** Room kept clear either side of a side button's label. */
         private const val SIDE_LABEL_PAD = 8f
-        private const val STACKBTN_ICON = 36f        // .cppwgen-stackbtn svg{width:36px;height:36px}
-        private const val STACKBTN_ICON_GAP = 8f     // .cppwgen-stackbtn{gap:8px}
 
         // ── centre column top block ──────────────────────────────────────────
         // The reference's two tiny text chips (34 du tall) are now a Password / Username TOGGLE built
         // from symbols (a key and a user) and sized in dp, not design units: a design-unit chip came
-        // out at 8 dp on a phone. [recompute] lays the toggle out — see [HeaderMode].
+        // out at 8 dp on a phone. [recompute] lays the header row out.
         private const val CENTER_GAP = 22f           // .cppwgen-center{gap:22px}
 
-        /** One toggle segment is at least 48 x 48 dp. In [HeaderMode.BESIDE] (the row on top of the column, every
-         *  portrait body) the track is [KIND_TRACK_FRAC] of the column wide (never under two [KIND_SEG_W_MIN_DP]
-         *  segments, never over [KIND_TRACK_MAX_DP]) and [KIND_SEG_H_DP] tall, the wheel's box giving back the
-         *  extra height so nothing below moves. In [HeaderMode.SIDE] (the short landscape body) it is the compact
-         *  [KIND_SIDE_SEG_W_DP] x [KIND_SIDE_SEG_H_DP] pair at the column's edge. */
-        private const val KIND_SEG_H_DP = 50f
-        private const val KIND_SEG_W_MIN_DP = 54f
-        private const val KIND_TRACK_FRAC = 0.65f
-        private const val KIND_TRACK_MAX_DP = 248f
-        private const val KIND_SIDE_SEG_H_DP = 48f
-        private const val KIND_SIDE_SEG_W_DP = 60f
-        /** The KEY / USER symbols: 30 dp on the tall segment, 28 on the compact one (a 24 dp box before). */
-        private const val KIND_ICON_DP = 30f
-        private const val KIND_SIDE_ICON_DP = 28f
+        /** The two controls on the header row (round 32): the KEY / USER toggle at the column's left edge and the
+         *  mode control (dice / words / # for a password, mask / cursor for a username) at its right, both made of
+         *  [SEG_H_DP]-tall segments that are [SEG_W_MIN_DP]..[SEG_W_MAX_DP] wide (never under the 44 dp touch floor).
+         *  The wheel of words that used to sit under the toggle is gone: its three words are icons now. */
+        private const val SEG_H_DP = 48f
+        private const val SEG_W_MIN_DP = 44f
+        private const val SEG_W_MAX_DP = 56f
+        private const val KIND_ICON_DP = 28f
         /** The selected segment sits this far inside the track, dp (the Voice Hold/Tap control's inset). */
         private const val KIND_INSET_DP = 4f
         private const val KIND_TRACK_RADIUS_DP = 16f
         private const val KIND_SEG_RADIUS_DP = 12f
-        /** Gap between the toggle and the wheel beside it in [HeaderMode.SIDE], dp. */
-        private const val KIND_SIDE_GAP_DP = 14f
-        /** The toggle row was 48 dp before the tall segment; the wheel's box is this much shorter than it
-         *  would be so the taller row costs the wheel's words and the preview nothing. */
-        private const val KIND_SEG_H_OLD_DP = 48f
-        /** Clear space kept under the toggle and above the strength label when the stack is tight, du. */
+        /** The action icons of the right column, dp, and the share of the button they may fill. */
+        private const val ACTION_ICON_DP = 24f
+        /** Clear space kept under the header row and above the slider when the stack is tight, du. */
         private const val HEADER_MIN_GAP = 8f
-        /** The wheel needs at least this much viewport, du, for the toggle to move to its side. */
-        private const val SIDE_MIN_DIAL_VIEWPORT = 700f
         /** The preview's top and bottom padding is squeezed (never below this, du) when the stack is tight. */
         private const val PREVIEW_PAD_V_MIN = 14f
-
-        // ── mode dial (CSS ~1889-1892 + .cprbn-sc ~2484-2489) ───────────────
-        private const val DIAL_H = 140f              // .cppwgen-dial{flex:0 0 140px}
-        /** The wheel's own box is cropped by this much at the TOP, du: its words sit on the bottom 76 du
-         *  (50 du of type + 26 du of padding), so the top 64 du of the reference's 140 du strip are empty
-         *  — the room the 48 dp toggle needs. The words stay where they were relative to the wheel's bottom. */
-        private const val DIAL_TOP_TRIM = 36f
-        /** The wheel's words are the tab's picker: [ToolsType.BODY] (the reference's 50 du, raised to the scale). */
-        private const val DIAL_FONT = ToolsType.BODY
-        private const val DIAL_PAD_H = 22f           // .cprbn-sc{padding:0 22px 26px}
-        private const val DIAL_PAD_BOTTOM = 26f
-        private const val DIAL_FADE_FRAC = 0.08f     // mask-image:linear-gradient(...,#000 8%,...)
-        private const val DIAL_RECEDE_OPACITY_FLOOR = 0.4f  // applyDialRecede(): 0.4+0.6*f
-        private const val DIAL_RECEDE_OPACITY_RANGE = 0.6f
-        private const val DIAL_RADIUS_MIN = 160f     // applyMag/Recede: Math.max(160, clientWidth*0.46)
-        private const val DIAL_RADIUS_FRAC = 0.46f
 
         // ── big preview (CSS ~1893-1898) ─────────────────────────────────────
         private const val PREVIEW_PAD_V = 30f
@@ -190,9 +158,6 @@ class PwGenTabView(
         private const val EYE_SIZE = 48f             // .cppwgen-eye{width:48px;height:48px}
 
         // ── strength label + slider (CSS ~1899-1920) ─────────────────────────
-        /** "Very Strong": a [ToolsType.CAPTION] over the slider it describes. */
-        private const val STRENGTH_FONT = ToolsType.CAPTION
-        private const val STRENGTH_MARGIN_BOTTOM = 30f // .cppwgen-sliderword{margin-bottom:44px}, sits ABOVE the track (tightened for the larger label)
         private const val SLIDER_BAR_PAD_BOTTOM = 30f   // .cppwgen-sliderbar{padding:18px 30px 30px}
         private const val SLIDER_GAP = 18f              // .cppwgen-sliderbar{gap:18px}
         private const val SLIDER_END_SIZE = 34f         // .cppwgen-sliderend{width:34px;height:34px}
@@ -209,26 +174,9 @@ class PwGenTabView(
         private val COLOR_PREVIEW_BG = Color.argb(13, 255, 255, 255)      // rgba(255,255,255,.05)
         private val COLOR_TEXT = Color.parseColor("#f2f2f4")
         private val COLOR_SLIDER_TRACK = Color.argb(31, 255, 255, 255)    // rgba(255,255,255,.12)
-        private val COLOR_DIAL_BASE = Color.parseColor("#cfcdda")         // .cprbn-sc{color:#cfcdda}
         private val COLOR_EYE = Color.parseColor("#9a9aa6")
         private val COLOR_SLIDEREND = Color.parseColor("#9a9aa6")
 
-        /**
-         * The password dial's 3 item widths, measured directly off the
-         * reference (`ref/tab_pwgen.json`'s `pwgenDial.items[].rect.w`) at
-         * the canonical `KBW=1637`/scale=1 render: Chrome's bundled "Inter" font
-         * measures "Random"/"Passphrase"/"PIN" at 50px/weight 600/700
-         * slightly differently than any Android system font does, which
-         * shifts the dial's centring by a few px at its edges (most visible
-         * on "PIN", the item nearest the fade). The 3 labels are fixed,
-         * known strings, so pinning their exact widths is a stable design
-         * fact, not stale data. The (2-item) username-style dial has no
-         * such reference measurement and falls back to live text metrics.
-         */
-        private val PASSWORD_DIAL_WIDTH: Map<String, Float> = mapOf(
-            // measured at the reference's 50 du, scaled to [DIAL_FONT]
-            "RANDOM" to 274f * ToolsType.BODY / 50f, "PASSPHRASE" to 366f * ToolsType.BODY / 50f, "PIN" to 141f * ToolsType.BODY / 50f,
-        )
     }
 
     // ── generator state (mirrors the JS globals renderPwGenTab()/
@@ -315,17 +263,11 @@ class PwGenTabView(
     }
     private val kindFill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val kindIconPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val dialPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-    private val fadePaint = Paint()
     private val previewFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_PREVIEW_BG }
     private val previewText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = monoWeight600
         color = COLOR_TEXT
-    }
-    private val strengthPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        typeface = weight700
     }
     private val sliderTrackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_SLIDER_TRACK }
     private val sliderFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -336,37 +278,21 @@ class PwGenTabView(
     // ── hit rects, recomputed on size/state change ───────────────────────
     private class Hit(val id: String, val rect: RectF)
 
-    /**
-     * Where the Password / Username toggle sits. The toggle is 48 dp tall, which is a third of the
-     * 482 px body of a phone in portrait and 38% of the landscape board's 382 px, so it cannot always
-     * go where the 34 du chips did.
-     *  - [BESIDE]: the toggle and the title share one row at the top of the centre column (the group
-     *    centred, the title to the toggle's right, so the toggle never moves when the title changes
-     *    width), the wheel directly below. Every portrait body.
-     *  - [SIDE]: where that row does not fit the height (the short landscape body) but the column is
-     *    wide, the toggle takes the column's left edge, spanning the rows the title and the wheel
-     *    occupy, and the wheel is inset by the same width on both sides so it stays centred.
-     */
-    internal enum class HeaderMode { BESIDE, SIDE }
-    private class DialItem(val id: String, val label: String, var left: Float, val width: Float) {
-        val right: Float get() = left + width
-        val center: Float get() = left + width / 2f
-    }
+    private class Entry(val desc: String, val rect: RectF, val selected: Boolean?, val radio: Boolean, val act: (() -> Unit)?)
 
     private var leftButtons: List<Hit> = emptyList()
     private var rightButtons: List<Hit> = emptyList()
     /** The toggle's two segments, Password then Username: each a full 48 dp tall tap target. */
     private var kindTabs: List<Hit> = emptyList()
     private var kindTrack = RectF()
+    /** The mode control's segments (Random / Passphrase / PIN, or Anonymous / From recent text) and the track behind them. */
+    private var modeTabs: List<Hit> = emptyList()
+    private var modeTrack = RectF()
+    /** The id of the segment (of either control) under a finger. */
     private var kindPressed: String? = null
-
-    /** How [recompute] arranged the toggle and the title (see [HeaderMode]). */
-    private var headerMode = HeaderMode.BESIDE
     private var kindIconPx = 0f
-    private var dialItems: List<DialItem> = emptyList()
-    private var dialWrapRect = RectF()
-    private var dialScrollX = 0f
-    private var dialContentWidth = 0f
+    /** Where the generated text is allowed to end, px: just above the slider (or the bottom padding with no slider). */
+    private var previewLimit = 0f
     private var previewRect = RectF()
     private var eyeRect = RectF()
     private var sliderTrackRect = RectF()
@@ -377,9 +303,6 @@ class PwGenTabView(
     private var sliderVal = 16
 
     private var draggingSlider = false
-    private var draggingDial = false
-    private var dialDownScrollX = 0f
-    private val dialScroller = OverScroller(context)
     private var downX = 0f
     private var downY = 0f
     private var trackingPointerId = -1
@@ -425,15 +348,15 @@ class PwGenTabView(
     }
 
     private fun currentDisplayText(): String = if (genKind == "username") unCurrent else pwCurrent
-    private fun activeDialId(): String = if (genKind == "password") opts.mode.name else unStyle
+    private fun activeModeId(): String = if (genKind == "password") opts.mode.name else unStyle
 
     // ─────────────────────────────────────────────────────────────────────
     // Layout
     // ─────────────────────────────────────────────────────────────────────
 
-    /** Test seam: the type sizes (px) the side buttons' labels and the strength label draw at right now ([fontPx]). */
+    /** Test seam: the type sizes (px) the side buttons' labels and the generated text draw at right now ([fontPx]). */
     internal fun typeSizesForTest(): Pair<Float, Float> = Pair(
-        fontPx(STACKBTN_FONT, MIN_LABEL_DP), fontPx(STRENGTH_FONT, MIN_LABEL_DP),
+        fontPx(STACKBTN_FONT, MIN_LABEL_DP), fontPx(PREVIEW_FONT, MIN_PREVIEW_DP),
     )
     /** Test seam: the KEY / USER symbols' drawn size, px. */
     internal fun kindIconPxForTest(): Float = kindIconPx
@@ -441,10 +364,18 @@ class PwGenTabView(
     /** Test seam: the toggle's two segments' tap rects (Password, Username) and the track around them. */
     internal fun kindSegmentsForTest(): List<RectF> = kindTabs.map { RectF(it.rect) }
     internal fun kindTrackForTest(): RectF = RectF(kindTrack)
-    internal fun headerModeForTest(): HeaderMode = headerMode
-    internal fun dialRectForTest(): RectF = RectF(dialWrapRect)
+    internal fun modeTrackForTest(): RectF = RectF(modeTrack)
+    internal fun modeSegmentsForTest(): List<RectF> = modeTabs.map { RectF(it.rect) }
+    internal fun modeIdsForTest(): List<String> = modeTabs.map { it.id }
+    internal fun leftButtonRectsForTest(): List<RectF> = leftButtons.map { RectF(it.rect) }
+    internal fun rightButtonRectsForTest(): List<RectF> = rightButtons.map { RectF(it.rect) }
+    internal fun leftButtonIdsForTest(): List<String> = leftButtons.map { it.id }
+    /** The spoken description and bounds of every control, in the order TalkBack walks them. */
+    internal fun a11yForTest(): List<Pair<String, RectF>> = a11yEntries().map { it.desc to RectF(it.rect) }
+    internal fun selectModeForTest(id: String) = selectMode(id)
+    internal fun setUsernameModeForTest(style: String) { genKind = "username"; unStyle = style; unCandidates = emptyList(); regenerate(); recompute(); invalidate() }
     internal fun previewRectForTest(): RectF = RectF(previewRect)
-    internal fun strengthTopForTest(): Float = strengthTopY()
+    internal fun previewLimitForTest(): Float = previewLimit
     internal fun sideButtonRectsForTest(): List<RectF> = (leftButtons + rightButtons).map { RectF(it.rect) }
     internal fun kindForTest(): String = genKind
     internal fun currentTextForTest(): String = currentDisplayText()
@@ -453,7 +384,7 @@ class PwGenTabView(
         updateSliderFromTouch(sliderTrackRect.left + pct.coerceIn(0f, 1f) * sliderTrackRect.width())
         invalidate()
     }
-    internal fun setModeForTest(mode: PwMode) { selectDialItem(mode.name, recenter = true) }
+    internal fun setModeForTest(mode: PwMode) { selectMode(mode.name) }
     internal fun previewFitIdentityForTest(): Any? = previewFitCache
     internal fun previewLinesForTest(): List<String>? = previewFitCache?.lines
     internal fun setShowForTest(show: Boolean) { pwShow = show; invalidate() }
@@ -477,213 +408,118 @@ class PwGenTabView(
     private fun titleText(kind: String): String = if (kind == "username") "Username Generator" else "Password Generator"
     private fun titleText(): String = titleText(genKind)
 
-    /** Top edge of the strength label ([drawStrength]'s own placement above the slider track), px — the
-     *  floor the preview must stay above. Computed from the slider's geometry for either generator kind
-     *  so the centre column lays out the same whichever is showing. */
-    private fun strengthTopY(): Float {
-        val rowH = SLIDER_END_SIZE * scale
-        val rowBottom = height - (OUTER_PAD_BOTTOM + SLIDER_BAR_PAD_BOTTOM) * scale
-        val trackTop = rowBottom - rowH / 2f - SLIDER_TRACK_H * scale / 2f
-        strengthPaint.textSize = fontPx(STRENGTH_FONT, MIN_LABEL_DP)
-        val fm = strengthPaint.fontMetrics
-        return trackTop - STRENGTH_MARGIN_BOTTOM * scale - fm.descent + fm.ascent
+    private fun leftIds(): List<String> = if (genKind == "username") {
+        if (unStyle == "anon") listOf("dig0", "dig2", "dig4") else listOf("recap")
+    } else when (opts.mode) {
+        PwMode.RANDOM -> listOf("upper", "lower", "numbers", "symbols")
+        PwMode.PASSPHRASE -> listOf("cap", "addnum", "addsep")
+        PwMode.PIN -> emptyList()
     }
+
+    private fun modeDefs(): List<Pair<String, Int>> = if (genKind == "password") {
+        listOf(PwMode.RANDOM.name to R.string.pwgen_mode_random, PwMode.PASSPHRASE.name to R.string.pwgen_mode_passphrase, PwMode.PIN.name to R.string.pwgen_mode_pin)
+    } else {
+        listOf("anon" to R.string.pwgen_mode_anon, "name" to R.string.pwgen_mode_name)
+    }
+
+    private fun modeIcon(id: String): String = when (id) {
+        PwMode.RANDOM.name -> ToolsIcons.DICE
+        PwMode.PASSPHRASE.name -> ToolsIcons.WORDS
+        PwMode.PIN.name -> ToolsIcons.HASH
+        "anon" -> ToolsIcons.MASK
+        else -> ToolsIcons.CURSOR
+    }
+
+    /**
+     * Where the left column's [n] buttons go: [n] EQUAL heights that together fill [colH], with [gap] between them
+     * (one button takes the whole column, two a half each...). Pure, for [recompute] and the tests.
+     */
+    internal fun columnHeights(n: Int, colH: Float, gap: Float): List<Float> =
+        if (n <= 0) emptyList() else List(n) { (colH - (n - 1) * gap) / n }
 
     private fun recompute() {
         if (width <= 0 || height <= 0) return
         scale = minOf(env.scale, height / FIT_H)
         val leftX = OUTER_PAD_H * scale
-        val sideW = SIDE_COL_W * scale
+        val sideW = max(SIDE_COL_W * scale, TOUCH_MIN_DP * density)
         val rightX = width - OUTER_PAD_H * scale - sideW
         val colTop = OUTER_PAD_TOP * scale
         val btnH = SIDE_BTN_H * scale
         val btnGap = SIDE_BTN_GAP * scale
+        // both columns span the same height: four buttons and their three gaps
+        val colH = 4 * btnH + 3 * btnGap
 
-        fun columnRects(x: Float): List<RectF> {
-            var y = colTop
-            val out = ArrayList<RectF>(4)
-            repeat(4) {
-                out += RectF(x, y, x + sideW, y + btnH)
-                y += btnH + btnGap
-            }
-            return out
+        val rightHs = columnHeights(4, colH, btnGap)
+        var ry = colTop
+        rightButtons = listOf("close", "new", "copy", "use").mapIndexed { i, id ->
+            Hit(id, RectF(rightX, ry, rightX + sideW, ry + rightHs[i])).also { ry += rightHs[i] + btnGap }
+        }
+        val ids = leftIds()
+        val leftHs = columnHeights(ids.size, colH, btnGap)
+        var ly = colTop
+        leftButtons = ids.mapIndexed { i, id ->
+            Hit(id, RectF(leftX, ly, leftX + sideW, ly + leftHs[i])).also { ly += leftHs[i] + btnGap }
         }
 
-        val leftRects = columnRects(leftX)
-        val rightRects = columnRects(rightX)
-        rightButtons = listOf("close" to rightRects[0], "new" to rightRects[1], "copy" to rightRects[2], "use" to rightRects[3])
-            .map { (id, r) -> Hit(id, r) }
-
-        leftButtons = if (genKind == "username") {
-            if (unStyle == "anon") {
-                listOf("dig0" to leftRects[0], "dig2" to leftRects[1], "dig4" to leftRects[2]).map { (id, r) -> Hit(id, r) }
-            } else {
-                listOf(Hit("recap", leftRects[1]))
-            }
-        } else {
-            when (opts.mode) {
-                PwMode.RANDOM -> listOf(
-                    "upper" to leftRects[0], "lower" to leftRects[1], "numbers" to leftRects[2], "symbols" to leftRects[3],
-                ).map { (id, r) -> Hit(id, r) }
-                PwMode.PASSPHRASE -> listOf(
-                    "cap" to leftRects[0], "addnum" to leftRects[1], "addsep" to leftRects[2],
-                ).map { (id, r) -> Hit(id, r) }
-                PwMode.PIN -> emptyList()
-            }
-        }
-
-        // ── centre column: toggle + title, the wheel, the preview ─────────
+        // ── centre column: the header row, the preview, the slider ────────
         val centerX0 = leftX + sideW + OUTER_GAP * scale
         val centerX1 = rightX - OUTER_GAP * scale
-        val centerCx = (centerX0 + centerX1) / 2f
         val centerW = centerX1 - centerX0
-
-        // The toggle is sized in dp (>= 48 dp tall segments), everything else in design units. With no
-        // heading beside it, it takes the room: a wide centred track on top (BESIDE), or the compact pair
-        // at the column's edge on a short body (SIDE).
         val minGap = HEADER_MIN_GAP * scale
-        val fullDialH = maxOf((DIAL_H - DIAL_TOP_TRIM) * scale, fontPx(DIAL_FONT, MIN_BODY_DP) * 1.35f)
-        val previewFullH = 2 * PREVIEW_PAD_V * scale + fontPx(PREVIEW_FONT, MIN_PREVIEW_DP) * 1.3f
-        val previewMinH = 2 * PREVIEW_PAD_V_MIN * scale + fontPx(PREVIEW_FONT, MIN_PREVIEW_DP) * 1.3f
-        val strengthTop = strengthTopY()
 
-        // BESIDE: the toggle on top, the wheel under it. Taken whenever the preview still fits above the
-        // strength label at full height. The taller row is paid for by the wheel's box (its words keep their place).
-        val besideSegH = KIND_SEG_H_DP * density
-        val besideTrackW = (centerW * KIND_TRACK_FRAC).coerceIn(2f * KIND_SEG_W_MIN_DP * density, KIND_TRACK_MAX_DP * density).coerceAtMost(centerW)
-        val extraH = (KIND_SEG_H_DP - KIND_SEG_H_OLD_DP) * density
-        val besideDialH = maxOf(fullDialH - extraH, fontPx(DIAL_FONT, MIN_BODY_DP) * 1.35f)
-        val besideDialTop = colTop + besideSegH
-        val besidePreviewTop = besideDialTop + besideDialH + CENTER_GAP * scale
-        val besideFits = besidePreviewTop + previewFullH + minGap <= strengthTop
-        // SIDE: otherwise, on a column wide enough to inset the wheel by the toggle's width twice over.
-        val sideSegH = KIND_SIDE_SEG_H_DP * density
-        val sideTrackW = 2f * KIND_SIDE_SEG_W_DP * density
-        val sideGapPx = KIND_SIDE_GAP_DP * density
-        val sideViewport = centerW - 2f * (sideTrackW + sideGapPx)
-        val useSide = !besideFits && sideViewport >= SIDE_MIN_DIAL_VIEWPORT * scale
-
-        val trackTop: Float
-        val trackLeft: Float
-        val trackW: Float
-        val segH: Float
-        val previewTop: Float
-        if (!useSide) {
-            headerMode = HeaderMode.BESIDE
-            trackW = besideTrackW
-            segH = besideSegH
-            kindIconPx = KIND_ICON_DP * density
-            trackLeft = centerCx - trackW / 2f
-            trackTop = colTop
-            recomputeDial(centerX0, centerX1, besideDialTop, besideDialH)
-            previewTop = besidePreviewTop
-        } else {
-            headerMode = HeaderMode.SIDE
-            trackW = sideTrackW
-            segH = sideSegH
-            kindIconPx = KIND_SIDE_ICON_DP * density
-            val blockTop = colTop + maxOf(0f, (segH - fullDialH) / 2f)
-            trackLeft = centerX0
-            trackTop = colTop
-            recomputeDial(centerX0 + trackW + sideGapPx, centerX1 - trackW - sideGapPx, blockTop, fullDialH)
-            previewTop = maxOf(blockTop + fullDialH + CENTER_GAP * scale, trackTop + segH + minGap)
-        }
-        val segW = trackW / 2f
-        kindTrack = RectF(trackLeft, trackTop, trackLeft + trackW, trackTop + segH)
+        // One row of 48 dp segments: the KEY / USER toggle at the left edge, the mode control at the right.
+        val segH = SEG_H_DP * density
+        val segW = ((centerW - 8f * density) / 5f).coerceIn(SEG_W_MIN_DP * density, SEG_W_MAX_DP * density)
+        kindIconPx = KIND_ICON_DP * density
+        val rowTop = colTop
+        kindTrack = RectF(centerX0, rowTop, centerX0 + 2f * segW, rowTop + segH)
         kindTabs = listOf(
-            Hit("password", RectF(trackLeft, trackTop, trackLeft + segW, trackTop + segH)),
-            Hit("username", RectF(trackLeft + segW, trackTop, trackLeft + trackW, trackTop + segH)),
+            Hit("password", RectF(kindTrack.left, rowTop, kindTrack.left + segW, rowTop + segH)),
+            Hit("username", RectF(kindTrack.left + segW, rowTop, kindTrack.right, rowTop + segH)),
         )
+        val defs = modeDefs()
+        modeTrack = RectF(centerX1 - defs.size * segW, rowTop, centerX1, rowTop + segH)
+        modeTabs = defs.mapIndexed { i, (id, _) ->
+            Hit(id, RectF(modeTrack.left + i * segW, rowTop, modeTrack.left + (i + 1) * segW, rowTop + segH))
+        }
 
-        // squeezed (never under PREVIEW_PAD_V_MIN) only when even the SIDE or BESIDE arrangement leaves
-        // less than the full height above the strength label; the same for both generator kinds
-        val previewH = (strengthTop - minGap - previewTop).coerceIn(previewMinH, previewFullH)
-        previewRect = RectF(centerX0, previewTop, centerX1, previewTop + previewH)
-
-        // ── slider block: bottom-anchored (CSS margin-top:auto pushes it to
-        // the panel's own bottom, NOT a fixed offset below the preview —
-        // see the class doc's measurement note) ────────────────────────────
+        // ── slider block: bottom-anchored (CSS margin-top:auto pushes it to the panel's own bottom) ──
         if (genKind == "password") {
             val rowH = SLIDER_END_SIZE * scale
             val bottomInset = (OUTER_PAD_BOTTOM + SLIDER_BAR_PAD_BOTTOM) * scale
             val rowBottom = height - bottomInset
-            val rowTop = rowBottom - rowH
-            val trackCy = rowTop + rowH / 2f
+            val sRowTop = rowBottom - rowH
+            val trackCy = sRowTop + rowH / 2f
             val trackH = SLIDER_TRACK_H * scale
             val iconW = SLIDER_END_SIZE * scale
             val gap = SLIDER_GAP * scale
-            sliderIconLoRect = RectF(centerX0, rowTop, centerX0 + iconW, rowTop + rowH)
-            sliderIconHiRect = RectF(centerX1 - iconW, rowTop, centerX1, rowTop + rowH)
+            sliderIconLoRect = RectF(centerX0, sRowTop, centerX0 + iconW, sRowTop + rowH)
+            sliderIconHiRect = RectF(centerX1 - iconW, sRowTop, centerX1, sRowTop + rowH)
             sliderTrackRect = RectF(centerX0 + iconW + gap, trackCy - trackH / 2f, centerX1 - iconW - gap, trackCy + trackH / 2f)
             when (opts.mode) {
                 PwMode.PASSPHRASE -> { sliderMin = 3; sliderMax = 8; sliderVal = opts.words }
                 PwMode.PIN -> { sliderMin = 4; sliderMax = 12; sliderVal = opts.pinLen }
                 PwMode.RANDOM -> { sliderMin = 8; sliderMax = 64; sliderVal = opts.length }
             }
+            previewLimit = sRowTop - minGap
         } else {
             sliderTrackRect = RectF()
             sliderIconLoRect = RectF()
             sliderIconHiRect = RectF()
+            previewLimit = height - OUTER_PAD_BOTTOM * scale
         }
+
+        // The generated text: full height where the stack has room (centred in what the header row and the slider
+        // leave), squeezed (never under PREVIEW_PAD_V_MIN) where it has not.
+        val previewFullH = 2 * PREVIEW_PAD_V * scale + fontPx(PREVIEW_FONT, MIN_PREVIEW_DP) * 1.3f
+        val previewMinH = 2 * PREVIEW_PAD_V_MIN * scale + fontPx(PREVIEW_FONT, MIN_PREVIEW_DP) * 1.3f
+        val zoneTop = rowTop + segH + minGap
+        val free = previewLimit - zoneTop
+        val previewH = free.coerceIn(previewMinH, previewFullH)
+        val previewTop = zoneTop + max(0f, (free - previewH) / 2f)
+        previewRect = RectF(centerX0, previewTop, centerX1, previewTop + previewH)
     }
 
-    /**
-     * Lays out the mode dial's items EXACTLY like `.cprbn-sc` inline-flex
-     * children (measured, not equal-division — the reference JSON shows
-     * "Random"/"Passphrase"/"PIN" at 274/366/141 wide, each item's own
-     * `padding:0 22px 26px` + text, butted flush against its neighbours
-     * with zero extra gap), then pads both ends with `padDialEnds()`-style
-     * spacers (sized off THAT end's own item width) so even the first/last
-     * item can reach true centre, and — on first layout or a kind/mode
-     * switch — centres the scroll on the currently active item (mirrors
-     * `centerStripOn()` running once after every `rebuild()`).
-     */
-    private fun recomputeDial(x0: Float, x1: Float, y: Float, h: Float) {
-        val viewportW = x1 - x0
-        dialWrapRect = RectF(x0, y, x1, y + h)
-        val defs = if (genKind == "password") {
-            listOf(PwMode.RANDOM.name to "Random", PwMode.PASSPHRASE.name to "Passphrase", PwMode.PIN.name to "PIN")
-        } else {
-            listOf("anon" to "Anonymous", "name" to "From Recent Text")
-        }
-        val dialPx = fontPx(DIAL_FONT, MIN_BODY_DP)
-        dialPaint.textSize = dialPx
-        dialPaint.typeface = weight600
-        // The words are held up to 12 dp on a shrunk layout, so the reference's pinned widths grow with them.
-        val grow = dialPx / (DIAL_FONT * scale)
-        val widths = defs.map { (id, label) ->
-            val pinned = if (genKind == "password") PASSWORD_DIAL_WIDTH[id] else null
-            pinned?.let { it * scale * grow } ?: (dialPaint.measureText(label) + 2 * DIAL_PAD_H * scale)
-        }
-
-        val items = ArrayList<DialItem>(defs.size)
-        var x = 0f
-        for (i in defs.indices) {
-            items += DialItem(defs[i].first, defs[i].second, x, widths[i])
-            x += widths[i]
-        }
-        val leftSpacer = max(0f, viewportW / 2f - (items.firstOrNull()?.width ?: 0f) / 2f)
-        val rightSpacer = max(0f, viewportW / 2f - (items.lastOrNull()?.width ?: 0f) / 2f)
-        for (it in items) it.left += leftSpacer
-        val wasEmpty = dialItems.isEmpty()
-        val prevActive = if (dialItems.isNotEmpty()) activeDialId() else null
-        dialItems = items
-        dialContentWidth = leftSpacer + x + rightSpacer
-
-        val activeItem = items.find { it.id == activeDialId() }
-        // Re-centre on layout/kind-or-mode changes — mirrors JS re-running
-        // centerStripOn() after every rebuild(); a plain size change (same
-        // active item) keeps whatever the user last centred close enough
-        // via the same clamp, so this never fights an in-progress drag
-        // (recompute() is never called while draggingDial is true).
-        if (activeItem != null && (wasEmpty || prevActive != activeDialId() || dialScrollX == 0f)) {
-            dialScrollX = (activeItem.center - viewportW / 2f).coerceIn(0f, maxDialScroll())
-        } else {
-            dialScrollX = dialScrollX.coerceIn(0f, maxDialScroll())
-        }
-    }
-
-    private fun maxDialScroll(): Float = (dialContentWidth - dialWrapRect.width()).coerceAtLeast(0f)
 
     // ─────────────────────────────────────────────────────────────────────
     // Drawing
@@ -693,24 +529,24 @@ class PwGenTabView(
         canvas.drawColor(Color.BLACK)
         drawSideColumn(canvas, leftButtons)
         drawSideColumn(canvas, rightButtons, primaryId = "use")
-        drawKindToggle(canvas)
-        drawDial(canvas)
-        drawPreview(canvas)
-        if (genKind == "password") {
-            drawStrength(canvas)
-            drawSlider(canvas)
+        drawSegments(canvas, kindTrack, kindTabs, genKind) { id, cx, cy, ink ->
+            PwGenKindIcons.draw(canvas, kindIconPaint, id, cx, cy, kindIconPx, ink)
         }
+        drawSegments(canvas, modeTrack, modeTabs, activeModeId()) { id, cx, cy, ink ->
+            ToolsIcons.draw(canvas, kindIconPaint, modeIcon(id), cx, cy, kindIconPx, ink)
+        }
+        drawPreview(canvas)
+        if (genKind == "password") drawSlider(canvas)
     }
 
+    /**
+     * The side columns. The right one (Close / New / Copy / Use) is icon-only, its names spoken by TalkBack
+     * ([a11yEntries]); the left one's options keep their short text (ABC, 123, 2 digits...) except Rescan, which is a
+     * refresh icon. Each button is as tall as [recompute] made it: the left column's N buttons share the column's whole
+     * height, so one option is one tall button.
+     */
     private fun drawSideColumn(canvas: Canvas, buttons: List<Hit>, primaryId: String? = null) {
         for (btn in buttons) {
-            val label = buttonLabel(btn.id)
-            stackBtnText.textSize = fitFontPx(stackBtnText, label, STACKBTN_FONT, MIN_LABEL_DP, btn.rect.width() - 2 * SIDE_LABEL_PAD * scale)
-            val fm = stackBtnText.fontMetrics
-            // A label that does not fit its button on one line ("2 digits") wraps to a line per word rather than shrinking.
-            val lines = if (stackBtnText.measureText(label) <= btn.rect.width() - 2 * SIDE_LABEL_PAD * scale) listOf(label) else label.split(' ')
-            val lineH = fm.descent - fm.ascent
-            val labelH = (lines.size - 1) * lineH - (fm.ascent + fm.descent)
             val isPrimary = btn.id == primaryId
             val isOn = isButtonOn(btn.id)
             stackBtnFill.color = when {
@@ -725,18 +561,21 @@ class PwGenTabView(
                 stackBtnBorder.strokeWidth = 2f * scale
                 canvas.drawRoundRect(btn.rect, radius, radius, stackBtnBorder)
             }
-            val textColor = if (isPrimary) Color.WHITE else if (isOn) Color.WHITE else COLOR_DIM
-            stackBtnText.color = textColor
+            val ink = if (isPrimary) AccentInk.onAccent(env.theme.glowColor) else if (isOn) Color.WHITE else COLOR_DIM
+            val room = min(btn.rect.width(), btn.rect.height())
             val icon = stackBtnIcon(btn.id)
             if (icon != null) {
-                val iconSize = STACKBTN_ICON * scale
-                val gap = STACKBTN_ICON_GAP * scale
-                val totalH = iconSize + gap + labelH
-                val topY = btn.rect.centerY() - totalH / 2f
-                drawIcon(canvas, icon, btn.rect.centerX(), topY + iconSize / 2f, iconSize, textColor)
-                val baseline = topY + iconSize + gap - fm.ascent
-                lines.forEachIndexed { i, ln -> canvas.drawText(ln, btn.rect.centerX(), baseline + i * lineH, stackBtnText) }
+                drawIcon(canvas, icon, btn.rect.centerX(), btn.rect.centerY(), min(ACTION_ICON_DP * density, 0.62f * room), ink)
+            } else if (btn.id == "recap") {
+                ToolsIcons.draw(canvas, kindIconPaint, ToolsIcons.REFRESH, btn.rect.centerX(), btn.rect.centerY(), min(KIND_ICON_DP * density, 0.62f * room), ink)
             } else {
+                val label = buttonLabel(btn.id)
+                stackBtnText.color = ink
+                stackBtnText.textSize = fitFontPx(stackBtnText, label, STACKBTN_FONT, MIN_LABEL_DP, btn.rect.width() - 2 * SIDE_LABEL_PAD * scale)
+                val fm = stackBtnText.fontMetrics
+                // a label that does not fit its button on one line ("2 digits") wraps to a line per word rather than shrinking
+                val lines = if (stackBtnText.measureText(label) <= btn.rect.width() - 2 * SIDE_LABEL_PAD * scale) listOf(label) else label.split(' ')
+                val lineH = fm.descent - fm.ascent
                 val top = btn.rect.centerY() - lines.size * lineH / 2f
                 lines.forEachIndexed { i, ln -> canvas.drawText(ln, btn.rect.centerX(), top + i * lineH - fm.ascent, stackBtnText) }
             }
@@ -757,6 +596,7 @@ class PwGenTabView(
         else -> false
     }
 
+    /** The drawn text of a left-column option. */
     private fun buttonLabel(id: String): String = when (id) {
         "upper" -> "ABC"
         "lower" -> "abc"
@@ -768,13 +608,27 @@ class PwGenTabView(
         "dig0" -> "No #"
         "dig2" -> "2 digits"
         "dig4" -> "4 digits"
-        "recap" -> "Rescan"
-        "close" -> "Close"
-        "new" -> "New"
-        "copy" -> "Copy"
-        "use" -> "Use"
         else -> id
     }
+
+    /** What TalkBack says for a side button. */
+    private fun buttonDesc(id: String): String = context.getString(when (id) {
+        "upper" -> R.string.pwgen_opt_upper
+        "lower" -> R.string.pwgen_opt_lower
+        "numbers" -> R.string.pwgen_opt_numbers
+        "symbols" -> R.string.pwgen_opt_symbols
+        "cap" -> R.string.pwgen_opt_cap
+        "addnum" -> R.string.pwgen_opt_addnum
+        "addsep" -> R.string.pwgen_opt_addsep
+        "dig0" -> R.string.pwgen_opt_dig0
+        "dig2" -> R.string.pwgen_opt_dig2
+        "dig4" -> R.string.pwgen_opt_dig4
+        "recap" -> R.string.pwgen_opt_rescan
+        "close" -> R.string.pwgen_act_close
+        "new" -> R.string.pwgen_act_new
+        "copy" -> R.string.pwgen_act_copy
+        else -> R.string.pwgen_act_use
+    })
 
     private fun stackBtnIcon(id: String): Int? = when (id) {
         "close" -> R.drawable.ic_pwgen_close
@@ -785,22 +639,21 @@ class PwGenTabView(
     }
 
     /**
-     * The Password / Username toggle: one dark track holding both segments, the selected one an
-     * accent-filled rounded inset with [AccentInk.onAccent] ink, the other muted ink on the track —
-     * the Voice tab's Hold / Tap control's look (one track, the active half inset) in the accent. A
-     * KEY is Password, a USER is Username ([PwGenKindIcons]). A segment under a finger darkens
-     * (selected) or lightens (unselected).
+     * A segmented control: one dark [track] holding [tabs], the [activeId] one an accent-filled rounded inset with
+     * [AccentInk.onAccent] ink, the others muted ink on the track — the Voice tab's Hold / Tap control's look. A segment
+     * under a finger darkens (selected) or lightens (unselected). [icon] paints a segment's symbol. Both the KEY / USER
+     * toggle and the mode control are drawn with it.
      */
-    private fun drawKindToggle(canvas: Canvas) {
-        if (kindTabs.isEmpty()) return
+    private fun drawSegments(canvas: Canvas, track: RectF, tabs: List<Hit>, activeId: String, icon: (String, Float, Float, Int) -> Unit) {
+        if (tabs.isEmpty()) return
         val trackR = KIND_TRACK_RADIUS_DP * density
         val segR = KIND_SEG_RADIUS_DP * density
         val inset = KIND_INSET_DP * density
         val accent = env.theme.glowColor
         kindFill.color = COLOR_KIND_TRACK
-        canvas.drawRoundRect(kindTrack, trackR, trackR, kindFill)
-        for (tab in kindTabs) {
-            val on = tab.id == genKind
+        canvas.drawRoundRect(track, trackR, trackR, kindFill)
+        for (tab in tabs) {
+            val on = tab.id == activeId
             val pressed = tab.id == kindPressed
             val inner = RectF(tab.rect.left + inset, tab.rect.top + inset, tab.rect.right - inset, tab.rect.bottom - inset)
             if (on) {
@@ -811,62 +664,15 @@ class PwGenTabView(
                 canvas.drawRoundRect(inner, segR, segR, kindFill)
             }
             val ink = if (on) AccentInk.onAccent(accent) else if (pressed) COLOR_KIND_INK_PRESSED else COLOR_KIND_INK
-            PwGenKindIcons.draw(canvas, kindIconPaint, tab.id, tab.rect.centerX(), tab.rect.centerY(), kindIconPx, ink)
+            icon(tab.id, tab.rect.centerX(), tab.rect.centerY(), ink)
         }
     }
 
-    /** Mirrors `applyDialRecede()` (keyboard.html ~4948-4980) exactly:
-     *  `vc` = viewport centre in content coordinates, `R` the falloff
-     *  radius, `f` the 1→0 falloff, opacity = `0.4+0.6*f` for every
-     *  non-active item (floor 0.4), the active item always full-opacity +
-     *  accent colour + weight 700 — verified against the reference JSON's
-     *  own per-item `opacity`/`color` (see class doc). */
-    private fun drawDial(canvas: Canvas) {
-        if (dialItems.isEmpty()) return
-        canvas.save()
-        canvas.clipRect(dialWrapRect)
-        val viewportW = dialWrapRect.width()
-        val vc = dialScrollX + viewportW / 2f
-        val radius = max(DIAL_RADIUS_MIN * scale, viewportW * DIAL_RADIUS_FRAC)
-        val activeId = activeDialId()
-        dialPaint.textSize = fontPx(DIAL_FONT, MIN_BODY_DP)
-        val baseline = dialWrapRect.bottom - DIAL_PAD_BOTTOM * scale
-        for (item in dialItems) {
-            val isActive = item.id == activeId
-            val d = abs(item.center - vc)
-            val f = max(0f, 1f - d / radius)
-            val opacity = if (isActive) 1f else (DIAL_RECEDE_OPACITY_FLOOR + DIAL_RECEDE_OPACITY_RANGE * f)
-            dialPaint.typeface = if (isActive) weight700 else weight600
-            val baseColor = if (isActive) env.theme.glowColor else COLOR_DIAL_BASE
-            dialPaint.color = withAlpha(baseColor, opacity)
-            val cx = dialWrapRect.left + item.center - dialScrollX
-            val fm = dialPaint.fontMetrics
-            // align-items:flex-end + padding-bottom: the text's own descender
-            // line (not the baseline) sits at `baseline` (bottom-padBottom);
-            // the actual baseline to draw at is `descent` above that.
-            canvas.drawText(item.label, cx, baseline - fm.descent, dialPaint)
-        }
-        // -webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent) —
-        // approximated as a black-to-transparent fade over the pure-black
-        // panel background at both edges (same visual result as masking
-        // the content to the background colour).
-        val fadeW = viewportW * DIAL_FADE_FRAC
-        fadePaint.shader = LinearGradient(
-            dialWrapRect.left, 0f, dialWrapRect.left + fadeW, 0f,
-            Color.BLACK, Color.TRANSPARENT, Shader.TileMode.CLAMP,
-        )
-        canvas.drawRect(dialWrapRect.left, dialWrapRect.top, dialWrapRect.left + fadeW, dialWrapRect.bottom, fadePaint)
-        fadePaint.shader = LinearGradient(
-            dialWrapRect.right - fadeW, 0f, dialWrapRect.right, 0f,
-            Color.TRANSPARENT, Color.BLACK, Shader.TileMode.CLAMP,
-        )
-        canvas.drawRect(dialWrapRect.right - fadeW, dialWrapRect.top, dialWrapRect.right, dialWrapRect.bottom, fadePaint)
-        canvas.restore()
-    }
-
-    private fun withAlpha(color: Int, alpha: Float): Int {
-        val a = (alpha.coerceIn(0f, 1f) * 255f).roundToInt()
-        return (a shl 24) or (color and 0x00FFFFFF)
+    /** The show / hide eye's box inside the preview (password only). */
+    private fun eyeBox(): RectF {
+        val eyeSize = EYE_SIZE * scale
+        val padH = PREVIEW_PAD_H * scale
+        return RectF(previewRect.right - padH - eyeSize, previewRect.centerY() - eyeSize / 2f, previewRect.right - padH, previewRect.centerY() + eyeSize / 2f)
     }
 
     private fun drawPreview(canvas: Canvas) {
@@ -894,7 +700,7 @@ class PwGenTabView(
             for ((i, line) in lines.withIndex()) canvas.drawText(line, cx, top + lineH * i - previewFm.ascent, previewText)
         }
         if (showEye) {
-            eyeRect = RectF(previewRect.right - padH - eyeSize, previewRect.centerY() - eyeSize / 2f, previewRect.right - padH, previewRect.centerY() + eyeSize / 2f)
+            eyeRect = eyeBox()
             drawIcon(canvas, if (pwShow) R.drawable.ic_pwgen_eye else R.drawable.ic_pwgen_eye_off, eyeRect.centerX(), eyeRect.centerY(), eyeSize, COLOR_EYE)
         } else {
             eyeRect = RectF()
@@ -975,14 +781,16 @@ class PwGenTabView(
         return mid
     }
 
-    private fun drawStrength(canvas: Canvas) {
-        if (sliderTrackRect.width() <= 0f) return
-        val s = PwStrength.compute(opts)
-        strengthPaint.textSize = fontPx(STRENGTH_FONT, MIN_LABEL_DP)
-        strengthPaint.color = Color.parseColor(s.colorHex)
-        val fm = strengthPaint.fontMetrics
-        val bottom = sliderTrackRect.top - STRENGTH_MARGIN_BOTTOM * scale
-        canvas.drawText(s.label, width / 2f, bottom - fm.descent, strengthPaint)
+    /** The strength level's name, for TalkBack only: the coloured bar says it to the eye. */
+    private fun strengthDesc(): String {
+        val r = PwStrength.compute(opts)
+        val name = context.getString(when (r.pct) {
+            22 -> R.string.pwgen_strength_weak
+            45 -> R.string.pwgen_strength_fair
+            75 -> R.string.pwgen_strength_strong
+            else -> R.string.pwgen_strength_very_strong
+        })
+        return context.getString(R.string.pwgen_strength_cd, name)
     }
 
     private fun drawSlider(canvas: Canvas) {
@@ -1016,19 +824,40 @@ class PwGenTabView(
     // the view itself speaks the heading ("Password Generator" / "Username Generator").
     // ─────────────────────────────────────────────────────────────────────
 
+    /** Every control, in the order TalkBack walks it: the KEY / USER toggle (virtual ids 0 and 1), the mode control, the
+     *  left options, the right actions, the eye, and the strength bar (spoken, no action). */
+    private fun a11yEntries(): List<Entry> {
+        val out = ArrayList<Entry>()
+        for (t in kindTabs) {
+            out += Entry(context.getString(if (t.id == "username") R.string.pwgen_kind_username else R.string.pwgen_kind_password), t.rect, t.id == genKind, true) { selectKind(t.id) }
+        }
+        val names = modeDefs().toMap()
+        for (t in modeTabs) out += Entry(context.getString(names.getValue(t.id)), t.rect, t.id == activeModeId(), true) { selectMode(t.id) }
+        for (b in leftButtons) out += Entry(buttonDesc(b.id), b.rect, if (b.id == "recap") null else isButtonOn(b.id), false) { handleLeftButton(b.id) }
+        for (b in rightButtons) out += Entry(buttonDesc(b.id), b.rect, null, false) { handleRightButton(b.id) }
+        if (genKind == "password") {
+            out += Entry(context.getString(if (pwShow) R.string.pwgen_eye_hide else R.string.pwgen_eye_show), eyeBox(), null, false) { pwShow = !pwShow; invalidate() }
+            val t = sliderTrackRect
+            val pad = SLIDER_THUMB_R * scale
+            out += Entry(strengthDesc(), RectF(t.left, t.top - pad, t.right, t.bottom + pad), null, false, null)
+        }
+        return out
+    }
+
     private val a11y = KindToggleA11y(
         this,
         controls = {
-            kindTabs.map { tab ->
-                val r = tab.rect
+            a11yEntries().map { e ->
+                val r = e.rect
                 DrawnControlsA11y.Control(
-                    if (tab.id == "username") "Username" else "Password",
+                    e.desc,
                     android.graphics.Rect(kotlin.math.floor(r.left).toInt(), kotlin.math.floor(r.top).toInt(), kotlin.math.ceil(r.right).toInt(), kotlin.math.ceil(r.bottom).toInt()),
-                    selected = tab.id == genKind,
+                    selected = e.selected,
                 )
             }
         },
-        onClick = { i -> kindTabs.getOrNull(i)?.let { selectKind(it.id) } },
+        onClick = { i -> a11yEntries().getOrNull(i)?.act?.invoke() },
+        isRadio = { i -> a11yEntries().getOrNull(i)?.radio == true },
     )
 
     override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider = a11y
@@ -1050,18 +879,15 @@ class PwGenTabView(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                if (!dialScroller.isFinished) dialScroller.abortAnimation()
                 trackingPointerId = event.getPointerId(0)
                 downX = event.x
                 downY = event.y
                 draggingSlider = sliderTrackRect.width() > 0f &&
                     downY in (sliderTrackRect.top - 24f * scale)..(sliderTrackRect.bottom + 24f * scale) &&
                     downX in sliderTrackRect.left..sliderTrackRect.right
-                draggingDial = !draggingSlider && dialWrapRect.contains(downX, downY)
                 if (draggingSlider) updateSliderFromTouch(downX)
-                if (draggingDial) dialDownScrollX = dialScrollX
-                // pressed feedback on the Password / Username toggle's segment under the finger
-                setKindPressed(kindTabs.find { it.rect.contains(downX, downY) }?.id)
+                // pressed feedback on the toggle / mode segment under the finger
+                setKindPressed((kindTabs + modeTabs).find { it.rect.contains(downX, downY) }?.id)
             }
             MotionEvent.ACTION_MOVE -> {
                 val idx = event.findPointerIndex(trackingPointerId)
@@ -1072,35 +898,23 @@ class PwGenTabView(
                 if (draggingSlider) {
                     updateSliderFromTouch(x)
                     invalidate()
-                } else if (draggingDial) {
-                    dialScrollX = (dialDownScrollX - (x - downX)).coerceIn(0f, maxDialScroll())
-                    invalidate()
                 }
             }
             MotionEvent.ACTION_UP -> {
                 setKindPressed(null)
                 if (draggingSlider) {
                     host.vibrate("key")
-                } else if (draggingDial) {
-                    if (abs(event.x - downX) <= touchSlop) {
-                        // a tap, not a drag — select whatever was tapped directly
-                        handleTap(event.x, event.y)
-                    } else {
-                        settleDial()
-                    }
                 } else {
                     val x = event.x
                     val y = event.y
                     if (abs(x - downX) <= touchSlop && abs(y - downY) <= touchSlop) handleTap(x, y)
                 }
                 draggingSlider = false
-                draggingDial = false
                 trackingPointerId = -1
             }
             MotionEvent.ACTION_CANCEL -> {
                 setKindPressed(null)
                 draggingSlider = false
-                draggingDial = false
                 trackingPointerId = -1
             }
         }
@@ -1113,28 +927,10 @@ class PwGenTabView(
         invalidate()
     }
 
-    /** Which item currently sits nearest the dial's own centre — mirrors
-     *  the "whatever settles nearest the centre IS the selection" rule
-     *  `renderPwGenTab()`'s own scroll-settle handler documents. Selecting
-     *  a DIFFERENT item switches mode/style (like a real tap on it);
-     *  settling back on the same item just re-centres smoothly. */
-    private fun settleDial() {
-        if (dialItems.isEmpty()) return
-        val viewportCenter = dialWrapRect.centerX()
-        val nearest = dialItems.minByOrNull { abs((it.center - dialScrollX + dialWrapRect.left) - viewportCenter) } ?: return
-        selectDialItem(nearest.id, recenter = true)
-    }
-
-    private fun selectDialItem(id: String, recenter: Boolean) {
-        val current = activeDialId()
-        if (id == current) {
-            if (recenter) {
-                val item = dialItems.find { it.id == id } ?: return
-                dialScrollX = (item.center - dialWrapRect.width() / 2f).coerceIn(0f, maxDialScroll())
-                invalidate()
-            }
-            return
-        }
+    /** Switches the generator to the mode / style [id] (a tap on its segment, or TalkBack's click): a no-op on the one
+     *  already selected. */
+    private fun selectMode(id: String) {
+        if (id == activeModeId()) return
         if (genKind == "password") {
             opts = opts.copy(mode = PwMode.valueOf(id))
         } else {
@@ -1145,14 +941,8 @@ class PwGenTabView(
             }
         }
         regenerate()
-        recompute() // re-centres on the newly active item
+        recompute()
         invalidate()
-    }
-
-    private fun dialItemAt(x: Float, y: Float): DialItem? {
-        if (!dialWrapRect.contains(x, y)) return null
-        val contentX = x - dialWrapRect.left + dialScrollX
-        return dialItems.find { contentX in it.left..it.right }
     }
 
     private fun updateSliderFromTouch(x: Float) {
@@ -1187,8 +977,8 @@ class PwGenTabView(
             selectKind(hit.id)
             return
         }
-        dialItemAt(x, y)?.let { item ->
-            selectDialItem(item.id, recenter = false)
+        modeTabs.find { it.rect.contains(x, y) }?.let { hit ->
+            selectMode(hit.id)
             return
         }
         leftButtons.find { it.rect.contains(x, y) }?.let { hit ->
@@ -1199,7 +989,7 @@ class PwGenTabView(
             handleRightButton(hit.id)
             return
         }
-        if (eyeRect.contains(x, y)) {
+        if (genKind == "password" && eyeBox().contains(x, y)) {
             pwShow = !pwShow
             invalidate()
         }
@@ -1268,6 +1058,7 @@ private class KindToggleA11y(
     host: View,
     controls: () -> List<DrawnControlsA11y.Control>,
     onClick: (Int) -> Unit,
+    private val isRadio: (Int) -> Boolean = { true },
 ) : AccessibilityNodeProvider() {
     private val inner = DrawnControlsA11y(host, controls, onClick)
 
@@ -1278,7 +1069,7 @@ private class KindToggleA11y(
 
     override fun createAccessibilityNodeInfo(virtualViewId: Int): AccessibilityNodeInfo? {
         val info = inner.createAccessibilityNodeInfo(virtualViewId) ?: return null
-        if (virtualViewId != View.NO_ID) {
+        if (virtualViewId != View.NO_ID && isRadio(virtualViewId)) {
             info.className = RadioButton::class.java.name
             info.isCheckable = true
             @Suppress("DEPRECATION") // isChecked: the setter is the one every API level has

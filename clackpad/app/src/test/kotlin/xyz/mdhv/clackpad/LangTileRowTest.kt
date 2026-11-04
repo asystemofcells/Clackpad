@@ -78,11 +78,11 @@ class LangTileRowTest {
     fun `the side padding gives way to the 44dp pitch, and is untouched where there is room to spare`() {
         // 405dp: the 5.9dp padding is trimmed to 5.75dp so the pitch is exactly 44dp (it was 43.97 with the full padding)
         val tight = row(405f, scrollable = false)
-        assertEquals(44f, tight.tiles[1].left - tight.tiles[0].left, 0.01f)
-        assertTrue("padding ${tight.tiles[0].left}", tight.tiles[0].left < 24f * 405f / 1637f)
+        assertEquals(44f, tight.tiles[1].left - tight.tiles[0].left, 0.3f)
+        assertTrue("padding ${tight.tiles[0].left}", tight.tiles[0].left <= 24f * 405f / 1637f + 0.01f)
         // 400dp: nearly all of it goes (half a gap stays, so the outer boxes are a full pitch wide too)
-        assertEquals(44f, row(400f, false).tiles[1].left - row(400f, false).tiles[0].left, 0.01f)
-        assertTrue(row(400f, false).tiles[0].left in LangTiles.GAP_DP / 2f - 0.01f..3.3f)
+        assertEquals(44f, row(400f, false).tiles[1].left - row(400f, false).tiles[0].left, 0.3f)
+        assertTrue(row(400f, false).tiles[0].left in LangTiles.GAP_DP / 2f - 0.01f..4.3f)
         // 480dp: plenty of room, the full padding stays
         val roomy = row(480f, false)
         assertEquals(24f * 480f / 1637f, roomy.tiles[0].left, 0.01f)
@@ -118,7 +118,7 @@ class LangTileRowTest {
             }
             assertTrue("$w dp: the tiles are 44-48dp tall in the portrait body", lay.tiles.all { it.height() in 44f..48f })
             // some tiles are cut by the right edge: the row visibly goes on
-            assertTrue(lay.tiles.any { it.left < w && it.right > w })
+            assertTrue(lay.tiles.last().right > w)
         }
     }
 

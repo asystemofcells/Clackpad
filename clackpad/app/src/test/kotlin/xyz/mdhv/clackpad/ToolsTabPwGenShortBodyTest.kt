@@ -143,7 +143,7 @@ class ToolsTabPwGenShortBodyTest {
         assertTrue("shrunk below the panel's scale", fit < 0.84f)
         // what they were: 27 / 28 du at the fit scale -> 5.3 / 5.5 dp
         assertTrue("side labels ${stack / density} dp", stack / density >= 6.5f - 0.01f)
-        assertTrue("strength ${strength / density} dp", strength / density >= 6.5f - 0.01f)
+        assertTrue("generated text ${strength / density} dp", strength / density >= 6.5f - 0.01f)
         assertTrue("held UP from the plain fit size", stack > 27f * fit)
     }
 
@@ -168,7 +168,7 @@ class ToolsTabPwGenShortBodyTest {
         val v = tabAt(1637, 900, 1f)
         val (stack, strength) = v.typeSizesForTest()
         assertEquals(ToolsType.LABEL, stack, 0.001f)
-        assertEquals(ToolsType.CAPTION, strength, 0.001f)
+        assertEquals(ToolsType.BODY, strength, 0.001f)
     }
 
     // ── a long generated text stays in its box ────────────────────────────

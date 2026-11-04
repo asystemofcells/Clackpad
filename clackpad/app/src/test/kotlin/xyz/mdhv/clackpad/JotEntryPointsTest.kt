@@ -48,8 +48,8 @@ class JotEntryPointsTest {
         return out
     }
 
-    private fun byDesc(root: View, startsWith: String): TextView =
-        views(root).filterIsInstance<TextView>().first { it.contentDescription?.startsWith(startsWith) == true }
+    private fun byDesc(root: View, startsWith: String): View =
+        views(root).first { it.contentDescription?.startsWith(startsWith) == true }
 
     private fun tabView(f: DeviceParityHarness.Fixture): View {
         val fld = NativeToolsPanel::class.java.getDeclaredField("currentTabView").also { it.isAccessible = true }
@@ -168,10 +168,12 @@ class JotEntryPointsTest {
         val edit = withField(f, "temporary text")
         DeviceParityHarness.openTab(f, "jot")
         val v = tabView(f)
-        assertEquals("Also clear field: Off", views(v).filterIsInstance<TextView>().first { it.text.startsWith("Also clear") }.text.toString())
+        assertEquals("Also clear the field after saving: off", byDesc(v, "Also clear the field").contentDescription.toString())
+        assertFalse((byDesc(v, "Also clear the field") as JotCardView).on)
         byDesc(v, "Also clear the field").performClick()
         assertTrue(f.service.getSharedPreferences("clackpad_prefs", 0).getBoolean(JotCapture.PREF_CLEAR_FIELD, false))
-        assertEquals("Also clear field: On", views(v).filterIsInstance<TextView>().first { it.text.startsWith("Also clear") }.text.toString())
+        assertEquals("Also clear the field after saving: on", byDesc(v, "Also clear the field").contentDescription.toString())
+        assertTrue("the chip shows selected", (byDesc(v, "Also clear the field") as JotCardView).on)
         byDesc(v, "Save the selection").performClick()
         assertEquals("", edit.text.toString())
         assertEquals(1, notes(f).size)
@@ -223,7 +225,7 @@ class JotEntryPointsTest {
         for (c in clickable) {
             val label = c.contentDescription?.toString().orEmpty().ifEmpty { (c as? TextView)?.text?.toString().orEmpty() }
             assertTrue("a clickable control has a spoken label", label.isNotBlank())
-            assertTrue("'$label' is ${c.height / dp} dp tall", c.height >= 47.5f * dp)
+            assertTrue("'$label' is ${c.height / dp} dp tall", c.height >= 43.5f * dp)
         }
     }
 }

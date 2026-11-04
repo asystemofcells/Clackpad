@@ -1639,6 +1639,13 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         // very first tap ever reachable landed outside it. Capped at the
         // same order of magnitude as [SEARCH_PILL_FONT]'s own row of pills,
         // then centred vertically in whatever extra height the band has.
+        if (kind == KeyboardSearchKind.JOT) {
+            val lay = JotStripMath.layout(searchResults, band, jotDuPerDp()) { chipPaint.typeface = chipBoldFace; chipPaint.textSize = jotFontDu(); chipPaint.measureText(it) }
+            searchResultRects.addAll(lay.rects)
+            searchTotalW = lay.totalWidth
+            searchScrollX = SearchModeMath.clampScroll(searchScrollX, searchTotalW, band.width())
+            return
+        }
         val cellH = (band.height() - 2 * SEARCH_CELL_INSET).coerceAtLeast(1f).coerceAtMost(SEARCH_CELL_MAX_H)
         searchResultPaint.textSize = SEARCH_PILL_FONT
         val widths = searchResults.map { r ->
@@ -1657,6 +1664,11 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         searchTotalW = SearchModeMath.totalWidth(widths)
         searchScrollX = SearchModeMath.clampScroll(searchScrollX, searchTotalW, band.width())
     }
+
+    private fun jotDuPerDp(): Float = resources.displayMetrics.density / scale
+    private fun jotFontDu(): Float = JotStripMath.FONT_DP * jotDuPerDp()
+    internal fun jotDuPerDpForTest(): Float = jotDuPerDp()
+    internal fun searchResultRectsForTest(): List<RectF> = searchResultRects.map { RectF(it) }
 
     private fun searchResultAt(xd: Float, yd: Float): Int {
         for (i in searchResultRects.indices) {
@@ -1769,6 +1781,28 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         }
     }
 
+    /** One Jot button ([JotStripMath]): Save is the accent one, the rest the quiet [StripChipStyle.NEUTRAL]. */
+    private fun drawJotButton(canvas: Canvas, r: RectF, text: String, pressed: Boolean) {
+        val style = if (JotStripMath.isPrimary(text)) StripChipStyle.PRIMARY else StripChipStyle.NEUTRAL
+        val accent = theme.glowColor or (0xFF shl 24)
+        val (fill, ink) = StripChipMath.colors(style, accent, light = false, pressed = pressed)
+        fillPaint.shader = null
+        fillPaint.color = fill
+        val rad = StripChipMath.radius(r.height())
+        canvas.drawRoundRect(r, rad, rad, fillPaint)
+        val ring = StripChipMath.pressRing(style, pressed, ink)
+        if (ring != 0) {
+            val w = StripChipMath.PRESS_RING_W
+            chipRingPaint.color = ring
+            chipRingPaint.strokeWidth = w
+            canvas.drawRoundRect(r.left + w / 2f, r.top + w / 2f, r.right - w / 2f, r.bottom - w / 2f, rad - w / 2f, rad - w / 2f, chipRingPaint)
+        }
+        chipPaint.typeface = chipBoldFace
+        chipPaint.textSize = jotFontDu()
+        chipPaint.color = ink
+        drawCentered(canvas, headEllipsizeSearch(text, r.width() - 2f * JotStripMath.PAD_DP * jotDuPerDp() + 2f, chipPaint), r, chipPaint)
+    }
+
     /** The results row — landscape twin of
      *  [NativeKeyboardView.drawSearchResults]. */
     private fun drawSearchResults(canvas: Canvas, g: LandportGeometry) {
@@ -1806,7 +1840,8 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                     searchResultPaint.clearShadowLayer()
                     drawCentered(canvas, value, box, searchResultPaint)
                 }
-                KeyboardSearchKind.DICT, KeyboardSearchKind.CLIP, KeyboardSearchKind.TEXT, KeyboardSearchKind.SMART_ACTION_APPS, KeyboardSearchKind.JOT -> {
+                KeyboardSearchKind.JOT -> drawJotButton(canvas, box, value, pressed)
+                KeyboardSearchKind.DICT, KeyboardSearchKind.CLIP, KeyboardSearchKind.TEXT, KeyboardSearchKind.SMART_ACTION_APPS -> {
                     fillPaint.shader = null
                     fillPaint.color = if (pressed) Color.argb(40, 255, 255, 255) else Color.argb(15, 255, 255, 255)
                     canvas.drawRoundRect(box, SEARCH_PILL_RADIUS, SEARCH_PILL_RADIUS, fillPaint)

@@ -97,4 +97,24 @@ class DeviceParityJotLandscapeRenderTest {
         for (c in "Idea: save a thought as a note #idea") m.invoke(f.view, c.toString())
         snap(f, "landscape_jot_band.png")
     }
+
+    @Test
+    fun `the landscape jot buttons are real buttons`() {
+        val f = build()
+        val e = EditText(f.service).apply { setText("see you at the station at nine"); setSelection(text.length) }
+        val ic = requireNotNull(e.onCreateInputConnection(EditorInfo().apply { packageName = "com.whatsapp" }))
+        InputMethodService::class.java.getDeclaredField("mStartedInputConnection").also { it.isAccessible = true }.set(f.service, ic)
+        DeviceParityHarness.call(f.service, "doStartQuickJot")
+        val m = NativeLandscapeKeyboardView::class.java.getDeclaredMethod("searchAppend", String::class.java).also { it.isAccessible = true }
+        for (c in "scooby") m.invoke(f.view, c.toString())
+        val d = f.view.jotDuPerDpForTest()
+        val rects = f.view.searchResultRectsForTest()
+        org.junit.Assert.assertEquals(1, rects.size)
+        org.junit.Assert.assertTrue("${rects[0].width() / d} dp wide", rects[0].width() >= 72f * d - 0.5f)
+        org.junit.Assert.assertTrue("${rects[0].height() / d} dp tall", rects[0].height() >= 44f * d - 0.5f)
+        if (System.getProperty("skinparity") != null) {
+            DeviceParityHarness.call(f.service, "doJotSaveBuffer")
+            snap(f, "landscape_jot_band_saved.png")
+        }
+    }
 }

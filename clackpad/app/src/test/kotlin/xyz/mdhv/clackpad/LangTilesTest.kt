@@ -121,17 +121,18 @@ class LangTilesTest {
         val hashes = HashMap<Int, String>()
         for (tile in LangTiles.TILES) {
             val box = painter.glyphBox(tile, tileRect, 3f)!!
-            // the glyph is big: the brief's ~60% em, so its ink is 1/3 to 2/3 of the tile's height
-            assertTrue("${tile.code} glyph is only ${box.height() / tileRect.height()} of the tile", box.height() >= tileRect.height() * 0.33f)
+            // round 32: the glyph is ~63% of what it was (38% em, was 60%), so its ink is about a quarter to 0.42 of the tile
+            assertTrue("${tile.code} glyph is only ${box.height() / tileRect.height()} of the tile", box.height() >= tileRect.height() * 0.19f)
+            assertTrue("${tile.code} glyph is too big: ${box.height() / tileRect.height()} of the tile", box.height() <= tileRect.height() * 0.42f)
             assertTrue("${tile.code} glyph is wider than the tile", box.left >= tileRect.left && box.right <= tileRect.right)
             // and it sits CLEAR above the label: at least 2dp of air between the glyph's foot (Ç, ع, Ğ ... go
             // lowest) and the label's cap line
             val label = painter.labelBox(tile, tileRect, 3f)
-            assertTrue("${tile.code} glyph ${box.bottom} is only ${(label.top - box.bottom) / 3f}dp above the label at ${label.top}", label.top - box.bottom >= 2f * 3f - 0.5f)
+            assertTrue("${tile.code} glyph ${box.bottom} is only ${(label.top - box.bottom) / 3f}dp above the label at ${label.top}", label.top - box.bottom >= 3.5f * 3f - 0.5f)
             // it really paints (a tofu box or an empty path would not): ink in the glyph zone, none of it tofu-hollow
             val bmp = draw(tile, false)
             val ink = inkPixels(bmp, glyphZone, colors.glyphInk)
-            assertTrue("${tile.code} paints only $ink glyph pixels", ink > 500)
+            assertTrue("${tile.code} paints only $ink glyph pixels", ink > 200)
             // distinct shapes: no two tiles are pixel-identical
             val h = (0 until bmp.height step 2).flatMap { y -> (0 until bmp.width step 2).map { x -> bmp.getPixel(x, y) } }.hashCode()
             assertEquals("${tile.code} looks exactly like ${hashes[h]}", null, hashes.put(h, tile.code))
@@ -188,12 +189,12 @@ class LangTilesTest {
             val tw = lay.tiles.map { it.width() }
             for (t in lay.tiles) {
                 assertEquals("height at $w", 48f, t.height(), 0.01f)
-                assertTrue("tile ${t.width()}dp wide at ${w}dp is under 24dp", t.width() >= 24f)
+                assertTrue("tile ${t.width()}dp wide at ${w}dp is under 22dp", t.width() >= 22f)
             }
             assertEquals("the tiles are even", tw.min(), tw.max(), 0.01f)
             // the row fills its width: pad + 9 tiles + 8 gaps + pad == width
             assertEquals(w, lay.tiles.last().right + lay.tiles.first().left, 0.5f)
-            if (w >= 360f) assertTrue("${tw[0]}dp wide at ${w}dp is under the brief's 36dp", tw[0] >= 36f)
+            if (w >= 360f) assertTrue("${tw[0]}dp wide at ${w}dp is under 33dp (a 4dp gap since round 32)", tw[0] >= 33f)
         }
         println("tile widths (dp): " + listOf(250f, 316f, 320f, 360f, 405f).joinToString { "${it.toInt()}->%.1f".format(fittedRow(it).tiles[0].width()) })
     }
@@ -334,7 +335,7 @@ class LangTilesTest {
                 assertFalse("$where: glyph $g overlaps label $l", RectF.intersects(g, l))
                 assertTrue("$where: glyph $g leaves the tile", g.left >= -0.01f && g.right <= r.right + 0.01f && g.top >= -0.01f && g.bottom <= r.bottom + 0.01f)
                 assertTrue("$where: label $l leaves the tile", l.left >= -0.01f && l.right <= r.right + 0.01f && l.top >= 0f && l.bottom <= r.bottom + 0.01f)
-                assertTrue("$where: glyph is only ${g.height() / unit}dp tall", g.height() >= hDp * unit * (if (hDp < 40f) 0.30f else 0.33f))
+                assertTrue("$where: glyph is only ${g.height() / unit}dp tall", g.height() >= hDp * unit * (if (hDp < 40f) 0.17f else 0.19f))
             }
         }
     }
@@ -378,5 +379,38 @@ class LangTilesTest {
         val label = painter.labelBox(LangTiles.of("zh"), tileRect, 3f)
         assertTrue(inkPixels(on, RectF(label.left - 1f, label.top - 1f, label.right + 1f, label.bottom + 1f), c.selectedLabelInk) > 40)
         assertTrue(inkPixels(on, RectF(0f, 0f, tileRect.width(), label.top - 2f), c.selectedInk) > 400)
+    }
+
+    // ── round 32: lighter, smaller glyphs, more air ──────────────────────
+
+    @Test
+    fun `the glyph is about 63 percent of its old size and a thinner stroke than the plain outline`() {
+        assertTrue("em fraction ${LangTilePainter.GLYPH_EM_FRAC}", LangTilePainter.GLYPH_EM_FRAC in 0.36f..0.40f)
+        assertTrue(LangTilePainter.GLYPH_EM_FRAC / 0.60f in 0.60f..0.66f)
+        val c = LangTilePainter.Colors(accent = Color.parseColor("#8E7BFF"))
+        val tile = LangTiles.of("en")
+        val bmp = Bitmap.createBitmap(tileRect.width().toInt(), tileRect.height().toInt(), Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        painter.draw(canvas, tile, tileRect, selected = false, pressed = false, c = c, unit = 3f)
+        // the same outline, plain filled, in the same place
+        val plain = Bitmap.createBitmap(bmp.width, bmp.height, Bitmap.Config.ARGB_8888)
+        val pc = Canvas(plain)
+        pc.drawColor(c.tileFill)
+        val box = painter.glyphBox(tile, tileRect, 3f)!!
+        val b = tile.glyph!!.bounds
+        val k = box.width() / b.width()
+        pc.save(); pc.translate(box.centerX(), box.centerY()); pc.scale(k, k); pc.translate(-b.centerX(), -b.centerY())
+        pc.drawPath(tile.glyph!!.path, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = c.glyphInk })
+        pc.restore()
+        fun ink(img: Bitmap): Int { var n = 0; for (y in box.top.toInt()..box.bottom.toInt()) for (x in box.left.toInt()..box.right.toInt()) if (Color.red(img.getPixel(x, y)) > 0x90) n++; return n }
+        val thin = ink(bmp); val full = ink(plain)
+        assertTrue("thinned ink $thin vs plain $full", thin < full * 0.88f && thin > full * 0.4f)
+    }
+
+    @Test
+    fun `tiles get a wider gap and the touch floor holds`() {
+        assertTrue(LangTiles.GAP_DP >= 4f)
+        assertTrue(LangTiles.MIN_TILE_H_DP >= 44f)
+        assertTrue(LangTilePainter.GLYPH_LABEL_GAP_DP >= 4f)
     }
 }
