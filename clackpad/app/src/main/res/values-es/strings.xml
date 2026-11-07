@@ -816,4 +816,36 @@
     <string name="pwgen_strength_fair">Aceptable</string>
     <string name="pwgen_strength_strong">Fuerte</string>
     <string name="pwgen_strength_very_strong">Muy fuerte</string>
+    <!-- Numpad section (payment keypad) -->
+    <string name="tile_numpad">Teclado numérico</string>
+    <string name="tile_numpad_sub">Teclado de pagos</string>
+    <string name="tile_numpad_desc">Teclado numérico. El teclado de pagos: dónde aparece y cómo se ve.</string>
+    <string name="numpad_title">Teclado numérico</string>
+    <string name="numpad_view_desc">Teclado de pagos</string>
+    <string name="numpad_key_delete">Borrar</string>
+    <string name="numpad_key_point">Punto decimal</string>
+    <string name="numpad_use_for">Usar en</string>
+    <string name="numpad_scope_payment">Apps de pago</string>
+    <string name="numpad_scope_all">Todos los campos numéricos</string>
+    <string name="numpad_scope_off">Desactivado</string>
+    <string name="numpad_style">Estilo</string>
+    <string name="numpad_style_classic">Clásico</string>
+    <string name="numpad_style_holo">Holo</string>
+    <string name="numpad_digits">Tipografía de dígitos</string>
+    <string name="numpad_period">Símbolo del punto</string>
+    <string name="numpad_period_period">Punto</string>
+    <string name="numpad_period_middot">Punto medio</string>
+    <string name="numpad_period_bullet">Viñeta</string>
+    <string name="numpad_period_comma">Coma</string>
+    <string name="numpad_del">Símbolo de borrar</string>
+    <string name="numpad_del_outline">Contorno</string>
+    <string name="numpad_del_solid">Sólido</string>
+    <string name="numpad_del_arrow">Flecha</string>
+    <string name="numpad_del_text">Etiqueta «Del»</string>
+    <string name="numpad_haptics">Vibración</string>
+    <string name="numpad_haptic_off">Desactivada</string>
+    <string name="numpad_haptic_tick">Tic</string>
+    <string name="numpad_haptic_click">Clic</string>
+    <string name="numpad_haptic_thock">Thock</string>
+    <string name="numpad_preview_desc">Vista previa del teclado. Toca una tecla para probar la vibración.</string>
 </resources>

@@ -4492,6 +4492,8 @@ class HorizKeebService : InputMethodService() {
         // eventually comes back.
         nativeNumericView = null
         usingNumericKeypad = false
+        nativeNumpadView = null
+        usingPaymentKeypad = false
         hideOverlay()
         // Any existing docked WebView is either absent or presumed broken — drop it.
         // FIX-CRASHES F7 — detach before destroy (see [retireWebView]).
@@ -4904,6 +4906,14 @@ class HorizKeebService : InputMethodService() {
      *  apart from "the field's numeric-ness just changed, rebuild" (see that
      *  gate's own comment). Meaningless in landscape. */
     private var usingNumericKeypad = false
+    /** The payment keypad ([NativeNumpadKeypad], Settings > Numpad), shown instead of [nativeNumericView] for a payment field
+     *  ([NumpadPolicy]); created lazily the first time one is focused, reused afterwards, dropped in [onDestroy]. */
+    private var nativeNumpadView: NativeNumpadKeypad? = null
+    /** True while [nativeNumpadView] (not [nativeNumericView]) is the docked board; refines [usingNumericKeypad]. */
+    private var usingPaymentKeypad = false
+    /** The focused field is a payment field per [NumpadPolicy] and the Numpad scope setting; recomputed at every field start. */
+    private var currentPaymentKeypad = false
+    private var numpadPrefsListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
     /** WAVE E — the tab the native tools panel was last open on WITH its own nav bar, for the
      *  `"tools"` function-row token ("More options"; mirrors `keyboard.html`'s own `panelTab`
      *  default-to-last-tab behaviour — see [ToolsTabs.tabForToken]'s own doc for why `"tools"` is
@@ -5743,6 +5753,35 @@ class HorizKeebService : InputMethodService() {
      * QWERTY board's own Enter key, so it carries the field's real action
      * (search/go/send/done/next/prev/return) via [performEnter] unchanged.
      */
+    /** The payment keypad's keys through the same [nativeListener] path the numeric keypad uses: a digit or "." commits text, Backspace
+     *  deletes (the keypad itself repeats a held Backspace, each repeat arrives as another "down"). Keys are never logged. */
+    private val numpadKeyListener = NumpadKeyListener { key, phase, _ ->
+        if (phase == "down") when {
+            key == "Backspace" -> nativeListener.onBackspace()
+            key.length == 1 && (key[0] in '0'..'9' || key[0] == '.') -> nativeListener.onChar(key)
+        }
+    }
+
+    /** The payment keypad, created on first use. Null (so the caller falls back to [NativeNumericKeypad]) when its kill switch
+     *  is tripped, safe mode is on, or creating it throws (counted by [Containment]). */
+    private fun obtainNumpad(): NativeNumpadKeypad? {
+        if (SafeMode.lastResult(this) != null) return null
+        return Containment.guard(Containment.Feature.NUMPAD, null) {
+            nativeNumpadView ?: NativeNumpadKeypad(this).also { v ->
+                v.keyListener = numpadKeyListener
+                v.onFailure = { runCatching { (v.parent as? ViewGroup)?.removeView(v) }; nativeNumpadView = null; handler.post { runCatching { populateInputView() } } }
+                v.onHeightChanged = { handler.post { applyWindowGeometry() } }
+                nativeNumpadView = v
+                // Settings > Numpad changes reach an open keypad at once
+                val l = SharedPreferences.OnSharedPreferenceChangeListener { sp, k ->
+                    if (k == NumpadOptions.KEY_OPTIONS) nativeNumpadView?.applyOptions(NumpadOptions.load(sp))
+                }
+                numpadPrefsListener = l
+                prefs().registerOnSharedPreferenceChangeListener(l)
+            }
+        }
+    }
+
     private val numericKeypadListener = object : NativeNumericKeypadListener {
         override fun onDigit(ch: Char) = nativeListener.onChar(ch.toString())
         override fun onBackspace() = nativeListener.onBackspace()
@@ -6968,6 +7007,7 @@ class HorizKeebService : InputMethodService() {
         // adaptive-row-only handling, unchanged, below.
         val wantsNumeric = wantsNumericKeypad(currentAdaptiveMode, landscape)
         usingNumericKeypad = wantsNumeric
+        if (!wantsNumeric) usingPaymentKeypad = false
         // WAVE E — landscape gets its own board view (see [nativeLandscapeView]'s
         // own doc for why this is a second field rather than a widened
         // [nativeView] type); everything below the branch (tools panel, macro
@@ -6986,7 +7026,16 @@ class HorizKeebService : InputMethodService() {
                 c.addView(it, FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             }
+        } else if (wantsNumeric && currentPaymentKeypad && obtainNumpad() != null) {
+            usingPaymentKeypad = true
+            nativeNumpadView!!.also {
+                (it.parent as? ViewGroup)?.removeView(it)
+                it.applyOptions(NumpadOptions.load(prefs()))
+                c.addView(it, FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
         } else if (wantsNumeric) {
+            usingPaymentKeypad = false
             (nativeNumericView ?: NativeNumericKeypad(this).also {
                 it.listener = numericKeypadListener
                 nativeNumericView = it
@@ -8982,6 +9031,8 @@ class HorizKeebService : InputMethodService() {
         // keypad of its own either, so this must drop the same two fields.
         nativeNumericView = null
         usingNumericKeypad = false
+        nativeNumpadView = null
+        usingPaymentKeypad = false
         // Destroy the outgoing WebView (live JS + a live bridge holding a
         // reference to this service) instead of leaking one per rotation/re-dock.
         // Adopted from the parallel line of work at merge time — this path
@@ -9629,6 +9680,9 @@ class HorizKeebService : InputMethodService() {
         // recomputed here so it is ready before either the rebuild or reuse
         // branch below pushes it into the native view.
         currentAdaptiveMode = computeAdaptiveInputMode(info?.inputType ?: 0, currentCodeMode)
+        // Payment keypad (Settings > Numpad): decided here, once per field, from the scope setting, the app and the field's hint/label.
+        currentPaymentKeypad = info != null && !Containment.isDisabled(Containment.Feature.NUMPAD) && NumpadPolicy.wantsPaymentKeypad(
+            NumpadOptions.scope(prefs()), info.inputType, info.packageName, info.hintText, info.label, isLandscape())
         // P2.1 — recompute the privacy gate on every field focus change.
         currentPrivateMode = computePrivateMode(info)
         noteProofreadField(info)
@@ -9791,12 +9845,15 @@ class HorizKeebService : InputMethodService() {
             // instead of through it.
             val landscapeNow = isLandscape()
             val wantsNumericNow = wantsNumericKeypad(currentAdaptiveMode, landscapeNow)
+            val paymentNow = wantsNumericNow && currentPaymentKeypad && SafeMode.lastResult(this) == null
             val nv: View? = when {
                 landscapeNow -> nativeLandscapeView
+                paymentNow -> nativeNumpadView
                 wantsNumericNow -> nativeNumericView
                 else -> nativeView
             }
-            val numericnessChanged = numericBoardNeedsRebuild(wantsNumericNow, usingNumericKeypad)
+            val numericnessChanged = numericBoardNeedsRebuild(wantsNumericNow, usingNumericKeypad) ||
+                (wantsNumericNow && paymentNow != usingPaymentKeypad)
             if (nv == null || builtLandscape != landscapeNow || !nativeWanted || numericnessChanged) {
                 runCatching { populateInputView() }.onFailure {
                     android.util.Log.e("Clackpad", "populateInputView failed during onStartInputView", it)
@@ -9814,6 +9871,8 @@ class HorizKeebService : InputMethodService() {
                         // reset (see [NativeNumericKeypad]'s own doc on why
                         // it has none of that machinery at all).
                         is NativeNumericKeypad -> { nv.applyPrefs(prefs(), glowOverride); nv.enterLabel = fieldActionName(info) }
+                        // the payment keypad has no field state either; let go of any key a finger still holds from the last field
+                        is NativeNumpadKeypad -> { nv.releaseAll(); nv.applyOptions(NumpadOptions.load(prefs())) }
                     }
                 }.onFailure {
                     android.util.Log.e("Clackpad", "native keyboard re-apply failed", it)
@@ -10362,6 +10421,10 @@ class HorizKeebService : InputMethodService() {
         nativeView = null
         nativeLandscapeView = null
         nativeNumericView = null
+        numpadPrefsListener?.let { l -> runCatching { prefs().unregisterOnSharedPreferenceChangeListener(l) } }
+        numpadPrefsListener = null
+        nativeNumpadView?.let { v -> runCatching { v.releaseAll() } }
+        nativeNumpadView = null
         // typing-1 — beside the existing NativeSuggest.release(): the engine
         // holds the Autocorrect instance (and its own baseWords reference),
         // nothing here should outlive the IME either.

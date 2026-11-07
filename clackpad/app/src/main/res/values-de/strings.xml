@@ -816,4 +816,36 @@
     <string name="pwgen_strength_fair">Mittel</string>
     <string name="pwgen_strength_strong">Stark</string>
     <string name="pwgen_strength_very_strong">Sehr stark</string>
+    <!-- Numpad section (payment keypad) -->
+    <string name="tile_numpad">Ziffernblock</string>
+    <string name="tile_numpad_sub">Zahlungs-Tastatur</string>
+    <string name="tile_numpad_desc">Ziffernblock. Die Zahlungs-Tastatur: wo sie erscheint und wie sie aussieht.</string>
+    <string name="numpad_title">Ziffernblock</string>
+    <string name="numpad_view_desc">Zahlungs-Tastatur</string>
+    <string name="numpad_key_delete">Löschen</string>
+    <string name="numpad_key_point">Dezimalpunkt</string>
+    <string name="numpad_use_for">Verwenden für</string>
+    <string name="numpad_scope_payment">Zahlungs-Apps</string>
+    <string name="numpad_scope_all">Alle Zahlenfelder</string>
+    <string name="numpad_scope_off">Aus</string>
+    <string name="numpad_style">Stil</string>
+    <string name="numpad_style_classic">Klassisch</string>
+    <string name="numpad_style_holo">Holo</string>
+    <string name="numpad_digits">Ziffern-Schrift</string>
+    <string name="numpad_period">Punkt-Zeichen</string>
+    <string name="numpad_period_period">Punkt</string>
+    <string name="numpad_period_middot">Mittelpunkt</string>
+    <string name="numpad_period_bullet">Aufzählungspunkt</string>
+    <string name="numpad_period_comma">Komma</string>
+    <string name="numpad_del">Löschen-Symbol</string>
+    <string name="numpad_del_outline">Kontur</string>
+    <string name="numpad_del_solid">Gefüllt</string>
+    <string name="numpad_del_arrow">Pfeil</string>
+    <string name="numpad_del_text">Beschriftung „Del“</string>
+    <string name="numpad_haptics">Haptik</string>
+    <string name="numpad_haptic_off">Aus</string>
+    <string name="numpad_haptic_tick">Tick</string>
+    <string name="numpad_haptic_click">Klick</string>
+    <string name="numpad_haptic_thock">Thock</string>
+    <string name="numpad_preview_desc">Vorschau der Tastatur. Tippe auf eine Taste, um die Haptik zu testen.</string>
 </resources>

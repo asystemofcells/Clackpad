@@ -18,6 +18,7 @@ step: every id below appears in the app, and every notice line the app shows app
 | `wiktextract` | Wiktionary via Wiktextract | CC BY-SA 4.0 |
 | `noto-sans` | Noto Sans (outlines only) | OFL-1.1 |
 | `inter` | Inter (Light, Latin subset) | OFL-1.1 |
+| `keypad-fonts` | Numpad typefaces: Arimo, Hanken Grotesk, Inter, DM Sans, Figtree, Geist, Sora | OFL-1.1 |
 | `antv-g6` | AntV G6 | MIT |
 | `mlkit` | Google ML Kit, MediaPipe | Google terms, Apache-2.0 |
 | `models` | Downloadable models (not bundled) | per model |
@@ -371,6 +372,23 @@ here, and in the app's Licences screen.
 
 Licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org); the full text is
 reproduced above, in the Noto Sans section, and is identical.
+
+---
+
+## Numpad typefaces (digits of the payment keypad)
+
+The payment keypad (`NativeNumpadKeypad`) draws its digits with digit-only subsets of seven typefaces,
+bundled as static TTF instances in `clackpad/app/src/main/res/font/kp_*.ttf` (cut from the Google Fonts
+variable woff2 files with `scripts/gen_keypad_fonts.py`). All are under the SIL Open Font License 1.1
+(full text above, identical, and in `assets/licences/keypad-fonts.txt`):
+
+- **Arimo** — Copyright 2020 The Arimo Project Authors (https://github.com/googlefonts/arimo)
+- **Hanken Grotesk** — Copyright 2022 The Hanken Grotesk Project Authors (https://github.com/marcologous/hanken-grotesk)
+- **Inter** — Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
+- **DM Sans** — Copyright 2014 The DM Sans Project Authors (https://github.com/googlefonts/dm-fonts)
+- **Figtree** — Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree)
+- **Geist** — Copyright 2023 Vercel, in collaboration with basement.studio (https://github.com/vercel/geist-font)
+- **Sora** — Copyright 2020 The Sora Project Authors (https://github.com/sora-xor/sora-font)
 
 ---
 

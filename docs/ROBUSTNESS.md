@@ -53,6 +53,7 @@ Only the side effects around them (analytics counts, frets, theme, extension tab
 | `THEME_OVERLAY` | `ThemeApply.overlay` (reads the active pack) | the board is built from the user's plain prefs (default look) | the overlay is skipped, default look |
 | `ANALYTICS` | every collector hook: key/backspace meters, field start, hide, lookups, and the engine's word/fix/revert/suggestion/snippet counts (including the language guess that feeds them) | the count is dropped; the commit that triggered it completes normally | no more counts this session |
 | `THUMBNAILS` | the GIF and sticker thumbnail loaders' ready callbacks | the placeholder tile stays | loaders answer with placeholders |
+| `NUMPAD` | creating the payment keypad (`HorizKeebService.obtainNumpad`) and every `NativeNumpadKeypad.onDraw` | the draw error is counted and reported, the service drops the view and docks the native numeric keypad (`NativeNumericKeypad`) instead | the payment keypad is never chosen again this session; number fields get the native numeric keypad. Safe mode (`SafeMode.lastResult`) also keeps it off |
 
 Corrupt user data is NOT a feature failure: a GIF/sticker that does not decode just shows its placeholder and does not count
 toward the kill switch.

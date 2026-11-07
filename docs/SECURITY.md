@@ -59,6 +59,16 @@ no per-domain exceptions. The model download (`SettingsActivity.downloadModel`) 
 loader; it now requires `https://`. `RemoteAi` no longer follows redirects (the `Authorization` header would otherwise be replayed to
 the redirect target). The request allowlist is `scripts/audit_network_calls.sh` (CI runs it).
 
+## Payment keypad (Settings > Numpad)
+
+The payment keypad (`NativeNumpadKeypad`) is a native Canvas view: no WebView, no JavaScript, no bridge, no network and no new
+permission (the haptics reuse the existing `VIBRATE`). Its digit typefaces are bundled static TTFs (`res/font/kp_*.ttf`, OFL-1.1, listed on
+the Licences screen). Its only input is the user's own taps. Keys are handed to the same commit/backspace path as the native numeric keypad,
+and are never logged, stored or counted by the keypad itself (it has no analytics hook and does nothing different in password/PIN
+fields: it types exactly what was tapped, like `NativeNumericKeypad`). Its settings are two strings in `clackpad_prefs`
+(`numpad_scope`, `numpad_options`); `NumpadOptions.sanitize` keeps only the five known keys with known values, at every read, at every write
+and at process start (`PrefSanitizer`), so a hand-edited import cannot put anything else in front of the painter.
+
 ## WebViews
 
 | WebView | Loads | JS | Bridge | file/content access | Notes |

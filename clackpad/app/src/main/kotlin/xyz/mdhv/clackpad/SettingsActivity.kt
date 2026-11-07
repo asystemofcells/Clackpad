@@ -570,11 +570,10 @@ class SettingsActivity : Activity() {
         performBackNavigation()
     }
 
-    // ── The app's five sections (Customization | Dictionary & Thesaurus | Analytics & Trends | Notes | Extensions) ──
+    // ── The app's six sections (Customization | Dictionary & Thesaurus | Analytics & Trends | Notes | Extensions | Numpad) ──
     /**
      * The landing band at the top of Config's home: the app has five sections and five reasons to come back, and this
-     * is where they sit side by side: three tall tiles, then Notes and Extensions as two wider, shorter ones (five in one
-     * row would leave each under 75 dp). The Settings home IS the navigation between sections (each section's back arrow
+     * is where they sit side by side: two rows of three equal tiles (Numpad is the sixth). The Settings home IS the navigation between sections (each section's back arrow
      * returns here); the sections carry no tab pill of their own.
      * Customization IS this screen (selected, inert); the others open their own Activities with the same plain Intents the
      * list rows below them use. It deliberately is NOT a new launcher Activity: the launcher, the deep links
@@ -635,12 +634,16 @@ class SettingsActivity : Activity() {
             startActivity(Intent(this, AnalyticsActivity::class.java))
         })
         bottom.addView(tile("Notes", getString(R.string.notes_title), getString(R.string.tile_notes_sub), "ic_notes", false,
-            getString(R.string.tile_notes_desc), wide = true) {
+            getString(R.string.tile_notes_desc)) {
             startActivity(Intent(this, NotesActivity::class.java))
         })
         bottom.addView(tile("Extensions", getString(R.string.tile_extensions), getString(R.string.tile_extensions_sub), "ic_extensions", false,
-            getString(R.string.tile_extensions_desc), wide = true) {
+            getString(R.string.tile_extensions_desc)) {
             startActivity(Intent(this, ExtensionsActivity::class.java))
+        })
+        bottom.addView(tile("Numpad", getString(R.string.tile_numpad), getString(R.string.tile_numpad_sub), "ic_numpad", false,
+            getString(R.string.tile_numpad_desc)) {
+            startActivity(NumpadActivity.intent(this))
         })
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
