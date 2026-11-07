@@ -44,12 +44,13 @@ class DeviceParityTrackpadCornerRenderTest {
     }
 
     /** Builds the board for [skin] and returns its container and the real pad child. */
-    private fun board(landscape: Boolean, skin: String): Pair<FrameLayout, NativeTrackpad> {
+    private fun board(landscape: Boolean, skin: String, radiusPct: Int = -1): Pair<FrameLayout, NativeTrackpad> {
         org.robolectric.shadows.ShadowChoreographer.setPaused(true)
         val p = prefs {
             it.putString("port_cursor", "pad")
             if (skin.isNotEmpty()) it.putString("key_style", skin)
             if (landscape) it.putString("land_layout", "console")
+            if (radiusPct >= 0) it.putInt("pad_corner_radius", radiusPct)
         }
         val service = Robolectric.buildService(HorizKeebService::class.java).create().get()
         val container = FrameLayout(service)
@@ -108,4 +109,41 @@ class DeviceParityTrackpadCornerRenderTest {
     @Test
     @Config(qualifiers = "w896dp-h405dp-land-xxhdpi")
     fun `landscape pad corner radius is at most 12 percent of its side on every skin`() = measureAll(true, "landscape")
+
+    /** Sharp / auto / fully round, whole-board renders per skin, with the measured radius checked. */
+    private fun customRadius(landscape: Boolean, tag: String) {
+        val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+        val bad = StringBuilder()
+        for (skin in listOf("", "stone", "slate", "candy")) {
+            for ((name, pct) in listOf("sharp" to 0, "auto" to -1, "round" to 100)) {
+                val (container, pad) = board(landscape, skin, pct)
+                val side = minOf(pad.padRectForTest.width(), pad.padRectForTest.height())
+                val declared = pad.padCornerRadiusPx()
+                when (pct) {
+                    0 -> if (declared != 0f) bad.append("$skin sharp declared $declared\n")
+                    100 -> if (kotlin.math.abs(declared - side / 2f) > 0.5f) bad.append("$skin round declared $declared vs ${side / 2f}\n")
+                    else -> if (declared / side > 0.12f) bad.append("$skin auto declared ${declared / side}\n")
+                }
+                val halfStroke = (if (landscape) 1.5f else 2f) * density / 2f
+                val measured = measuredRadius(pad, halfStroke)
+                if (pct == 0 && measured > 2f) bad.append("$skin sharp measured $measured\n")
+                // the diagonal probe is only valid for a corner arc; a full circle reaches r = side/2
+                if (pct == 100 && measured < side * 0.4f) bad.append("$skin round measured $measured of side $side\n")
+                if (System.getProperty("skinparity") != null) {
+                    val bmp = Bitmap.createBitmap(container.width, container.height, Bitmap.Config.ARGB_8888)
+                    container.draw(Canvas(bmp))
+                    File(DeviceParityHarness.outDir, "trackpad_radius_${tag}_${skin.ifEmpty { "default" }}_$name.png")
+                        .outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                }
+            }
+        }
+        assertTrue(bad.toString(), bad.isEmpty())
+    }
+
+    @Test
+    fun `portrait custom corner radius gives square, auto and round pads`() = customRadius(false, "portrait")
+
+    @Test
+    @Config(qualifiers = "w896dp-h405dp-land-xxhdpi")
+    fun `landscape custom corner radius gives square, auto and round pads`() = customRadius(true, "landscape")
 }

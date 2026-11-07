@@ -3552,3 +3552,7 @@ Full developer reference: `docs/EXTENSIONS.md`. What the code does and why:
 - **Sensitivity is unchanged.** A scaled View reports local coordinates shrunk by its scale, so the gesture math (`downX/lastX`, tap distance, move threshold) reads `MotionEvent.rawX/rawY` (screen px) and never sees the scale; `NativeTrackpadBloomExpandTest` replays one finger path with bloom off, keyboard and pad and asserts identical `onPointerDelta` steps.
 - **Touch ownership.** The gesture that started on the pad keeps receiving its moves (normal touch capture). While the pad eases back, a NEW touch that lands only on the leftover enlarged margin is declined in `onTouchEvent` so the buttons underneath get it. Detach/pref change resets the scale at once.
 - **Off.** `pad_bloom=off` draws no dot grid and does not scale (the engaged rim brighten stays). keyboard.html treats `off` as no bloom target. Not verified on a device.
+
+## 22. Trackpad corner radius (round 35)
+
+- `pad_corner_radius` (int 0..100, absent = Auto) is read by `NativeTrackpad`; `TrackpadMath.padCornerRadius` turns it into px (percent of half the short side, so 0 is square and 100 a full circle/stadium; Auto keeps each skin's own capped corner). One radius feeds clip, fill, ring and glow on both the portrait and the landscape console pad; the grown bloom pad scales the whole view, so the radius scales with it. Settings: "Corner radius" slider plus an Auto chip under Precision Bloom. Rendered on the Robolectric harness only, not verified on a device.

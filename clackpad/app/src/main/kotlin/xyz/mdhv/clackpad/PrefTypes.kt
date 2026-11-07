@@ -166,6 +166,7 @@ internal object PrefTypes {
         "pad_accel" to "F",
         "pad_bloom" to "S",
         "pad_bloom_size" to "F",
+        "pad_corner_radius" to "I",
         "pad_gap_bottom" to "I",
         "pad_gap_top" to "I",
         "pad_select_gestures" to "B",
