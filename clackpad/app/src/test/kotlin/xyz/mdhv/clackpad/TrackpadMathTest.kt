@@ -156,4 +156,18 @@ class TrackpadMathTest {
         assertEquals(0f, TrackpadMath.bloomShiftX(10f, 50f, 0f), EPS)
         assertEquals(0f, TrackpadMath.bloomShiftX(10f, 250f, 400f), EPS)
     }
+
+    @Test
+    fun `padCornerRadius is auto outside 0-100 and a percent of half the short side inside`() {
+        // Auto: skin base capped at 11% of the short side
+        assertEquals(10f, TrackpadMath.padCornerRadius(-1, 200f, 10f, 0.11f), EPS)
+        assertEquals(22f, TrackpadMath.padCornerRadius(-1, 200f, 40f, 0.11f), EPS)
+        assertEquals(22f, TrackpadMath.padCornerRadius(101, 200f, 40f, 0.11f), EPS)
+        // custom: 0 square, 50 a quarter of the side, 100 half the side (a circle on a square pad)
+        assertEquals(0f, TrackpadMath.padCornerRadius(0, 200f, 24f, 0.11f), EPS)
+        assertEquals(50f, TrackpadMath.padCornerRadius(50, 200f, 24f, 0.11f), EPS)
+        assertEquals(100f, TrackpadMath.padCornerRadius(100, 200f, 24f, 0.11f), EPS)
+        // a degenerate pad never yields a negative radius
+        assertEquals(0f, TrackpadMath.padCornerRadius(100, -5f, 24f, 0.11f), EPS)
+    }
 }

@@ -135,6 +135,18 @@ object TrackpadMath {
         return if (padBloomMode == "pad") BLOOM_SCALE_PAD else BLOOM_SCALE_KEYBOARD
     }
 
+    /**
+     * The pad's corner radius in px. [pct] is the `pad_corner_radius` pref: outside 0..100 (absent
+     * = -1) means Auto, i.e. the skin's own [autoBase] capped at [autoCapFrac] of the short side;
+     * 0..100 is that percent of the largest sensible radius, half the short side (0 = square,
+     * 100 = a full circle/stadium). Never above half the short side, never negative.
+     */
+    fun padCornerRadius(pct: Int, shortSidePx: Float, autoBase: Float, autoCapFrac: Float): Float {
+        val half = (shortSidePx / 2f).coerceAtLeast(0f)
+        if (pct !in 0..100) return minOf(autoBase, shortSidePx * autoCapFrac).coerceIn(0f, half)
+        return (half * pct / 100f).coerceIn(0f, half)
+    }
+
     /** True once the finger is strictly more than [slopPx] from where it landed. */
     fun bloomSlopReached(dx: Float, dy: Float, slopPx: Float): Boolean =
         dx * dx + dy * dy > slopPx * slopPx

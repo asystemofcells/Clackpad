@@ -202,6 +202,7 @@
     <string name="s_grid_geometry">Grid Geometry</string>
     <string name="s_gridlined_pad">Gridlined Pad</string>
     <string name="s_bloom_size">Bloom size</string>
+    <string name="s_corner_radius">Corner radius</string>
     <string name="s_haptic_effect">Haptic effect</string>
     <string name="s_healthy_colour">Healthy colour</string>
     <string name="s_horizontal_fixed">Horizontal Fixed</string>

@@ -192,6 +192,7 @@
     <string name="s_grid_geometry">Rastergeometrie</string>
     <string name="s_gridlined_pad">Pad mit Gitterlinien</string>
     <string name="s_bloom_size">Bloom-Größe</string>
+    <string name="s_corner_radius">Eckenradius</string>
     <string name="s_haptic_effect">Haptik-Effekt</string>
     <string name="s_healthy_colour">Farbe „gesund“</string>
     <string name="s_horizontal_fixed">Horizontal fest</string>

@@ -312,6 +312,8 @@ class NativeTrackpad @JvmOverloads constructor(
     private var padBloomMode: String = "keyboard"
     /** `pad_bloom_size` — the "Bloom size" multiplier override (0 = the mode's own default). */
     private var padBloomSize = 0f
+    /** `pad_corner_radius` — 0..100 % of half the short side; -1 (pref absent) = Auto, the skin's own corner. */
+    private var padCornerPct = -1
     /** `reduced_motion` — the expansion then jumps instead of easing. */
     private var reduceMotion = false
     /** R8-9 — `pad_shape`: "rounded" (default, the dp(8f) capped corner, see [padCornerRadiusPx]) |
@@ -375,6 +377,7 @@ class NativeTrackpad @JvmOverloads constructor(
         holoTpadDiscreet = p.getBoolean("holo_tpad_discreet", false)
         padBloomMode = TrackpadMath.normalizePadBloomMode(p.getString("pad_bloom", "keyboard"))
         padBloomSize = p.getFloat("pad_bloom_size", 0f)
+        padCornerPct = if (p.contains("pad_corner_radius")) p.getInt("pad_corner_radius", -1).let { if (it in 0..100) it else -1 } else -1
         reduceMotion = p.getBoolean("reduced_motion", false)
         padShape = KbConfig.padShape(p)
         startOrStopHueLoop()
@@ -989,15 +992,15 @@ class NativeTrackpad @JvmOverloads constructor(
      * which read as a circle) is capped at [PAD_CORNER_MAX_FRAC] of the short side and dp(8f), for
      * every skin and both orientations. Slate's fixed dp(7f) and "boxy"'s dp(4f) stay as they were
      * (already under the cap on a phone pad) but are capped the same way on a tiny pad.
+     * A `pad_corner_radius` of 0..100 replaces all of that (percent of half the short side).
      */
     internal fun padCornerRadiusPx(): Float {
-        val cap = min(padRect.width(), padRect.height()) * PAD_CORNER_MAX_FRAC
         val base = when {
             keyStyle == "slate" -> dp(7f)
             padShape == "boxy" -> dp(4f)
             else -> dp(8f)
         }
-        return min(base, cap)
+        return TrackpadMath.padCornerRadius(padCornerPct, min(padRect.width(), padRect.height()), base, PAD_CORNER_MAX_FRAC)
     }
 
     private fun drawPad(canvas: Canvas) {
@@ -1124,7 +1127,9 @@ class NativeTrackpad @JvmOverloads constructor(
                 strokePaint.strokeWidth = dp(1f)
                 strokePaint.color = withAlpha(glowColor, 0.35f)
                 val glow = RectF(r.left - dp(3f), r.top - dp(3f), r.right + dp(3f), r.bottom + dp(3f))
-                canvas.drawRoundRect(glow, radius, radius, strokePaint)
+                // a custom radius keeps the glow concentric (+3dp); Auto keeps the original look
+                val gr = if (padCornerPct in 0..100 && radius > 0f) radius + dp(3f) else radius
+                canvas.drawRoundRect(glow, gr, gr, strokePaint)
             }
         }
 

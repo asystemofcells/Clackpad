@@ -192,6 +192,7 @@
     <string name="s_grid_geometry">Geometría de la cuadrícula</string>
     <string name="s_gridlined_pad">Panel con cuadrícula</string>
     <string name="s_bloom_size">Tamaño de floración</string>
+    <string name="s_corner_radius">Radio de las esquinas</string>
     <string name="s_haptic_effect">Efecto háptico</string>
     <string name="s_healthy_colour">Color saludable</string>
     <string name="s_horizontal_fixed">Horizontal fijo</string>

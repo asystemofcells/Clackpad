@@ -3519,6 +3519,9 @@ class SettingsActivity : Activity() {
                 1.5f, 4.0f, 0.1f, bloomDef, d))   // = TrackpadMath.BLOOM_SIZE_MIN..MAX
         }
 
+        add(sectionHeader(getString(R.string.s_corner_radius), d))
+        add(cornerRadiusSlider(d))
+
         // Vertical breathing room around the trackpad/function row (pushes the keys
         // down so the pad sits in a calmer band). 0 = flush, as before.
         add(sectionHeader(getString(R.string.s_trackpad_row_spacing), d))
@@ -8573,6 +8576,62 @@ class SettingsActivity : Activity() {
         return sliderRow(label, steps, cur, defP, d, startIcon, endIcon) { p ->
             prefs.edit().putFloat(key, min + p * step).apply(); notifyChanged()
         }
+    }
+
+    /** `pad_corner_radius`: 0 (square) .. 100 (fully round), absent = Auto (the skin's own corner).
+     *  The readout says "Auto" until the thumb moves; the Auto chip (48dp tall) removes the pref again. */
+    private fun cornerRadiusSlider(d: Float): View {
+        val key = "pad_corner_radius"
+        val auto = getString(R.string.s_auto)
+        val label = getString(R.string.s_corner_radius)
+        fun curPct(): Int? = if (prefs.contains(key)) prefs.getInt(key, -1).takeIf { it in 0..100 } else null
+        val row = sliderRow(label, 100, curPct() ?: 20, 20, d, valueLabel = { p -> "$p%" }) { p ->
+            prefs.edit().putInt(key, p).apply(); notifyChanged()
+        }
+        val wrap = row as LinearLayout
+        val labelRow = wrap.getChildAt(0) as LinearLayout
+        val valueTv = labelRow.findViewWithTag<TextView>("sliderValue")
+        val seek = findSeek(wrap)
+        val chip = TextView(this).apply {
+            text = auto; textSize = 13f; gravity = Gravity.CENTER; isAllCaps = false
+            setTypeface(null, Typeface.BOLD)
+            minimumHeight = (48*d).toInt(); minimumWidth = (48*d).toInt()
+            setPadding((14*d).toInt(), 0, (14*d).toInt(), 0)
+            isClickable = true; isFocusable = true
+        }
+        fun refresh() {
+            val c = curPct()
+            valueTv?.text = c?.let { "$it%" } ?: auto
+            chip.setTextColor(if (c == null) ACCENT else SUB)
+            chip.background = GradientDrawable().apply {
+                cornerRadius = 14*d; setColor(Color.TRANSPARENT)
+                setStroke((1*d).toInt().coerceAtLeast(1), if (c == null) ACCENT else HINT)
+            }
+            chip.contentDescription = "$auto, $label"
+            seek?.contentDescription = "$label, ${c?.let { "$it%" } ?: auto}"
+        }
+        chip.setOnClickListener {
+            prefs.edit().remove(key).apply(); notifyChanged()
+            seek?.progress = 20
+            refresh()
+        }
+        seek?.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
+                if (fromUser) { prefs.edit().putInt(key, p).apply(); notifyChanged(); refresh() }
+            }
+            override fun onStartTrackingTouch(sb: SeekBar) {}
+            override fun onStopTrackingTouch(sb: SeekBar) {}
+        })
+        labelRow.addView(chip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { marginStart = (10*d).toInt() })
+        refresh()
+        return wrap
+    }
+
+    private fun findSeek(v: View): SeekBar? = when (v) {
+        is SeekBar -> v
+        is ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { findSeek(v.getChildAt(it)) }
+        else -> null
     }
 
     /** Int slider bound to an Int pref. [unit] ("%", "ms", ...), when given, adds a
