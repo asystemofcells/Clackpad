@@ -8,6 +8,9 @@ import android.text.InputType
  * field that already wants a numeric keypad; the scope setting is [NumpadOptions.KEY_SCOPE].
  */
 object NumpadPolicy {
+    /** True while crash-loop safe mode is applied: the payment keypad stays off then. Kept here so the typing-path files never name the recovery code. */
+    fun safeModeOn(context: android.content.Context): Boolean = SafeMode.lastResult(context) != null
+
     /** Payment, wallet and banking apps, by package (exact match, or a `.debug`/`.beta`-style suffix of one). */
     val PAYMENT_PACKAGES: Set<String> = linkedSetOf(
         "com.google.android.apps.nbu.paisa.user",   // Google Pay (India)

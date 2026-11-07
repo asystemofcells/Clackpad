@@ -5765,7 +5765,7 @@ class HorizKeebService : InputMethodService() {
     /** The payment keypad, created on first use. Null (so the caller falls back to [NativeNumericKeypad]) when its kill switch
      *  is tripped, safe mode is on, or creating it throws (counted by [Containment]). */
     private fun obtainNumpad(): NativeNumpadKeypad? {
-        if (SafeMode.lastResult(this) != null) return null
+        if (NumpadPolicy.safeModeOn(this)) return null
         return Containment.guard(Containment.Feature.NUMPAD, null) {
             nativeNumpadView ?: NativeNumpadKeypad(this).also { v ->
                 v.keyListener = numpadKeyListener
@@ -9845,7 +9845,7 @@ class HorizKeebService : InputMethodService() {
             // instead of through it.
             val landscapeNow = isLandscape()
             val wantsNumericNow = wantsNumericKeypad(currentAdaptiveMode, landscapeNow)
-            val paymentNow = wantsNumericNow && currentPaymentKeypad && SafeMode.lastResult(this) == null
+            val paymentNow = wantsNumericNow && currentPaymentKeypad && !NumpadPolicy.safeModeOn(this)
             val nv: View? = when {
                 landscapeNow -> nativeLandscapeView
                 paymentNow -> nativeNumpadView
