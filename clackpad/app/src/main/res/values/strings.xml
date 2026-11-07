@@ -829,4 +829,36 @@
     <string name="pwgen_strength_fair">Fair</string>
     <string name="pwgen_strength_strong">Strong</string>
     <string name="pwgen_strength_very_strong">Very strong</string>
+    <!-- Numpad section (payment keypad) -->
+    <string name="tile_numpad">Numpad</string>
+    <string name="tile_numpad_sub">Payment keypad</string>
+    <string name="tile_numpad_desc">Numpad. The payment keypad: where it shows and how it looks.</string>
+    <string name="numpad_title">Numpad</string>
+    <string name="numpad_view_desc">Payment keypad</string>
+    <string name="numpad_key_delete">Delete</string>
+    <string name="numpad_key_point">Decimal point</string>
+    <string name="numpad_use_for">Use for</string>
+    <string name="numpad_scope_payment">Payment apps</string>
+    <string name="numpad_scope_all">All number fields</string>
+    <string name="numpad_scope_off">Off</string>
+    <string name="numpad_style">Style</string>
+    <string name="numpad_style_classic">Classic</string>
+    <string name="numpad_style_holo">Holo</string>
+    <string name="numpad_digits">Digits typeface</string>
+    <string name="numpad_period">Period glyph</string>
+    <string name="numpad_period_period">Period</string>
+    <string name="numpad_period_middot">Middle dot</string>
+    <string name="numpad_period_bullet">Bullet</string>
+    <string name="numpad_period_comma">Comma</string>
+    <string name="numpad_del">Delete glyph</string>
+    <string name="numpad_del_outline">Outline</string>
+    <string name="numpad_del_solid">Solid</string>
+    <string name="numpad_del_arrow">Arrow</string>
+    <string name="numpad_del_text">Del label</string>
+    <string name="numpad_haptics">Haptics</string>
+    <string name="numpad_haptic_off">Off</string>
+    <string name="numpad_haptic_tick">Tick</string>
+    <string name="numpad_haptic_click">Click</string>
+    <string name="numpad_haptic_thock">Thock</string>
+    <string name="numpad_preview_desc">Keypad preview. Tap a key to try the haptics.</string>
 </resources>

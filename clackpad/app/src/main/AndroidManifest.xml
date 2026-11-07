@@ -220,6 +220,13 @@
 
         <!-- EXTENSIONS (docs/EXTENSIONS.md): the fifth section. ExtensionsActivity manages what is installed; ExtensionPageActivity
              runs ONE page of an enabled extension in a sandboxed WebView (no file/content/network access). Both internal. -->
+        <!-- NUMPAD: the sixth section. Where the payment keypad shows and how it looks, with a live preview. Internal. -->
+        <activity
+            android:name=".NumpadActivity"
+            android:label="Numpad"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
+
         <activity
             android:name=".ExtensionsActivity"
             android:label="Extensions"

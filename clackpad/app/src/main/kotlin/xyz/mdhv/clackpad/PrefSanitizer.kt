@@ -8,6 +8,8 @@ import android.content.SharedPreferences
  *    SharedPreferences.getInt on a String, getBoolean on an Int... throws ClassCastException, and a restored Auto Backup
  *    from another build, a hand-edited settings import or a half-applied downgrade can leave exactly that behind; one
  *    such key used to be enough to keep the keyboard or Settings from starting. A NaN or infinite float is dropped too.
+ *  - the Numpad section's two string settings are repaired to values the keypad knows: `numpad_options` becomes its canonical
+ *    JSON (known keys, known values, see [NumpadOptions.sanitize]) and an unknown `numpad_scope` is dropped (default: payment apps).
  *  - a slider-backed number outside its slider's own bounds is clamped into them (a chin height of Int.MIN_VALUE used to
  *    lay the keyboard out 16 million pixels tall).
  * Runs once per process start from [ClackpadApp.onCreate], so it covers the IME and Settings alike, and after a
@@ -27,6 +29,8 @@ object PrefSanitizer {
             val allowed = table[k] ?: continue
             if (v == null) continue
             if (!matches(allowed, v)) { ed().remove(k); n++; continue }
+            if (k == NumpadOptions.KEY_OPTIONS && v is String && !NumpadOptions.isCanonical(v)) { ed().putString(k, NumpadOptions.sanitize(v)); n++; continue }
+            if (k == NumpadOptions.KEY_SCOPE && v is String && v !in NumpadOptions.SCOPES) { ed().remove(k); n++; continue }
             val r = ranges[k] ?: continue
             when (v) {
                 is Int -> if (v < r.first || v > r.second) { ed().putInt(k, v.coerceIn(r.first.toInt(), r.second.toInt())); n++ }

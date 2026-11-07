@@ -158,6 +158,8 @@ internal object PrefTypes {
         "notes_mono" to "B",
         "notes_view" to "S",
         "notes_view_base" to "S",
+        "numpad_options" to "S",
+        "numpad_scope" to "S",
         "on" to "B",
         "one_hand_gesture" to "B",
         "one_hand_mult" to "I",

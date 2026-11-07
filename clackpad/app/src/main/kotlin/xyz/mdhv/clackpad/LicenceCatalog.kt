@@ -72,6 +72,9 @@ object LicenceCatalog {
         LicenceComponent("inter", LicenceGroup.FONTS, "Inter", "OFL-1.1",
             "Labels on the AI tab's tone cards", "https://github.com/rsms/inter",
             "fonts/Inter-OFL.txt", "Copyright 2016 The Inter Project Authors"),
+        LicenceComponent("keypad-fonts", LicenceGroup.FONTS, "Numpad typefaces", "OFL-1.1",
+            "Digits on the payment keypad", "https://openfontlicense.org",
+            "licences/keypad-fonts.txt", "Copyright 2020 The Arimo Project Authors"),
         // ── Graph ───────────────────────────────────────────────────────
         LicenceComponent("antv-g6", LicenceGroup.GRAPH, "AntV G6", "MIT",
             "Draws the Notes graph and the word graph", "https://g6.antv.antgroup.com",

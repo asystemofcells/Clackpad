@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * swallowed throw there could silently drop or duplicate the user's text.
  */
 object Containment {
-    enum class Feature { FRETS, EXTENSION_TAB, THEME_OVERLAY, ANALYTICS, THUMBNAILS }
+    enum class Feature { FRETS, EXTENSION_TAB, THEME_OVERLAY, ANALYTICS, THUMBNAILS, NUMPAD }
 
     const val LIMIT = 3
 

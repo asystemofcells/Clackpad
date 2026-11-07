@@ -815,4 +815,36 @@
     <string name="pwgen_strength_fair">ठीक-ठाक</string>
     <string name="pwgen_strength_strong">मज़बूत</string>
     <string name="pwgen_strength_very_strong">बहुत मज़बूत</string>
+    <!-- Numpad section (payment keypad) -->
+    <string name="tile_numpad">नंबरपैड</string>
+    <string name="tile_numpad_sub">भुगतान कीपैड</string>
+    <string name="tile_numpad_desc">नंबरपैड। भुगतान कीपैड: कहाँ दिखे और कैसा दिखे।</string>
+    <string name="numpad_title">नंबरपैड</string>
+    <string name="numpad_view_desc">भुगतान कीपैड</string>
+    <string name="numpad_key_delete">मिटाएँ</string>
+    <string name="numpad_key_point">दशमलव बिंदु</string>
+    <string name="numpad_use_for">इनके लिए उपयोग करें</string>
+    <string name="numpad_scope_payment">भुगतान ऐप्स</string>
+    <string name="numpad_scope_all">सभी नंबर फ़ील्ड</string>
+    <string name="numpad_scope_off">बंद</string>
+    <string name="numpad_style">शैली</string>
+    <string name="numpad_style_classic">क्लासिक</string>
+    <string name="numpad_style_holo">होलो</string>
+    <string name="numpad_digits">अंकों का फ़ॉन्ट</string>
+    <string name="numpad_period">बिंदु का चिह्न</string>
+    <string name="numpad_period_period">बिंदु</string>
+    <string name="numpad_period_middot">मध्य बिंदु</string>
+    <string name="numpad_period_bullet">बुलेट</string>
+    <string name="numpad_period_comma">अल्पविराम</string>
+    <string name="numpad_del">मिटाने का चिह्न</string>
+    <string name="numpad_del_outline">रूपरेखा</string>
+    <string name="numpad_del_solid">ठोस</string>
+    <string name="numpad_del_arrow">तीर</string>
+    <string name="numpad_del_text">“Del” लेबल</string>
+    <string name="numpad_haptics">हैप्टिक</string>
+    <string name="numpad_haptic_off">बंद</string>
+    <string name="numpad_haptic_tick">टिक</string>
+    <string name="numpad_haptic_click">क्लिक</string>
+    <string name="numpad_haptic_thock">थॉक</string>
+    <string name="numpad_preview_desc">कीपैड का पूर्वावलोकन। हैप्टिक आज़माने के लिए कोई कुंजी दबाएँ।</string>
 </resources>
