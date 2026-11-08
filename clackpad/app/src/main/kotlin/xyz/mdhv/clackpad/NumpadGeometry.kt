@@ -13,9 +13,9 @@ object NumpadGeometry {
     const val MIN_HEIGHT_DP = 220f
     const val MAX_SCREEN_FRACTION = 0.40f
 
-    /** The key order, row by row. Classic reads like a phone dial pad; Holo like a calculator (7 8 9 on top). */
+    /** The key order, row by row. Classic and Holo share the phone dial-pad order (1 2 3 on top). */
     val CLASSIC_KEYS = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "Backspace")
-    val HOLO_KEYS = listOf("7", "8", "9", "4", "5", "6", "1", "2", "3", "0", ".", "Backspace")
+    val HOLO_KEYS = CLASSIC_KEYS
 
     fun keysFor(style: String): List<String> = if (style == "holo") HOLO_KEYS else CLASSIC_KEYS
 

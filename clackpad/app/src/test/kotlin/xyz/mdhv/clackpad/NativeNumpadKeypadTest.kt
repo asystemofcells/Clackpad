@@ -42,9 +42,9 @@ class NativeNumpadKeypadTest {
     private fun touch(v: View, action: Int, x: Float, y: Float, t: Long = 1000L) =
         v.dispatchTouchEvent(MotionEvent.obtain(t, t, action, x, y, 0))
 
-    @Test fun `classic has twelve keys in dial-pad order, holo in calculator order`() {
+    @Test fun `classic and holo both have twelve keys in dial-pad order`() {
         assertEquals(listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "Backspace"), view().keyRectsForTest().keys.toList())
-        assertEquals(listOf("7", "8", "9", "4", "5", "6", "1", "2", "3", "0", ".", "Backspace"), view("""{"style":"holo"}""").keyRectsForTest().keys.toList())
+        assertEquals(listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "Backspace"), view("""{"style":"holo"}""").keyRectsForTest().keys.toList())
     }
 
     @Test fun `every key is at least 48dp in both styles`() {
