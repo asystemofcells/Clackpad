@@ -5,7 +5,7 @@ track and turning on the one-time **Clackpad Pro** in-app purchase.
 
 Key facts:
 - **applicationId / package:** `xyz.mdhv.clackpad`
-- **versionCode:** 170  **versionName:** 4.1.0 (read from `app/build.gradle.kts`; bump `versionCode` for every upload, in `app/build.gradle.kts`)
+- **versionCode:** 171  **versionName:** 4.1.0 (read from `app/build.gradle.kts`; bump `versionCode` for every upload, in `app/build.gradle.kts`)
 - **In-app product id:** `clackpad_pro` (must match `BillingManager.PRO_SKU`)
 - **Privacy policy URL:** https://asystemofcells.com/privacy (the house policy; app-specific text: `docs/privacy.md`)
 - **Data safety:** `docs/data-safety.md` (no hosted page; the Play form is filled from it)
