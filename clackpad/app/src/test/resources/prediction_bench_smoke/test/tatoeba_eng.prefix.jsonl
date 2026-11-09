@@ -1,0 +1,16 @@
+{"id":"tatoeba_eng:test:20#12","src":"tatoeba_eng","slice":"conv","doc":"tt5119644","ctx":"the ones that ","gold":"do","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":47}
+{"id":"tatoeba_eng:test:11#3","src":"tatoeba_eng","slice":"conv","doc":"tt13258633","ctx":"I opine that ","gold":"outworlders","i":3,"sb":false,"kind":"plain","in_dict":false,"rank":-1}
+{"id":"tatoeba_eng:test:145#1","src":"tatoeba_eng","slice":"conv","doc":"tt1487346","ctx":"I ","gold":"want","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":93}
+{"id":"tatoeba_eng:test:497#3","src":"tatoeba_eng","slice":"conv","doc":"tt5737487","ctx":"CBS should cancel ","gold":"this","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":12}
+{"id":"tatoeba_eng:test:489#6","src":"tatoeba_eng","slice":"conv","doc":"tt11695555","ctx":"good job in ","gold":"Algeria","i":6,"sb":false,"kind":"cap_mid","in_dict":true,"rank":12451}
+{"id":"tatoeba_eng:test:278#3","src":"tatoeba_eng","slice":"conv","doc":"tt8271008","ctx":"Why can't you ","gold":"get","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":58}
+{"id":"tatoeba_eng:test:234#5","src":"tatoeba_eng","slice":"conv","doc":"tt12732544","ctx":"of Ali is ","gold":"from","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":23}
+{"id":"tatoeba_eng:test:158#4","src":"tatoeba_eng","slice":"conv","doc":"tt1879322","ctx":"did you hear ","gold":"them","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":68}
+{"id":"tatoeba_eng:test:22#1","src":"tatoeba_eng","slice":"conv","doc":"tt11832897","ctx":"Ivan ","gold":"is","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"tatoeba_eng:test:238#5","src":"tatoeba_eng","slice":"conv","doc":"tt12650145","ctx":"in his garden ","gold":"all","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":29}
+{"id":"tatoeba_eng:test:20#0","src":"tatoeba_eng","slice":"conv","doc":"tt5119644","ctx":"","gold":"Teens","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":5501}
+{"id":"tatoeba_eng:test:274#3","src":"tatoeba_eng","slice":"conv","doc":"tt3636279","ctx":"Come on, let's ","gold":"hurry","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":5633}
+{"id":"tatoeba_eng:test:100#2","src":"tatoeba_eng","slice":"conv","doc":"tt8815808","ctx":"Which one ","gold":"is","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"tatoeba_eng:test:496#8","src":"tatoeba_eng","slice":"conv","doc":"tt7927622","ctx":"be out and ","gold":"about","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":40}
+{"id":"tatoeba_eng:test:325#2","src":"tatoeba_eng","slice":"conv","doc":"tt2282250","ctx":"You've got ","gold":"frenzied","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":35681}
+{"id":"tatoeba_eng:test:39#0","src":"tatoeba_eng","slice":"conv","doc":"tt273713","ctx":"","gold":"You","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":8}

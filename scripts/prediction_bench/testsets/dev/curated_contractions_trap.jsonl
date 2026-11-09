@@ -1,0 +1,13 @@
+{"id":"ct1","set":"contractions_trap","typed":"the doctor said he was ill","expected":"The doctor said he was ill"}
+{"id":"ct2","set":"contractions_trap","typed":"the dog wagged its tail","expected":"The dog wagged its tail"}
+{"id":"ct6","set":"contractions_trap","typed":"well done everyone","expected":"Well done everyone"}
+{"id":"ct8","set":"contractions_trap","typed":"what the hell is that","expected":"What the hell is that"}
+{"id":"ct9","set":"contractions_trap","typed":"the shell is empty","expected":"The shell is empty"}
+{"id":"ct10","set":"contractions_trap","typed":"show your id at the door","expected":"Show your id at the door"}
+{"id":"ct13","set":"contractions_trap","typed":"answer in the ans box","expected":"Answer in the ans box"}
+{"id":"ct22","set":"contractions_trap","typed":"i am ill in bed","expected":"I am ill in bed"}
+{"id":"ct23","set":"contractions_trap","typed":"what a hell of a game","expected":"What a hell of a game"}
+{"id":"ct24","set":"contractions_trap","typed":"the id card was lost","expected":"The id card was lost"}
+{"id":"ct25","set":"contractions_trap","typed":"she lets him win","expected":"She lets him win"}
+{"id":"ct26","set":"contractions_trap","typed":"a shell on the beach","expected":"A shell on the beach"}
+{"id":"ct29","set":"contractions_trap","typed":"we were wrong","expected":"We were wrong"}

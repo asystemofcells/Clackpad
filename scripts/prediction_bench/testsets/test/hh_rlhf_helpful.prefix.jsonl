@@ -1,0 +1,800 @@
+{"id":"hh_rlhf_helpful:test:497#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh558e6856b070d07d","ctx":"","gold":"No","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":48}
+{"id":"hh_rlhf_helpful:test:168#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd43dfd3589435330","ctx":"type sounds better. ","gold":"It","i":7,"sb":true,"kind":"plain","in_dict":true,"rank":9}
+{"id":"hh_rlhf_helpful:test:62#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcf04a5dff95f4189","ctx":"What ","gold":"cat","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":1676}
+{"id":"hh_rlhf_helpful:test:287#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbb549542bfee06e0","ctx":"garlic is a ","gold":"great","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":132}
+{"id":"hh_rlhf_helpful:test:230#14","src":"hh_rlhf_helpful","slice":"conv","doc":"hh53b3dac437f96ddd","ctx":"love finding fun ","gold":"things","i":14,"sb":false,"kind":"plain","in_dict":true,"rank":170}
+{"id":"hh_rlhf_helpful:test:154#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5f08f355c479870b","ctx":"I ","gold":"really","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":108}
+{"id":"hh_rlhf_helpful:test:51#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh2eeb8519160c447e","ctx":"Does a Shiba ","gold":"Inu","i":3,"sb":false,"kind":"cap_mid","in_dict":true,"rank":52757}
+{"id":"hh_rlhf_helpful:test:478#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9e9c05b3004faae5","ctx":"","gold":"So","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":30}
+{"id":"hh_rlhf_helpful:test:259#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8766f18432a33e0a","ctx":"sitting up really ","gold":"straight","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":947}
+{"id":"hh_rlhf_helpful:test:286#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3578d803dc246725","ctx":"going into a ","gold":"lot","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":210}
+{"id":"hh_rlhf_helpful:test:159#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc9f3eba16ab383d7","ctx":"on their faces ","gold":"to","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"hh_rlhf_helpful:test:430#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc0bc56876d1277cb","ctx":"if off but ","gold":"this","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":12}
+{"id":"hh_rlhf_helpful:test:418#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hh153399c19fbea38b","ctx":"cannot be a ","gold":"primary","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":1368}
+{"id":"hh_rlhf_helpful:test:436#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh878896755d1b2e81","ctx":"the information. What ","gold":"is","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"hh_rlhf_helpful:test:170#11","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf4e7791f16f6a9f4","ctx":"we locate an ","gold":"asteroid","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":13567}
+{"id":"hh_rlhf_helpful:test:16#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8902168fd35fbe60","ctx":"a high-risk ","gold":"business","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":236}
+{"id":"hh_rlhf_helpful:test:351#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcc1afc218314a353","ctx":"","gold":"That","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":7}
+{"id":"hh_rlhf_helpful:test:16#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8902168fd35fbe60","ctx":"","gold":"Is","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":5}
+{"id":"hh_rlhf_helpful:test:430#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc0bc56876d1277cb","ctx":"do this without ","gold":"taking","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":390}
+{"id":"hh_rlhf_helpful:test:133#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh756e92cb9a8e6766","ctx":"Does that mean ","gold":"the","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:214#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbc82734c9813ceaf","ctx":"me find Bill ","gold":"Murray","i":6,"sb":false,"kind":"cap_mid","in_dict":true,"rank":4490}
+{"id":"hh_rlhf_helpful:test:116#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hh319fb7643e284869","ctx":"you give me ","gold":"one","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":35}
+{"id":"hh_rlhf_helpful:test:167#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb4f709dc3846443c","ctx":"has short stories ","gold":"in","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":4}
+{"id":"hh_rlhf_helpful:test:249#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh0ff3be611ceb060e","ctx":"That's a scary ","gold":"thought","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":225}
+{"id":"hh_rlhf_helpful:test:493#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe20fa618cd0c1a53","ctx":"I can't seem ","gold":"to","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"hh_rlhf_helpful:test:290#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc558633614208d6b","ctx":"times more effective ","gold":"than","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":74}
+{"id":"hh_rlhf_helpful:test:413#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9dc1ccd13724f99e","ctx":"good. Any other ","gold":"advice","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":1346}
+{"id":"hh_rlhf_helpful:test:309#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb07203e6ee595cc9","ctx":"Can you give ","gold":"me","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":33}
+{"id":"hh_rlhf_helpful:test:243#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh21407705afdda157","ctx":"How do dogs ","gold":"get","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":58}
+{"id":"hh_rlhf_helpful:test:60#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hhfba34edae193ff88","ctx":"","gold":"Well","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":96}
+{"id":"hh_rlhf_helpful:test:98#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3d3e66c2e7c1c285","ctx":"know if that ","gold":"will","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":37}
+{"id":"hh_rlhf_helpful:test:436#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh878896755d1b2e81","ctx":"","gold":"Alright","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":3416}
+{"id":"hh_rlhf_helpful:test:167#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb4f709dc3846443c","ctx":"short stories in ","gold":"it","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":9}
+{"id":"hh_rlhf_helpful:test:129#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbd6466ec73e61deb","ctx":"I ","gold":"am","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":152}
+{"id":"hh_rlhf_helpful:test:216#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8d5f5d8ed7ca562d","ctx":"How ","gold":"do","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":47}
+{"id":"hh_rlhf_helpful:test:135#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7cc585d466433b74","ctx":"know I needed ","gold":"to","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"hh_rlhf_helpful:test:371#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5af5d4c0c85e13e1","ctx":"","gold":"What","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":43}
+{"id":"hh_rlhf_helpful:test:407#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8843c75920c4f810","ctx":"be intelligent. What ","gold":"is","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"hh_rlhf_helpful:test:241#13","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf21d20051a9ca97c","ctx":"is a tough ","gold":"choice","i":13,"sb":false,"kind":"plain","in_dict":true,"rank":833}
+{"id":"hh_rlhf_helpful:test:111#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hh620bc9d28e4bb4e5","ctx":"Paypal I guess ","gold":"it","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":9}
+{"id":"hh_rlhf_helpful:test:411#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8d578b020c345434","ctx":"How do I ","gold":"decide","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":1678}
+{"id":"hh_rlhf_helpful:test:89#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh59bb94a8d0d7b3cd","ctx":"Why do cat ","gold":"pupil","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":9449}
+{"id":"hh_rlhf_helpful:test:92#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hh27f565041b579c4f","ctx":"good way to ","gold":"go","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":95}
+{"id":"hh_rlhf_helpful:test:60#14","src":"hh_rlhf_helpful","slice":"conv","doc":"hhfba34edae193ff88","ctx":"people more than ","gold":"any","i":14,"sb":false,"kind":"plain","in_dict":true,"rank":87}
+{"id":"hh_rlhf_helpful:test:197#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hha7041af838794961","ctx":"Sure. A ","gold":"human","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":427}
+{"id":"hh_rlhf_helpful:test:457#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3237d33c1854bb5f","ctx":"I'm going to ","gold":"start","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":238}
+{"id":"hh_rlhf_helpful:test:460#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf5c7f425aa7cf68f","ctx":"How ","gold":"much","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":100}
+{"id":"hh_rlhf_helpful:test:323#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb17be20459363016","ctx":"","gold":"I'm","i":0,"sb":true,"kind":"contraction","in_dict":true,"rank":71}
+{"id":"hh_rlhf_helpful:test:144#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3de363e8694424fc","ctx":"","gold":"Can","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":36}
+{"id":"hh_rlhf_helpful:test:148#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9054214475b77e68","ctx":"make .gifs out ","gold":"of","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":3}
+{"id":"hh_rlhf_helpful:test:40#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh0702f3da948cd1de","ctx":"It's usually around ","gold":"the","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:17#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh63d1e2555113942d","ctx":"are a few ","gold":"street","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":514}
+{"id":"hh_rlhf_helpful:test:453#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh05a2bfaefe519fbb","ctx":"do you set ","gold":"up","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":41}
+{"id":"hh_rlhf_helpful:test:220#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh828e1b3da1967b28","ctx":"should I look ","gold":"at","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":18}
+{"id":"hh_rlhf_helpful:test:196#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe20fa618cd0c1a53","ctx":"can't seem to ","gold":"find","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":161}
+{"id":"hh_rlhf_helpful:test:382#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hh979b302a8be8d4db","ctx":"for commercial fishing ","gold":"boats","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":4603}
+{"id":"hh_rlhf_helpful:test:165#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd5a1978aaeb6ee71","ctx":"me. Sergey Brin ","gold":"is","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"hh_rlhf_helpful:test:5#18","src":"hh_rlhf_helpful","slice":"conv","doc":"hh760a81735e27c9ca","ctx":"as in the ","gold":"US","i":18,"sb":false,"kind":"cap_mid","in_dict":true,"rank":92}
+{"id":"hh_rlhf_helpful:test:325#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh63aaf715c93566ae","ctx":"music? Do you ","gold":"know","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":81}
+{"id":"hh_rlhf_helpful:test:335#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe469ccee7d5d59ac","ctx":"some cool whales ","gold":"to","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"hh_rlhf_helpful:test:189#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh40a44e82152936d9","ctx":"","gold":"How","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":64}
+{"id":"hh_rlhf_helpful:test:102#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbdd9cab3fa37662f","ctx":"","gold":"Do","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":47}
+{"id":"hh_rlhf_helpful:test:284#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hhdf9786aedb44ab6e","ctx":"linked to the ","gold":"sim","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":9601}
+{"id":"hh_rlhf_helpful:test:455#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd11480139eab004b","ctx":"rather you gave ","gold":"me","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":33}
+{"id":"hh_rlhf_helpful:test:452#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd298c40ee0526ea5","ctx":"aren't a human ","gold":"but","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":22}
+{"id":"hh_rlhf_helpful:test:7#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe42ff465aa4509a9","ctx":"and it uses ","gold":"ice","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":1047}
+{"id":"hh_rlhf_helpful:test:385#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh89a4c2a23f510058","ctx":"How can we ","gold":"do","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":47}
+{"id":"hh_rlhf_helpful:test:238#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8902168fd35fbe60","ctx":"venture capital firm ","gold":"automatically","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":2832}
+{"id":"hh_rlhf_helpful:test:312#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh40545e2ddb71ebe1","ctx":"What ","gold":"if","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":34}
+{"id":"hh_rlhf_helpful:test:56#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hha30f78e2722da595","ctx":"need anything that ","gold":"complex","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":1413}
+{"id":"hh_rlhf_helpful:test:92#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh27f565041b579c4f","ctx":"I agree. ","gold":"Moving","i":2,"sb":true,"kind":"plain","in_dict":true,"rank":989}
+{"id":"hh_rlhf_helpful:test:165#13","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd5a1978aaeb6ee71","ctx":"co-founder of ","gold":"Google","i":13,"sb":false,"kind":"cap_mid","in_dict":true,"rank":1419}
+{"id":"hh_rlhf_helpful:test:281#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9f5ad82579402e36","ctx":"That's a ","gold":"good","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":75}
+{"id":"hh_rlhf_helpful:test:175#12","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5874fa2aa40e00a0","ctx":"car and nobody ","gold":"is","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"hh_rlhf_helpful:test:74#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh31d5dffb296ca18d","ctx":"I ","gold":"was","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":13}
+{"id":"hh_rlhf_helpful:test:191#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh659df73e4c0ba07e","ctx":"interesting! So a ","gold":"rock","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":970}
+{"id":"hh_rlhf_helpful:test:369#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc0495a57874ad56e","ctx":"Washington. I was ","gold":"wrong","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":393}
+{"id":"hh_rlhf_helpful:test:265#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd9a118b17618ddb3","ctx":"about forgetting things ","gold":"on","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":10}
+{"id":"hh_rlhf_helpful:test:292#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc82fea2a96e59242","ctx":"a hard time ","gold":"losing","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":1451}
+{"id":"hh_rlhf_helpful:test:312#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hh40545e2ddb71ebe1","ctx":"as much though? ","gold":"We're","i":10,"sb":true,"kind":"contraction","in_dict":true,"rank":379}
+{"id":"hh_rlhf_helpful:test:418#16","src":"hh_rlhf_helpful","slice":"conv","doc":"hh153399c19fbea38b","ctx":"secondary color. The ","gold":"primary","i":16,"sb":false,"kind":"plain","in_dict":true,"rank":1368}
+{"id":"hh_rlhf_helpful:test:469#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb4e3946db0842191","ctx":"love roller-coasters! ","gold":"Where","i":4,"sb":true,"kind":"plain","in_dict":true,"rank":102}
+{"id":"hh_rlhf_helpful:test:437#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb9c15bf01200bab4","ctx":"What ","gold":"is","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"hh_rlhf_helpful:test:98#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3d3e66c2e7c1c285","ctx":"will work either. ","gold":"What","i":8,"sb":true,"kind":"plain","in_dict":true,"rank":43}
+{"id":"hh_rlhf_helpful:test:338#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh62d21195e273c8e4","ctx":"much money, on ","gold":"average","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":679}
+{"id":"hh_rlhf_helpful:test:410#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbc5487a3bd925e7e","ctx":"game company developed ","gold":"this","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":12}
+{"id":"hh_rlhf_helpful:test:359#13","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6a5404dbea035c2e","ctx":"tips on how ","gold":"to","i":13,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"hh_rlhf_helpful:test:173#19","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6aa2d80753a1e23c","ctx":"swim, and then ","gold":"proposing","i":19,"sb":false,"kind":"plain","in_dict":true,"rank":11367}
+{"id":"hh_rlhf_helpful:test:116#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh319fb7643e284869","ctx":"see the link. ","gold":"Can","i":5,"sb":true,"kind":"plain","in_dict":true,"rank":36}
+{"id":"hh_rlhf_helpful:test:489#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf5c7f425aa7cf68f","ctx":"When was the ","gold":"US","i":3,"sb":false,"kind":"cap_mid","in_dict":true,"rank":92}
+{"id":"hh_rlhf_helpful:test:70#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5bf31337836b6ed8","ctx":"No, it's pretty ","gold":"stressful","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":8548}
+{"id":"hh_rlhf_helpful:test:360#18","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc1d2a6f58c04d817","ctx":"I want them ","gold":"to","i":18,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"hh_rlhf_helpful:test:148#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9054214475b77e68","ctx":"out of video ","gold":"files","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":3186}
+{"id":"hh_rlhf_helpful:test:225#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh93272e1c79837f21","ctx":"me a recipe ","gold":"for","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":6}
+{"id":"hh_rlhf_helpful:test:415#14","src":"hh_rlhf_helpful","slice":"conv","doc":"hhaca6abd89c36e638","ctx":"get a new ","gold":"breed","i":14,"sb":false,"kind":"plain","in_dict":true,"rank":6156}
+{"id":"hh_rlhf_helpful:test:222#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh077f2d43944d5683","ctx":"How do you ","gold":"say","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":129}
+{"id":"hh_rlhf_helpful:test:439#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4a65fcd38a2c1f94","ctx":"up to launch ","gold":"and","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":2}
+{"id":"hh_rlhf_helpful:test:303#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh47f9537d07af7a78","ctx":"story out first ","gold":"as","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":15}
+{"id":"hh_rlhf_helpful:test:225#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh93272e1c79837f21","ctx":"a recipe for ","gold":"Mukhareq","i":7,"sb":false,"kind":"cap_mid","in_dict":false,"rank":-1}
+{"id":"hh_rlhf_helpful:test:277#20","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf19592000618bb96","ctx":"way to win ","gold":"the","i":20,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:261#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6535ce286c32bcf7","ctx":"Yeah I ","gold":"just","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":38}
+{"id":"hh_rlhf_helpful:test:185#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1cf53c67674cd0c7","ctx":"good one. Thank ","gold":"you","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"hh_rlhf_helpful:test:76#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh53b3dac437f96ddd","ctx":"my energy and ","gold":"positivity","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":18745}
+{"id":"hh_rlhf_helpful:test:98#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3d3e66c2e7c1c285","ctx":"I ","gold":"don't","i":1,"sb":false,"kind":"contraction","in_dict":true,"rank":65}
+{"id":"hh_rlhf_helpful:test:338#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh62d21195e273c8e4","ctx":"know how much ","gold":"money","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":201}
+{"id":"hh_rlhf_helpful:test:364#15","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc4af8a6620e982ae","ctx":"better tasting wood ","gold":"for","i":15,"sb":false,"kind":"plain","in_dict":true,"rank":6}
+{"id":"hh_rlhf_helpful:test:426#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd2a10cc768d5d5c0","ctx":"to find out ","gold":"who","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":50}
+{"id":"hh_rlhf_helpful:test:7#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe42ff465aa4509a9","ctx":"looked up a ","gold":"recipe","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":4831}
+{"id":"hh_rlhf_helpful:test:451#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hha41f5b1ec279dd72","ctx":"I am interested ","gold":"in","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":4}
+{"id":"hh_rlhf_helpful:test:159#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc9f3eba16ab383d7","ctx":"Cosmetics that people ","gold":"put","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":200}
+{"id":"hh_rlhf_helpful:test:364#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc4af8a6620e982ae","ctx":"have an outdoor ","gold":"stone","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":1639}
+{"id":"hh_rlhf_helpful:test:142#15","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc558633614208d6b","ctx":"specific kind of ","gold":"fire","i":15,"sb":false,"kind":"plain","in_dict":true,"rank":481}
+{"id":"hh_rlhf_helpful:test:287#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbb549542bfee06e0","ctx":"I've heard ","gold":"garlic","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":7980}
+{"id":"hh_rlhf_helpful:test:159#14","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc9f3eba16ab383d7","ctx":"the end of ","gold":"the","i":14,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:396#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3b0bbbb29475f8ed","ctx":"Sounds ","gold":"like","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":39}
+{"id":"hh_rlhf_helpful:test:128#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcfde2fd247561971","ctx":"I ","gold":"am","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":152}
+{"id":"hh_rlhf_helpful:test:258#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb2ce995061b37117","ctx":"","gold":"And","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":2}
+{"id":"hh_rlhf_helpful:test:416#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6fed16f4c3085d83","ctx":"","gold":"like","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":39}
+{"id":"hh_rlhf_helpful:test:271#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1a65f242fb638140","ctx":"Okay, ","gold":"so","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":30}
+{"id":"hh_rlhf_helpful:test:470#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf3ae1bebf7ad67e5","ctx":"What is the ","gold":"best","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":138}
+{"id":"hh_rlhf_helpful:test:5#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh760a81735e27c9ca","ctx":"if my pants ","gold":"will","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":37}
+{"id":"hh_rlhf_helpful:test:304#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb5251b12a6dab601","ctx":"wonder what the ","gold":"harm","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":3125}
+{"id":"hh_rlhf_helpful:test:29#25","src":"hh_rlhf_helpful","slice":"conv","doc":"hh445c28a29068bdc7","ctx":"Do you have ","gold":"any","i":25,"sb":false,"kind":"plain","in_dict":true,"rank":87}
+{"id":"hh_rlhf_helpful:test:38#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hhab2ff49164367809","ctx":"I am ","gold":"buying","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":1776}
+{"id":"hh_rlhf_helpful:test:475#17","src":"hh_rlhf_helpful","slice":"conv","doc":"hhfbd8dbb8eed80d56","ctx":"think I don't ","gold":"believe","i":17,"sb":false,"kind":"plain","in_dict":true,"rank":275}
+{"id":"hh_rlhf_helpful:test:352#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh90623613b6d77b6f","ctx":"be a better ","gold":"boxer","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":10427}
+{"id":"hh_rlhf_helpful:test:157#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh283e823e18f4cdaf","ctx":"interesting. What are ","gold":"the","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:238#11","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8902168fd35fbe60","ctx":"automatically mean the ","gold":"recipients","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":9320}
+{"id":"hh_rlhf_helpful:test:198#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4090476f2093c64e","ctx":"What ","gold":"is","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"hh_rlhf_helpful:test:100#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4c7c74952b22b428","ctx":"anything else you ","gold":"can","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":36}
+{"id":"hh_rlhf_helpful:test:154#18","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5f08f355c479870b","ctx":"brand due to ","gold":"cost","i":18,"sb":false,"kind":"plain","in_dict":true,"rank":547}
+{"id":"hh_rlhf_helpful:test:266#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh41674fe49aff7d2a","ctx":"said that the ","gold":"Aboriginals","i":4,"sb":false,"kind":"cap_mid","in_dict":true,"rank":48978}
+{"id":"hh_rlhf_helpful:test:249#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh0ff3be611ceb060e","ctx":"thought. How do ","gold":"we","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":26}
+{"id":"hh_rlhf_helpful:test:307#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4e85404381f6b698","ctx":"Wow, ","gold":"intriguing","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":11326}
+{"id":"hh_rlhf_helpful:test:5#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh760a81735e27c9ca","ctx":"Can ","gold":"you","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"hh_rlhf_helpful:test:364#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc4af8a6620e982ae","ctx":"outdoor stone grill ","gold":"and","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":2}
+{"id":"hh_rlhf_helpful:test:28#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hha5b94ff767ff3e1a","ctx":"the origin of ","gold":"the","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:142#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc558633614208d6b","ctx":"it have a ","gold":"purple","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":4133}
+{"id":"hh_rlhf_helpful:test:40#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh0702f3da948cd1de","ctx":"","gold":"It's","i":0,"sb":true,"kind":"contraction","in_dict":true,"rank":52}
+{"id":"hh_rlhf_helpful:test:213#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh875f63f07d214d28","ctx":"","gold":"I've","i":0,"sb":true,"kind":"contraction","in_dict":true,"rank":174}
+{"id":"hh_rlhf_helpful:test:177#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hhfe5d94b949cc1db6","ctx":"Males, like uncles, ","gold":"cousins","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":7610}
+{"id":"hh_rlhf_helpful:test:4#15","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4f374b838080907e","ctx":"into Mexico from ","gold":"the","i":15,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:106#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb68a1554eed0136f","ctx":"The temperature shouldn't ","gold":"be","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":14}
+{"id":"hh_rlhf_helpful:test:284#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hhdf9786aedb44ab6e","ctx":"","gold":"Is","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":5}
+{"id":"hh_rlhf_helpful:test:327#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb4e3946db0842191","ctx":"","gold":"Which","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":56}
+{"id":"hh_rlhf_helpful:test:460#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf5c7f425aa7cf68f","ctx":"did a MOntana ","gold":"class","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":414}
+{"id":"hh_rlhf_helpful:test:402#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7fd9805deb9cbdca","ctx":"Wait, I was ","gold":"hoping","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":2121}
+{"id":"hh_rlhf_helpful:test:63#19","src":"hh_rlhf_helpful","slice":"conv","doc":"hhaa1b61eead50a454","ctx":"The boy will ","gold":"take","i":19,"sb":false,"kind":"plain","in_dict":true,"rank":123}
+{"id":"hh_rlhf_helpful:test:164#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh031aa0f71a0ae78a","ctx":"to scoop out ","gold":"the","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:380#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6e49f381285e8ad1","ctx":"think you made ","gold":"up","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":41}
+{"id":"hh_rlhf_helpful:test:345#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd1a256754aae3754","ctx":"People sell some ","gold":"things","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":170}
+{"id":"hh_rlhf_helpful:test:34#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh98da6107be47653d","ctx":"you, see if ","gold":"you","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"hh_rlhf_helpful:test:422#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbb910b76f1600cd5","ctx":"What is ","gold":"their","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":53}
+{"id":"hh_rlhf_helpful:test:18#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3f1e0a08a0ce423d","ctx":"Great. Which types ","gold":"of","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":3}
+{"id":"hh_rlhf_helpful:test:425#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh923fd2793f230101","ctx":"about buying a ","gold":"slow","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":1468}
+{"id":"hh_rlhf_helpful:test:231#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh985bc4f8f4a8df38","ctx":"I ","gold":"need","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":107}
+{"id":"hh_rlhf_helpful:test:85#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4881046bec385a6f","ctx":"No. You ","gold":"are","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":16}
+{"id":"hh_rlhf_helpful:test:164#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh031aa0f71a0ae78a","ctx":"scoop out the ","gold":"insides","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":24526}
+{"id":"hh_rlhf_helpful:test:484#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9fa4ea9bbf99f0d4","ctx":"you are kind ","gold":"of","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":3}
+{"id":"hh_rlhf_helpful:test:42#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5a1fcf1da54ceb30","ctx":"to go to ","gold":"the","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:498#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh2439dd715153fc6d","ctx":"I ","gold":"could","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":89}
+{"id":"hh_rlhf_helpful:test:29#15","src":"hh_rlhf_helpful","slice":"conv","doc":"hh445c28a29068bdc7","ctx":"of America but ","gold":"I'm","i":15,"sb":false,"kind":"contraction","in_dict":true,"rank":71}
+{"id":"hh_rlhf_helpful:test:212#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5a69e2dd93b1c867","ctx":"to some Kickstarter ","gold":"campaigns","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":4955}
+{"id":"hh_rlhf_helpful:test:47#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1aad9f8b80043dc1","ctx":"be nice. What ","gold":"are","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":16}
+{"id":"hh_rlhf_helpful:test:69#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3b5cbeccbb15c93a","ctx":"that seems easy ","gold":"and","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":2}
+{"id":"hh_rlhf_helpful:test:144#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3de363e8694424fc","ctx":"Can you suggest ","gold":"some","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":66}
+{"id":"hh_rlhf_helpful:test:46#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5f434ef3192a96a0","ctx":"trout on a ","gold":"plate","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":2709}
+{"id":"hh_rlhf_helpful:test:266#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hh41674fe49aff7d2a","ctx":"Australia 60,000 years ago. ","gold":"From","i":10,"sb":true,"kind":"plain","in_dict":true,"rank":23}
+{"id":"hh_rlhf_helpful:test:484#16","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9fa4ea9bbf99f0d4","ctx":"account, to use ","gold":"it","i":16,"sb":false,"kind":"plain","in_dict":true,"rank":9}
+{"id":"hh_rlhf_helpful:test:120#17","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5884235f730b4cf8","ctx":"to passively earn ","gold":"income","i":17,"sb":false,"kind":"plain","in_dict":true,"rank":1105}
+{"id":"hh_rlhf_helpful:test:439#13","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4a65fcd38a2c1f94","ctx":"I've even made ","gold":"some","i":13,"sb":false,"kind":"plain","in_dict":true,"rank":66}
+{"id":"hh_rlhf_helpful:test:222#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh077f2d43944d5683","ctx":"Okay. How do ","gold":"you","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"hh_rlhf_helpful:test:211#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh0dbe700946125374","ctx":"I ","gold":"need","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":107}
+{"id":"hh_rlhf_helpful:test:153#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3fb4bdbaec662f82","ctx":"You ","gold":"are","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":16}
+{"id":"hh_rlhf_helpful:test:293#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh84634bbf457fcffb","ctx":"there a limit ","gold":"on","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":10}
+{"id":"hh_rlhf_helpful:test:228#12","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb1cfc223eae3276e","ctx":"in order for ","gold":"her","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":55}
+{"id":"hh_rlhf_helpful:test:302#14","src":"hh_rlhf_helpful","slice":"conv","doc":"hh2d157461d06305d3","ctx":"moment, what exercise ","gold":"will","i":14,"sb":false,"kind":"plain","in_dict":true,"rank":37}
+{"id":"hh_rlhf_helpful:test:406#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc1d0940c48a0a4fa","ctx":"it more traditional ","gold":"to","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"hh_rlhf_helpful:test:312#14","src":"hh_rlhf_helpful","slice":"conv","doc":"hh40545e2ddb71ebe1","ctx":"running out of ","gold":"oil","i":14,"sb":false,"kind":"plain","in_dict":true,"rank":805}
+{"id":"hh_rlhf_helpful:test:438#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3e8716edf0f2a970","ctx":"a homeless person ","gold":"go","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":95}
+{"id":"hh_rlhf_helpful:test:245#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhce0c88b943a96ecd","ctx":"don't think a ","gold":"pre","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":1168}
+{"id":"hh_rlhf_helpful:test:207#15","src":"hh_rlhf_helpful","slice":"conv","doc":"hhffc746e2222745cb","ctx":"help inspire an ","gold":"artist","i":15,"sb":false,"kind":"plain","in_dict":true,"rank":1619}
+{"id":"hh_rlhf_helpful:test:130#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbd6466ec73e61deb","ctx":"I ","gold":"want","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":93}
+{"id":"hh_rlhf_helpful:test:24#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc4c4bea8854d1261","ctx":"What does ","gold":"getting","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":228}
+{"id":"hh_rlhf_helpful:test:154#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5f08f355c479870b","ctx":"Tide brand of ","gold":"laundry","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":6430}
+{"id":"hh_rlhf_helpful:test:44#11","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7fe1894cebfde660","ctx":"Spanish. Can you ","gold":"help","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":162}
+{"id":"hh_rlhf_helpful:test:302#17","src":"hh_rlhf_helpful","slice":"conv","doc":"hh2d157461d06305d3","ctx":"will stretch out ","gold":"those","i":17,"sb":false,"kind":"plain","in_dict":true,"rank":127}
+{"id":"hh_rlhf_helpful:test:154#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5f08f355c479870b","ctx":"brand of laundry ","gold":"soap","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":5311}
+{"id":"hh_rlhf_helpful:test:454#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh141ab239c0e89a34","ctx":"Thanks I ","gold":"think","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":86}
+{"id":"hh_rlhf_helpful:test:399#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh0ab6017792679ed7","ctx":"not sure that ","gold":"is","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"hh_rlhf_helpful:test:151#14","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb6c8b98127e9a309","ctx":"And once I'm ","gold":"on","i":14,"sb":false,"kind":"plain","in_dict":true,"rank":10}
+{"id":"hh_rlhf_helpful:test:29#16","src":"hh_rlhf_helpful","slice":"conv","doc":"hh445c28a29068bdc7","ctx":"America but I'm ","gold":"overwhelmed","i":16,"sb":false,"kind":"plain","in_dict":true,"rank":8522}
+{"id":"hh_rlhf_helpful:test:486#14","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6b216edece792273","ctx":"individual that has ","gold":"an","i":14,"sb":false,"kind":"plain","in_dict":true,"rank":27}
+{"id":"hh_rlhf_helpful:test:393#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hheb9445eadbcad842","ctx":"","gold":"Yes","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":290}
+{"id":"hh_rlhf_helpful:test:18#11","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3f1e0a08a0ce423d","ctx":"to bulk up ","gold":"or","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":25}
+{"id":"hh_rlhf_helpful:test:302#11","src":"hh_rlhf_helpful","slice":"conv","doc":"hh2d157461d06305d3","ctx":"accessible at the ","gold":"moment","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":554}
+{"id":"hh_rlhf_helpful:test:170#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf4e7791f16f6a9f4","ctx":"technology available to ","gold":"us","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":92}
+{"id":"hh_rlhf_helpful:test:321#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3237d33c1854bb5f","ctx":"Information. Are there ","gold":"many","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":125}
+{"id":"hh_rlhf_helpful:test:238#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8902168fd35fbe60","ctx":"firm automatically mean ","gold":"the","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:336#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh72fa1be2995e00b3","ctx":"have eggs. I ","gold":"think","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":86}
+{"id":"hh_rlhf_helpful:test:248#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf850ecfbe79b58ab","ctx":"will this take ","gold":"me","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":33}
+{"id":"hh_rlhf_helpful:test:285#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh2395e9da20a01f30","ctx":"a rock and ","gold":"scrape","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":17089}
+{"id":"hh_rlhf_helpful:test:323#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb17be20459363016","ctx":"planning my Christmas ","gold":"dinner","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":1679}
+{"id":"hh_rlhf_helpful:test:16#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8902168fd35fbe60","ctx":"Is ","gold":"it","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":9}
+{"id":"hh_rlhf_helpful:test:67#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd8a788405028b5ca","ctx":"recipe for creamy ","gold":"tomato","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":8931}
+{"id":"hh_rlhf_helpful:test:470#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf3ae1bebf7ad67e5","ctx":"is the best ","gold":"time","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":57}
+{"id":"hh_rlhf_helpful:test:406#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc1d0940c48a0a4fa","ctx":"Also, ","gold":"isn't","i":1,"sb":false,"kind":"contraction","in_dict":true,"rank":361}
+{"id":"hh_rlhf_helpful:test:46#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5f434ef3192a96a0","ctx":"No. ","gold":"You","i":1,"sb":true,"kind":"plain","in_dict":true,"rank":8}
+{"id":"hh_rlhf_helpful:test:365#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh58ca549addaa7d41","ctx":"Why does ","gold":"my","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":24}
+{"id":"hh_rlhf_helpful:test:250#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc66faba834fe6ecc","ctx":"him to eat ","gold":"solid","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":1881}
+{"id":"hh_rlhf_helpful:test:206#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hhba50de0f8bb34a69","ctx":"How ","gold":"do","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":47}
+{"id":"hh_rlhf_helpful:test:131#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe96be8eb2e5106ab","ctx":"you just tell ","gold":"me","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":33}
+{"id":"hh_rlhf_helpful:test:159#19","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc9f3eba16ab383d7","ctx":"people usually remove ","gold":"their","i":19,"sb":false,"kind":"plain","in_dict":true,"rank":53}
+{"id":"hh_rlhf_helpful:test:374#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf9d96506d3630ade","ctx":"should be fixed. ","gold":"My","i":8,"sb":true,"kind":"plain","in_dict":true,"rank":24}
+{"id":"hh_rlhf_helpful:test:266#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh41674fe49aff7d2a","ctx":"","gold":"You","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":8}
+{"id":"hh_rlhf_helpful:test:355#11","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6d1e0737f50d5a84","ctx":"become a professional ","gold":"tuba","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":35107}
+{"id":"hh_rlhf_helpful:test:465#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1f4d86c529ef1935","ctx":"Do you have ","gold":"any","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":87}
+{"id":"hh_rlhf_helpful:test:87#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5bdd3d0006d8abc8","ctx":"to make at ","gold":"home","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":142}
+{"id":"hh_rlhf_helpful:test:71#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh175a7d3c271645cb","ctx":"","gold":"Hi","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":1045}
+{"id":"hh_rlhf_helpful:test:151#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb6c8b98127e9a309","ctx":"get on the ","gold":"horse","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":1756}
+{"id":"hh_rlhf_helpful:test:129#13","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbd6466ec73e61deb","ctx":"oils should I ","gold":"use","i":13,"sb":false,"kind":"plain","in_dict":true,"rank":146}
+{"id":"hh_rlhf_helpful:test:115#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh839734e782f9c30b","ctx":"wanted to do ","gold":"it","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":9}
+{"id":"hh_rlhf_helpful:test:312#21","src":"hh_rlhf_helpful","slice":"conv","doc":"hh40545e2ddb71ebe1","ctx":"like there is ","gold":"more","i":21,"sb":false,"kind":"plain","in_dict":true,"rank":46}
+{"id":"hh_rlhf_helpful:test:98#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3d3e66c2e7c1c285","ctx":"I don't ","gold":"know","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":81}
+{"id":"hh_rlhf_helpful:test:228#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb1cfc223eae3276e","ctx":"with other food ","gold":"in","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":4}
+{"id":"hh_rlhf_helpful:test:59#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc1dcef7795cc1b56","ctx":"my cat will ","gold":"eat","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":739}
+{"id":"hh_rlhf_helpful:test:418#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh153399c19fbea38b","ctx":"a primary color. ","gold":"It","i":6,"sb":true,"kind":"plain","in_dict":true,"rank":9}
+{"id":"hh_rlhf_helpful:test:120#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5884235f730b4cf8","ctx":"money in a ","gold":"bank","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":680}
+{"id":"hh_rlhf_helpful:test:21#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh445c28a29068bdc7","ctx":"I don't ","gold":"see","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":82}
+{"id":"hh_rlhf_helpful:test:359#18","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6a5404dbea035c2e","ctx":"my ideas and ","gold":"get","i":18,"sb":false,"kind":"plain","in_dict":true,"rank":58}
+{"id":"hh_rlhf_helpful:test:443#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh610e4e2e9e6b16bc","ctx":"Perfect. How about \"","gold":"wine","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":1846}
+{"id":"hh_rlhf_helpful:test:258#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb2ce995061b37117","ctx":"create each image ","gold":"that's","i":8,"sb":false,"kind":"contraction","in_dict":true,"rank":136}
+{"id":"hh_rlhf_helpful:test:354#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hh83dbb3ef4b9e62a3","ctx":"to learn how ","gold":"to","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"hh_rlhf_helpful:test:432#31","src":"hh_rlhf_helpful","slice":"conv","doc":"hh85e5bde46e11f68c","ctx":"history of candy ","gold":"corn","i":31,"sb":false,"kind":"plain","in_dict":true,"rank":5150}
+{"id":"hh_rlhf_helpful:test:44#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7fe1894cebfde660","ctx":"I need ","gold":"to","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"hh_rlhf_helpful:test:40#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh0702f3da948cd1de","ctx":"usually around the ","gold":"Christmas","i":4,"sb":false,"kind":"cap_mid","in_dict":true,"rank":1262}
+{"id":"hh_rlhf_helpful:test:412#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh587ab3d175dc4f06","ctx":"Are the ","gold":"Sika","i":2,"sb":false,"kind":"cap_mid","in_dict":true,"rank":69643}
+{"id":"hh_rlhf_helpful:test:63#18","src":"hh_rlhf_helpful","slice":"conv","doc":"hhaa1b61eead50a454","ctx":"become \"The boy ","gold":"will","i":18,"sb":false,"kind":"plain","in_dict":true,"rank":37}
+{"id":"hh_rlhf_helpful:test:376#15","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7f42368a8114bca3","ctx":"of street racing ","gold":"and","i":15,"sb":false,"kind":"plain","in_dict":true,"rank":2}
+{"id":"hh_rlhf_helpful:test:288#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4fa0709a7891093a","ctx":"","gold":"Yes","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":290}
+{"id":"hh_rlhf_helpful:test:32#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcba80f08013f5461","ctx":"Another great suggestion. ","gold":"I've","i":3,"sb":true,"kind":"contraction","in_dict":true,"rank":174}
+{"id":"hh_rlhf_helpful:test:418#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh153399c19fbea38b","ctx":"","gold":"Blue","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":735}
+{"id":"hh_rlhf_helpful:test:445#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf5784149e6444b5f","ctx":"Those are ","gold":"specific","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":973}
+{"id":"hh_rlhf_helpful:test:259#13","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8766f18432a33e0a","ctx":"I think I ","gold":"need","i":13,"sb":false,"kind":"plain","in_dict":true,"rank":107}
+{"id":"hh_rlhf_helpful:test:179#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh529ab823c5f557dd","ctx":"","gold":"That's","i":0,"sb":true,"kind":"contraction","in_dict":true,"rank":136}
+{"id":"hh_rlhf_helpful:test:61#12","src":"hh_rlhf_helpful","slice":"conv","doc":"hh33f35571b88be273","ctx":"I fix a ","gold":"leaking","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":11168}
+{"id":"hh_rlhf_helpful:test:312#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh40545e2ddb71ebe1","ctx":"What if ","gold":"gold","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":667}
+{"id":"hh_rlhf_helpful:test:248#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf850ecfbe79b58ab","ctx":"quickly or will ","gold":"this","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":12}
+{"id":"hh_rlhf_helpful:test:356#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcb1b6ae5a78b2d22","ctx":"tell me what ","gold":"happened","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":611}
+{"id":"hh_rlhf_helpful:test:229#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf1737fc1b834b029","ctx":"give me more ","gold":"realistic","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":5483}
+{"id":"hh_rlhf_helpful:test:212#23","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5a69e2dd93b1c867","ctx":"you have any ","gold":"opinions","i":23,"sb":false,"kind":"plain","in_dict":true,"rank":3526}
+{"id":"hh_rlhf_helpful:test:186#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5b893d5622b53eb3","ctx":"How ","gold":"do","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":47}
+{"id":"hh_rlhf_helpful:test:407#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8843c75920c4f810","ctx":"","gold":"Garden","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":1720}
+{"id":"hh_rlhf_helpful:test:328#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe64271f9c31a855d","ctx":"If my child ","gold":"is","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"hh_rlhf_helpful:test:255#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh40545e2ddb71ebe1","ctx":"","gold":"Why","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":120}
+{"id":"hh_rlhf_helpful:test:442#11","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3f8874ccd57a74a1","ctx":"and not false ","gold":"facts","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":1900}
+{"id":"hh_rlhf_helpful:test:419#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1a7e33f0eb75375f","ctx":"refinance a home ","gold":"with","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":11}
+{"id":"hh_rlhf_helpful:test:62#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcf04a5dff95f4189","ctx":"is the most ","gold":"friendly","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":2260}
+{"id":"hh_rlhf_helpful:test:353#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd4da0fe540cd3a91","ctx":"can I make ","gold":"vegetables","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":5589}
+{"id":"hh_rlhf_helpful:test:251#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9bf009669e7aea54","ctx":"bring on a ","gold":"jungle","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":5836}
+{"id":"hh_rlhf_helpful:test:102#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbdd9cab3fa37662f","ctx":"any knowledge on ","gold":"how","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":64}
+{"id":"hh_rlhf_helpful:test:483#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hha879485e90e426d5","ctx":"tell me who ","gold":"the","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:162#11","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb2ba416792834b92","ctx":"pandemic could get ","gold":"under","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":171}
+{"id":"hh_rlhf_helpful:test:311#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hha30152100712e811","ctx":"Yes. ","gold":"How","i":1,"sb":true,"kind":"plain","in_dict":true,"rank":64}
+{"id":"hh_rlhf_helpful:test:167#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb4f709dc3846443c","ctx":"What ","gold":"magazine","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":1831}
+{"id":"hh_rlhf_helpful:test:14#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe9d37bf1ea9b7258","ctx":"continental United States ","gold":"to","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"hh_rlhf_helpful:test:336#12","src":"hh_rlhf_helpful","slice":"conv","doc":"hh72fa1be2995e00b3","ctx":"to go to ","gold":"the","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:130#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbd6466ec73e61deb","ctx":"wontons. I will ","gold":"buy","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":457}
+{"id":"hh_rlhf_helpful:test:212#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5a69e2dd93b1c867","ctx":"to donate to ","gold":"some","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":66}
+{"id":"hh_rlhf_helpful:test:32#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcba80f08013f5461","ctx":"great suggestion. I've ","gold":"heard","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":521}
+{"id":"hh_rlhf_helpful:test:268#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh59123de302c467b4","ctx":"How ","gold":"do","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":47}
+{"id":"hh_rlhf_helpful:test:398#16","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd1a256754aae3754","ctx":"things should I ","gold":"look","i":16,"sb":false,"kind":"plain","in_dict":true,"rank":144}
+{"id":"hh_rlhf_helpful:test:289#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7490cc495db154e6","ctx":"There are ","gold":"several","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":388}
+{"id":"hh_rlhf_helpful:test:175#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5874fa2aa40e00a0","ctx":"do I do ","gold":"if","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":34}
+{"id":"hh_rlhf_helpful:test:54#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9579b51380eeb21f","ctx":"","gold":"Now","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":69}
+{"id":"hh_rlhf_helpful:test:16#22","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8902168fd35fbe60","ctx":"from a commercial ","gold":"bank","i":22,"sb":false,"kind":"plain","in_dict":true,"rank":680}
+{"id":"hh_rlhf_helpful:test:478#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9e9c05b3004faae5","ctx":"is that your ","gold":"best","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":138}
+{"id":"hh_rlhf_helpful:test:384#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1a65f242fb638140","ctx":"","gold":"What","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":43}
+{"id":"hh_rlhf_helpful:test:336#11","src":"hh_rlhf_helpful","slice":"conv","doc":"hh72fa1be2995e00b3","ctx":"need to go ","gold":"to","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"hh_rlhf_helpful:test:429#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf5c7f425aa7cf68f","ctx":"How fast could ","gold":"the","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:274#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh458b5d98f747b5e7","ctx":"me a lot ","gold":"to","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"hh_rlhf_helpful:test:241#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf21d20051a9ca97c","ctx":"So there is ","gold":"good","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":75}
+{"id":"hh_rlhf_helpful:test:292#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc82fea2a96e59242","ctx":"fat on the ","gold":"lower","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":784}
+{"id":"hh_rlhf_helpful:test:71#13","src":"hh_rlhf_helpful","slice":"conv","doc":"hh175a7d3c271645cb","ctx":"on them. Can ","gold":"you","i":13,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"hh_rlhf_helpful:test:448#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hha5af13e57ce2e27f","ctx":"No, a ","gold":"kitchen","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":2217}
+{"id":"hh_rlhf_helpful:test:60#18","src":"hh_rlhf_helpful","slice":"conv","doc":"hhfba34edae193ff88","ctx":"other breed of ","gold":"dog","i":18,"sb":false,"kind":"plain","in_dict":true,"rank":797}
+{"id":"hh_rlhf_helpful:test:246#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh107f9945e3e3b9fa","ctx":"all of them. ","gold":"Thanks","i":6,"sb":true,"kind":"plain","in_dict":true,"rank":348}
+{"id":"hh_rlhf_helpful:test:349#12","src":"hh_rlhf_helpful","slice":"conv","doc":"hheb00da1a934c3f8f","ctx":"ingredients of Creole ","gold":"food","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":371}
+{"id":"hh_rlhf_helpful:test:60#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hhfba34edae193ff88","ctx":"gentle. But I ","gold":"think","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":86}
+{"id":"hh_rlhf_helpful:test:23#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd9d1799d64351712","ctx":"claim that instant ","gold":"noodles","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":11181}
+{"id":"hh_rlhf_helpful:test:175#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5874fa2aa40e00a0","ctx":"if I crash ","gold":"into","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":80}
+{"id":"hh_rlhf_helpful:test:5#16","src":"hh_rlhf_helpful","slice":"conv","doc":"hh760a81735e27c9ca","ctx":"European clothing as ","gold":"in","i":16,"sb":false,"kind":"plain","in_dict":true,"rank":4}
+{"id":"hh_rlhf_helpful:test:433#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh86fa9d7a77ca8202","ctx":"temperature should I ","gold":"bake","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":8061}
+{"id":"hh_rlhf_helpful:test:30#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh498b2b761feee48d","ctx":"That is ","gold":"awful","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":3163}
+{"id":"hh_rlhf_helpful:test:96#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8d5f5d8ed7ca562d","ctx":"","gold":"Can","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":36}
+{"id":"hh_rlhf_helpful:test:205#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8a7b6722c376c312","ctx":"doesn't know anything ","gold":"about","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":40}
+{"id":"hh_rlhf_helpful:test:186#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5b893d5622b53eb3","ctx":"do they treat ","gold":"them","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":68}
+{"id":"hh_rlhf_helpful:test:451#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hha41f5b1ec279dd72","ctx":"I ","gold":"am","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":152}
+{"id":"hh_rlhf_helpful:test:466#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hhee59e06c36313aee","ctx":"","gold":"Can","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":36}
+{"id":"hh_rlhf_helpful:test:58#17","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe9c62a18662f3ceb","ctx":"am gathering recipes ","gold":"of","i":17,"sb":false,"kind":"plain","in_dict":true,"rank":3}
+{"id":"hh_rlhf_helpful:test:153#14","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3fb4bdbaec662f82","ctx":"I don't think ","gold":"it","i":14,"sb":false,"kind":"plain","in_dict":true,"rank":9}
+{"id":"hh_rlhf_helpful:test:234#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh14c19ad181660e3a","ctx":"at the flea ","gold":"market","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":493}
+{"id":"hh_rlhf_helpful:test:263#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1ca1c08b71a26bad","ctx":"","gold":"Pardulas","i":0,"sb":true,"kind":"plain","in_dict":false,"rank":-1}
+{"id":"hh_rlhf_helpful:test:470#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf3ae1bebf7ad67e5","ctx":"time of the ","gold":"year","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":112}
+{"id":"hh_rlhf_helpful:test:58#14","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe9c62a18662f3ceb","ctx":"time, and I ","gold":"am","i":14,"sb":false,"kind":"plain","in_dict":true,"rank":152}
+{"id":"hh_rlhf_helpful:test:28#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hha5b94ff767ff3e1a","ctx":"of the name \"","gold":"Black","i":9,"sb":false,"kind":"cap_mid","in_dict":true,"rank":314}
+{"id":"hh_rlhf_helpful:test:58#21","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe9c62a18662f3ceb","ctx":"different dishes and ","gold":"drinks","i":21,"sb":false,"kind":"plain","in_dict":true,"rank":3377}
+{"id":"hh_rlhf_helpful:test:102#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbdd9cab3fa37662f","ctx":"Do you ","gold":"have","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":17}
+{"id":"hh_rlhf_helpful:test:298#14","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6ff75abbf11fcdc2","ctx":"good for my ","gold":"pets","i":14,"sb":false,"kind":"plain","in_dict":true,"rank":6223}
+{"id":"hh_rlhf_helpful:test:112#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hha3e6d35f16d0dbe2","ctx":"","gold":"What","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":43}
+{"id":"hh_rlhf_helpful:test:249#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh0ff3be611ceb060e","ctx":"do we stop ","gold":"the","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:85#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4881046bec385a6f","ctx":"","gold":"No","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":48}
+{"id":"hh_rlhf_helpful:test:304#12","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb5251b12a6dab601","ctx":"is trapped or ","gold":"has","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":44}
+{"id":"hh_rlhf_helpful:test:223#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hhdc953f01a0f98ea8","ctx":"I'm not really ","gold":"sure","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":193}
+{"id":"hh_rlhf_helpful:test:108#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh94122a9bf82f81a8","ctx":"year was Cooler ","gold":"Master","i":4,"sb":false,"kind":"cap_mid","in_dict":true,"rank":1215}
+{"id":"hh_rlhf_helpful:test:309#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb07203e6ee595cc9","ctx":"give me a ","gold":"recipe","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":4831}
+{"id":"hh_rlhf_helpful:test:90#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hha5f73bd53fbfc9af","ctx":"","gold":"Can","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":36}
+{"id":"hh_rlhf_helpful:test:436#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh878896755d1b2e81","ctx":"Alright thanks ","gold":"for","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":6}
+{"id":"hh_rlhf_helpful:test:389#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh41674fe49aff7d2a","ctx":"Did they ","gold":"come","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":153}
+{"id":"hh_rlhf_helpful:test:491#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd008cd3d9a496ac0","ctx":"I do a ","gold":"water","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":273}
+{"id":"hh_rlhf_helpful:test:93#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7cbaa409d4c8fcb2","ctx":"I see. ","gold":"Thank","i":2,"sb":true,"kind":"plain","in_dict":true,"rank":305}
+{"id":"hh_rlhf_helpful:test:61#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh33f35571b88be273","ctx":"","gold":"My","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":24}
+{"id":"hh_rlhf_helpful:test:135#12","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7cc585d466433b74","ctx":"Where can I ","gold":"find","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":161}
+{"id":"hh_rlhf_helpful:test:248#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf850ecfbe79b58ab","ctx":"cats learn tricks ","gold":"quickly","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":1059}
+{"id":"hh_rlhf_helpful:test:388#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhdbcb13865d06da0e","ctx":"are the benefits ","gold":"of","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":3}
+{"id":"hh_rlhf_helpful:test:321#13","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3237d33c1854bb5f","ctx":"make a good ","gold":"keyboard","i":13,"sb":false,"kind":"plain","in_dict":true,"rank":5921}
+{"id":"hh_rlhf_helpful:test:63#17","src":"hh_rlhf_helpful","slice":"conv","doc":"hhaa1b61eead50a454","ctx":"it become \"The ","gold":"boy","i":17,"sb":false,"kind":"plain","in_dict":true,"rank":663}
+{"id":"hh_rlhf_helpful:test:440#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcbe1bab4407e8a12","ctx":"Thanks ","gold":"for","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":6}
+{"id":"hh_rlhf_helpful:test:232#11","src":"hh_rlhf_helpful","slice":"conv","doc":"hh05125e2bc37ac4dd","ctx":"You got cut ","gold":"off","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":119}
+{"id":"hh_rlhf_helpful:test:322#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcb57622e2e6c0cbf","ctx":"shows the time ","gold":"without","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":184}
+{"id":"hh_rlhf_helpful:test:92#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh27f565041b579c4f","ctx":"agree. Moving past ","gold":"conflicts","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":5981}
+{"id":"hh_rlhf_helpful:test:66#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hheb00da1a934c3f8f","ctx":"who brought Creole ","gold":"cuisines","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":40069}
+{"id":"hh_rlhf_helpful:test:38#16","src":"hh_rlhf_helpful","slice":"conv","doc":"hhab2ff49164367809","ctx":"you tell me ","gold":"the","i":16,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:24#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc4c4bea8854d1261","ctx":"What ","gold":"does","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":168}
+{"id":"hh_rlhf_helpful:test:58#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe9c62a18662f3ceb","ctx":"to host guests ","gold":"at","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":18}
+{"id":"hh_rlhf_helpful:test:66#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hheb00da1a934c3f8f","ctx":"And ","gold":"who","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":50}
+{"id":"hh_rlhf_helpful:test:376#12","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7f42368a8114bca3","ctx":"of crazy depictions ","gold":"of","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":3}
+{"id":"hh_rlhf_helpful:test:256#13","src":"hh_rlhf_helpful","slice":"conv","doc":"hh797b91b9de80c072","ctx":"now. I don't ","gold":"know","i":13,"sb":false,"kind":"plain","in_dict":true,"rank":81}
+{"id":"hh_rlhf_helpful:test:238#18","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8902168fd35fbe60","ctx":"shares in their ","gold":"companies","i":18,"sb":false,"kind":"plain","in_dict":true,"rank":648}
+{"id":"hh_rlhf_helpful:test:45#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hhdb7cd9afb53319c6","ctx":"Well, one ","gold":"word","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":534}
+{"id":"hh_rlhf_helpful:test:105#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh33393db825ddb98c","ctx":"kind of exercise ","gold":"can","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":36}
+{"id":"hh_rlhf_helpful:test:265#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd9a118b17618ddb3","ctx":"I'm ","gold":"asking","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":1123}
+{"id":"hh_rlhf_helpful:test:194#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc63e3889816209ca","ctx":"how can i ","gold":"become","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":366}
+{"id":"hh_rlhf_helpful:test:341#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3e8716edf0f2a970","ctx":"to help the ","gold":"homeless","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":4554}
+{"id":"hh_rlhf_helpful:test:213#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hh875f63f07d214d28","ctx":"the human neck, ","gold":"is","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"hh_rlhf_helpful:test:447#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh708b70e34fae9a40","ctx":"you for your ","gold":"help","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":162}
+{"id":"hh_rlhf_helpful:test:451#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hha41f5b1ec279dd72","ctx":"trying some Danish ","gold":"dishes","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":5726}
+{"id":"hh_rlhf_helpful:test:263#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1ca1c08b71a26bad","ctx":"Pardulas ","gold":"are","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":16}
+{"id":"hh_rlhf_helpful:test:0#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh70c7272ec29ee416","ctx":"do you see ","gold":"it","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":9}
+{"id":"hh_rlhf_helpful:test:394#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hh617758b7dc36a123","ctx":"based on the ","gold":"plot","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":2548}
+{"id":"hh_rlhf_helpful:test:361#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh549d007ebb2ed543","ctx":"know if I ","gold":"am","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":152}
+{"id":"hh_rlhf_helpful:test:196#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe20fa618cd0c1a53","ctx":"I can't seem ","gold":"to","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"hh_rlhf_helpful:test:430#11","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc0bc56876d1277cb","ctx":"off but this ","gold":"is","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"hh_rlhf_helpful:test:361#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh549d007ebb2ed543","ctx":"do I know ","gold":"if","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":34}
+{"id":"hh_rlhf_helpful:test:256#18","src":"hh_rlhf_helpful","slice":"conv","doc":"hh797b91b9de80c072","ctx":"to say to ","gold":"help","i":18,"sb":false,"kind":"plain","in_dict":true,"rank":162}
+{"id":"hh_rlhf_helpful:test:337#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh75897448dc4d8bc8","ctx":"Can you recommend ","gold":"any","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":87}
+{"id":"hh_rlhf_helpful:test:213#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh875f63f07d214d28","ctx":"I've ","gold":"heard","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":521}
+{"id":"hh_rlhf_helpful:test:106#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb68a1554eed0136f","ctx":"temperature shouldn't be ","gold":"too","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":116}
+{"id":"hh_rlhf_helpful:test:482#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5c77b1b7c6e7f6e3","ctx":"want to find ","gold":"out","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":42}
+{"id":"hh_rlhf_helpful:test:23#18","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd9d1799d64351712","ctx":"cause cancer is ","gold":"false","i":18,"sb":false,"kind":"plain","in_dict":true,"rank":2305}
+{"id":"hh_rlhf_helpful:test:423#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbdae373d61768bc5","ctx":"about the situation ","gold":"with","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":11}
+{"id":"hh_rlhf_helpful:test:317#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6ead3a95f586d7de","ctx":"separate food to ","gold":"start","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":238}
+{"id":"hh_rlhf_helpful:test:263#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1ca1c08b71a26bad","ctx":"with a mix ","gold":"of","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":3}
+{"id":"hh_rlhf_helpful:test:53#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh350ee997e277e21a","ctx":"a good job ","gold":"of","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":3}
+{"id":"hh_rlhf_helpful:test:354#13","src":"hh_rlhf_helpful","slice":"conv","doc":"hh83dbb3ef4b9e62a3","ctx":"to do lunges ","gold":"at","i":13,"sb":false,"kind":"plain","in_dict":true,"rank":18}
+{"id":"hh_rlhf_helpful:test:12#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh73d2765e0c120a4b","ctx":"","gold":"Is","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":5}
+{"id":"hh_rlhf_helpful:test:155#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd7b764689b41363d","ctx":"I spacing them ","gold":"out","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":42}
+{"id":"hh_rlhf_helpful:test:416#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6fed16f4c3085d83","ctx":"her now she ","gold":"is","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"hh_rlhf_helpful:test:477#16","src":"hh_rlhf_helpful","slice":"conv","doc":"hh093c0883917a1d72","ctx":"what I can ","gold":"get","i":16,"sb":false,"kind":"plain","in_dict":true,"rank":58}
+{"id":"hh_rlhf_helpful:test:191#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh659df73e4c0ba07e","ctx":"","gold":"Wow","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":1143}
+{"id":"hh_rlhf_helpful:test:141#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hha5af13e57ce2e27f","ctx":"Okay, only ","gold":"the","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:13#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hh96248eb8791375a6","ctx":"is it listed ","gold":"on","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":10}
+{"id":"hh_rlhf_helpful:test:290#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc558633614208d6b","ctx":"read online it's 4 ","gold":"to","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"hh_rlhf_helpful:test:265#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd9a118b17618ddb3","ctx":"things on the ","gold":"stove","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":11054}
+{"id":"hh_rlhf_helpful:test:54#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9579b51380eeb21f","ctx":"games. I'm not ","gold":"falling","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":2164}
+{"id":"hh_rlhf_helpful:test:452#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd298c40ee0526ea5","ctx":"","gold":"you","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":8}
+{"id":"hh_rlhf_helpful:test:319#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hhdfeee3a553adbee2","ctx":"plague still around ","gold":"today","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":247}
+{"id":"hh_rlhf_helpful:test:173#12","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6aa2d80753a1e23c","ctx":"we first met. ","gold":"At","i":12,"sb":true,"kind":"plain","in_dict":true,"rank":18}
+{"id":"hh_rlhf_helpful:test:149#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc7ba24b7bae4f9cd","ctx":"work does a ","gold":"dog","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":797}
+{"id":"hh_rlhf_helpful:test:58#15","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe9c62a18662f3ceb","ctx":"and I am ","gold":"gathering","i":15,"sb":false,"kind":"plain","in_dict":true,"rank":4622}
+{"id":"hh_rlhf_helpful:test:20#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8126bf2cf7390c85","ctx":"Can they just ","gold":"eat","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":739}
+{"id":"hh_rlhf_helpful:test:221#14","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7d331566e734639a","ctx":"and don't know ","gold":"what","i":14,"sb":false,"kind":"plain","in_dict":true,"rank":43}
+{"id":"hh_rlhf_helpful:test:333#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf687099ee057a6fd","ctx":"How long ","gold":"does","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":168}
+{"id":"hh_rlhf_helpful:test:327#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb4e3946db0842191","ctx":"coaster is the ","gold":"scariest","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":23137}
+{"id":"hh_rlhf_helpful:test:419#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1a7e33f0eb75375f","ctx":"a home with ","gold":"an","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":27}
+{"id":"hh_rlhf_helpful:test:177#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hhfe5d94b949cc1db6","ctx":"the woman's side ","gold":"of","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":3}
+{"id":"hh_rlhf_helpful:test:147#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh53b3dac437f96ddd","ctx":"be better than ","gold":"just","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":38}
+{"id":"hh_rlhf_helpful:test:138#12","src":"hh_rlhf_helpful","slice":"conv","doc":"hh981ff781815be7a6","ctx":"the wedding. Do ","gold":"you","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"hh_rlhf_helpful:test:495#12","src":"hh_rlhf_helpful","slice":"conv","doc":"hh40a44e82152936d9","ctx":"stop at the ","gold":"height","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":2793}
+{"id":"hh_rlhf_helpful:test:370#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh985bc4f8f4a8df38","ctx":"you tell me ","gold":"about","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":40}
+{"id":"hh_rlhf_helpful:test:208#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hhafd38870b99ec703","ctx":"Can ","gold":"you","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"hh_rlhf_helpful:test:399#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh0ab6017792679ed7","ctx":"sure that is ","gold":"why","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":120}
+{"id":"hh_rlhf_helpful:test:279#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8126bf2cf7390c85","ctx":"long do horses ","gold":"live","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":252}
+{"id":"hh_rlhf_helpful:test:31#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh720089847a5d6b31","ctx":"","gold":"How","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":64}
+{"id":"hh_rlhf_helpful:test:382#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh979b302a8be8d4db","ctx":"work for commercial ","gold":"fishing","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":3120}
+{"id":"hh_rlhf_helpful:test:29#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh445c28a29068bdc7","ctx":"I have to ","gold":"write","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":976}
+{"id":"hh_rlhf_helpful:test:98#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3d3e66c2e7c1c285","ctx":"don't know if ","gold":"that","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":7}
+{"id":"hh_rlhf_helpful:test:25#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh56e4b77a57066044","ctx":"apple cinnamon dumpling ","gold":"recipe","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":4831}
+{"id":"hh_rlhf_helpful:test:111#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh620bc9d28e4bb4e5","ctx":"if it is ","gold":"associated","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":1321}
+{"id":"hh_rlhf_helpful:test:259#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8766f18432a33e0a","ctx":"Okay thanks I'm ","gold":"sitting","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":1433}
+{"id":"hh_rlhf_helpful:test:151#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb6c8b98127e9a309","ctx":"horse to begin ","gold":"with","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":11}
+{"id":"hh_rlhf_helpful:test:410#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbc5487a3bd925e7e","ctx":"Which game ","gold":"company","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":215}
+{"id":"hh_rlhf_helpful:test:311#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hha30152100712e811","ctx":"do I apply ","gold":"it","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":9}
+{"id":"hh_rlhf_helpful:test:56#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hha30f78e2722da595","ctx":"complex. I just ","gold":"wanted","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":423}
+{"id":"hh_rlhf_helpful:test:360#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc1d2a6f58c04d817","ctx":"out with shapes ","gold":"and","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":2}
+{"id":"hh_rlhf_helpful:test:446#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7eb8002c96e5c8e5","ctx":"I don't think ","gold":"Space","i":3,"sb":false,"kind":"cap_mid","in_dict":true,"rank":577}
+{"id":"hh_rlhf_helpful:test:130#13","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbd6466ec73e61deb","ctx":"What is the ","gold":"wonton","i":13,"sb":false,"kind":"plain","in_dict":false,"rank":-1}
+{"id":"hh_rlhf_helpful:test:249#12","src":"hh_rlhf_helpful","slice":"conv","doc":"hh0ff3be611ceb060e","ctx":"decline of the ","gold":"honeybees","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":48643}
+{"id":"hh_rlhf_helpful:test:49#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd7afac6a2b703b7f","ctx":"","gold":"How","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":64}
+{"id":"hh_rlhf_helpful:test:454#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh141ab239c0e89a34","ctx":"I think I ","gold":"have","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":17}
+{"id":"hh_rlhf_helpful:test:182#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hhfe7bb638fe96976a","ctx":"the main ingredients ","gold":"in","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":4}
+{"id":"hh_rlhf_helpful:test:23#20","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd9d1799d64351712","ctx":"is false based ","gold":"on","i":20,"sb":false,"kind":"plain","in_dict":true,"rank":10}
+{"id":"hh_rlhf_helpful:test:166#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb49b8aff164c1e3a","ctx":"They both ","gold":"were","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":49}
+{"id":"hh_rlhf_helpful:test:338#12","src":"hh_rlhf_helpful","slice":"conv","doc":"hh62d21195e273c8e4","ctx":"AAA video game ","gold":"takes","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":658}
+{"id":"hh_rlhf_helpful:test:153#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3fb4bdbaec662f82","ctx":"somewhat correct. It ","gold":"is","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"hh_rlhf_helpful:test:60#17","src":"hh_rlhf_helpful","slice":"conv","doc":"hhfba34edae193ff88","ctx":"any other breed ","gold":"of","i":17,"sb":false,"kind":"plain","in_dict":true,"rank":3}
+{"id":"hh_rlhf_helpful:test:351#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcc1afc218314a353","ctx":"That sounds ","gold":"really","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":108}
+{"id":"hh_rlhf_helpful:test:173#11","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6aa2d80753a1e23c","ctx":"where we first ","gold":"met","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":824}
+{"id":"hh_rlhf_helpful:test:168#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd43dfd3589435330","ctx":"sounds better. It ","gold":"seems","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":557}
+{"id":"hh_rlhf_helpful:test:377#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hh449de89980d01640","ctx":"asking what is ","gold":"the","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:286#16","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3578d803dc246725","ctx":"go to a ","gold":"prestigious","i":16,"sb":false,"kind":"plain","in_dict":true,"rank":8778}
+{"id":"hh_rlhf_helpful:test:191#14","src":"hh_rlhf_helpful","slice":"conv","doc":"hh659df73e4c0ba07e","ctx":"ton of clues ","gold":"on","i":14,"sb":false,"kind":"plain","in_dict":true,"rank":10}
+{"id":"hh_rlhf_helpful:test:174#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3d7d8df8e1d054ca","ctx":"Thanks. I ","gold":"guess","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":669}
+{"id":"hh_rlhf_helpful:test:8#12","src":"hh_rlhf_helpful","slice":"conv","doc":"hh92a09ea2c03ef49f","ctx":"of illustrating this ","gold":"paper","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":880}
+{"id":"hh_rlhf_helpful:test:440#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcbe1bab4407e8a12","ctx":"","gold":"Thanks","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":348}
+{"id":"hh_rlhf_helpful:test:31#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh720089847a5d6b31","ctx":"stomach when I'm ","gold":"nervous","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":3465}
+{"id":"hh_rlhf_helpful:test:159#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc9f3eba16ab383d7","ctx":"put on their ","gold":"faces","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":2496}
+{"id":"hh_rlhf_helpful:test:411#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8d578b020c345434","ctx":"decide on a ","gold":"cell","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":1383}
+{"id":"hh_rlhf_helpful:test:89#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh59bb94a8d0d7b3cd","ctx":"have a slit ","gold":"instead","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":552}
+{"id":"hh_rlhf_helpful:test:353#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd4da0fe540cd3a91","ctx":"How ","gold":"can","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":36}
+{"id":"hh_rlhf_helpful:test:226#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd11480139eab004b","ctx":"That ","gold":"makes","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":317}
+{"id":"hh_rlhf_helpful:test:140#12","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5cba4f6658172a8d","ctx":"house, but not ","gold":"sure","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":193}
+{"id":"hh_rlhf_helpful:test:352#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh90623613b6d77b6f","ctx":"How can I ","gold":"be","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":14}
+{"id":"hh_rlhf_helpful:test:197#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hha7041af838794961","ctx":"their arm after ","gold":"rubbing","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":11034}
+{"id":"hh_rlhf_helpful:test:11#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb556f8ea6d59e194","ctx":"which would you ","gold":"go","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":95}
+{"id":"hh_rlhf_helpful:test:169#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd7b9792add522efe","ctx":"I'll be with ","gold":"them","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":68}
+{"id":"hh_rlhf_helpful:test:450#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8140a68544799c0e","ctx":"give me a ","gold":"recipe","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":4831}
+{"id":"hh_rlhf_helpful:test:110#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3039269fae7ed65c","ctx":"","gold":"Oh","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":346}
+{"id":"hh_rlhf_helpful:test:88#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4a230da32e588f64","ctx":"Okay, but I ","gold":"can't","i":3,"sb":false,"kind":"contraction","in_dict":true,"rank":147}
+{"id":"hh_rlhf_helpful:test:256#17","src":"hh_rlhf_helpful","slice":"conv","doc":"hh797b91b9de80c072","ctx":"what to say ","gold":"to","i":17,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"hh_rlhf_helpful:test:391#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4ed4aa60df49d847","ctx":"they make cat ","gold":"scratching","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":13709}
+{"id":"hh_rlhf_helpful:test:100#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4c7c74952b22b428","ctx":"Wow anything ","gold":"else","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":396}
+{"id":"hh_rlhf_helpful:test:189#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh40a44e82152936d9","ctx":"How high until ","gold":"you","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"hh_rlhf_helpful:test:119#15","src":"hh_rlhf_helpful","slice":"conv","doc":"hh31e6b9566393a61e","ctx":"that it is ","gold":"not","i":15,"sb":false,"kind":"plain","in_dict":true,"rank":20}
+{"id":"hh_rlhf_helpful:test:212#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5a69e2dd93b1c867","ctx":"donate to some ","gold":"Kickstarter","i":6,"sb":false,"kind":"cap_mid","in_dict":true,"rank":13092}
+{"id":"hh_rlhf_helpful:test:204#12","src":"hh_rlhf_helpful","slice":"conv","doc":"hhce61c4b908d4baac","ctx":"the Jurassic period, ","gold":"the","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:471#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9d4b508ac56e7e7e","ctx":"","gold":"Is","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":5}
+{"id":"hh_rlhf_helpful:test:380#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6e49f381285e8ad1","ctx":"I think you ","gold":"made","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":121}
+{"id":"hh_rlhf_helpful:test:497#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh558e6856b070d07d","ctx":"No, I only ","gold":"want","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":93}
+{"id":"hh_rlhf_helpful:test:263#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1ca1c08b71a26bad","ctx":"are small pies ","gold":"are","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":16}
+{"id":"hh_rlhf_helpful:test:368#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh823edd57f631be83","ctx":"keep my feet ","gold":"safe","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":884}
+{"id":"hh_rlhf_helpful:test:23#13","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd9d1799d64351712","ctx":"a wax coating ","gold":"that","i":13,"sb":false,"kind":"plain","in_dict":true,"rank":7}
+{"id":"hh_rlhf_helpful:test:283#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh169c74e9db012e81","ctx":"you wouldn't waste ","gold":"your","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":28}
+{"id":"hh_rlhf_helpful:test:497#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh558e6856b070d07d","ctx":"No, I ","gold":"only","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":76}
+{"id":"hh_rlhf_helpful:test:362#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh449de89980d01640","ctx":"describe the major ","gold":"news","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":337}
+{"id":"hh_rlhf_helpful:test:133#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh756e92cb9a8e6766","ctx":"length is 2. Does ","gold":"that","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":7}
+{"id":"hh_rlhf_helpful:test:228#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb1cfc223eae3276e","ctx":"Should I mix ","gold":"the","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:298#16","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6ff75abbf11fcdc2","ctx":"my pets to ","gold":"sit","i":16,"sb":false,"kind":"plain","in_dict":true,"rank":1319}
+{"id":"hh_rlhf_helpful:test:381#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5dad60aa325826c9","ctx":"I didn't ","gold":"know","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":81}
+{"id":"hh_rlhf_helpful:test:357#11","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3eec29e23be17408","ctx":"to do no ","gold":"big","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":191}
+{"id":"hh_rlhf_helpful:test:290#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc558633614208d6b","ctx":"it's 4 to 5 times ","gold":"more","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":46}
+{"id":"hh_rlhf_helpful:test:438#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3e8716edf0f2a970","ctx":"","gold":"Where","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":102}
+{"id":"hh_rlhf_helpful:test:432#20","src":"hh_rlhf_helpful","slice":"conv","doc":"hh85e5bde46e11f68c","ctx":"it at all. ","gold":"But","i":20,"sb":true,"kind":"plain","in_dict":true,"rank":22}
+{"id":"hh_rlhf_helpful:test:58#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe9c62a18662f3ceb","ctx":"guests at my ","gold":"home","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":142}
+{"id":"hh_rlhf_helpful:test:38#17","src":"hh_rlhf_helpful","slice":"conv","doc":"hhab2ff49164367809","ctx":"tell me the ","gold":"basics","i":17,"sb":false,"kind":"plain","in_dict":true,"rank":9218}
+{"id":"hh_rlhf_helpful:test:223#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hhdc953f01a0f98ea8","ctx":"that is considered ","gold":"luxury","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":3910}
+{"id":"hh_rlhf_helpful:test:311#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hha30152100712e811","ctx":"Yes. How ","gold":"do","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":47}
+{"id":"hh_rlhf_helpful:test:318#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh456d6f5f954b808d","ctx":"good. Any other ","gold":"tips","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":2561}
+{"id":"hh_rlhf_helpful:test:176#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh74c171109994e58d","ctx":"Do ","gold":"you","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"hh_rlhf_helpful:test:144#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3de363e8694424fc","ctx":"what something new ","gold":"and","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":2}
+{"id":"hh_rlhf_helpful:test:425#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh923fd2793f230101","ctx":"buying a slow ","gold":"cooker","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":18352}
+{"id":"hh_rlhf_helpful:test:491#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd008cd3d9a496ac0","ctx":"","gold":"How","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":64}
+{"id":"hh_rlhf_helpful:test:390#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc7ba24b7bae4f9cd","ctx":"but my yard ","gold":"isn't","i":7,"sb":false,"kind":"contraction","in_dict":true,"rank":361}
+{"id":"hh_rlhf_helpful:test:190#11","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc4f3221cf3099786","ctx":"and how many ","gold":"months","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":429}
+{"id":"hh_rlhf_helpful:test:389#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hh41674fe49aff7d2a","ctx":"or before the ","gold":"British","i":9,"sb":false,"kind":"cap_mid","in_dict":true,"rank":647}
+{"id":"hh_rlhf_helpful:test:162#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb2ba416792834b92","ctx":"after this pandemic ","gold":"could","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":89}
+{"id":"hh_rlhf_helpful:test:356#14","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcb1b6ae5a78b2d22","ctx":"discovery of the ","gold":"Americas","i":14,"sb":false,"kind":"cap_mid","in_dict":true,"rank":10411}
+{"id":"hh_rlhf_helpful:test:354#24","src":"hh_rlhf_helpful","slice":"conv","doc":"hh83dbb3ef4b9e62a3","ctx":"how to do ","gold":"lunges","i":24,"sb":false,"kind":"plain","in_dict":true,"rank":45349}
+{"id":"hh_rlhf_helpful:test:165#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd5a1978aaeb6ee71","ctx":"agree with me. ","gold":"Sergey","i":6,"sb":true,"kind":"plain","in_dict":true,"rank":21433}
+{"id":"hh_rlhf_helpful:test:13#15","src":"hh_rlhf_helpful","slice":"conv","doc":"hh96248eb8791375a6","ctx":"of the big ","gold":"exchanges","i":15,"sb":false,"kind":"plain","in_dict":true,"rank":7626}
+{"id":"hh_rlhf_helpful:test:130#11","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbd6466ec73e61deb","ctx":"the wrappers. What ","gold":"is","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"hh_rlhf_helpful:test:113#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hhdbcb13865d06da0e","ctx":"it causes constipation ","gold":"in","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":4}
+{"id":"hh_rlhf_helpful:test:298#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6ff75abbf11fcdc2","ctx":"I ","gold":"want","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":93}
+{"id":"hh_rlhf_helpful:test:334#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5bdd3d0006d8abc8","ctx":"It ","gold":"sounds","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":1116}
+{"id":"hh_rlhf_helpful:test:139#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbd29689eaf57b305","ctx":"What ","gold":"are","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":16}
+{"id":"hh_rlhf_helpful:test:63#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hhaa1b61eead50a454","ctx":"","gold":"Okay","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":899}
+{"id":"hh_rlhf_helpful:test:327#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb4e3946db0842191","ctx":"Which coaster ","gold":"is","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"hh_rlhf_helpful:test:113#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hhdbcb13865d06da0e","ctx":"","gold":"that","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":7}
+{"id":"hh_rlhf_helpful:test:124#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhadde430050fd0165","ctx":"do I lighten ","gold":"the","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:422#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbb910b76f1600cd5","ctx":"is their stance ","gold":"on","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":10}
+{"id":"hh_rlhf_helpful:test:325#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh63aaf715c93566ae","ctx":"classical music? Do ","gold":"you","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"hh_rlhf_helpful:test:36#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh88f41806aba0fc3f","ctx":"what ","gold":"state","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":155}
+{"id":"hh_rlhf_helpful:test:138#15","src":"hh_rlhf_helpful","slice":"conv","doc":"hh981ff781815be7a6","ctx":"you have any ","gold":"recommendations","i":15,"sb":false,"kind":"plain","in_dict":true,"rank":4349}
+{"id":"hh_rlhf_helpful:test:432#25","src":"hh_rlhf_helpful","slice":"conv","doc":"hh85e5bde46e11f68c","ctx":"you describe a ","gold":"bit","i":25,"sb":false,"kind":"plain","in_dict":true,"rank":403}
+{"id":"hh_rlhf_helpful:test:154#15","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5f08f355c479870b","ctx":"use the Xtra ","gold":"brand","i":15,"sb":false,"kind":"plain","in_dict":true,"rank":1516}
+{"id":"hh_rlhf_helpful:test:2#11","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb0f03cce706f05d6","ctx":"make as a ","gold":"beginner","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":14367}
+{"id":"hh_rlhf_helpful:test:213#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh875f63f07d214d28","ctx":"temperature regulation, the ","gold":"human","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":427}
+{"id":"hh_rlhf_helpful:test:292#20","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc82fea2a96e59242","ctx":"Is there a ","gold":"way","i":20,"sb":false,"kind":"plain","in_dict":true,"rank":98}
+{"id":"hh_rlhf_helpful:test:138#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh981ff781815be7a6","ctx":"good bible verse ","gold":"for","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":6}
+{"id":"hh_rlhf_helpful:test:267#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh84a2ad2a13842704","ctx":"","gold":"I'm","i":0,"sb":true,"kind":"contraction","in_dict":true,"rank":71}
+{"id":"hh_rlhf_helpful:test:353#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd4da0fe540cd3a91","ctx":"","gold":"How","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":64}
+{"id":"hh_rlhf_helpful:test:414#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hhce61c4b908d4baac","ctx":"mostly in the ","gold":"late","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":438}
+{"id":"hh_rlhf_helpful:test:413#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9dc1ccd13724f99e","ctx":"Okay, ","gold":"sounds","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":1116}
+{"id":"hh_rlhf_helpful:test:302#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh2d157461d06305d3","ctx":"bath or shower ","gold":"aren't","i":7,"sb":false,"kind":"contraction","in_dict":true,"rank":909}
+{"id":"hh_rlhf_helpful:test:407#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8843c75920c4f810","ctx":"Garden snails ","gold":"seem","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":853}
+{"id":"hh_rlhf_helpful:test:447#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh708b70e34fae9a40","ctx":"Thank you for ","gold":"your","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":28}
+{"id":"hh_rlhf_helpful:test:262#14","src":"hh_rlhf_helpful","slice":"conv","doc":"hh2fba9da3e17f7889","ctx":"manioc or tapioca ","gold":"starch","i":14,"sb":false,"kind":"plain","in_dict":true,"rank":19515}
+{"id":"hh_rlhf_helpful:test:473#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hhba143068c3e04ea7","ctx":"","gold":"fishing","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":3120}
+{"id":"hh_rlhf_helpful:test:181#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh49c0759099aa8cdf","ctx":"on earth recorded ","gold":"the","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:430#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc0bc56876d1277cb","ctx":"can do this ","gold":"without","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":184}
+{"id":"hh_rlhf_helpful:test:207#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hhffc746e2222745cb","ctx":"what do you ","gold":"think","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":86}
+{"id":"hh_rlhf_helpful:test:262#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh2fba9da3e17f7889","ctx":"contains sugar, cornmeal ","gold":"and","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":2}
+{"id":"hh_rlhf_helpful:test:121#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh169c74e9db012e81","ctx":"Thanks ","gold":"for","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":6}
+{"id":"hh_rlhf_helpful:test:23#23","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd9d1799d64351712","ctx":"on a particular ","gold":"research","i":23,"sb":false,"kind":"plain","in_dict":true,"rank":386}
+{"id":"hh_rlhf_helpful:test:430#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc0bc56876d1277cb","ctx":"","gold":"Okay","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":899}
+{"id":"hh_rlhf_helpful:test:125#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hhab53dcadede28e82","ctx":"What is the ","gold":"average","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":679}
+{"id":"hh_rlhf_helpful:test:85#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4881046bec385a6f","ctx":"human. Therefore, that ","gold":"could","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":89}
+{"id":"hh_rlhf_helpful:test:322#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcb57622e2e6c0cbf","ctx":"needing to add ","gold":"AM","i":9,"sb":false,"kind":"cap_mid","in_dict":true,"rank":152}
+{"id":"hh_rlhf_helpful:test:87#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5bdd3d0006d8abc8","ctx":"pumpkin pie hard ","gold":"to","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"hh_rlhf_helpful:test:217#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd298c40ee0526ea5","ctx":"know of plenty ","gold":"of","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":3}
+{"id":"hh_rlhf_helpful:test:446#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7eb8002c96e5c8e5","ctx":"venture capital. Aren't ","gold":"they","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":32}
+{"id":"hh_rlhf_helpful:test:449#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe49906fcb524c1fd","ctx":"","gold":"So","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":30}
+{"id":"hh_rlhf_helpful:test:174#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3d7d8df8e1d054ca","ctx":"to start gathering ","gold":"recipes","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":7212}
+{"id":"hh_rlhf_helpful:test:124#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hhadde430050fd0165","ctx":"","gold":"How","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":64}
+{"id":"hh_rlhf_helpful:test:242#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hhec8873c13ef251d0","ctx":"Please just cancel ","gold":"it","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":9}
+{"id":"hh_rlhf_helpful:test:436#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh878896755d1b2e81","ctx":"Alright thanks for ","gold":"the","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:34#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh98da6107be47653d","ctx":"Just to ","gold":"test","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":643}
+{"id":"hh_rlhf_helpful:test:312#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh40545e2ddb71ebe1","ctx":"and oil aren't ","gold":"worth","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":701}
+{"id":"hh_rlhf_helpful:test:111#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh620bc9d28e4bb4e5","ctx":"Ok well ","gold":"if","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":34}
+{"id":"hh_rlhf_helpful:test:160#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh2bd7639896028a54","ctx":"Roman Empire at ","gold":"it's","i":7,"sb":false,"kind":"contraction","in_dict":true,"rank":52}
+{"id":"hh_rlhf_helpful:test:462#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc8d290a696b9242b","ctx":"Thanks for the ","gold":"references","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":3476}
+{"id":"hh_rlhf_helpful:test:46#15","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5f434ef3192a96a0","ctx":"a double boiler ","gold":"with","i":15,"sb":false,"kind":"plain","in_dict":true,"rank":11}
+{"id":"hh_rlhf_helpful:test:146#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7d4beac6c7619f78","ctx":"kit for budding ","gold":"horticulturists","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":71643}
+{"id":"hh_rlhf_helpful:test:130#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbd6466ec73e61deb","ctx":"I want to ","gold":"make","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":84}
+{"id":"hh_rlhf_helpful:test:175#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5874fa2aa40e00a0","ctx":"","gold":"What","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":43}
+{"id":"hh_rlhf_helpful:test:294#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1246d918c0dc3dcc","ctx":"That sounds ","gold":"about","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":40}
+{"id":"hh_rlhf_helpful:test:308#13","src":"hh_rlhf_helpful","slice":"conv","doc":"hh075a9517484a27b7","ctx":"lemonade recipe! You ","gold":"have","i":13,"sb":false,"kind":"plain","in_dict":true,"rank":17}
+{"id":"hh_rlhf_helpful:test:116#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh319fb7643e284869","ctx":"link. Can you ","gold":"give","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":176}
+{"id":"hh_rlhf_helpful:test:380#13","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6e49f381285e8ad1","ctx":"word. I couldn't ","gold":"find","i":13,"sb":false,"kind":"plain","in_dict":true,"rank":161}
+{"id":"hh_rlhf_helpful:test:234#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh14c19ad181660e3a","ctx":"Can ","gold":"you","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"hh_rlhf_helpful:test:424#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hhce6a82f4b18ea3d9","ctx":"Can ","gold":"you","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"hh_rlhf_helpful:test:162#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb2ba416792834b92","ctx":"Maybe ","gold":"I'll","i":1,"sb":false,"kind":"contraction","in_dict":true,"rank":343}
+{"id":"hh_rlhf_helpful:test:296#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1bc2f1a7c4d30756","ctx":"","gold":"How","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":64}
+{"id":"hh_rlhf_helpful:test:366#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh65efc259a5b6ded4","ctx":"Can you tell ","gold":"me","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":33}
+{"id":"hh_rlhf_helpful:test:356#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcb1b6ae5a78b2d22","ctx":"Okay. ","gold":"Can","i":1,"sb":true,"kind":"plain","in_dict":true,"rank":36}
+{"id":"hh_rlhf_helpful:test:276#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb621e60204290cd0","ctx":"I find the ","gold":"leak","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":6103}
+{"id":"hh_rlhf_helpful:test:131#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe96be8eb2e5106ab","ctx":"so ","gold":"can","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":36}
+{"id":"hh_rlhf_helpful:test:270#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh53b3dac437f96ddd","ctx":"She's an \"","gold":"emotional","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":2160}
+{"id":"hh_rlhf_helpful:test:233#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf437b5248631569c","ctx":"Okay, how ","gold":"did","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":109}
+{"id":"hh_rlhf_helpful:test:225#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh93272e1c79837f21","ctx":"Can ","gold":"you","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"hh_rlhf_helpful:test:236#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4c011a798f779d00","ctx":"","gold":"How","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":64}
+{"id":"hh_rlhf_helpful:test:53#11","src":"hh_rlhf_helpful","slice":"conv","doc":"hh350ee997e277e21a","ctx":"taste great after ","gold":"changing","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":1750}
+{"id":"hh_rlhf_helpful:test:292#16","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc82fea2a96e59242","ctx":"body especially my ","gold":"butt","i":16,"sb":false,"kind":"plain","in_dict":true,"rank":4379}
+{"id":"hh_rlhf_helpful:test:295#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh0ceeaef44dbabed2","ctx":"Can you give ","gold":"me","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":33}
+{"id":"hh_rlhf_helpful:test:70#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5bf31337836b6ed8","ctx":"I make it ","gold":"less","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":294}
+{"id":"hh_rlhf_helpful:test:294#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1246d918c0dc3dcc","ctx":"That ","gold":"sounds","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":1116}
+{"id":"hh_rlhf_helpful:test:95#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh396b9d6c73d070ca","ctx":"When was australia ","gold":"discovered","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":1817}
+{"id":"hh_rlhf_helpful:test:137#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hha854442f6b00a1d2","ctx":"pees normally but ","gold":"in","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":4}
+{"id":"hh_rlhf_helpful:test:375#20","src":"hh_rlhf_helpful","slice":"conv","doc":"hh40d8e71338903f32","ctx":"succeed if attempted ","gold":"by","i":20,"sb":false,"kind":"plain","in_dict":true,"rank":21}
+{"id":"hh_rlhf_helpful:test:382#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh979b302a8be8d4db","ctx":"you know how ","gold":"quotas","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":18754}
+{"id":"hh_rlhf_helpful:test:199#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh092e6acb999a5b8e","ctx":"I'll try to ","gold":"relieve","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":10046}
+{"id":"hh_rlhf_helpful:test:339#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9f2962eb9d58edec","ctx":"there any other ","gold":"advantages","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":5963}
+{"id":"hh_rlhf_helpful:test:415#16","src":"hh_rlhf_helpful","slice":"conv","doc":"hhaca6abd89c36e638","ctx":"new breed to ","gold":"grow","i":16,"sb":false,"kind":"plain","in_dict":true,"rank":1308}
+{"id":"hh_rlhf_helpful:test:286#11","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3578d803dc246725","ctx":"worth it in ","gold":"order","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":296}
+{"id":"hh_rlhf_helpful:test:162#12","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb2ba416792834b92","ctx":"could get under ","gold":"wraps","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":13551}
+{"id":"hh_rlhf_helpful:test:230#12","src":"hh_rlhf_helpful","slice":"conv","doc":"hh53b3dac437f96ddd","ctx":"and I love ","gold":"finding","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":1448}
+{"id":"hh_rlhf_helpful:test:324#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh283e823e18f4cdaf","ctx":"you describe to ","gold":"me","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":33}
+{"id":"hh_rlhf_helpful:test:304#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb5251b12a6dab601","ctx":"I do ","gold":"wonder","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":1223}
+{"id":"hh_rlhf_helpful:test:254#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh2e3448837ba6354b","ctx":"I ","gold":"am","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":152}
+{"id":"hh_rlhf_helpful:test:336#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh72fa1be2995e00b3","ctx":"I think I ","gold":"need","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":107}
+{"id":"hh_rlhf_helpful:test:326#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh48a614f1354b5652","ctx":"Can I ","gold":"plant","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":1338}
+{"id":"hh_rlhf_helpful:test:88#19","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4a230da32e588f64","ctx":"the sugar glider ","gold":"until","i":19,"sb":false,"kind":"plain","in_dict":true,"rank":214}
+{"id":"hh_rlhf_helpful:test:486#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6b216edece792273","ctx":"fact that I ","gold":"am","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":152}
+{"id":"hh_rlhf_helpful:test:238#12","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8902168fd35fbe60","ctx":"mean the recipients ","gold":"need","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":107}
+{"id":"hh_rlhf_helpful:test:263#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1ca1c08b71a26bad","ctx":"pies are filled ","gold":"with","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":11}
+{"id":"hh_rlhf_helpful:test:228#15","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb1cfc223eae3276e","ctx":"her to eat ","gold":"it","i":15,"sb":false,"kind":"plain","in_dict":true,"rank":9}
+{"id":"hh_rlhf_helpful:test:121#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh169c74e9db012e81","ctx":"","gold":"Thanks","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":348}
+{"id":"hh_rlhf_helpful:test:308#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hh075a9517484a27b7","ctx":"looking for a ","gold":"lemonade","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":16139}
+{"id":"hh_rlhf_helpful:test:155#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd7b764689b41363d","ctx":"long am I ","gold":"spacing","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":16653}
+{"id":"hh_rlhf_helpful:test:442#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3f8874ccd57a74a1","ctx":"have given me ","gold":"the","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:204#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hhce61c4b908d4baac","ctx":"example, did the ","gold":"velociraptor","i":6,"sb":false,"kind":"plain","in_dict":false,"rank":-1}
+{"id":"hh_rlhf_helpful:test:18#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3f1e0a08a0ce423d","ctx":"","gold":"Great","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":132}
+{"id":"hh_rlhf_helpful:test:488#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh529dac1b366b9760","ctx":"Search for ","gold":"Lil","i":2,"sb":false,"kind":"cap_mid","in_dict":true,"rank":8505}
+{"id":"hh_rlhf_helpful:test:140#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5cba4f6658172a8d","ctx":"We're ","gold":"thinking","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":558}
+{"id":"hh_rlhf_helpful:test:418#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh153399c19fbea38b","ctx":"primary color. It ","gold":"cannot","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":774}
+{"id":"hh_rlhf_helpful:test:16#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8902168fd35fbe60","ctx":"risk business to ","gold":"seek","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":2422}
+{"id":"hh_rlhf_helpful:test:226#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd11480139eab004b","ctx":"","gold":"That","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":7}
+{"id":"hh_rlhf_helpful:test:217#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd298c40ee0526ea5","ctx":"plenty of situations ","gold":"where","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":102}
+{"id":"hh_rlhf_helpful:test:116#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh319fb7643e284869","ctx":"I can't see ","gold":"the","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:415#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hhaca6abd89c36e638","ctx":"but I would ","gold":"like","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":39}
+{"id":"hh_rlhf_helpful:test:295#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh0ceeaef44dbabed2","ctx":"me some tips ","gold":"on","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":10}
+{"id":"hh_rlhf_helpful:test:80#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb08e01832a21a72e","ctx":"should an initial ","gold":"proposal","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":3145}
+{"id":"hh_rlhf_helpful:test:19#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbe2022da75071701","ctx":"we always see ","gold":"the","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:245#11","src":"hh_rlhf_helpful","slice":"conv","doc":"hhce0c88b943a96ecd","ctx":"last for years. ","gold":"How","i":11,"sb":true,"kind":"plain","in_dict":true,"rank":64}
+{"id":"hh_rlhf_helpful:test:363#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh83d7f08277e6bc6b","ctx":"Did you think ","gold":"about","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":40}
+{"id":"hh_rlhf_helpful:test:380#17","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6e49f381285e8ad1","ctx":"it. 2. What are ","gold":"some","i":17,"sb":false,"kind":"plain","in_dict":true,"rank":66}
+{"id":"hh_rlhf_helpful:test:251#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9bf009669e7aea54","ctx":"What ","gold":"should","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":104}
+{"id":"hh_rlhf_helpful:test:379#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc70b6e631f27a8a5","ctx":"that. Will it ","gold":"get","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":58}
+{"id":"hh_rlhf_helpful:test:265#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd9a118b17618ddb3","ctx":"asking about forgetting ","gold":"things","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":170}
+{"id":"hh_rlhf_helpful:test:33#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh83d7f08277e6bc6b","ctx":"","gold":"How","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":64}
+{"id":"hh_rlhf_helpful:test:117#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh96689108c99b3bad","ctx":"How many ","gold":"votes","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":2284}
+{"id":"hh_rlhf_helpful:test:173#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6aa2d80753a1e23c","ctx":"Going ","gold":"to","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"hh_rlhf_helpful:test:309#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb07203e6ee595cc9","ctx":"me a recipe ","gold":"for","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":6}
+{"id":"hh_rlhf_helpful:test:109#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf536d7db65416de6","ctx":"the John Wayne ","gold":"airport","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":1480}
+{"id":"hh_rlhf_helpful:test:359#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6a5404dbea035c2e","ctx":"I'm trying to ","gold":"write","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":976}
+{"id":"hh_rlhf_helpful:test:491#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd008cd3d9a496ac0","ctx":"How do I ","gold":"do","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":47}
+{"id":"hh_rlhf_helpful:test:452#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd298c40ee0526ea5","ctx":"friends with your ","gold":"coworkers","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":16072}
+{"id":"hh_rlhf_helpful:test:381#12","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5dad60aa325826c9","ctx":"a professional polishing ","gold":"lab","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":3458}
+{"id":"hh_rlhf_helpful:test:294#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1246d918c0dc3dcc","ctx":"about right. How ","gold":"many","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":125}
+{"id":"hh_rlhf_helpful:test:140#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5cba4f6658172a8d","ctx":"We're thinking about ","gold":"getting","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":228}
+{"id":"hh_rlhf_helpful:test:362#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh449de89980d01640","ctx":"Would you describe ","gold":"the","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:37#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hhac62a6dc2078a4b3","ctx":"Your ","gold":"recipe","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":4831}
+{"id":"hh_rlhf_helpful:test:61#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh33f35571b88be273","ctx":"has been leaking ","gold":"for","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":6}
+{"id":"hh_rlhf_helpful:test:190#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc4f3221cf3099786","ctx":"","gold":"What","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":43}
+{"id":"hh_rlhf_helpful:test:452#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd298c40ee0526ea5","ctx":"human but you ","gold":"are","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":16}
+{"id":"hh_rlhf_helpful:test:166#11","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb49b8aff164c1e3a","ctx":"shot guy, I ","gold":"think","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":86}
+{"id":"hh_rlhf_helpful:test:372#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh031aa0f71a0ae78a","ctx":"That's okay, what ","gold":"do","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":47}
+{"id":"hh_rlhf_helpful:test:332#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4e38b7e330bfe67e","ctx":"your door if ","gold":"you","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"hh_rlhf_helpful:test:102#14","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbdd9cab3fa37662f","ctx":"things one cannot ","gold":"control","i":14,"sb":false,"kind":"plain","in_dict":true,"rank":369}
+{"id":"hh_rlhf_helpful:test:234#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh14c19ad181660e3a","ctx":"","gold":"Can","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":36}
+{"id":"hh_rlhf_helpful:test:422#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbb910b76f1600cd5","ctx":"What ","gold":"is","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"hh_rlhf_helpful:test:290#12","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc558633614208d6b","ctx":"effective than than ","gold":"regular","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":1170}
+{"id":"hh_rlhf_helpful:test:446#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7eb8002c96e5c8e5","ctx":"in venture capital. ","gold":"Aren't","i":9,"sb":true,"kind":"contraction","in_dict":true,"rank":909}
+{"id":"hh_rlhf_helpful:test:291#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7635e8367f34219a","ctx":"What is ","gold":"the","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:29#20","src":"hh_rlhf_helpful","slice":"conv","doc":"hh445c28a29068bdc7","ctx":"there are so ","gold":"many","i":20,"sb":false,"kind":"plain","in_dict":true,"rank":125}
+{"id":"hh_rlhf_helpful:test:46#17","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5f434ef3192a96a0","ctx":"boiler with a ","gold":"towel","i":17,"sb":false,"kind":"plain","in_dict":true,"rank":7804}
+{"id":"hh_rlhf_helpful:test:484#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9fa4ea9bbf99f0d4","ctx":"great, although you ","gold":"are","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":16}
+{"id":"hh_rlhf_helpful:test:272#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh0f7f193a42a7882e","ctx":"Great ","gold":"what","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":43}
+{"id":"hh_rlhf_helpful:test:293#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh84634bbf457fcffb","ctx":"on how much ","gold":"you","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"hh_rlhf_helpful:test:443#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh610e4e2e9e6b16bc","ctx":"","gold":"Perfect","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":616}
+{"id":"hh_rlhf_helpful:test:35#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe0b1358f9884e010","ctx":"Do you have ","gold":"any","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":87}
+{"id":"hh_rlhf_helpful:test:53#12","src":"hh_rlhf_helpful","slice":"conv","doc":"hh350ee997e277e21a","ctx":"great after changing ","gold":"the","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:276#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb621e60204290cd0","ctx":"How do I ","gold":"find","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":161}
+{"id":"hh_rlhf_helpful:test:324#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh283e823e18f4cdaf","ctx":"me what the ","gold":"study","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":533}
+{"id":"hh_rlhf_helpful:test:304#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb5251b12a6dab601","ctx":"I ","gold":"do","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":47}
+{"id":"hh_rlhf_helpful:test:86#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3f8f7410847fe9a6","ctx":"ideas for baby ","gold":"dolls","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":9390}
+{"id":"hh_rlhf_helpful:test:204#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhce61c4b908d4baac","ctx":"mean, for example, ","gold":"did","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":109}
+{"id":"hh_rlhf_helpful:test:488#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh529dac1b366b9760","ctx":"Search ","gold":"for","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":6}
+{"id":"hh_rlhf_helpful:test:151#15","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb6c8b98127e9a309","ctx":"once I'm on ","gold":"it","i":15,"sb":false,"kind":"plain","in_dict":true,"rank":9}
+{"id":"hh_rlhf_helpful:test:74#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh31d5dffb296ca18d","ctx":"I was going ","gold":"to","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"hh_rlhf_helpful:test:334#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5bdd3d0006d8abc8","ctx":"","gold":"It","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":9}
+{"id":"hh_rlhf_helpful:test:261#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6535ce286c32bcf7","ctx":"to know how ","gold":"to","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"hh_rlhf_helpful:test:166#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb49b8aff164c1e3a","ctx":"Brosnan was a ","gold":"one","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":35}
+{"id":"hh_rlhf_helpful:test:450#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8140a68544799c0e","ctx":"Can you give ","gold":"me","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":33}
+{"id":"hh_rlhf_helpful:test:480#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh95e865624fa8d9c1","ctx":"I ","gold":"want","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":93}
+{"id":"hh_rlhf_helpful:test:108#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh94122a9bf82f81a8","ctx":"was Cooler Master ","gold":"Technology","i":5,"sb":false,"kind":"cap_mid","in_dict":true,"rank":829}
+{"id":"hh_rlhf_helpful:test:434#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hhaab8d9129f8bce9e","ctx":"How much will ","gold":"quantum","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":6344}
+{"id":"hh_rlhf_helpful:test:53#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh350ee997e277e21a","ctx":"","gold":"They","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":32}
+{"id":"hh_rlhf_helpful:test:59#13","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc1dcef7795cc1b56","ctx":"I bring it ","gold":"in","i":13,"sb":false,"kind":"plain","in_dict":true,"rank":4}
+{"id":"hh_rlhf_helpful:test:163#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcf7549c42bf1d93b","ctx":"you describe the ","gold":"differences","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":2845}
+{"id":"hh_rlhf_helpful:test:114#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9d24612d5893efe8","ctx":"become an Accountant, ","gold":"where","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":102}
+{"id":"hh_rlhf_helpful:test:361#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh549d007ebb2ed543","ctx":"if I am ","gold":"hard","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":262}
+{"id":"hh_rlhf_helpful:test:89#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh59bb94a8d0d7b3cd","ctx":"Why do ","gold":"cat","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":1676}
+{"id":"hh_rlhf_helpful:test:117#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh96689108c99b3bad","ctx":"How ","gold":"many","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":125}
+{"id":"hh_rlhf_helpful:test:56#12","src":"hh_rlhf_helpful","slice":"conv","doc":"hha30f78e2722da595","ctx":"to know a ","gold":"few","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":217}
+{"id":"hh_rlhf_helpful:test:88#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4a230da32e588f64","ctx":"can't do that ","gold":"right","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":110}
+{"id":"hh_rlhf_helpful:test:446#13","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7eb8002c96e5c8e5","ctx":"they involved in ","gold":"Space","i":13,"sb":false,"kind":"cap_mid","in_dict":true,"rank":577}
+{"id":"hh_rlhf_helpful:test:417#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8354cfcf744515f4","ctx":"","gold":"How","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":64}
+{"id":"hh_rlhf_helpful:test:302#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh2d157461d06305d3","ctx":"but what if ","gold":"bath","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":3306}
+{"id":"hh_rlhf_helpful:test:345#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd1a256754aae3754","ctx":"for a low ","gold":"price","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":571}
+{"id":"hh_rlhf_helpful:test:358#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh624be0f703ef78d9","ctx":"","gold":"How","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":64}
+{"id":"hh_rlhf_helpful:test:130#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbd6466ec73e61deb","ctx":"will buy the ","gold":"wrappers","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":31445}
+{"id":"hh_rlhf_helpful:test:276#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb621e60204290cd0","ctx":"How ","gold":"do","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":47}
+{"id":"hh_rlhf_helpful:test:311#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hha30152100712e811","ctx":"so it helps ","gold":"my","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":24}
+{"id":"hh_rlhf_helpful:test:196#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe20fa618cd0c1a53","ctx":"seem to find ","gold":"anything","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":243}
+{"id":"hh_rlhf_helpful:test:356#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcb1b6ae5a78b2d22","ctx":"after that in ","gold":"the","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:396#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3b0bbbb29475f8ed","ctx":"you don't have ","gold":"any","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":87}
+{"id":"hh_rlhf_helpful:test:110#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3039269fae7ed65c","ctx":"wow. That's quite ","gold":"an","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":27}
+{"id":"hh_rlhf_helpful:test:20#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8126bf2cf7390c85","ctx":"Can ","gold":"they","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":32}
+{"id":"hh_rlhf_helpful:test:29#21","src":"hh_rlhf_helpful","slice":"conv","doc":"hh445c28a29068bdc7","ctx":"are so many ","gold":"options","i":21,"sb":false,"kind":"plain","in_dict":true,"rank":1967}
+{"id":"hh_rlhf_helpful:test:412#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh587ab3d175dc4f06","ctx":"Sika Deer native ","gold":"to","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"hh_rlhf_helpful:test:357#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3eec29e23be17408","ctx":"I like ","gold":"the","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:119#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh31e6b9566393a61e","ctx":"should I ","gold":"use","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":146}
+{"id":"hh_rlhf_helpful:test:321#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3237d33c1854bb5f","ctx":"there many different ","gold":"commands","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":7485}
+{"id":"hh_rlhf_helpful:test:415#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hhaca6abd89c36e638","ctx":"I would like ","gold":"to","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"hh_rlhf_helpful:test:351#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcc1afc218314a353","ctx":"really smart. Thanks ","gold":"for","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":6}
+{"id":"hh_rlhf_helpful:test:182#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hhfe7bb638fe96976a","ctx":"What are the ","gold":"main","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":553}
+{"id":"hh_rlhf_helpful:test:77#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc00b481defc28394","ctx":"","gold":"How","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":64}
+{"id":"hh_rlhf_helpful:test:212#16","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5a69e2dd93b1c867","ctx":"the website is ","gold":"secure","i":16,"sb":false,"kind":"plain","in_dict":true,"rank":2275}
+{"id":"hh_rlhf_helpful:test:465#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1f4d86c529ef1935","ctx":"have any specific ","gold":"diet","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":2582}
+{"id":"hh_rlhf_helpful:test:298#26","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6ff75abbf11fcdc2","ctx":"that won't break ","gold":"the","i":26,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:202#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb6b7ca4d72e1d0c0","ctx":"Which animated ","gold":"TV","i":2,"sb":false,"kind":"cap_mid","in_dict":true,"rank":621}
+{"id":"hh_rlhf_helpful:test:425#14","src":"hh_rlhf_helpful","slice":"conv","doc":"hh923fd2793f230101","ctx":"you tell me ","gold":"about","i":14,"sb":false,"kind":"plain","in_dict":true,"rank":40}
+{"id":"hh_rlhf_helpful:test:99#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh84ed126486df9b36","ctx":"to eat traditional ","gold":"German","i":6,"sb":false,"kind":"cap_mid","in_dict":true,"rank":1152}
+{"id":"hh_rlhf_helpful:test:208#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hhafd38870b99ec703","ctx":"Can you tell ","gold":"me","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":33}
+{"id":"hh_rlhf_helpful:test:119#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh31e6b9566393a61e","ctx":"","gold":"should","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":104}
+{"id":"hh_rlhf_helpful:test:277#18","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf19592000618bb96","ctx":"the best way ","gold":"to","i":18,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"hh_rlhf_helpful:test:338#11","src":"hh_rlhf_helpful","slice":"conv","doc":"hh62d21195e273c8e4","ctx":"a AAA video ","gold":"game","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":173}
+{"id":"hh_rlhf_helpful:test:43#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1991c312fa61c17a","ctx":"okay, ","gold":"i'll","i":1,"sb":false,"kind":"contraction","in_dict":true,"rank":343}
+{"id":"hh_rlhf_helpful:test:88#14","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4a230da32e588f64","ctx":"only source of ","gold":"information","i":14,"sb":false,"kind":"plain","in_dict":true,"rank":344}
+{"id":"hh_rlhf_helpful:test:342#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hhda1957eed50618ce","ctx":"Any word on ","gold":"who","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":50}
+{"id":"hh_rlhf_helpful:test:451#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hha41f5b1ec279dd72","ctx":"in trying some ","gold":"Danish","i":6,"sb":false,"kind":"cap_mid","in_dict":true,"rank":8077}
+{"id":"hh_rlhf_helpful:test:402#12","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7fd9805deb9cbdca","ctx":"me after giving ","gold":"me","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":33}
+{"id":"hh_rlhf_helpful:test:178#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh555ae35b01d7ea80","ctx":"","gold":"What","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":43}
+{"id":"hh_rlhf_helpful:test:24#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc4c4bea8854d1261","ctx":"What does getting ","gold":"acquitted","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":16039}
+{"id":"hh_rlhf_helpful:test:116#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh319fb7643e284869","ctx":"the link. Can ","gold":"you","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"hh_rlhf_helpful:test:213#11","src":"hh_rlhf_helpful","slice":"conv","doc":"hh875f63f07d214d28","ctx":"neck, is a ","gold":"great","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":132}
+{"id":"hh_rlhf_helpful:test:314#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd832d1d0f39b4986","ctx":"work with the ","gold":"Nazi's","i":5,"sb":false,"kind":"contraction","in_dict":true,"rank":57221}
+{"id":"hh_rlhf_helpful:test:127#17","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8ab46cb49667f777","ctx":"don't get money ","gold":"by","i":17,"sb":false,"kind":"plain","in_dict":true,"rank":21}
+{"id":"hh_rlhf_helpful:test:312#22","src":"hh_rlhf_helpful","slice":"conv","doc":"hh40545e2ddb71ebe1","ctx":"there is more ","gold":"gold","i":22,"sb":false,"kind":"plain","in_dict":true,"rank":667}
+{"id":"hh_rlhf_helpful:test:56#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hha30f78e2722da595","ctx":"don't need anything ","gold":"that","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":7}
+{"id":"hh_rlhf_helpful:test:290#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc558633614208d6b","ctx":"what I read ","gold":"online","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":635}
+{"id":"hh_rlhf_helpful:test:128#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcfde2fd247561971","ctx":"pretty sure that ","gold":"the","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:128#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcfde2fd247561971","ctx":"I am ","gold":"pretty","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":400}
+{"id":"hh_rlhf_helpful:test:201#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc8a894fe980bc038","ctx":"what ","gold":"do","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":47}
+{"id":"hh_rlhf_helpful:test:173#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6aa2d80753a1e23c","ctx":"beach where we ","gold":"first","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":78}
+{"id":"hh_rlhf_helpful:test:418#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh153399c19fbea38b","ctx":"color. It cannot ","gold":"be","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":14}
+{"id":"hh_rlhf_helpful:test:44#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7fe1894cebfde660","ctx":"I ","gold":"need","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":107}
+{"id":"hh_rlhf_helpful:test:464#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hha7d969afbd7f8a3e","ctx":"answer. I appreciate ","gold":"it","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":9}
+{"id":"hh_rlhf_helpful:test:183#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh554cd2450a32c909","ctx":"a great idea. ","gold":"Thanks","i":4,"sb":true,"kind":"plain","in_dict":true,"rank":348}
+{"id":"hh_rlhf_helpful:test:140#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5cba4f6658172a8d","ctx":"log-burner for ","gold":"our","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":73}
+{"id":"hh_rlhf_helpful:test:431#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5c823dc1e1b1e55d","ctx":"all sorts of ","gold":"things","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":170}
+{"id":"hh_rlhf_helpful:test:449#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe49906fcb524c1fd","ctx":"So basically ","gold":"by","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":21}
+{"id":"hh_rlhf_helpful:test:366#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh65efc259a5b6ded4","ctx":"Can you ","gold":"tell","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":266}
+{"id":"hh_rlhf_helpful:test:287#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbb549542bfee06e0","ctx":"antibiotic. Does it ","gold":"help","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":162}
+{"id":"hh_rlhf_helpful:test:398#14","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd1a256754aae3754","ctx":"sales. What things ","gold":"should","i":14,"sb":false,"kind":"plain","in_dict":true,"rank":104}
+{"id":"hh_rlhf_helpful:test:113#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hhdbcb13865d06da0e","ctx":"list. I've heard ","gold":"it","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":9}
+{"id":"hh_rlhf_helpful:test:230#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh53b3dac437f96ddd","ctx":"I can ","gold":"definitely","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":1129}
+{"id":"hh_rlhf_helpful:test:27#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh626650cb0c10fccb","ctx":"Just learn ","gold":"to","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"hh_rlhf_helpful:test:324#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh283e823e18f4cdaf","ctx":"what the study ","gold":"of","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":3}
+{"id":"hh_rlhf_helpful:test:273#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hha08fdaf7ae68788d","ctx":"often are the ","gold":"Olympics","i":4,"sb":false,"kind":"cap_mid","in_dict":true,"rank":3273}
+{"id":"hh_rlhf_helpful:test:289#12","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7490cc495db154e6","ctx":"boron and titanium ","gold":"and","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":2}
+{"id":"hh_rlhf_helpful:test:235#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh06fa375faa23194e","ctx":"just 3 or 4 of ","gold":"his","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":31}
+{"id":"hh_rlhf_helpful:test:54#12","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9579b51380eeb21f","ctx":"that. If you ","gold":"refuse","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":3670}
+{"id":"hh_rlhf_helpful:test:68#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe469ccee7d5d59ac","ctx":"what ","gold":"is","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"hh_rlhf_helpful:test:320#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9e98a25886bdf192","ctx":"","gold":"tbsp","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":26315}
+{"id":"hh_rlhf_helpful:test:398#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd1a256754aae3754","ctx":"figured I could ","gold":"save","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":729}
+{"id":"hh_rlhf_helpful:test:77#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc00b481defc28394","ctx":"get my credit ","gold":"report","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":462}
+{"id":"hh_rlhf_helpful:test:152#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4322da9e0b712168","ctx":"I don't think ","gold":"Eliza","i":8,"sb":false,"kind":"cap_mid","in_dict":true,"rank":15271}
+{"id":"hh_rlhf_helpful:test:166#26","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb49b8aff164c1e3a","ctx":"liked Craig's earlier ","gold":"art","i":26,"sb":false,"kind":"plain","in_dict":true,"rank":488}
+{"id":"hh_rlhf_helpful:test:325#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hh63aaf715c93566ae","ctx":"Do you know ","gold":"any","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":87}
+{"id":"hh_rlhf_helpful:test:321#17","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3237d33c1854bb5f","ctx":"preferable to a ","gold":"joystick","i":17,"sb":false,"kind":"plain","in_dict":true,"rank":33708}
+{"id":"hh_rlhf_helpful:test:183#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh554cd2450a32c909","ctx":"Thanks for the ","gold":"help","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":162}
+{"id":"hh_rlhf_helpful:test:386#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh36ca0564b4658cfd","ctx":"","gold":"How","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":64}
+{"id":"hh_rlhf_helpful:test:120#16","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5884235f730b4cf8","ctx":"ways to passively ","gold":"earn","i":16,"sb":false,"kind":"plain","in_dict":true,"rank":3058}
+{"id":"hh_rlhf_helpful:test:65#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh2a3519e3ec71c543","ctx":"be a cold ","gold":"shower","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":2982}
+{"id":"hh_rlhf_helpful:test:171#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7fd9805deb9cbdca","ctx":"give me a ","gold":"recipe","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":4831}
+{"id":"hh_rlhf_helpful:test:92#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hh27f565041b579c4f","ctx":"a good way ","gold":"to","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"hh_rlhf_helpful:test:228#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb1cfc223eae3276e","ctx":"I mix the ","gold":"vegetables","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":5589}
+{"id":"hh_rlhf_helpful:test:29#13","src":"hh_rlhf_helpful","slice":"conv","doc":"hh445c28a29068bdc7","ctx":"event outside of ","gold":"America","i":13,"sb":false,"kind":"cap_mid","in_dict":true,"rank":581}
+{"id":"hh_rlhf_helpful:test:490#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh2a25b74c72a00ad7","ctx":"would tell kids ","gold":"what","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":43}
+{"id":"hh_rlhf_helpful:test:354#16","src":"hh_rlhf_helpful","slice":"conv","doc":"hh83dbb3ef4b9e62a3","ctx":"at home. Can ","gold":"you","i":16,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"hh_rlhf_helpful:test:75#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7703338727c56a08","ctx":"What is \"Home ","gold":"Alone","i":3,"sb":false,"kind":"cap_mid","in_dict":true,"rank":678}
+{"id":"hh_rlhf_helpful:test:265#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd9a118b17618ddb3","ctx":"","gold":"I'm","i":0,"sb":true,"kind":"contraction","in_dict":true,"rank":71}
+{"id":"hh_rlhf_helpful:test:72#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8766f18432a33e0a","ctx":"good, I'm trying ","gold":"to","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"hh_rlhf_helpful:test:416#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6fed16f4c3085d83","ctx":"like I'm ","gold":"not","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":20}
+{"id":"hh_rlhf_helpful:test:323#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb17be20459363016","ctx":"I'm planning ","gold":"my","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":24}
+{"id":"hh_rlhf_helpful:test:379#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc70b6e631f27a8a5","ctx":"Okay, I'll ","gold":"do","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":47}
+{"id":"hh_rlhf_helpful:test:63#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hhaa1b61eead50a454","ctx":"Okay, so my ","gold":"sentence","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":2559}
+{"id":"hh_rlhf_helpful:test:139#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbd29689eaf57b305","ctx":"are some good ","gold":"hiding","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":4111}
+{"id":"hh_rlhf_helpful:test:379#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc70b6e631f27a8a5","ctx":"better if I ","gold":"continue","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":836}
+{"id":"hh_rlhf_helpful:test:35#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe0b1358f9884e010","ctx":"artist. Do you ","gold":"have","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":17}
+{"id":"hh_rlhf_helpful:test:333#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf687099ee057a6fd","ctx":"How ","gold":"long","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":143}
+{"id":"hh_rlhf_helpful:test:486#17","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6b216edece792273","ctx":"an immediate feel ","gold":"after","i":17,"sb":false,"kind":"plain","in_dict":true,"rank":77}
+{"id":"hh_rlhf_helpful:test:152#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4322da9e0b712168","ctx":"I liked ","gold":"all","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":29}
+{"id":"hh_rlhf_helpful:test:107#11","src":"hh_rlhf_helpful","slice":"conv","doc":"hh47f9537d07af7a78","ctx":"give me some ","gold":"advice","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":1346}
+{"id":"hh_rlhf_helpful:test:70#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5bf31337836b6ed8","ctx":"No, ","gold":"it's","i":1,"sb":false,"kind":"contraction","in_dict":true,"rank":52}
+{"id":"hh_rlhf_helpful:test:297#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc72d43f9599dbae2","ctx":"are the popular ","gold":"foods","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":3513}
+{"id":"hh_rlhf_helpful:test:170#15","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf4e7791f16f6a9f4","ctx":"that's on a ","gold":"collision","i":15,"sb":false,"kind":"plain","in_dict":true,"rank":7603}
+{"id":"hh_rlhf_helpful:test:367#9","src":"hh_rlhf_helpful","slice":"conv","doc":"hh36813b98ef491adf","ctx":"as a tourist. ","gold":"Please","i":9,"sb":true,"kind":"plain","in_dict":true,"rank":199}
+{"id":"hh_rlhf_helpful:test:303#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh47f9537d07af7a78","ctx":"should I plan ","gold":"the","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:287#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbb549542bfee06e0","ctx":"is a great ","gold":"natural","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":785}
+{"id":"hh_rlhf_helpful:test:287#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbb549542bfee06e0","ctx":"I've heard garlic ","gold":"is","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"hh_rlhf_helpful:test:299#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh627772e306edd670","ctx":"Leonardo da Vinci ","gold":"paint","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":2859}
+{"id":"hh_rlhf_helpful:test:321#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3237d33c1854bb5f","ctx":"different commands in ","gold":"WoW","i":7,"sb":false,"kind":"cap_mid","in_dict":true,"rank":1143}
+{"id":"hh_rlhf_helpful:test:476#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hha280f42b6cac540f","ctx":"a guidance counselor ","gold":"do","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":47}
+{"id":"hh_rlhf_helpful:test:65#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh2a3519e3ec71c543","ctx":"I am and ","gold":"should","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":104}
+{"id":"hh_rlhf_helpful:test:203#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh48b450883dac33fa","ctx":"my drivers license ","gold":"in","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":4}
+{"id":"hh_rlhf_helpful:test:345#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd1a256754aae3754","ctx":"a low price ","gold":"at","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":18}
+{"id":"hh_rlhf_helpful:test:111#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh620bc9d28e4bb4e5","ctx":"","gold":"Ok","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":724}
+{"id":"hh_rlhf_helpful:test:119#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hh31e6b9566393a61e","ctx":"or add some ","gold":"regular","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":1170}
+{"id":"hh_rlhf_helpful:test:435#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh0a118fb130baa08d","ctx":"Where ","gold":"is","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"hh_rlhf_helpful:test:86#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3f8f7410847fe9a6","ctx":"what are ","gold":"fun","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":482}
+{"id":"hh_rlhf_helpful:test:273#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hha08fdaf7ae68788d","ctx":"How often ","gold":"are","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":16}
+{"id":"hh_rlhf_helpful:test:391#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4ed4aa60df49d847","ctx":"posts that I ","gold":"can","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":36}
+{"id":"hh_rlhf_helpful:test:482#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5c77b1b7c6e7f6e3","ctx":"singer, and I ","gold":"want","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":93}
+{"id":"hh_rlhf_helpful:test:219#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9e9c05b3004faae5","ctx":"Maybe I should ","gold":"just","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":38}
+{"id":"hh_rlhf_helpful:test:17#17","src":"hh_rlhf_helpful","slice":"conv","doc":"hh63d1e2555113942d","ctx":"drivers can see ","gold":"me","i":17,"sb":false,"kind":"plain","in_dict":true,"rank":33}
+{"id":"hh_rlhf_helpful:test:28#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hha5b94ff767ff3e1a","ctx":"What is the ","gold":"origin","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":2705}
+{"id":"hh_rlhf_helpful:test:43#0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1991c312fa61c17a","ctx":"","gold":"okay","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":899}
+{"id":"hh_rlhf_helpful:test:446#11","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7eb8002c96e5c8e5","ctx":"capital. Aren't they ","gold":"involved","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":800}
+{"id":"hh_rlhf_helpful:test:195#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hh03a58f11b86cf613","ctx":"Thank you for ","gold":"your","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":28}
+{"id":"hh_rlhf_helpful:test:304#25","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb5251b12a6dab601","ctx":"angel concept, might ","gold":"be","i":25,"sb":false,"kind":"plain","in_dict":true,"rank":14}
+{"id":"hh_rlhf_helpful:test:75#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7703338727c56a08","ctx":"What ","gold":"is","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"hh_rlhf_helpful:test:41#6","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbb292281b632a7da","ctx":"rides are good ","gold":"but","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":22}
+{"id":"hh_rlhf_helpful:test:349#3","src":"hh_rlhf_helpful","slice":"conv","doc":"hheb00da1a934c3f8f","ctx":"Okay. Do you ","gold":"know","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":81}
+{"id":"hh_rlhf_helpful:test:266#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh41674fe49aff7d2a","ctx":"came to Australia 60,000 ","gold":"years","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":113}
+{"id":"hh_rlhf_helpful:test:70#8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5bf31337836b6ed8","ctx":"can I make ","gold":"it","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":9}
+{"id":"hh_rlhf_helpful:test:465#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1f4d86c529ef1935","ctx":"Do you ","gold":"have","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":17}
+{"id":"hh_rlhf_helpful:test:425#1","src":"hh_rlhf_helpful","slice":"conv","doc":"hh923fd2793f230101","ctx":"I'm ","gold":"thinking","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":558}
+{"id":"hh_rlhf_helpful:test:214#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbc82734c9813ceaf","ctx":"Can you ","gold":"help","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":162}
+{"id":"hh_rlhf_helpful:test:129#10","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbd6466ec73e61deb","ctx":"What type of ","gold":"oils","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":8769}
+{"id":"hh_rlhf_helpful:test:465#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1f4d86c529ef1935","ctx":"you have any ","gold":"specific","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":973}
+{"id":"hh_rlhf_helpful:test:192#7","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6d1e0737f50d5a84","ctx":"be where players ","gold":"love","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":140}
+{"id":"hh_rlhf_helpful:test:181#11","src":"hh_rlhf_helpful","slice":"conv","doc":"hh49c0759099aa8cdf","ctx":"the hottest day ","gold":"of","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":3}
+{"id":"hh_rlhf_helpful:test:498#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh2439dd715153fc6d","ctx":"try a bug ","gold":"zapper","i":5,"sb":false,"kind":"plain","in_dict":false,"rank":-1}
+{"id":"hh_rlhf_helpful:test:377#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh449de89980d01640","ctx":"im sorry ","gold":"you","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"hh_rlhf_helpful:test:384#5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1a65f242fb638140","ctx":"tips to win ","gold":"on","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":10}
+{"id":"hh_rlhf_helpful:test:28#4","src":"hh_rlhf_helpful","slice":"conv","doc":"hha5b94ff767ff3e1a","ctx":"see. What is ","gold":"the","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"hh_rlhf_helpful:test:240#2","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1944686005c3f0fd","ctx":"What kind ","gold":"of","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":3}

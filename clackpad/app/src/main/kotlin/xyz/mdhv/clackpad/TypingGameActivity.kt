@@ -22,6 +22,7 @@ import android.widget.TextView
  * Fully offline; nothing typed here leaves the device.
  */
 class TypingGameActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(AppLocale.wrap(base))
 
     private val BG     = Color.parseColor("#0C0B14")
     private val FG     = Color.parseColor("#E9E9EC")
@@ -62,10 +63,7 @@ class TypingGameActivity : Activity() {
             text = "Typing Speed Test"; textSize = 22f; setTextColor(FG)
             setTypeface(null, Typeface.BOLD)
         })
-        root.addView(TextView(this).apply {
-            text = "Type the line below as fast and accurately as you can. The timer starts on your first keystroke."
-            textSize = 13f; setTextColor(DIM); setPadding(0, (8*d).toInt(), 0, (16*d).toInt())
-        })
+        root.addView(android.view.View(this), LinearLayout.LayoutParams(1, (16*d).toInt()))
 
         promptView = TextView(this).apply {
             textSize = 22f; setTextColor(FG); setLineSpacing(0f, 1.15f)
@@ -130,8 +128,9 @@ class TypingGameActivity : Activity() {
         // Edge-to-edge (mandatory from targetSdk 36 — see SystemBarInsets.kt).
         // Padded on the inner column rather than the ScrollView so the BG still
         // fills under the bars and the content merely starts below them.
-        // includeIme is essential HERE specifically: this is the one screen in
-        // the app that deliberately raises the system keyboard, and with the
+        // includeIme is essential HERE specifically: this is one of the two
+        // screens that deliberately raise the system keyboard (FarewellActivity,
+        // whose notes field is the other), and with the
         // decor no longer fitting system windows the window stops resizing for
         // it — without the IME inset the keyboard would sit on top of the very
         // EditText being typed into.
@@ -177,6 +176,10 @@ class TypingGameActivity : Activity() {
         val grossWpm = if (mins > 0) (typed.length / 5.0) / mins else 0.0
         val netWpm = (grossWpm * accuracy / 100.0).coerceAtLeast(0.0)
 
+        // Analytics & Trends: keep the result (only while analytics is on; the collector checks the master switch).
+        runCatching {
+            AnalyticsCollector.get(this).testResult("speedtest", netWpm, grossWpm, accuracy, elapsedMs / 1000.0, prompt.length.toLong())
+        }
         statView.text = "Done in ${"%.1f".format(elapsedMs / 1000.0)}s"
         resultView.text = buildString {
             append("⌨  ${netWpm.toInt()} WPM  (net)\n")

@@ -1,0 +1,8 @@
+KanjiVG (stroke order)
+
+Stroke-order graphics are from KanjiVG, Copyright Ulrich Apel, used under CC BY-SA 3.0.
+Source: https://kanjivg.tagaini.net and https://github.com/KanjiVG/kanjivg
+
+The stroke-order data is the ordered SVG path geometry from KanjiVG's per-kanji files, with the
+surrounding markup discarded. 6,703 characters ship. Share-alike applies to the data files,
+which remain available under their original licence.

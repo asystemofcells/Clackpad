@@ -1,0 +1,121 @@
+{
+ "files": {
+  "dev/curated_casing_entities.jsonl": {
+   "rows": 65,
+   "sha256": "63f383aa54cd5649e47aac94d8b7f45fb051ff8c275ad4c66b021acef5edf697"
+  },
+  "dev/curated_casing_traps.jsonl": {
+   "rows": 14,
+   "sha256": "f3eca47dde71938b4b6681706703b0b7408632be0efbb290dcc6b5511352de1a"
+  },
+  "dev/curated_contractions_restore.jsonl": {
+   "rows": 25,
+   "sha256": "6d7bb3c35debaca0f8e57236c5b66c4332a37387df9723a031620de5190c6944"
+  },
+  "dev/curated_contractions_trap.jsonl": {
+   "rows": 13,
+   "sha256": "bd684863c9652f3e48d7e56ac3ebf7e292f24f97bf797e1f0b0e1569f2794e9c"
+  },
+  "dev/curated_lone_i.jsonl": {
+   "rows": 14,
+   "sha256": "7f1422b734d6fb2d6d2cb27f70f00224e872733a9c7766c258718a7dfa1cfdb3"
+  },
+  "dev/curated_misspell_curated.jsonl": {
+   "rows": 100,
+   "sha256": "c45179424141511a0dafcd802a1680267a550b1904e2892798eaaf908dd6e2d5"
+  },
+  "dev/curated_textspeak.jsonl": {
+   "rows": 27,
+   "sha256": "4d78ea8e738bc44308389b23b46a4bf1728da29e4fd97dfbc2dd6854558e364e"
+  },
+  "test/curated_casing_entities.jsonl": {
+   "rows": 61,
+   "sha256": "e57bdad444c465ddd6b4c29f2988a5d98f7e0011ce2fd9c9f5221cef9cd4cb3d"
+  },
+  "test/curated_casing_traps.jsonl": {
+   "rows": 14,
+   "sha256": "6d9c1d5bc2425ca7538d3e164cfda89ce001519338d0c27329030c209e8d1819"
+  },
+  "test/curated_contractions_restore.jsonl": {
+   "rows": 35,
+   "sha256": "2d91b079ad15d35b6c4fbc03df0b069384a2fcc009c3aaeeafce72e253c540d6"
+  },
+  "test/curated_contractions_trap.jsonl": {
+   "rows": 17,
+   "sha256": "b4101fed57642a761ddbd8098be44ec03a897a8e6bf1514dc7e2bf549057a360"
+  },
+  "test/curated_lone_i.jsonl": {
+   "rows": 16,
+   "sha256": "d1374b5c760812c2161e415f3a05cc6a1750467846c5ca8da034c2fb1eb221d8"
+  },
+  "test/curated_misspell_curated.jsonl": {
+   "rows": 90,
+   "sha256": "88dac5f386e1c59402d06b74092f5be9e2087ef1c592d331223fa32944317dd7"
+  },
+  "test/curated_textspeak.jsonl": {
+   "rows": 21,
+   "sha256": "23687f7ca2ac6eac585bef7c73acbc629a5ed4d53fac3979fa00626b127192fe"
+  },
+  "test/gutenberg.nextword.jsonl": {
+   "rows": 1200,
+   "sha256": "66d450e85d293b1ea54009b6a6a3752cfc4b6e015829ca3b84a907caff94f0bc"
+  },
+  "test/gutenberg.prefix.jsonl": {
+   "rows": 800,
+   "sha256": "4ac14ec00530adb4dfe86a39eb641636b3083ebce33e8e6958fdf234f448b7f3"
+  },
+  "test/gutenberg.units.jsonl": {
+   "rows": 600,
+   "sha256": "e21d608e1f064b23ddb1a61cc6f2a15937fd5b8b5b6097dd5322f5ee6a5f2781"
+  },
+  "test/hh_rlhf_helpful.nextword.jsonl": {
+   "rows": 1200,
+   "sha256": "3bf19cb46e98c9d7c8a69de26955578ffb6a60f57f89852a63cfe59f5f3a65c5"
+  },
+  "test/hh_rlhf_helpful.prefix.jsonl": {
+   "rows": 800,
+   "sha256": "4e4dc316a989c65fe1e574959571aee13ec460663574b2b3f8908ae92050d2af"
+  },
+  "test/hh_rlhf_helpful.units.jsonl": {
+   "rows": 500,
+   "sha256": "96269d090f371f94f08daf006f962264a6dfe1e3f4736c52a5f38bb21f26d6ee"
+  },
+  "test/oasst1.nextword.jsonl": {
+   "rows": 1200,
+   "sha256": "749896708610a2be3427433ebe2475655d4055577efdce686abe9bb75c18c29a"
+  },
+  "test/oasst1.prefix.jsonl": {
+   "rows": 800,
+   "sha256": "1c1a69170ec3a2e8e8f7a8ac04e9ce7825abfb3be43a13dae8dc36ef364f0ff9"
+  },
+  "test/oasst1.units.jsonl": {
+   "rows": 500,
+   "sha256": "6d7e2f3a5e7101efd02e191ada4fc4c31941baada2d80be957b69aec6cbe9739"
+  },
+  "test/sms_uci.nextword.jsonl": {
+   "rows": 1200,
+   "sha256": "8795dc509872c1bd020aabf4cdef7a009acf80115bd61c442cbe32ce95aced05"
+  },
+  "test/sms_uci.prefix.jsonl": {
+   "rows": 800,
+   "sha256": "1cb2daeec37cd95a4a62ae2bf04ce74692493308260324fa3eac0d442d618b2e"
+  },
+  "test/sms_uci.units.jsonl": {
+   "rows": 500,
+   "sha256": "79c1ff8f3ebafc7f18b4f772d715a3abe91c7809b8eaab30ce6ccdf04400ab67"
+  },
+  "test/tatoeba_eng.nextword.jsonl": {
+   "rows": 1200,
+   "sha256": "31509b89772af5ca4205df4e4fe3181cd4a670ff167cb13ed3745ac69d077231"
+  },
+  "test/tatoeba_eng.prefix.jsonl": {
+   "rows": 800,
+   "sha256": "c6a76846a0b20f502c20a4f1a8d5445c6a679de3cbb8e892c7d8e175134efe4b"
+  },
+  "test/tatoeba_eng.units.jsonl": {
+   "rows": 500,
+   "sha256": "f74467d0b08855812050cdb1c69458f0f67806abcf752682fd6d2eebe975ac50"
+  }
+ },
+ "salt": "clackpad-pred-bench-v1"
+}

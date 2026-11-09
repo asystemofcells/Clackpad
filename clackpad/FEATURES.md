@@ -4,11 +4,17 @@
 **minSdk** 28 (Android 9) · **compileSdk / targetSdk** 35 (Android 15)
 
 Clackpad is an Android input method (IME) that recreates a split-QWERTY mechanical
-keyboard with an optical trackpad built into the middle of the board. The visible
-keyboard is a single WebView rendering `assets/keyboard.html` onto a fixed
-**1637-unit-wide design canvas** that is scaled to whatever width the window gives
-it; the Kotlin service owns the Android side (InputConnection, sensors, ML, audio,
-haptics, billing) and hands the WebView a JSON config blob.
+keyboard with an optical trackpad built into the middle of the board. Since Wave F
+the default typing surface is a pure Kotlin/Canvas engine (`NativeKeyboardView` /
+`NativeLandscapeKeyboardView`) with no WebView anywhere in the loop, drawing onto
+the same fixed **1637-unit-wide design canvas** (`PortraitGeometry`/`LandportGeometry`
+for the layout maths, `KeycapPainter`/`CasePainter` for the drawing) that is scaled
+to whatever width the window gives it. The original engine — a single WebView
+rendering `assets/keyboard.html` onto that same canvas — stays selectable for one
+release via Settings ▸ Advanced ▸ "Native keyboard" as a fallback. Either way the
+Kotlin service owns the Android side (InputConnection, sensors, ML, audio, haptics,
+billing); with the native engine it drives the board directly, and with the
+WebView engine it hands the WebView a JSON config blob instead.
 
 Everything below is what the app actually does today, taken from the shipping
 source rather than from a roadmap.
@@ -40,11 +46,12 @@ source rather than from a roadmap.
 
 | Piece | File | Role |
 |---|---|---|
-| Keyboard UI | `assets/keyboard.html` (~700 KB) | Every pixel of the keyboard, all layout maths, autocorrect, glide decoding, the tools panel |
-| IME service | `HorizKeebService.kt` | InputConnection, WebView hosting, config push, sensors, speech, ML, clipboard |
-| Settings | `SettingsActivity.kt` | Full configuration UI with a live keyboard preview |
-| Config bridge | `KbConfig.kt` | Builds the same config JSON for the Settings preview |
-| Preview bridge | `PreviewBridge.kt` | No-op JS bridge so the preview renders without a live input field |
+| Keyboard UI (native, default) | `NativeKeyboardView.kt` / `NativeLandscapeKeyboardView.kt` + `PortraitGeometry`/`LandportGeometry`, `KeycapPainter`/`CasePainter`, `NativeToolsPanel` + `ToolsTab*`, `ToolsHost`, `NativeTrackpad`, `ChinDotMatrix`/`KeyLightFx`/`SpaceBarFx` | Every pixel of the keyboard, all layout maths, autocorrect, the tools panel, board lighting — pure Kotlin/Canvas, no WebView |
+| Keyboard UI (legacy fallback) | `assets/keyboard.html` (~700 KB) | The original WebView engine — same feature set, kept for one release behind Settings ▸ Advanced ▸ "Native keyboard" |
+| IME service | `HorizKeebService.kt` | InputConnection, native board hosting (default) or WebView hosting (fallback), config push, sensors, speech, ML, clipboard |
+| Settings | `SettingsActivity.kt` | Full configuration UI with a live keyboard preview (native or WebView, matching the pref) |
+| Config bridge | `KbConfig.kt` | Builds the same config JSON for the Settings preview, and the shared `native_keyboard`/long-press-timing pref helpers both engines read |
+| Preview bridge | `PreviewBridge.kt` | No-op JS bridge so the WebView preview renders without a live input field |
 
 **Rendering model.** The keyboard draws on a 1637-unit canvas and applies a single
 CSS `scale()` to fit the window width. One consequence worth knowing when editing:
@@ -89,6 +96,32 @@ Two thumb halves with the trackpad between them, on a 3200-unit canvas. Two
 arrangements — **console** (curved, thumb-oriented) and **linear** — plus a width
 multiplier (0.7×–1.3×) that the key halves absorb.
 
+**Quick-access buttons:** your Trackpad Row (Settings ▸ Trackpad Row) also shows
+in landscape, as a strip of icon buttons under the suggestion words in the
+centre console (under the suggestion strip in the linear layout). Same icons,
+order and skin as the portrait row; a tap does what the same icon does in
+portrait, holding *tools* opens Float. Shift, Ctrl, Alt and the trackpad are
+the console's own controls, so they are not repeated; Symbols/Punctuation (no
+symbol layer here), One-handed (portrait-only) and Blank (a spacer) are left
+out. More buttons than fit scroll sideways (a chevron shows which way, and a
+button is either shown whole or not at all). Buttons open the Tools Panel over
+the board with its tabs in a side column, so the tab keeps the board's full
+height. That column is the way between tabs here (the buttons are under the
+panel), so it lists every tab, scrolls the open one into view, and shows a
+scroll bar; Back, in its foot, is a 44 dp target and returns to typing. To keep
+two lines of suggestions beside the buttons the suggestion text gives way a
+little (never below 0.85×) on a thin board or at a large Suggestion size; on
+the two thinnest Key Height stops (0.8×, 0.85×) the 44 dp buttons keep their
+height and the suggestions drop to one line instead.
+
+**Clear of the silver trims:** every control of the centre console — the
+suggestion strip, the quick-access buttons, the trackpad, Shift/Ctrl/Alt, the
+mode toggle and the Left/Right Click pads — stands in the band between the
+console frame's top and bottom silver bars, 5–8 design units clear of each,
+with one 8-unit gap between neighbours; in the linear layout the columns stand
+14 units clear of the bar above and the one below. Nothing is drawn over a bar
+at any key height, split, trackpad setting or key style.
+
 ### Function row
 
 A drag-editable strip of up to nine items: `shift`, `sym`, `emoji`, `tools`,
@@ -106,19 +139,54 @@ or one-handed widths. Taps keep each icon's normal action. Three reveal styles:
 
 ### Correction & prediction
 
-- **Autocorrect** with three strengths:
-  - *Gentle* — known typo list only
-  - *Balanced* (default) — plus confident edit-distance-1 corrections
-  - *Aggressive* — plus adjacent-key slips (fat-finger)
-- **Auto-capitalise** at sentence starts, re-evaluated on caret moves
+- **Autocorrect** with three strengths (native engine; measured in `docs/PREDICTION_BENCHMARK.md`):
+  - *Gentle* — the typo list and the apostrophe rules only
+  - *Balanced* (default) — plus a noisy-channel fix: the dictionary word a thumb most plausibly meant
+    (neighbouring key, swapped pair, dropped or doubled letter), applied only when it is clearly the one
+  - *Aggressive* — a wider budget and a lower bar
+- **Apostrophes by context** — `dont`, `im`, `thats` are restored wherever they stand, in a field that
+  asked for no capitals or no suggestions too; `ill`, `lets`, `id`, `its` only after the words that make
+  them contractions; `were`, `well`, `hell` never
+- **Left alone**: names, `iPhone`, words glued to a URL, address, `@handle` or number, any dictionary
+  word; everything in code apps and address / filter fields; in a no-suggestions field everything but
+  the apostrophes; in password and incognito fields, everything
+- **Auto-capitalise** follows what the focused field asks for (sentences, words or characters; a search
+  box or an address field asks for none); the Settings switch can only turn it off. It owns the sentence
+  capital and the lone `i`. The acronym table (`usa` → `USA`) and Microslop have switches of their own,
+  and a contraction fix (`im` → `I’m`, `i'm` → `I'm`) is not a capitalisation, so it happens either way
+- **Editing inside a word** — with the caret between two letters (a tap into `i|m`, a trackpad drag that
+  ends there) the whole word is the unit: the strip echoes and offers the whole token (`I'm`, never the
+  fragment `'m`), a chip replaces all of it (before and after the caret, no extra space) and leaves the
+  caret after it, and an apostrophe typed into a lone `i` that makes `i'm` / `i'll` / `i've` / `i'd`
+  turns it into `I` at once. A space typed inside a word splits it and fixes neither half. The text
+  after the caret is read once, only when the caret lands after a letter, and never in password,
+  no-suggestions or incognito fields; typing itself reads nothing more
+- **Next word and completion** from an on-device n-gram model, with your own vernacular on top
 - **Double-space → period**
 - **Never-correct list** — words autocorrect must leave alone
 - **Personal dictionary** — suggested but never auto-corrected
 - **Undo-correct** — the correction is reversible from the suggestion strip: the
   strip shows the typed word and the fix side by side until you move on, and a
-  single backspace is the fast path back to what you typed
+  single backspace is the fast path back to what you typed. Every strip chip's label reads at 4.5:1
+  or better, the accent-filled one on every accent colour
+- **WebView fallback engine** (`native_keyboard=false`): the old JavaScript corrector, with the
+  context rules for `ill` and `lets` ported; the noisy channel, the casing table and the field gating
+  are native-only
 
 ### Your Vernacular
+
+> **Engine status:** the learning pipeline described below (word-boundary
+> counting, 3-sighting promotion, per-app buckets) lives in `keyboard.html`
+> and runs on the **WebView fallback engine only**. The native engine (the
+> shipping default as of Wave F) does not yet observe or promote new words —
+> see `docs/ARCHITECTURE_NOTES.md` §13.7 for the exact gap. What IS real on
+> native today: the "What Clackpad learned" screen and Settings chip strip
+> read/write the same on-device `learned_words` store, so anything the
+> WebView engine has ever learned stays visible and manageable even while
+> the native engine is active; the spacebar's pause-vernacular flick (pull
+> **up**) is wired for real on native (it just has nothing new to pause
+> learning of yet); the pull-**down** second-language toggle is still a
+> native "coming soon" (see item5-f).
 
 The keyboard learns how *you* write. Words the stock dictionary doesn't know are
 counted at word boundaries; after three sightings they join your suggestions and
@@ -128,9 +196,12 @@ in-jokes are treated as your language rather than typos to stamp out.
 - The lexicon is kept **per language**, and each app builds its own voice: what
   you type most in an app leads that app's suggestions
 - Reverting a correction is itself a signal — the word you put back is learned
-- Nothing is ever learned in password or no-suggestion fields
+- Nothing is ever learned in password or no-suggestion fields, NOR in an app
+  the user has marked "Never learn from this app" in Settings → Privacy
 - Quick toggles live on the spacebar (see below); learned words are listed in
-  Settings and can be forgotten individually or all at once
+  Settings ("What Clackpad learned") and can be forgotten individually,
+  per-phrase, or all at once; a vernacular-only export/merge-import backs the
+  store up separately from a full Settings config
 - Entirely on-device
 
 ### Glide typing
@@ -143,7 +214,9 @@ indexed by first letter, first+last letter and length, so decode stays at
 
 Horizontal swipe across keys is a mutually exclusive choice: **glide-type**
 (default), **swipe-to-delete**, or off. The glide trail has a configurable colour
-and length (0.4× comet → 2.0× ribbon).
+and length (0.4× comet → 2.0× ribbon). A glided word is cased like typed keys: capital first
+letter at a sentence or word start (or with shift), every letter under the caps lock or in a
+field that asks for capital characters.
 
 ### Text intelligence
 
@@ -219,7 +292,7 @@ actually typed on a Latin keyboard, not transliteration tables.
 ### Dictionary & thesaurus
 
 Every word's meaning, synonyms and antonyms, on-device, from **Princeton WordNet
-3.0**: ~78,500 headwords plus 30,586 inflected forms aliased to their base word.
+3.0**: about 50,000 headwords plus 31,000 inflected forms aliased to their base word.
 
 Two ways in:
 
@@ -229,8 +302,11 @@ Two ways in:
 - **The Dictionary tab** in the tools panel — a search box, pre-filled with
   whatever you are typing, for words already committed or never typed at all.
 
-Each entry shows up to three senses with part of speech, the definition,
-synonyms and antonyms. **Tapping a synonym swaps it for the word you are
+Each entry shows every common sense (up to six per part of speech, twelve in all) grouped
+by part of speech, the commonest first, each with its definition, an example sentence,
+synonyms and antonyms. **Define** reads like a dictionary; **Similar** reads like a thesaurus:
+synonym chips under each sense, opposites on their own line and, where a sense has few synonyms,
+related words (tap one to look it up). **Tapping a synonym swaps it for the word you are
 typing** — see a better word, take it. Multi-word synonyms ("crystal clear")
 are reference only, since they cannot cleanly replace a single word.
 
@@ -238,10 +314,12 @@ Inflections resolve without needing to be stored: `wrangled` → wrangle,
 `biggest` → big, `tried` → try, `studies` → study. Regular endings are peeled
 back and retried, so forms no bundled list would carry still work.
 
-The data is sharded by first letter (`assets/defs/a.txt` … `z.txt`, 6.4 MB
-total, ~2.3 MB in the download). A lookup fetches only the letter it needs and
-the last three stay cached, so checking one word costs ~250 KB of parse rather
-than the whole corpus.
+The data is sharded by first letter (`assets/defs/a.txt` … `z.txt`, 10.9 MB
+total, ~4.2 MB in the download). A lookup reads only the letter it needs and
+the last three stay cached; the shard is searched in place rather than parsed
+(a cold lookup is a few milliseconds). Rebuilt from the full WordNet 3.0 by
+`scripts/build_wordnet_defs.py` — see `docs/DICTIONARY_DATA.md`. The Settings
+Live Preview shows the same definition sheet over its board.
 
 ---
 
@@ -283,7 +361,10 @@ keyboard falls back silently.
 - **Trackball chrome:** silver, gold, rose, blue (plus marble and glowing
   finishes under Pro)
 - **Precision bloom:** the dot-grid glow can scope to the whole keyboard or just
-  the pad
+  the pad, or be switched off. Dragging a finger across the portrait pad makes it
+  grow (2.4x for the whole-keyboard scope, 3.2x for the gridlined pad, or your
+  own "Bloom size" from 1.5x to 4x) once the finger has moved a few dp; a plain
+  tap does not grow it. Cursor speed is the same as without the growth
 - **Spacing:** independent gaps above and below the trackpad row
 - **Discreet mode** *(holo style only):* the pad dissolves into the case — faint
   grid lines, no rim
@@ -308,11 +389,14 @@ select-all, hide keyboard, emoji, tools panel, or one-handed mode.
 
 - Spacebar pull right → `,`, pull left → `.`; pull **down** toggles the second
   suggestion language, pull **up** pauses your vernacular in the current app.
-  Pulling slides the keycap physically aside to reveal an accent-coloured well
-  with the glyph for what the pull will do, brightening once past the trigger
-  point. Optional etched status glyphs (`EN·HI`, `✱`) can be left on the cap.
+  Pulling slides the keycap aside — inside the key's own outline, which never
+  changes shape — to reveal an accent-coloured well with the glyph for what the
+  pull will do, brightening once past the trigger point. Optional etched status
+  glyphs (`EN·HI`, `✱`) can be left on the cap.
+  On the native engine, pull **up** (pause vernacular) is real; pull **down**
+  (second language) is still a "coming soon" placeholder — see item5-f.
 - Swipe across keys → glide type, or wipe to delete
-- Swipe up/down on a clipboard card → paste / forget
+- Swipe up on a clipboard card → paste; swipe down arms it (red bin bar), swipe down again or tap the bar → forget
 - Long-press the one-handed icon → flip side
 
 ---
@@ -321,6 +405,17 @@ select-all, hide keyboard, emoji, tools panel, or one-handed mode.
 
 A full-keyboard overlay with a bottom navigation bar. Ten tabs; the fixed bar
 shows seven of them, user-chosen.
+
+### Jot — save as note, and the Notes app section
+Jotpad turns a passing thought into a note without leaving the app you are in (WhatsApp, Claude, anything). Everything stays on the device as plain Markdown files; see [docs/JOTPAD.md](../docs/JOTPAD.md).
+- **Save field as note** — one tap on the Jot tab (or hold the `jot` Trackpad Row icon, or tap **Note** in the trackpad edit sheet) saves the selection, else the whole field. The field is never changed unless you switch on **Also clear field** (off by default). A confirmation with **Undo** follows (Undo also puts back text the capture cleared).
+- **Quick jot** — type a NEW idea into the strip band instead of the field (the board's query mode, `KeyboardSearchKind.JOT`); **Save ✓** or Enter files it. ✕ / Back on typed text asks *Discard / Keep typing*, and a forced close (field change, panel) saves the buffer rather than losing it.
+- **Private fields are refused** — password, incognito, no-suggestions and "never learn" apps: nothing is read or captured.
+- **Notes screen** (Settings ▸ Notes, launcher shortcuts): newest-first by day with search and `#tags`, long-press to delete with Undo, a **List | Graph** toggle. **Graph** reuses the shared word-graph page: `[[links]]`, shared `#tags` and "split from" draw it by themselves.
+- **Editor + files** — minimal autosaving editor with a links strip, monospace toggle, share, split-selection-to-note, export as `.md`. Open `.txt`/`.md` from the Notes screen, a file manager, or Share-to-Clackpad (text too); an opened file keeps its name and can be saved back.
+
+### Analytics & Trends — the app's third section
+The app has three sections and three reasons to come back to it: **Customization**, **Dictionary & Thesaurus** and **Analytics & Trends**, side by side as a band of tiles at the top of Config's home (the launcher, deep links, shortcuts and file import still land on Config). Analytics shows, on this phone only, only if you turn it on: typing speed (daily WPM, best burst, trend), your typing-test and typing-game results, your most-used words and a **word graph** (the shared word-graph page: bigger = typed more, mistakes linked to the word autocorrect made of them), your most common spelling mistakes ("autocorrect fixes it 93% of the time; you reverted it twice"), what you keep looking up (a tip after 3 lookups in 7 days: *Add to my words / Save as note / Snooze / Dismiss*), the apps you type in (name and icon, no usage-access permission), your language spread, your own words, slang, shortcuts and emoji, streaks and keystrokes saved. Export JSON/CSV; delete everything any time; never recorded in private fields or never-learn apps; not backed up. An optional switch lets suggestions and the on-device AI use your frequent words. See [docs/ANALYTICS.md](../docs/ANALYTICS.md).
 
 ### Navigation layouts
 
@@ -335,8 +430,8 @@ The accent key at the left end is **Back** (166 × 175 units, near-square with a
 
 | Tab | What it does |
 |---|---|
-| **Clipboard** | Coverflow of clip history. Cards overlap with geometric depth falloff (0.70× per position). Tap or swipe up to paste, swipe down to forget. Everything stays on-device. |
-| **GIFs** | Your imported GIFs by default. Optional online search via your own free Tenor key — nothing embedded, no request without explicit opt-in. |
+| **Clipboard** | Coverflow of clip history. Cards overlap with geometric depth falloff (0.70× per position). Tap or swipe up to paste. Swipe down arms a card (it dims and shows a red bin bar); swipe down again, or tap the bar, to forget it; tap the card to call it off. Everything stays on-device. |
+| **GIFs** | Your imported GIFs by default, plus 16 starter GIFs bundled in the app and copied into **My GIFs** on first run (they live below your own, are searchable by title and keyword, and can be deleted like any other; a deleted one never comes back — see `docs/DEFAULT_GIFS.md`). Optional online search via your own free Tenor key — nothing embedded, no request without explicit opt-in. |
 | **Symbols** | Categorised symbol picker |
 | **AI** | Rephrase · Shorten · Formal · Casual · Fix grammar · Translate. Preview then insert. |
 | **Transform** | 17 text operations in three groups — **Case:** UPPERCASE, lowercase, Title Case, camelCase, PascalCase, snake_case, kebab-case, CONSTANT_CASE · **Lines:** trim whitespace, sort, dedupe, join · **Encode/Decode:** URL encode/decode, Base64 encode/decode, JSON pretty-print |
@@ -508,7 +603,13 @@ Also included:
   and never fires when there's no live input connection.
 - **Password/username generator** with a length slider
 - **Clipboard history** with per-item delete and clear-all
-- **Cross-promo** to other apps from the same maker, as a coverflow
+- **The house** — About lists the whole asystemofcells suite (15 apps, grouped by the
+  site's four cell types, each with the site's one-liner and status, tap to open its page in
+  the browser) from a bundled, dated list; nothing is fetched. A small Google Play row shows
+  each app's store state (and a rating only if one is recorded, none today). See
+  `docs/BRANDING.md`.
+- **Licences & attribution** — a compact list (six collapsible groups, one row per
+  component) with each full licence text one tap away in a bottom sheet
 
 ---
 

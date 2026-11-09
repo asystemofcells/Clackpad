@@ -1,0 +1,8 @@
+CC-CEDICT (Chinese dictionary)
+
+Chinese dictionary data is from CC-CEDICT, used under CC BY-SA 4.0 (declared in the distributed
+file's own header). Source: https://www.mdbg.net/chinese/dictionary?page=cc-cedict
+
+The bundled Chinese corpus is a reformatted subset of CC-CEDICT: entries whose simplified
+headword is four characters or fewer, with pinyin converted from tone numbers to tone marks.
+Share-alike applies to the data files, which remain available under their original licence.

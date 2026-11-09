@@ -2,13 +2,24 @@
 
 A tactile, physical-style split QWERTY keyboard with metallic keycaps, a
 prediction "fret" strip, an optional joystick and an optical trackpad/trackball.
-Built as an Android InputMethodService backed by a WebView.
+Built as an Android InputMethodService. Since Wave F the default typing
+surface is a pure Kotlin/Canvas engine with no WebView anywhere in the loop;
+the original WebView engine (`keyboard.html`) stays selectable for one
+release via Settings ▸ Advanced ▸ "Native keyboard" as a fallback.
 
 ## Architecture
 
 ```
 HorizKeebService (InputMethodService)
-  └── WebView  ←→  keyboard.html  (Hyle design, full interaction)
+  ├── native_keyboard ON (default) — pure Kotlin/Canvas, no WebView
+  │     ├── NativeKeyboardView / NativeLandscapeKeyboardView (the board itself)
+  │     ├── PortraitGeometry / LandportGeometry             (layout math)
+  │     ├── KeycapPainter / CasePainter                     (drawing)
+  │     ├── NativeToolsPanel + ToolsTab* + ToolsHost         (clipboard/emoji/AI/macros/…)
+  │     ├── NativeTrackpad                                  (cursor control)
+  │     └── ChinDotMatrix / KeyLightFx / SpaceBarFx          (board lighting + animations)
+  │
+  └── native_keyboard OFF (legacy fallback) — WebView  ←→  keyboard.html
         └── JavascriptInterface "AndroidBridge"
               ├── commitText(char)          → InputConnection.commitText
               ├── deleteBack()              → deleteSurroundingText(1,0)

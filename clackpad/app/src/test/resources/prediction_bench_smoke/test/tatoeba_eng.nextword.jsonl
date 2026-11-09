@@ -1,0 +1,24 @@
+{"id":"tatoeba_eng:test:194#4","src":"tatoeba_eng","slice":"conv","doc":"tt2753410","ctx":"is it like ","gold":"living","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":483}
+{"id":"tatoeba_eng:test:26#6","src":"tatoeba_eng","slice":"conv","doc":"tt13294628","ctx":"your trouser pocket. ","gold":"Where","i":6,"sb":true,"kind":"plain","in_dict":true,"rank":102}
+{"id":"tatoeba_eng:test:376#1","src":"tatoeba_eng","slice":"conv","doc":"tt5146878","ctx":"I ","gold":"don't","i":1,"sb":false,"kind":"contraction","in_dict":true,"rank":65}
+{"id":"tatoeba_eng:test:64#5","src":"tatoeba_eng","slice":"conv","doc":"tt6778654","ctx":"he knows what ","gold":"he's","i":5,"sb":false,"kind":"contraction","in_dict":true,"rank":218}
+{"id":"tatoeba_eng:test:405#3","src":"tatoeba_eng","slice":"conv","doc":"tt9097174","ctx":"There's absolutely no ","gold":"reason","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":460}
+{"id":"tatoeba_eng:test:170#26","src":"tatoeba_eng","slice":"conv","doc":"tt780465","ctx":"or even three ","gold":"or","i":26,"sb":false,"kind":"plain","in_dict":true,"rank":25}
+{"id":"tatoeba_eng:test:27#0","src":"tatoeba_eng","slice":"conv","doc":"tt296710","ctx":"","gold":"He","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":19}
+{"id":"tatoeba_eng:test:337#0","src":"tatoeba_eng","slice":"conv","doc":"tt12052623","ctx":"","gold":"So","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":30}
+{"id":"tatoeba_eng:test:293#3","src":"tatoeba_eng","slice":"conv","doc":"tt6267486","ctx":"Tom asked Mary ","gold":"what","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":43}
+{"id":"tatoeba_eng:test:200#12","src":"tatoeba_eng","slice":"conv","doc":"tt11593662","ctx":"to my flowers?\" \"","gold":"Flowers","i":12,"sb":true,"kind":"plain","in_dict":true,"rank":2259}
+{"id":"tatoeba_eng:test:250#2","src":"tatoeba_eng","slice":"conv","doc":"tt25709","ctx":"Pollution has ","gold":"a","i":2,"sb":false,"kind":"plain","in_dict":false,"rank":-1}
+{"id":"tatoeba_eng:test:9#4","src":"tatoeba_eng","slice":"conv","doc":"tt8171225","ctx":"have been honest ","gold":"with","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":11}
+{"id":"tatoeba_eng:test:258#8","src":"tatoeba_eng","slice":"conv","doc":"tt8015898","ctx":"changed my own ","gold":"mind","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":363}
+{"id":"tatoeba_eng:test:393#4","src":"tatoeba_eng","slice":"conv","doc":"tt10147309","ctx":"will be prosecuted ","gold":"to","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:349#7","src":"tatoeba_eng","slice":"conv","doc":"tt12873880","ctx":"lot of money ","gold":"right","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":110}
+{"id":"tatoeba_eng:test:253#2","src":"tatoeba_eng","slice":"conv","doc":"tt6970288","ctx":"I don't ","gold":"understand","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":411}
+{"id":"tatoeba_eng:test:497#1","src":"tatoeba_eng","slice":"conv","doc":"tt5737487","ctx":"CBS ","gold":"should","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":104}
+{"id":"tatoeba_eng:test:308#10","src":"tatoeba_eng","slice":"conv","doc":"tt12610284","ctx":"serious topic as ","gold":"serious","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":807}
+{"id":"tatoeba_eng:test:201#0","src":"tatoeba_eng","slice":"conv","doc":"tt326805","ctx":"","gold":"The","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:51#0","src":"tatoeba_eng","slice":"conv","doc":"tt28071","ctx":"","gold":"Medical","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":689}
+{"id":"tatoeba_eng:test:387#5","src":"tatoeba_eng","slice":"conv","doc":"tt11645120","ctx":"silent the whole ","gold":"time","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":57}
+{"id":"tatoeba_eng:test:384#12","src":"tatoeba_eng","slice":"conv","doc":"tt14066280","ctx":"resolve it without ","gold":"delay","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":3570}
+{"id":"tatoeba_eng:test:134#11","src":"tatoeba_eng","slice":"conv","doc":"tt10465442","ctx":"your mother-in-","gold":"law","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":316}
+{"id":"tatoeba_eng:test:259#6","src":"tatoeba_eng","slice":"conv","doc":"tt10611892","ctx":"soul to have ","gold":"to","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":1}

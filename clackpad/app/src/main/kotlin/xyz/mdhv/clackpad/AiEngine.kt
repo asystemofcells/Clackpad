@@ -62,6 +62,27 @@ class AiEngine private constructor(appContext: Context) {
         )
     }
 
+    /** aipredict-leaks-smartreply-client — [smartReply] used to call
+     *  `SmartReply.getClient()` fresh on every invocation and never close
+     *  it; `SmartReplyGenerator` is `Closeable` and holds native/model
+     *  resources, so that was fine only while the only call sites were rare,
+     *  explicit user actions (the AI-complete chip tap, the tools panel).
+     *  Now that [smartReply] also backs the automatic REST-state prediction
+     *  in `NativeTypingEngine.candidates()` — reached after every committed
+     *  word — a fresh, unclosed generator per call would leak one per word
+     *  typed for the life of the IME process. One lazily-created instance,
+     *  reused for every call and released once from [closeSmartReply] at
+     *  service teardown. A plain nullable + manual lazy-init (rather than
+     *  `by lazy`, which [rewriter]/[proofreader] use) so [closeSmartReply]
+     *  can tell "never created" apart from "created" without reflection,
+     *  and so closing it actually clears the slot instead of leaving a
+     *  `by lazy` delegate that would just silently recreate on next use. */
+    @Volatile private var smartReplyClientRef: com.google.mlkit.nl.smartreply.SmartReplyGenerator? = null
+    private fun smartReplyClient(): com.google.mlkit.nl.smartreply.SmartReplyGenerator =
+        smartReplyClientRef ?: synchronized(this) {
+            smartReplyClientRef ?: SmartReply.getClient().also { smartReplyClientRef = it }
+        }
+
     /** Per-output-type rewriter (REPHRASE/SHORTEN/PROFESSIONAL/FRIENDLY/ELABORATE). */
     private fun rewriterFor(type: Int): Rewriter =
         Rewriting.getClient(
@@ -130,11 +151,10 @@ class AiEngine private constructor(appContext: Context) {
         val text = precedingText.trim()
         if (text.isEmpty()) { onResult(emptyList()); return }
         runCatching {
-            val client = SmartReply.getClient()
             // Treat the user's text as the incoming message so the model proposes
             // a natural continuation/reply. Timestamp is fixed (no clock dependency).
             val convo = listOf(TextMessage.createForRemoteUser(text, 0L, "u"))
-            client.suggestReplies(convo)
+            smartReplyClient().suggestReplies(convo)
                 .addOnSuccessListener { res: SmartReplySuggestionResult ->
                     if (res.status == SmartReplySuggestionResult.STATUS_SUCCESS)
                         onResult(res.suggestions.map { it.text }.take(3))
@@ -142,6 +162,17 @@ class AiEngine private constructor(appContext: Context) {
                 }
                 .addOnFailureListener { onResult(emptyList()) }
         }.onFailure { onResult(emptyList()) }
+    }
+
+    /** Releases the shared SmartReply client if one was ever created, and
+     *  clears the slot so a stray call after teardown creates (and leaks) a
+     *  fresh one rather than throwing on a closed instance. Call once from
+     *  the IME's own teardown (`HorizKeebService.onDestroy`). */
+    fun closeSmartReply() {
+        synchronized(this) {
+            smartReplyClientRef?.let { runCatching { it.close() } }
+            smartReplyClientRef = null
+        }
     }
 
     // ── capability detection ────────────────────────────────────────────────

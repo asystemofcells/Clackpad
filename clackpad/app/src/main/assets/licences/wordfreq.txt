@@ -1,0 +1,7 @@
+wordfreq and english-words
+
+The word frequency list (dict_full_en.txt) is derived from wordfreq
+(https://github.com/rspeer/wordfreq), distributed under the Apache License 2.0
+(https://www.apache.org/licenses/LICENSE-2.0), filtered against the Webster's Second and
+GCIDE word lists distributed with the english-words package
+(https://pypi.org/project/english-words/), which are in the public domain.

@@ -11,6 +11,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -23,6 +24,7 @@ import androidx.core.view.WindowInsetsControllerCompat
  * the cross-promo deep links. Fully offline.
  */
 class GameActivity : Activity() {
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLocale.wrap(base))
 
     private lateinit var web: WebView
 
@@ -50,9 +52,32 @@ class GameActivity : Activity() {
         web = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            // file:///android_asset/ is unaffected by these two; nothing else on disk or in a provider is reachable.
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
             setBackgroundColor(0xFF070611.toInt())
             isHapticFeedbackEnabled = false
             addJavascriptInterface(GameBridge(this@GameActivity), "GameBridge")
+            // FIX-CRASHES F6 — this WebView had no WebViewClient at all, so it
+            // inherited the default onRenderProcessGone → `return false`, whose
+            // documented consequence is that the framework kills the app process.
+            // That process is the IME's too (no android:process in the manifest,
+            // and all four WebViews share one renderer), so a renderer death in
+            // the game took the keyboard down with it. Returning true keeps the
+            // process alive; the game is disposable, so it closes itself.
+            webViewClient = object : WebViewClient() {
+                override fun onRenderProcessGone(
+                    view: WebView?, detail: android.webkit.RenderProcessGoneDetail?
+                ): Boolean {
+                    android.util.Log.w("Clackpad",
+                        "Renderer gone in GameActivity; closing screen, keeping process alive")
+                    runCatching { (view?.parent as? android.view.ViewGroup)?.removeView(view); view?.destroy() }
+                        .onFailure { android.util.Log.w("Clackpad", "dead game WebView teardown failed", it) }
+                    runCatching { finish() }
+                        .onFailure { android.util.Log.w("Clackpad", "GameActivity finish() failed after renderer death", it) }
+                    return true
+                }
+            }
             loadUrl("file:///android_asset/game.html")
         }
         setContentView(web)
@@ -81,6 +106,15 @@ class GameActivity : Activity() {
             val p = act.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
             KbConfig.buildPreviewJson(p)
         }.getOrDefault("{}")
+
+        /** A finished run of the game, for Analytics & Trends (kept only while analytics is on; the collector checks that). */
+        @JavascriptInterface
+        fun reportRun(score: Int, wpm: Int, accuracy: Int, seconds: Int) {
+            runCatching {
+                AnalyticsCollector.get(act).testResult("game", wpm.toDouble(), wpm.toDouble(), accuracy.toDouble().coerceIn(0.0, 100.0),
+                    seconds.toDouble(), score.toLong())
+            }
+        }
 
         @JavascriptInterface
         fun vibrate(type: String) {
@@ -114,8 +148,8 @@ class GameActivity : Activity() {
             val url = when (which) {
                 "animalcules" -> "https://animalcules.app"
                 "wallpaper"   -> "https://animalcules.app"
-                "studio"      -> "https://mdhv.xyz"
-                else          -> "https://mdhv.xyz"
+                "studio"      -> HouseBrand.SITE
+                else          -> HouseBrand.SITE
             }
             try {
                 act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {

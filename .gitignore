@@ -52,6 +52,14 @@ secrets.properties
 
 # Built APKs/AABs are release artifacts, never repo content — they are
 # published via the build-apk-release workflow (GitHub Release), not committed.
+#
+# These two lines were here all along and did nothing for the two files that
+# mattered: clackpad/releases/clackpad-1.2.0-vc49.apk (98,338,346 B) and .aab
+# (78,192,908 B) were committed BEFORE the rule existed, and gitignore only
+# ever applies to untracked files. DEBLOAT D1 ran `git rm --cached` on both, so
+# the rule finally binds. The blobs stay in git history — rewriting a published
+# branch is the owner's call, not a cleanup's — so this shrinks future
+# checkouts, not the existing pack.
 *.apk
 *.aab
 
@@ -66,3 +74,18 @@ web-config/verification-p3/
 # Phase 4 (custom row/column grid editor) Playwright verification screenshots —
 # same reasoning as verification-p1/ above.
 web-config/verification-p4/
+web-config/verification-dict/
+
+# Multilingual dictionary Playwright verification (screenshots + the local
+# playwright symlink) — local proof-of-work only, same reasoning as
+# verification-p1/ above.
+web-config/verification-dict-multi/
+
+# Upstream download cache for scripts/build_multilang_dict.sh — gigabytes of
+# third-party source archives, re-fetchable at any time, never committed.
+build/mldict-cache/
+
+# item10-l — scripts/build_studio.mjs's output, the GitHub Pages deploy
+# artifact for the web configurator. Rebuilt by CI on every deploy; never
+# committed.
+/dist/

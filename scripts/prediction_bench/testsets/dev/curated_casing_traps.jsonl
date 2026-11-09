@@ -1,0 +1,14 @@
+{"id":"ctr1","set":"casing_traps","typed":"march forward and keep going","expected":"March forward and keep going"}
+{"id":"ctr3","set":"casing_traps","typed":"pay the bill today","expected":"Pay the bill today"}
+{"id":"ctr5","set":"casing_traps","typed":"a grace period applies","expected":"A grace period applies"}
+{"id":"ctr11","set":"casing_traps","typed":"that is a joy to see","expected":"That is a joy to see"}
+{"id":"ctr12","set":"casing_traps","typed":"pat the dog gently","expected":"Pat the dog gently"}
+{"id":"ctr13","set":"casing_traps","typed":"the amazon is a long river","expected":"The amazon is a long river"}
+{"id":"ctr14","set":"casing_traps","typed":"he drove a jaguar once","expected":"He drove a jaguar once"}
+{"id":"ctr15","set":"casing_traps","typed":"turkey for dinner tonight","expected":"Turkey for dinner tonight"}
+{"id":"ctr19","set":"casing_traps","typed":"the sun will rise","expected":"The sun will rise"}
+{"id":"ctr20","set":"casing_traps","typed":"i read a good book","expected":"I read a good book"}
+{"id":"ctr22","set":"casing_traps","typed":"the new bill passed","expected":"The new bill passed"}
+{"id":"ctr23","set":"casing_traps","typed":"a long march home","expected":"A long march home"}
+{"id":"ctr24","set":"casing_traps","typed":"she can mark the paper","expected":"She can mark the paper"}
+{"id":"ctr26","set":"casing_traps","typed":"faith is a strange thing","expected":"Faith is a strange thing"}

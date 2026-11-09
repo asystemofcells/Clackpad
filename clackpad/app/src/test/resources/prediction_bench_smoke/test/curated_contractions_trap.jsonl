@@ -1,0 +1,10 @@
+{"id":"ct0","set":"contractions_trap","typed":"i feel ill today","expected":"I feel ill today"}
+{"id":"ct3","set":"contractions_trap","typed":"the company changed its name","expected":"The company changed its name"}
+{"id":"ct4","set":"contractions_trap","typed":"we were there yesterday","expected":"We were there yesterday"}
+{"id":"ct5","set":"contractions_trap","typed":"they were happy","expected":"They were happy"}
+{"id":"ct7","set":"contractions_trap","typed":"he is well again","expected":"He is well again"}
+{"id":"ct11","set":"contractions_trap","typed":"she lets the dog out","expected":"She lets the dog out"}
+{"id":"ct12","set":"contractions_trap","typed":"he lets me borrow it","expected":"He lets me borrow it"}
+{"id":"ct14","set":"contractions_trap","typed":"they plan to wed next year","expected":"They plan to wed next year"}
+{"id":"ct15","set":"contractions_trap","typed":"the tool shed is full","expected":"The tool shed is full"}
+{"id":"ct16","set":"contractions_trap","typed":"get well soon","expected":"Get well soon"}

@@ -807,6 +807,7 @@ function gameOver(){
     'Score <b style="color:var(--accent)">'+G.score+'</b> · '+
     liveWpm()+' WPM · '+liveAcc()+'% accuracy';
   document.getElementById('over').classList.remove('hidden');
+  try { if (B && B.reportRun) B.reportRun(G.score|0, liveWpm()|0, liveAcc()|0, Math.round((G.lastT-G.t0)/1000)|0); } catch(e) {}
 }
 
 /* mode toggle */
