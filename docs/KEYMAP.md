@@ -1,0 +1,76 @@
+# Keymap format: layers (`clackpad-keymap/1`)
+
+A keymap is an ordered list of **layers**; each layer is a grid of **key actions**. It is what the web Studio's Layers tab edits
+and what the keyboard renders and runs. One JSON file, plain text, on-device, no telemetry.
+
+```json
+{
+  "schema": "clackpad-keymap/1",
+  "name": "My layout",
+  "layers": [
+    { "id": "base", "name": "Base", "rows": null },
+    { "id": "fn", "name": "Fn", "rows": [
+        ["1","2","3","4","5","6","7","8","9","0"],
+        ["!","@","#","$","%","^","&","*","(",")"],
+        ["trans","trans","trans","trans","trans","trans","trans","trans","tg:fn","bksp"]
+    ] }
+  ]
+}
+```
+
+## Layers
+
+- 1 to 8 layers. `id` is `[a-z][a-z0-9_-]{0,15}`, unique. `name` is optional (24 characters).
+- The **first layer is home**: what the board shows when nothing is active. `rows: null` there means *the live board*: today's
+  `layout` + `layout_geometry` + `custom_grid`, untouched. Every existing user is therefore unaffected until they opt in. Only the home
+  layer may be `null`; every other layer has rows.
+- `rows` is 1 to 8 rows of 1 to 12 cells. Rows may be ragged; a short row leaves its trailing cells empty. The grid is divided evenly
+  over the same area the three letter rows use (the way a custom grid is).
+- If the home layer has explicit rows, it must hold each letter A-Z **exactly once** (so glide, autocorrect and the dictionary keep
+  working). Other layers have no such rule.
+
+## Cells
+
+Every cell is a string.
+
+| Cell | Meaning |
+|---|---|
+| `""` | no key in this slot |
+| `none` | a key that does nothing |
+| `trans` | whatever the **home** layer has at the same row and column (blank on the home layer itself, or when home is the live board) |
+| `A`..`Z` | a letter key: follows Shift/caps like a base-board letter |
+| any other single character | typed literally: `1`, `!`, `é`, an emoji. Not controls, spaces or zero-width characters |
+| `space` `bksp` `enter` `shift` `tools` `sym` `ctrl` `alt` | the board's own action of that name. Adjacent `space` cells in a row make one wide bar |
+| `comma` `period` `question` `exclaim` `apostrophe` `colon` `semicolon` `hyphen` `at` `hash` | the punctuation key of that name |
+| `mo:ID` | layer `ID` **while held** |
+| `tg:ID` | toggle layer `ID` on or off |
+| `to:ID` | switch to layer `ID` and stay |
+| `osl:ID` | layer `ID` for the **next key only** |
+
+Reserved for a later `/1` addition (an older app reads them as blank): chords, tap/hold, snippet and macro actions, extension actions.
+
+## Repairs and errors
+
+A bad **cell** (unknown word, a layer that does not exist, `mo:`/`osl:`/`to:` of its own layer, a non-string) is never fatal: it becomes
+`""` and is counted. A bad **structure** is an error and the keymap is not used (the keyboard keeps the live board): `too_large`
+(over 32768 characters), `not_json`, `schema`, `name`, `layers_count`, `layer_shape`, `layer_id`, `layer_dup`, `layer_name`,
+`rows_required`, `rows_shape`, `base_letters_dup`, `base_letters_missing`, `no_exit`.
+
+**No way out is an error.** A layer reached by `to:` or `tg:` stays until left, so it must contain a `to:` (to any other layer) or a
+`tg:` of itself. `mo:` and `osl:` return by themselves and need none. The app also returns to the home layer whenever the keyboard is
+hidden or a new field starts, so a keymap can never strand someone on a layer.
+
+## Where it lives
+
+- Pref `keymap_v1` (string: the canonical JSON) and `keymap_on` (boolean, default off). Both travel in the normal settings export,
+  `{"clackpad_config":1,"prefs":{"keymap_v1":{"t":"S","v":"…"}}}`, and are validated on read.
+- A standalone file, `*.cpkeymap.json`, for sharing one layout without a whole settings export. It is exactly the JSON above.
+- The canonical text is compact, fixed key order, empty names omitted, every cell a string. Parsing it again changes nothing.
+
+## Code and tests
+
+- `clackpad/app/.../KeymapModel.kt`: the Android-free reference (parse, validate, canonicalize, `resolve`).
+- `web-config/shared/keymap.js`: the web twin.
+- `clackpad/keymap-spec/fixtures/cases.json`: shared cases with the exact expected result. Run by `tests/keymap.test.js` and
+  `KeymapModelTest.kt`. **Change a rule in both files and the fixtures in one commit.**
+- `clackpad/keymap-spec/clackpad-keymap.schema.json`: structure only, for editors.
