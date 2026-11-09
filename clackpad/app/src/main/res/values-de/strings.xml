@@ -848,4 +848,14 @@
     <string name="numpad_haptic_click">Klick</string>
     <string name="numpad_haptic_thock">Thock</string>
     <string name="numpad_preview_desc">Vorschau der Tastatur. Tippe auf eine Taste, um die Haptik zu testen.</string>
+    <string name="s_layers_keymap">Ebenen-Tastenbelegung</string>
+    <string name="s_keymap_imported">Ebenen importiert und eingeschaltet.</string>
+    <string name="keymap_a11y_inert">Nicht belegte Taste</string>
+    <string name="keymap_a11y_sym">Symbole</string>
+    <string name="keymap_a11y_ctrl">Strg</string>
+    <string name="keymap_a11y_alt">Alt</string>
+    <string name="keymap_a11y_layer_mo">Ebene %1$s, nur nächste Taste</string>
+    <string name="keymap_a11y_layer_tg">Ebene %1$s umschalten</string>
+    <string name="keymap_a11y_layer_to">Zu Ebene %1$s wechseln</string>
+    <string name="keymap_a11y_layer_osl">Ebene %1$s für die nächste Taste</string>
 </resources>

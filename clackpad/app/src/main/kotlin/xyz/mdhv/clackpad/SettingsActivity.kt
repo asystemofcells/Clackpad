@@ -1591,6 +1591,10 @@ class SettingsActivity : Activity() {
         add(sectionHeader(getString(R.string.s_custom_grid), d, "Every letter must be placed exactly once, or the board falls back to Staggered. Space, Enter, Backspace and Shift are movable too; any you leave out go to their default spot."))
         addOpt(customGridEditor(d))
 
+        // Layers (docs/KEYMAP.md): the keymap itself is authored in the web Studio and arrives with a settings import or as a
+        // standalone keymap file through the same Import picker; this switch turns it on and off.
+        add(boolCar(getString(R.string.s_layers_keymap), "keymap_on", false, d))
+
         add(boolCar(getString(R.string.s_uppercase_keycaps), "caps_on_keys", true, d))
 
         add(carSelect(getString(R.string.s_action_enter_key), "enter_action", "auto", listOf(
@@ -9847,6 +9851,13 @@ class SettingsActivity : Activity() {
             if (IntentGuards.isOwnPrivateFile(dataDir, uri.scheme, uri.path)) { toast("Not a Clackpad config."); return }
             val text = contentResolver.openInputStream(uri)?.use { IntentGuards.readTextBounded(it) }
             if (text == null) { toast("That file is too large to be a Clackpad config."); return }
+            // A standalone layers keymap (docs/KEYMAP.md, `.cpkeymap.json`): stored in its canonical form and switched on.
+            KeymapModel.parse(text).takeIf { it.ok }?.let { km ->
+                prefs.edit().putString("keymap_v1", km.canonical).putBoolean("keymap_on", true).apply()
+                toast(getString(R.string.s_keymap_imported))
+                recreate()
+                return
+            }
             if (!applyConfigJsonText(text)) { toast("Not a Clackpad config."); return }
             toast("Settings restored.")
             recreate()

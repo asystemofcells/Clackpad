@@ -848,4 +848,14 @@
     <string name="numpad_haptic_click">क्लिक</string>
     <string name="numpad_haptic_thock">थॉक</string>
     <string name="numpad_preview_desc">कीपैड का पूर्वावलोकन। हैप्टिक आज़माने के लिए कोई कुंजी दबाएँ।</string>
+  <string name="s_layers_keymap">लेयर कीमैप</string>
+  <string name="s_keymap_imported">लेयर आयात हो गईं और चालू हैं।</string>
+  <string name="keymap_a11y_inert">अनिर्धारित कुंजी</string>
+  <string name="keymap_a11y_sym">प्रतीक</string>
+  <string name="keymap_a11y_ctrl">कंट्रोल</string>
+  <string name="keymap_a11y_alt">ऑल्ट</string>
+  <string name="keymap_a11y_layer_mo">%1$s लेयर, केवल अगली कुंजी</string>
+  <string name="keymap_a11y_layer_tg">%1$s लेयर टॉगल करें</string>
+  <string name="keymap_a11y_layer_to">%1$s लेयर पर जाएँ</string>
+  <string name="keymap_a11y_layer_osl">अगली कुंजी के लिए %1$s लेयर</string>
 </resources>

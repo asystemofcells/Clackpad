@@ -67,6 +67,13 @@ hidden or a new field starts, so a keymap can never strand someone on a layer.
 - A standalone file, `*.cpkeymap.json`, for sharing one layout without a whole settings export. It is exactly the JSON above.
 - The canonical text is compact, fixed key order, empty names omitted, every cell a string. Parsing it again changes nothing.
 
+## In the app
+
+Settings > Keys & Layout > **Layers keymap** switches it on. The keymap arrives with a settings import, or as a standalone `.cpkeymap.json`
+through the same Import picker (stored canonical and switched on). Layers are portrait only for now; landscape keeps the live board.
+The app returns to the home layer when the keyboard is hidden, on a new field and when settings change. Glide typing is off on a non-home
+layer. A screen reader's click on a `mo:` key acts as a one-shot layer, since a click cannot hold.
+
 ## Code and tests
 
 - `clackpad/app/.../KeymapModel.kt`: the Android-free reference (parse, validate, canonicalize, `resolve`).
