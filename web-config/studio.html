@@ -404,6 +404,8 @@ input[type=range]::-moz-range-thumb{
 
 <script src="shared/profiles.js"></script>
 <script src="shared/field-map.js"></script>
+<script src="shared/keymap.js"></script>
+<script src="shared/layers-panel.js"></script>
 <script>
 /* ---------- the classic settings catalog, duplicated verbatim from
    index.html (see Phase 1 spec §1.4: SETTINGS/NON_PORTABLE_PREFS stay
@@ -566,6 +568,7 @@ const TABS = [
   {id:'chin', label:'Chin & Stickers'},
   {id:'toollayers', label:'Tool Layers'},
   {id:'ctrlmaps', label:'Ctrl Maps'},
+  {id:'layers', label:'Layers'},
   {id:'snippets', label:'Snippets'},
   {id:'appprofiles', label:'App Profiles'},
   {id:'profiles', label:'Profiles'}
@@ -1399,6 +1402,7 @@ function buildPanel(id){
   if(id==='chin') return buildChinPanel();
   if(id==='toollayers') return buildToolLayersPanel();
   if(id==='ctrlmaps') return buildCtrlMapsPanel();
+  if(id==='layers') return ClackpadLayersPanel.build({el, section, val, setVal, showToast});
   if(id==='snippets') return buildSnippetsPanel();
   if(id==='appprofiles') return buildAppProfilesPanel();
   if(id==='profiles') return buildProfilesPanel();

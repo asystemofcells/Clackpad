@@ -243,6 +243,20 @@ this static preview — so editing it here only ever travels via
 export/import, never updates the iframe on the left. That is a real,
 by-design limitation of the browser context, not a missing Studio tab.
 
+## Layers tab (round 36)
+
+A QMK/VIA-style keymap editor: layer chips, an equal-cell grid per layer, click a key then choose what it does (letters, digits, symbols,
+the board's keys and punctuation words, layer keys `mo`/`tg`/`to`/`osl`, blank/none/`trans`, any single character). Format and rules:
+`docs/KEYMAP.md`. Code: `web-config/shared/layers-panel.js` (the tab) over `web-config/shared/keymap.js` (the validator, a twin of the app's
+`KeymapModel.kt`, pinned to it by `clackpad/keymap-spec/fixtures/cases.json`).
+
+- Every edit is validated; a **valid** keymap is stored canonical in the profile's `keymap_v1` pref (and `keymap_on` is the switch), an
+  **invalid** one is not stored and the reason is shown, so the last valid keymap is what exports.
+- Both prefs are `cfg:null` rows in `field-map.js` (like `app_profiles`): they travel with export/import only. The live `keyboard.html`
+  preview cannot draw layers, so **the grid is the preview**; a pixel-accurate native preview is the deferred `native-geom.js` project above.
+- "Download .cpkeymap.json" writes the standalone file the app's Settings Import accepts; "Import keymap file" reads one back.
+- `tests/studio-layers.test.js` drives the tab in Chromium when Playwright is installed (skipped otherwise).
+
 ## Known limitations, phase by phase
 
 **Phase 1 — Studio configurator**
