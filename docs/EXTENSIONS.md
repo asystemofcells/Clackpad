@@ -40,7 +40,20 @@ Rules that shape everything:
 
 ## Quick start
 
-Copy the starter and change it:
+**In the browser**: open the web **Extension Studio** (`web-config/extension-studio.html`, linked from Keyboard Studio's header). Pick a starter,
+edit the manifest with forms, permissions, options, actions and the Files tab, and watch the **Problems** list and the **Preview** update. When
+the list says "Valid" the Export tab gives you the `.cpx`, its sha256 and a ready-made catalog entry. It runs the SDK's own validation
+(`clackpad/extensions-sdk/validate-core.mjs`), so it accepts exactly what `node validate.mjs` accepts; "Open .cpx / extension.json" loads an
+existing package back for editing. Nothing leaves your machine.
+
+**On the command line**: scaffold a starter with your identity filled in (the id is permanent, so it is checked before anything is copied):
+
+```sh
+node clackpad/extensions-sdk/create.mjs hello my-ext --id io.github.you.hello --author "You"   # or: theme
+cd my-ext
+```
+
+Or copy the starter by hand and change it:
 
 ```sh
 cp -r clackpad/extensions-sdk/templates/hello my-ext   # or templates/theme for a theme pack
@@ -329,6 +342,8 @@ Without the tool: `cd my-ext && zip -r -X ../my.cpx . -x '.*'` (`extension.json`
 
 ## Publishing to the catalog
 
+Review rules for what a maintainer checks (and what to check in your own package first) are in [EXTENSIONS_REVIEW.md](EXTENSIONS_REVIEW.md).
+
 The catalog is a static `index.json` (schema `clackpad-catalog/1`, see [EXTENSIONS_CATALOG.md](EXTENSIONS_CATALOG.md)). The default source is `https://raw.githubusercontent.com/mbaliga/clackpad-extensions/main/index.json`; users can point Clackpad at another URL under Extensions > Source.
 
 1. Host your `.cpx` at a stable `https` URL (a GitHub release asset works).
@@ -353,6 +368,23 @@ The app verifies the download against `sha256` **before unpacking**, then checks
 - `minClackpad` is a Clackpad `versionCode`. Raise it when you use something newer. Catalog entries and packages that need a newer build are skipped or refused with a clear message.
 - The manifest `schema` is `clackpad-extension/1`. Additive host changes keep `/1`; anything that changes the meaning of an existing key becomes `/2` and is never read by older apps. New permissions are new strings: an old app rejects a manifest that uses one, which is why you set `minClackpad`.
 - Keep the `id` forever; changing it is a different extension.
+
+### `minClackpad` policy
+
+- **Set it to the oldest build that has everything you use**, not to "whatever is current". It is a `versionCode` (a plain integer), and
+  the app and the catalog both hide or refuse a package that needs more than the installed build, so a number that is too high locks out
+  people who could have run it, and one that is too low makes the install fail on a feature the old build lacks.
+- Raise it when you start using a contribution kind, a config type, a template variable, a permission or a `suggestionSurface` option
+  that was added after your current floor. `validate.mjs --host-version N` checks your package against build `N` before you ship, and
+  the Extension Studio's "Host version" box does the same live.
+- Raising it is a **new version** of your extension (never change the bytes of a published version). Keep the older `.cpx` published:
+  users on an older build keep the older version.
+
+### Version numbers
+
+`MAJOR.MINOR.PATCH`. Patch for fixes that change no behaviour, minor for new buttons, options or tabs, major when an option's meaning changes or one is
+removed (settings are stored per extension and survive updates, so renaming a config `key` orphans the user's saved value). A new
+permission is always at least a minor bump: the update installs switched off until the user accepts it.
 
 ## Security model
 

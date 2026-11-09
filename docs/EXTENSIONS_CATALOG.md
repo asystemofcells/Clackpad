@@ -59,6 +59,8 @@ An entry is accepted when all of these hold:
 5. **No surprises**: the description says what it does; sandboxed pages do what the description says; any `net:` host is the service the description names.
 6. **Maintained**: a working homepage or repository and an author who can be contacted.
 
+How a maintainer actually checks each of these, permission by permission, is in [EXTENSIONS_REVIEW.md](EXTENSIONS_REVIEW.md).
+
 Removal: an entry may be removed without notice for malware, misleading naming, bundled third-party assets, or a takedown request from a rights holder. A removed entry stops appearing in Browse; already-installed copies keep working until the user removes them (the app never auto-updates or auto-removes).
 
 Pull-request process: fork the catalog repository, add or change one entry (one extension per PR), keep the list sorted by `id`, run the validator in CI, and describe the change. Updates bump `version` and `sha256`; never re-use a version number with different bytes.

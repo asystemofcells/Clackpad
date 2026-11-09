@@ -19,6 +19,7 @@ dist/               built packages, <id>-<version>.cpx, committed (the index poi
 tools/build.mjs     validate, pack deterministically, regenerate the index
 tools/make-icons.sh redraws both icons with ImageMagick
 build.sh            wrapper: ./build.sh, ./build.sh --check, ./build.sh --vendor-sdk
+.github/workflows/check.yml   runs ./build.sh --check on every pull request (the catalog repo's CI)
 ```
 
 ## Publishing this folder as `clackpad-extensions`

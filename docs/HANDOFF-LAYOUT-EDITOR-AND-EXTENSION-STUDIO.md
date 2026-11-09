@@ -95,3 +95,23 @@ Read it first, then the files it points to. Anything marked "unverified" was not
 - Play data-safety declarations for BYO-AI and Tenor are an owner decision.
 - Five Dictionary tests (`DictionaryLandingTest`, `DictionaryDriftGestureTest`) failed once in a full A-I run and passed
   on re-run; cause never found. Treat as a suspected order-dependent flake.
+
+## Status after round 36 (both projects started)
+
+**Project 1, layers.** Schema `clackpad-keymap/1` ([KEYMAP.md](KEYMAP.md)); `KeymapModel.kt` + `web-config/shared/keymap.js` pinned together by
+`clackpad/keymap-spec/fixtures/cases.json`; app side (`PortraitKeyPlan.planKeymap`, layer state in `NativeKeyboardView`, `keymap_v1`/`keymap_on`,
+Settings switch, standalone `.cpkeymap.json` import, `Containment.Feature.KEYMAP`); Studio **Layers** tab. Architecture note §24.
+- *Checked here:* the model and the plan math compile and pass on a plain JVM; the JS suite passes (`npm test`); the Layers tab was driven in Chromium.
+- *Not checked (no Android SDK in that session):* the Gradle build, `KeymapPrefTest`, and every `NativeKeyboardView`/`SettingsActivity` change were
+  written and read-checked only (a whole-tree compile showed no error other than missing Android classes, and the two exhaustive `when`s were
+  confirmed). Run the Gradle build and the manual checklist item 12 before merging.
+- *Open:* landscape (keeps the live board), chords/tap-hold/snippet/macro/extension actions (reserved in `/1`), a pixel-accurate native preview.
+
+**Project 2, extension dev side.** `validate-core.mjs` (pure rules, shared by the CLI and the browser) and `zip-core.mjs` (writer shared with `pack.mjs`,
+byte-identical output); `create.mjs` scaffold; **Extension Studio** (`web-config/extension-studio.html`, built into the site by `build_studio.mjs`);
+`minClackpad` and version policy in EXTENSIONS.md; reviewer checklist [EXTENSIONS_REVIEW.md](EXTENSIONS_REVIEW.md); a CI workflow for the catalog repo
+(`extensions/.github/workflows/check.yml`).
+- *Still needs the owner:* create the public repository `mbaliga/clackpad-extensions` and publish `extensions/` into it (README there has the steps). Until
+  then Browse shows "Catalog unavailable".
+- *Open:* contributions without a form (Tools tabs, settings page, fret styling, themes, i18n) are edited as JSON in the Studio; the app-side checks in
+  `ExtensionManifest.kt`/`ExtensionPackage.kt` are the authority and were not re-run against the new Studio output on a device.

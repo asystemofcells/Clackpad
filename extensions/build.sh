@@ -10,7 +10,8 @@ if [ "${1:-}" = "--vendor-sdk" ]; then
   from="${CLACKPAD:-..}/clackpad/extensions-sdk"
   [ -f "$from/validate.mjs" ] || { echo "Clackpad SDK not found at $from (set CLACKPAD=/path/to/Clackpad)" >&2; exit 2; }
   mkdir -p sdk/schemas
-  cp "$from/validate.mjs" "$from/pack.mjs" sdk/
+  cp "$from/validate.mjs" "$from/validate-core.mjs" "$from/pack.mjs" "$from/zip-core.mjs" "$from/create.mjs" sdk/
+  cp -r "$from/templates" sdk/
   cp "$from"/schemas/*.json sdk/schemas/
   echo "vendored the SDK into ./sdk"
   exit 0
