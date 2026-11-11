@@ -69,6 +69,7 @@ input[type=file]{display:none}
   background:var(--panel); border:1px solid var(--line); border-radius:14px;
   margin:14px 0; overflow:hidden;
 }
+.studio-wrap.tab-layers .section{overflow:clip} /* clip, not hidden: the Layers key picker sticks to the viewport bottom on phones */
 .section-head{
   padding:13px 16px; display:flex; align-items:center; justify-content:space-between;
 }
@@ -126,6 +127,7 @@ input[type=range]::-moz-range-thumb{
   background:var(--panel2);border:1px solid var(--line);color:var(--text);
   padding:10px 18px;border-radius:10px;font-size:13px;font-weight:600;
   box-shadow:0 8px 30px var(--shadow); opacity:0; pointer-events:none; transition:.25s; z-index:100;
+  max-width:calc(100vw - 32px);width:max-content;
 }
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 .toast.err{border-color:var(--bad);color:var(--bad)}
@@ -133,13 +135,14 @@ input[type=range]::-moz-range-thumb{
 
 /* ── Studio-specific layout (new, not from index.html) ───────────────── */
 .studio-wrap{display:grid;grid-template-columns:minmax(300px,380px) 1fr;gap:18px;align-items:start}
-@media (max-width:900px){ .studio-wrap{grid-template-columns:1fr} }
 
 .preview-pane{
   position:sticky; top:78px;
   background:var(--panel); border:1px solid var(--line); border-radius:16px;
   padding:14px; display:flex; flex-direction:column; gap:10px; align-items:center;
 }
+.preview-det{display:flex;flex-direction:column;gap:10px;align-items:center;width:100%}
+.preview-det>summary{display:none}
 .preview-frame-shell{
   width:100%; max-width:360px; aspect-ratio:9/16.4; border-radius:14px; overflow:hidden;
   border:1px solid var(--line); background:#000; position:relative;
@@ -192,6 +195,24 @@ input[type=range]::-moz-range-thumb{
 .tabbtn.on{color:#fff;border-color:transparent;background:linear-gradient(135deg,var(--accent),var(--accent2))}
 .tabpanel{display:none}
 .tabpanel.on{display:block}
+.tabbtn:focus-visible{outline:2px solid #fff;outline-offset:2px}
+@media (max-width:900px){
+  .studio-wrap{grid-template-columns:1fr}
+  .preview-pane{position:static}
+  .studio-right{min-width:0}
+  .studio-wrap.tab-layers .studio-right{order:-1}
+  .preview-det>summary{display:flex;align-items:center;min-height:44px;font-size:12.5px;font-weight:700;color:var(--sub);cursor:pointer}
+  .preview-det[open]>summary{margin-bottom:6px}
+  .preview-det .preview-frame-shell{max-height:200px;margin:0 auto}
+  .preview-det .preview-hint,.preview-det .engine-banner{display:none} /* the LEGACY ENGINE tag stays on the frame */
+  .studio-wrap.tab-layers .preview-pane{display:none}
+  .tabbar{flex-wrap:wrap;padding:5px} /* wrap: every tab visible, none behind a swipe */
+  .tabbtn{flex:1 1 auto;min-height:44px}
+}
+@media (prefers-reduced-motion: reduce){
+  *{transition-duration:.01ms!important;animation-duration:.01ms!important}
+  .toast{transform:translateX(-50%)!important}
+}
 
 /* visual picker: cards, not <select> dropdowns */
 .pickrow{display:flex;flex-wrap:wrap;gap:8px}
@@ -319,6 +340,8 @@ input[type=range]::-moz-range-thumb{
 
   <div class="studio-wrap">
     <div class="preview-pane">
+     <details class="preview-det" open>
+      <summary>Live preview</summary>
       <div class="preview-frame-shell">
         <iframe id="kbPreview" title="Live Clackpad preview — runs keyboard.html, Clackpad's legacy WebView engine. Most installs run a separate native Canvas engine instead, which this preview cannot show."></iframe>
         <div class="preview-loading" id="previewLoading">Loading live keyboard&hellip;</div>
@@ -389,6 +412,7 @@ input[type=range]::-moz-range-thumb{
         </div>
       </div>
       <div id="activeProfileLabel" style="font-size:12.5px;font-weight:700;color:var(--sub)"></div>
+     </details>
     </div>
 
     <div class="studio-right">
@@ -400,7 +424,7 @@ input[type=range]::-moz-range-thumb{
 
 <p class="house-line" style="max-width:1080px;margin:18px auto 28px;padding:0 18px;color:var(--sub);font-size:12.5px">Clackpad is a daily cell by <a href="https://asystemofcells.com/clackpad" rel="noopener" style="color:var(--text)">asystemofcells</a>: small, quiet apps, on your device.</p>
 
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="shared/profiles.js"></script>
 <script src="shared/field-map.js"></script>
@@ -1402,7 +1426,7 @@ function buildPanel(id){
   if(id==='chin') return buildChinPanel();
   if(id==='toollayers') return buildToolLayersPanel();
   if(id==='ctrlmaps') return buildCtrlMapsPanel();
-  if(id==='layers') return ClackpadLayersPanel.build({el, section, val, setVal, showToast});
+  if(id==='layers') return ClackpadLayersPanel.build({el, section, val, setVal, showToast, scope: String((activeProfile()||{}).id||'')});
   if(id==='snippets') return buildSnippetsPanel();
   if(id==='appprofiles') return buildAppProfilesPanel();
   if(id==='profiles') return buildProfilesPanel();
@@ -1411,18 +1435,28 @@ function buildPanel(id){
 
 function renderTabs(){
   const bar = $('#tabbar');
+  const hadFocus = bar.contains(document.activeElement);
   bar.innerHTML='';
+  bar.setAttribute('role','tablist'); bar.setAttribute('aria-label','Studio sections');
+  let activeBtn=null;
   TABS.forEach(t=>{
     const b = el('button','tabbtn'+(t.id===activeTab?' on':''), t.label);
     b.type='button';
+    b.setAttribute('role','tab'); b.setAttribute('aria-selected', t.id===activeTab?'true':'false');
+    if(t.id===activeTab) activeBtn=b;
     b.addEventListener('click', ()=>{ activeTab=t.id; renderTabs(); renderActivePanel(); });
     bar.appendChild(b);
   });
+  if(activeBtn){
+    bar.scrollLeft = Math.max(0, activeBtn.offsetLeft - bar.offsetLeft - 16);
+    if(hadFocus) activeBtn.focus({preventScroll:true});
+  }
 }
 
 function renderActivePanel(){
   const host = $('#tabpanels');
   host.innerHTML='';
+  const sw=document.querySelector('.studio-wrap'); if(sw) sw.classList.toggle('tab-layers', activeTab==='layers');
   const panel = el('div','tabpanel on');
   buildPanel(activeTab).forEach(sec=>panel.appendChild(sec));
   host.appendChild(panel);
@@ -1560,7 +1594,7 @@ let toastTimer=null;
 function showToast(msg, cls){
   const elx=$('#toast'); elx.textContent=msg; elx.className='toast show'+(cls?' '+cls:'');
   clearTimeout(toastTimer);
-  toastTimer=setTimeout(()=>elx.classList.remove('show'), 2600);
+  toastTimer=setTimeout(()=>elx.classList.remove('show'), Math.max(4000, String(msg).length*60));
 }
 
 /* ---------- init ---------- */
