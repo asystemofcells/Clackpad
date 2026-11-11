@@ -1,0 +1,35 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- keyboard.html IC_PACIFIER, ~line 11379 (the length-slider's "low"
+         end icon): 24-unit viewBox, 1.6 stroke. Three <circle> elements are
+         expressed as their equivalent paths (VectorDrawable has no <circle>
+         element); the middle one is filled (fill:currentColor;stroke:none
+         in the source), so it gets its own zero-stroke, tint-filled path. -->
+    <path
+        android:pathData="M7,8 A5,5 0 1,0 17,8 A5,5 0 1,0 7,8"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M10.4,8 A1.6,1.6 0 1,0 13.6,8 A1.6,1.6 0 1,0 10.4,8"
+        android:fillColor="#FFFFFFFF" />
+    <path
+        android:pathData="M8.5,12.5C8,15 9.5,18 12,18s4,-3 3.5,-5.5"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M10,19.5 A2,2 0 1,0 14,19.5 A2,2 0 1,0 10,19.5"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+</vector>

@@ -1,0 +1,61 @@
+{"id":"ce:tuesday","set":"casing_entities","cat":"day","typed":"is tuesday ok for you","expected":"Is Tuesday ok for you","focus":"tuesday","canonical":"Tuesday"}
+{"id":"ce:friday","set":"casing_entities","cat":"day","typed":"we meet every friday at noon","expected":"We meet every Friday at noon","focus":"friday","canonical":"Friday"}
+{"id":"ce:january","set":"casing_entities","cat":"month","typed":"nothing happens until january","expected":"Nothing happens until January","focus":"january","canonical":"January"}
+{"id":"ce:april","set":"casing_entities","cat":"month","typed":"the deadline is in april sometime","expected":"The deadline is in April sometime","focus":"april","canonical":"April"}
+{"id":"ce:september","set":"casing_entities","cat":"month","typed":"the deadline is in september sometime","expected":"The deadline is in September sometime","focus":"september","canonical":"September"}
+{"id":"ce:october","set":"casing_entities","cat":"month","typed":"nothing happens until october","expected":"Nothing happens until October","focus":"october","canonical":"October"}
+{"id":"ce:november","set":"casing_entities","cat":"month","typed":"nothing happens until november","expected":"Nothing happens until November","focus":"november","canonical":"November"}
+{"id":"ce:france","set":"casing_entities","cat":"place","typed":"the flight from france was late","expected":"The flight from France was late","focus":"france","canonical":"France"}
+{"id":"ce:germany","set":"casing_entities","cat":"place","typed":"the flight from germany was late","expected":"The flight from Germany was late","focus":"germany","canonical":"Germany"}
+{"id":"ce:india","set":"casing_entities","cat":"place","typed":"we flew to india last week","expected":"We flew to India last week","focus":"india","canonical":"India"}
+{"id":"ce:brazil","set":"casing_entities","cat":"place","typed":"we flew to brazil last week","expected":"We flew to Brazil last week","focus":"brazil","canonical":"Brazil"}
+{"id":"ce:russia","set":"casing_entities","cat":"place","typed":"we flew to russia last week","expected":"We flew to Russia last week","focus":"russia","canonical":"Russia"}
+{"id":"ce:spain","set":"casing_entities","cat":"place","typed":"she grew up in spain before moving","expected":"She grew up in Spain before moving","focus":"spain","canonical":"Spain"}
+{"id":"ce:tokyo","set":"casing_entities","cat":"place","typed":"the flight from tokyo was late","expected":"The flight from Tokyo was late","focus":"tokyo","canonical":"Tokyo"}
+{"id":"ce:berlin","set":"casing_entities","cat":"place","typed":"she grew up in berlin before moving","expected":"She grew up in Berlin before moving","focus":"berlin","canonical":"Berlin"}
+{"id":"ce:texas","set":"casing_entities","cat":"place","typed":"have you ever been to texas","expected":"Have you ever been to Texas","focus":"texas","canonical":"Texas"}
+{"id":"ce:chicago","set":"casing_entities","cat":"place","typed":"the flight from chicago was late","expected":"The flight from Chicago was late","focus":"chicago","canonical":"Chicago"}
+{"id":"ce:boston","set":"casing_entities","cat":"place","typed":"she grew up in boston before moving","expected":"She grew up in Boston before moving","focus":"boston","canonical":"Boston"}
+{"id":"ce:dublin","set":"casing_entities","cat":"place","typed":"have you ever been to dublin","expected":"Have you ever been to Dublin","focus":"dublin","canonical":"Dublin"}
+{"id":"ce:madrid","set":"casing_entities","cat":"place","typed":"we flew to madrid last week","expected":"We flew to Madrid last week","focus":"madrid","canonical":"Madrid"}
+{"id":"ce:florida","set":"casing_entities","cat":"place","typed":"have you ever been to florida","expected":"Have you ever been to Florida","focus":"florida","canonical":"Florida"}
+{"id":"ce:scotland","set":"casing_entities","cat":"place","typed":"have you ever been to scotland","expected":"Have you ever been to Scotland","focus":"scotland","canonical":"Scotland"}
+{"id":"ce:robert","set":"casing_entities","cat":"name","typed":"ask robert about the plan","expected":"Ask Robert about the plan","focus":"robert","canonical":"Robert"}
+{"id":"ce:michael","set":"casing_entities","cat":"name","typed":"we invited michael to dinner","expected":"We invited Michael to dinner","focus":"michael","canonical":"Michael"}
+{"id":"ce:jennifer","set":"casing_entities","cat":"name","typed":"ask jennifer about the plan","expected":"Ask Jennifer about the plan","focus":"jennifer","canonical":"Jennifer"}
+{"id":"ce:matthew","set":"casing_entities","cat":"name","typed":"i talked to matthew yesterday","expected":"I talked to Matthew yesterday","focus":"matthew","canonical":"Matthew"}
+{"id":"ce:emma","set":"casing_entities","cat":"name","typed":"we invited emma to dinner","expected":"We invited Emma to dinner","focus":"emma","canonical":"Emma"}
+{"id":"ce:liam","set":"casing_entities","cat":"name","typed":"we invited liam to dinner","expected":"We invited Liam to dinner","focus":"liam","canonical":"Liam"}
+{"id":"ce:laura","set":"casing_entities","cat":"name","typed":"we invited laura to dinner","expected":"We invited Laura to dinner","focus":"laura","canonical":"Laura"}
+{"id":"ce:rachel","set":"casing_entities","cat":"name","typed":"ask rachel about the plan","expected":"Ask Rachel about the plan","focus":"rachel","canonical":"Rachel"}
+{"id":"ce:amanda","set":"casing_entities","cat":"name","typed":"we invited amanda to dinner","expected":"We invited Amanda to dinner","focus":"amanda","canonical":"Amanda"}
+{"id":"ce:ipad","set":"casing_entities","cat":"brand","typed":"i just bought a new ipad yesterday","expected":"I just bought a new iPad yesterday","focus":"ipad","canonical":"iPad"}
+{"id":"ce:youtube","set":"casing_entities","cat":"brand","typed":"did you see it on youtube today","expected":"Did you see it on YouTube today","focus":"youtube","canonical":"YouTube"}
+{"id":"ce:facebook","set":"casing_entities","cat":"brand","typed":"i just bought a new facebook yesterday","expected":"I just bought a new Facebook yesterday","focus":"facebook","canonical":"Facebook"}
+{"id":"ce:instagram","set":"casing_entities","cat":"brand","typed":"i just bought a new instagram yesterday","expected":"I just bought a new Instagram yesterday","focus":"instagram","canonical":"Instagram"}
+{"id":"ce:tiktok","set":"casing_entities","cat":"brand","typed":"i forgot my password for tiktok again","expected":"I forgot my password for TikTok again","focus":"tiktok","canonical":"TikTok"}
+{"id":"ce:linkedin","set":"casing_entities","cat":"brand","typed":"she works with linkedin every day","expected":"She works with LinkedIn every day","focus":"linkedin","canonical":"LinkedIn"}
+{"id":"ce:android","set":"casing_entities","cat":"brand","typed":"i just bought a new android yesterday","expected":"I just bought a new Android yesterday","focus":"android","canonical":"Android"}
+{"id":"ce:snapchat","set":"casing_entities","cat":"brand","typed":"i forgot my password for snapchat again","expected":"I forgot my password for Snapchat again","focus":"snapchat","canonical":"Snapchat"}
+{"id":"ce:reddit","set":"casing_entities","cat":"brand","typed":"did you see it on reddit today","expected":"Did you see it on Reddit today","focus":"reddit","canonical":"Reddit"}
+{"id":"ce:skype","set":"casing_entities","cat":"brand","typed":"she works with skype every day","expected":"She works with Skype every day","focus":"skype","canonical":"Skype"}
+{"id":"ce:usa","set":"casing_entities","cat":"acronym","typed":"we need the usa report today","expected":"We need the USA report today","focus":"usa","canonical":"USA"}
+{"id":"ce:nasa","set":"casing_entities","cat":"acronym","typed":"i saw it on the nasa website","expected":"I saw it on the NASA website","focus":"nasa","canonical":"NASA"}
+{"id":"ce:tv","set":"casing_entities","cat":"acronym","typed":"does it support tv yet","expected":"Does it support TV yet","focus":"tv","canonical":"TV"}
+{"id":"ce:gps","set":"casing_entities","cat":"acronym","typed":"i saw it on the gps website","expected":"I saw it on the GPS website","focus":"gps","canonical":"GPS"}
+{"id":"ce:usb","set":"casing_entities","cat":"acronym","typed":"does it support usb yet","expected":"Does it support USB yet","focus":"usb","canonical":"USB"}
+{"id":"ce:faq","set":"casing_entities","cat":"acronym","typed":"i saw it on the faq website","expected":"I saw it on the FAQ website","focus":"faq","canonical":"FAQ"}
+{"id":"ce:nhs","set":"casing_entities","cat":"acronym","typed":"does it support nhs yet","expected":"Does it support NHS yet","focus":"nhs","canonical":"NHS"}
+{"id":"ce:bbc","set":"casing_entities","cat":"acronym","typed":"we need the bbc report today","expected":"We need the BBC report today","focus":"bbc","canonical":"BBC"}
+{"id":"ce:cia","set":"casing_entities","cat":"acronym","typed":"i saw it on the cia website","expected":"I saw it on the CIA website","focus":"cia","canonical":"CIA"}
+{"id":"ce:dna","set":"casing_entities","cat":"acronym","typed":"i saw it on the dna website","expected":"I saw it on the DNA website","focus":"dna","canonical":"DNA"}
+{"id":"ce:atm","set":"casing_entities","cat":"acronym","typed":"i saw it on the atm website","expected":"I saw it on the ATM website","focus":"atm","canonical":"ATM"}
+{"id":"ce:url","set":"casing_entities","cat":"acronym","typed":"we need the url report today","expected":"We need the URL report today","focus":"url","canonical":"URL"}
+{"id":"ce:vpn","set":"casing_entities","cat":"acronym","typed":"i saw it on the vpn website","expected":"I saw it on the VPN website","focus":"vpn","canonical":"VPN"}
+{"id":"ce:api","set":"casing_entities","cat":"acronym","typed":"i saw it on the api website","expected":"I saw it on the API website","focus":"api","canonical":"API"}
+{"id":"ce:english","set":"casing_entities","cat":"lang","typed":"the menu was in english only","expected":"The menu was in English only","focus":"english","canonical":"English"}
+{"id":"ce:french","set":"casing_entities","cat":"lang","typed":"can you translate this to french","expected":"Can you translate this to French","focus":"french","canonical":"French"}
+{"id":"ce:spanish","set":"casing_entities","cat":"lang","typed":"she speaks spanish at home","expected":"She speaks Spanish at home","focus":"spanish","canonical":"Spanish"}
+{"id":"ce:german","set":"casing_entities","cat":"lang","typed":"the menu was in german only","expected":"The menu was in German only","focus":"german","canonical":"German"}
+{"id":"ce:american","set":"casing_entities","cat":"lang","typed":"she speaks american at home","expected":"She speaks American at home","focus":"american","canonical":"American"}
+{"id":"ce:british","set":"casing_entities","cat":"lang","typed":"can you translate this to british","expected":"Can you translate this to British","focus":"british","canonical":"British"}

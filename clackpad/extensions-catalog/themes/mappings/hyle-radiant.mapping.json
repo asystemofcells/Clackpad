@@ -1,0 +1,31 @@
+{
+  "meta": {
+    "id": "hyle-radiant",
+    "name": "Hyle Radiant",
+    "author": "Clackpad, from Hyle tokens (Apache-2.0)",
+    "version": "1",
+    "description": "Hyle's radiant finish: violet accent, radium emission on the space bar and board light."
+  },
+  "map": {
+    "palette.background": "color.palette.field.near",
+    "palette.surface": "color.palette.field.raised",
+    "palette.ink": "color.palette.ink.pure",
+    "palette.accent": "color.palette.accent.violet",
+    "palette.accent-ink": "color.action.on-primary",
+    "palette.danger": "color.palette.signal.danger",
+    "palette.success": "color.palette.signal.success",
+    "palette.warning": "color.palette.signal.warning",
+    "palette.hairline": "color.palette.hairline.strong",
+    "motion.tint": "color.palette.provenance.native",
+    "motion.calm-ms": "duration.calm",
+    "keys.style.radius": "radius.md",
+    "keys.style.depth": "shadow.md",
+    "type.family": "font.family.sans"
+  },
+  "set": {
+    "keys.style.form": "raised",
+    "keys.colorway": "black",
+    "keys.fret": "black",
+    "motion.finish": "radiant"
+  }
+}

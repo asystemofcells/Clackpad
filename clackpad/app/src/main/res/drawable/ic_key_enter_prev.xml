@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- keyboard.html ACT_ICONS.prev, ~line 9973: shown on Enter when the
+         focused field's IME action is "previous". Same conventions as
+         ic_key_enter.xml. -->
+    <path
+        android:pathData="M20,12H6M11,6l-6,6l6,6"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+</vector>

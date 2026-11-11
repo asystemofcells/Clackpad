@@ -8,14 +8,39 @@ core design constraint, not an afterthought.
 ## The short version
 
 - **No keystrokes ever leave your device.** Everything you type is processed
-  locally and sent only to the app you are typing into.
-- **No data is collected.** Clackpad has no analytics, no accounts, no servers.
-- **No data is shared** with us or any third party.
-- **AI features run entirely on-device.** Next-word prediction, rewrite/tone
+  locally and sent only to the app you are typing into. (The one exception is text you yourself send with an optional,
+  off-by-default feature; see "Optional features that contact a server you choose".)
+- **No data is collected.** Clackpad has no analytics service, no accounts, no servers. (The optional, off-by-default
+  **Analytics & Trends** screen counts how you type *on your phone only* for you to look at; see below. Nothing in it is ever
+  sent anywhere.)
+- **No data is shared** with us or any third party, beyond what you send yourself through those two optional features.
+- **AI features run entirely on-device** (unless you switch on Bring your own AI). Next-word prediction, rewrite/tone
   tools, smart complete, glide typing, and dual-language suggestions all run
   locally. No text is transmitted for any of them.
 
 ## What stays on your device
+
+### Extensions (optional, off until you act)
+
+Clackpad can run **extensions**: declarative add-ons (Tools Panel tabs, actions,
+themes) you install yourself under Settings → Extensions. They contain no code
+that runs in the keyboard.
+
+- **No network use in the background, ever.** The only network requests are ones
+  you start: opening *Browse* (fetches one public `index.json` from the catalog
+  source shown under *Source*, by default
+  `raw.githubusercontent.com/mbaliga/clackpad-extensions`), tapping *Check for
+  updates*, pasting a link under *From link*, or tapping a button in an
+  extension's own page that you enabled and that declared that exact host. Each
+  is a plain HTTPS GET; nothing you typed is sent. Packages are checked against
+  the catalog's SHA-256 before anything is unpacked.
+- An extension installs **switched off**; its permissions are shown at install
+  and in its detail screen. It receives the text you typed **only when you tap
+  its button** and it declared `typed:read`, and **never** from password,
+  incognito or never-learn fields.
+- Everything an extension stores (files, options, granted folder) is on your
+  device; *Remove* deletes it and releases the folder grant. Safe mode turns
+  every extension off at once.
 
 Some features store data **locally only**, in the keyboard's private storage:
 
@@ -53,18 +78,51 @@ Some features store data **locally only**, in the keyboard's private storage:
   - You can wipe it at any time with "Clear all" in the Recovery tab, or turn
     the feature off, which also erases whatever it was holding.
 
-None of this is transmitted off the device, and there is no remote backup.
+- **Analytics & Trends** (**off unless you turn it on**) — a screen that shows *you* your typing speed, favourite words,
+  spelling mistakes, what you look up, the apps you type in and the languages you mix. It is off until you turn it on from
+  the explanation on its first screen (or Settings → Privacy). Two levels: **counts** (numbers only: how many words, how fast,
+  sessions per app, language share, tools used, typing-test results) and, only if you also switch on **Remember which words**,
+  **the words themselves** as a count per word per day — never a log of what you typed, in what order, or to whom.
+  - **Nothing at all** is counted in a password field, an incognito/private-browsing field, a no-suggestions field, or in any
+    app you marked *never learn* or *force incognito* in Settings → Privacy (not even that you opened the app).
+  - It is stored in one small database in the app's private storage that Android **does not back up** and does not copy
+    to a new phone; a restored phone starts with it off.
+  - The only way anything leaves the device is the **Export** (JSON/CSV) *you* press, saved where you choose or handed to the
+    share sheet. You can delete everything, or just the words, at any time.
+  - An optional, separate switch lets the keyboard's suggestions and the **on-device** AI rewrite tools use your most-used
+    words. It never applies to bring-your-own-key AI and is off by default.
+  - Full details: `docs/ANALYTICS.md`.
+
+None of this is transmitted off the device by Clackpad. If you use Android's own **Auto Backup** (a phone setting, to your own
+Google account), it can include your settings, snippets, learned words and notes so a new phone starts where the old one left off.
+It never includes your API keys, your clipboard history or Analytics & Trends, which Clackpad excludes. Clackpad has no backup
+service of its own.
+
+## Optional features that contact a server you choose
+
+Two features send something you provide to a server **you** set up, and only after you switch them on:
+
+- **Bring your own AI**: when you tap an AI action, the text you chose to rewrite, complete or translate is sent, with your own API
+  key, to the endpoint you entered. Nothing is sent otherwise.
+- **Online GIF search**: when you search, the words you typed and your own Tenor key are sent to Google's Tenor service.
+
+Extensions, and the optional model download, make plain HTTPS requests you start; they carry nothing you typed. Everything is HTTPS;
+plain http is refused. Your keys are kept in a private file that is not part of any backup or exported settings file.
 
 ## Permissions
 
 - **Display over other apps** (optional) — used only to draw the landscape
   keyboard. It is not used to read screen contents.
 - **Vibrate** — haptic feedback while typing.
+- **Microphone** (optional) — only when you tap the mic for dictation; asked at that moment, and prefers on-device recognition.
+- **Notifications** (optional) — occasional tips.
+- **Internet** — only for the optional features in the next section; never for typing.
 - **Shizuku** (optional) — if you enable it, the trackpad can drive a real
   system pointer. This is local device control; nothing is transmitted.
 
-Clackpad requests **no internet permission for keyboard input**, and does not
-upload what you type under any circumstances.
+Clackpad does not use the internet for keyboard input, and does not upload what
+you type under any circumstances. The only text that can leave your phone is what
+you explicitly send through the two optional features below.
 
 ## On-device AI
 
@@ -75,8 +133,8 @@ Google or to us — it is processed locally and discarded after the result is
 produced. On unsupported devices these features stay hidden and the classical
 on-device dictionary is used instead.
 
-If you installed Clackpad from F-Droid or another non-Play store (the
-`foss` build), none of the above applies: that build has no Play Billing and
+If a non-Play build (the planned `foss` flavor for F-Droid; the repository does
+not produce one yet) is ever published, none of the above applies to it: that build has no Play Billing and
 no ML Kit at all, so Gemini Nano and Smart Reply are simply not present.
 Rewrite/tone and smart-complete still work if you set up "Bring your own AI"
 with your own endpoint, or download the optional open on-device model —
@@ -90,7 +148,7 @@ Clackpad collects no data from anyone, including children.
 ## Changes
 
 If this policy changes, the updated version will be posted at
-`https://mdhv.xyz/clackpad/privacy` with a new "last updated" date.
+`https://asystemofcells.com/privacy` with a new "last updated" date.
 
 ## Contact
 

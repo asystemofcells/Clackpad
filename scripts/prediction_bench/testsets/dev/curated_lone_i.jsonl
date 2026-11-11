@@ -1,0 +1,14 @@
+{"id":"li0","set":"lone_i","typed":"i think i can do it","expected":"I think I can do it"}
+{"id":"li1","set":"lone_i","typed":"what i did was wrong","expected":"What I did was wrong"}
+{"id":"li2","set":"lone_i","typed":"maybe i should go","expected":"Maybe I should go"}
+{"id":"li3","set":"lone_i","typed":"then i left","expected":"Then I left"}
+{"id":"li5","set":"lone_i","typed":"i","expected":"I"}
+{"id":"li6","set":"lone_i","typed":"so i said no","expected":"So I said no"}
+{"id":"li7","set":"lone_i","typed":"if i were you","expected":"If I were you"}
+{"id":"li10","set":"lone_i","typed":"i'm fine thanks","expected":"I'm fine thanks"}
+{"id":"li16","set":"lone_i","typed":"what i'd do is wait","expected":"What I'd do is wait"}
+{"id":"li17","set":"lone_i","typed":"yes i did","expected":"Yes I did"}
+{"id":"li19","set":"lone_i","typed":"then i'm done","expected":"Then I'm done"}
+{"id":"li24","set":"lone_i","typed":"so i'll go now. i'm tired","expected":"So I'll go now. I'm tired"}
+{"id":"li26","set":"lone_i","typed":"ok. i will","expected":"Ok. I will"}
+{"id":"li27","set":"lone_i","typed":"hello! i am here","expected":"Hello! I am here"}

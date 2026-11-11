@@ -1,0 +1,9 @@
+Android libraries
+
+Clackpad is built with AndroidX (core-ktx, autofill), Google Guava, and the Shizuku API and
+provider (dev.rikka.shizuku). These are distributed under the Apache License, Version 2.0:
+https://www.apache.org/licenses/LICENSE-2.0
+
+Google Play Billing (com.android.billingclient) is used for the optional one-time Pro unlock in
+Play builds and is provided by Google under its own terms; the F-Droid / non-Play flavour
+does not include it.

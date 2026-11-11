@@ -25,8 +25,8 @@ android {
         // overrides — are each handled explicitly; see the P3.2 notes in
         // docs/REMAINING.md and the inset/back wiring in SettingsActivity.
         targetSdk = 36
-        versionCode = 49
-        versionName = "1.2.0"
+        versionCode = 171
+        versionName = "4.1.0"
         // MediaPipe ships native libs for every ABI; real phones are arm only, so
         // drop the x86/x86_64 (emulator) variants to keep the APK ~28 MB smaller.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
@@ -50,6 +50,32 @@ android {
     // or `submodules: recursive` on actions/checkout. A plain clone leaves this
     // directory empty and the graph screen renders blank.
     sourceSets["main"].assets.srcDir("../../shared-libraries/word-graph/assets")
+
+    // The multilingual dictionary + KanjiVG stroke-order data (mldict/) rides in
+    // the same submodule for the same reasons as word-graph above: it is ~46 MB
+    // of generated data with no code in it, an asset source-set keeps it out of
+    // the AGP version lockstep entirely, and Android merges it into the APK so
+    // HorizKeebService's dict.clackpad.local interceptor and DictionaryActivity's
+    // AssetManager reach it exactly like the English defs/ shards they sit
+    // beside. Regenerate with scripts/build_multilang_dict.sh, never by hand.
+    sourceSets["main"].assets.srcDir("../../shared-libraries/multilang-dict/assets")
+
+    // The default sticker library (Bao, Fauna, Flora) rides in the same submodule
+    // for the same reasons: pure data, no code, kept out of the AGP lockstep. The
+    // packs' source of truth is shared-libraries/stickers/<pack>/; android-assets/
+    // is the pngquant-optimised copy laid out as assets/default_stickers/<pack>/
+    // <category>/<file>.png plus a manifest, which DefaultStickers.kt seeds into
+    // the app-private sticker folder on first run (and re-seeds on version bumps).
+    // Regenerate with stickers/tools/build_android_assets.py, never by hand.
+    sourceSets["main"].assets.srcDir("../../shared-libraries/stickers/android-assets")
+
+    // The 16 default GIFs (src/main/assets/default_gifs/: the .gif files + manifest.json)
+    // need no source-set line — src/main/assets is already an asset root — and nothing in
+    // this file (no noCompress/androidResources block, no packaging excludes, no lint
+    // options; shrinkResources never touches assets/) changes how they are packaged. AGP's
+    // default no-compress list includes .gif, so they are stored as-is and the APK grows by
+    // about the files' size (~9 MB). DefaultGifs.kt seeds them into filesDir/gifs; see
+    // docs/DEFAULT_GIFS.md (including the licensing note for these third-party clips).
 
     buildFeatures {
         aidl = true          // Shizuku user-service interface
@@ -91,21 +117,48 @@ android {
             buildConfigField("boolean", "CLACKPAD_DEBUG_METRICS", "true")
         }
         release {
-            // App optimization (R8 shrink/obfuscate + unused-resource strip) is
-            // wired up in proguard-rules.pro (which explicitly keeps every
-            // @JavascriptInterface method the WebView bridge calls by reflection)
-            // but left OFF here: this AGP version (8.3.2) bundles an R8 whose
-            // kotlinx-metadata-jvm only parses Kotlin metadata up to 2.0.0, and
-            // the genai-rewriting/genai-proofreading dependencies (and the
-            // project's own Kotlin stdlib) ship 2.1.0 metadata, so
-            // minifyReleaseWithR8 hard-fails with "Provided Metadata instance
-            // has version 2.1.0, while maximum supported version is 2.0.0."
-            // The real fix is upgrading AGP to a version with a newer bundled R8
-            // — a build-system-wide change with its own regression surface, not
-            // something to force through blind in the same pass as everything
-            // else here with no emulator to catch a break. Flip both back on
-            // once AGP is upgraded; proguard-rules.pro is ready for it.
-            isMinifyEnabled = false
+            // R8 code shrinking/obfuscation is wired up in proguard-rules.pro
+            // (which keeps every @JavascriptInterface method the WebView bridge
+            // reaches by name) but is deliberately left OFF.
+            //
+            // The comment that used to sit here justified that with "this AGP
+            // version (8.3.2)" and an R8 whose kotlinx-metadata-jvm could not
+            // parse Kotlin metadata past 2.0.0. That justification EXPIRED — the
+            // project is on AGP 8.13.2 (clackpad/build.gradle.kts) and that
+            // failure no longer reproduces. What follows was measured on this
+            // tree in DEBLOAT D6, not inferred:
+            //
+            //  * `isMinifyEnabled = true` + `:app:bundleRelease` fails, but for a
+            //    different and much smaller reason: R8 reports five missing
+            //    com.google.protobuf.* classes referenced by
+            //    com.google.mediapipe.tasks.genai. The five -dontwarn lines AGP
+            //    writes to build/outputs/mapping/release/missing_rules.txt are
+            //    now already in proguard-rules.pro (inert while this flag is
+            //    false), so the flip is a one-line change, not a research task.
+            //  * With those rules present the bundle BUILDS, and the measured
+            //    saving is 98,388,646 B -> 96,800,562 B: -1,588,084 B, -1.6%.
+            //    Small, because this AAB is dominated by assets (~39.7 MB of
+            //    multilang-dict) and native libraries, not by dex.
+            //
+            // Left off on purpose all the same: R8 rewrites every stack trace and
+            // every reflective lookup, and this is the release where the owner
+            // needs the keyboard-health traces to be trustworthy. Flip it in its
+            // own release, after a manual pass over every Settings screen.
+            //
+            // ROUND 30: the shipped default is unchanged (OFF), but the flip is now
+            // a switch instead of an edit, so the R8 build can be produced and
+            // checked on demand: `./gradlew :app:assembleRelease -Pclackpad.minify=true`
+            // then `scripts/check_r8_release.sh` (mapping + keep-rule proof) and the
+            // checklist in docs/RELEASE_CHECKLIST.md. The rules in proguard-rules.pro
+            // are what that run exercises; ProguardRulesTest pins them.
+            isMinifyEnabled = providers.gradleProperty("clackpad.minify").orNull == "true"
+            // Keep this OFF even after minify is flipped on. SettingsActivity,
+            // DictionaryActivity and ReviewActivity resolve nearly every drawable
+            // reflectively through resources.getIdentifier(...) — including the
+            // alias drawables added in DEBLOAT D4 — and strict resource shrinking
+            // deletes exactly those. Enabling it needs shrinkMode="safe" plus
+            // explicit tools:keep for keycap_*, tile_*, empty_bowl and ic_*, and a
+            // manual pass over every settings screen to confirm nothing vanished.
             isShrinkResources = false
             // Bundle native debug symbols so Play can symbolicate crashes in the
             // ML Kit / MediaPipe .so libraries (clears the "no debug symbols" warning).
@@ -126,6 +179,20 @@ android {
         }
     }
 
+    // Interface language (AppLocale, Settings > About > Language): below Android 13 the app applies the chosen locale
+    // itself, so the Play-delivered install must carry ALL of values-hi/-es/-de, not just the device's language. With the
+    // default per-language splits a Spanish-phone user who picks Hindi would get English (lint: AppBundleLocaleChanges).
+    // Four small string tables; the bundle grows by well under 100 KB.
+    bundle {
+        language { enableSplit = false }
+    }
+
+    // lint.xml documents every issue id that is turned down and why; everything else stays on, and errors fail the build.
+    lint {
+        lintConfig = file("lint.xml")
+        abortOnError = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -133,10 +200,76 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    // Skin-parity harness (Wave E1 follow-up): SkinParityRenderTest.kt rasterises
+    // the native painters under Robolectric so they can be diffed against
+    // keyboard.html's own rendering. isIncludeAndroidResources lets Robolectric's
+    // ResourceTable resolve this module's real drawables (R.drawable.ic_key_bksp
+    // etc — KeycapPainter.bkspDrawable()/enterDrawable() load them through
+    // ContextCompat.getDrawable(context, ...), which needs a real resource
+    // table, not the empty one unit tests get by default).
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            // The harness is opt-in (see SkinParityRenderTest's own
+            // Assume.assumeTrue gate) so the normal `test` task is unaffected
+            // by its cost; forward -Dskinparity=<val> into the test JVM only
+            // when it's actually set — forwarding an empty string here would
+            // make System.getProperty("skinparity") non-null on every run and
+            // defeat the gate.
+            all {
+                System.getProperty("skinparity")?.let { p -> it.systemProperty("skinparity", p) }
+                // Prediction benchmark (PredictionBenchmarkTest): gated the same way, so an
+                // ordinary `test` run never sees these. A benchmark run must always execute
+                // (never be satisfied from Gradle's up-to-date cache: the data it reads is outside
+                // the task's declared inputs).
+                for (k in listOf("bench", "bench.data", "bench.split", "bench.out", "bench.scale", "bench.dump", "bench.commit")) {
+                    System.getProperty(k)?.let { v -> it.systemProperty(k, v) }
+                }
+                if (System.getProperty("bench") != null) it.outputs.upToDateWhen { false }
+                // Gradle/AGP's default unit-test worker heap (512m) is too
+                // small for this suite's scale (1300+ tests, many rasterising
+                // real bitmaps through Robolectric's native graphics mode —
+                // see the skin-parity harness above). Past ~512m of pressure
+                // a worker throws OutOfMemoryError on a bitmap allocation
+                // (DataBufferInt) and then, rather than failing just that one
+                // test, the JVM wedges: CPU time stops advancing while the
+                // process stays alive, hanging the whole run (confirmed via
+                // ps across three separate full-suite attempts, each dying at
+                // the same OOM site before stalling). Raising the ceiling
+                // removes the memory pressure that triggers it.
+                //
+                // Round 19 grew the suite to ~2100 tests (more Robolectric
+                // sandboxes: landscape, several densities, per-field service
+                // rigs) and a single worker again died with OutOfMemoryError
+                // ~1400 tests in, so the rest never ran. A bigger ceiling plus
+                // a fresh worker every 150 test classes keeps retained
+                // sandboxes from accumulating for the whole run.
+                it.maxHeapSize = "2560m"
+                it.setForkEvery(150L)
+            }
+        }
+    }
 }
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
+    // Inline autofill suggestions (native keyboard path only, API 30+ — see
+    // HorizKeebService.onCreateInlineSuggestionsRequest/onInlineSuggestionsResponse
+    // and InlineSuggestionStrip.kt). Without accepting inline suggestions, Android
+    // falls back to its own floating autofill dropdown drawn OVER the IME (the
+    // reported "stuck rounded rectangle" showing a contact name) because this IME
+    // never told the platform it can render them itself. InlinePresentationSpec/
+    // InlineSuggestionsRequest/UiVersions/InlineSuggestionUi all live in this
+    // artifact, not in core-ktx or the platform SDK jar alone.
+    implementation("androidx.autofill:autofill:1.1.0")
+    // HEALTH-RECOVERY H3 — the shared crash-recovery screen. Zero-dependency, plain
+    // android.widget (no Compose, no Material), so it adds no UI stack of its own —
+    // that independence is why an app forbidden from depending on Hyle can take it.
+    // Taken as a subproject rather than the `dev.aarso:crash-recovery:1.4.0`
+    // composite-build coordinate; see clackpad/settings.gradle.kts for why the
+    // composite is unusable here (AGP lockstep).
+    implementation(project(":crash-recovery"))
     // Shizuku — optional system-pointer control (real trackpad on supported devices)
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
@@ -149,7 +282,9 @@ dependencies {
     implementation("com.google.mlkit:smart-reply:17.0.4")
     // Handwriting → text (Draw mode). On-device; the language model downloads on
     // first use and recognition then runs locally.
-    implementation("com.google.mlkit:digital-ink-recognition:18.1.0")
+    // 19.0.0 (was 18.1.0): the only change that matters here is that its libdigitalink.so is 16 KB page-aligned
+    // (18.1.0's was not; lint Aligned16KB), which Google Play requires for apps targeting Android 15+.
+    implementation("com.google.mlkit:digital-ink-recognition:19.0.0")
     implementation("com.google.mlkit:genai-rewriting:1.0.0-beta1")
     implementation("com.google.mlkit:genai-proofreading:1.0.0-beta1")
     // Inline translation (value-add): classic on-device NMT, not chipset-gated —
@@ -198,4 +333,21 @@ dependencies {
     // JUnit4 run needs nothing more than this one test-scoped dependency —
     // no Robolectric, no instrumentation, no emulator.
     testImplementation("junit:junit:4.13.2")
+
+    // TEST SCOPE ONLY — never packaged into the APK. The Wordbook's
+    // SharedPreferences-JSON -> SQLite migration parses the legacy blob with
+    // org.json, and org.json in the unit-test `android.jar` is a stub whose
+    // every method throws "not mocked". Putting the real (public-domain)
+    // reference implementation on the *test* classpath lets
+    // WordbookMigrationTest run the actual conversion over a realistic old
+    // blob instead of a hand-mocked stand-in. At runtime the app keeps using
+    // the platform's own org.json exactly as before — this adds nothing to
+    // the shipped app and no new runtime capability of any kind.
+    testImplementation("org.json:json:20240303")
+
+    // Skin-parity harness (Wave E1 follow-up) — SkinParityRenderTest.kt rasterises
+    // CasePainter/KeycapPainter on the JVM via Robolectric's native (Skia-backed)
+    // graphics mode so they can be diffed pixel-for-pixel against keyboard.html.
+    // TEST SCOPE ONLY, same as junit/org.json above — never packaged into the APK.
+    testImplementation("org.robolectric:robolectric:4.14.1")
 }

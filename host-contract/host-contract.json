@@ -20,7 +20,7 @@
       "class": "command",
       "capability": "vernacular",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -310,7 +310,7 @@
       "class": "command",
       "capability": "clipboard-write",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -340,7 +340,7 @@
       "class": "command",
       "capability": "text-delete",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -355,7 +355,7 @@
       "class": "command",
       "capability": "text-delete",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -376,7 +376,7 @@
       "class": "command",
       "capability": "text-delete",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -402,7 +402,7 @@
       "class": "command",
       "capability": "selection",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -453,7 +453,7 @@
       "class": "command",
       "capability": "gif-online",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -472,7 +472,7 @@
       "class": "command",
       "capability": "keyboard-chrome",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -487,7 +487,7 @@
       "class": "command",
       "capability": "voice",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -502,7 +502,7 @@
       "class": "command",
       "capability": "voice",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -544,7 +544,7 @@
       "class": "command",
       "capability": "gif-online",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -586,7 +586,28 @@
       "class": "command",
       "capability": "stickers",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "keyboardReady": {
+      "args": [
+        {
+          "name": "mode",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "diagnostics",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -607,7 +628,7 @@
       "class": "command",
       "capability": "key-combo",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -628,7 +649,7 @@
       "class": "command",
       "capability": "key-combo",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -643,7 +664,7 @@
       "class": "panel-time-read",
       "capability": "vernacular",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -705,7 +726,7 @@
       "class": "command",
       "capability": "metrics",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -752,7 +773,7 @@
       "class": "command",
       "capability": "cursor-move",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -773,7 +794,7 @@
       "class": "command",
       "capability": "cursor-move",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -934,7 +955,7 @@
       "class": "command",
       "capability": "settings-launch",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -955,7 +976,7 @@
       "class": "command",
       "capability": "open-uri",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -1070,7 +1091,7 @@
       "class": "command",
       "capability": "cursor-move",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -1161,7 +1182,7 @@
       "class": "command",
       "capability": "recovery-buffer",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -1176,11 +1197,63 @@
       "class": "panel-time-read",
       "capability": "recovery-buffer",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
         "reads_field_text": true,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "reportBootFailure": {
+      "args": [
+        {
+          "name": "stage",
+          "type": "String",
+          "optional": false
+        },
+        {
+          "name": "err",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "diagnostics",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "reportJsError": {
+      "args": [
+        {
+          "name": "kind",
+          "type": "String",
+          "optional": false
+        },
+        {
+          "name": "err",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "diagnostics",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
         "gated_by_private_mode": false,
         "network": "no"
       }
@@ -1218,7 +1291,7 @@
       "class": "command",
       "capability": "vernacular",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -1239,7 +1312,7 @@
       "class": "command",
       "capability": "stickers",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -1290,7 +1363,7 @@
       "class": "command",
       "capability": "selection",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -1305,7 +1378,7 @@
       "class": "command",
       "capability": "selection",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -1320,7 +1393,7 @@
       "class": "command",
       "capability": "selection",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -1386,6 +1459,27 @@
         "network": "no"
       }
     },
+    "setDictLang": {
+      "args": [
+        {
+          "name": "v",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "vernacular",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
     "setFloatMode": {
       "args": [
         {
@@ -1398,7 +1492,7 @@
       "class": "action-with-result",
       "capability": "floating",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -1419,7 +1513,7 @@
       "class": "command",
       "capability": "floating",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -1440,7 +1534,7 @@
       "class": "command",
       "capability": "vernacular",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -1508,7 +1602,7 @@
       "class": "command",
       "capability": "prefs-write",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -1529,7 +1623,7 @@
       "class": "command",
       "capability": "prefs-write",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -1550,7 +1644,7 @@
       "class": "command",
       "capability": "speech-out",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -1580,7 +1674,7 @@
       "class": "panel-time-read",
       "capability": "stickers",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {
@@ -1595,7 +1689,7 @@
       "class": "command",
       "capability": "cursor-move",
       "on_real_bridge": true,
-      "on_preview_bridge": false,
+      "on_preview_bridge": true,
       "documented_in_bridge_md": true,
       "called_by_keyboard_html": true,
       "privacy": {

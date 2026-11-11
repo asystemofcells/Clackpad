@@ -5,10 +5,10 @@ track and turning on the one-time **Clackpad Pro** in-app purchase.
 
 Key facts:
 - **applicationId / package:** `xyz.mdhv.clackpad`
-- **versionCode:** 43  **versionName:** 1.0.0 (bump `versionCode` for every upload, in `app/build.gradle.kts`)
+- **versionCode:** 171  **versionName:** 4.1.0 (read from `app/build.gradle.kts`; bump `versionCode` for every upload, in `app/build.gradle.kts`)
 - **In-app product id:** `clackpad_pro` (must match `BillingManager.PRO_SKU`)
-- **Privacy policy URL:** https://mdhv.xyz/clackpad/privacy
-- **Data safety page:** https://mdhv.xyz/clackpad/data-safety
+- **Privacy policy URL:** https://asystemofcells.com/privacy (the house policy; app-specific text: `docs/privacy.md`)
+- **Data safety:** `docs/data-safety.md` (no hosted page; the Play form is filled from it)
 
 ## 1. One-time: create the upload keystore
 
@@ -65,8 +65,8 @@ Add these **repo secrets** (Settings, Secrets and variables, Actions):
 | `CLACKPAD_KEY_PASSWORD` | key password |
 
 Then run the **"Build Signed Release AAB"** workflow (Actions tab, Run workflow).
-Download `clackpad-release-aab` from the run's Artifacts and upload it to the Play
-Console. The signed `.aab` is kept as a private workflow artifact, not a public release.
+Download `app-release.aab` from the "Clackpad signed AAB (latest)" prerelease (Releases page) and upload it to the Play
+Console. It is published as a Release asset (so it does not count against Actions storage); if the repository is public the bundle is too. It contains no secret. The workflow fails if any signing secret is missing and verifies the signature before publishing.
 
 ## 3. Play Console, app setup
 
@@ -74,10 +74,10 @@ Console. The signed `.aab` is kept as a private workflow artifact, not a public 
 2. **Store listing:** name "Clackpad", short and full description, icon
    (`branding/clackpad-icon-512.png`), feature graphic (1024x500), and phone
    screenshots (portrait and landscape; capture from a device or the docked preview).
-3. **Privacy policy URL:** https://mdhv.xyz/clackpad/privacy (host it first).
-4. **Data safety:** fill the form to match https://mdhv.xyz/clackpad/data-safety.
+3. **Privacy policy URL:** https://asystemofcells.com/privacy.
+4. **Data safety:** fill the form to match `docs/data-safety.md`.
    No data is collected or shared by the developer; the only off-device flows are
-   user-initiated (voice via the device recognizer, optional bring-your-own-AI,
+   user-initiated (voice via the device recognizer, optional bring-your-own-AI, optional Tenor GIF search,
    Google Play Billing). Encrypted in transit: yes.
 5. **App access:** "All functionality is available without special access." There is
    no login. In the instructions box, note that the keyboard is enabled in Android
@@ -116,6 +116,9 @@ New personal developer accounts must run a closed test with at least 20 testers 
 14 continuous days before applying for production.
 
 ## 6. Pre-launch sanity
+
+Run `docs/RELEASE_CHECKLIST.md` first (lint, R8 proof, manifest comparison, signing check).
+
 
 - [ ] Enable Clackpad in system Settings, switch to it, type in a few apps.
 - [ ] Portrait and landscape both render correctly.

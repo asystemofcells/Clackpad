@@ -1,0 +1,10 @@
+{"id":"ce:tuesday","set":"casing_entities","cat":"day","typed":"is tuesday ok for you","expected":"Is Tuesday ok for you","focus":"tuesday","canonical":"Tuesday"}
+{"id":"ce:friday","set":"casing_entities","cat":"day","typed":"we meet every friday at noon","expected":"We meet every Friday at noon","focus":"friday","canonical":"Friday"}
+{"id":"ce:january","set":"casing_entities","cat":"month","typed":"nothing happens until january","expected":"Nothing happens until January","focus":"january","canonical":"January"}
+{"id":"ce:april","set":"casing_entities","cat":"month","typed":"the deadline is in april sometime","expected":"The deadline is in April sometime","focus":"april","canonical":"April"}
+{"id":"ce:september","set":"casing_entities","cat":"month","typed":"the deadline is in september sometime","expected":"The deadline is in September sometime","focus":"september","canonical":"September"}
+{"id":"ce:october","set":"casing_entities","cat":"month","typed":"nothing happens until october","expected":"Nothing happens until October","focus":"october","canonical":"October"}
+{"id":"ce:november","set":"casing_entities","cat":"month","typed":"nothing happens until november","expected":"Nothing happens until November","focus":"november","canonical":"November"}
+{"id":"ce:france","set":"casing_entities","cat":"place","typed":"the flight from france was late","expected":"The flight from France was late","focus":"france","canonical":"France"}
+{"id":"ce:germany","set":"casing_entities","cat":"place","typed":"the flight from germany was late","expected":"The flight from Germany was late","focus":"germany","canonical":"Germany"}
+{"id":"ce:india","set":"casing_entities","cat":"place","typed":"we flew to india last week","expected":"We flew to India last week","focus":"india","canonical":"India"}

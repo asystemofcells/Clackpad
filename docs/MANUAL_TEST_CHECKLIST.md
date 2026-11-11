@@ -535,9 +535,12 @@ pinned items), unchanged from before this phase.
    shows as pinned (the pin itself did persist — only the "revealed" display
    state is panel-session-only).
 7. **Delete, clear-all, and swipe-insert still work alongside filters**: with
-   a search query and/or category chip active narrowing the list, tap × on a
-   still-visible card and confirm it's removed (and doesn't reappear if you
-   clear the filter). With a filter still active, tap **Clear all** and
+   a search query and/or category chip active narrowing the list, swipe down
+   on a still-visible card (the native tab: it dims and shows a red bin bar
+   saying "Tap or swipe down again to delete"), then swipe down on it again,
+   or tap the bar — the bin or the words beside it — and confirm it's removed
+   (and doesn't reappear if you clear the filter). Tapping the card instead
+   calls the delete off and pastes nothing. (Tap × on the WebView keyboard.) With a filter still active, tap **Clear all** and
    confirm it removes the ENTIRE history (including cards the current filter
    was hiding), not just the filtered-visible ones — this is the documented
    "unscoped" behavior, not a bug. Swipe up on an unfiltered masked card to
@@ -979,6 +982,12 @@ exploration timing/synthesis can behave differently under emulation).
    lock on, then tap shift again to drop back to "shift, off".
    - [ ] Shift's announced state matches its actual off/on/locked state at
          every step, not just the state it had when first explored
+   - [ ] The shift key's TalkBack actions menu (swipe up-then-right, or the
+         local context menu) offers **Lock caps** when shift is off/on and
+         **Unlock caps** when it is locked; choosing one speaks "Caps lock on"
+         / "Caps lock off" and the key reads "shift, locked" / "shift, off"
+         without any double-tap timing. The same on the landscape board's
+         shift chip.
 5. **Backspace**: explore to the backspace key, confirm it announces
    "backspace", activate it, confirm it deletes the last character typed.
 6. **Suggestion strip**: type a partial word so the suggestion strip
@@ -1320,6 +1329,26 @@ Prereqs: a debug build installed, Clackpad enabled and selected.
 - [ ] Learned words survive an export → clear → import round-trip
 
 ### P6.2 — deterministic proofreading
+
+> **Round 20 (native keyboard):** the ✓ described below is now a labelled
+> **"Fix typos"** chip at the right end of the suggestion strip, and it is
+> contextual: it appears ONLY while the text you just typed has something it
+> would fix (a repeated word, a doubled space, a space before punctuation, a
+> sentence that does not start with a capital), and goes away once it has
+> been tapped. On a device: type `the the ` -> the chip appears, the
+> candidates stay clear of it; tap it -> `the `, chip gone; type clean text ->
+> no chip at all. It is never shown in private fields, code apps, or e-mail /
+> web-address / search-filter fields; in a search box that asks for no capitals
+> `weather today ` raises nothing (only a repeat or spacing fault would) and a
+> tap never capitalises. The chip withdraws a few words after the fault. With
+> eight suggestions showing, the chip appearing and leaving must not move any
+> candidate or the divider (also in one-handed mode), and no half-cut word may
+> sit beside it. Landscape: the same chip along the bottom of the console
+> strip, and the autocorrect pair / glide alternatives / phone chips have
+> comfortable padding (no text-hugging pills). The Settings -> "Local
+> proofreading" toggle still removes it. The numbered steps below describe the
+> older WebView surface (its own bare tick is unchanged) and are kept for
+> reference.
 
 Prereqs: same as P6.1. Best tested on a device WITHOUT Gemini Nano support
 (most non-flagship hardware) so the ✓ button is actually visible — see
@@ -2095,7 +2124,11 @@ appeared.
 32. [ ] **On a fresh install**, before touching any setting: type and delete a
         long passage, then open the Recovery tab. → the tab shows the
         **explainer**, not entries. Nothing was retained.
-33. [ ] The explainer's "Turn on in Settings" button opens Clackpad Config.
+33. [ ] The tab's own Off / 1 min / 5 min control turns recovery on right
+        there (no trip to Settings), and Settings → Privacy → Text recovery
+        then shows the same choice. With entries listed, the "Keep: …" chip
+        opens the same control, plus "Clear all" and "Done"; Off there wipes
+        the entries.
 34. [ ] `clearField`'s existing **4-second Undo flash** (scrub-clear gesture)
         still works with recovery **OFF** — this is the always-on,
         zero-retention safety net and P8.1 must not have changed it.
@@ -2113,8 +2146,9 @@ appeared.
         important a11y item in this section: masking that is defeated by the
         screen reader is not masking.
 37. [ ] Reveal it, then focus it again → it announces "restore text: …".
-38. [ ] The `×`, "Clear all" and "Turn on in Settings" controls all announce
-        with their labels.
+38. [ ] The `×`, the (i), the "Keep: …" chip, the Off / 1 min / 5 min
+        choices, "Clear all" and "Done" all announce with their labels, and
+        opening (i) reads the privacy note aloud.
 
 ### 10.8 No typing regression
 
@@ -2138,6 +2172,14 @@ where they now share code, so it's worth its own explicit device pass
 rather than trusting "each half passed its own section." Unverified on real
 hardware like everything else in this file — do not treat as confirmed
 until run.
+
+**Engine note:** every vernacular-LEARNING step below (promotion after 3
+sightings, per-app buckets) exercises `keyboard.html`'s learner and is only
+meaningful with the WebView fallback active (Settings ▸ Advanced ▸ turn
+`native_keyboard` off) — the native engine does not yet observe or promote
+new words (`docs/ARCHITECTURE_NOTES.md` §13.7). Steps that only toggle or
+read the EXISTING store (pause/resume, forget, the "What Clackpad learned"
+screen, the never-learn-app gate) are real on either engine.
 
 1. [ ] **Vernacular in a floating keyboard.** Turn on Floating keyboard
        (Settings ▸ Keys, or the P8 flow in §"Phase 8" above) and undock the
@@ -2538,3 +2580,124 @@ checks) and what that leaves open.
         entry whose license isn't Apache 2.0/MIT — currently every Gemma/
         Llama 3 entry) renders legibly and doesn't visually overflow the
         tile at any device font-scale setting.
+
+## 16. Custom Grid editor — every key visible (round 20, item D)
+
+Robolectric covers the logic and layout (`CustomGridModelTest`,
+`CustomGridPlanTest`, `SettingsCustomGridEditorTest`,
+`NativeKeyboardViewCustomGridShiftTest`); these need a real device.
+
+1. [ ] Settings > Keys & Layout > Grid Geometry > Custom, with nothing saved:
+       the editor shows the default board — Q..P / A..L + backspace / Z X C V,
+       a wide space, B N M + enter — and the "Special keys" palette lists
+       Space, Enter, Backspace and Shift. Nothing on the live keyboard changes.
+2. [ ] Select a key, tap another cell: they swap. Select the spacebar and
+       press Wider/Narrower: it grows/shrinks one cell. Tap an empty cell then
+       "Shift": a shift key appears there. Every control is comfortably tappable.
+3. [ ] Rearrange (move Enter, put Shift bottom-left) and type in a real field:
+       the keys sit and work where the editor put them. On the grid Shift: tap =
+       one capital, two quick taps = caps lock (the key and the Trackpad Row
+       tile both show the lock), a tap on the lock releases it, hold Shift and
+       type with a second finger.
+4. [ ] An existing letters-only custom grid (saved before this update) still
+       loads: Backspace/Enter/Space read "unplaced — default spot" and the board
+       still has them; opening the editor changes nothing until you edit.
+5. [ ] Turn the Punctuation row switch (editor) on: the row appears under the
+       keys; Shift's "Trackpad Row ›" link scrolls to that editor.
+6. [ ] With the WebView keyboard (Settings > Advanced > "Native keyboard" off) and a
+       custom grid that has special keys: the letters keep the custom
+       arrangement (backspace/space/enter at the WebView's own fixed spots).
+7. [ ] Landscape with a custom grid: unchanged (letters in the grid's reading
+       order on landscape's own fixed keys; no shift key from the grid).
+8. [ ] Move the spacebar by selecting an empty cell and tapping the Space chip,
+       and by selecting a letter and tapping the bar: the bar stays ONE key
+       (the chip never says "2 bars"). With a letters-only grid, place Space
+       from the chip: it comes out two cells wide, and the amber note naming
+       the letters the default Space covers goes away.
+9. [ ] On a small phone (360dp) or with the Large font, select the spacebar:
+       Narrower / Wider and Copy / Clear / Done are all fully readable, one
+       line each.
+
+## 17. Suggestion strip — divider over the trackpad, dictionary / thesaurus icons (round 21, item A)
+
+Native portrait keyboard only (landscape's strip sits beside the trackpad and is unchanged).
+The unit and Robolectric renders prove the geometry (the divider is measured within a pixel of
+the orb's centre in every state); what only a phone can show is how it reads and feels.
+
+1. [ ] Type `Dg` in a search box (nothing to suggest): the thin divider stands directly above
+       the trackpad orb in the function row, and `Dg` sits to its left. (It used to stand at
+       about 61% of the board's width, right of the orb.)
+2. [ ] Type `the`: the typed word is left of the divider, the best suggestion right of it, the
+       rest trail off to the right. Drag the suggestions left/right: they scroll as before; the
+       next keystroke puts the divider back over the trackpad.
+3. [ ] Nothing typed (next-word suggestions): no divider, the first suggestion sits over the
+       trackpad. Set Settings > "Suggestion size" to its largest (and its smallest, 0.8, which the board treats as 1.0): the divider is still over the
+       trackpad, with the typed word, shrunk if need be, left of it.
+4. [ ] Type a very long word (`internationalization`): it stays readable left of the divider
+       (smaller, then ending in "..."), never running under the dictionary / thesaurus icons
+       or across the divider.
+5. [ ] Trigger "Fix typos" (`the the `): the chip at the right end does not touch the
+       suggestions or the divider.
+6. [ ] One-handed mode (either side, 2x and 3x): the trackpad moves with the keys, and the
+       divider moves with it: still directly above the orb.
+7. [ ] The first strip icon is the solid tilted book with M over D (the dictionary: opens
+       Define); the second is the approximately-equal sign (a wave over two bars; opens
+       Similar). Both about the same height, press-dimmed, easy to hit.
+
+## R21-B. Tools Panel fling / inertia (round 21, item B)
+
+Robolectric cannot show motion, so the feel is only checkable on a phone. The
+physics are pinned by `FlingMathTest`, `ToolsTabClipFlingTest` and
+`ToolsFlingSurfacesTest`; the filmstrips are `DeviceParityClipFlingFilmstripTest`
+(`-Dskinparity=1`, `build/device-parity/clip_fling_*.png`).
+
+1. [ ] Clipboard with 5+ clips: push the cards HARD with one finger and lift
+       while still moving. They keep rolling for about two seconds, slowing
+       like a flywheel, wrap round the loop past the last clip, and come to rest
+       with one card exactly centred. No jolt as they stop, no bounce, no
+       overshoot. A medium flick rolls about 3-4 cards in roughly 1.5 s.
+2. [ ] A very hard flick never goes more than about 8 cards (about one lap of a
+       7-8 clip loop), in roughly 1.3-1.7 s; it starts at the finger's own speed
+       (no slow-down at lift-off) and sheds it a little faster than a gentle one.
+3. [ ] Flick the other way: same, backwards.
+4. [ ] While the cards are still clearly moving, touch them with one finger and
+       lift (no drag): they stop right where they are, then ease onto the nearest
+       card. Nothing is pasted, armed or deleted, even if the finger landed on a
+       card or on the red bar of an armed card.
+4b. [ ] Flick, wait until the cards have visibly come to rest (the last
+       half-second of the roll is a barely-moving creep), and tap the centred
+       card: it pastes on the FIRST tap (the creep does not count as "catching").
+4c. [ ] Flick, then at once tap a category chip (123 / @ / Abc) or the search
+       button on the rail: it answers on the first tap (the chip filters, the
+       search opens); the rail never "catches" the cards. Try it with the rail
+       on the right (Nav bar layout: Vertical) too.
+5. [ ] While rolling, touch and DRAG: the cards follow the finger one for one
+       from where they were and a new flick rolls again.
+6. [ ] A slow drag that you hold still before lifting eases onto the nearest
+       card as before (no roll). A tap on a card still pastes; a short wobble
+       under the touch slop is still a tap; swipe down still arms, swipe down
+       again deletes; swipe up pastes; the pin badge and the category rail work.
+7. [ ] Settings > Keys > Accessibility > Reduce motion ON (and, separately, the
+       phone's Battery Saver ON with "Auto-reduce motion in Battery Saver"
+       left on): a flick no longer rolls; the cards ease onto the nearest card
+       as before. Turn both off and the roll is back.
+8. [ ] Settings > Nav bar layout: Vertical (rail on the right): the same roll.
+       Landscape board: the same roll.
+9. [ ] Flick the Clipboard, then switch tab or close the panel mid-roll: no
+       crash, no stray movement when you reopen it.
+10. [ ] Other surfaces now coast after a flick and stop dead at their ends (no
+       glow, no bounce), and a touch on a coasting surface only stops it (no
+       tap lands): Dictionary entry (a long word like "key"), Macros list (6+
+       saved macros), Transform rows (short screen / large font), GIF
+       masonry, AI tone cards, the nav tab strip (hscroll and vscroll), and the
+       Text Recovery cards (rolls on and rests on a card; 3+ entries).
+10b. [ ] Same rule on those surfaces: a control beside the coasting list answers
+       on its first tap (GIF search/recents icons, Dictionary language boxes and
+       search box, Transform category strip, AI translate card while the tone
+       row coasts, Text Recovery corner chip, nav Back), and a tap after the
+       coast has all but stopped lands on what it settled on.
+10c. [ ] Sticker editor: tap the emoji tool, flick the emoji strip along the
+       bottom: it coasts and stops at its ends; a touch on the coasting strip
+       only stops it (no emoji added), the next tap adds one.
+11. [ ] Already coasted before and should feel unchanged: Symbols (grid and
+       category strip), Emoji, Stickers, Vernacular list.

@@ -11,7 +11,7 @@ Two implementations exist under the same JS-visible name `"AndroidBridge"`:
 `ARCHITECTURE_NOTES.md` §1.2 for the handful of real divergences). This file
 documents the real bridge; assume Preview no-ops unless noted.
 
-## Current surface (84 `@JavascriptInterface` methods on `HorizKeebService`, measured from the source by `host-contract/inventory.mjs` and enforced by `host-contract/test/contract.test.js`; the figure "64" this heading carried until K0.1 was the narrative tally at the 312f935 merge and left out 22 methods that were already shipping and are now in the table below. Narrative history, not a literal sum: 59 methods, +9 as of Phase 5 P5.1, +2 as of Phase 6 P6.1, +2 as of Phase 8 (P8), +3 as of Phase 8 (P8.1), +2 as of the P8/P8.1 review follow-up, then the 312f935 merge brought in +4 (`saveLearnedWords`/`setLang2`/`lastLang2`/`setTpClickMode`) and removed P6.1's `learnWord` (net +3, and `learnedWords()` was redeclared with a new shape — see below); P5.2/P5.3/P6.2/P6.3/P6.4 add none; Phase 7 adds none; layer 2 (learned phrasing) adds none, by design — reuses `learnedWords`/`saveLearnedWords` under a reserved `"_pairs"` key, see that entry below. This running tally is a narrative of deltas as landed, not a literal running sum — verify the actual count with `grep -c '@JavascriptInterface'` if it matters.)
+## Current surface (88 `@JavascriptInterface` methods on `HorizKeebService`, measured from the source by `host-contract/inventory.mjs` and enforced by `host-contract/test/contract.test.js`; the figure "64" this heading carried until K0.1 was the narrative tally at the 312f935 merge and left out 22 methods that were already shipping and are now in the table below. Narrative history, not a literal sum: 59 methods, +9 as of Phase 5 P5.1, +2 as of Phase 6 P6.1, +2 as of Phase 8 (P8), +3 as of Phase 8 (P8.1), +2 as of the P8/P8.1 review follow-up, then the 312f935 merge brought in +4 (`saveLearnedWords`/`setLang2`/`lastLang2`/`setTpClickMode`) and removed P6.1's `learnWord` (net +3, and `learnedWords()` was redeclared with a new shape — see below); P5.2/P5.3/P6.2/P6.3/P6.4 add none; Phase 7 adds none; layer 2 (learned phrasing) adds none, by design — reuses `learnedWords`/`saveLearnedWords` under a reserved `"_pairs"` key, see that entry below. This running tally is a narrative of deltas as landed, not a literal running sum — verify the actual count with `grep -c '@JavascriptInterface'` if it matters.)
 
 P2.1 added no new `@JavascriptInterface` methods — it gates four existing
 ones (`textBeforeCursor`, `textAfterCursor`, `aiRewrite`, `aiComplete`,
@@ -89,9 +89,13 @@ changed on the JS/caller side and in Kotlin doc comments only.
 | `learnedWords` | — → `String` (JSON object, NOT the old array) | — | **Redeclared at the 312f935 merge — this is a shape change, not just an implementation swap.** P6.1's version returned a JSON **array** of learned words, most-frequent first. 6e's version (the one that won, kept the method name) returns the raw `VERN_STORE` JSON **object** string: `{_offApps:[…], "<lang>":{word:count}, "<lang>@<pkg>":{word:count}, _pairs:{…}}` — see `keyboard.html`'s `vernLoad()`/`vernFlush()`. A caller still expecting an array (e.g. a stale `PreviewBridge` implementation) is a bug; `PreviewBridge.learnedWords()` returns `"[]"`, which is that stale shape and does not reflect the real bridge — noted, not fixed here (Preview never meaningfully exercises the vernacular UI). Read-only; feeds `keyboard.html`'s `applyDict()`/`vernPromoted()`/`vernPairPromoted()`. **Deliberately NOT gated on `currentPrivateMode`** — same reasoning P6.1's version had (vocabulary already learned from PAST, already-vetted-non-private typing; the real write-time boundary is `fieldSensitive`/`vernAppOff()`/`CFG.vernacular` inside `vernObserve()`, mirroring `learnWord`'s old contract), same class as `clipHistory()`. **Post-review fix (task #17 review):** `SettingsActivity`'s per-word "forget" chip only ever purged the flat `<lang>`/`<lang>@<pkg>` buckets it reads via this method, never the `_pairs` bucket nested one level down — a forgotten word kept living inside `_pairs` and kept surfacing/protecting through the layer-2 pair path. Fixed by `SettingsActivity.purgeWordFromPairs()`, called from the same tap handler that purges the flat buckets, before the blob goes back through `saveLearnedWords` below — see `docs/ARCHITECTURE_NOTES.md` §13.6's "Post-review fixes" for the full writeup. |
 | `saveLearnedWords` | `json: String` → `Unit` | — | **New at the 312f935 merge** (brought in from 6e's parallel line — see the changelog entry below). Persists the whole `VERN_STORE` blob `learnedWords()` reads back, replacing P6.1's per-word `learnWord()` fire-and-forget writes with one JSON blob write, debounced client-side 1200ms (`keyboard.html`'s `vernSave()`). Validated as a well-formed JSON object (`org.json.JSONObject` parse) and size-capped — **131072 bytes as of layer 2** (raised from the merge's original 65536; see that entry) — silently no-ops (does not throw, does not partially write) on either failure. No `currentPrivateMode` check inside this method itself: the real boundary is client-side, the same `fieldSensitive`/`vernAppOff()`/`CFG.vernacular` gates `vernObserve()` already checks before anything is ever added to the in-memory buckets this method serializes — there is nothing sensitive left to gate by the time this is called. **Post-review fix (task #17 review):** `SettingsActivity`'s per-word forget now writes a blob through this method with the matching `_pairs` entries already purged (see the `learnedWords` row above) — previously the write here persisted the `_pairs` residue right back to disk unchanged. |
 | `setLang2` | `v: String` → `Unit` | — | **Pre-existed on 6e's line; brought into this branch at the 312f935 merge along with a behavior fix.** Persists the spacebar-pulldown second-language pick (`lang2` pref) and remembers the last non-off pick (`lang2_last`) for the toggle-back gesture. **Merge fix: the allow-list was widened from 7 to all 11 languages** (`hi,es,fr,de,it,pt,nl,pl,tr,id,ro`) to match Settings' `langChips` and `keyboard.html`'s `LANG2_CODES` — before the merge, this branch's version silently rejected `nl`/`pl`/`tr`/`id`/`ro` from the spacebar gesture even though Settings already offered them and the dictionaries already existed (this branch's lazy-fetch `lang_<code>.json` files, kept over the other line's inline dictionaries — see the changelog entry). Any value outside the 11-code allow-list (including malformed input) is a silent no-op. |
+| `setDictLang` | `v: String` → `Unit` | — | Persists the Dictionary tab's lookup language. A separate pref from `lang2` on purpose: `lang2` is the other language the user types in and drives autocorrect, this is the language of the word being looked up. Added on `main`; the Settings preview bridge declares it as a no-op. |
+| `reportBootFailure` | `stage: String, err: String` → `Unit` | — | FIX-CRASHES F1. The only way a renderer-side build failure reaches Kotlin: records it and activates the fallback keyboard. Posts to the main thread and never throws. Added on `main`. |
+| `reportJsError` | `kind: String, err: String` → `Unit` | — | FIX-CRASHES F1. Non-fatal JS error (`window.onerror`, unhandled rejection): records only, never escalates. Added on `main`. |
+| `keyboardReady` | `mode: String` → `Unit` | — | HEALTH-RECOVERY H1. "I have drawn a keyboard", fired on every render so the watchdog can be re-armed. Added on `main`. |
 | `lastLang2` | — → `String` | — | **New at the 312f935 merge** (brought in from 6e's parallel line). Read-only complement to `setLang2`'s `lang2_last` write — lets the spacebar pull-down preview and `langSwitch()`'s toggle-back (`keyboard.html`) know which language to switch back TO after the second language was turned off, without keyboard.html needing to remember it itself across a WebView reload. |
 | `setTpClickMode` | `v: String` → `Unit` | — | **New at the 312f935 merge** (brought in from 6e's parallel line). Persists whether the trackpad's click button acts as a mouse click (Shizuku pointer injection) or a Copy/Paste shortcut pair — the in-keyboard one-time offer `keyboard.html` shows the first time the trackpad's click affordance would otherwise be ambiguous. Only `"mouse"`/`"shortcuts"` are accepted; anything else is a silent no-op (the pref keeps its previous value, defaulting unset until the offer is answered). |
-| `gifList` | — → `String` (JSON array) | — | Lists locally-imported GIF filenames only; no network. |
+| `gifList` | — → `String` (JSON array) | — | Lists the filenames of the GIFs in the app-private `gifs/` folder, newest first: the user's own imports (and saved online inserts) **and the 16 bundled default GIFs**, which `DefaultGifs` seeds there on first run as `default_<slug>.gif` (see `docs/DEFAULT_GIFS.md`; the call waits for a still-running first-run copy, so it never returns a half list). Filenames only; no network. |
 | `insertGif` | `name: String` → `Unit` | — | Reads a local file, served via `FileProvider`; path-containment-checked against `gifsDir()`. |
 | `insertSignature` | `dataUrl: String` → `Unit` | — | Decodes and writes a local PNG file; no network. |
 | `recognizeInk` | `payload: String` → `Unit` (async `onInkResult`) | — | Runs ML Kit Digital Ink recognition on-device; the model itself may require a one-time download (one of two ML Kit SDK-internal egress paths — see P2.5 below for the full list). **Store flavors:** ML Kit Digital Ink is excluded from `foss` entirely (its model can only download via a Play-services API `foss` doesn't have — see `docs/ARCHITECTURE_NOTES.md` §15.2); `InkRecognizer.recognize()` on that flavor always calls `onError()`, matching `play`'s own already-graceful failure on a Play-less device. |
@@ -356,10 +360,11 @@ table above.
   JS side: a new editing-mode overlay in `keyboard.html`
   (`showEditMode`/`hideEditMode`/`buildEditPanel`), entered by long-pressing
   the trackpad/cursor pad (550ms, gated off while `SCREEN_READER` is true —
-  same reasoning as P4.1's key long-press gating) or tapping a small "✎"
-  badge on the pad (`CFG.editIcon`, on by default, toggleable in Settings →
-  Trackpad → "Edit-mode badge" — the long-press entry point is always live
-  regardless of the badge setting). The panel: arrow/word/line/doc cursor
+  same reasoning as P4.1's key long-press gating). UPDATE (item7-b): the
+  small "✎" corner badge that used to be a second, tappable entry point
+  (`CFG.editIcon`, toggleable in Settings → Trackpad → "Edit-mode badge")
+  has been removed on both engines — long-press is now the SOLE entry
+  point, with no on/off toggle for it. The panel: arrow/word/line/doc cursor
   jumps and Home/End/Page Up/Page Down (`moveCursorBy`/`moveCursorLine`/
   `pageScroll`), select word/line/paragraph/all (`extendSelection`/
   `selectLine`/`selectParagraph`/the existing `selectAll`), delete
@@ -451,28 +456,26 @@ table above.
   gets device feel-testing.
 
 - **Phase 5 — P5.3 (code/terminal profile wiring)**: **no bridge changes**
-  — pure JS + existing Kotlin→JS config wiring. The P5.1 "✎" edit-mode
-  badge (`CFG.editIcon`, on `orbEl` in `buildPortrait`) now also renders
-  when `CFG.codeMode` is true, even if `CFG.editIcon` is explicitly
-  `false` — condition changed from `CFG.editIcon!==false` to
-  `CFG.editIcon!==false || CFG.codeMode`. `CFG.codeMode` is not a new
-  signal: it's the pre-Phase-5 `currentCodeMode` flag Kotlin already
-  computes every field focus (`onStartInputView`'s `CODE_PACKAGES.any {
-  pkg.contains(it) }` substring match) and already pushes through the
-  existing `applyConfig`/`onFieldStart` JS calls — P5.3 only changed how
-  JS *reacts* to a value it already had. Rejected alternative: making code
-  mode change `editIcon`'s stored *default* — that would require
-  distinguishing "user never touched editIcon" from "user explicitly
-  turned it off" (the plain boolean pref + `getBoolean(key, default)` read
-  can't, without a `contains()`-style presence check that doesn't exist
-  today), and risks silently overwriting an explicit off choice outside
-  code apps too. The narrow render-condition override affects only this
-  one badge, only while the field is code-aware, never touches the stored
-  preference, and reverts the instant the field isn't code-aware anymore
-  — see the `if(CFG.editIcon!==false || CFG.codeMode)` comment block in
-  `buildPortrait` for the full reasoning, including why this is a small
-  extension of an existing precedent (long-press-to-open-edit-mode was
-  already "always on, independent of this flag" before P5.3).
+  — pure JS + existing Kotlin→JS config wiring. Originally: the P5.1 "✎"
+  edit-mode badge (`CFG.editIcon`, on `orbEl` in `buildPortrait`) also
+  rendered when `CFG.codeMode` was true, even if `CFG.editIcon` was
+  explicitly `false` — condition `CFG.editIcon!==false || CFG.codeMode`.
+  `CFG.codeMode` was not a new signal: it's the pre-Phase-5
+  `currentCodeMode` flag Kotlin already computes every field focus
+  (`onStartInputView`'s `CODE_PACKAGES.any { pkg.contains(it) }` substring
+  match) and already pushes through the existing `applyConfig`/
+  `onFieldStart` JS calls.
+
+  RETIRED (item7-b): the badge itself — and with it this whole
+  badge-in-code-apps override — is gone. `CFG.codeMode` stays and still
+  drives every OTHER code-aware behaviour in this file (see the
+  `ADP_CODE`/word-boundary branches); only the "force the edit badge on
+  in code-aware apps" special case went away, because there is no longer
+  an edit badge for it to force on. Long-press-to-open-edit-mode remains
+  "always on, independent of any flag", now the ONLY entry point on
+  either engine. Flagging this explicitly so it is not later rediscovered
+  and re-"fixed" as a regression — it is an intentional retirement, not a
+  dropped feature.
 
   Word-jump/selection/delete "code convention" boundaries (camelCase/
   snake_case-aware `Ctrl+Arrow`) were evaluated and **deliberately

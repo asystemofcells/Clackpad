@@ -23,14 +23,32 @@ Studio (`web-config/studio.html`) is a left-preview / right-controls page:
 
 - **Left**: the real `keyboard.html` — the exact file Clackpad ships in the
   app's assets — running live inside an `<iframe>`. It is not a mockup or a
-  static rendering; it's the production keyboard, booted the same way the
-  Android host boots it (a stubbed `AndroidBridge`, `window.FORCE_PORT`, a
-  `document.write()` of the fetched source — see the "live iframe preview"
-  comment block in `studio.html` for why a plain `<iframe src="keyboard.html">`
-  doesn't work). Every control change on the right calls the iframe's own
-  `applyConfig()`, the same entry point the real Android app uses to push a
-  config to the keyboard, so what you see updating live is exactly what a
-  user would see on their device.
+  static rendering; it's booted the same way the Android host boots it (a
+  stubbed `AndroidBridge`, `window.FORCE_PORT`, a `document.write()` of the
+  fetched source — see the "live iframe preview" comment block in
+  `studio.html` for why a plain `<iframe src="keyboard.html">` doesn't
+  work). Every control change on the right calls the iframe's own
+  `applyConfig()`, the same entry point the WebView-engine Android build
+  used to push a config to the keyboard.
+  **item10-k — this is no longer "exactly what a user would see on their
+  device", and both `studio.html` and `index.html` now say so in a banner
+  of their own**: since Wave F, the installed app renders with a separate
+  *native* (WebView-free) engine by default (`native_keyboard` defaults to
+  `true`, `KbConfig.kt:17`) — `keyboard.html` is kept only as a one-release
+  fallback. This iframe cannot preview the native engine at all (it has no
+  DOM/CSS for the preview to drive); see "Native-engine parity" below for
+  the real fix and why it's deferred. What IS still true and load-bearing:
+  every layout/skin/effects preference Studio edits is read by both
+  engines from the same SharedPreferences key, so the *value* you set here
+  is correct for either engine even when the *rendering* you're looking at
+  is the legacy one — Studio's banner names the one remaining gap: on
+  `swipe_across`, the native engine only ever captures the `glide` value
+  ("Glide-type"); `delete` ("Wipe to delete") has no effect there. `auto_pair`
+  used to be listed here too, before it was actually wired into the native
+  engine (`NativeTypingEngine`/`AutoPair`) — **this list must be
+  re-derived by grepping the current tree before every edit**, not
+  restated from memory, or the banner ends up lying in the opposite
+  direction (telling users a working toggle is dead).
 - **Right**: tabbed visual controls — Colors, Keys & Legends, Lighting, Chin
   & Stickers, Tool Layers, Ctrl Maps, Snippets, Profiles — that write into a
   shared profile store (`web-config/shared/profiles.js`, backed by
@@ -53,7 +71,83 @@ Studio (`web-config/studio.html`) is a left-preview / right-controls page:
   or imports from the real app's Settings screen. Studio does not talk to a
   device directly — it's a config *author*, not a config *pusher*.
 
-## Deployment requirement: GitHub Pages must serve the repo root
+## Publishing: GitHub Pages via `scripts/build_studio.mjs` (item10-l)
+
+The repo has a `.github/workflows/deploy-studio.yml` workflow that builds
+`scripts/build_studio.mjs`'s `dist/` output (see that script's own header
+comment for exactly what it copies and why) and publishes it as a GitHub
+Pages PROJECT page for this repo — `https://<owner>.github.io/Clackpad/studio/studio.html`
+at minimum. Pushing to `main` under `web-config/**` or the production
+`keyboard.html` re-triggers it; it can also be run on demand
+(`workflow_dispatch`).
+
+Whether it ALSO answers at a custom apex domain (`asystemofcells.com/Clackpad`,
+`asystemofcells.dev/Clackpad`, or similar) is a fact about the *owner's other*
+repo — the one hosting `<owner>.github.io` — not something this workflow
+configures: a project Pages site inherits its owning account's user-site
+custom domain automatically once that account's user site has one, but nothing
+here can read or write that other repo's settings. Before adding a `CNAME`
+file to this repo's published artifact, three things need a human's
+confirmation, not a guess (they've never all appeared consistently in this
+codebase's own strings — `asystemofcells.dev` and `asystemofcells.com` both
+show up across `SettingsActivity.kt`/README, so the live TLD is genuinely
+ambiguous from the code alone):
+
+1. Which TLD is actually live and DNS-configured — `.com` or `.dev`.
+2. Which repo owns that domain's user-Pages site.
+3. That the owning account really is the personal user `mbaliga` (confirmed
+   as this repo's own remote owner) and not a separate org — a project page
+   only inherits a domain from a user site owned by the SAME account.
+
+Until that's answered, the workflow publishes to the plain `github.io` URL
+only — functional and share-able on its own, just not yet at the
+`asystemofcells.*` vanity domain.
+
+**Once a human confirms all three of the above**, the one-line change to
+make is: add a file named `CNAME` (no extension) containing just the
+confirmed domain (e.g. `asystemofcells.com`) to `scripts/build_studio.mjs`'s
+output — a single `cpSync`/`writeFileSync` call writing it into `OUT` (the
+`dist/` root, alongside `studio/`) is enough; GitHub Pages reads that file
+from the published artifact and configures the domain from it automatically
+on the next deploy. Do not commit a `CNAME` (or hardcode a domain string
+anywhere in this workflow) before that confirmation — see the three open
+questions above.
+
+## Native-engine parity: the real fix, deferred (item10-k)
+
+The honesty banner Studio's preview pane and `index.html`'s hero now show
+(see "What it is" above) is the SHORT-TERM fix for the preview/reality gap
+Wave F opened — it tells the truth about what's being previewed instead of
+silently going stale. It is not the fix that makes the preview pixel-match
+what most users actually run.
+
+The proper fix is a genuine native-engine preview, and it's a real
+engineering project, not a tweak:
+
+1. **Port the pure-math pieces already proven Android-free** —
+   `PortraitGeometry`, `PortraitKeyPlan`, `SkinTokens`, `CasePainterMath`,
+   and `CapGeometry` (all in `clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/`)
+   carry the SAME "no Android types, no I/O" discipline `GlideDecoder`/
+   `Autocorrect` do (see each file's own class doc) specifically so they
+   *can* be ported to plain JS without dragging in `android.*` — that
+   discipline is what makes this project tractable instead of a rewrite.
+2. Reimplement them (by hand or via a mechanical transpile) as
+   `web-config/shared/native-geom.js`, mirroring `field-map.js`'s own
+   "verified against the Kotlin source" convention — a parity test file
+   analogous to the existing `tests/*.test.js` suite, asserting the JS
+   output against captured Kotlin values, is what keeps this from drifting
+   the way a hand-copied port always eventually does.
+3. Draw the result on a `<canvas>` in Studio's preview pane (replacing, or
+   sitting alongside, the `keyboard.html` iframe), driven by the exact same
+   profile-store values `pushConfigToPreview()` already computes — no new
+   settings surface, just a second renderer for the values that already
+   exist.
+
+This is deliberately out of scope for the item10-k honesty fix: it's a
+multi-file, cross-language port with its own parity-testing burden, not a
+copy edit. The banner exists so users aren't misled in the meantime.
+
+## Local dev: serving `web-config/` WITHOUT the build script
 
 `studio.html` fetches the real keyboard source with a **relative path**:
 
@@ -110,13 +204,16 @@ first place — this is device- or WebView-local state, not a Studio gap:
     from **Snippets**, which *is* a portable pref (`snippets`).
 - **Clip history**, held on the Android side via `AndroidBridge.clipHistory()`
   and tied to that device's actual clipboard — nothing to export.
-- **App Profiles** (per-installed-app glow color, native Settings only —
-  see "Device/WebView-local-only UI" below): backed by a real
-  `app_profiles` SharedPreferences string, but **not currently wired into
-  `field-map.js`'s `PAIRS`** — a real gap in the schema's coverage today,
-  not a fundamental impossibility, and worth closing in a future phase since
-  the underlying data is pref-backed like everything else. Until then it's
-  configured only in-device via Settings → App Profiles.
+- **App Profiles** (per-installed-app glow color): backed by a real
+  `app_profiles` SharedPreferences string, and IS wired into
+  `field-map.js`'s `PAIRS` (`{pref:'app_profiles', cfg:null, kind:'raw'}` —
+  `cfg:null` because there is no CFG/keyboard.html twin, only a device-side
+  effect; it round-trips through export/import as an opaque string of
+  `pkgsubstring=#RRGGBB` lines, same as the native Settings screen writes).
+  There is still no dedicated Studio TAB for authoring it visually (see
+  "Device/WebView-local-only UI" below) — that part of the original gap
+  remains — but the claim that it was entirely unreachable from the
+  portable schema is now stale.
 - **One explicitly-declared non-portable pref**: `pro_unlocked` (billing
   entitlement state — `NON_PORTABLE_PREFS` in `studio.html`). Deliberately
   excluded from export/import; it's an account/purchase fact, not a
@@ -134,15 +231,17 @@ first place — this is device- or WebView-local state, not a Studio gap:
   `gif_online_enabled` *preference toggle*, which is the user's "I want to
   search GIFs online" choice and does export normally).
 
-### Device/WebView-local-only UI (not reachable from Studio at all)
+### Device/WebView-local-only UI
 
-**App Profiles** — the per-app glow-color tile grid — lives only in the
-native Android Settings screen (`SettingsActivity.kt`); it has no
-`keyboard.html`/iframe presence and no Studio tab. This is unrelated to and
-unaffected by any of the four phases in this epic — confirmed via
-`git diff origin/main..HEAD` on `SettingsActivity.kt`, whose only change in
-this branch is the new, unrelated "Grid Geometry" / "Custom Grid (JSON)"
-fields for Phase 3/4.
+**App Profiles** — the per-app glow-color tile grid — is authorable from
+Studio (`buildAppProfilesPanel()`, "Gap-3 fix" in `studio.html`): a package-
+substring + colour-picker list editor over the same `app_profiles` pref the
+native Settings screen's tile grid writes. It has no LIVE-PREVIEW effect in
+the browser, though — the real device resolves the override per FOCUSED app
+before building the config JSON, and there is no "focused app" concept in
+this static preview — so editing it here only ever travels via
+export/import, never updates the iframe on the left. That is a real,
+by-design limitation of the browser context, not a missing Studio tab.
 
 ## Known limitations, phase by phase
 
@@ -181,12 +280,18 @@ fields for Phase 3/4.
   structure. Portrait renders the custom grid's actual shape faithfully;
   landscape approximates it. This is called out directly in the Phase 4
   commit message as an accepted tradeoff, not an oversight.
-- The **visual, drag-free click-to-hold/click-to-drop Grid Editor exists
-  only in Studio**. The native Android Settings screen only has a raw JSON
-  paste field for `custom_grid` (see the new "Custom Grid (JSON)"
-  `EditText` in `SettingsActivity.kt`, whose own hint text says "edit
-  visually in the Web Studio") — building a custom grid without Studio
-  means hand-writing the row-string JSON array.
+- The visual, drag-free click-to-hold/click-to-drop Grid Editor exists in
+  Studio **and, since round 20, natively**: Settings > Keys & Layout >
+  Custom Grid draws the grid as keycaps (letters AND the special keys —
+  Space, Enter, Backspace, Shift — as real cells; tap a key then a cell to
+  swap, a "Special keys" palette lists every key and which are unplaced).
+  The raw JSON field is still there under "Advanced". The special keys are a
+  **native-only token grammar** (`space`/`bksp`/`enter`/`shift` cells in a
+  pipe-separated row, e.g. `"A|B|space|space|enter"`; side-by-side `space`
+  cells are one wide spacebar) that Studio and `keyboard.html` do not know:
+  the WebView fallback engine is handed the letters-only grid instead
+  (token cells become blanks, see `KbConfig.customGridJson`) and keeps its
+  own fixed backspace/space/enter. See `docs/ARCHITECTURE_NOTES.md` §17.
 - An invalid/incomplete grid (not all 26 letters exactly once) is rejected
   back to `"[]"` at read time by `KbConfig.customGridJson()` on-device, and
   Studio's own Save button is gated on the same "N letters unplaced"

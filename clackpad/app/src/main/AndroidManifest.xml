@@ -8,7 +8,28 @@
     <!-- Voice typing / dictation (only used when the user taps the mic; prefers
          on-device recognition). Granted at runtime from Clackpad Config → Voice. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <queries><intent><action android:name="android.speech.RecognitionService" /></intent></queries>
+    <!-- "Act on <number>?" -> tap "Yes" (SmartActionApps): Android 11+'s
+         package-visibility rules make PackageManager.resolveActivity return
+         null for WhatsApp/Telegram/Signal — indistinguishably from "not
+         installed" — unless this app declares it needs to see them. Call
+         (tel:) and Messages (sms:) need no entry here: SmartActionApps
+         always offers those two unconditionally, the same assumption
+         HorizKeebService's own smart-chip tap handler already makes. -->
+    <queries>
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <package android:name="com.whatsapp" />
+        <package android:name="org.telegram.messenger" />
+        <package android:name="org.thoughtcrime.securesms" />
+        <!-- Analytics & Trends > "Apps you type in": show an app's name and icon instead of its package name.
+             Package visibility on Android 11+ hides apps that are not declared; this declares only "apps that have a
+             launcher icon" (the same set the home screen shows). It is NOT QUERY_ALL_PACKAGES and requests no
+             permission, and nothing about installed apps is recorded or sent: the screen looks up only the package
+             names the keyboard itself saw (EditorInfo.packageName). Without it the screen falls back to package names. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
     <!-- Occasional discovery tips in the notification shade (best-effort) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Google Play Billing (one-time Clackpad Pro unlock) needs no explicit
@@ -27,12 +48,17 @@
     <!-- <uses-permission android:name="android.permission.INJECT_EVENTS" /> -->
 
     <application
+        android:name=".ClackpadApp"
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Theme.HorizKeeb"
         android:supportsRtl="false"
         android:resizeableActivity="true"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:localeConfig="@xml/locales_config"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:enableOnBackInvokedCallback="true">
 
         <!-- Clackpad Config is the app's landing screen (launcher). No action bar:
@@ -46,6 +72,8 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Launcher long-press shortcuts: Notes, New note (res/xml/shortcuts.xml). -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
             <!-- Accept Clackpad config files opened from a file manager -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -61,6 +89,32 @@
                 android:minHeight="480dp" />
         </activity>
 
+        <!-- FAREWELL-FLOW — shown on the launch after the user turns the keyboard
+             off (an IME's process dies with the disable, so there is no way to
+             show anything at that moment; see FarewellPolicy). Not exported:
+             the only launcher is SettingsActivity.updateImeLifecycleState(). -->
+        <activity
+            android:name=".FarewellActivity"
+            android:label="@string/app_name"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:theme="@style/Theme.HorizKeeb.Config" />
+
+        <!-- VOICE-PERMISSION TRAMPOLINE (R5 items 7/8) — an InputMethodService
+             cannot call requestPermissions() itself; this transparent Activity
+             is launched from HorizKeebService.beginVoice() when RECORD_AUDIO
+             isn't granted, so tapping/holding the mic opens the real OS
+             permission screen instead of a dead-end Toast. Not exported: only
+             ever launched by this app's own IME process, same shape as
+             FarewellActivity above. -->
+        <activity
+            android:name=".VoicePermissionActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="" />
+
         <!-- Dictionary & thesaurus (WordNet 3.0), native views, no WebView. Reachable
              from Settings and from its own launcher icon (the alias below) so it works
              as a standalone reference tool, not just a keyboard feature. -->
@@ -68,6 +122,7 @@
             android:name=".DictionaryActivity"
             android:label="Clackpad Dictionary"
             android:exported="false"
+            android:taskAffinity="${applicationId}.dictionary"
             android:theme="@style/Theme.HorizKeeb.Config">
             <layout
                 android:defaultWidth="640dp"
@@ -76,14 +131,18 @@
                 android:minHeight="480dp" />
         </activity>
 
-        <!-- Second launcher icon for the same activity — same target, its own
-             MAIN/LAUNCHER entry point and label, no separate art (reuses the app icon). -->
+        <!-- Second launcher icon for the same activity, in its OWN task (item2-b)
+             and with its OWN adaptive-icon art (item2-x2) so the two launcher
+             entries are distinct in both behaviour and appearance. An alias does
+             not inherit the target activity's taskAffinity for launch purposes,
+             so it is repeated here. -->
         <activity-alias
             android:name=".DictionaryLauncher"
             android:targetActivity=".DictionaryActivity"
             android:label="Clackpad Dictionary"
-            android:icon="@mipmap/ic_launcher"
-            android:roundIcon="@mipmap/ic_launcher_round"
+            android:icon="@mipmap/ic_launcher_dict"
+            android:roundIcon="@mipmap/ic_launcher_dict_round"
+            android:taskAffinity="${applicationId}.dictionary"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -108,6 +167,106 @@
                 android:minHeight="480dp" />
         </activity>
 
+        <!-- JOTPAD (docs/JOTPAD.md): notes saved from the keyboard's Jot tab, the editor or an opened
+             file. Notes (list + graph toggle), the minimal editor and the graph host are internal screens
+             (not exported); NoteOpenActivity is the one door for other apps. -->
+        <activity
+            android:name=".NotesActivity"
+            android:label="Notes"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
+
+        <activity
+            android:name=".NoteEditorActivity"
+            android:label="Note"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
+
+        <!-- The notes graph: the shared word-graph page (shared-libraries/word-graph) fed notes. -->
+        <activity
+            android:name=".NotesGraphActivity"
+            android:label="Notes Graph"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
+
+        <!-- Opens a .txt/.md (VIEW, or SEND with a file) or saves shared text (SEND text/plain) as a
+             note, then hands off to the editor. Invisible: no UI of its own. octet-stream is accepted
+             only for paths ending .md/.markdown, because that is how many file managers hand a .md over. -->
+        <activity
+            android:name=".NoteOpenActivity"
+            android:label="Clackpad Notes"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="text/markdown" />
+                <data android:mimeType="text/x-markdown" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:pathPattern=".*\\.md" />
+                <data android:pathPattern=".*\\.markdown" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="text/markdown" />
+                <data android:mimeType="text/x-markdown" />
+            </intent-filter>
+        </activity>
+
+        <!-- ANALYTICS & TRENDS (docs/ANALYTICS.md): the third section of the app, beside Customization (Settings) and
+             Dictionary & Thesaurus. Off until the user turns it on from its first-visit explanation. Internal screens, not
+             exported: AnalyticsActivity (cards, charts, export) and AnalyticsGraphActivity (the word graph, which hosts the
+             same shared word-graph page as the Notes graph). -->
+        <activity
+            android:name=".AnalyticsActivity"
+            android:label="Analytics &amp; Trends"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
+
+        <!-- EXTENSIONS (docs/EXTENSIONS.md): the fifth section. ExtensionsActivity manages what is installed; ExtensionPageActivity
+             runs ONE page of an enabled extension in a sandboxed WebView (no file/content/network access). Both internal. -->
+        <!-- NUMPAD: the sixth section. Where the payment keypad shows and how it looks, with a live preview. Internal. -->
+        <activity
+            android:name=".NumpadActivity"
+            android:label="Numpad"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
+
+        <activity
+            android:name=".ExtensionsActivity"
+            android:label="Extensions"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
+
+        <activity
+            android:name=".ExtensionPageActivity"
+            android:label="Extension"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
+
+        <activity
+            android:name=".AnalyticsGraphActivity"
+            android:label="My Word Graph"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
+
         <activity
             android:name=".ReviewActivity"
             android:label="Review"
@@ -119,6 +278,37 @@
                 android:minWidth="360dp"
                 android:minHeight="480dp" />
         </activity>
+
+        <!-- Crash reports & history — reachable from Settings → About/Advanced,
+             next to the keyboard-health card. Not exported, same convention as
+             DictionaryActivity/ReviewActivity/GraphActivity: this app launches
+             it itself and nothing else needs to. -->
+        <activity
+            android:name=".CrashHistoryActivity"
+            android:label="Crash History"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
+
+        <!-- Crash-loop safe-mode notice: shown by SettingsActivity after SafeMode switched things off.
+             Not exported; it is only ever started by this app. -->
+        <activity
+            android:name=".SafeModeActivity"
+            android:label="@string/safe_title"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
+
+        <!-- About -> The house (the asystemofcells suite) and About -> Licences. Plain dark
+             screens in Config's shell; not exported, launched only from Settings -> About. -->
+        <activity
+            android:name=".SuiteActivity"
+            android:label="The house"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
+        <activity
+            android:name=".LicencesActivity"
+            android:label="Licences"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
 
         <!-- No action bar: like Config, this screen draws its own title. See the
              Theme.HorizKeeb.Typing comment in res/values/themes.xml. -->

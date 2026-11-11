@@ -1,0 +1,14 @@
+{"id":"ctr0","set":"casing_traps","typed":"we may go tomorrow","expected":"We may go tomorrow"}
+{"id":"ctr2","set":"casing_traps","typed":"i will do it later","expected":"I will do it later"}
+{"id":"ctr4","set":"casing_traps","typed":"a red rose in the vase","expected":"A red rose in the vase"}
+{"id":"ctr6","set":"casing_traps","typed":"mark the spot with an x","expected":"Mark the spot with an x"}
+{"id":"ctr7","set":"casing_traps","typed":"an apple a day","expected":"An apple a day"}
+{"id":"ctr8","set":"casing_traps","typed":"the windows are open","expected":"The windows are open"}
+{"id":"ctr9","set":"casing_traps","typed":"my brother will come","expected":"My brother will come"}
+{"id":"ctr10","set":"casing_traps","typed":"she has hope for the best","expected":"She has hope for the best"}
+{"id":"ctr16","set":"casing_traps","typed":"a nice cold polish","expected":"A nice cold polish"}
+{"id":"ctr17","set":"casing_traps","typed":"a bright orange","expected":"A bright orange"}
+{"id":"ctr18","set":"casing_traps","typed":"visit the mall later","expected":"Visit the mall later"}
+{"id":"ctr21","set":"casing_traps","typed":"august heat is brutal","expected":"August heat is brutal"}
+{"id":"ctr25","set":"casing_traps","typed":"he will sing a song","expected":"He will sing a song"}
+{"id":"ctr27","set":"casing_traps","typed":"sunny days ahead","expected":"Sunny days ahead"}

@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- keyboard.html IC.shift, ~line 9997: 24-unit viewBox, no fill, 1.5 stroke.
+         strokeColor is a placeholder white; CasePainter/NativeFunctionRow tint it
+         per style/colourway at draw time via setTint(). -->
+    <path
+        android:pathData="M3.23,15.615L12,6.845l8.769,8.77M12,23V6.846M1.5,2h21"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+</vector>

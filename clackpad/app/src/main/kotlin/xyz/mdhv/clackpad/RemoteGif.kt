@@ -24,10 +24,10 @@ object RemoteGif {
 
     /** True only when the user has switched online search on AND provided a key. */
     fun enabled(p: SharedPreferences): Boolean =
-        p.getBoolean("gif_online_enabled", false) && !p.getString("tenor_key", "").isNullOrBlank()
+        p.getBoolean("gif_online_enabled", false) && SecretPrefs.get(p, "tenor_key").isNotBlank()
 
     fun search(p: SharedPreferences, query: String, onResult: (List<Hit>) -> Unit, onError: (String) -> Unit) {
-        val key = p.getString("tenor_key", "")?.trim() ?: ""
+        val key = SecretPrefs.get(p, "tenor_key").trim()
         if (!enabled(p) || query.isBlank()) { main.post { onResult(emptyList()) }; return }
         Thread {
             val res = runCatching {

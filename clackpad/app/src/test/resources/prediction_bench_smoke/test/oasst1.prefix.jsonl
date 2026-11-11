@@ -1,0 +1,16 @@
+{"id":"oasst1:test:498#5","src":"oasst1","slice":"conv","doc":"4362b78a-f72d-49ab-a23d-71e792d10080","ctx":"mean the content ","gold":"you","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"oasst1:test:391#9","src":"oasst1","slice":"conv","doc":"d7feab4f-18af-4487-820f-cfd9763c70fd","ctx":"whats inside the ","gold":"languages","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":3459}
+{"id":"oasst1:test:323#8","src":"oasst1","slice":"conv","doc":"ff885e0e-ab6d-41b8-a1c6-f8cbad3eb421","ctx":"in Linux, is ","gold":"there","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":54}
+{"id":"oasst1:test:310#1","src":"oasst1","slice":"conv","doc":"54420bea-464c-4e3d-869b-3782a201c108","ctx":"What ","gold":"are","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":16}
+{"id":"oasst1:test:438#2","src":"oasst1","slice":"conv","doc":"3b3567b1-7d46-4dea-86af-325f7d38cdd1","ctx":"Can T ","gold":"cells","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":1777}
+{"id":"oasst1:test:113#7","src":"oasst1","slice":"conv","doc":"36035c57-7d6b-4d5b-9b81-f68588d03c9b","ctx":"me your full ","gold":"name","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":211}
+{"id":"oasst1:test:105#8","src":"oasst1","slice":"conv","doc":"05efc0c5-5594-48f9-9db9-bf0837285185","ctx":"if I am ","gold":"interested","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":1157}
+{"id":"oasst1:test:169#13","src":"oasst1","slice":"conv","doc":"7f624a87-6331-4af2-b079-0cdb05d5a598","ctx":"for my child ","gold":"and","i":13,"sb":false,"kind":"plain","in_dict":true,"rank":2}
+{"id":"oasst1:test:468#7","src":"oasst1","slice":"conv","doc":"1ab69e83-a6ec-4c87-b523-dd373bc4b9cb","ctx":"an example of ","gold":"an","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":27}
+{"id":"oasst1:test:274#9","src":"oasst1","slice":"conv","doc":"9ef7be0b-f263-4d8a-9085-83d50a122c06","ctx":"and how to ","gold":"use","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":146}
+{"id":"oasst1:test:300#3","src":"oasst1","slice":"conv","doc":"11ffc39f-7d76-4572-8bdb-ab082a3452d6","ctx":"I live in ","gold":"Paris","i":3,"sb":false,"kind":"cap_mid","in_dict":true,"rank":1572}
+{"id":"oasst1:test:244#10","src":"oasst1","slice":"conv","doc":"4fb59696-27ca-4849-9e81-abb341f19e3f","ctx":"except using templates ","gold":"so","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":30}
+{"id":"oasst1:test:349#8","src":"oasst1","slice":"conv","doc":"34bc0f52-d150-48d8-9a8a-d49dd52a6795","ctx":"sure I can ","gold":"double","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":1016}
+{"id":"oasst1:test:54#10","src":"oasst1","slice":"conv","doc":"b089453d-2108-4cc4-8a08-ca42325b19a9","ctx":"for these symptoms ","gold":"for","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":6}
+{"id":"oasst1:test:411#9","src":"oasst1","slice":"conv","doc":"4ef66224-54e2-4ce9-a74e-54ef10baa4e1","ctx":"you have any ","gold":"suggestion","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":4846}
+{"id":"oasst1:test:439#11","src":"oasst1","slice":"conv","doc":"ff885e0e-ab6d-41b8-a1c6-f8cbad3eb421","ctx":"VScode detect a ","gold":"new","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":62}

@@ -1,0 +1,800 @@
+{"id":"tatoeba_eng:test:20#12","src":"tatoeba_eng","slice":"conv","doc":"tt5119644","ctx":"the ones that ","gold":"do","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":47}
+{"id":"tatoeba_eng:test:11#3","src":"tatoeba_eng","slice":"conv","doc":"tt13258633","ctx":"I opine that ","gold":"outworlders","i":3,"sb":false,"kind":"plain","in_dict":false,"rank":-1}
+{"id":"tatoeba_eng:test:145#1","src":"tatoeba_eng","slice":"conv","doc":"tt1487346","ctx":"I ","gold":"want","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":93}
+{"id":"tatoeba_eng:test:497#3","src":"tatoeba_eng","slice":"conv","doc":"tt5737487","ctx":"CBS should cancel ","gold":"this","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":12}
+{"id":"tatoeba_eng:test:489#6","src":"tatoeba_eng","slice":"conv","doc":"tt11695555","ctx":"good job in ","gold":"Algeria","i":6,"sb":false,"kind":"cap_mid","in_dict":true,"rank":12451}
+{"id":"tatoeba_eng:test:278#3","src":"tatoeba_eng","slice":"conv","doc":"tt8271008","ctx":"Why can't you ","gold":"get","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":58}
+{"id":"tatoeba_eng:test:234#5","src":"tatoeba_eng","slice":"conv","doc":"tt12732544","ctx":"of Ali is ","gold":"from","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":23}
+{"id":"tatoeba_eng:test:158#4","src":"tatoeba_eng","slice":"conv","doc":"tt1879322","ctx":"did you hear ","gold":"them","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":68}
+{"id":"tatoeba_eng:test:22#1","src":"tatoeba_eng","slice":"conv","doc":"tt11832897","ctx":"Ivan ","gold":"is","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"tatoeba_eng:test:238#5","src":"tatoeba_eng","slice":"conv","doc":"tt12650145","ctx":"in his garden ","gold":"all","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":29}
+{"id":"tatoeba_eng:test:20#0","src":"tatoeba_eng","slice":"conv","doc":"tt5119644","ctx":"","gold":"Teens","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":5501}
+{"id":"tatoeba_eng:test:274#3","src":"tatoeba_eng","slice":"conv","doc":"tt3636279","ctx":"Come on, let's ","gold":"hurry","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":5633}
+{"id":"tatoeba_eng:test:100#2","src":"tatoeba_eng","slice":"conv","doc":"tt8815808","ctx":"Which one ","gold":"is","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"tatoeba_eng:test:496#8","src":"tatoeba_eng","slice":"conv","doc":"tt7927622","ctx":"be out and ","gold":"about","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":40}
+{"id":"tatoeba_eng:test:325#2","src":"tatoeba_eng","slice":"conv","doc":"tt2282250","ctx":"You've got ","gold":"frenzied","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":35681}
+{"id":"tatoeba_eng:test:39#0","src":"tatoeba_eng","slice":"conv","doc":"tt273713","ctx":"","gold":"You","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":8}
+{"id":"tatoeba_eng:test:420#1","src":"tatoeba_eng","slice":"conv","doc":"tt10572710","ctx":"I've ","gold":"learned","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":1450}
+{"id":"tatoeba_eng:test:444#0","src":"tatoeba_eng","slice":"conv","doc":"tt6302413","ctx":"","gold":"Sami","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":18515}
+{"id":"tatoeba_eng:test:42#1","src":"tatoeba_eng","slice":"conv","doc":"tt10795821","ctx":"Is ","gold":"it","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":9}
+{"id":"tatoeba_eng:test:461#3","src":"tatoeba_eng","slice":"conv","doc":"tt1415668","ctx":"My father had ","gold":"me","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":33}
+{"id":"tatoeba_eng:test:99#1","src":"tatoeba_eng","slice":"conv","doc":"tt13647710","ctx":"She's ","gold":"jealous","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":4713}
+{"id":"tatoeba_eng:test:206#5","src":"tatoeba_eng","slice":"conv","doc":"tt9755061","ctx":"much candy isn't ","gold":"good","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":75}
+{"id":"tatoeba_eng:test:35#4","src":"tatoeba_eng","slice":"conv","doc":"tt8416167","ctx":"buy some ice ","gold":"cream","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":2343}
+{"id":"tatoeba_eng:test:415#3","src":"tatoeba_eng","slice":"conv","doc":"tt1696836","ctx":"What time do ","gold":"you","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"tatoeba_eng:test:462#3","src":"tatoeba_eng","slice":"conv","doc":"tt6266936","ctx":"Tom doesn't appear ","gold":"to","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:394#5","src":"tatoeba_eng","slice":"conv","doc":"tt12764003","ctx":"on the east ","gold":"side","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":286}
+{"id":"tatoeba_eng:test:456#1","src":"tatoeba_eng","slice":"conv","doc":"tt11418526","ctx":"They ","gold":"kissed","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":7647}
+{"id":"tatoeba_eng:test:402#1","src":"tatoeba_eng","slice":"conv","doc":"tt13604499","ctx":"Who ","gold":"are","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":16}
+{"id":"tatoeba_eng:test:365#9","src":"tatoeba_eng","slice":"conv","doc":"tt743054","ctx":"a couple of ","gold":"hundred","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":1962}
+{"id":"tatoeba_eng:test:242#3","src":"tatoeba_eng","slice":"conv","doc":"tt10856211","ctx":"What are the ","gold":"mistakes","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":3270}
+{"id":"tatoeba_eng:test:116#7","src":"tatoeba_eng","slice":"conv","doc":"tt304744","ctx":"will win both ","gold":"races","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":3731}
+{"id":"tatoeba_eng:test:442#9","src":"tatoeba_eng","slice":"conv","doc":"tt327689","ctx":"where sexual desire ","gold":"flourishes","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":32828}
+{"id":"tatoeba_eng:test:253#6","src":"tatoeba_eng","slice":"conv","doc":"tt6970288","ctx":"why a German ","gold":"man","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":141}
+{"id":"tatoeba_eng:test:331#0","src":"tatoeba_eng","slice":"conv","doc":"tt7481207","ctx":"","gold":"I'm","i":0,"sb":true,"kind":"contraction","in_dict":true,"rank":71}
+{"id":"tatoeba_eng:test:402#3","src":"tatoeba_eng","slice":"conv","doc":"tt13604499","ctx":"Who are you ","gold":"to","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:225#4","src":"tatoeba_eng","slice":"conv","doc":"tt10819519","ctx":"continued to undermine ","gold":"his","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":31}
+{"id":"tatoeba_eng:test:25#4","src":"tatoeba_eng","slice":"conv","doc":"tt11754321","ctx":"said that the ","gold":"termites","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":30621}
+{"id":"tatoeba_eng:test:341#0","src":"tatoeba_eng","slice":"conv","doc":"tt8993636","ctx":"","gold":"Tom","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":1545}
+{"id":"tatoeba_eng:test:493#1","src":"tatoeba_eng","slice":"conv","doc":"tt4496933","ctx":"Tom ","gold":"cooked","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":5893}
+{"id":"tatoeba_eng:test:136#9","src":"tatoeba_eng","slice":"conv","doc":"tt7111043","ctx":"have to do ","gold":"that","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":7}
+{"id":"tatoeba_eng:test:170#27","src":"tatoeba_eng","slice":"conv","doc":"tt780465","ctx":"even three or ","gold":"four","i":27,"sb":false,"kind":"plain","in_dict":true,"rank":261}
+{"id":"tatoeba_eng:test:482#2","src":"tatoeba_eng","slice":"conv","doc":"tt6518155","ctx":"Tom and ","gold":"Mary","i":2,"sb":false,"kind":"cap_mid","in_dict":true,"rank":1693}
+{"id":"tatoeba_eng:test:471#12","src":"tatoeba_eng","slice":"conv","doc":"tt8819054","ctx":"of Siberia where ","gold":"they","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":32}
+{"id":"tatoeba_eng:test:63#1","src":"tatoeba_eng","slice":"conv","doc":"tt6371294","ctx":"I ","gold":"can't","i":1,"sb":false,"kind":"contraction","in_dict":true,"rank":147}
+{"id":"tatoeba_eng:test:327#3","src":"tatoeba_eng","slice":"conv","doc":"tt12873898","ctx":"She has worked ","gold":"here","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":106}
+{"id":"tatoeba_eng:test:129#3","src":"tatoeba_eng","slice":"conv","doc":"tt2958005","ctx":"Tom said that ","gold":"he","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":19}
+{"id":"tatoeba_eng:test:217#0","src":"tatoeba_eng","slice":"conv","doc":"tt970595","ctx":"","gold":"He's","i":0,"sb":true,"kind":"contraction","in_dict":true,"rank":218}
+{"id":"tatoeba_eng:test:44#8","src":"tatoeba_eng","slice":"conv","doc":"tt2947353","ctx":"neighborly relations pillars ","gold":"that","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":7}
+{"id":"tatoeba_eng:test:170#19","src":"tatoeba_eng","slice":"conv","doc":"tt780465","ctx":"encountering pregnant bears, ","gold":"which","i":19,"sb":false,"kind":"plain","in_dict":true,"rank":56}
+{"id":"tatoeba_eng:test:133#3","src":"tatoeba_eng","slice":"conv","doc":"tt3200780","ctx":"I'll tell Tom ","gold":"you","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"tatoeba_eng:test:127#6","src":"tatoeba_eng","slice":"conv","doc":"tt2957263","ctx":"himself to play ","gold":"the","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:35#0","src":"tatoeba_eng","slice":"conv","doc":"tt8416167","ctx":"","gold":"Let's","i":0,"sb":true,"kind":"contraction","in_dict":true,"rank":687}
+{"id":"tatoeba_eng:test:117#2","src":"tatoeba_eng","slice":"conv","doc":"tt274874","ctx":"He went ","gold":"forward","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":758}
+{"id":"tatoeba_eng:test:356#3","src":"tatoeba_eng","slice":"conv","doc":"tt10769721","ctx":"Mary and I ","gold":"take","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":123}
+{"id":"tatoeba_eng:test:14#6","src":"tatoeba_eng","slice":"conv","doc":"tt3735911","ctx":"wait for a ","gold":"couple","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":627}
+{"id":"tatoeba_eng:test:185#6","src":"tatoeba_eng","slice":"conv","doc":"tt314292","ctx":"fault with the ","gold":"way","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":98}
+{"id":"tatoeba_eng:test:491#25","src":"tatoeba_eng","slice":"conv","doc":"tt11164711","ctx":"it because I ","gold":"did","i":25,"sb":false,"kind":"plain","in_dict":true,"rank":109}
+{"id":"tatoeba_eng:test:481#4","src":"tatoeba_eng","slice":"conv","doc":"tt8741009","ctx":"I like to ","gold":"think","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":86}
+{"id":"tatoeba_eng:test:271#7","src":"tatoeba_eng","slice":"conv","doc":"tt9473135","ctx":"she could do ","gold":"any","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":87}
+{"id":"tatoeba_eng:test:329#3","src":"tatoeba_eng","slice":"conv","doc":"tt5922506","ctx":"How many people ","gold":"have","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":17}
+{"id":"tatoeba_eng:test:489#1","src":"tatoeba_eng","slice":"conv","doc":"tt11695555","ctx":"Enrico ","gold":"found","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":188}
+{"id":"tatoeba_eng:test:308#8","src":"tatoeba_eng","slice":"conv","doc":"tt12610284","ctx":"on a serious ","gold":"topic","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":3049}
+{"id":"tatoeba_eng:test:194#0","src":"tatoeba_eng","slice":"conv","doc":"tt2753410","ctx":"","gold":"What","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":43}
+{"id":"tatoeba_eng:test:85#6","src":"tatoeba_eng","slice":"conv","doc":"tt2539443","ctx":"dragging you into ","gold":"this","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":12}
+{"id":"tatoeba_eng:test:9#2","src":"tatoeba_eng","slice":"conv","doc":"tt8171225","ctx":"You have ","gold":"been","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":59}
+{"id":"tatoeba_eng:test:350#6","src":"tatoeba_eng","slice":"conv","doc":"tt10522474","ctx":"synonymy are all ","gold":"lexical","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":29362}
+{"id":"tatoeba_eng:test:372#6","src":"tatoeba_eng","slice":"conv","doc":"tt2393389","ctx":"do you expect ","gold":"to","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:362#4","src":"tatoeba_eng","slice":"conv","doc":"tt7952226","ctx":"can I get ","gold":"Tom","i":4,"sb":false,"kind":"cap_mid","in_dict":true,"rank":1545}
+{"id":"tatoeba_eng:test:58#8","src":"tatoeba_eng","slice":"conv","doc":"tt8911208","ctx":"in her paws ","gold":"and","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":2}
+{"id":"tatoeba_eng:test:0#5","src":"tatoeba_eng","slice":"conv","doc":"tt18808","ctx":"the plot, the ","gold":"book","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":340}
+{"id":"tatoeba_eng:test:454#0","src":"tatoeba_eng","slice":"conv","doc":"tt2958399","ctx":"","gold":"Tom","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":1545}
+{"id":"tatoeba_eng:test:252#1","src":"tatoeba_eng","slice":"conv","doc":"tt2892906","ctx":"Why ","gold":"are","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":16}
+{"id":"tatoeba_eng:test:405#2","src":"tatoeba_eng","slice":"conv","doc":"tt9097174","ctx":"There's absolutely ","gold":"no","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":48}
+{"id":"tatoeba_eng:test:332#5","src":"tatoeba_eng","slice":"conv","doc":"tt7184292","ctx":"know that you ","gold":"wanted","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":423}
+{"id":"tatoeba_eng:test:428#8","src":"tatoeba_eng","slice":"conv","doc":"tt669619","ctx":"to clip a ","gold":"bird's","i":8,"sb":false,"kind":"contraction","in_dict":true,"rank":21240}
+{"id":"tatoeba_eng:test:66#3","src":"tatoeba_eng","slice":"conv","doc":"tt7843492","ctx":"The capital of ","gold":"Iraq","i":3,"sb":false,"kind":"cap_mid","in_dict":true,"rank":3388}
+{"id":"tatoeba_eng:test:206#4","src":"tatoeba_eng","slice":"conv","doc":"tt9755061","ctx":"too much candy ","gold":"isn't","i":4,"sb":false,"kind":"contraction","in_dict":true,"rank":361}
+{"id":"tatoeba_eng:test:166#2","src":"tatoeba_eng","slice":"conv","doc":"tt9176822","ctx":"What's the ","gold":"jacket","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":4118}
+{"id":"tatoeba_eng:test:319#4","src":"tatoeba_eng","slice":"conv","doc":"tt13306996","ctx":"visited your friend ","gold":"Tom","i":4,"sb":false,"kind":"cap_mid","in_dict":true,"rank":1545}
+{"id":"tatoeba_eng:test:55#9","src":"tatoeba_eng","slice":"conv","doc":"tt6225583","ctx":"somebody to help ","gold":"him","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":79}
+{"id":"tatoeba_eng:test:26#11","src":"tatoeba_eng","slice":"conv","doc":"tt13294628","ctx":"could your purse ","gold":"be","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":14}
+{"id":"tatoeba_eng:test:246#2","src":"tatoeba_eng","slice":"conv","doc":"tt4954803","ctx":"Don't push ","gold":"my","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":24}
+{"id":"tatoeba_eng:test:365#5","src":"tatoeba_eng","slice":"conv","doc":"tt743054","ctx":"Happiness Institute in ","gold":"Australia","i":5,"sb":false,"kind":"cap_mid","in_dict":true,"rank":892}
+{"id":"tatoeba_eng:test:151#4","src":"tatoeba_eng","slice":"conv","doc":"tt13545384","ctx":"wish I had ","gold":"realized","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":2510}
+{"id":"tatoeba_eng:test:365#8","src":"tatoeba_eng","slice":"conv","doc":"tt743054","ctx":"Australia, a couple ","gold":"of","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":3}
+{"id":"tatoeba_eng:test:188#8","src":"tatoeba_eng","slice":"conv","doc":"tt6461942","ctx":"money than to ","gold":"keep","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":197}
+{"id":"tatoeba_eng:test:236#6","src":"tatoeba_eng","slice":"conv","doc":"tt41613","ctx":"the conscience to ","gold":"do","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":47}
+{"id":"tatoeba_eng:test:110#6","src":"tatoeba_eng","slice":"conv","doc":"tt12245738","ctx":"you if I'd ","gold":"had","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":51}
+{"id":"tatoeba_eng:test:479#1","src":"tatoeba_eng","slice":"conv","doc":"tt10730834","ctx":"The ","gold":"other","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":70}
+{"id":"tatoeba_eng:test:233#5","src":"tatoeba_eng","slice":"conv","doc":"tt7475790","ctx":"they'll never do ","gold":"that","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":7}
+{"id":"tatoeba_eng:test:273#11","src":"tatoeba_eng","slice":"conv","doc":"tt7508293","ctx":"had to do ","gold":"that","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":7}
+{"id":"tatoeba_eng:test:453#5","src":"tatoeba_eng","slice":"conv","doc":"tt7272606","ctx":"walking past with ","gold":"all","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":29}
+{"id":"tatoeba_eng:test:138#9","src":"tatoeba_eng","slice":"conv","doc":"tt6413274","ctx":"how to speak ","gold":"French","i":9,"sb":false,"kind":"cap_mid","in_dict":true,"rank":821}
+{"id":"tatoeba_eng:test:420#2","src":"tatoeba_eng","slice":"conv","doc":"tt10572710","ctx":"I've learned ","gold":"to","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:281#3","src":"tatoeba_eng","slice":"conv","doc":"tt12618548","ctx":"Have you ever ","gold":"studied","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":3045}
+{"id":"tatoeba_eng:test:442#3","src":"tatoeba_eng","slice":"conv","doc":"tt327689","ctx":"I know you're ","gold":"at","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":18}
+{"id":"tatoeba_eng:test:373#1","src":"tatoeba_eng","slice":"conv","doc":"tt6812240","ctx":"I ","gold":"wanted","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":423}
+{"id":"tatoeba_eng:test:21#1","src":"tatoeba_eng","slice":"conv","doc":"tt8060808","ctx":"Tom ","gold":"couldn't","i":1,"sb":false,"kind":"contraction","in_dict":true,"rank":815}
+{"id":"tatoeba_eng:test:381#3","src":"tatoeba_eng","slice":"conv","doc":"tt6373948","ctx":"I've been thinking ","gold":"about","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":40}
+{"id":"tatoeba_eng:test:213#0","src":"tatoeba_eng","slice":"conv","doc":"tt6345945","ctx":"","gold":"Tom","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":1545}
+{"id":"tatoeba_eng:test:205#0","src":"tatoeba_eng","slice":"conv","doc":"tt11768020","ctx":"","gold":"He's","i":0,"sb":true,"kind":"contraction","in_dict":true,"rank":218}
+{"id":"tatoeba_eng:test:155#1","src":"tatoeba_eng","slice":"conv","doc":"tt275416","ctx":"Who's ","gold":"responsible","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":1371}
+{"id":"tatoeba_eng:test:182#4","src":"tatoeba_eng","slice":"conv","doc":"tt448737","ctx":"with blue and ","gold":"yellow","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":2058}
+{"id":"tatoeba_eng:test:453#6","src":"tatoeba_eng","slice":"conv","doc":"tt7272606","ctx":"past with all ","gold":"of","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":3}
+{"id":"tatoeba_eng:test:102#4","src":"tatoeba_eng","slice":"conv","doc":"tt9510666","ctx":"can see better ","gold":"from","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":23}
+{"id":"tatoeba_eng:test:28#2","src":"tatoeba_eng","slice":"conv","doc":"tt13985367","ctx":"It wasn't ","gold":"raining","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":10843}
+{"id":"tatoeba_eng:test:459#8","src":"tatoeba_eng","slice":"conv","doc":"tt10478646","ctx":"but we haven't ","gold":"had","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":51}
+{"id":"tatoeba_eng:test:493#3","src":"tatoeba_eng","slice":"conv","doc":"tt4496933","ctx":"Tom cooked the ","gold":"steak","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":7444}
+{"id":"tatoeba_eng:test:427#2","src":"tatoeba_eng","slice":"conv","doc":"tt2877167","ctx":"The mother ","gold":"tickled","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":28414}
+{"id":"tatoeba_eng:test:437#14","src":"tatoeba_eng","slice":"conv","doc":"tt7769142","ctx":"shaken by the ","gold":"largest","i":14,"sb":false,"kind":"plain","in_dict":true,"rank":1309}
+{"id":"tatoeba_eng:test:307#2","src":"tatoeba_eng","slice":"conv","doc":"tt7986206","ctx":"I want ","gold":"to","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:125#1","src":"tatoeba_eng","slice":"conv","doc":"tt12647467","ctx":"Travel ","gold":"back","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":90}
+{"id":"tatoeba_eng:test:335#3","src":"tatoeba_eng","slice":"conv","doc":"tt9474230","ctx":"Tom is the ","gold":"ideal","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":3323}
+{"id":"tatoeba_eng:test:169#5","src":"tatoeba_eng","slice":"conv","doc":"tt6049064","ctx":"reluctant to do ","gold":"that","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":7}
+{"id":"tatoeba_eng:test:454#7","src":"tatoeba_eng","slice":"conv","doc":"tt2958399","ctx":"engine, but left ","gold":"the","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:122#26","src":"tatoeba_eng","slice":"conv","doc":"tt1930594","ctx":"inclined to hate ","gold":"him","i":26,"sb":false,"kind":"plain","in_dict":true,"rank":79}
+{"id":"tatoeba_eng:test:443#7","src":"tatoeba_eng","slice":"conv","doc":"tt3058262","ctx":"down his Christmas ","gold":"tree","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":1472}
+{"id":"tatoeba_eng:test:200#0","src":"tatoeba_eng","slice":"conv","doc":"tt11593662","ctx":"","gold":"Tom","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":1545}
+{"id":"tatoeba_eng:test:165#0","src":"tatoeba_eng","slice":"conv","doc":"tt3161719","ctx":"","gold":"We've","i":0,"sb":true,"kind":"contraction","in_dict":true,"rank":951}
+{"id":"tatoeba_eng:test:12#1","src":"tatoeba_eng","slice":"conv","doc":"tt2643323","ctx":"Tom ","gold":"and","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":2}
+{"id":"tatoeba_eng:test:255#1","src":"tatoeba_eng","slice":"conv","doc":"tt1531015","ctx":"Tom ","gold":"was","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":13}
+{"id":"tatoeba_eng:test:23#8","src":"tatoeba_eng","slice":"conv","doc":"tt7230283","ctx":"any harm in ","gold":"telling","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":1253}
+{"id":"tatoeba_eng:test:342#6","src":"tatoeba_eng","slice":"conv","doc":"tt19804","ctx":"too pleased to ","gold":"help","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":162}
+{"id":"tatoeba_eng:test:270#0","src":"tatoeba_eng","slice":"conv","doc":"tt9992697","ctx":"","gold":"Yanni","i":0,"sb":true,"kind":"plain","in_dict":false,"rank":-1}
+{"id":"tatoeba_eng:test:198#6","src":"tatoeba_eng","slice":"conv","doc":"tt9076265","ctx":"to do something ","gold":"about","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":40}
+{"id":"tatoeba_eng:test:200#23","src":"tatoeba_eng","slice":"conv","doc":"tt11593662","ctx":"to pull them ","gold":"up","i":23,"sb":false,"kind":"plain","in_dict":true,"rank":41}
+{"id":"tatoeba_eng:test:252#3","src":"tatoeba_eng","slice":"conv","doc":"tt2892906","ctx":"Why are you ","gold":"so","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":30}
+{"id":"tatoeba_eng:test:44#5","src":"tatoeba_eng","slice":"conv","doc":"tt2947353","ctx":"cooperation and good ","gold":"neighborly","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":60236}
+{"id":"tatoeba_eng:test:465#4","src":"tatoeba_eng","slice":"conv","doc":"tt4690035","ctx":"will make the ","gold":"beds","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":5336}
+{"id":"tatoeba_eng:test:272#6","src":"tatoeba_eng","slice":"conv","doc":"tt12086585","ctx":"put the cart ","gold":"before","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":118}
+{"id":"tatoeba_eng:test:91#0","src":"tatoeba_eng","slice":"conv","doc":"tt7633296","ctx":"","gold":"We've","i":0,"sb":true,"kind":"contraction","in_dict":true,"rank":951}
+{"id":"tatoeba_eng:test:307#4","src":"tatoeba_eng","slice":"conv","doc":"tt7986206","ctx":"want to study ","gold":"mathematics","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":5553}
+{"id":"tatoeba_eng:test:377#1","src":"tatoeba_eng","slice":"conv","doc":"tt5377815","ctx":"She's ","gold":"been","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":59}
+{"id":"tatoeba_eng:test:51#7","src":"tatoeba_eng","slice":"conv","doc":"tt28071","ctx":"have very different ","gold":"tools","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":2521}
+{"id":"tatoeba_eng:test:463#5","src":"tatoeba_eng","slice":"conv","doc":"tt8608723","ctx":"a lot of ","gold":"painters","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":13683}
+{"id":"tatoeba_eng:test:184#1","src":"tatoeba_eng","slice":"conv","doc":"tt2244988","ctx":"Ask ","gold":"me","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":33}
+{"id":"tatoeba_eng:test:448#0","src":"tatoeba_eng","slice":"conv","doc":"tt7398952","ctx":"","gold":"He","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":19}
+{"id":"tatoeba_eng:test:497#4","src":"tatoeba_eng","slice":"conv","doc":"tt5737487","ctx":"should cancel this ","gold":"show","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":190}
+{"id":"tatoeba_eng:test:236#1","src":"tatoeba_eng","slice":"conv","doc":"tt41613","ctx":"Do ","gold":"you","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"tatoeba_eng:test:431#1","src":"tatoeba_eng","slice":"conv","doc":"tt11038910","ctx":"You ","gold":"ought","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":3917}
+{"id":"tatoeba_eng:test:22#2","src":"tatoeba_eng","slice":"conv","doc":"tt11832897","ctx":"Ivan is ","gold":"around","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":157}
+{"id":"tatoeba_eng:test:203#0","src":"tatoeba_eng","slice":"conv","doc":"tt3150831","ctx":"","gold":"Did","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":109}
+{"id":"tatoeba_eng:test:232#14","src":"tatoeba_eng","slice":"conv","doc":"tt11054538","ctx":"a space big ","gold":"enough","i":14,"sb":false,"kind":"plain","in_dict":true,"rank":249}
+{"id":"tatoeba_eng:test:482#0","src":"tatoeba_eng","slice":"conv","doc":"tt6518155","ctx":"","gold":"Tom","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":1545}
+{"id":"tatoeba_eng:test:44#2","src":"tatoeba_eng","slice":"conv","doc":"tt2947353","ctx":"Consider regional ","gold":"cooperation","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":4241}
+{"id":"tatoeba_eng:test:9#6","src":"tatoeba_eng","slice":"conv","doc":"tt8171225","ctx":"honest with me, ","gold":"so","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":30}
+{"id":"tatoeba_eng:test:474#1","src":"tatoeba_eng","slice":"conv","doc":"tt277936","ctx":"The ","gold":"listeners","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":10988}
+{"id":"tatoeba_eng:test:68#6","src":"tatoeba_eng","slice":"conv","doc":"tt10493283","ctx":"gram of White ","gold":"Widow","i":6,"sb":false,"kind":"cap_mid","in_dict":true,"rank":6260}
+{"id":"tatoeba_eng:test:483#10","src":"tatoeba_eng","slice":"conv","doc":"tt6230161","ctx":"don't want to ","gold":"do","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":47}
+{"id":"tatoeba_eng:test:36#4","src":"tatoeba_eng","slice":"conv","doc":"tt9615023","ctx":"try to keep ","gold":"Tom","i":4,"sb":false,"kind":"cap_mid","in_dict":true,"rank":1545}
+{"id":"tatoeba_eng:test:200#3","src":"tatoeba_eng","slice":"conv","doc":"tt11593662","ctx":"Tom! For crying ","gold":"out","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":42}
+{"id":"tatoeba_eng:test:372#5","src":"tatoeba_eng","slice":"conv","doc":"tt2393389","ctx":"earth do you ","gold":"expect","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":1017}
+{"id":"tatoeba_eng:test:266#4","src":"tatoeba_eng","slice":"conv","doc":"tt12254194","ctx":"well are the ","gold":"warehouses","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":16482}
+{"id":"tatoeba_eng:test:410#7","src":"tatoeba_eng","slice":"conv","doc":"tt6258244","ctx":"he'd win the ","gold":"race","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":852}
+{"id":"tatoeba_eng:test:425#5","src":"tatoeba_eng","slice":"conv","doc":"tt5080383","ctx":"my eyes and ","gold":"listened","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":5004}
+{"id":"tatoeba_eng:test:216#0","src":"tatoeba_eng","slice":"conv","doc":"tt22586","ctx":"","gold":"Nice","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":407}
+{"id":"tatoeba_eng:test:472#2","src":"tatoeba_eng","slice":"conv","doc":"tt6249149","ctx":"Tom is ","gold":"only","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":76}
+{"id":"tatoeba_eng:test:322#12","src":"tatoeba_eng","slice":"conv","doc":"tt45440","ctx":"was a millionaire ","gold":"was","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":13}
+{"id":"tatoeba_eng:test:250#5","src":"tatoeba_eng","slice":"conv","doc":"tt25709","ctx":"a disastrous effect ","gold":"on","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":10}
+{"id":"tatoeba_eng:test:422#2","src":"tatoeba_eng","slice":"conv","doc":"tt8505626","ctx":"Tom stole ","gold":"my","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":24}
+{"id":"tatoeba_eng:test:200#2","src":"tatoeba_eng","slice":"conv","doc":"tt11593662","ctx":"Tom! For ","gold":"crying","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":2626}
+{"id":"tatoeba_eng:test:20#13","src":"tatoeba_eng","slice":"conv","doc":"tt5119644","ctx":"ones that do ","gold":"not","i":13,"sb":false,"kind":"plain","in_dict":true,"rank":20}
+{"id":"tatoeba_eng:test:404#7","src":"tatoeba_eng","slice":"conv","doc":"tt10512682","ctx":"fell to the ","gold":"ground","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":710}
+{"id":"tatoeba_eng:test:121#0","src":"tatoeba_eng","slice":"conv","doc":"tt6260791","ctx":"","gold":"Tom","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":1545}
+{"id":"tatoeba_eng:test:321#3","src":"tatoeba_eng","slice":"conv","doc":"tt2926901","ctx":"I'm not good ","gold":"at","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":18}
+{"id":"tatoeba_eng:test:117#0","src":"tatoeba_eng","slice":"conv","doc":"tt274874","ctx":"","gold":"He","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":19}
+{"id":"tatoeba_eng:test:148#5","src":"tatoeba_eng","slice":"conv","doc":"tt6111537","ctx":"stuck in the ","gold":"Australian","i":5,"sb":false,"kind":"cap_mid","in_dict":true,"rank":1207}
+{"id":"tatoeba_eng:test:354#1","src":"tatoeba_eng","slice":"conv","doc":"tt12508158","ctx":"Was ","gold":"that","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":7}
+{"id":"tatoeba_eng:test:437#16","src":"tatoeba_eng","slice":"conv","doc":"tt7769142","ctx":"the largest earthquake ","gold":"ever","i":16,"sb":false,"kind":"plain","in_dict":true,"rank":195}
+{"id":"tatoeba_eng:test:16#3","src":"tatoeba_eng","slice":"conv","doc":"tt7208935","ctx":"Sami's car smells ","gold":"like","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":39}
+{"id":"tatoeba_eng:test:355#0","src":"tatoeba_eng","slice":"conv","doc":"tt2734617","ctx":"","gold":"What","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":43}
+{"id":"tatoeba_eng:test:294#5","src":"tatoeba_eng","slice":"conv","doc":"tt803190","ctx":"not believe the ","gold":"election","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":841}
+{"id":"tatoeba_eng:test:10#2","src":"tatoeba_eng","slice":"conv","doc":"tt8349949","ctx":"So, are ","gold":"you","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"tatoeba_eng:test:372#2","src":"tatoeba_eng","slice":"conv","doc":"tt2393389","ctx":"Where on ","gold":"earth","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":893}
+{"id":"tatoeba_eng:test:20#9","src":"tatoeba_eng","slice":"conv","doc":"tt5119644","ctx":"smartphones just like ","gold":"the","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:203#3","src":"tatoeba_eng","slice":"conv","doc":"tt3150831","ctx":"Did you buy ","gold":"them","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":68}
+{"id":"tatoeba_eng:test:252#4","src":"tatoeba_eng","slice":"conv","doc":"tt2892906","ctx":"are you so ","gold":"popular","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":882}
+{"id":"tatoeba_eng:test:476#5","src":"tatoeba_eng","slice":"conv","doc":"tt242727","ctx":"you want to ","gold":"go","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":95}
+{"id":"tatoeba_eng:test:369#1","src":"tatoeba_eng","slice":"conv","doc":"tt1725213","ctx":"This ","gold":"is","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"tatoeba_eng:test:213#5","src":"tatoeba_eng","slice":"conv","doc":"tt6345945","ctx":"would've agreed to ","gold":"do","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":47}
+{"id":"tatoeba_eng:test:462#5","src":"tatoeba_eng","slice":"conv","doc":"tt6266936","ctx":"appear to be ","gold":"busy","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":1775}
+{"id":"tatoeba_eng:test:147#3","src":"tatoeba_eng","slice":"conv","doc":"tt6302322","ctx":"Everybody is gonna ","gold":"know","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":81}
+{"id":"tatoeba_eng:test:167#2","src":"tatoeba_eng","slice":"conv","doc":"tt13039936","ctx":"We're roasting ","gold":"chicken","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":2294}
+{"id":"tatoeba_eng:test:493#5","src":"tatoeba_eng","slice":"conv","doc":"tt4496933","ctx":"the steak just ","gold":"the","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:107#0","src":"tatoeba_eng","slice":"conv","doc":"tt3393270","ctx":"","gold":"Perhaps","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":825}
+{"id":"tatoeba_eng:test:211#4","src":"tatoeba_eng","slice":"conv","doc":"tt11209264","ctx":"ticket for tomorrow ","gold":"to","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:459#3","src":"tatoeba_eng","slice":"conv","doc":"tt10478646","ctx":"My brother hates ","gold":"wearing","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":1475}
+{"id":"tatoeba_eng:test:462#2","src":"tatoeba_eng","slice":"conv","doc":"tt6266936","ctx":"Tom doesn't ","gold":"appear","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":1439}
+{"id":"tatoeba_eng:test:491#10","src":"tatoeba_eng","slice":"conv","doc":"tt11164711","ctx":"have not seen ","gold":"the","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:253#16","src":"tatoeba_eng","slice":"conv","doc":"tt6970288","ctx":"to each other ","gold":"in","i":16,"sb":false,"kind":"plain","in_dict":true,"rank":4}
+{"id":"tatoeba_eng:test:88#2","src":"tatoeba_eng","slice":"conv","doc":"tt11750952","ctx":"Diego gave ","gold":"Melissa","i":2,"sb":false,"kind":"cap_mid","in_dict":true,"rank":8999}
+{"id":"tatoeba_eng:test:37#7","src":"tatoeba_eng","slice":"conv","doc":"tt6492028","ctx":"Tom and Mary ","gold":"are","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":16}
+{"id":"tatoeba_eng:test:442#22","src":"tatoeba_eng","slice":"conv","doc":"tt327689","ctx":"that' but... well, ","gold":"sit","i":22,"sb":false,"kind":"plain","in_dict":true,"rank":1319}
+{"id":"tatoeba_eng:test:295#0","src":"tatoeba_eng","slice":"conv","doc":"tt4728705","ctx":"","gold":"Translating","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":15178}
+{"id":"tatoeba_eng:test:257#0","src":"tatoeba_eng","slice":"conv","doc":"tt6429250","ctx":"","gold":"Mary","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":1693}
+{"id":"tatoeba_eng:test:444#8","src":"tatoeba_eng","slice":"conv","doc":"tt6302413","ctx":"an Ontario summer ","gold":"camp","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":1648}
+{"id":"tatoeba_eng:test:149#10","src":"tatoeba_eng","slice":"conv","doc":"tt10954172","ctx":"is the Iberian ","gold":"Lynx","i":10,"sb":false,"kind":"cap_mid","in_dict":true,"rank":26562}
+{"id":"tatoeba_eng:test:85#5","src":"tatoeba_eng","slice":"conv","doc":"tt2539443","ctx":"for dragging you ","gold":"into","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":80}
+{"id":"tatoeba_eng:test:20#16","src":"tatoeba_eng","slice":"conv","doc":"tt5119644","ctx":"not perceive anything ","gold":"around","i":16,"sb":false,"kind":"plain","in_dict":true,"rank":157}
+{"id":"tatoeba_eng:test:233#0","src":"tatoeba_eng","slice":"conv","doc":"tt7475790","ctx":"","gold":"They","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":32}
+{"id":"tatoeba_eng:test:170#10","src":"tatoeba_eng","slice":"conv","doc":"tt780465","ctx":"stay safe while ","gold":"hiking","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":8612}
+{"id":"tatoeba_eng:test:27#1","src":"tatoeba_eng","slice":"conv","doc":"tt296710","ctx":"He ","gold":"is","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"tatoeba_eng:test:163#4","src":"tatoeba_eng","slice":"conv","doc":"tt6090300","ctx":"thinks I should ","gold":"help","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":162}
+{"id":"tatoeba_eng:test:308#5","src":"tatoeba_eng","slice":"conv","doc":"tt12610284","ctx":"make light humour ","gold":"on","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":10}
+{"id":"tatoeba_eng:test:373#5","src":"tatoeba_eng","slice":"conv","doc":"tt6812240","ctx":"to be with ","gold":"Tom","i":5,"sb":false,"kind":"cap_mid","in_dict":true,"rank":1545}
+{"id":"tatoeba_eng:test:413#14","src":"tatoeba_eng","slice":"conv","doc":"tt12965016","ctx":"be at fault ","gold":"here","i":14,"sb":false,"kind":"plain","in_dict":true,"rank":106}
+{"id":"tatoeba_eng:test:329#2","src":"tatoeba_eng","slice":"conv","doc":"tt5922506","ctx":"How many ","gold":"people","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":63}
+{"id":"tatoeba_eng:test:212#2","src":"tatoeba_eng","slice":"conv","doc":"tt7175176","ctx":"Tom thought ","gold":"that","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":7}
+{"id":"tatoeba_eng:test:485#8","src":"tatoeba_eng","slice":"conv","doc":"tt12061749","ctx":"the funeral pyre ","gold":"will","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":37}
+{"id":"tatoeba_eng:test:109#0","src":"tatoeba_eng","slice":"conv","doc":"tt3183466","ctx":"","gold":"Could","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":89}
+{"id":"tatoeba_eng:test:149#8","src":"tatoeba_eng","slice":"conv","doc":"tt10954172","ctx":"success stories is ","gold":"the","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:482#4","src":"tatoeba_eng","slice":"conv","doc":"tt6518155","ctx":"and Mary killed ","gold":"themselves","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":698}
+{"id":"tatoeba_eng:test:87#7","src":"tatoeba_eng","slice":"conv","doc":"tt7184467","ctx":"going to Australia ","gold":"on","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":10}
+{"id":"tatoeba_eng:test:86#6","src":"tatoeba_eng","slice":"conv","doc":"tt6474693","ctx":"be with his ","gold":"kids","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":509}
+{"id":"tatoeba_eng:test:266#3","src":"tatoeba_eng","slice":"conv","doc":"tt12254194","ctx":"How well are ","gold":"the","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:234#0","src":"tatoeba_eng","slice":"conv","doc":"tt12732544","ctx":"","gold":"The","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:452#1","src":"tatoeba_eng","slice":"conv","doc":"tt9671943","ctx":"He ","gold":"didn't","i":1,"sb":false,"kind":"contraction","in_dict":true,"rank":186}
+{"id":"tatoeba_eng:test:398#4","src":"tatoeba_eng","slice":"conv","doc":"tt7403306","ctx":"told me that ","gold":"he's","i":4,"sb":false,"kind":"contraction","in_dict":true,"rank":218}
+{"id":"tatoeba_eng:test:84#15","src":"tatoeba_eng","slice":"conv","doc":"tt12966168","ctx":"well and will ","gold":"have","i":15,"sb":false,"kind":"plain","in_dict":true,"rank":17}
+{"id":"tatoeba_eng:test:446#7","src":"tatoeba_eng","slice":"conv","doc":"tt70823","ctx":"good to be ","gold":"in","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":4}
+{"id":"tatoeba_eng:test:213#6","src":"tatoeba_eng","slice":"conv","doc":"tt6345945","ctx":"agreed to do ","gold":"that","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":7}
+{"id":"tatoeba_eng:test:315#2","src":"tatoeba_eng","slice":"conv","doc":"tt7541106","ctx":"Neither Tom ","gold":"nor","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":1695}
+{"id":"tatoeba_eng:test:480#6","src":"tatoeba_eng","slice":"conv","doc":"tt6123147","ctx":"may have been ","gold":"the","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:383#1","src":"tatoeba_eng","slice":"conv","doc":"tt10565392","ctx":"Never ","gold":"mind","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":363}
+{"id":"tatoeba_eng:test:39#3","src":"tatoeba_eng","slice":"conv","doc":"tt273713","ctx":"You cannot please ","gold":"everyone","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":307}
+{"id":"tatoeba_eng:test:317#8","src":"tatoeba_eng","slice":"conv","doc":"tt7470467","ctx":"their houses weren't ","gold":"damaged","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":3636}
+{"id":"tatoeba_eng:test:404#4","src":"tatoeba_eng","slice":"conv","doc":"tt10512682","ctx":"piece of paper ","gold":"fell","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":1447}
+{"id":"tatoeba_eng:test:251#7","src":"tatoeba_eng","slice":"conv","doc":"tt11801931","ctx":"Anna through the ","gold":"screen","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":1465}
+{"id":"tatoeba_eng:test:365#0","src":"tatoeba_eng","slice":"conv","doc":"tt743054","ctx":"","gold":"At","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":18}
+{"id":"tatoeba_eng:test:428#1","src":"tatoeba_eng","slice":"conv","doc":"tt669619","ctx":"It ","gold":"seems","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":557}
+{"id":"tatoeba_eng:test:286#2","src":"tatoeba_eng","slice":"conv","doc":"tt6416938","ctx":"Mary said ","gold":"she","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":61}
+{"id":"tatoeba_eng:test:458#3","src":"tatoeba_eng","slice":"conv","doc":"tt7170563","ctx":"I knew that ","gold":"Tom","i":3,"sb":false,"kind":"cap_mid","in_dict":true,"rank":1545}
+{"id":"tatoeba_eng:test:499#4","src":"tatoeba_eng","slice":"conv","doc":"tt12732847","ctx":"really thought of ","gold":"that","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":7}
+{"id":"tatoeba_eng:test:25#0","src":"tatoeba_eng","slice":"conv","doc":"tt11754321","ctx":"","gold":"Edmundo","i":0,"sb":true,"kind":"plain","in_dict":false,"rank":-1}
+{"id":"tatoeba_eng:test:274#1","src":"tatoeba_eng","slice":"conv","doc":"tt3636279","ctx":"Come ","gold":"on","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":10}
+{"id":"tatoeba_eng:test:122#24","src":"tatoeba_eng","slice":"conv","doc":"tt1930594","ctx":"I am inclined ","gold":"to","i":24,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:220#1","src":"tatoeba_eng","slice":"conv","doc":"tt6425326","ctx":"Mary ","gold":"said","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":97}
+{"id":"tatoeba_eng:test:156#3","src":"tatoeba_eng","slice":"conv","doc":"tt6208244","ctx":"Mary doesn't want ","gold":"to","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:353#0","src":"tatoeba_eng","slice":"conv","doc":"tt13596014","ctx":"","gold":"Mary","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":1693}
+{"id":"tatoeba_eng:test:232#9","src":"tatoeba_eng","slice":"conv","doc":"tt11054538","ctx":"largest tent in ","gold":"North","i":9,"sb":false,"kind":"cap_mid","in_dict":true,"rank":440}
+{"id":"tatoeba_eng:test:315#7","src":"tatoeba_eng","slice":"conv","doc":"tt7541106","ctx":"has a gold ","gold":"credit","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":1039}
+{"id":"tatoeba_eng:test:202#1","src":"tatoeba_eng","slice":"conv","doc":"tt1933587","ctx":"I ","gold":"appreciate","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":1814}
+{"id":"tatoeba_eng:test:208#2","src":"tatoeba_eng","slice":"conv","doc":"tt6523506","ctx":"Tom is ","gold":"scared","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":2460}
+{"id":"tatoeba_eng:test:375#2","src":"tatoeba_eng","slice":"conv","doc":"tt4091294","ctx":"Why do ","gold":"you","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"tatoeba_eng:test:269#4","src":"tatoeba_eng","slice":"conv","doc":"tt8445510","ctx":"olive oil is ","gold":"really","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":108}
+{"id":"tatoeba_eng:test:148#0","src":"tatoeba_eng","slice":"conv","doc":"tt6111537","ctx":"","gold":"Layla","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":31242}
+{"id":"tatoeba_eng:test:191#1","src":"tatoeba_eng","slice":"conv","doc":"tt12060946","ctx":"Give ","gold":"Tom","i":1,"sb":false,"kind":"cap_mid","in_dict":true,"rank":1545}
+{"id":"tatoeba_eng:test:69#1","src":"tatoeba_eng","slice":"conv","doc":"tt2375970","ctx":"I ","gold":"know","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":81}
+{"id":"tatoeba_eng:test:58#0","src":"tatoeba_eng","slice":"conv","doc":"tt8911208","ctx":"","gold":"The","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:498#0","src":"tatoeba_eng","slice":"conv","doc":"tt7127206","ctx":"","gold":"It","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":9}
+{"id":"tatoeba_eng:test:172#2","src":"tatoeba_eng","slice":"conv","doc":"tt11143418","ctx":"The door ","gold":"came","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":283}
+{"id":"tatoeba_eng:test:190#5","src":"tatoeba_eng","slice":"conv","doc":"tt10965843","ctx":"to Rima and ","gold":"hugged","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":16360}
+{"id":"tatoeba_eng:test:356#5","src":"tatoeba_eng","slice":"conv","doc":"tt10769721","ctx":"I take it ","gold":"in","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":4}
+{"id":"tatoeba_eng:test:313#5","src":"tatoeba_eng","slice":"conv","doc":"tt10372073","ctx":"never been willing ","gold":"to","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:106#4","src":"tatoeba_eng","slice":"conv","doc":"tt6261218","ctx":"don't enjoy studying ","gold":"French","i":4,"sb":false,"kind":"cap_mid","in_dict":true,"rank":821}
+{"id":"tatoeba_eng:test:113#4","src":"tatoeba_eng","slice":"conv","doc":"tt13043364","ctx":"makes you lose ","gold":"interest","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":670}
+{"id":"tatoeba_eng:test:430#2","src":"tatoeba_eng","slice":"conv","doc":"tt10728174","ctx":"Something was ","gold":"unsettling","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":19814}
+{"id":"tatoeba_eng:test:74#1","src":"tatoeba_eng","slice":"conv","doc":"tt7329029","ctx":"Layla ","gold":"got","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":124}
+{"id":"tatoeba_eng:test:347#3","src":"tatoeba_eng","slice":"conv","doc":"tt995141","ctx":"A league originally ","gold":"referred","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":2420}
+{"id":"tatoeba_eng:test:429#0","src":"tatoeba_eng","slice":"conv","doc":"tt2822951","ctx":"","gold":"Do","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":47}
+{"id":"tatoeba_eng:test:82#5","src":"tatoeba_eng","slice":"conv","doc":"tt6433401","ctx":"probably going to ","gold":"have","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":17}
+{"id":"tatoeba_eng:test:122#3","src":"tatoeba_eng","slice":"conv","doc":"tt1930594","ctx":"There's something in ","gold":"the","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:180#5","src":"tatoeba_eng","slice":"conv","doc":"tt10560980","ctx":"one of Mary's ","gold":"servants","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":6778}
+{"id":"tatoeba_eng:test:154#7","src":"tatoeba_eng","slice":"conv","doc":"tt7232190","ctx":"Tom and Mary ","gold":"have","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":17}
+{"id":"tatoeba_eng:test:233#3","src":"tatoeba_eng","slice":"conv","doc":"tt7475790","ctx":"They say they'll ","gold":"never","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":126}
+{"id":"tatoeba_eng:test:344#3","src":"tatoeba_eng","slice":"conv","doc":"tt291986","ctx":"How did he ","gold":"earn","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":3058}
+{"id":"tatoeba_eng:test:460#0","src":"tatoeba_eng","slice":"conv","doc":"tt3909465","ctx":"","gold":"We've","i":0,"sb":true,"kind":"contraction","in_dict":true,"rank":951}
+{"id":"tatoeba_eng:test:87#4","src":"tatoeba_eng","slice":"conv","doc":"tt7184467","ctx":"week, Tom is ","gold":"going","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":117}
+{"id":"tatoeba_eng:test:329#1","src":"tatoeba_eng","slice":"conv","doc":"tt5922506","ctx":"How ","gold":"many","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":125}
+{"id":"tatoeba_eng:test:417#3","src":"tatoeba_eng","slice":"conv","doc":"tt11212426","ctx":"Ziri ran back ","gold":"to","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:307#1","src":"tatoeba_eng","slice":"conv","doc":"tt7986206","ctx":"I ","gold":"want","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":93}
+{"id":"tatoeba_eng:test:499#5","src":"tatoeba_eng","slice":"conv","doc":"tt12732847","ctx":"thought of that ","gold":"on","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":10}
+{"id":"tatoeba_eng:test:186#6","src":"tatoeba_eng","slice":"conv","doc":"tt329325","ctx":"recently that crude ","gold":"oil","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":805}
+{"id":"tatoeba_eng:test:144#5","src":"tatoeba_eng","slice":"conv","doc":"tt14040200","ctx":"sweeping across the ","gold":"world","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":130}
+{"id":"tatoeba_eng:test:441#4","src":"tatoeba_eng","slice":"conv","doc":"tt6654712","ctx":"said that he ","gold":"didn't","i":4,"sb":false,"kind":"contraction","in_dict":true,"rank":186}
+{"id":"tatoeba_eng:test:336#2","src":"tatoeba_eng","slice":"conv","doc":"tt11439451","ctx":"We hate ","gold":"scary","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":3797}
+{"id":"tatoeba_eng:test:56#4","src":"tatoeba_eng","slice":"conv","doc":"tt7156794","ctx":"already made a ","gold":"lot","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":210}
+{"id":"tatoeba_eng:test:110#7","src":"tatoeba_eng","slice":"conv","doc":"tt12245738","ctx":"if I'd had ","gold":"time","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":57}
+{"id":"tatoeba_eng:test:79#4","src":"tatoeba_eng","slice":"conv","doc":"tt7144239","ctx":"didn't think anybody ","gold":"was","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":13}
+{"id":"tatoeba_eng:test:333#6","src":"tatoeba_eng","slice":"conv","doc":"tt1029753","ctx":"Mary's address and ","gold":"wrote","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":952}
+{"id":"tatoeba_eng:test:426#3","src":"tatoeba_eng","slice":"conv","doc":"tt13960318","ctx":"I failed the ","gold":"written","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":832}
+{"id":"tatoeba_eng:test:175#6","src":"tatoeba_eng","slice":"conv","doc":"tt5909750","ctx":"than to do ","gold":"something","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":145}
+{"id":"tatoeba_eng:test:122#4","src":"tatoeba_eng","slice":"conv","doc":"tt1930594","ctx":"something in the ","gold":"face","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":322}
+{"id":"tatoeba_eng:test:490#1","src":"tatoeba_eng","slice":"conv","doc":"tt11866462","ctx":"It's ","gold":"not","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":20}
+{"id":"tatoeba_eng:test:391#4","src":"tatoeba_eng","slice":"conv","doc":"tt3868824","ctx":"closed his eyes ","gold":"and","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":2}
+{"id":"tatoeba_eng:test:99#7","src":"tatoeba_eng","slice":"conv","doc":"tt13647710","ctx":"compares her to ","gold":"someone","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":204}
+{"id":"tatoeba_eng:test:429#7","src":"tatoeba_eng","slice":"conv","doc":"tt2822951","ctx":"answering to my ","gold":"question","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":431}
+{"id":"tatoeba_eng:test:222#4","src":"tatoeba_eng","slice":"conv","doc":"tt6504183","ctx":"and Mary haven't ","gold":"yet","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":258}
+{"id":"tatoeba_eng:test:260#7","src":"tatoeba_eng","slice":"conv","doc":"tt7504487","ctx":"until he was ","gold":"about","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":40}
+{"id":"tatoeba_eng:test:425#11","src":"tatoeba_eng","slice":"conv","doc":"tt5080383","ctx":"sound of the ","gold":"ocean","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":2010}
+{"id":"tatoeba_eng:test:196#3","src":"tatoeba_eng","slice":"conv","doc":"tt14078384","ctx":"What are your ","gold":"plans","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":1022}
+{"id":"tatoeba_eng:test:416#5","src":"tatoeba_eng","slice":"conv","doc":"tt7169872","ctx":"that Tom can ","gold":"probably","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":409}
+{"id":"tatoeba_eng:test:187#5","src":"tatoeba_eng","slice":"conv","doc":"tt2887813","ctx":"one of the ","gold":"least","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":335}
+{"id":"tatoeba_eng:test:327#1","src":"tatoeba_eng","slice":"conv","doc":"tt12873898","ctx":"She ","gold":"has","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":44}
+{"id":"tatoeba_eng:test:499#6","src":"tatoeba_eng","slice":"conv","doc":"tt12732847","ctx":"of that on ","gold":"their","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":53}
+{"id":"tatoeba_eng:test:232#13","src":"tatoeba_eng","slice":"conv","doc":"tt11054538","ctx":"America, a space ","gold":"big","i":13,"sb":false,"kind":"plain","in_dict":true,"rank":191}
+{"id":"tatoeba_eng:test:259#4","src":"tatoeba_eng","slice":"conv","doc":"tt10611892","ctx":"pains my soul ","gold":"to","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:212#11","src":"tatoeba_eng","slice":"conv","doc":"tt7175176","ctx":"do that by ","gold":"herself","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":1686}
+{"id":"tatoeba_eng:test:497#2","src":"tatoeba_eng","slice":"conv","doc":"tt5737487","ctx":"CBS should ","gold":"cancel","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":5244}
+{"id":"tatoeba_eng:test:335#4","src":"tatoeba_eng","slice":"conv","doc":"tt9474230","ctx":"is the ideal ","gold":"man","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":141}
+{"id":"tatoeba_eng:test:389#4","src":"tatoeba_eng","slice":"conv","doc":"tt6495238","ctx":"and Mary didn't ","gold":"know","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":81}
+{"id":"tatoeba_eng:test:209#6","src":"tatoeba_eng","slice":"conv","doc":"tt8566632","ctx":"to do what ","gold":"Tom","i":6,"sb":false,"kind":"cap_mid","in_dict":true,"rank":1545}
+{"id":"tatoeba_eng:test:249#4","src":"tatoeba_eng","slice":"conv","doc":"tt11757546","ctx":"group of aliens ","gold":"survived","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":4142}
+{"id":"tatoeba_eng:test:408#11","src":"tatoeba_eng","slice":"conv","doc":"tt7172505","ctx":"use a chain ","gold":"saw","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":441}
+{"id":"tatoeba_eng:test:131#1","src":"tatoeba_eng","slice":"conv","doc":"tt5670474","ctx":"Tom ","gold":"is","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"tatoeba_eng:test:91#3","src":"tatoeba_eng","slice":"conv","doc":"tt7633296","ctx":"We've never visited ","gold":"Australia","i":3,"sb":false,"kind":"cap_mid","in_dict":true,"rank":892}
+{"id":"tatoeba_eng:test:84#7","src":"tatoeba_eng","slice":"conv","doc":"tt12966168","ctx":"feeling that this ","gold":"year","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":112}
+{"id":"tatoeba_eng:test:133#5","src":"tatoeba_eng","slice":"conv","doc":"tt3200780","ctx":"Tom you helped ","gold":"out","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":42}
+{"id":"tatoeba_eng:test:491#7","src":"tatoeba_eng","slice":"conv","doc":"tt11164711","ctx":"unfortunate that I ","gold":"have","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":17}
+{"id":"tatoeba_eng:test:142#3","src":"tatoeba_eng","slice":"conv","doc":"tt10752460","ctx":"Tom could help ","gold":"me","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":33}
+{"id":"tatoeba_eng:test:324#5","src":"tatoeba_eng","slice":"conv","doc":"tt282311","ctx":"from farm life ","gold":"to","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:340#5","src":"tatoeba_eng","slice":"conv","doc":"tt7157055","ctx":"still be in ","gold":"Australia","i":5,"sb":false,"kind":"cap_mid","in_dict":true,"rank":892}
+{"id":"tatoeba_eng:test:347#14","src":"tatoeba_eng","slice":"conv","doc":"tt995141","ctx":"horse could walk ","gold":"in","i":14,"sb":false,"kind":"plain","in_dict":true,"rank":4}
+{"id":"tatoeba_eng:test:443#2","src":"tatoeba_eng","slice":"conv","doc":"tt3058262","ctx":"Tom still ","gold":"hasn't","i":2,"sb":false,"kind":"contraction","in_dict":true,"rank":1961}
+{"id":"tatoeba_eng:test:229#5","src":"tatoeba_eng","slice":"conv","doc":"tt10765839","ctx":"sitting in his ","gold":"living","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":483}
+{"id":"tatoeba_eng:test:21#0","src":"tatoeba_eng","slice":"conv","doc":"tt8060808","ctx":"","gold":"Tom","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":1545}
+{"id":"tatoeba_eng:test:183#10","src":"tatoeba_eng","slice":"conv","doc":"tt3824765","ctx":"work and more ","gold":"time","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":57}
+{"id":"tatoeba_eng:test:432#5","src":"tatoeba_eng","slice":"conv","doc":"tt11751276","ctx":"ready to board ","gold":"the","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:180#2","src":"tatoeba_eng","slice":"conv","doc":"tt10560980","ctx":"Tom is ","gold":"one","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":35}
+{"id":"tatoeba_eng:test:365#3","src":"tatoeba_eng","slice":"conv","doc":"tt743054","ctx":"At The Happiness ","gold":"Institute","i":3,"sb":false,"kind":"cap_mid","in_dict":true,"rank":1626}
+{"id":"tatoeba_eng:test:283#2","src":"tatoeba_eng","slice":"conv","doc":"tt2735265","ctx":"The younger ","gold":"men","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":278}
+{"id":"tatoeba_eng:test:424#1","src":"tatoeba_eng","slice":"conv","doc":"tt7117824","ctx":"Tom ","gold":"is","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"tatoeba_eng:test:350#3","src":"tatoeba_eng","slice":"conv","doc":"tt10522474","ctx":"Hyponymy, antinomy and ","gold":"synonymy","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":62896}
+{"id":"tatoeba_eng:test:425#2","src":"tatoeba_eng","slice":"conv","doc":"tt5080383","ctx":"I closed ","gold":"my","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":24}
+{"id":"tatoeba_eng:test:253#13","src":"tatoeba_eng","slice":"conv","doc":"tt6970288","ctx":"woman would talk ","gold":"to","i":13,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:50#2","src":"tatoeba_eng","slice":"conv","doc":"tt5040443","ctx":"He belongs ","gold":"to","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:101#4","src":"tatoeba_eng","slice":"conv","doc":"tt2047215","ctx":"not all that ","gold":"productive","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":4920}
+{"id":"tatoeba_eng:test:36#0","src":"tatoeba_eng","slice":"conv","doc":"tt9615023","ctx":"","gold":"I'll","i":0,"sb":true,"kind":"contraction","in_dict":true,"rank":343}
+{"id":"tatoeba_eng:test:49#0","src":"tatoeba_eng","slice":"conv","doc":"tt1896429","ctx":"","gold":"Achoo","i":0,"sb":true,"kind":"plain","in_dict":false,"rank":-1}
+{"id":"tatoeba_eng:test:163#1","src":"tatoeba_eng","slice":"conv","doc":"tt6090300","ctx":"Tom ","gold":"thinks","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":1704}
+{"id":"tatoeba_eng:test:137#1","src":"tatoeba_eng","slice":"conv","doc":"tt13585832","ctx":"It's ","gold":"being","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":114}
+{"id":"tatoeba_eng:test:437#21","src":"tatoeba_eng","slice":"conv","doc":"tt7769142","ctx":"hit the island ","gold":"nation","i":21,"sb":false,"kind":"plain","in_dict":true,"rank":1364}
+{"id":"tatoeba_eng:test:45#0","src":"tatoeba_eng","slice":"conv","doc":"tt10870026","ctx":"","gold":"Do","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":47}
+{"id":"tatoeba_eng:test:330#5","src":"tatoeba_eng","slice":"conv","doc":"tt6936006","ctx":"you usually spend ","gold":"your","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":28}
+{"id":"tatoeba_eng:test:334#2","src":"tatoeba_eng","slice":"conv","doc":"tt7278593","ctx":"Sami lived ","gold":"in","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":4}
+{"id":"tatoeba_eng:test:496#6","src":"tatoeba_eng","slice":"conv","doc":"tt7927622","ctx":"day to be ","gold":"out","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":42}
+{"id":"tatoeba_eng:test:18#3","src":"tatoeba_eng","slice":"conv","doc":"tt11535845","ctx":"Oh, no! I ","gold":"left","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":206}
+{"id":"tatoeba_eng:test:175#7","src":"tatoeba_eng","slice":"conv","doc":"tt5909750","ctx":"to do something ","gold":"like","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":39}
+{"id":"tatoeba_eng:test:303#0","src":"tatoeba_eng","slice":"conv","doc":"tt9479881","ctx":"","gold":"That's","i":0,"sb":true,"kind":"contraction","in_dict":true,"rank":136}
+{"id":"tatoeba_eng:test:491#23","src":"tatoeba_eng","slice":"conv","doc":"tt11164711","ctx":"not see it ","gold":"because","i":23,"sb":false,"kind":"plain","in_dict":true,"rank":94}
+{"id":"tatoeba_eng:test:170#15","src":"tatoeba_eng","slice":"conv","doc":"tt780465","ctx":"the woods, except ","gold":"when","i":15,"sb":false,"kind":"plain","in_dict":true,"rank":45}
+{"id":"tatoeba_eng:test:131#4","src":"tatoeba_eng","slice":"conv","doc":"tt5670474","ctx":"is a classically-","gold":"trained","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":2562}
+{"id":"tatoeba_eng:test:462#0","src":"tatoeba_eng","slice":"conv","doc":"tt6266936","ctx":"","gold":"Tom","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":1545}
+{"id":"tatoeba_eng:test:378#6","src":"tatoeba_eng","slice":"conv","doc":"tt6239457","ctx":"Tom's permission to ","gold":"do","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":47}
+{"id":"tatoeba_eng:test:11#2","src":"tatoeba_eng","slice":"conv","doc":"tt13258633","ctx":"I opine ","gold":"that","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":7}
+{"id":"tatoeba_eng:test:98#10","src":"tatoeba_eng","slice":"conv","doc":"tt6406948","ctx":"Tom that she'd ","gold":"go","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":95}
+{"id":"tatoeba_eng:test:258#2","src":"tatoeba_eng","slice":"conv","doc":"tt8015898","ctx":"What changed ","gold":"your","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":28}
+{"id":"tatoeba_eng:test:97#1","src":"tatoeba_eng","slice":"conv","doc":"tt7440513","ctx":"They ","gold":"said","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":97}
+{"id":"tatoeba_eng:test:186#1","src":"tatoeba_eng","slice":"conv","doc":"tt329325","ctx":"It ","gold":"is","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"tatoeba_eng:test:232#27","src":"tatoeba_eng","slice":"conv","doc":"tt11054538","ctx":"to fly through ","gold":"the","i":27,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:182#5","src":"tatoeba_eng","slice":"conv","doc":"tt448737","ctx":"blue and yellow ","gold":"stripes","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":10214}
+{"id":"tatoeba_eng:test:328#7","src":"tatoeba_eng","slice":"conv","doc":"tt11447153","ctx":"edge of the ","gold":"woods","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":3299}
+{"id":"tatoeba_eng:test:341#5","src":"tatoeba_eng","slice":"conv","doc":"tt8993636","ctx":"a place for ","gold":"Mary","i":5,"sb":false,"kind":"cap_mid","in_dict":true,"rank":1693}
+{"id":"tatoeba_eng:test:368#13","src":"tatoeba_eng","slice":"conv","doc":"tt10114559","ctx":"of four work ","gold":"details","i":13,"sb":false,"kind":"plain","in_dict":true,"rank":1266}
+{"id":"tatoeba_eng:test:227#1","src":"tatoeba_eng","slice":"conv","doc":"tt7381818","ctx":"Mary ","gold":"looks","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":420}
+{"id":"tatoeba_eng:test:491#14","src":"tatoeba_eng","slice":"conv","doc":"tt11164711","ctx":"Imperial Palace during ","gold":"my","i":14,"sb":false,"kind":"plain","in_dict":true,"rank":24}
+{"id":"tatoeba_eng:test:64#6","src":"tatoeba_eng","slice":"conv","doc":"tt6778654","ctx":"knows what he's ","gold":"doing","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":216}
+{"id":"tatoeba_eng:test:472#0","src":"tatoeba_eng","slice":"conv","doc":"tt6249149","ctx":"","gold":"Tom","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":1545}
+{"id":"tatoeba_eng:test:220#3","src":"tatoeba_eng","slice":"conv","doc":"tt6425326","ctx":"Mary said she ","gold":"won't","i":3,"sb":false,"kind":"contraction","in_dict":true,"rank":444}
+{"id":"tatoeba_eng:test:239#4","src":"tatoeba_eng","slice":"conv","doc":"tt3154824","ctx":"very seldom eat ","gold":"lobster","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":12012}
+{"id":"tatoeba_eng:test:230#1","src":"tatoeba_eng","slice":"conv","doc":"tt12892010","ctx":"They ","gold":"were","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":49}
+{"id":"tatoeba_eng:test:251#3","src":"tatoeba_eng","slice":"conv","doc":"tt11801931","ctx":"Dmitri was talking ","gold":"to","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:144#0","src":"tatoeba_eng","slice":"conv","doc":"tt14040200","ctx":"","gold":"Hallyu","i":0,"sb":true,"kind":"plain","in_dict":false,"rank":-1}
+{"id":"tatoeba_eng:test:485#18","src":"tatoeba_eng","slice":"conv","doc":"tt12061749","ctx":"by his son-","gold":"the","i":18,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:494#3","src":"tatoeba_eng","slice":"conv","doc":"tt11615117","ctx":"Elias sang his ","gold":"own","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":169}
+{"id":"tatoeba_eng:test:4#0","src":"tatoeba_eng","slice":"conv","doc":"tt4426188","ctx":"","gold":"Is","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":5}
+{"id":"tatoeba_eng:test:178#1","src":"tatoeba_eng","slice":"conv","doc":"tt4718992","ctx":"She ","gold":"unwraps","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":85077}
+{"id":"tatoeba_eng:test:405#8","src":"tatoeba_eng","slice":"conv","doc":"tt9097174","ctx":"we need to ","gold":"do","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":47}
+{"id":"tatoeba_eng:test:384#8","src":"tatoeba_eng","slice":"conv","doc":"tt14066280","ctx":"issue. We need ","gold":"to","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:162#2","src":"tatoeba_eng","slice":"conv","doc":"tt2216713","ctx":"She wants ","gold":"me","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":33}
+{"id":"tatoeba_eng:test:402#6","src":"tatoeba_eng","slice":"conv","doc":"tt13604499","ctx":"to say what ","gold":"is","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"tatoeba_eng:test:476#2","src":"tatoeba_eng","slice":"conv","doc":"tt242727","ctx":"Where do ","gold":"you","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"tatoeba_eng:test:232#10","src":"tatoeba_eng","slice":"conv","doc":"tt11054538","ctx":"tent in North ","gold":"America","i":10,"sb":false,"kind":"cap_mid","in_dict":true,"rank":581}
+{"id":"tatoeba_eng:test:9#11","src":"tatoeba_eng","slice":"conv","doc":"tt8171225","ctx":"will be honest ","gold":"with","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":11}
+{"id":"tatoeba_eng:test:80#5","src":"tatoeba_eng","slice":"conv","doc":"tt10888733","ctx":"schoolyard you often ","gold":"see","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":82}
+{"id":"tatoeba_eng:test:38#2","src":"tatoeba_eng","slice":"conv","doc":"tt2245939","ctx":"I like ","gold":"Saturdays","i":2,"sb":false,"kind":"cap_mid","in_dict":true,"rank":13705}
+{"id":"tatoeba_eng:test:99#3","src":"tatoeba_eng","slice":"conv","doc":"tt13647710","ctx":"She's jealous whenever ","gold":"he","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":19}
+{"id":"tatoeba_eng:test:343#3","src":"tatoeba_eng","slice":"conv","doc":"tt6648822","ctx":"Tom said that ","gold":"he","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":19}
+{"id":"tatoeba_eng:test:100#0","src":"tatoeba_eng","slice":"conv","doc":"tt8815808","ctx":"","gold":"Which","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":56}
+{"id":"tatoeba_eng:test:310#3","src":"tatoeba_eng","slice":"conv","doc":"tt11511247","ctx":"The elevator was ","gold":"moving","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":989}
+{"id":"tatoeba_eng:test:134#3","src":"tatoeba_eng","slice":"conv","doc":"tt10465442","ctx":"I don't know ","gold":"how","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":64}
+{"id":"tatoeba_eng:test:461#1","src":"tatoeba_eng","slice":"conv","doc":"tt1415668","ctx":"My ","gold":"father","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":528}
+{"id":"tatoeba_eng:test:256#11","src":"tatoeba_eng","slice":"conv","doc":"tt3205175","ctx":"to get into ","gold":"our","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":73}
+{"id":"tatoeba_eng:test:471#9","src":"tatoeba_eng","slice":"conv","doc":"tt8819054","ctx":"recorded over parts ","gold":"of","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":3}
+{"id":"tatoeba_eng:test:333#11","src":"tatoeba_eng","slice":"conv","doc":"tt1029753","ctx":"down on a ","gold":"piece","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":943}
+{"id":"tatoeba_eng:test:398#5","src":"tatoeba_eng","slice":"conv","doc":"tt7403306","ctx":"me that he's ","gold":"well","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":96}
+{"id":"tatoeba_eng:test:177#3","src":"tatoeba_eng","slice":"conv","doc":"tt7199448","ctx":"Sami had a ","gold":"bald","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":9070}
+{"id":"tatoeba_eng:test:47#5","src":"tatoeba_eng","slice":"conv","doc":"tt10774111","ctx":"he was very ","gold":"busy","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":1775}
+{"id":"tatoeba_eng:test:133#1","src":"tatoeba_eng","slice":"conv","doc":"tt3200780","ctx":"I'll ","gold":"tell","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":266}
+{"id":"tatoeba_eng:test:393#6","src":"tatoeba_eng","slice":"conv","doc":"tt10147309","ctx":"prosecuted to the ","gold":"fullest","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":15290}
+{"id":"tatoeba_eng:test:491#12","src":"tatoeba_eng","slice":"conv","doc":"tt11164711","ctx":"seen the Imperial ","gold":"Palace","i":12,"sb":false,"kind":"cap_mid","in_dict":true,"rank":3274}
+{"id":"tatoeba_eng:test:483#1","src":"tatoeba_eng","slice":"conv","doc":"tt6230161","ctx":"I ","gold":"still","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":122}
+{"id":"tatoeba_eng:test:376#1","src":"tatoeba_eng","slice":"conv","doc":"tt5146878","ctx":"I ","gold":"don't","i":1,"sb":false,"kind":"contraction","in_dict":true,"rank":65}
+{"id":"tatoeba_eng:test:217#1","src":"tatoeba_eng","slice":"conv","doc":"tt970595","ctx":"He's ","gold":"had","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":51}
+{"id":"tatoeba_eng:test:287#2","src":"tatoeba_eng","slice":"conv","doc":"tt11155417","ctx":"He can't ","gold":"help","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":162}
+{"id":"tatoeba_eng:test:478#11","src":"tatoeba_eng","slice":"conv","doc":"tt5833760","ctx":"thinking too much ","gold":"about","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":40}
+{"id":"tatoeba_eng:test:149#0","src":"tatoeba_eng","slice":"conv","doc":"tt10954172","ctx":"","gold":"One","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":35}
+{"id":"tatoeba_eng:test:232#7","src":"tatoeba_eng","slice":"conv","doc":"tt11054538","ctx":"in the largest ","gold":"tent","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":6577}
+{"id":"tatoeba_eng:test:368#1","src":"tatoeba_eng","slice":"conv","doc":"tt10114559","ctx":"The ","gold":"following","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":315}
+{"id":"tatoeba_eng:test:180#4","src":"tatoeba_eng","slice":"conv","doc":"tt10560980","ctx":"is one of ","gold":"Mary's","i":4,"sb":false,"kind":"contraction","in_dict":true,"rank":13287}
+{"id":"tatoeba_eng:test:83#0","src":"tatoeba_eng","slice":"conv","doc":"tt11768897","ctx":"","gold":"Gustavo","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":28951}
+{"id":"tatoeba_eng:test:326#0","src":"tatoeba_eng","slice":"conv","doc":"tt2757004","ctx":"","gold":"It","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":9}
+{"id":"tatoeba_eng:test:447#10","src":"tatoeba_eng","slice":"conv","doc":"tt46350","ctx":"dog that had ","gold":"died","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":609}
+{"id":"tatoeba_eng:test:472#4","src":"tatoeba_eng","slice":"conv","doc":"tt6249149","ctx":"is only trying ","gold":"to","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:287#0","src":"tatoeba_eng","slice":"conv","doc":"tt11155417","ctx":"","gold":"He","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":19}
+{"id":"tatoeba_eng:test:368#5","src":"tatoeba_eng","slice":"conv","doc":"tt10114559","ctx":"May, she was ","gold":"farmed","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":20713}
+{"id":"tatoeba_eng:test:71#4","src":"tatoeba_eng","slice":"conv","doc":"tt2818079","ctx":"really ought to ","gold":"have","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":17}
+{"id":"tatoeba_eng:test:30#5","src":"tatoeba_eng","slice":"conv","doc":"tt2540810","ctx":"acting weirder than ","gold":"usual","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":2377}
+{"id":"tatoeba_eng:test:475#0","src":"tatoeba_eng","slice":"conv","doc":"tt11566349","ctx":"","gold":"How","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":64}
+{"id":"tatoeba_eng:test:313#0","src":"tatoeba_eng","slice":"conv","doc":"tt10372073","ctx":"","gold":"Tom","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":1545}
+{"id":"tatoeba_eng:test:258#5","src":"tatoeba_eng","slice":"conv","doc":"tt8015898","ctx":"your mind?\" \"I ","gold":"changed","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":867}
+{"id":"tatoeba_eng:test:71#1","src":"tatoeba_eng","slice":"conv","doc":"tt2818079","ctx":"You ","gold":"really","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":108}
+{"id":"tatoeba_eng:test:55#6","src":"tatoeba_eng","slice":"conv","doc":"tt6225583","ctx":"needs to find ","gold":"somebody","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":1638}
+{"id":"tatoeba_eng:test:56#2","src":"tatoeba_eng","slice":"conv","doc":"tt7156794","ctx":"I've already ","gold":"made","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":121}
+{"id":"tatoeba_eng:test:368#19","src":"tatoeba_eng","slice":"conv","doc":"tt10114559","ctx":"servant in white ","gold":"households","i":19,"sb":false,"kind":"plain","in_dict":true,"rank":5743}
+{"id":"tatoeba_eng:test:309#0","src":"tatoeba_eng","slice":"conv","doc":"tt8054358","ctx":"","gold":"Mennad","i":0,"sb":true,"kind":"plain","in_dict":false,"rank":-1}
+{"id":"tatoeba_eng:test:325#1","src":"tatoeba_eng","slice":"conv","doc":"tt2282250","ctx":"You've ","gold":"got","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":124}
+{"id":"tatoeba_eng:test:487#1","src":"tatoeba_eng","slice":"conv","doc":"tt6586916","ctx":"I ","gold":"love","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":140}
+{"id":"tatoeba_eng:test:431#3","src":"tatoeba_eng","slice":"conv","doc":"tt11038910","ctx":"You ought to ","gold":"have","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":17}
+{"id":"tatoeba_eng:test:91#1","src":"tatoeba_eng","slice":"conv","doc":"tt7633296","ctx":"We've ","gold":"never","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":126}
+{"id":"tatoeba_eng:test:360#3","src":"tatoeba_eng","slice":"conv","doc":"tt11539229","ctx":"Don't use swear ","gold":"words","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":545}
+{"id":"tatoeba_eng:test:201#6","src":"tatoeba_eng","slice":"conv","doc":"tt326805","ctx":"are Hollywood's biggest ","gold":"extravaganza","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":30411}
+{"id":"tatoeba_eng:test:441#2","src":"tatoeba_eng","slice":"conv","doc":"tt6654712","ctx":"Tom said ","gold":"that","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":7}
+{"id":"tatoeba_eng:test:468#0","src":"tatoeba_eng","slice":"conv","doc":"tt8272379","ctx":"","gold":"Open","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":302}
+{"id":"tatoeba_eng:test:311#0","src":"tatoeba_eng","slice":"conv","doc":"tt10221654","ctx":"","gold":"How","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":64}
+{"id":"tatoeba_eng:test:56#8","src":"tatoeba_eng","slice":"conv","doc":"tt7156794","ctx":"of new friends ","gold":"here","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":106}
+{"id":"tatoeba_eng:test:416#11","src":"tatoeba_eng","slice":"conv","doc":"tt7169872","ctx":"faster that than ","gold":"Mary","i":11,"sb":false,"kind":"cap_mid","in_dict":true,"rank":1693}
+{"id":"tatoeba_eng:test:449#1","src":"tatoeba_eng","slice":"conv","doc":"tt9633045","ctx":"Tom ","gold":"doesn't","i":1,"sb":false,"kind":"contraction","in_dict":true,"rank":260}
+{"id":"tatoeba_eng:test:380#6","src":"tatoeba_eng","slice":"conv","doc":"tt12166104","ctx":"find another job ","gold":"to","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:345#5","src":"tatoeba_eng","slice":"conv","doc":"tt7287509","ctx":"the cakes back ","gold":"to","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:334#3","src":"tatoeba_eng","slice":"conv","doc":"tt7278593","ctx":"Sami lived in ","gold":"this","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":12}
+{"id":"tatoeba_eng:test:53#1","src":"tatoeba_eng","slice":"conv","doc":"tt5886637","ctx":"Sami ","gold":"was","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":13}
+{"id":"tatoeba_eng:test:262#2","src":"tatoeba_eng","slice":"conv","doc":"tt7475187","ctx":"They don't ","gold":"know","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":81}
+{"id":"tatoeba_eng:test:65#6","src":"tatoeba_eng","slice":"conv","doc":"tt5255767","ctx":"any of the ","gold":"things","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":170}
+{"id":"tatoeba_eng:test:424#5","src":"tatoeba_eng","slice":"conv","doc":"tt7117824","ctx":"likely to be ","gold":"troubled","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":8159}
+{"id":"tatoeba_eng:test:130#0","src":"tatoeba_eng","slice":"conv","doc":"tt3908272","ctx":"","gold":"Why","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":120}
+{"id":"tatoeba_eng:test:287#3","src":"tatoeba_eng","slice":"conv","doc":"tt11155417","ctx":"He can't help ","gold":"everyone","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":307}
+{"id":"tatoeba_eng:test:179#3","src":"tatoeba_eng","slice":"conv","doc":"tt6033154","ctx":"I have no ","gold":"plans","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":1022}
+{"id":"tatoeba_eng:test:167#4","src":"tatoeba_eng","slice":"conv","doc":"tt13039936","ctx":"roasting chicken wings ","gold":"on","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":10}
+{"id":"tatoeba_eng:test:282#4","src":"tatoeba_eng","slice":"conv","doc":"tt2909194","ctx":"brother and I ","gold":"share","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":619}
+{"id":"tatoeba_eng:test:117#3","src":"tatoeba_eng","slice":"conv","doc":"tt274874","ctx":"He went forward ","gold":"in","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":4}
+{"id":"tatoeba_eng:test:253#12","src":"tatoeba_eng","slice":"conv","doc":"tt6970288","ctx":"French woman would ","gold":"talk","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":354}
+{"id":"tatoeba_eng:test:230#3","src":"tatoeba_eng","slice":"conv","doc":"tt12892010","ctx":"They were in ","gold":"the","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:39#2","src":"tatoeba_eng","slice":"conv","doc":"tt273713","ctx":"You cannot ","gold":"please","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":199}
+{"id":"tatoeba_eng:test:243#1","src":"tatoeba_eng","slice":"conv","doc":"tt4624383","ctx":"She ","gold":"opened","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":1454}
+{"id":"tatoeba_eng:test:480#3","src":"tatoeba_eng","slice":"conv","doc":"tt6123147","ctx":"I think Tom ","gold":"may","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":105}
+{"id":"tatoeba_eng:test:384#11","src":"tatoeba_eng","slice":"conv","doc":"tt14066280","ctx":"to resolve it ","gold":"without","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":184}
+{"id":"tatoeba_eng:test:433#1","src":"tatoeba_eng","slice":"conv","doc":"tt276129","ctx":"Who ","gold":"invented","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":5368}
+{"id":"tatoeba_eng:test:153#5","src":"tatoeba_eng","slice":"conv","doc":"tt3913144","ctx":"take care of ","gold":"it","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":9}
+{"id":"tatoeba_eng:test:23#10","src":"tatoeba_eng","slice":"conv","doc":"tt7230283","ctx":"in telling you ","gold":"what","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":43}
+{"id":"tatoeba_eng:test:232#15","src":"tatoeba_eng","slice":"conv","doc":"tt11054538","ctx":"space big enough ","gold":"to","i":15,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:9#12","src":"tatoeba_eng","slice":"conv","doc":"tt8171225","ctx":"be honest with ","gold":"you","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"tatoeba_eng:test:458#1","src":"tatoeba_eng","slice":"conv","doc":"tt7170563","ctx":"I ","gold":"knew","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":612}
+{"id":"tatoeba_eng:test:176#1","src":"tatoeba_eng","slice":"conv","doc":"tt11799168","ctx":"Boris ","gold":"came","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":283}
+{"id":"tatoeba_eng:test:36#8","src":"tatoeba_eng","slice":"conv","doc":"tt9615023","ctx":"from leaving before ","gold":"you","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"tatoeba_eng:test:114#3","src":"tatoeba_eng","slice":"conv","doc":"tt1392260","ctx":"Mr. Jones was ","gold":"born","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":814}
+{"id":"tatoeba_eng:test:73#1","src":"tatoeba_eng","slice":"conv","doc":"tt9788065","ctx":"These ","gold":"figs","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":16769}
+{"id":"tatoeba_eng:test:368#18","src":"tatoeba_eng","slice":"conv","doc":"tt10114559","ctx":"a servant in ","gold":"white","i":18,"sb":false,"kind":"plain","in_dict":true,"rank":282}
+{"id":"tatoeba_eng:test:84#9","src":"tatoeba_eng","slice":"conv","doc":"tt12966168","ctx":"this year will ","gold":"go","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":95}
+{"id":"tatoeba_eng:test:236#2","src":"tatoeba_eng","slice":"conv","doc":"tt41613","ctx":"Do you ","gold":"have","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":17}
+{"id":"tatoeba_eng:test:200#4","src":"tatoeba_eng","slice":"conv","doc":"tt11593662","ctx":"For crying out ","gold":"loud","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":2798}
+{"id":"tatoeba_eng:test:459#1","src":"tatoeba_eng","slice":"conv","doc":"tt10478646","ctx":"My ","gold":"brother","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":773}
+{"id":"tatoeba_eng:test:195#1","src":"tatoeba_eng","slice":"conv","doc":"tt10231758","ctx":"It ","gold":"was","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":13}
+{"id":"tatoeba_eng:test:478#12","src":"tatoeba_eng","slice":"conv","doc":"tt5833760","ctx":"too much about ","gold":"yourself","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":476}
+{"id":"tatoeba_eng:test:432#6","src":"tatoeba_eng","slice":"conv","doc":"tt11751276","ctx":"to board the ","gold":"train","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":1141}
+{"id":"tatoeba_eng:test:250#3","src":"tatoeba_eng","slice":"conv","doc":"tt25709","ctx":"Pollution has a ","gold":"disastrous","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":11454}
+{"id":"tatoeba_eng:test:105#15","src":"tatoeba_eng","slice":"conv","doc":"tt10266855","ctx":"should I help ","gold":"someone","i":15,"sb":false,"kind":"plain","in_dict":true,"rank":204}
+{"id":"tatoeba_eng:test:232#18","src":"tatoeba_eng","slice":"conv","doc":"tt11054538","ctx":"to allow the ","gold":"horses","i":18,"sb":false,"kind":"plain","in_dict":true,"rank":3260}
+{"id":"tatoeba_eng:test:156#8","src":"tatoeba_eng","slice":"conv","doc":"tt6208244","ctx":"me, but I ","gold":"have","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":17}
+{"id":"tatoeba_eng:test:399#1","src":"tatoeba_eng","slice":"conv","doc":"tt7275814","ctx":"Sami ","gold":"started","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":389}
+{"id":"tatoeba_eng:test:371#0","src":"tatoeba_eng","slice":"conv","doc":"tt5158654","ctx":"","gold":"Tom","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":1545}
+{"id":"tatoeba_eng:test:340#1","src":"tatoeba_eng","slice":"conv","doc":"tt7157055","ctx":"Tom ","gold":"might","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":198}
+{"id":"tatoeba_eng:test:188#5","src":"tatoeba_eng","slice":"conv","doc":"tt6461942","ctx":"easier to get ","gold":"money","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":201}
+{"id":"tatoeba_eng:test:457#3","src":"tatoeba_eng","slice":"conv","doc":"tt13021821","ctx":"It isn't typical ","gold":"to","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:0#2","src":"tatoeba_eng","slice":"conv","doc":"tt18808","ctx":"Apart from ","gold":"the","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:490#0","src":"tatoeba_eng","slice":"conv","doc":"tt11866462","ctx":"","gold":"It's","i":0,"sb":true,"kind":"contraction","in_dict":true,"rank":52}
+{"id":"tatoeba_eng:test:389#7","src":"tatoeba_eng","slice":"conv","doc":"tt6495238","ctx":"know whether they ","gold":"should","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":104}
+{"id":"tatoeba_eng:test:175#8","src":"tatoeba_eng","slice":"conv","doc":"tt5909750","ctx":"do something like ","gold":"that","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":7}
+{"id":"tatoeba_eng:test:250#1","src":"tatoeba_eng","slice":"conv","doc":"tt25709","ctx":"Pollution ","gold":"has","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":44}
+{"id":"tatoeba_eng:test:477#0","src":"tatoeba_eng","slice":"conv","doc":"tt6347885","ctx":"","gold":"Tom","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":1545}
+{"id":"tatoeba_eng:test:164#2","src":"tatoeba_eng","slice":"conv","doc":"tt13681118","ctx":"We stopped ","gold":"buying","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":1776}
+{"id":"tatoeba_eng:test:20#19","src":"tatoeba_eng","slice":"conv","doc":"tt5119644","ctx":"around them in ","gold":"that","i":19,"sb":false,"kind":"plain","in_dict":true,"rank":7}
+{"id":"tatoeba_eng:test:133#4","src":"tatoeba_eng","slice":"conv","doc":"tt3200780","ctx":"tell Tom you ","gold":"helped","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":1359}
+{"id":"tatoeba_eng:test:47#4","src":"tatoeba_eng","slice":"conv","doc":"tt10774111","ctx":"said he was ","gold":"very","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":101}
+{"id":"tatoeba_eng:test:170#9","src":"tatoeba_eng","slice":"conv","doc":"tt780465","ctx":"to stay safe ","gold":"while","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":137}
+{"id":"tatoeba_eng:test:23#1","src":"tatoeba_eng","slice":"conv","doc":"tt7230283","ctx":"I ","gold":"don't","i":1,"sb":false,"kind":"contraction","in_dict":true,"rank":65}
+{"id":"tatoeba_eng:test:376#2","src":"tatoeba_eng","slice":"conv","doc":"tt5146878","ctx":"I don't ","gold":"like","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":39}
+{"id":"tatoeba_eng:test:45#4","src":"tatoeba_eng","slice":"conv","doc":"tt10870026","ctx":"you want to ","gold":"start","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":238}
+{"id":"tatoeba_eng:test:384#6","src":"tatoeba_eng","slice":"conv","doc":"tt14066280","ctx":"very important issue. ","gold":"We","i":6,"sb":true,"kind":"plain","in_dict":true,"rank":26}
+{"id":"tatoeba_eng:test:105#17","src":"tatoeba_eng","slice":"conv","doc":"tt10266855","ctx":"help someone to ","gold":"whom","i":17,"sb":false,"kind":"plain","in_dict":true,"rank":1477}
+{"id":"tatoeba_eng:test:212#4","src":"tatoeba_eng","slice":"conv","doc":"tt7175176","ctx":"thought that Mary ","gold":"might","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":198}
+{"id":"tatoeba_eng:test:149#1","src":"tatoeba_eng","slice":"conv","doc":"tt10954172","ctx":"One ","gold":"of","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":3}
+{"id":"tatoeba_eng:test:293#6","src":"tatoeba_eng","slice":"conv","doc":"tt6267486","ctx":"what kind of ","gold":"car","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":321}
+{"id":"tatoeba_eng:test:324#1","src":"tatoeba_eng","slice":"conv","doc":"tt282311","ctx":"The ","gold":"transition","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":3222}
+{"id":"tatoeba_eng:test:59#3","src":"tatoeba_eng","slice":"conv","doc":"tt41484","ctx":"You don't have ","gold":"to","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:183#5","src":"tatoeba_eng","slice":"conv","doc":"tt3824765","ctx":"to spend less ","gold":"time","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":57}
+{"id":"tatoeba_eng:test:269#3","src":"tatoeba_eng","slice":"conv","doc":"tt8445510","ctx":"This olive oil ","gold":"is","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"tatoeba_eng:test:434#1","src":"tatoeba_eng","slice":"conv","doc":"tt7435464","ctx":"Tom ","gold":"gasped","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":30801}
+{"id":"tatoeba_eng:test:45#7","src":"tatoeba_eng","slice":"conv","doc":"tt10870026","ctx":"start a new ","gold":"business","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":236}
+{"id":"tatoeba_eng:test:420#7","src":"tatoeba_eng","slice":"conv","doc":"tt10572710","ctx":"with my cat ","gold":"more","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":46}
+{"id":"tatoeba_eng:test:242#2","src":"tatoeba_eng","slice":"conv","doc":"tt10856211","ctx":"What are ","gold":"the","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:275#0","src":"tatoeba_eng","slice":"conv","doc":"tt9676424","ctx":"","gold":"That","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":7}
+{"id":"tatoeba_eng:test:113#3","src":"tatoeba_eng","slice":"conv","doc":"tt13043364","ctx":"What makes you ","gold":"lose","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":849}
+{"id":"tatoeba_eng:test:485#21","src":"tatoeba_eng","slice":"conv","doc":"tt12061749","ctx":"the current king ","gold":"of","i":21,"sb":false,"kind":"plain","in_dict":true,"rank":3}
+{"id":"tatoeba_eng:test:159#1","src":"tatoeba_eng","slice":"conv","doc":"tt10516701","ctx":"Ziri ","gold":"slept","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":5310}
+{"id":"tatoeba_eng:test:398#3","src":"tatoeba_eng","slice":"conv","doc":"tt7403306","ctx":"He told me ","gold":"that","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":7}
+{"id":"tatoeba_eng:test:222#0","src":"tatoeba_eng","slice":"conv","doc":"tt6504183","ctx":"","gold":"Tom","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":1545}
+{"id":"tatoeba_eng:test:444#1","src":"tatoeba_eng","slice":"conv","doc":"tt6302413","ctx":"Sami ","gold":"and","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":2}
+{"id":"tatoeba_eng:test:101#1","src":"tatoeba_eng","slice":"conv","doc":"tt2047215","ctx":"You're ","gold":"not","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":20}
+{"id":"tatoeba_eng:test:17#3","src":"tatoeba_eng","slice":"conv","doc":"tt6356146","ctx":"Tom thinks you ","gold":"can","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":36}
+{"id":"tatoeba_eng:test:352#0","src":"tatoeba_eng","slice":"conv","doc":"tt6125674","ctx":"","gold":"Would","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":60}
+{"id":"tatoeba_eng:test:446#4","src":"tatoeba_eng","slice":"conv","doc":"tt70823","ctx":"English is too ","gold":"good","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":75}
+{"id":"tatoeba_eng:test:481#3","src":"tatoeba_eng","slice":"conv","doc":"tt8741009","ctx":"Often, I like ","gold":"to","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:8#4","src":"tatoeba_eng","slice":"conv","doc":"tt11815919","ctx":"the one who ","gold":"taught","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":2097}
+{"id":"tatoeba_eng:test:485#2","src":"tatoeba_eng","slice":"conv","doc":"tt12061749","ctx":"On Monday ","gold":"evening","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":1416}
+{"id":"tatoeba_eng:test:87#1","src":"tatoeba_eng","slice":"conv","doc":"tt7184467","ctx":"Next ","gold":"week","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":241}
+{"id":"tatoeba_eng:test:428#3","src":"tatoeba_eng","slice":"conv","doc":"tt669619","ctx":"It seems a ","gold":"cruel","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":5812}
+{"id":"tatoeba_eng:test:426#1","src":"tatoeba_eng","slice":"conv","doc":"tt13960318","ctx":"I ","gold":"failed","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":1559}
+{"id":"tatoeba_eng:test:259#0","src":"tatoeba_eng","slice":"conv","doc":"tt10611892","ctx":"","gold":"It","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":9}
+{"id":"tatoeba_eng:test:400#11","src":"tatoeba_eng","slice":"conv","doc":"tt1819659","ctx":"manages software related ","gold":"tools","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":2521}
+{"id":"tatoeba_eng:test:261#1","src":"tatoeba_eng","slice":"conv","doc":"tt6423857","ctx":"Mary ","gold":"says","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":299}
+{"id":"tatoeba_eng:test:77#3","src":"tatoeba_eng","slice":"conv","doc":"tt2280366","ctx":"It's going to ","gold":"happen","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":630}
+{"id":"tatoeba_eng:test:14#1","src":"tatoeba_eng","slice":"conv","doc":"tt3735911","ctx":"I'm ","gold":"willing","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":1938}
+{"id":"tatoeba_eng:test:339#3","src":"tatoeba_eng","slice":"conv","doc":"tt1789071","ctx":"The pain is ","gold":"unbearable","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":15598}
+{"id":"tatoeba_eng:test:235#1","src":"tatoeba_eng","slice":"conv","doc":"tt7114335","ctx":"I ","gold":"only","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":76}
+{"id":"tatoeba_eng:test:26#4","src":"tatoeba_eng","slice":"conv","doc":"tt13294628","ctx":"not in your ","gold":"trouser","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":34676}
+{"id":"tatoeba_eng:test:14#0","src":"tatoeba_eng","slice":"conv","doc":"tt3735911","ctx":"","gold":"I'm","i":0,"sb":true,"kind":"contraction","in_dict":true,"rank":71}
+{"id":"tatoeba_eng:test:137#2","src":"tatoeba_eng","slice":"conv","doc":"tt13585832","ctx":"It's being ","gold":"translated","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":5585}
+{"id":"tatoeba_eng:test:496#4","src":"tatoeba_eng","slice":"conv","doc":"tt7927622","ctx":"a beautiful day ","gold":"to","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:284#0","src":"tatoeba_eng","slice":"conv","doc":"tt6428810","ctx":"","gold":"Mary","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":1693}
+{"id":"tatoeba_eng:test:391#1","src":"tatoeba_eng","slice":"conv","doc":"tt3868824","ctx":"Tom ","gold":"closed","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":1291}
+{"id":"tatoeba_eng:test:414#1","src":"tatoeba_eng","slice":"conv","doc":"tt13446304","ctx":"She ","gold":"told","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":257}
+{"id":"tatoeba_eng:test:257#3","src":"tatoeba_eng","slice":"conv","doc":"tt6429250","ctx":"Mary is plump, ","gold":"isn't","i":3,"sb":false,"kind":"contraction","in_dict":true,"rank":361}
+{"id":"tatoeba_eng:test:185#4","src":"tatoeba_eng","slice":"conv","doc":"tt314292","ctx":"always finds fault ","gold":"with","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":11}
+{"id":"tatoeba_eng:test:162#4","src":"tatoeba_eng","slice":"conv","doc":"tt2216713","ctx":"wants me to ","gold":"help","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":162}
+{"id":"tatoeba_eng:test:121#6","src":"tatoeba_eng","slice":"conv","doc":"tt6260791","ctx":"a lot like ","gold":"John","i":6,"sb":false,"kind":"cap_mid","in_dict":true,"rank":398}
+{"id":"tatoeba_eng:test:58#4","src":"tatoeba_eng","slice":"conv","doc":"tt8911208","ctx":"kitten held Esther's ","gold":"hand","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":360}
+{"id":"tatoeba_eng:test:454#3","src":"tatoeba_eng","slice":"conv","doc":"tt2958399","ctx":"Tom turned off ","gold":"the","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:24#4","src":"tatoeba_eng","slice":"conv","doc":"tt3530436","ctx":"told me I ","gold":"had","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":51}
+{"id":"tatoeba_eng:test:48#2","src":"tatoeba_eng","slice":"conv","doc":"tt8307680","ctx":"How much ","gold":"did","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":109}
+{"id":"tatoeba_eng:test:155#7","src":"tatoeba_eng","slice":"conv","doc":"tt275416","ctx":"mess in the ","gold":"kitchen","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":2217}
+{"id":"tatoeba_eng:test:20#18","src":"tatoeba_eng","slice":"conv","doc":"tt5119644","ctx":"anything around them ","gold":"in","i":18,"sb":false,"kind":"plain","in_dict":true,"rank":4}
+{"id":"tatoeba_eng:test:454#4","src":"tatoeba_eng","slice":"conv","doc":"tt2958399","ctx":"turned off the ","gold":"engine","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":1488}
+{"id":"tatoeba_eng:test:232#23","src":"tatoeba_eng","slice":"conv","doc":"tt11054538","ctx":"gallop and the ","gold":"acrobats","i":23,"sb":false,"kind":"plain","in_dict":true,"rank":51299}
+{"id":"tatoeba_eng:test:7#5","src":"tatoeba_eng","slice":"conv","doc":"tt6506325","ctx":"Mary said they ","gold":"wished","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":7132}
+{"id":"tatoeba_eng:test:216#2","src":"tatoeba_eng","slice":"conv","doc":"tt22586","ctx":"Nice seeing ","gold":"you","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"tatoeba_eng:test:183#3","src":"tatoeba_eng","slice":"conv","doc":"tt3824765","ctx":"I need to ","gold":"spend","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":1117}
+{"id":"tatoeba_eng:test:132#3","src":"tatoeba_eng","slice":"conv","doc":"tt6668789","ctx":"Sami grew up ","gold":"in","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":4}
+{"id":"tatoeba_eng:test:97#4","src":"tatoeba_eng","slice":"conv","doc":"tt7440513","ctx":"said that they ","gold":"understood","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":2563}
+{"id":"tatoeba_eng:test:474#5","src":"tatoeba_eng","slice":"conv","doc":"tt277936","ctx":"stood in an ","gold":"attentive","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":19333}
+{"id":"tatoeba_eng:test:491#5","src":"tatoeba_eng","slice":"conv","doc":"tt11164711","ctx":"it very unfortunate ","gold":"that","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":7}
+{"id":"tatoeba_eng:test:252#0","src":"tatoeba_eng","slice":"conv","doc":"tt2892906","ctx":"","gold":"Why","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":120}
+{"id":"tatoeba_eng:test:352#6","src":"tatoeba_eng","slice":"conv","doc":"tt6125674","ctx":"Tom why we ","gold":"don't","i":6,"sb":false,"kind":"contraction","in_dict":true,"rank":65}
+{"id":"tatoeba_eng:test:289#1","src":"tatoeba_eng","slice":"conv","doc":"tt12757261","ctx":"Since ","gold":"when","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":45}
+{"id":"tatoeba_eng:test:415#1","src":"tatoeba_eng","slice":"conv","doc":"tt1696836","ctx":"What ","gold":"time","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":57}
+{"id":"tatoeba_eng:test:168#3","src":"tatoeba_eng","slice":"conv","doc":"tt11602488","ctx":"William hurried to ","gold":"Sandra","i":3,"sb":false,"kind":"cap_mid","in_dict":true,"rank":9598}
+{"id":"tatoeba_eng:test:442#5","src":"tatoeba_eng","slice":"conv","doc":"tt327689","ctx":"you're at an ","gold":"age","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":456}
+{"id":"tatoeba_eng:test:324#7","src":"tatoeba_eng","slice":"conv","doc":"tt282311","ctx":"life to city ","gold":"life","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":128}
+{"id":"tatoeba_eng:test:437#15","src":"tatoeba_eng","slice":"conv","doc":"tt7769142","ctx":"by the largest ","gold":"earthquake","i":15,"sb":false,"kind":"plain","in_dict":true,"rank":5536}
+{"id":"tatoeba_eng:test:117#5","src":"tatoeba_eng","slice":"conv","doc":"tt274874","ctx":"forward in the ","gold":"face","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":322}
+{"id":"tatoeba_eng:test:221#9","src":"tatoeba_eng","slice":"conv","doc":"tt6340902","ctx":"who had to ","gold":"do","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":47}
+{"id":"tatoeba_eng:test:223#2","src":"tatoeba_eng","slice":"conv","doc":"tt7477148","ctx":"How large ","gold":"is","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"tatoeba_eng:test:129#2","src":"tatoeba_eng","slice":"conv","doc":"tt2958005","ctx":"Tom said ","gold":"that","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":7}
+{"id":"tatoeba_eng:test:325#0","src":"tatoeba_eng","slice":"conv","doc":"tt2282250","ctx":"","gold":"You've","i":0,"sb":true,"kind":"contraction","in_dict":true,"rank":754}
+{"id":"tatoeba_eng:test:103#8","src":"tatoeba_eng","slice":"conv","doc":"tt7155318","ctx":"to Australia if ","gold":"you","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"tatoeba_eng:test:122#1","src":"tatoeba_eng","slice":"conv","doc":"tt1930594","ctx":"There's ","gold":"something","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":145}
+{"id":"tatoeba_eng:test:441#7","src":"tatoeba_eng","slice":"conv","doc":"tt6654712","ctx":"didn't like Mary ","gold":"very","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":101}
+{"id":"tatoeba_eng:test:280#4","src":"tatoeba_eng","slice":"conv","doc":"tt10043549","ctx":"gave the cat ","gold":"some","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":66}
+{"id":"tatoeba_eng:test:471#14","src":"tatoeba_eng","slice":"conv","doc":"tt8819054","ctx":"where they were ","gold":"up","i":14,"sb":false,"kind":"plain","in_dict":true,"rank":41}
+{"id":"tatoeba_eng:test:304#3","src":"tatoeba_eng","slice":"conv","doc":"tt259963","ctx":"I demanded that ","gold":"he","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":19}
+{"id":"tatoeba_eng:test:443#4","src":"tatoeba_eng","slice":"conv","doc":"tt3058262","ctx":"still hasn't taken ","gold":"down","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":131}
+{"id":"tatoeba_eng:test:400#4","src":"tatoeba_eng","slice":"conv","doc":"tt1819659","ctx":"is a qualified ","gold":"person","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":246}
+{"id":"tatoeba_eng:test:250#8","src":"tatoeba_eng","slice":"conv","doc":"tt25709","ctx":"on the ecology ","gold":"of","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":3}
+{"id":"tatoeba_eng:test:196#0","src":"tatoeba_eng","slice":"conv","doc":"tt14078384","ctx":"","gold":"What","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":43}
+{"id":"tatoeba_eng:test:140#3","src":"tatoeba_eng","slice":"conv","doc":"tt6229138","ctx":"I know what ","gold":"Tom","i":3,"sb":false,"kind":"cap_mid","in_dict":true,"rank":1545}
+{"id":"tatoeba_eng:test:454#8","src":"tatoeba_eng","slice":"conv","doc":"tt2958399","ctx":"but left the ","gold":"headlights","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":18671}
+{"id":"tatoeba_eng:test:62#12","src":"tatoeba_eng","slice":"conv","doc":"tt11637282","ctx":"analysis of the ","gold":"data","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":437}
+{"id":"tatoeba_eng:test:134#7","src":"tatoeba_eng","slice":"conv","doc":"tt10465442","ctx":"you put up ","gold":"with","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":11}
+{"id":"tatoeba_eng:test:480#9","src":"tatoeba_eng","slice":"conv","doc":"tt6123147","ctx":"the one who ","gold":"did","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":109}
+{"id":"tatoeba_eng:test:124#6","src":"tatoeba_eng","slice":"conv","doc":"tt7164318","ctx":"in Australia next ","gold":"Monday","i":6,"sb":false,"kind":"cap_mid","in_dict":true,"rank":1629}
+{"id":"tatoeba_eng:test:122#2","src":"tatoeba_eng","slice":"conv","doc":"tt1930594","ctx":"There's something ","gold":"in","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":4}
+{"id":"tatoeba_eng:test:217#4","src":"tatoeba_eng","slice":"conv","doc":"tt970595","ctx":"had many unhappy ","gold":"experiences","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":2691}
+{"id":"tatoeba_eng:test:3#3","src":"tatoeba_eng","slice":"conv","doc":"tt9019130","ctx":"What a pleasant ","gold":"evening","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":1416}
+{"id":"tatoeba_eng:test:319#2","src":"tatoeba_eng","slice":"conv","doc":"tt13306996","ctx":"You visited ","gold":"your","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":28}
+{"id":"tatoeba_eng:test:65#11","src":"tatoeba_eng","slice":"conv","doc":"tt5255767","ctx":"asked me to ","gold":"do","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":47}
+{"id":"tatoeba_eng:test:34#2","src":"tatoeba_eng","slice":"conv","doc":"tt2644501","ctx":"That was ","gold":"your","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":28}
+{"id":"tatoeba_eng:test:376#4","src":"tatoeba_eng","slice":"conv","doc":"tt5146878","ctx":"don't like that ","gold":"store","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":997}
+{"id":"tatoeba_eng:test:241#0","src":"tatoeba_eng","slice":"conv","doc":"tt7992640","ctx":"","gold":"Sami","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":18515}
+{"id":"tatoeba_eng:test:48#6","src":"tatoeba_eng","slice":"conv","doc":"tt8307680","ctx":"you expect to ","gold":"get","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":58}
+{"id":"tatoeba_eng:test:306#2","src":"tatoeba_eng","slice":"conv","doc":"tt2360005","ctx":"I've never ","gold":"been","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":59}
+{"id":"tatoeba_eng:test:208#3","src":"tatoeba_eng","slice":"conv","doc":"tt6523506","ctx":"Tom is scared ","gold":"it'll","i":3,"sb":false,"kind":"contraction","in_dict":true,"rank":2544}
+{"id":"tatoeba_eng:test:388#0","src":"tatoeba_eng","slice":"conv","doc":"tt8555779","ctx":"","gold":"Tom","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":1545}
+{"id":"tatoeba_eng:test:206#0","src":"tatoeba_eng","slice":"conv","doc":"tt9755061","ctx":"","gold":"Eating","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":1444}
+{"id":"tatoeba_eng:test:467#5","src":"tatoeba_eng","slice":"conv","doc":"tt6774601","ctx":"doing that since ","gold":"about","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":40}
+{"id":"tatoeba_eng:test:62#3","src":"tatoeba_eng","slice":"conv","doc":"tt11637282","ctx":"I was hoping ","gold":"to","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:122#6","src":"tatoeba_eng","slice":"conv","doc":"tt1930594","ctx":"the face of ","gold":"this","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":12}
+{"id":"tatoeba_eng:test:410#2","src":"tatoeba_eng","slice":"conv","doc":"tt6258244","ctx":"Tom said ","gold":"he","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":19}
+{"id":"tatoeba_eng:test:8#3","src":"tatoeba_eng","slice":"conv","doc":"tt11815919","ctx":"You're the one ","gold":"who","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":50}
+{"id":"tatoeba_eng:test:186#10","src":"tatoeba_eng","slice":"conv","doc":"tt329325","ctx":"has come to ","gold":"be","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":14}
+{"id":"tatoeba_eng:test:341#3","src":"tatoeba_eng","slice":"conv","doc":"tt8993636","ctx":"Tom found a ","gold":"place","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":178}
+{"id":"tatoeba_eng:test:241#6","src":"tatoeba_eng","slice":"conv","doc":"tt7992640","ctx":"in an ordinary ","gold":"family","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":196}
+{"id":"tatoeba_eng:test:489#0","src":"tatoeba_eng","slice":"conv","doc":"tt11695555","ctx":"","gold":"Enrico","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":30403}
+{"id":"tatoeba_eng:test:87#2","src":"tatoeba_eng","slice":"conv","doc":"tt7184467","ctx":"Next week, ","gold":"Tom","i":2,"sb":false,"kind":"cap_mid","in_dict":true,"rank":1545}
+{"id":"tatoeba_eng:test:232#26","src":"tatoeba_eng","slice":"conv","doc":"tt11054538","ctx":"acrobats to fly ","gold":"through","i":26,"sb":false,"kind":"plain","in_dict":true,"rank":133}
+{"id":"tatoeba_eng:test:124#1","src":"tatoeba_eng","slice":"conv","doc":"tt7164318","ctx":"I ","gold":"may","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":105}
+{"id":"tatoeba_eng:test:403#3","src":"tatoeba_eng","slice":"conv","doc":"tt11776251","ctx":"Did he sell ","gold":"it","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":9}
+{"id":"tatoeba_eng:test:146#5","src":"tatoeba_eng","slice":"conv","doc":"tt6348150","ctx":"Tom you were ","gold":"in","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":4}
+{"id":"tatoeba_eng:test:313#4","src":"tatoeba_eng","slice":"conv","doc":"tt10372073","ctx":"has never been ","gold":"willing","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":1938}
+{"id":"tatoeba_eng:test:157#2","src":"tatoeba_eng","slice":"conv","doc":"tt7440527","ctx":"They said ","gold":"that","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":7}
+{"id":"tatoeba_eng:test:209#1","src":"tatoeba_eng","slice":"conv","doc":"tt8566632","ctx":"You ","gold":"don't","i":1,"sb":false,"kind":"contraction","in_dict":true,"rank":65}
+{"id":"tatoeba_eng:test:45#1","src":"tatoeba_eng","slice":"conv","doc":"tt10870026","ctx":"Do ","gold":"you","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"tatoeba_eng:test:438#1","src":"tatoeba_eng","slice":"conv","doc":"tt6590103","ctx":"She ","gold":"did","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":109}
+{"id":"tatoeba_eng:test:447#7","src":"tatoeba_eng","slice":"conv","doc":"tt46350","ctx":"grave for his ","gold":"dog","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":797}
+{"id":"tatoeba_eng:test:92#3","src":"tatoeba_eng","slice":"conv","doc":"tt8369572","ctx":"Tom is working ","gold":"there","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":54}
+{"id":"tatoeba_eng:test:477#5","src":"tatoeba_eng","slice":"conv","doc":"tt6347885","ctx":"me he enjoyed ","gold":"the","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:289#2","src":"tatoeba_eng","slice":"conv","doc":"tt12757261","ctx":"Since when ","gold":"have","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":17}
+{"id":"tatoeba_eng:test:198#2","src":"tatoeba_eng","slice":"conv","doc":"tt9076265","ctx":"Algiers authorities ","gold":"need","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":107}
+{"id":"tatoeba_eng:test:52#0","src":"tatoeba_eng","slice":"conv","doc":"tt11759782","ctx":"","gold":"Ethiopia's","i":0,"sb":true,"kind":"contraction","in_dict":true,"rank":51471}
+{"id":"tatoeba_eng:test:335#2","src":"tatoeba_eng","slice":"conv","doc":"tt9474230","ctx":"Tom is ","gold":"the","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:422#1","src":"tatoeba_eng","slice":"conv","doc":"tt8505626","ctx":"Tom ","gold":"stole","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":5031}
+{"id":"tatoeba_eng:test:301#0","src":"tatoeba_eng","slice":"conv","doc":"tt10743231","ctx":"","gold":"Can","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":36}
+{"id":"tatoeba_eng:test:460#4","src":"tatoeba_eng","slice":"conv","doc":"tt3909465","ctx":"got to try ","gold":"and","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":2}
+{"id":"tatoeba_eng:test:377#8","src":"tatoeba_eng","slice":"conv","doc":"tt5377815","ctx":"for over a ","gold":"week","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":241}
+{"id":"tatoeba_eng:test:20#20","src":"tatoeba_eng","slice":"conv","doc":"tt5119644","ctx":"them in that ","gold":"very","i":20,"sb":false,"kind":"plain","in_dict":true,"rank":101}
+{"id":"tatoeba_eng:test:35#1","src":"tatoeba_eng","slice":"conv","doc":"tt8416167","ctx":"Let's ","gold":"buy","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":457}
+{"id":"tatoeba_eng:test:308#4","src":"tatoeba_eng","slice":"conv","doc":"tt12610284","ctx":"can't make light ","gold":"humour","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":9122}
+{"id":"tatoeba_eng:test:449#0","src":"tatoeba_eng","slice":"conv","doc":"tt9633045","ctx":"","gold":"Tom","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":1545}
+{"id":"tatoeba_eng:test:155#3","src":"tatoeba_eng","slice":"conv","doc":"tt275416","ctx":"Who's responsible for ","gold":"this","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":12}
+{"id":"tatoeba_eng:test:239#2","src":"tatoeba_eng","slice":"conv","doc":"tt3154824","ctx":"I very ","gold":"seldom","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":12411}
+{"id":"tatoeba_eng:test:285#1","src":"tatoeba_eng","slice":"conv","doc":"tt13633771","ctx":"I ","gold":"like","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":39}
+{"id":"tatoeba_eng:test:121#5","src":"tatoeba_eng","slice":"conv","doc":"tt6260791","ctx":"looks a lot ","gold":"like","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":39}
+{"id":"tatoeba_eng:test:59#2","src":"tatoeba_eng","slice":"conv","doc":"tt41484","ctx":"You don't ","gold":"have","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":17}
+{"id":"tatoeba_eng:test:484#6","src":"tatoeba_eng","slice":"conv","doc":"tt270644","ctx":"in the interests ","gold":"of","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":3}
+{"id":"tatoeba_eng:test:135#1","src":"tatoeba_eng","slice":"conv","doc":"tt8527924","ctx":"She's ","gold":"wearing","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":1475}
+{"id":"tatoeba_eng:test:283#5","src":"tatoeba_eng","slice":"conv","doc":"tt2735265","ctx":"men played while ","gold":"the","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:455#4","src":"tatoeba_eng","slice":"conv","doc":"tt9460367","ctx":"has a lemon-","gold":"yellow","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":2058}
+{"id":"tatoeba_eng:test:437#12","src":"tatoeba_eng","slice":"conv","doc":"tt7769142","ctx":"Japan was shaken ","gold":"by","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":21}
+{"id":"tatoeba_eng:test:314#0","src":"tatoeba_eng","slice":"conv","doc":"tt646792","ctx":"","gold":"The","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:337#5","src":"tatoeba_eng","slice":"conv","doc":"tt12052623","ctx":"you coming or ","gold":"what","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":43}
+{"id":"tatoeba_eng:test:360#5","src":"tatoeba_eng","slice":"conv","doc":"tt11539229","ctx":"swear words in ","gold":"front","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":508}
+{"id":"tatoeba_eng:test:330#2","src":"tatoeba_eng","slice":"conv","doc":"tt6936006","ctx":"How do ","gold":"you","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"tatoeba_eng:test:304#5","src":"tatoeba_eng","slice":"conv","doc":"tt259963","ctx":"that he pay ","gold":"the","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:96#11","src":"tatoeba_eng","slice":"conv","doc":"tt1412065","ctx":"begin to believe ","gold":"it","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":9}
+{"id":"tatoeba_eng:test:72#2","src":"tatoeba_eng","slice":"conv","doc":"tt7543499","ctx":"Tom doesn't ","gold":"like","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":39}
+{"id":"tatoeba_eng:test:37#10","src":"tatoeba_eng","slice":"conv","doc":"tt6492028","ctx":"are having fun ","gold":"or","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":25}
+{"id":"tatoeba_eng:test:409#4","src":"tatoeba_eng","slice":"conv","doc":"tt12850349","ctx":"anchorman delivered the ","gold":"news","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":337}
+{"id":"tatoeba_eng:test:495#5","src":"tatoeba_eng","slice":"conv","doc":"tt12676397","ctx":"with me, I've ","gold":"got","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":124}
+{"id":"tatoeba_eng:test:396#0","src":"tatoeba_eng","slice":"conv","doc":"tt5512797","ctx":"","gold":"We're","i":0,"sb":true,"kind":"contraction","in_dict":true,"rank":379}
+{"id":"tatoeba_eng:test:84#6","src":"tatoeba_eng","slice":"conv","doc":"tt12966168","ctx":"good feeling that ","gold":"this","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":12}
+{"id":"tatoeba_eng:test:332#8","src":"tatoeba_eng","slice":"conv","doc":"tt7184292","ctx":"wanted to go ","gold":"to","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:441#8","src":"tatoeba_eng","slice":"conv","doc":"tt6654712","ctx":"like Mary very ","gold":"much","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":100}
+{"id":"tatoeba_eng:test:104#4","src":"tatoeba_eng","slice":"conv","doc":"tt11777133","ctx":"his fingertips, Rodrigo ","gold":"applied","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":2105}
+{"id":"tatoeba_eng:test:451#3","src":"tatoeba_eng","slice":"conv","doc":"tt8789617","ctx":"Nuja ran past ","gold":"Skura","i":3,"sb":false,"kind":"cap_mid","in_dict":false,"rank":-1}
+{"id":"tatoeba_eng:test:35#2","src":"tatoeba_eng","slice":"conv","doc":"tt8416167","ctx":"Let's buy ","gold":"some","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":66}
+{"id":"tatoeba_eng:test:476#4","src":"tatoeba_eng","slice":"conv","doc":"tt242727","ctx":"do you want ","gold":"to","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:471#10","src":"tatoeba_eng","slice":"conv","doc":"tt8819054","ctx":"over parts of ","gold":"Siberia","i":10,"sb":false,"kind":"cap_mid","in_dict":true,"rank":15999}
+{"id":"tatoeba_eng:test:410#4","src":"tatoeba_eng","slice":"conv","doc":"tt6258244","ctx":"said he hoped ","gold":"he'd","i":4,"sb":false,"kind":"contraction","in_dict":true,"rank":2587}
+{"id":"tatoeba_eng:test:336#3","src":"tatoeba_eng","slice":"conv","doc":"tt11439451","ctx":"We hate scary ","gold":"movies","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":1662}
+{"id":"tatoeba_eng:test:105#8","src":"tatoeba_eng","slice":"conv","doc":"tt10266855","ctx":"even my chickens ","gold":"make","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":84}
+{"id":"tatoeba_eng:test:260#8","src":"tatoeba_eng","slice":"conv","doc":"tt7504487","ctx":"he was about ","gold":"thirteen","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":8430}
+{"id":"tatoeba_eng:test:383#0","src":"tatoeba_eng","slice":"conv","doc":"tt10565392","ctx":"","gold":"Never","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":126}
+{"id":"tatoeba_eng:test:156#11","src":"tatoeba_eng","slice":"conv","doc":"tt6208244","ctx":"have to find ","gold":"an","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":27}
+{"id":"tatoeba_eng:test:240#5","src":"tatoeba_eng","slice":"conv","doc":"tt13593961","ctx":"ever eaten banana ","gold":"pie","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":5188}
+{"id":"tatoeba_eng:test:408#10","src":"tatoeba_eng","slice":"conv","doc":"tt7172505","ctx":"to use a ","gold":"chain","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":2204}
+{"id":"tatoeba_eng:test:71#14","src":"tatoeba_eng","slice":"conv","doc":"tt2818079","ctx":"you won't be ","gold":"in","i":14,"sb":false,"kind":"plain","in_dict":true,"rank":4}
+{"id":"tatoeba_eng:test:144#1","src":"tatoeba_eng","slice":"conv","doc":"tt14040200","ctx":"Hallyu ","gold":"is","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"tatoeba_eng:test:315#1","src":"tatoeba_eng","slice":"conv","doc":"tt7541106","ctx":"Neither ","gold":"Tom","i":1,"sb":false,"kind":"cap_mid","in_dict":true,"rank":1545}
+{"id":"tatoeba_eng:test:417#0","src":"tatoeba_eng","slice":"conv","doc":"tt11212426","ctx":"","gold":"Ziri","i":0,"sb":true,"kind":"plain","in_dict":false,"rank":-1}
+{"id":"tatoeba_eng:test:29#2","src":"tatoeba_eng","slice":"conv","doc":"tt10743265","ctx":"You should ","gold":"receive","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":1460}
+{"id":"tatoeba_eng:test:446#9","src":"tatoeba_eng","slice":"conv","doc":"tt70823","ctx":"be in this ","gold":"class","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":414}
+{"id":"tatoeba_eng:test:386#4","src":"tatoeba_eng","slice":"conv","doc":"tt7209553","ctx":"took his YouTube ","gold":"video","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":349}
+{"id":"tatoeba_eng:test:368#6","src":"tatoeba_eng","slice":"conv","doc":"tt10114559","ctx":"she was farmed ","gold":"out","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":42}
+{"id":"tatoeba_eng:test:20#7","src":"tatoeba_eng","slice":"conv","doc":"tt5119644","ctx":"to their smartphones ","gold":"just","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":38}
+{"id":"tatoeba_eng:test:55#1","src":"tatoeba_eng","slice":"conv","doc":"tt6225583","ctx":"Tom ","gold":"says","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":299}
+{"id":"tatoeba_eng:test:498#4","src":"tatoeba_eng","slice":"conv","doc":"tt7127206","ctx":"was a very ","gold":"unfortunate","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":5867}
+{"id":"tatoeba_eng:test:283#6","src":"tatoeba_eng","slice":"conv","doc":"tt2735265","ctx":"played while the ","gold":"older","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":1243}
+{"id":"tatoeba_eng:test:437#7","src":"tatoeba_eng","slice":"conv","doc":"tt7769142","ctx":"years ago, on ","gold":"March","i":7,"sb":false,"kind":"cap_mid","in_dict":true,"rank":529}
+{"id":"tatoeba_eng:test:70#1","src":"tatoeba_eng","slice":"conv","doc":"tt3129338","ctx":"That ","gold":"happens","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":1134}
+{"id":"tatoeba_eng:test:238#1","src":"tatoeba_eng","slice":"conv","doc":"tt12650145","ctx":"Ziri ","gold":"worked","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":700}
+{"id":"tatoeba_eng:test:87#0","src":"tatoeba_eng","slice":"conv","doc":"tt7184467","ctx":"","gold":"Next","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":181}
+{"id":"tatoeba_eng:test:442#15","src":"tatoeba_eng","slice":"conv","doc":"tt327689","ctx":"want to do '","gold":"you","i":15,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"tatoeba_eng:test:17#0","src":"tatoeba_eng","slice":"conv","doc":"tt6356146","ctx":"","gold":"Tom","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":1545}
+{"id":"tatoeba_eng:test:281#2","src":"tatoeba_eng","slice":"conv","doc":"tt12618548","ctx":"Have you ","gold":"ever","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":195}
+{"id":"tatoeba_eng:test:175#1","src":"tatoeba_eng","slice":"conv","doc":"tt5909750","ctx":"Tom ","gold":"knows","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":876}
+{"id":"tatoeba_eng:test:132#1","src":"tatoeba_eng","slice":"conv","doc":"tt6668789","ctx":"Sami ","gold":"grew","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":2033}
+{"id":"tatoeba_eng:test:128#5","src":"tatoeba_eng","slice":"conv","doc":"tt3171000","ctx":"all the guys ","gold":"like","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":39}
+{"id":"tatoeba_eng:test:250#6","src":"tatoeba_eng","slice":"conv","doc":"tt25709","ctx":"disastrous effect on ","gold":"the","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:261#6","src":"tatoeba_eng","slice":"conv","doc":"tt6423857","ctx":"never seen a ","gold":"panda","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":12037}
+{"id":"tatoeba_eng:test:185#9","src":"tatoeba_eng","slice":"conv","doc":"tt314292","ctx":"way I do ","gold":"things","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":170}
+{"id":"tatoeba_eng:test:140#6","src":"tatoeba_eng","slice":"conv","doc":"tt6229138","ctx":"Tom needs to ","gold":"do","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":47}
+{"id":"tatoeba_eng:test:256#6","src":"tatoeba_eng","slice":"conv","doc":"tt3205175","ctx":"it wasn't possible ","gold":"for","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":6}
+{"id":"tatoeba_eng:test:256#12","src":"tatoeba_eng","slice":"conv","doc":"tt3205175","ctx":"get into our ","gold":"club","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":607}
+{"id":"tatoeba_eng:test:277#0","src":"tatoeba_eng","slice":"conv","doc":"tt8946702","ctx":"","gold":"Do","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":47}
+{"id":"tatoeba_eng:test:332#10","src":"tatoeba_eng","slice":"conv","doc":"tt7184292","ctx":"go to Australia ","gold":"with","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":11}
+{"id":"tatoeba_eng:test:71#0","src":"tatoeba_eng","slice":"conv","doc":"tt2818079","ctx":"","gold":"You","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":8}
+{"id":"tatoeba_eng:test:425#7","src":"tatoeba_eng","slice":"conv","doc":"tt5080383","ctx":"and listened to ","gold":"the","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:456#5","src":"tatoeba_eng","slice":"conv","doc":"tt11418526","ctx":"her right there, ","gold":"in","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":4}
+{"id":"tatoeba_eng:test:463#4","src":"tatoeba_eng","slice":"conv","doc":"tt8608723","ctx":"know a lot ","gold":"of","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":3}
+{"id":"tatoeba_eng:test:229#7","src":"tatoeba_eng","slice":"conv","doc":"tt10765839","ctx":"his living room, ","gold":"watching","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":1002}
+{"id":"tatoeba_eng:test:368#0","src":"tatoeba_eng","slice":"conv","doc":"tt10114559","ctx":"","gold":"The","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:464#4","src":"tatoeba_eng","slice":"conv","doc":"tt3442613","ctx":"never seen so ","gold":"many","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":125}
+{"id":"tatoeba_eng:test:134#8","src":"tatoeba_eng","slice":"conv","doc":"tt10465442","ctx":"put up with ","gold":"your","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":28}
+{"id":"tatoeba_eng:test:352#4","src":"tatoeba_eng","slice":"conv","doc":"tt6125674","ctx":"you tell Tom ","gold":"why","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":120}
+{"id":"tatoeba_eng:test:95#5","src":"tatoeba_eng","slice":"conv","doc":"tt3620377","ctx":"you know this ","gold":"isn't","i":5,"sb":false,"kind":"contraction","in_dict":true,"rank":361}
+{"id":"tatoeba_eng:test:46#0","src":"tatoeba_eng","slice":"conv","doc":"tt7398434","ctx":"","gold":"He","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":19}
+{"id":"tatoeba_eng:test:103#4","src":"tatoeba_eng","slice":"conv","doc":"tt7155318","ctx":"don't have to ","gold":"go","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":95}
+{"id":"tatoeba_eng:test:405#9","src":"tatoeba_eng","slice":"conv","doc":"tt9097174","ctx":"need to do ","gold":"that","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":7}
+{"id":"tatoeba_eng:test:314#3","src":"tatoeba_eng","slice":"conv","doc":"tt646792","ctx":"The crane, unlike ","gold":"the","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:181#4","src":"tatoeba_eng","slice":"conv","doc":"tt2952470","ctx":"think Tom doesn't ","gold":"speak","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":972}
+{"id":"tatoeba_eng:test:58#5","src":"tatoeba_eng","slice":"conv","doc":"tt8911208","ctx":"held Esther's hand ","gold":"in","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":4}
+{"id":"tatoeba_eng:test:409#5","src":"tatoeba_eng","slice":"conv","doc":"tt12850349","ctx":"delivered the news ","gold":"solemnly","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":27691}
+{"id":"tatoeba_eng:test:286#0","src":"tatoeba_eng","slice":"conv","doc":"tt6416938","ctx":"","gold":"Mary","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":1693}
+{"id":"tatoeba_eng:test:290#2","src":"tatoeba_eng","slice":"conv","doc":"tt8566842","ctx":"I encourage ","gold":"everybody","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":1489}
+{"id":"tatoeba_eng:test:328#0","src":"tatoeba_eng","slice":"conv","doc":"tt11447153","ctx":"","gold":"Ziri","i":0,"sb":true,"kind":"plain","in_dict":false,"rank":-1}
+{"id":"tatoeba_eng:test:208#5","src":"tatoeba_eng","slice":"conv","doc":"tt6523506","ctx":"scared it'll happen ","gold":"again","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":180}
+{"id":"tatoeba_eng:test:335#1","src":"tatoeba_eng","slice":"conv","doc":"tt9474230","ctx":"Tom ","gold":"is","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":5}
+{"id":"tatoeba_eng:test:257#4","src":"tatoeba_eng","slice":"conv","doc":"tt6429250","ctx":"is plump, isn't ","gold":"she","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":61}
+{"id":"tatoeba_eng:test:185#5","src":"tatoeba_eng","slice":"conv","doc":"tt314292","ctx":"finds fault with ","gold":"the","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:27#0","src":"tatoeba_eng","slice":"conv","doc":"tt296710","ctx":"","gold":"He","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":19}
+{"id":"tatoeba_eng:test:444#6","src":"tatoeba_eng","slice":"conv","doc":"tt6302413","ctx":"met at an ","gold":"Ontario","i":6,"sb":false,"kind":"cap_mid","in_dict":true,"rank":5012}
+{"id":"tatoeba_eng:test:404#6","src":"tatoeba_eng","slice":"conv","doc":"tt10512682","ctx":"paper fell to ","gold":"the","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:250#10","src":"tatoeba_eng","slice":"conv","doc":"tt25709","ctx":"ecology of a ","gold":"region","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":1060}
+{"id":"tatoeba_eng:test:30#2","src":"tatoeba_eng","slice":"conv","doc":"tt2540810","ctx":"Tom is ","gold":"acting","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":1551}
+{"id":"tatoeba_eng:test:411#2","src":"tatoeba_eng","slice":"conv","doc":"tt3098719","ctx":"I love ","gold":"spending","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":1977}
+{"id":"tatoeba_eng:test:284#3","src":"tatoeba_eng","slice":"conv","doc":"tt6428810","ctx":"Mary took off ","gold":"her","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":55}
+{"id":"tatoeba_eng:test:181#7","src":"tatoeba_eng","slice":"conv","doc":"tt2952470","ctx":"speak French very ","gold":"often","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":364}
+{"id":"tatoeba_eng:test:476#0","src":"tatoeba_eng","slice":"conv","doc":"tt242727","ctx":"","gold":"Where","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":102}
+{"id":"tatoeba_eng:test:402#11","src":"tatoeba_eng","slice":"conv","doc":"tt13604499","ctx":"and what is ","gold":"bad","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":259}
+{"id":"tatoeba_eng:test:65#9","src":"tatoeba_eng","slice":"conv","doc":"tt5255767","ctx":"things you've asked ","gold":"me","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":33}
+{"id":"tatoeba_eng:test:473#2","src":"tatoeba_eng","slice":"conv","doc":"tt72284","ctx":"Can you ","gold":"come","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":153}
+{"id":"tatoeba_eng:test:431#5","src":"tatoeba_eng","slice":"conv","doc":"tt11038910","ctx":"to have told ","gold":"me","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":33}
+{"id":"tatoeba_eng:test:8#8","src":"tatoeba_eng","slice":"conv","doc":"tt11815919","ctx":"me how to ","gold":"do","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":47}
+{"id":"tatoeba_eng:test:296#6","src":"tatoeba_eng","slice":"conv","doc":"tt7376181","ctx":"to pay her ","gold":"rent","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":2552}
+{"id":"tatoeba_eng:test:475#1","src":"tatoeba_eng","slice":"conv","doc":"tt11566349","ctx":"How ","gold":"did","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":109}
+{"id":"tatoeba_eng:test:213#3","src":"tatoeba_eng","slice":"conv","doc":"tt6345945","ctx":"Tom never would've ","gold":"agreed","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":1479}
+{"id":"tatoeba_eng:test:186#3","src":"tatoeba_eng","slice":"conv","doc":"tt329325","ctx":"It is only ","gold":"recently","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":993}
+{"id":"tatoeba_eng:test:56#0","src":"tatoeba_eng","slice":"conv","doc":"tt7156794","ctx":"","gold":"I've","i":0,"sb":true,"kind":"contraction","in_dict":true,"rank":174}
+{"id":"tatoeba_eng:test:209#5","src":"tatoeba_eng","slice":"conv","doc":"tt8566632","ctx":"have to do ","gold":"what","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":43}
+{"id":"tatoeba_eng:test:206#6","src":"tatoeba_eng","slice":"conv","doc":"tt9755061","ctx":"candy isn't good ","gold":"for","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":6}
+{"id":"tatoeba_eng:test:487#2","src":"tatoeba_eng","slice":"conv","doc":"tt6586916","ctx":"I love ","gold":"her","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":55}
+{"id":"tatoeba_eng:test:291#4","src":"tatoeba_eng","slice":"conv","doc":"tt10268750","ctx":"know how we'll ","gold":"be","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":14}
+{"id":"tatoeba_eng:test:209#7","src":"tatoeba_eng","slice":"conv","doc":"tt8566632","ctx":"do what Tom ","gold":"tells","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":1703}
+{"id":"tatoeba_eng:test:250#0","src":"tatoeba_eng","slice":"conv","doc":"tt25709","ctx":"","gold":"Pollution","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":5097}
+{"id":"tatoeba_eng:test:156#2","src":"tatoeba_eng","slice":"conv","doc":"tt6208244","ctx":"Mary doesn't ","gold":"want","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":93}
+{"id":"tatoeba_eng:test:377#3","src":"tatoeba_eng","slice":"conv","doc":"tt5377815","ctx":"She's been out ","gold":"of","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":3}
+{"id":"tatoeba_eng:test:494#0","src":"tatoeba_eng","slice":"conv","doc":"tt11615117","ctx":"","gold":"Elias","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":16559}
+{"id":"tatoeba_eng:test:346#5","src":"tatoeba_eng","slice":"conv","doc":"tt6433291","ctx":"Tom react when ","gold":"he","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":19}
+{"id":"tatoeba_eng:test:322#5","src":"tatoeba_eng","slice":"conv","doc":"tt45440","ctx":"statement to the ","gold":"pretty","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":400}
+{"id":"tatoeba_eng:test:81#2","src":"tatoeba_eng","slice":"conv","doc":"tt11724992","ctx":"Adriano thought ","gold":"Melissa","i":2,"sb":false,"kind":"cap_mid","in_dict":true,"rank":8999}
+{"id":"tatoeba_eng:test:146#2","src":"tatoeba_eng","slice":"conv","doc":"tt6348150","ctx":"I told ","gold":"Tom","i":2,"sb":false,"kind":"cap_mid","in_dict":true,"rank":1545}
+{"id":"tatoeba_eng:test:271#6","src":"tatoeba_eng","slice":"conv","doc":"tt9473135","ctx":"before she could ","gold":"do","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":47}
+{"id":"tatoeba_eng:test:442#24","src":"tatoeba_eng","slice":"conv","doc":"tt327689","ctx":"well, sit down ","gold":"there","i":24,"sb":false,"kind":"plain","in_dict":true,"rank":54}
+{"id":"tatoeba_eng:test:467#2","src":"tatoeba_eng","slice":"conv","doc":"tt6774601","ctx":"I've been ","gold":"doing","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":216}
+{"id":"tatoeba_eng:test:382#1","src":"tatoeba_eng","slice":"conv","doc":"tt6714116","ctx":"Sami's ","gold":"house","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":177}
+{"id":"tatoeba_eng:test:453#7","src":"tatoeba_eng","slice":"conv","doc":"tt7272606","ctx":"with all of ","gold":"his","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":31}
+{"id":"tatoeba_eng:test:68#0","src":"tatoeba_eng","slice":"conv","doc":"tt10493283","ctx":"","gold":"I'll","i":0,"sb":true,"kind":"contraction","in_dict":true,"rank":343}
+{"id":"tatoeba_eng:test:278#0","src":"tatoeba_eng","slice":"conv","doc":"tt8271008","ctx":"","gold":"Why","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":120}
+{"id":"tatoeba_eng:test:61#5","src":"tatoeba_eng","slice":"conv","doc":"tt10159968","ctx":"that Mary felt ","gold":"sick","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":1374}
+{"id":"tatoeba_eng:test:70#2","src":"tatoeba_eng","slice":"conv","doc":"tt3129338","ctx":"That happens ","gold":"to","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:129#4","src":"tatoeba_eng","slice":"conv","doc":"tt2958005","ctx":"said that he ","gold":"wasn't","i":4,"sb":false,"kind":"contraction","in_dict":true,"rank":515}
+{"id":"tatoeba_eng:test:369#3","src":"tatoeba_eng","slice":"conv","doc":"tt1725213","ctx":"This is the ","gold":"first","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":78}
+{"id":"tatoeba_eng:test:15#5","src":"tatoeba_eng","slice":"conv","doc":"tt13467596","ctx":"we made a ","gold":"mistake","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":2127}
+{"id":"tatoeba_eng:test:485#20","src":"tatoeba_eng","slice":"conv","doc":"tt12061749","ctx":"son-the current ","gold":"king","i":20,"sb":false,"kind":"plain","in_dict":true,"rank":672}
+{"id":"tatoeba_eng:test:357#2","src":"tatoeba_eng","slice":"conv","doc":"tt10213630","ctx":"You must ","gold":"be","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":14}
+{"id":"tatoeba_eng:test:104#6","src":"tatoeba_eng","slice":"conv","doc":"tt11777133","ctx":"Rodrigo applied pressure ","gold":"to","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:165#3","src":"tatoeba_eng","slice":"conv","doc":"tt3161719","ctx":"We've got to ","gold":"get","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":58}
+{"id":"tatoeba_eng:test:390#3","src":"tatoeba_eng","slice":"conv","doc":"tt6439415","ctx":"Tom lives near ","gold":"the","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:232#4","src":"tatoeba_eng","slice":"conv","doc":"tt11054538","ctx":"show is staged ","gold":"in","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":4}
+{"id":"tatoeba_eng:test:145#5","src":"tatoeba_eng","slice":"conv","doc":"tt1487346","ctx":"to spend my ","gold":"free","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":202}
+{"id":"tatoeba_eng:test:378#5","src":"tatoeba_eng","slice":"conv","doc":"tt6239457","ctx":"have Tom's permission ","gold":"to","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"tatoeba_eng:test:346#0","src":"tatoeba_eng","slice":"conv","doc":"tt6433291","ctx":"","gold":"How","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":64}
+{"id":"tatoeba_eng:test:228#4","src":"tatoeba_eng","slice":"conv","doc":"tt3908391","ctx":"tried to tell ","gold":"him","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":79}
+{"id":"tatoeba_eng:test:407#3","src":"tatoeba_eng","slice":"conv","doc":"tt10725802","ctx":"This is wisdom ","gold":"in","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":4}
+{"id":"tatoeba_eng:test:222#6","src":"tatoeba_eng","slice":"conv","doc":"tt6504183","ctx":"haven't yet told ","gold":"us","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":92}
+{"id":"tatoeba_eng:test:365#11","src":"tatoeba_eng","slice":"conv","doc":"tt743054","ctx":"of hundred dollars ","gold":"may","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":105}
+{"id":"tatoeba_eng:test:117#1","src":"tatoeba_eng","slice":"conv","doc":"tt274874","ctx":"He ","gold":"went","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":289}
+{"id":"tatoeba_eng:test:162#1","src":"tatoeba_eng","slice":"conv","doc":"tt2216713","ctx":"She ","gold":"wants","i":1,"sb":false,"kind":"plain","in_dict":true,"rank":560}
+{"id":"tatoeba_eng:test:378#1","src":"tatoeba_eng","slice":"conv","doc":"tt6239457","ctx":"I ","gold":"didn't","i":1,"sb":false,"kind":"contraction","in_dict":true,"rank":186}
+{"id":"tatoeba_eng:test:183#7","src":"tatoeba_eng","slice":"conv","doc":"tt3824765","ctx":"less time at ","gold":"work","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":111}
+{"id":"tatoeba_eng:test:345#6","src":"tatoeba_eng","slice":"conv","doc":"tt7287509","ctx":"cakes back to ","gold":"the","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":0}
+{"id":"tatoeba_eng:test:283#7","src":"tatoeba_eng","slice":"conv","doc":"tt2735265","ctx":"while the older ","gold":"men","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":278}
+{"id":"tatoeba_eng:test:311#5","src":"tatoeba_eng","slice":"conv","doc":"tt10221654","ctx":"you take your ","gold":"coffee","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":1412}
+{"id":"tatoeba_eng:test:132#5","src":"tatoeba_eng","slice":"conv","doc":"tt6668789","ctx":"up in a ","gold":"vibrant","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":11742}
+{"id":"tatoeba_eng:test:46#3","src":"tatoeba_eng","slice":"conv","doc":"tt7398434","ctx":"He says he's ","gold":"never","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":126}
+{"id":"tatoeba_eng:test:321#0","src":"tatoeba_eng","slice":"conv","doc":"tt2926901","ctx":"","gold":"I'm","i":0,"sb":true,"kind":"contraction","in_dict":true,"rank":71}
+{"id":"tatoeba_eng:test:400#0","src":"tatoeba_eng","slice":"conv","doc":"tt1819659","ctx":"","gold":"He","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":19}
+{"id":"tatoeba_eng:test:116#2","src":"tatoeba_eng","slice":"conv","doc":"tt304744","ctx":"I doubt ","gold":"whether","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":466}
+{"id":"tatoeba_eng:test:31#4","src":"tatoeba_eng","slice":"conv","doc":"tt6126714","ctx":"I should do ","gold":"that","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":7}
+{"id":"tatoeba_eng:test:37#8","src":"tatoeba_eng","slice":"conv","doc":"tt6492028","ctx":"and Mary are ","gold":"having","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":223}
+{"id":"tatoeba_eng:test:311#3","src":"tatoeba_eng","slice":"conv","doc":"tt10221654","ctx":"How do you ","gold":"take","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":123}
+{"id":"tatoeba_eng:test:37#6","src":"tatoeba_eng","slice":"conv","doc":"tt6492028","ctx":"whether Tom and ","gold":"Mary","i":6,"sb":false,"kind":"cap_mid","in_dict":true,"rank":1693}
+{"id":"tatoeba_eng:test:437#18","src":"tatoeba_eng","slice":"conv","doc":"tt7769142","ctx":"earthquake ever to ","gold":"hit","i":18,"sb":false,"kind":"plain","in_dict":true,"rank":405}
+{"id":"tatoeba_eng:test:409#2","src":"tatoeba_eng","slice":"conv","doc":"tt12850349","ctx":"The anchorman ","gold":"delivered","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":2346}
+{"id":"tatoeba_eng:test:82#7","src":"tatoeba_eng","slice":"conv","doc":"tt6433401","ctx":"to have fun ","gold":"doing","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":216}
+{"id":"tatoeba_eng:test:5#4","src":"tatoeba_eng","slice":"conv","doc":"tt327403","ctx":"what the world ","gold":"calls","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":1260}
+{"id":"tatoeba_eng:test:253#7","src":"tatoeba_eng","slice":"conv","doc":"tt6970288","ctx":"a German man ","gold":"and","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":2}
+{"id":"tatoeba_eng:test:132#0","src":"tatoeba_eng","slice":"conv","doc":"tt6668789","ctx":"","gold":"Sami","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":18515}
+{"id":"tatoeba_eng:test:200#1","src":"tatoeba_eng","slice":"conv","doc":"tt11593662","ctx":"Tom! ","gold":"For","i":1,"sb":true,"kind":"plain","in_dict":true,"rank":6}
+{"id":"tatoeba_eng:test:114#0","src":"tatoeba_eng","slice":"conv","doc":"tt1392260","ctx":"","gold":"Mr","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":183}
+{"id":"tatoeba_eng:test:147#0","src":"tatoeba_eng","slice":"conv","doc":"tt6302322","ctx":"","gold":"Everybody","i":0,"sb":true,"kind":"plain","in_dict":true,"rank":1489}

@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <!-- keyboard.html IC_DOCPEN, ~line 11372: a document-with-pen glyph — the
+         Sign tab's "clear" tool button. -->
+    <path
+        android:pathData="M13,3.5 L6.5,3.5 A1.5,1.5 0 0,0 5,5 L5,19 A1.5,1.5 0 0,0 6.5,20.5 L14.5,20.5 A1.5,1.5 0 0,0 16,19 L16,13 M18.5,3.5 L20.5,5.5 L13.9,12.1 L11.2,12.8 L11.9,10.1 Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+</vector>

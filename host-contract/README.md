@@ -22,8 +22,8 @@ flags in `keyboard.html` (K0.4 to K0.6), the virtual-host harness (K0.3) and the
 privacy matrices (K0.8, K0.9) are not built. `GameActivity.kt` has a separate four-method
 bridge for the game page; it is reported by the inventory and is not part of this contract.
 
-The measured count is 84 methods on the real bridge (the earlier "64" in `docs/BRIDGE.md`
-was a narrative tally that missed 22), and 49 on the preview bridge, 89 distinct names in all.
+The measured count is 88 methods on the real bridge (the earlier "64" in `docs/BRIDGE.md`
+was a narrative tally that missed 22), and 89 on the preview bridge (main grew it from 49 to mirror the real one), 93 distinct names in all.
 
 ## OWNER_STEPS (Apple work, later)
 

@@ -15,7 +15,7 @@ Concretely:
 | Package `xyz.mdhv.clackpad` | Package **`com.clackpad.ime`** (`applicationId`/`namespace`). `mdhv.xyz` only appears as marketing text/watermark, never as a package/class identifier. |
 | Baseline v1.0.2, versionCode 45 | `versionName = "0.9.0"`, **versionCode = 1** |
 | `compileSdk`/`targetSdk` 35 → moving to 36 | `compileSdk = 34`, `targetSdk = 34` (installed for this recon) |
-| `keyboard.html` ~700 KB | **275,188 bytes** (~275 KB), 4,672 lines |
+| `keyboard.html` ~700 KB | **962,696 bytes** (~940 KB), 15,078 lines as of Wave F. It is also no longer the default engine: `NativeKeyboardView`/`NativeLandscapeKeyboardView` (pure Kotlin/Canvas, no WebView) is now the default under the `native_keyboard` pref (`KbConfig.nativeKeyboardWanted`, default `true`); `keyboard.html` stays selectable as a fallback for one release. |
 | Files under `com/mdhv/horizkeeb` (per stale README) | All Kotlin lives under `app/src/main/kotlin/com/clackpad/ime/`. The `IShizukuInput.aidl` path (`com/clackpad/ime/`) and `README.md`'s file map (`com/mdhv/horizkeeb`) also disagree with each other — the README is stale too. |
 | An "inline calculator" exists in `keyboard.html` and needs a whitelist audit (P0.1, P0.4) | **No calculator exists anywhere in `keyboard.html`** (grepped `calc`, `Calculator`, `eval(`, `expression` — zero hits beyond layout-math `Math.*` calls). P0.4's calculator-whitelist test target doesn't exist; drop it or confirm with the user before inventing one. |
 | A per-app privacy/profile system exists today, overriding only accent colour (§P2.4 says "extend" it) | **Does not exist at all.** No per-package override table of any kind. The only package-name matching anywhere is `CODE_PACKAGES.any { pkg.contains(it) }` for code-aware mode (substring match, not whole-segment — see §5). P2.4 must build this from scratch, not extend it, and should NOT reuse the `contains()` matcher for a privacy-sensitive feature. |
@@ -84,7 +84,7 @@ Two bridge implementations exist, registered under the same JS-visible name
 | 34 | `textAfterCursor(n: Int): String` | Up to `n` (clamped 1–2000) chars after cursor. |
 | 35 | `aiRewrite(text: String, tone: String)` | Routes to RemoteAi (BYO) → LocalModelAi → on-device AiEngine; async via `onAiRewrite`/`onAiError`. |
 | 36 | `aiComplete(context: String)` | Same routing precedence; async via `onAiComplete`. |
-| 37 | `gifList(): String` | Imported GIF filenames, JSON array. |
+| 37 | `gifList(): String` | GIF filenames in the app-private `gifs/` folder, newest first, JSON array: the user's imports plus the 16 bundled default GIFs seeded there on first run (`DefaultGifs`, `docs/DEFAULT_GIFS.md`). |
 | 38 | `insertGif(name: String)` | Inserts via `commitContent`, checked against the field's accepted MIME types, served through a `FileProvider`. |
 | 39 | `insertSignature(dataUrl: String)` | Decodes base64 PNG, writes to `gifs/sig_<nanoTime>.png`, inserts via `commitContent`. |
 | 40 | `recognizeInk(payload: String)` | ML Kit Digital Ink handwriting recognition; async via `onInkResult`. |
@@ -772,6 +772,47 @@ added capability on capable devices. This directly serves the stated
 purpose: devices that will never pass `AiEngine.chipsetEligible()` (i.e.
 most non-flagship hardware — see `AiEngine.kt`'s kdoc) get a real, if
 narrower, on-device proofreading affordance instead of nothing.
+
+**Native board, round 20**: the plain checkmark above was a bare, unlabelled
+glyph shown whenever the field had any text, and the owner could not tell what
+it did. The native boards now draw a labelled **"Fix typos"** chip
+(`StripChipMath.PROOFREAD_LABEL`) and offer it only when tapping it WOULD
+change the text just typed: `VernacularGuard.proofreadWouldChange` asks the
+same `deterministicProofread` the tap runs, over the read of the field the
+typing engine already makes on every keystroke
+(`NativeTypingEngine.candidates` -> `EngineHost.onProofreadProbe`), so the
+gate costs no `InputConnection` round trip of its own (the old gate did one
+`getTextBeforeCursor(1)` per keystroke). Never offered in code fields or
+private mode and, after the round-20 review, never in an e-mail / web-address /
+filter field (`isRawTextInputType`, which the typing engine leaves exactly as
+typed); a field whose app asked for no capitals (a search box) keeps the chip
+for repeats and spacing but the sentence-capital rule is dropped from both the
+gate and the tap (`VernacularGuard.deterministicProofread(capitalise=...)`, also
+off when the user's Auto-capitalise pref is off). The verdict looks only at the
+last `VernacularGuard.PROBE_TAIL` (60) characters, so the chip withdraws a few
+words after the fault. The attested-pair predicate is the same
+`VernacularStore.isAttestedReduplication` the tap uses, so a user's own
+"different different" never raises it.
+
+*Strip stability.* The chip is contextual, so it toggles per keystroke; the
+candidate strip is therefore anchored and clamped against the CHIP-LESS viewport
+(`NativeKeyboardView.stripLayoutViewport`) and only the visible, clipped area
+gives way (`stripViewport`). A candidate the chip's edge would cut in half is
+withheld (not drawn, not hit-testable: `suggBehindChip`). Toggling the chip moves
+no candidate and no divider (pinned by `NativeKeyboardViewStripChipTest`, at rest,
+with a typed word, one-handed, at sugg_size 1.7). Landscape: the console strip is
+a small block, so the lines above the chip only move when they would otherwise run
+under it (and lines that no longer fit are dropped, best-ranked first).
+
+*One chip rule, both boards* (`StripChipMath`): every chip on the strip (pending
+choice, glide alternatives, smart chips, Complete, Fix typos) has padding of at
+least 14 dp each side, type no smaller than the ordinary suggestions, a minimum
+width, equal-width columns with a visible gap, and one fill/ink rule
+(`StripChipMath.colors`). Portrait lays them in one row inside the strip band;
+landscape (`stacked` / `flow` / `bottomChip`) stacks or wraps them inside the
+console strip, because ~137 dp cannot hold two 14 dp-padded chips side by side at
+xxhdpi. At the biggest sugg_size the landscape smart-chip row gives up its plain
+question, then "✕", then "Copy" rather than draw past the strip.
 
 ### 10.3 P6.1/P6.2 config surface
 
@@ -2437,6 +2478,44 @@ this next:**
   vernacular token disguised as a nearby "fix," which is the actual
   failure mode this feature exists to prevent.
 
+### 13.7 What's actually native vs. WebView-only, post Wave F cutover
+
+Wave F (§ elsewhere in this file) made the native engine the shipping
+default, but this whole §13's "Your Vernacular"/layer-2 machinery was ported
+and verified against `keyboard.html` running in the WebView — porting the
+KOTLIN EQUIVALENTS of the pure logic did not, on its own, wire them into the
+native input path. As of this writing:
+
+- **Learning itself (item5-a) has not landed on native.** No native code
+  observes committed words or promotes new ones into `learned_words` —
+  `HorizKeebService.performGestureAction` still routes
+  `"toggle_second_lang"`/`"pause_vernacular"` through `nativeComingSoon()`
+  (the pause half is now real — see below), and nothing calls anything
+  resembling `NativeSuggest`-style word learning. Every bucket in
+  `learned_words` on a native-only install was written by the WebView
+  engine at some point; a device that has never opened the WebView fallback
+  has nothing to show in "Your Vernacular"/"What Clackpad learned" yet.
+- **`VernacularGuard.aiVernacularGuard`** (§13.6's AI half) IS wired — see
+  `ToolsTabAi.onAiRewrite`'s `isVernAttestedLite` predicate.
+- **`VernacularGuard.deterministicProofread`** (the non-AI half — the
+  advertised "Local proofreading" ✓ chip, `proofread_on`, default ON) is
+  ported but was, before item5-x2, uncalled anywhere in main sources except
+  its own test — no native view drew the chip and nothing invoked the
+  function, so an on-by-default advertised feature was entirely absent on
+  the default engine.
+- **The pause-vernacular spacebar gesture (item5-c)** and the per-app
+  "Never learn from this app" gate (item5-x1) are the two pieces of this
+  area that do NOT depend on item5-a's learning engine to be real — both
+  are gates/toggles over state that already exists (`_offApps`,
+  `AppPrivacyRules`), not new learning — and are wired as of this pass.
+
+The practical rule for anyone reading this file after a native-engine
+change: "ported" only means the Kotlin function exists and passes its unit
+test against the JS behaviour. Whether anything on the native input path
+actually CALLS it is a separate, must-verify-by-grep question — this
+section's own history (§13.1) is exactly the kind of bug that assuming
+otherwise produces.
+
 ---
 
 ## 14. Model catalogue coverflow (task #18)
@@ -3078,3 +3157,412 @@ section for exactly what a human needs to check before this is more than
   if any ship pre-converted `.task` bundles anywhere ungated.
 - **Per-file re-verification of the 17 existing GGUF entries' family-level
   license attributions** — see §16.6's honesty note.
+
+## 17. Tools Panel — rules the round-20 fixes settled
+
+**17.1 "More options" (the `tools` token) opens a tab the nav lists.** The panel's nav deliberately has
+no entry for a tab the user's Trackpad Row already has a button for (`NativeToolsPanel.allTabs`, portrait
+only; the landscape column lists everything). The service remembers the last tab opened WITH the nav
+(`lastMoreOptionsTab`; a tab opened from its own row button — row mode, no nav — is never remembered) and
+asks `NativeToolsPanel.resolveNavTab(last)`: the remembered tab if the nav still lists it (a sub-view such
+as the sticker editor counts as its parent), else Clipboard if listed, else the first tab of the nav as
+drawn (on `hfixed`, the user's first pick). `HorizKeebService.openToolsTab` is the one place the panel is
+opened from: it never opens a tab the nav cannot show; the Float long-press and the Macros badge are
+"deep links" (`openToolsTabFromDeepLink`) — row mode if the row has that button, otherwise the nav gains an
+entry for the tab (`open(..., pinInNav = true)`) until the panel closes. `ToolsTabEnv.switchTab` keeps the
+mode the panel is in and never lands on an unlisted tab. An in-tab search returns to the tab it started
+from (`toolsTabBeforeSearch`), row mode included.
+
+**17.2 A vector drawable drawn twice per frame with two alphas draws both with the last one on a phone.**
+`VectorDrawable` alpha lives in a native tree all copies of a resource share, and a hardware canvas reads
+it when the frame is rendered, not when the draw is recorded. Software canvases (every Robolectric render)
+apply it at once, so no unit-test render shows the bug. The AI tab's 5.5 %-opacity watermark copy of each
+card icon (keyboard.html `.cpai-card .wm`) therefore came out as bold as the icon, taller than the card
+and over its label, and round 20 removed it. **Round 22 brought the ghost back, immune to the bug** (17.2a).
+
+**17.2a The AI tab's tone cards are the user's Figma design (round 22, item A).** Frame 298 x 396 "spec px",
+one uniform scale `cardH / 396` (`AiCardMath`): a 12-px card filled with `#20202C -> #151618` computed over
+414 and clipped at 396, an Inter Light 39 label (line 44, +0.01 em, box top 326), the icon's 73.84 "ring
+box" at (110.16, 136) with 6.15 strokes centred on their lines (so the ink reaches 3.08 beyond the box: the
+Figma CSS lists geometry, not stroke), and behind it the same glyph at 5 % opacity, clipped by the card.
+Icon and label are centred on the card; the user's render left them where the 298 frame had them on its
+276-wide cards (+11 spec px, `shiftSpec`), and the render test compares with that shift.
+The four user glyphs were traced from their render (`AiToneArt`: arcs, a Catmull-Rom squiggle and wave, a
+chevron prompt, the T as two rectangles) and are built once per glyph as ONE filled outline
+(`Paint.getFillPath` per stroked element, united with `Path.op`), so a glyph draws with one op in one alpha
+and never darkens where strokes cross. Drawn with a `Paint`, a ghost shares nothing: a Paint is copied into
+the display list when the op is recorded. `AiCardGhostTest` emulates the phone (`StickyAlphaDevice`: a
+drawable's alpha resolves at render time to the last alpha set on any un-mutated copy of its resource; the
+view is drawn twice, record then render) and proves for all five tones, free and Pro, that the ghost's
+luminance step is <= 8 % of the icon's, nothing is painted outside the cards, and icon and label stay
+opaque; two positive controls show the old shared-drawable ghost is caught. The ghosts of cards 2-4 in the
+user's render are x 3.85 (not the CSS's x 3.2716 of card 1) and card 2's is turned half way round: all five
+placements are data on `AiGlyph`. Which glyph is on which tone is `AiTabView.TONES`' third column (a guess
+from the card order; one-line swap). Label face: Inter Light subset bundled as `assets/fonts` (OFL, `NOTICE.md`).
+Layout (`AiCardMath.layoutPanel`): a compact Translate chip over one row of design-aspect cards that take the
+body's height (capped at 540 du), 4 whole + part of the fifth on a phone, centred when all fit; the Pro hint
+goes first when it would squeeze the cards below 250 du. The chip is the content width while the row scrolls and
+lines up with the row (min 800 du) when every card fits (landscape). On a real phone the free body is 650 du
+(cards 458 du, hint under them: four whole + 37 % of the fifth, scrolls 248 du); 586 du is only the body at which
+the free row happens to fit after the shrink-to-fit rule. The no-model state's model chips are laid out by
+`AiCardMath.chipLayout` (name and tag centred in their own slots, bottom padding inside the scaled content): the
+old `drawChip` put the name's centre on the slot's bottom edge, which was invisible while the carousel was
+squeezed to 64 du and hung every name half out of its tile once this chip freed the room (`AiCarouselChipTest`
+checks the pixels). keyboard.html's `.cpai-card` is untouched (radius 30,
+flat `#1b1b1f`, 46-px Roboto label, a card-wide `.wm`): it differs from the spec on every point above.
+
+**17.3 Type scale (`ToolsType`).** A label, sub-tab title, row label or heading is never larger than the
+text it labels. BODY 58 / LABEL 48 / CAPTION 45 du (14.3 / 11.9 / 11.1 sp on the 405 dp phone), LABEL =
+0.83 x BODY. Transform was on the scale; the tabs that pre-dated it kept their reference sizes and only had
+their label capped at their body (`ToolsType.title`) until round 22 moved them on as well (17.4). `TextCensus` records every string a view tree draws
+with its on-screen px size and cap height, and `ToolsTypeScaleTest` asserts the rule on that, not on
+constants. The audit table is in `ToolsTypeScale.kt`.
+
+**17.4 Round 22 / item B: every tab on the scale, a Dictionary that folds, a landscape audit.**
+
+*Type scale.* Every tab's body text (list rows, buttons, hints, status lines, the generated text, the sign hint)
+is now `ToolsType.BODY` (58 du, 14.3 sp on the 405 dp phone); labels are `LABEL` (48 du, 0.83 x body) and the
+annotations `CAPTION` (45 du). The Dictionary entry's gloss is `BODY_DENSE` (49 du, 12.1 sp), the one stated
+exception: it is a dense reading surface that has to show ~3 senses of `key` in a 1215 x 530 body, and 12 sp is
+the floor a body may go to. Tabs were re-flowed rather than shrunk: Macros wraps its hero label under the record
+key, Recovery lets its control block scroll and skips meta lines that have no room, Vernacular puts its header
+in the one scroller and lays words in 2-4 columns, Float stacks or (short body) puts the toggle and chips on one
+row, Hand/Sign/Voice use scrolling or wrapped blocks, the Generator wraps its preview to two lines before it
+narrows it. `ToolsTabAudit` (cases in `ToolsTabAuditCases`) draws every tab state through `TextCensus` and asserts,
+per text role, that labels <= body, body >= the floor, nothing is clipped (a clip that cuts text, an overlap, a
+run off the panel) and every control a case lists has a touch box >= 44 dp in its short dimension (the lists are
+per case: see 17.5 for what each tab's list holds and what it does not), at 1215 px xxhdpi, at 288 dpi, and on
+the two landscape boards. Hit-target exceptions are named in the cases with the reason (the Generator's side
+button stacks at a 39 dp pitch, the Emoji / Symbols / Stickers / Clipboard reference-matched strips and grids,
+inline dictionary links in running text). The AI tab (`ToolsTabAi.kt`, `AiCardMath.kt`) was not touched by this
+item: its card labels are 34.1 px (11.4 sp), the Pro hint 25.2 px (8.4 sp) and the CHANGE affordance 22.3 px
+(7.4 sp) at 1215 px, so it still needs BODY / LABEL / CAPTION there.
+
+Body text as drawn at 1215 px (font size px / sp on the 405 dp phone, measured by `TextCensus` before on ee9937b,
+now by `ToolsTabAudit`; the 288 dpi render is the same board and gives the same numbers):
+
+| tab | before | now |
+|---|---|---|
+| Transform | 43.0 / 14.3 | 43.0 / 14.3 (already on the scale) |
+| Macros | 26.7 / 8.9 | 43.0 / 14.3 |
+| Recovery | 31.2 / 10.4 (cards 26.7-27.6 / 8.9-9.2) | 43.0 / 14.3 (card meta 33.4 / 11.1) |
+| Vernacular | 23.8-29.7 / 7.9-9.9 | 43.0 / 14.3 (counts 33.4 / 11.1) |
+| Float | 25.2-29.7 / 8.4-9.9 | 43.0 / 14.3 |
+| Hand | 22.3-29.7 / 7.4-9.9 | 43.0 / 14.3 |
+| Sign | 23.8 / 7.9 | 43.0 / 14.3 |
+| Voice | 25.2 status, 33.4 buttons (from the constants: the text is on a software layer) | 43.0 / 14.3 |
+| GIFs | 25.2 / 8.4 (search, from the constants) | 43.0 / 14.3 (the "online" tag 33.4 / 11.1) |
+| Clipboard | 31.6 / 10.5 | 43.0 / 14.3 |
+| Generator | 37.1 / 12.4 | 43.0 / 14.3 (labels 35.6 / 11.9) |
+| Dictionary | gloss 32.6 / 10.9 | gloss 36.4 / 12.1 (BODY_DENSE), search / chip / landing copy 43.0 / 14.3 |
+| Symbols, Emoji, Stickers | 60.9, 45-75, 41.9 | unchanged: reference glyph grids and the strip chips |
+| AI | 22.3-34.1 / 7.4-11.4 | unchanged (not part of this item) |
+
+*Dictionary density.* While an entry or a lookup shows, the nine 48 dp tiles fold into a one-tile chip (the
+current language, in the accent) beside the search box; a tap on the chip unfolds the row (and choosing a tile
+folds it again). The landing and Settings keep the big tiles. The headword and its first part of speech share a
+line. Entry viewport on the 1215 px board, measured on the round-21 head (ee9937b) and now: 482 px body 207 ->
+372 px, 530 px body 255 -> 420 px (these two are the out area; the strip a scrolling entry keeps for its chevron is
+37 px of it, so the viewport the reader gets is 335 / 383 px, see 17.5); "key" shows 1 sense and a sliver before, 3
+senses now (`ToolsTabDefineDensityTest`).
+
+*Landscape.* `ToolsTabLandscapeAuditTest` runs the same audit at `w896dp-h405dp-land-xxhdpi` (the phone's 16 sp
+BODY) and `w640dp-h360dp-land-xhdpi`, where the du are 0.71 of that board's: BODY lands at 11.6 sp (the Dictionary
+gloss 9.8 sp) and Transform rows at 32.7 dp, which is physically what a 91 dp tall body allows with a 48 dp toggle
+and a 14 sp text; that board is held to its own floors (9.5 / 9 / 30 dp) and the audit says so.
+
+**17.5 Round 22 / item B, after the adversarial review.** The review found the first pass blind to states the audit
+never drew; each is now a case in `ToolsTabAuditCases` (so all four boards check it) and a unit test.
+
+- *Generator, long text.* The two-line preview fed a CENTER-aligned paint to a centred `StaticLayout`, which centres
+  twice (every password past ~37 characters drew half its width to the left, off the box). A `StaticLayout` also
+  broke a 64 character password after its first "?" and ellipsized the rest. The two lines are now explicit halves
+  (`splitPreview`: the middle of a password or PIN, the separator nearest the middle of a passphrase or username), each
+  drawn centred by the one-line path's own paint, with the leading and padding a two-line block can spare; a 64
+  character password sets at 12 sp (49 du) on the phone, where it was 10 sp. The fit is cached per (text, box, size),
+  not recomputed on every draw. Audit cases `pwgen_long` / `pwgen_passphrase` fence the text into the preview box
+  (`AuditCase.within`); `ToolsTabPwGenShortBodyTest` holds the size and that nothing is lost.
+- *Voice, live transcript.* Capped at two lines with an ellipsis on the END, it froze on the first words. It now keeps
+  the newest words: an ellipsis leads, the last two lines follow (`partialLayoutFor`). The status and partial paints
+  and layouts are built once, not per frame of the listening animation.
+- *Hit targets the audit did not list.* The GIF rail's two icons were touched only inside their 66 du glyph square
+  (16 dp), the Clipboard pin only inside its 57.6 du badge (17 dp on the centred card). The GIF rail is now as wide as a
+  finger and gives each icon a 44 dp box (the icons sit one box apart; two still fit a 91 dp body); the pin's box is the
+  card's top-right corner, 44 dp each way and always covering the badge. Both are in the audit (`gif`, `clip`).
+  Mutating either back to the glyph size fails the audit at 1215 px and 288 dpi. Still NOT held to 44 dp, as accepted
+  exceptions with their reason in the cases: the Symbols category strip (26.7 dp tall) and the Stickers strip
+  (28.7 dp) are the reference's 108 du row; the Emoji category icons (34.7 dp) and the Clipboard rail's filter chips
+  (28.8 dp) share a 160 dp body with the grid / five filters. The AI tab is `reportOnly` (another agent's), and the
+  Stickers grid draws no text for the census to size.
+- *Clipboard help cards.* The tip was cut by an ellipsis on the short landscape body. A card shorter than 440 local
+  du pads 30 du instead of 56, and where the full tip still does not fit its lines the card shows the short tip
+  (`ClipFlowMath.SAMPLES_COMPACT`); portrait keeps the full copy. `clip_empty` fails any ellipsis.
+- *Recovery.* The open privacy note is taller than the body at BODY size: the block scrolls and now has the
+  Dictionary's `ScrollHint` (thumb, fade, a chevron in a strip the text never enters). The meta lines on a short
+  landscape card stay dropped (no room under the dots).
+- *Vernacular.* The link now reads "All apps →" (it was "Full list & every app →"), so that at BODY the status line,
+  the link and Pause share one 48 dp row on the phone: the first screen is the header and two word rows again.
+- *Hand.* Chip padding 14 -> 28 du and 18 du between neighbours: "Right hand" no longer touches its border.
+- *Dictionary measurements.* The out-area numbers in 17.4 were taken with the entry's scroll strip not yet counted
+  (`directBody` skipped the recording that sets the entry's height); it is counted now. Real figures at the 1215 px
+  board: 482 px body 335 px viewport, 530 px body 383 px. "Three senses" holds for the gloss: at 530 px senses 1-3 show
+  their definition and examples whole, and the third's "Synonyms:" line is the first thing under the fold (the
+  test measures gloss and caption lines apart, with `TextCensus(ignoreClips = true)` so lines a layout would cull are
+  seen); at 482 px two senses are whole and the third has its first line. The search box is 140 du in the folded
+  state and `max(140, 44 dp - half the gap)` while the tile row sits right under it, because the box's touch box must
+  reach 44 dp before the tile boxes begin; that is the small height change when the row folds.
+
+## 18. Custom Grid: every key is a cell (round 20, item D)
+
+**The complaint.** "When arranging the keys, the space, enter, caps, backspace
+etc keys must also be available and visible — how else would a user be able to
+customize it?" Settings > Keys & Layout > Custom Grid showed a 3x10 grid of the
+26 letters only. `space`/`bksp`/`enter` existed as grid tokens
+(`KbConfig.CUSTOM_GRID_TOKENS`) but were reachable only through a modal
+per-cell picker, and a grid with none of them silently got all three appended
+at fixed positions by `PortraitKeyPlan.plan` — keys that exist on the board,
+cannot be seen in the editor and cannot be moved.
+
+**What the editor is now** (`SettingsActivity.customGridEditor`, rules in the
+Android-free `CustomGridModel`, key faces in `CustomGridKeyCapView`):
+- The grid is drawn as keycaps with the board's real glyphs (the
+  `ic_key_bksp`/`ic_key_enter`/`ic_fn_shift` vectors, a spacebar as wide as its
+  cells). Tap a key to select it, tap another cell to swap (a spacebar moves as
+  one key); tap an empty cell then a key (or a key then a cell) to place it.
+  Selected key: Clear / Copy (a second Shift) / Done, and — on a line of their
+  own above those — Narrower / Wider for the spacebar. Every action-bar button
+  is a single line (autosized down to 10sp, never wrapped mid-word) and a line
+  holds at most three, so the bar fits a 360dp phone and the Large font.
+- A "Special keys" palette lists Space, Enter, Backspace and Shift with their
+  state (placed, ×n, or **unplaced**; "default spot" for the three the board
+  appends itself), and a tray lists any letter that is not in the grid.
+- **The starter is the real default board**, special keys in their real places
+  (`KbConfig.defaultCustomGrid`: backspace after L, enter after M, a two-cell
+  space between V and B — or under cols 8-9 for the ortho board — built from the
+  current character layout). It is shown, never written: opening the editor
+  does not touch the pref, so legacy grids (letters only; the board keeps
+  appending the three fixed keys) and token grids load with zero migration.
+- Validation line, raw JSON field, the 26-letter rule and landscape's
+  `flattenCustomGridForLandscape` are unchanged and stay in sync; the saved
+  JSON round-trips every token.
+- **Raw JSON format** (the Advanced field's explanation was removed from the
+  Settings page in the help diet, see `SETTINGS_HELP_AUDIT.md`; the visual
+  editor writes this for you): a JSON array of row strings, uppercase A-Z for a
+  letter, a space for a blank, every letter exactly once across all rows or the
+  grid is ignored and the board falls back to Staggered. A row with special keys
+  is written as pipe-separated cells, e.g. `"A|B|space|space|enter"`; a cell is
+  a letter, blank (nothing between the pipes), `space`, `bksp`, `enter`,
+  `shift`, or a punctuation key: `comma`, `period`, `question`, `exclaim`,
+  `apostrophe`, `colon`, `semicolon`, `hyphen`, `at`, `hash`. Side-by-side
+  `space` cells make one wide spacebar.
+
+**Decisions.**
+- *Space spans* use the **no-new-grammar option**: horizontally adjacent
+  `space` cells in a row merge into one `Kind.SPACE` slot (`n * colW`) in
+  `PortraitKeyPlan.plan`. A `"space:4"` token would have needed a validator
+  change, a span-aware editor model and field-map parity for nothing. The one
+  behaviour change: a pre-existing grid with two adjacent `space` cells (only
+  reachable via the old per-cell picker) is now one wide bar instead of two
+  adjacent ones — same typing result.
+- *Shift is a real grid token* (`"shift"` -> `Kind.SHIFT`/`CapKind.SHIFT`),
+  because the portrait board can drive it through the existing caps state
+  machine with no new state: `onKeyDown` calls `shiftDown()`, the ACTION_UP /
+  ACTION_CANCEL branches call `shiftUp()` (clean release = same cell and < 16dp;
+  anything else is `cancelled`, exactly `NativeFunctionRow`'s rule), the pointer
+  is pinned like the spacebar's so a slide cannot strand it "held", `rebuildKeys`
+  releases it, and `fireKey(SHIFT)` (TalkBack click, slide-in) is `tapShift()`.
+  So tap, double-tap lock, `lastTapReleasedLock` swallow, hold-and-chord and
+  `FieldCaps` autocap behave identically to the Trackpad Row tile, and both
+  keys show the same state (one-shot = accent arrow, LOCKED = accent chip, plus
+  the function-row tile and the caps tab).
+- *Punctuation is not a grid cell.* The punctuation row (`punc_row`) is a whole
+  optional row anchored under the letter block, and comma/full stop are
+  spacebar pulls; only the number/adaptive rows are similar fixed rows. Making
+  them tokens would add grammar for no board change, so the editor shows the
+  punctuation row as the fixed row it is, with its switch, and says where the
+  others are.
+- *WebView fallback.* keyboard.html's `validateCustomGrid` rejects a pipe row
+  (and so the WHOLE grid). Because the editor now saves tokens for everyone who
+  edits, `KbConfig.customGridJson` hands the WebView engine the letters-only
+  grid (token cells -> blanks); legacy rows pass through byte for byte. Not
+  verified in a real WebView here.
+- *Touch targets.* Every control except the grid cells is >= 44dp in both
+  directions; a grid cell is 48dp tall but only ~36dp wide at 10 columns on a
+  405dp phone ((405 - 36 margins - 8 box padding) / 10), ~32dp at 360dp and
+  ~63dp at 675dp (the width is bounded by the 10-column board; cells are
+  full-width tap targets with a 2dp visual inset).
+
+**Review fix-up (same round).**
+- *A spacebar is one key however wide.* Moving it never tears it: the palette
+  "cell, then Space chip" flow and "select a letter, tap the bar" both go through
+  `CustomGridModel.moveKey`, which moves the WHOLE run (a key moved onto a bar
+  moves the bar to the key's cell and the displaced keys take the bar's old
+  cells); a bar that would land on part of ANOTHER bar is refused and the tap
+  just moves the selection. Placing an unplaced Space (every legacy grid) makes
+  it **two cells wide** when a blank neighbour exists (the board's own spacebar
+  is two columns wide). Placing a not-yet-placed letter straight onto a bar cell
+  still replaces just that cell (a bar cut in the middle becomes two bars, which
+  the Space chip then reports as "placed · 2 bars").
+- *Legacy grids say what the board will do.* The fixed BKSP/ENTER/SPACE the
+  board appends to a grid that does not place them can sit on top of letters
+  (the legacy 3x10 default: the Space lands on B and N).
+  `CustomGridModel.coveredByDefaultSpots` runs the board's own `plan` on the
+  stock geometry and the editor's note turns amber: "the default Space covers
+  B, N". It does not draw ghost cells; the keys stay "unplaced".
+- *Copy.* "1 letter unplaced" (singular) in `KbConfig`, `field-map.js` and
+  `keyboard.html` (kept byte-for-byte in sync); the remove-row dialog lists a
+  spacebar once; the Shift chip only claims "on the Trackpad Row" when the row
+  still has a shift tile (otherwise it says there is no Shift on the board).
+- *Known limits at the end of round 20 (the movable-punctuation, ex-Ortho starter and 44dp-cell ones are fixed in
+  the round 22 follow-up below).* Punctuation keys are drawn but cannot be moved
+  (they are a fixed row). The Custom board draws no alt-glyph corner hints, so
+  the starter looks plainer than the staggered board after the first save. The
+  starter for a user who was on Ortho before selecting Custom is the staggered
+  arrangement (the stored `layout_geometry` is already "custom" by the time the
+  editor opens). A 10-column grid cell is < 44dp wide on every phone.
+
+
+**Round 22 (item C) — the "known limits" above, fixed.**
+- *A cell is never under 44dp.* The grid sits in a sideways scroller (`CustomGridScrollView`, arithmetic in
+  `CustomGridScrollMath`): its rows are measured EXACTLY `max(viewport, cols x 44dp + padding)` wide (a
+  `HorizontalScrollView` measures its child UNSPECIFIED whatever it asks for, which leaves a row of weighted cells
+  nothing to share, so `measureChildWithMargins` is overridden). Ten columns need 448dp, so every phone scrolls
+  (it takes ~7.5 columns at 360dp, ~8.5 at 405dp); a tablet or a grid of <= 6 columns fits and does not scroll.
+  Each side that has more gets a 30dp strip: 14dp fully covered (the chevron sits there, clear of every key cap) and
+  a 16dp ramp; the two gradients are built once per size and a revealed key is brought clear of the strip. The
+  rounded box (`CustomGridFrame`) fills itself, clips its content to its shape and draws its 1dp outline ABOVE the
+  scroller, so the square fades can never wipe the outline or poke out of a corner (it does not lean on
+  `clipToOutline`). `CustomGridOverviewView` (shown only while scrolling,
+  decided at MEASURE time so a sibling measured later in the same pass needs no second layout) draws the whole grid
+  as bars with a frame on the part in view, and a tap or drag on it moves the window (>= 44dp tall; hidden from
+  TalkBack, which scrolls the grid itself by focus). A selected, moved or placed key (a spacebar's whole run) is
+  scrolled into view by the next layout (`revealColumns`; a glide, or a jump under reduce motion --
+  `MotionPrefs.reduced`), and so is a column added with Cols +. The caption under the strip is read to TalkBack as
+  "scroll the grid with the scroll actions" (the strip itself is a pointer aid, hidden from TalkBack). The Pick key
+  dialog (letters, specials, punctuation, Clear: 520dp) sits in a ScrollView.
+- *Punctuation is movable.* Ten new cell tokens, `CUSTOM_GRID_PUNC_TOKENS`: `comma period question exclaim apostrophe
+  colon semicolon hyphen at hash` (words, never the bare character, so a legacy character row cannot mean one and
+  the JSON stays readable: `"A|S|comma|period|enter"`). They are deliberately NOT in `CUSTOM_GRID_TOKENS` (four
+  members, relied on elsewhere); `KbConfig.isCustomGridToken` is the union and `validateCustomGrid` accepts it, so
+  a pre-round-22 grid parses and validates exactly as before. `PortraitKeyPlan.plan`'s custom branch emits a
+  `Kind.PUNC` slot (label = the character, `gridCell = true`) sized to its cell, so typing, the popup and the
+  one-shot-shift spending are the punctuation row's own code path; the cap is the key style's LETTER cap (the row's
+  keys keep their untagged cap), and Ctrl's dimming stays letters-only. The punctuation keys have no long-press
+  alternates on the row and have none here either (nothing to preserve). A key placed in the grid is an extra copy:
+  the optional `punc_row` row still draws its ten keys under the grid and keeps its switch. WebView fallback and
+  landscape read letters only (a punctuation cell is a blank / skipped, like every other token).
+- *The geometry the user came from.* Tapping Custom in Grid Geometry writes `layout_geometry_before_custom`
+  (the geometry it replaced; Staggered/Ortho remove it). `KbConfig.defaultCustomGrid(prefs)` uses it, so an ex-Ortho
+  user's starter is the ortho arrangement, and the unsaved starter follows the buttons live. `KbConfig.boardGeometry`
+  also keeps the BOARD on that geometry while Custom has no valid grid (it used to fall through to staggered, a
+  visible jump before a single key was touched); with no pref (every existing install) it is byte for byte the old
+  behaviour.
+- *A key on a spacebar never leaves two bars.* `CustomGridModel.put` of a key that is not in the grid (an unplaced
+  letter, a fresh copy) onto a bar cell: an end cell narrows the bar by one, a middle cell keeps the longer side
+  (the left on a tie) and blanks the other; a PLACED key still swaps / relocates the whole bar (`moveKey`). The editor
+  draws a bar as one view, so a tap always lands on its first cell; the middle is reachable through the model (raw
+  JSON edits, other callers).
+- *Chips.* The palette state is one short line of at most 12 characters (`2 wide`, `placed`, `placed ×2`,
+  `default spot`, `Trackpad Row`, `not on board`), so the four chips draw it at ONE size at 360dp and 320dp (it used to
+  autosize "on Trackpad Row" down to 9sp); never wrapped, even at 1.6x font; TalkBack gets the long sentence.
+- *Not verified on a device:* the fade/chevron/overview drawing and the scroll physics are Robolectric software
+  canvas renders and unit-tested arithmetic (the frame's own `clipPath` and outline are rendered and pixel-tested
+  there); the Pick key dialog's real height clamping and TalkBack's use of the scroll actions are not. The
+  `layout_geometry_before_custom` board hand-off is tested at the NativeKeyboardView level only.
+
+## 19. Language tile rows: the 44dp touch floor (round 22, item C)
+
+**The complaint.** Round 21's tiles were ~42dp wide on a 405dp phone, ~35dp tall on an 896dp landscape board (a 28dp
+floor under 700dp) and ~32dp wide on a 320dp phone: the Dictionary tab squeezed nine tiles into the width and the
+height it was given.
+
+**What `LangTiles.layout` does now** (all new parameters default to the old behaviour, so every existing call
+compiles and behaves as before apart from the two floors below):
+- *Height floor 28dp -> 44dp* (`MIN_TILE_H_DP`) as the default of `minTileHeightDp`. A caller can still pass a lower one
+  (see the Dictionary tab below).
+- *Pitch floor 44dp* (`MIN_PITCH_DP`). A one-row layout trims its side padding, down to half a gap, until each
+  tile's touch box (tile + gap) is 44dp wide: nine tiles fit unscrolled, every box >= 44dp, from `9 x 44 = 396dp` up
+  (a 405dp phone gets a 44.0dp pitch where it had 43.97, a 400dp phone 44.0 where it had 43.4). The drawn tile is the
+  box less the gap (41.5dp); the 44dp promise is the touch box, which is what accessibility measures.
+- *`scrollable = true, scrollX = ...`* (opt-in). Below 378dp (`9 x (44 - SQUEEZE_TOLERANCE_DP)`) the row stays ONE row of
+  44dp-wide tiles (46.5dp pitch) wider than the tab, shifted by `scrollX` (clamped); `Layout.maxScrollX/contentWidth/
+  viewportWidth` say how far it goes, tiles and touch boxes come back already shifted, the first/last boxes run to the
+  block's edges. From 378dp to 396dp a scrollable row still shares the width (boxes 42-44dp): scrolling a 393dp phone's
+  row to gain 0.3dp a box would hide tiles for nothing. A caller that does not opt in gets the squeezed row it always
+  got (a caller that cannot scroll must not be handed tiles it cannot reach).
+- `LangTiles.drawRow` clips a scrolling row to the viewport and fades the sides that have more (a DST_OUT gradient in a
+  layer, plus a chevron; the gradients are cached per size, nothing is allocated per frame), and draws a row that fits
+  exactly as before. `LangTiles.scrollToReveal` is the offset that brings tile i into view (half a tile of context on
+  open, none after a tap so a fully visible tile never moves under the finger). `LangTileRowScroller` owns the offset,
+  the drag (a horizontal drag past the platform's touch slop only; a plain tap and a mostly-vertical drag fall
+  through), the fling (`FlingScroller.rollFree`), catching a coast, and `reveal`.
+
+**The Dictionary tab is wired** (`DefineContentView`; the review found the first cut of this item left it out, so
+nothing below 396dp had changed): it lays the row out with `scrollable = true`, draws it through `LangTiles.drawRow`,
+gives `LangTileRowScroller` the touches that start in the row's band, brings the chosen language into view on open
+(half a tile of context), on a pick (none) and when its size changes, and marks tiles that are scrolled out as not
+visible to the user. TalkBack: while the row scrolls the tab says it is scrollable and takes
+`ACTION_SCROLL_FORWARD/BACKWARD` (a page at a time), which is how a TalkBack user reaches the languages that are
+off screen.
+
+**The row and the entry: one rule set (the merge of this item with 17.4's folding row).** The row is on screen only while
+a language is being CHOSEN: on the landing, and unfolded over an entry (a tap on the chip beside the search box; picking a
+tile folds it again). Over an entry it is folded into the chip, so the entry has the body (a 455 du landscape body: 297 du
+under the search box, where this item first left it 205 du under a shortened row). Wherever the row shows, its tiles are
+44-48dp tall with 44dp-plus touch boxes and it scrolls sideways rather than squeeze below 44dp wide. How tall is
+`DefineContentView.langsLayout`, two tiers by what the body UNDER the row keeps (an entry, or the landing's invitation):
+
+| body | tiles grow from 44 to 48dp while it keeps | tiles give up 44dp below | what that gives |
+|---|---|---|---|
+| tall (>= 520 du; portrait is 650 du+) | `MIN_OUT_DU` 205 du | `TIGHT_OUT_DU` 140 du | 48dp at 360dp and up, 44dp at 300-320dp; the invitation keeps both lines at 320dp (169 du) |
+| short (< 520 du; landscape is 455 du) | `SHORT_OUT_DU` 80 du | `SHORT_OUT_DU` 80 du | 48dp at 840dp and up, 46dp at 800dp (the invitation drops to its first line, 78 du); 41.7dp at 760dp |
+
+Only a body that cannot hold a 44dp row AND the least under it draws the tiles shorter, down to `CRAMPED_TILE_H_DP`
+(28dp, the pre-round-22 floor): a 640dp landscape phone (28.2dp tiles, 31dp touch boxes, the hint whole; its 91dp body
+is a 43dp search box, a row and one line) and a Float window under ~290dp. That is the one named exception to 44dp.
+This replaces the grid side's `LANDING_MIN_OUT_DU` (a 140 du two-line hint that BODY text, 58 du a line, outgrew) and its
+`SHORT_BODY_MIN_TILE_H_DP` stop-gap ("the entry state stops needing this once the row collapses"): both are gone, and the
+open entry no longer gives its tile height back, it gives its row back. The search box is a 44dp touch box now (17.4), which
+is why "44dp tiles from 760dp up" on the landscape landing became "from 800dp up".
+
+**Settings rows** (`LangTileGrid`) were already wrapping grids of >= 48dp tiles and are unchanged.
+
+**Glyph provenance** (`scripts/gen_lang_glyphs.py --check <font-dir>`): reproduces `LangGlyphData.kt` byte for byte
+from the Noto Bold files recorded in the script (versions + SHA-256); NOTICE.md carries the fonts' own family
+names, versions and copyright lines and the OFL text (compared word for word with the fonts' own OFL files).
+
+## 20. Extensions platform (round 27)
+
+Full developer reference: `docs/EXTENSIONS.md`. What the code does and why:
+
+- **Declarative only.** `ExtensionManifest.kt` (parser + strict validator, Android-free), `ExtensionPackage.kt` (zip reader: central directory first, then bounded inflate; refuses traversal, symlinks, Zip64, encryption, native/Dalvik code by name and magic bytes, bombs by declared and actual size), `ExtensionPermissions.kt`. Unknown key/permission/action type/template variable = error. `clackpad/extensions-sdk/validate.mjs` mirrors the rules; `tests/extensions-sdk.test.js` keeps them honest.
+- **Storage.** `ExtensionStore` owns `filesDir/extensions/<id>/` (unpacked, never executed), `registry.json` (enabled, source, status, failure counter, reason) and `snapshot.json`; all writes are temp + fsync + atomic rename. Installs are DISABLED; an update stays enabled only if it adds no permission; five consecutive failures disable with a reason; safe mode empties the snapshot; uninstall removes files, `ext.<id>.*` prefs and releases folder grants. Options live in `clackpad_prefs` as `ext.<id>.<key>` and are validated on every write.
+- **Keyboard side.** `ExtensionRegistry` reads ONLY `snapshot.json`. It is re-stat'ed once when the Tools Panel opens (`NativeToolsPanel.open`) and never on the typing path; the query methods read one volatile reference to immutable data and return a shared empty list when nothing is installed (`ExtensionRegistryTest` pins zero IO and zero allocation). No cross-process call exists; if the IME ever moves to its own process this file hand-off is already the contract. The snapshot is re-parsed through the same validator, so a hand-edited snapshot cannot add power.
+- **Tools Panel.** Enabled `toolsTab`s become `ext:<id>:<tab>` nav entries after the built-ins (`NativeToolsPanel.extSpecs`, cached per registry generation) and render natively in `ExtensionToolsTabView` (Jot's style, ToolsType scale, 48 dp+ targets). A button tap calls `ToolsHost.extensionGesture(readText)`, which applies the `JotCapture.blocked` gate (nothing is read in a private field and the field text is read only when the action's template uses it), then `ActionRunner`.
+- **Actions.** `ActionRunner` + `ExtTemplateEngine`: single-pass expansion (no recursion), escaping by context (URI percent-encoding, filename sanitising), caps (100k text, 8k URI), scheme allowlist re-checked after expansion, permissions re-checked at run time, side effects behind `ExtActionEnv` (real: `AndroidExtensionActionEnv`; `saveToFolder` uses the SAF tree grant only).
+- **Pages.** `ExtensionPageActivity` + `ExtensionPageSandbox` (fake origin `ext-<id>.clackpad.local`, everything else 403, CSP, no inline script) + `ExtensionPageBridge` (the whole API; acting calls need a touch in the last 1.5 s and the matching permission). Page JS never runs in the keyboard.
+- **Network.** `ExtensionHttp` is the one HTTP client (https only, redirects stay https, byte cap enforced while reading, no cookies/credentials, per-hop host filter for page fetches, reports each host to `NetworkAudit`); `CatalogClient` is pure logic over an `ExtTransport` (sha256 before unpack, entry/package cross-check). It is on the `audit_network_calls.sh` allowlist. Requests happen only on Browse / Check for updates / From link / a page's declared fetch.
+- **Themes.** `ThemeSink` (no-op default) is the seam to the theme engine: the store registers/unregisters packs when an extension is enabled/disabled/removed.
+- **Not built here:** the frets suggestion renderer (this change defines the contribution, validation and `ExtensionRegistry.surfaceFor("frets")`), a selection-context surface for actions, and the Settings home tile for Extensions (another change wires it; `ExtensionsActivity.intent(context)`).
+
+## 21. Trackpad bloom expansion (round 34)
+
+- **What moves.** `NativeTrackpad.setBloomExpanded` tweens `expandProgress` (0..1; 120 ms ease-out up, 160 ms back, reduce-motion or a disabled animator scale jumps) and `applyExpandProgress` turns it into a real `View.scaleX/scaleY` about the pad centre plus a `translationX/Y` that keeps the grown pad inside the window (`TrackpadMath.bloomShiftX`, axis-agnostic; the pad sits in the top row, so the vertical shift stops the window cropping it). `NativeFunctionRow` and `NativeKeyboardView` already set `clipChildren=false` so the grown pad draws above the keys.
+- **When.** Only the portrait optical pad (`padBloomEnlarge`: PORTRAIT chrome, `port_cursor=pad`, `pad_bloom != off`). It starts once the finger is more than `BLOOM_SLOP_DP` (6 dp) from where it landed, so a tap never grows it; a long-press select drag grows when it moves. Mode scale: `keyboard` 2.4x, `pad` 3.2x, `off` none; `pad_bloom_size` (1.5-4, absent = mode default) overrides it. The orb and the landscape console pad are unchanged.
+- **Sensitivity is unchanged.** A scaled View reports local coordinates shrunk by its scale, so the gesture math (`downX/lastX`, tap distance, move threshold) reads `MotionEvent.rawX/rawY` (screen px) and never sees the scale; `NativeTrackpadBloomExpandTest` replays one finger path with bloom off, keyboard and pad and asserts identical `onPointerDelta` steps.
+- **Touch ownership.** The gesture that started on the pad keeps receiving its moves (normal touch capture). While the pad eases back, a NEW touch that lands only on the leftover enlarged margin is declined in `onTouchEvent` so the buttons underneath get it. Detach/pref change resets the scale at once.
+- **Off.** `pad_bloom=off` draws no dot grid and does not scale (the engaged rim brighten stays). keyboard.html treats `off` as no bloom target. Not verified on a device.
+
+## 22. Trackpad corner radius (round 35)
+
+- `pad_corner_radius` (int 0..100, absent = Auto) is read by `NativeTrackpad`; `TrackpadMath.padCornerRadius` turns it into px (percent of half the short side, so 0 is square and 100 a full circle/stadium; Auto keeps each skin's own capped corner). One radius feeds clip, fill, ring and glow on both the portrait and the landscape console pad; the grown bloom pad scales the whole view, so the radius scales with it. Settings: "Corner radius" slider plus an Auto chip under Precision Bloom. Rendered on the Robolectric harness only, not verified on a device.
+
+## 23. Payment keypad and the Numpad section (round 35)
+
+- **What.** A native Canvas keypad shown INSTEAD of `NativeNumericKeypad` on payment screens, plus a sixth Settings section for it. Two styles in one view (`NativeNumpadKeypad`): Classic, the round-key keypad on a 600u square panel (the reference page's own gradients, generated into `NumpadArt`; recess and cap painted once per size into two bitmaps and stamped per key; seeded film grain, `OVERLAY`-blended over the panel), and Holo, a smoked-glass card of four full-width rows with hairline rules, column ticks and thin silver numerals; a pressed cell glows. No WebView anywhere: Classic was ported from the provided HTML (geometry, colours, press states, glyph shapes, 420 ms / 70 ms backspace repeat) and the two were compared side by side (`DeviceParityNumpadRenderTest`, `-Dskinparity=1`).
+- **When.** `NumpadPolicy.wantsPaymentKeypad(scope, inputType, pkg, hint, label, landscape)`, pure and unit-tested: a NUMBER or PHONE class field (decimal and number-password are variations of NUMBER) AND (a package on the built-in payment list, a number-password field (a PIN box), or a hint/label with amount / PIN / OTP / card / CVV / expiry / pay ...), or any such field when "Use for" is "All number fields"; never when it is "Off". Portrait only, like the native numeric keypad (the pad is near-square and does not fit a landscape keyboard height). The scope setting is `numpad_scope` (`payment` default, `all`, `off`).
+- **Wiring.** `HorizKeebService.onStartInputView` computes `currentPaymentKeypad` per field; `activateNativeKeyboard` docks `nativeNumpadView` (created lazily by `obtainNumpad`, reused afterwards, dropped in `onDestroy`) or falls back to `NativeNumericKeypad`; the reuse gate rebuilds when the payment/native choice changes (`usingPaymentKeypad`). Keys go through `nativeListener.onChar` / `onBackspace`, the path `NativeNumericKeypad` uses. A `SharedPreferences` listener pushes option changes into an open keypad. There is no Enter key (Classic has none either); the app's own button submits.
+- **Options.** One JSON pref `numpad_options` ({style: classic|holo, digits: arimo|inter|dmsans|figtree|geist|sora, period: period|middot|bullet|comma, del: outline|solid|arrow|text, haptic: off|tick|click|thock}) validated by `NumpadOptions.sanitize` and by `PrefSanitizer`; `PrefTypes` lists both keys. Haptics are `KeypadHaptics` (predefined effects on Android 10+, timed waveforms below), with the Numpad's own Off/Tick/Click/Thock choice.
+- **Fonts.** Android cannot load woff2, so `scripts/gen_keypad_fonts.py` cuts static, digit-only TTFs from the page's variable woff2 files: a Classic weight and a thin Holo weight per typeface (Figtree bottoms out at 300 and Arimo at 400, so those two are the least thin in Holo), plus Hanken Grotesk for Arimo's "1". Licences: `assets/licences/keypad-fonts.txt`, `NOTICE.md`, the Licences screen.
+- **Settings.** `NumpadActivity` (home tile "Numpad"; Settings home is now two rows of three equal tiles) shows the real keypad as a live preview (taps play the chosen haptics), then Use for / Style / Digits typeface / Period glyph / Delete glyph / Haptics as 48 dp chips, no prose.
+- **Robustness.** `Containment.Feature.NUMPAD`: see ROBUSTNESS.md. **Not verified on a device**: haptics feel, the `OVERLAY` grain on a hardware canvas, TalkBack traversal, the real keyboard window height.
