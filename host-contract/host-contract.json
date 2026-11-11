@@ -1,0 +1,1774 @@
+{
+  "contract_version": "1.0.0",
+  "note": "Hand-reviewed. args/returns/presence are cross-checked against the Kotlin sources by test/contract.test.js; classes, capabilities and privacy flags are authored here. BRIDGE.md keeps the prose and the same-commit rule.",
+  "classes": {
+    "command": "No result. A host may apply it asynchronously.",
+    "hot-path-read": "Value read per keystroke or per pointer event. An asynchronous host serves it from host-pushed state, never a round trip (K0.4).",
+    "panel-time-read": "Value read when a panel opens. May become a promise on an asynchronous host.",
+    "action-with-result": "Performs an action and returns a status or prior value the caller uses."
+  },
+  "methods": {
+    "addNeverCorrectWord": {
+      "args": [
+        {
+          "name": "w",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "vernacular",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "aiComplete": {
+      "args": [
+        {
+          "name": "context",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "ai-on-device",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": true,
+        "network": "maybe: user-configured BYO LLM endpoint"
+      },
+      "async_callbacks": [
+        "onAiComplete",
+        "onAiError"
+      ]
+    },
+    "aiNextWords": {
+      "args": [
+        {
+          "name": "context",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "String",
+      "class": "panel-time-read",
+      "capability": "ai-on-device",
+      "on_real_bridge": false,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": false,
+      "called_by_keyboard_html": false,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "aiRequestSupport": {
+      "args": [],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "ai-on-device",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": false,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      },
+      "async_callbacks": [
+        "onAiSupport"
+      ]
+    },
+    "aiRewrite": {
+      "args": [
+        {
+          "name": "text",
+          "type": "String",
+          "optional": false
+        },
+        {
+          "name": "tone",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "ai-on-device",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": true,
+        "network": "maybe: user-configured BYO LLM endpoint"
+      },
+      "async_callbacks": [
+        "onAiRewrite",
+        "onAiError"
+      ]
+    },
+    "aiSupported": {
+      "args": [],
+      "returns": "Boolean",
+      "class": "panel-time-read",
+      "capability": "ai-on-device",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": false,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "autoTranslate": {
+      "args": [
+        {
+          "name": "source",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "translate",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "maybe: one-time on-device model download"
+      }
+    },
+    "clearField": {
+      "args": [],
+      "returns": "String",
+      "class": "action-with-result",
+      "capability": "text-delete",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": true,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "clipClear": {
+      "args": [],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "clipboard-history",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": false,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "clipDelete": {
+      "args": [
+        {
+          "name": "id",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "clipboard-history",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "clipHistory": {
+      "args": [],
+      "returns": "String",
+      "class": "panel-time-read",
+      "capability": "clipboard-history",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": true,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "clipPin": {
+      "args": [
+        {
+          "name": "id",
+          "type": "String",
+          "optional": false
+        },
+        {
+          "name": "pinned",
+          "type": "Boolean",
+          "optional": false
+        },
+        {
+          "name": "revealed",
+          "type": "Boolean",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "clipboard-history",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "commitPastedText": {
+      "args": [
+        {
+          "name": "text",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "text-commit",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "commitText": {
+      "args": [
+        {
+          "name": "text",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "text-commit",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "copyToClipboard": {
+      "args": [
+        {
+          "name": "text",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "clipboard-write",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "deleteBack": {
+      "args": [],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "text-delete",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "deleteForward": {
+      "args": [],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "text-delete",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "deleteLine": {
+      "args": [],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "text-delete",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "deleteWord": {
+      "args": [
+        {
+          "name": "direction",
+          "type": "Int",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "text-delete",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "extendSelection": {
+      "args": [
+        {
+          "name": "granularity",
+          "type": "String",
+          "optional": false
+        },
+        {
+          "name": "direction",
+          "type": "Int",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "selection",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "getSelectionInfo": {
+      "args": [],
+      "returns": "String",
+      "class": "panel-time-read",
+      "capability": "selection",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": false,
+      "privacy": {
+        "reads_field_text": true,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "gifList": {
+      "args": [],
+      "returns": "String",
+      "class": "panel-time-read",
+      "capability": "gif-local",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "gifSearchOnline": {
+      "args": [
+        {
+          "name": "query",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "gif-online",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "yes: Tenor, opt-in with the user's own key"
+      },
+      "async_callbacks": [
+        "onGifSearchResults",
+        "onGifSearchError"
+      ]
+    },
+    "hideKeyboard": {
+      "args": [],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "keyboard-chrome",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "holdVoiceStart": {
+      "args": [],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "voice",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "holdVoiceStop": {
+      "args": [],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "voice",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "insertGif": {
+      "args": [
+        {
+          "name": "name",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "gif-local",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "insertGifOnline": {
+      "args": [
+        {
+          "name": "url",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "gif-online",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "yes: downloads the chosen result, opt-in"
+      }
+    },
+    "insertSignature": {
+      "args": [
+        {
+          "name": "dataUrl",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "text-commit",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "insertSticker": {
+      "args": [
+        {
+          "name": "name",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "stickers",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "keyCombo": {
+      "args": [
+        {
+          "name": "ch",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "key-combo",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "keyComboShift": {
+      "args": [
+        {
+          "name": "ch",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "key-combo",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "lastLang2": {
+      "args": [],
+      "returns": "String",
+      "class": "panel-time-read",
+      "capability": "vernacular",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "learnedWords": {
+      "args": [],
+      "returns": "String",
+      "class": "panel-time-read",
+      "capability": "vernacular",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "learnWord": {
+      "args": [
+        {
+          "name": "word",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "vernacular",
+      "on_real_bridge": false,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": false,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "metric": {
+      "args": [
+        {
+          "name": "name",
+          "type": "String",
+          "optional": false
+        },
+        {
+          "name": "ms",
+          "type": "Double",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "metrics",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "moveCursor": {
+      "args": [
+        {
+          "name": "steps",
+          "type": "Int",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "cursor-move",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "moveCursorBy": {
+      "args": [
+        {
+          "name": "granularity",
+          "type": "String",
+          "optional": false
+        },
+        {
+          "name": "direction",
+          "type": "Int",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "cursor-move",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "moveCursorLine": {
+      "args": [
+        {
+          "name": "direction",
+          "type": "Int",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "cursor-move",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "moveCursorVert": {
+      "args": [
+        {
+          "name": "steps",
+          "type": "Int",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "cursor-move",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "onArrowEnd": {
+      "args": [],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "cursor-move",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "onArrowStart": {
+      "args": [
+        {
+          "name": "direction",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "cursor-move",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "onStickersChanged": {
+      "args": [
+        {
+          "name": "json",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "stickers",
+      "on_real_bridge": false,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": false,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "onTrackpadClick": {
+      "args": [
+        {
+          "name": "secondary",
+          "type": "Boolean",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "pointer-injection",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "onTrackpadDelta": {
+      "args": [
+        {
+          "name": "dx",
+          "type": "Float",
+          "optional": false
+        },
+        {
+          "name": "dy",
+          "type": "Float",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "pointer-injection",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "openSettings": {
+      "args": [],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "settings-launch",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "openSettingsSection": {
+      "args": [
+        {
+          "name": "section",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "settings-launch",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "openUri": {
+      "args": [
+        {
+          "name": "uri",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "open-uri",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "padClick": {
+      "args": [
+        {
+          "name": "secondary",
+          "type": "Boolean",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "pointer-injection",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "padMove": {
+      "args": [
+        {
+          "name": "dx",
+          "type": "Float",
+          "optional": false
+        },
+        {
+          "name": "dy",
+          "type": "Float",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "pointer-injection",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "padPinch": {
+      "args": [
+        {
+          "name": "factor",
+          "type": "Float",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "pointer-injection",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "padScroll": {
+      "args": [
+        {
+          "name": "dx",
+          "type": "Float",
+          "optional": false
+        },
+        {
+          "name": "dy",
+          "type": "Float",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "pointer-injection",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "pageScroll": {
+      "args": [
+        {
+          "name": "direction",
+          "type": "Int",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "cursor-move",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "pointerReady": {
+      "args": [],
+      "returns": "Boolean",
+      "class": "hot-path-read",
+      "capability": "pointer-injection",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "pressEnter": {
+      "args": [],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "text-commit",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "recognizeInk": {
+      "args": [
+        {
+          "name": "payload",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "ink",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": false,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "maybe: one-time on-device model download"
+      },
+      "async_callbacks": [
+        "onInkResult",
+        "onInkError"
+      ]
+    },
+    "recoveryClear": {
+      "args": [],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "recovery-buffer",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": false,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "recoveryDelete": {
+      "args": [
+        {
+          "name": "id",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "recovery-buffer",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "recoveryHistory": {
+      "args": [],
+      "returns": "String",
+      "class": "panel-time-read",
+      "capability": "recovery-buffer",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": true,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "restoreChar": {
+      "args": [
+        {
+          "name": "ch",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "text-commit",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "saveLearnedWords": {
+      "args": [
+        {
+          "name": "json",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "vernacular",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "saveSticker": {
+      "args": [
+        {
+          "name": "dataUrl",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "stickers",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "selectAll": {
+      "args": [],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "selection",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "selectExtend": {
+      "args": [
+        {
+          "name": "steps",
+          "type": "Int",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "selection",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "selectLine": {
+      "args": [],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "selection",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "selectParagraph": {
+      "args": [],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "selection",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "selectStart": {
+      "args": [],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "selection",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "selectWord": {
+      "args": [],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "selection",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "setCodeMode": {
+      "args": [
+        {
+          "name": "on",
+          "type": "Boolean",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "prefs-write",
+      "on_real_bridge": false,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": false,
+      "called_by_keyboard_html": false,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "setColorway": {
+      "args": [
+        {
+          "name": "cw",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "prefs-write",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "setFloatMode": {
+      "args": [
+        {
+          "name": "on",
+          "type": "Boolean",
+          "optional": false
+        }
+      ],
+      "returns": "String",
+      "class": "action-with-result",
+      "capability": "floating",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "setFloatPreset": {
+      "args": [
+        {
+          "name": "i",
+          "type": "Int",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "floating",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "setLang2": {
+      "args": [
+        {
+          "name": "v",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "vernacular",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "setOneHand": {
+      "args": [
+        {
+          "name": "mult",
+          "type": "Int",
+          "optional": false
+        },
+        {
+          "name": "side",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "prefs-write",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "setOneHanded": {
+      "args": [
+        {
+          "name": "mode",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "prefs-write",
+      "on_real_bridge": false,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": false,
+      "called_by_keyboard_html": false,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "setTpClickMode": {
+      "args": [
+        {
+          "name": "v",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "prefs-write",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "setVoiceHoldMode": {
+      "args": [
+        {
+          "name": "on",
+          "type": "Boolean",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "prefs-write",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "speak": {
+      "args": [
+        {
+          "name": "text",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "speech-out",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "startVoice": {
+      "args": [],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "voice",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": true,
+        "network": "no"
+      }
+    },
+    "stickerList": {
+      "args": [],
+      "returns": "String",
+      "class": "panel-time-read",
+      "capability": "stickers",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "syncContext": {
+      "args": [],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "cursor-move",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": true,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "textAfterCursor": {
+      "args": [
+        {
+          "name": "n",
+          "type": "Int",
+          "optional": false
+        }
+      ],
+      "returns": "String",
+      "class": "hot-path-read",
+      "capability": "surrounding-text",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": true,
+        "gated_by_private_mode": true,
+        "network": "no"
+      }
+    },
+    "textBeforeCursor": {
+      "args": [
+        {
+          "name": "n",
+          "type": "Int",
+          "optional": false
+        }
+      ],
+      "returns": "String",
+      "class": "hot-path-read",
+      "capability": "surrounding-text",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": true,
+        "gated_by_private_mode": true,
+        "network": "no"
+      }
+    },
+    "translateText": {
+      "args": [
+        {
+          "name": "text",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "translate",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "maybe: user-configured BYO LLM endpoint"
+      },
+      "async_callbacks": [
+        "onAiRewrite",
+        "onAiError"
+      ]
+    },
+    "typeKey": {
+      "args": [
+        {
+          "name": "ch",
+          "type": "String",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "text-commit",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "vibrate": {
+      "args": [
+        {
+          "name": "type",
+          "type": "String",
+          "optional": true
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "haptics",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "volumeAdjust": {
+      "args": [
+        {
+          "name": "dir",
+          "type": "Int",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "media-volume",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    },
+    "warmInk": {
+      "args": [],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "ink",
+      "on_real_bridge": true,
+      "on_preview_bridge": false,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": false,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "maybe: one-time on-device model download"
+      }
+    },
+    "wordJump": {
+      "args": [
+        {
+          "name": "dir",
+          "type": "Int",
+          "optional": false
+        }
+      ],
+      "returns": "Unit",
+      "class": "command",
+      "capability": "cursor-move",
+      "on_real_bridge": true,
+      "on_preview_bridge": true,
+      "documented_in_bridge_md": true,
+      "called_by_keyboard_html": true,
+      "privacy": {
+        "reads_field_text": false,
+        "gated_by_private_mode": false,
+        "network": "no"
+      }
+    }
+  }
+}
