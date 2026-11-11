@@ -150,6 +150,29 @@ class FretSurfaceLandscapeViewTest {
         assertEquals(listOf("the" to "th"), rec.picked)
     }
 
+    @Test fun `with the suggestion row off the strip words are gone and the frets still work`() {
+        FretFixture.enable(root)
+        val (v, rec) = board { it.putBoolean("sugg_row", false) }
+        offer(v, "that", "the", "this")
+        assertFalse("the strip is not shown", v.stripShownForTest())
+        val rect = v.suggestionRectsPxForTest()[v.suggestionsForTest.indexOf("the")]
+        tap(v, rect.centerX(), rect.centerY())
+        assertTrue("a tap where the strip word was picks nothing", rec.picked.isEmpty())
+        val i = v.fretSurfaceForTest().segs.indexOfFirst { it.word == "the" }
+        val p = v.fretPlatePxForTest(i)!!
+        tap(v, p.centerX(), p.centerY())
+        assertEquals(listOf("the" to "th"), rec.picked)
+    }
+
+    @Test fun `with the suggestion row on the strip is shown and its words are tappable`() {
+        val (v, rec) = board()
+        offer(v, "that", "the", "this")
+        assertTrue(v.stripShownForTest())
+        val rect = v.suggestionRectsPxForTest()[v.suggestionsForTest.indexOf("the")]
+        tap(v, rect.centerX(), rect.centerY())
+        assertEquals(listOf("the" to "th"), rec.picked)
+    }
+
     @Test fun `privacy - an empty no-echo push removes every word`() {
         FretFixture.enable(root)
         val (v, rec) = board()
