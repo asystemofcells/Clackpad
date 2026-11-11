@@ -383,6 +383,17 @@ class FretSurfaceViewTest {
         assertEquals(listOf("the" to "th"), rec.picked)
     }
 
+    @Test fun `with the suggestion row switched off the frets still show and accept the words`() {
+        FretFixture.enable(root)
+        val (v, rec) = board { it.putBoolean("sugg_row", false) }
+        offer(v, "that", "the", "this")
+        assertEquals("the strip band is gone", 0f, v.stripBandHForTest(), 0f)
+        assertTrue("the frets still have words", v.fretShownForTest())
+        val p = v.fretPlatePxForTest(1)!!
+        tap(v, p.centerX(), p.centerY())
+        assertEquals(listOf("the" to "th"), rec.picked)
+    }
+
     // ── TalkBack
 
     @Test fun `each fret word is a labelled clickable virtual node and clicking it inserts the word`() {

@@ -658,6 +658,12 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     /** The user's `sugg_size` (Settings ▸ Suggestion size, 1.0-1.7). What the strip is laid out and
      *  drawn at is [suggScale]. */
     private var suggSizeVal = 1f
+    /** Settings ▸ Suggestion row (`sugg_row`). Off hides the strip panel and its chips here exactly as portrait drops its
+     *  band, so the frets can be the only suggestions. A running search still gets the strip: its query readout lives there. */
+    private var suggRowOn = true
+    private fun stripShown(): Boolean = suggRowOn || searchActive
+    /** TEST-ONLY: whether the strip panel is drawn and takes touches. */
+    internal fun stripShownForTest(): Boolean = stripShown()
     /**
      * The suggestion size the board actually uses: the user's [suggSizeVal], except that over the
      * quick-access strip it gives way — down to [SUGG_FIT_FLOOR] — as far as it must for TWO whole
@@ -1028,6 +1034,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         altGesture = KbConfig.altGesture(p)
         longPressMs = p.getInt("longpress_ms", 400).coerceIn(150, 1200)
         suggSizeVal = p.getFloat("sugg_size", 1.0f).coerceIn(1.0f, 1.7f)
+        suggRowOn = p.getBoolean("sugg_row", true)
         // Landscape typing parity — same KbConfig.kt:399 pref, same default,
         // as [NativeKeyboardView.applyPrefs]'s own glideEnabled/glideColor read.
         glideEnabled = (p.getString("swipe_across", "glide") ?: "glide") == "glide"
@@ -2496,12 +2503,12 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         } else {
             drawModetogAndClusters(canvas, g)
             drawQuickRow(canvas, g)
-            drawSuggestionStrip(canvas, g)
+            if (suggRowOn) drawSuggestionStrip(canvas, g)
             // item5-x2 — unconditional, same "draws over whatever the strip
             // just painted" z-order as portrait's own onDraw call site;
             // [proofreadRect] itself returns null whenever there is nothing
             // to show.
-            drawProofreadChip(canvas)
+            if (suggRowOn) drawProofreadChip(canvas)
         }
         canvas.restore()
     }
@@ -3550,7 +3557,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 g.quickRowRect?.let { qr ->
                     if (inRect(qr, xd, yd)) { onQuickDown(id, xd, yd); return true }
                 }
-                if (inRect(g.stripRect, xd, yd)) { onStripDown(xd, yd); return true }
+                if (stripShown() && inRect(g.stripRect, xd, yd)) { onStripDown(xd, yd); return true }
                 // A word on a fret takes the touch under its plate; nothing else on the key rows is affected.
                 if (fretSurface.active && fretShown()) {
                     val fi = fretSurface.tapHit(xd, yd)

@@ -96,6 +96,7 @@ class DeviceParityFretsRenderTest {
             File(DeviceParityHarness.outDir, name).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
         land("frets_land_soft_3.png", three, 3)
+        land("frets_land_row_off.png", three, 3, { it.putBoolean("sugg_row", false) })
         land("frets_land_soft_5_long.png", five, 5)
         land("frets_land_soft_5_accent.png", five, 5, role = "accent")
         land("frets_land_candy_3.png", three, 3, { it.putString("key_style", "candy") })
