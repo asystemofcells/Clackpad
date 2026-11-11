@@ -65,6 +65,7 @@ class AnalyticsActivity : Activity() {
         const val TAG_ROW = "analytics-grid-row"
         const val TAG_RANGE = "analytics-range"
         const val TAG_GRAPH = "analytics-word-graph"
+        const val TAG_EDIT_CORRECTIONS = "analytics-edit-corrections"
 
         /** Chart-tile columns for a content width: 1 on a narrow phone, 2 on phones from 360 dp, 3 on tablets and landscape. */
         fun gridColumns(widthDp: Int): Int = when { widthDp < 360 -> 1; widthDp < 600 -> 2; else -> 3 }
@@ -390,7 +391,7 @@ class AnalyticsActivity : Activity() {
         val t = s.totals
         val cap = AnalyticsText.mistakesCaption(resources, t)
         return tile(getString(R.string.an_tile_mistakes), if (t.fixesApplied == 0L) getString(R.string.an_mistakes_none_desc) else getString(R.string.an_mistakes_desc, t.fixesApplied, t.fixesReverted, cap ?: "")) {
-            if (t.fixesApplied == 0L) { addView(empty()); return@tile }
+            if (t.fixesApplied == 0L) { addView(empty()); addView(editCorrectionsButton()); return@tile }
             val kept = (t.fixesApplied - t.fixesReverted).coerceAtLeast(0)
             val donut = DonutChartView(this@AnalyticsActivity).apply { compact = true }
             donut.setSlices(listOf(
@@ -399,8 +400,14 @@ class AnalyticsActivity : Activity() {
             ), getString(R.string.an_mistakes_chart_desc), "${t.fixesApplied}", getString(R.string.an_unit_fixed))
             addView(donut, LinearLayout.LayoutParams(dp(108f), dp(108f)).apply { gravity = Gravity.CENTER_HORIZONTAL })
             caption(cap)
+            addView(editCorrectionsButton())
         }
     }
+
+    /** Mistakes tile > My corrections: edit, delete or add the fixes (UserCorrectionsActivity). */
+    private fun editCorrectionsButton(): View = textButton(getString(R.string.uc_edit_corrections), getString(R.string.uc_title)) {
+        startActivity(UserCorrectionsActivity.intent(this))
+    }.apply { tag = TAG_EDIT_CORRECTIONS }
 
     private fun lookupsTile(s: AnalyticsSnapshot): View {
         val shown = s.lookupKinds.take(3)

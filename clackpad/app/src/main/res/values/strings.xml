@@ -862,4 +862,33 @@
     <string name="numpad_haptic_click">Click</string>
     <string name="numpad_haptic_thock">Thock</string>
     <string name="numpad_preview_desc">Keypad preview. Tap a key to try the haptics.</string>
+
+    <!-- My corrections (UserCorrectionsActivity) -->
+    <string name="uc_title">My corrections</string>
+    <string name="uc_link">My corrections →</string>
+    <string name="uc_edit_corrections">Edit corrections</string>
+    <string name="uc_search">Search corrections</string>
+    <string name="uc_add">Add</string>
+    <string name="uc_add_cd">Add a correction</string>
+    <string name="uc_edit_cd">Edit the fix for %1$s</string>
+    <string name="uc_delete_cd">Delete the correction for %1$s</string>
+    <string name="uc_allow">Allow</string>
+    <string name="uc_allow_cd">Correct %1$s again</string>
+    <string name="uc_save">Save</string>
+    <string name="uc_typo_hint">Typo</string>
+    <string name="uc_fix_hint">Fix</string>
+    <string name="uc_row_cd">%1$s becomes %2$s</string>
+    <string name="uc_clackpad_fix">Clackpad’s fix</string>
+    <string name="uc_your_fix">Your fix</string>
+    <string name="uc_left_alone">Left alone</string>
+    <string name="uc_applied">Applied %1$d×</string>
+    <string name="uc_applied_kept">Applied %1$d× · kept %2$d%%</string>
+    <string name="uc_empty">No corrections yet.</string>
+    <string name="uc_no_match">No matches.</string>
+    <string name="uc_err_typo">Typo: letters, ’ and - only, up to 32</string>
+    <string name="uc_err_fix">Fix: letters, ’ and - only, up to 32</string>
+    <string name="uc_err_same">The fix is the same word</string>
+    <string name="uc_err_full">Too many corrections (500 at most)</string>
+    <string name="uc_deleted">Deleted %1$s</string>
+    <string name="uc_allowed">%1$s will be corrected again</string>
 </resources>

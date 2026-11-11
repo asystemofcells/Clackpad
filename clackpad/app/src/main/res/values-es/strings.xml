@@ -848,4 +848,33 @@
     <string name="numpad_haptic_click">Clic</string>
     <string name="numpad_haptic_thock">Thock</string>
     <string name="numpad_preview_desc">Vista previa del teclado. Toca una tecla para probar la vibración.</string>
+
+    <!-- My corrections (UserCorrectionsActivity) -->
+    <string name="uc_title">Mis correcciones</string>
+    <string name="uc_link">Mis correcciones →</string>
+    <string name="uc_edit_corrections">Editar correcciones</string>
+    <string name="uc_search">Buscar correcciones</string>
+    <string name="uc_add">Añadir</string>
+    <string name="uc_add_cd">Añadir una corrección</string>
+    <string name="uc_edit_cd">Editar la corrección de %1$s</string>
+    <string name="uc_delete_cd">Eliminar la corrección de %1$s</string>
+    <string name="uc_allow">Permitir</string>
+    <string name="uc_allow_cd">Volver a corregir %1$s</string>
+    <string name="uc_save">Guardar</string>
+    <string name="uc_typo_hint">Error</string>
+    <string name="uc_fix_hint">Corrección</string>
+    <string name="uc_row_cd">%1$s se convierte en %2$s</string>
+    <string name="uc_clackpad_fix">Corrección de Clackpad</string>
+    <string name="uc_your_fix">Tu corrección</string>
+    <string name="uc_left_alone">Sin tocar</string>
+    <string name="uc_applied">Aplicada %1$d×</string>
+    <string name="uc_applied_kept">Aplicada %1$d× · conservada %2$d%%</string>
+    <string name="uc_empty">Aún no hay correcciones.</string>
+    <string name="uc_no_match">Sin resultados.</string>
+    <string name="uc_err_typo">Error: solo letras, ’ y -, hasta 32</string>
+    <string name="uc_err_fix">Corrección: solo letras, ’ y -, hasta 32</string>
+    <string name="uc_err_same">La corrección es la misma palabra</string>
+    <string name="uc_err_full">Demasiadas correcciones (máximo 500)</string>
+    <string name="uc_deleted">%1$s eliminada</string>
+    <string name="uc_allowed">%1$s se volverá a corregir</string>
 </resources>

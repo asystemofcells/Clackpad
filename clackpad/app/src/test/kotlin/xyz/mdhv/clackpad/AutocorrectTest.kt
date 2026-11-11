@@ -716,4 +716,37 @@ class AutocorrectTest {
             "j=yuihkbn|k=uiojlbnm|l=iopknm|z=asx|x=asdzc|c=sdfxv|v=dfgc|b=hjkn|" +
             "n=jklbm|m=kln"
     }
+
+    // ── My corrections: userRules is consulted right after the shields ────────────────────────────────
+
+    @Test fun `a user rule beats the typo map and the noisy channel at every strength`() {
+        ac.userRules = mapOf("teh" to "tha", "wethar" to "storm")
+        assertEquals("tha", ac.fixFor("teh", mid))
+        assertEquals("storm", ac.fixFor("wethar", mid))
+        assertEquals("the", withDict(fixture, "balanced").also { it.userRules = emptyMap() }.fixFor("teh", mid))
+        for (strength in listOf("gentle", "balanced", "aggressive")) {
+            val a = withDict(fixture, strength).also { it.userRules = mapOf("wethar" to "storm") }
+            assertEquals(strength, "storm", a.fixFor("wethar", mid))
+        }
+    }
+
+    @Test fun `a user rule is held back by the shields`() {
+        ac.userRules = mapOf("teh" to "tha")
+        ac.noCorrect = "teh"; ac.applyDict()
+        assertNull(ac.fixFor("teh", mid))
+        ac.noCorrect = ""; ac.applyDict()
+        assertEquals("tha", ac.fixFor("teh", mid))
+        ac.sessionNoCorrect.add("teh")
+        assertNull(ac.fixFor("teh", mid))
+        ac.sessionNoCorrect.clear()
+        assertNull(ac.fixFor("teh", WordCtx(WordCtx.LOWER, joined = true)))
+        assertNull(ac.fixFor("teh", WordCtx(WordCtx.MIXED)))
+        assertNull("no contraction-only path", ac.contractionFor("teh", mid))
+    }
+
+    @Test fun `a user rule also fires on a capitalised or shouted form the maps would call a name`() {
+        ac.userRules = mapOf("teh" to "tha")
+        assertEquals("tha", ac.fixFor("teh", WordCtx(WordCtx.CAPITALISED, sentenceStart = false, prev = "met")))
+        assertEquals("tha", ac.fixFor("teh", WordCtx(WordCtx.ALL_CAPS)))
+    }
 }

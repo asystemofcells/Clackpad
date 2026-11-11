@@ -848,4 +848,33 @@
     <string name="numpad_haptic_click">क्लिक</string>
     <string name="numpad_haptic_thock">थॉक</string>
     <string name="numpad_preview_desc">कीपैड का पूर्वावलोकन। हैप्टिक आज़माने के लिए कोई कुंजी दबाएँ।</string>
+
+    <!-- My corrections (UserCorrectionsActivity) -->
+    <string name="uc_title">मेरे सुधार</string>
+    <string name="uc_link">मेरे सुधार →</string>
+    <string name="uc_edit_corrections">सुधार बदलें</string>
+    <string name="uc_search">सुधार खोजें</string>
+    <string name="uc_add">जोड़ें</string>
+    <string name="uc_add_cd">सुधार जोड़ें</string>
+    <string name="uc_edit_cd">%1$s का सुधार बदलें</string>
+    <string name="uc_delete_cd">%1$s का सुधार हटाएँ</string>
+    <string name="uc_allow">अनुमति दें</string>
+    <string name="uc_allow_cd">%1$s फिर से सुधारें</string>
+    <string name="uc_save">सहेजें</string>
+    <string name="uc_typo_hint">गलत वर्तनी</string>
+    <string name="uc_fix_hint">सही वर्तनी</string>
+    <string name="uc_row_cd">%1$s बनता है %2$s</string>
+    <string name="uc_clackpad_fix">Clackpad का सुधार</string>
+    <string name="uc_your_fix">आपका सुधार</string>
+    <string name="uc_left_alone">जैसा है वैसा</string>
+    <string name="uc_applied">%1$d× लागू</string>
+    <string name="uc_applied_kept">%1$d× लागू · %2$d%% रखा</string>
+    <string name="uc_empty">अभी कोई सुधार नहीं।</string>
+    <string name="uc_no_match">कोई मेल नहीं।</string>
+    <string name="uc_err_typo">गलत वर्तनी: केवल अक्षर, ’ और -, अधिकतम 32</string>
+    <string name="uc_err_fix">सुधार: केवल अक्षर, ’ और -, अधिकतम 32</string>
+    <string name="uc_err_same">सुधार वही शब्द है</string>
+    <string name="uc_err_full">बहुत ज़्यादा सुधार (अधिकतम 500)</string>
+    <string name="uc_deleted">%1$s हटाया गया</string>
+    <string name="uc_allowed">%1$s फिर से सुधारा जाएगा</string>
 </resources>
