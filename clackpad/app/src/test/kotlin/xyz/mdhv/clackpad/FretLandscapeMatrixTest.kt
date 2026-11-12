@@ -14,7 +14,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The landscape frets must show for every key style and both landscape layouts, not only the default board. */
+/** The landscape frets must show for every key style and both landscape layouts, not only the default board. The katli diamond board has no frets in either orientation, by design, so it is the one exception. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w896dp-h405dp-land-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -40,9 +40,9 @@ class FretLandscapeMatrixTest {
         return v.fretShownForTest()
     }
 
-    @Test fun `frets show in landscape for every key style and both layouts`() {
+    @Test fun `frets show in landscape for every key style but the fretless katli board, in both layouts`() {
         val bad = ArrayList<String>()
-        for (layout in listOf("console", "linear")) for (style in listOf("soft", "sharp", "angled", "candy", "jelly", "holo", "stone", "chalk", "slate", "katli", "")) {
+        for (layout in listOf("console", "linear")) for (style in listOf("soft", "sharp", "angled", "candy", "jelly", "holo", "stone", "chalk", "slate", "")) {
             val ok = shown { e -> e.putString("land_layout", layout); if (style.isNotEmpty()) e.putString("key_style", style) }
             if (!ok) bad += "$layout/$style"
         }
