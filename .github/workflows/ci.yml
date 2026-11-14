@@ -10,6 +10,9 @@ on:
       - main
   workflow_dispatch:
 
+# Runs on the owner's self-hosted runner (labels: self-hosted, linux, x64) because hosted-runner minutes are unavailable. The
+# Android job needs the Android SDK (platform 36, build-tools) on that machine, found through ANDROID_HOME. Release workflows
+# (APK/AAB) still use hosted runners on purpose: the AAB job handles signing secrets.
 # Read-only everywhere; nothing here needs to write to the repo, create releases or read secrets.
 permissions:
   contents: read
@@ -23,7 +26,7 @@ jobs:
   # skip it; the JS job below always runs. A push to main and a manual run always build everything.
   changes:
     name: Which parts changed
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
     timeout-minutes: 5
     outputs:
       android: ${{ steps.f.outputs.android }}
@@ -46,7 +49,7 @@ jobs:
 
   logic-and-audits:
     name: JS logic tests + static audits
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -78,7 +81,7 @@ jobs:
     name: Android lint + JVM guard tests
     needs: changes
     if: needs.changes.outputs.android == 'true'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
