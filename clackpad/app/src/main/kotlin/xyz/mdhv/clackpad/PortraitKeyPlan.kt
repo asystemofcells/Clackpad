@@ -411,7 +411,7 @@ object PortraitKeyPlan {
                     when (a) {
                         is KeymapModel.Action.Letter -> out += slot(Kind.LETTER, a.ch.toString())
                         is KeymapModel.Action.Literal -> out += slot(Kind.PUNC, a.text, gridCell = true)
-                        KeymapModel.Action.None -> out += slot(Kind.ACTION)
+                        KeymapModel.Action.None, is KeymapModel.Action.Unknown -> out += slot(Kind.ACTION)
                         is KeymapModel.Action.Token -> when (a.name) {
                             "space" -> { out += slot(Kind.SPACE); placed += Kind.SPACE }
                             "bksp" -> { out += slot(Kind.BKSP); placed += Kind.BKSP }

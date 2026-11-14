@@ -17,6 +17,7 @@
   const SCHEMA = 'clackpad-keymap/1';
   const PREF_KEY = 'keymap_v1';
   const PREF_ON = 'keymap_on';
+  const MAX_UNKNOWN_CELL = 64, MAX_EXTRAS = 16, MAX_EXTRA_CHARS = 4096, MAX_EXTRA_DEPTH = 6;
   const MAX_LAYERS = 8, MAX_ROWS = 8, MAX_COLS = 12, MAX_CHARS = 32768, MAX_NAME = 40, MAX_LAYER_NAME = 24, MAX_DEPTH = 64;
 
   const TOKENS = ['space', 'bksp', 'enter', 'shift', 'tools', 'sym', 'ctrl', 'alt'];
@@ -27,6 +28,9 @@
   const LAYER_OPS = ['mo', 'tg', 'to', 'osl'];
   const LAYER_ID = /^[a-z][a-z0-9_-]{0,15}$/;
   const LAYER_CELL = /^(mo|tg|to|osl):([a-z][a-z0-9_-]{0,15})$/;
+  const RESERVED_CELL = /^([a-z]{2,6}):(.+)$/;
+  const EXTRA_KEY = /^[A-Za-z_][A-Za-z0-9_-]{0,31}$/;
+  const INTEGER_LIKE = /^[0-9]+$/;
   const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
   function isBadCodePoint(cp) {
@@ -44,6 +48,13 @@
     if (TOKENS.includes(s) || hasOwn(PUNC_TOKENS, s)) return { kind: 'token', name: s };
     const m = LAYER_CELL.exec(s);
     if (m) return { kind: 'switch', op: m[1], id: m[2] };
+    const rc = RESERVED_CELL.exec(s);
+    if (rc) {
+      // A malformed mo:/tg:/to:/osl: is still a bad cell; any OTHER well-formed prefix is a future kind: keep it verbatim.
+      if (LAYER_OPS.includes(rc[1])) return null;
+      if (s.length > MAX_UNKNOWN_CELL || Array.from(s).some(ch => isBadCodePoint(ch.codePointAt(0)))) return null;
+      return { kind: 'unknown', text: s };
+    }
     const cps = Array.from(s);
     if (cps.length === 1) {
       const cp = cps[0].codePointAt(0);
@@ -60,7 +71,30 @@
     return true;
   }
 
-  function fail(code) { return { ok: false, error: code, keymap: null, repairs: 0, canonical: null }; }
+  function fail(code) { return { ok: false, error: code, keymap: null, repairs: 0, unknown: 0, dropped: 0, canonical: null }; }
+
+  /** Whether an unknown value is safe to keep: JSON, shallow, whole numbers only, no integer-like object keys. */
+  function extraOk(v, depth) {
+    if (depth > MAX_EXTRA_DEPTH) return false;
+    if (v === null || typeof v === 'boolean' || typeof v === 'string') return true;
+    if (typeof v === 'number') return Number.isFinite(v) && Math.floor(v) === v && Math.abs(v) < 1e15;
+    if (Array.isArray(v)) return v.every(x => extraOk(x, depth + 1));
+    if (typeof v === 'object') return Object.keys(v).every(k => !INTEGER_LIKE.test(k) && k !== '__proto__' && extraOk(v[k], depth + 1));
+    return false;
+  }
+
+  /** The keys of `obj` this build does not know, in encounter order, kept when safe; `counter.dropped` counts the rest. */
+  function collectExtras(obj, known, counter) {
+    const out = {};
+    let n = 0;
+    for (const k of Object.keys(obj)) {
+      if (known.includes(k)) continue;
+      if (!EXTRA_KEY.test(k) || k === '__proto__' || n >= MAX_EXTRAS || !extraOk(obj[k], 0) ||
+          JSON.stringify(obj[k]).length > MAX_EXTRA_CHARS) { counter.dropped++; continue; }
+      out[k] = obj[k]; n++;
+    }
+    return out;
+  }
 
   /** Validates a parsed value (an object as JSON.parse gives). Returns {ok, error, keymap, repairs, canonical}. */
   function validate(root) {
@@ -75,6 +109,8 @@
     const layersV = root.layers;
     if (!Array.isArray(layersV) || layersV.length < 1 || layersV.length > MAX_LAYERS) return fail('layers_count');
 
+    const counter = { dropped: 0 };
+    const topExtras = collectExtras(root, ['schema', 'name', 'layers'], counter);
     const drafts = [];
     const ids = new Set();
     for (let i = 0; i < layersV.length; i++) {
@@ -91,7 +127,7 @@
       if (lname.length > MAX_LAYER_NAME) return fail('layer_name');
       if (l.rows == null) {
         if (i !== 0) return fail('rows_required');
-        drafts.push({ id: l.id, name: lname, rows: null });
+        drafts.push({ id: l.id, name: lname, rows: null, extras: collectExtras(l, ['id', 'name', 'rows'], counter) });
       } else {
         if (!Array.isArray(l.rows) || l.rows.length < 1 || l.rows.length > MAX_ROWS) return fail('rows_shape');
         const rows = [];
@@ -99,18 +135,20 @@
           if (!Array.isArray(r) || r.length < 1 || r.length > MAX_COLS) return fail('rows_shape');
           rows.push(r);
         }
-        drafts.push({ id: l.id, name: lname, rows });
+        drafts.push({ id: l.id, name: lname, rows, extras: collectExtras(l, ['id', 'name', 'rows'], counter) });
       }
     }
 
-    let repairs = 0;
+    let repairs = 0, unknown = 0;
     const layers = drafts.map(d => ({
       id: d.id,
       name: d.name,
+      extras: d.extras,
       rows: d.rows && d.rows.map(row => row.map(cell => {
         const a = parseCell(cell);
         const bad = a === null || (a.kind === 'switch' && (!ids.has(a.id) || (a.id === d.id && a.op !== 'tg')));
         if (bad) { repairs++; return { kind: 'blank' }; }
+        if (a.kind === 'unknown') unknown++;
         return a;
       })),
     }));
@@ -135,8 +173,8 @@
       if (!exit) return fail('no_exit');
     }
 
-    const keymap = { name, layers };
-    return { ok: true, error: null, keymap, repairs, canonical: toJson(keymap) };
+    const keymap = { name, layers, extras: topExtras };
+    return { ok: true, error: null, keymap, repairs, unknown, dropped: counter.dropped, canonical: toJson(keymap) };
   }
 
   function cellString(a) {
@@ -148,6 +186,7 @@
       case 'literal': return a.text;
       case 'token': return a.name;
       case 'switch': return a.op + ':' + a.id;
+      case 'unknown': return a.text;
     }
     return '';
   }
@@ -158,11 +197,13 @@
       const o = { id: l.id };
       if (l.name) o.name = l.name;
       o.rows = l.rows ? l.rows.map(r => r.map(cellString)) : null;
+      if (l.extras) for (const k of Object.keys(l.extras)) o[k] = l.extras[k];
       return o;
     });
     const root = { schema: SCHEMA };
     if (km.name) root.name = km.name;
     root.layers = layers;
+    if (km.extras) for (const k of Object.keys(km.extras)) root[k] = km.extras[k];
     return JSON.stringify(root);
   }
 

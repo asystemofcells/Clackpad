@@ -45,6 +45,8 @@ class KeymapModelTest {
             assertEquals("$n: error", e["error"], r.error)
             assertEquals("$n: repairs", (e["repairs"] as Double).toInt(), r.repairs)
             assertEquals("$n: canonical", e["canonical"], r.canonical)
+            (e["unknown"] as? Double)?.let { assertEquals("$n: unknown", it.toInt(), r.unknown) }
+            (e["dropped"] as? Double)?.let { assertEquals("$n: dropped", it.toInt(), r.dropped) }
         }
     }
 
@@ -57,7 +59,22 @@ class KeymapModelTest {
             assertTrue("${c["name"]}", again.ok)
             assertEquals("${c["name"]}", e["canonical"], again.canonical)
             assertEquals("${c["name"]}", 0, again.repairs)
+            assertEquals("${c["name"]}: nothing is dropped the second time", 0, again.dropped)
+            assertEquals("${c["name"]}: unknown cells survive a round trip", ((e["unknown"] as? Double)?.toInt() ?: 0), again.unknown)
         }
+    }
+
+    @Test
+    fun `a future cell kind and future keys survive import then export`() {
+        val future = """{"schema":"clackpad-keymap/1","future_top":{"a":[1,2]},"layers":[{"id":"base","rows":null},{"id":"fn","future_layer":"x","rows":[["lt:base:A","to:base"]]}]}"""
+        val once = KeymapModel.parse(future)
+        assertTrue(once.ok)
+        assertEquals(1, once.unknown)
+        assertEquals(KeymapModel.Action.Unknown("lt:base:A"), once.keymap!!.layers[1].rows!![0][0])
+        val twice = KeymapModel.parse(once.canonical!!)
+        assertEquals(once.canonical, twice.canonical)
+        assertTrue(once.canonical!!.contains("lt:base:A") && once.canonical!!.contains("future_top") && once.canonical!!.contains("future_layer"))
+        assertEquals(KeymapModel.Action.Unknown("lt:base:A"), KeymapModel.resolve(once.keymap!!, 1, 0, 0))
     }
 
     @Test

@@ -24,6 +24,8 @@ test('fixtures: every case produces exactly the expected result', () => {
     assert.equal(r.error, c.expect.error, c.name + ': error');
     assert.equal(r.repairs, c.expect.repairs, c.name + ': repairs');
     assert.equal(r.canonical, c.expect.canonical, c.name + ': canonical');
+    if (c.expect.unknown !== undefined) assert.equal(r.unknown, c.expect.unknown, c.name + ': unknown');
+    if (c.expect.dropped !== undefined) assert.equal(r.dropped, c.expect.dropped, c.name + ': dropped');
   }
 });
 
@@ -34,6 +36,8 @@ test('canonical output is a fixed point (parsing it again changes nothing, no re
     assert.equal(again.ok, true, c.name);
     assert.equal(again.canonical, c.expect.canonical, c.name);
     assert.equal(again.repairs, 0, c.name);
+    assert.equal(again.dropped, 0, c.name + ': nothing is dropped the second time');
+    assert.equal(again.unknown, c.expect.unknown || 0, c.name + ': unknown cells survive a round trip');
   }
 });
 
@@ -94,4 +98,23 @@ test('parse never throws on hostile input', () => {
     assert.doesNotThrow(() => K.parse(x));
     assert.equal(K.parse(x).ok, false);
   }
+});
+
+test('forward compatibility: a future cell kind and future keys survive import then export', () => {
+  const future = JSON.stringify({
+    schema: 'clackpad-keymap/1', future_top: { a: [1, 2] },
+    layers: [{ id: 'base', rows: null }, { id: 'fn', future_layer: 'x', rows: [['lt:base:A', 'to:base']] }],
+  });
+  const once = K.parse(future);
+  assert.equal(once.ok, true);
+  assert.equal(once.unknown, 1);
+  assert.equal(once.keymap.layers[1].rows[0][0].kind, 'unknown');
+  const twice = K.parse(once.canonical);
+  assert.equal(twice.canonical, once.canonical);
+  assert.ok(once.canonical.includes('lt:base:A') && once.canonical.includes('future_top') && once.canonical.includes('future_layer'));
+});
+
+test('an unknown cell resolves to itself (an inert key), and trans may fall through to one', () => {
+  const r = K.parse(JSON.stringify({ schema: 'clackpad-keymap/1', layers: [{ id: 'base', rows: null }, { id: 'fn', rows: [['txt:hi', 'to:base']] }] }));
+  assert.equal(K.resolve(r.keymap, 1, 0, 0).kind, 'unknown');
 });

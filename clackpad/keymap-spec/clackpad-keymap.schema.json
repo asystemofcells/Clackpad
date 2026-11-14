@@ -30,7 +30,7 @@
   },
   "definitions": {
     "cell": {
-      "description": "A string. '' no key; 'none' inert key; 'trans' the home layer's cell; A-Z a letter; any other single character typed literally; a token word (space bksp enter shift tools sym ctrl alt, or comma period question exclaim apostrophe colon semicolon hyphen at hash); 'mo:ID' 'tg:ID' 'to:ID' 'osl:ID' a layer switch. Anything else is repaired to ''.",
+      "description": "A string. '' no key; 'none' inert key; 'trans' the home layer's cell; A-Z a letter; any other single character typed literally; a token word (space bksp enter shift tools sym ctrl alt, or comma period question exclaim apostrophe colon semicolon hyphen at hash); 'mo:ID' 'tg:ID' 'to:ID' 'osl:ID' a layer switch. A well-formed cell of an unknown future kind (prefix:rest, prefix 2-6 lower-case letters, at most 64 characters, no spaces) is kept verbatim as an inert key. Anything else is repaired to ''. Unknown keys on the keymap and on a layer are kept (see docs/KEYMAP.md).",
       "type": "string"
     }
   }
