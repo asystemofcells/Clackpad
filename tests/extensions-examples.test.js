@@ -10,7 +10,7 @@ const root = path.join(__dirname, '..');
 const ext = path.join(root, 'extensions');
 const sdk = path.join(root, 'clackpad', 'extensions-sdk');
 const load = async () => ({ v: await import(path.join(sdk, 'validate.mjs')), p: await import(path.join(sdk, 'pack.mjs')) });
-const dirs = ['blackberry-style-frets', 'send-to-obsidian'];
+const dirs = ['raised-frets', 'send-to-obsidian'];
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
 for (const d of dirs) {
@@ -44,14 +44,14 @@ test('index.json matches the built packages and the catalog schema shape', async
   assert.deepEqual(ids, [...ids].sort());
   for (const e of idx.extensions) {
     const file = e.package.split('/').pop();
-    assert.equal(e.package, `https://raw.githubusercontent.com/mbaliga/clackpad-extensions/main/dist/${file}`);
+    assert.equal(e.package, `https://raw.githubusercontent.com/asystemofcells/clackpad-extensions/main/dist/${file}`);
     assert.equal(e.sha256, sha(fs.readFileSync(path.join(ext, 'dist', file))));
     assert.match(e.sha256, /^[0-9a-f]{64}$/);
     assert.ok(['official', 'community', 'fan-made'].includes(e.status));
     assert.equal(e.noncommercial, true);
     assert.ok(e.description.length <= 140 && e.name.length <= 40);
   }
-  assert.equal(idx.extensions.find((e) => e.id === 'dev.asystemofcells.frets.bbstyle').status, 'fan-made');
+  assert.equal(idx.extensions.find((e) => e.id === 'dev.asystemofcells.frets.raised').status, 'fan-made');
 });
 
 test('the validator understands the new template, append and surface rules', async () => {
@@ -61,7 +61,7 @@ test('the validator understands the new template, append and surface rules', asy
   assert.ok(errs((c) => { c.contributes.action[0].template = '{{#config.mode=new}}x'; }).some((e) => e.includes('never closed')));
   assert.ok(errs((c) => { c.contributes.action[0].appendWhen.in = ['nope']; }).some((e) => e.includes('is not an option')));
   assert.ok(errs((c) => { c.contributes.settingsPage.fields[3].default = '{{typed}}'; }).some((e) => e.includes('not allowed in an option template')));
-  const f = JSON.parse(fs.readFileSync(path.join(ext, 'blackberry-style-frets', 'extension.json'), 'utf8'));
+  const f = JSON.parse(fs.readFileSync(path.join(ext, 'raised-frets', 'extension.json'), 'utf8'));
   const lk = JSON.parse(JSON.stringify(f));
   lk.contributes.suggestionSurface[0].look = 'neon';
   assert.ok(v.validateManifest(lk).errors.some((e) => e.includes('must be plate or text')));

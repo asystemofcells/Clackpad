@@ -1,4 +1,4 @@
-# Fret suggestions (BB-style)
+# Raised frets
 
 A Clackpad extension that puts predicted words on the **fret bars** (the silver bars between key rows), inspired by the predictive-word-on-the-keyboard idea of classic physical-keyboard phones.
 
@@ -27,7 +27,7 @@ Clackpad's keyboard already knows which words are likely next. This extension on
 
 ## Install
 
-1. Get `dev.asystemofcells.frets.bbstyle-1.1.0.cpx` (from the catalog, or copy it to the phone).
+1. Get `dev.asystemofcells.frets.raised-1.1.0.cpx` (from the catalog, or copy it to the phone).
 2. Clackpad > Extensions > Browse (or From file), check the permission list, Install.
 3. Open the extension and switch it on. Installing never enables it.
 4. Adjust the options on the same screen. Switch it off (or "Safe mode: disable all") to get the stock frets back.

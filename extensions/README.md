@@ -1,10 +1,10 @@
 # Clackpad extensions
 
-Source packages, built `.cpx` files and the catalog index for the first externally installable [Clackpad](https://github.com/mbaliga/Clackpad) extensions. They are **not** part of the app: Clackpad downloads them only when you open Extensions > Browse.
+Source packages, built `.cpx` files and the catalog index for the first externally installable [Clackpad](https://github.com/asystemofcells/Clackpad) extensions. They are **not** part of the app: Clackpad downloads them only when you open Extensions > Browse.
 
 | Extension | Id | Status |
 |---|---|---|
-| [Fret suggestions (BB-style)](blackberry-style-frets/) | `dev.asystemofcells.frets.bbstyle` | fan-made, non-commercial |
+| [Raised frets](raised-frets/) | `dev.asystemofcells.frets.raised` | fan-made, non-commercial |
 | [Send to Obsidian](send-to-obsidian/) | `dev.asystemofcells.sendto.obsidian` | community, non-commercial |
 
 Both are independent, unofficial projects, not affiliated with any phone maker or with Obsidian (see each `NOTICE.md`). Code is MIT; the icons are original artwork.
@@ -24,9 +24,9 @@ build.sh            wrapper: ./build.sh, ./build.sh --check, ./build.sh --vendor
 
 ## Publishing this folder as `clackpad-extensions`
 
-The default catalog source in the app is `https://raw.githubusercontent.com/mbaliga/clackpad-extensions/main/index.json`, and each index entry points at `.../main/dist/<file>.cpx`. So the contents of this folder become the root of the `clackpad-extensions` repository:
+The default catalog source in the app is `https://raw.githubusercontent.com/asystemofcells/clackpad-extensions/main/index.json`, and each index entry points at `.../main/dist/<file>.cpx`. So the contents of this folder become the root of the `clackpad-extensions` repository:
 
-1. Create the empty repository `mbaliga/clackpad-extensions` on GitHub (public).
+1. Create the empty repository `asystemofcells/clackpad-extensions` on GitHub (public).
 2. From a Clackpad checkout: copy this folder's contents into a clone of it, then run `CLACKPAD=/path/to/Clackpad ./build.sh --vendor-sdk` so the repository carries its own copy of the validator and packer in `sdk/`.
 3. `./build.sh --check` must print OK (it fails if `dist/` or `index.json` is stale).
 4. Commit everything, including `dist/*.cpx` and `index.json`, and push to `main`.

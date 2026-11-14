@@ -19,7 +19,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The frets drawn from the REAL `extensions/blackberry-style-frets` package (installed, enabled, options changed through
+ * The frets drawn from the REAL `extensions/raised-frets` package (installed, enabled, options changed through
  * the store) at default options and at count 5 with both placements, portrait and landscape. Gated: `-Dskinparity=1`.
  * Writes `build/device-parity/examplefrets_*.png`.
  */
@@ -29,7 +29,7 @@ import org.robolectric.annotation.GraphicsMode
 class DeviceParityExampleFretsRenderTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val repo = listOf(File("../../extensions"), File("../extensions"), File("extensions")).first { File(it, "index.json").isFile }
-    private val id = "dev.asystemofcells.frets.bbstyle"
+    private val id = "dev.asystemofcells.frets.raised"
     private val words = listOf("through", "thoroughly", "the", "that", "international")
 
     @Before fun setUp() { Assume.assumeTrue(System.getProperty("skinparity") == "1") }

@@ -40,13 +40,13 @@ Read it first, then the files it points to. Anything marked "unverified" was not
   `docs/EXTENSIONS_CATALOG.md` (catalog schema `clackpad-catalog/1` and curation policy).
 - Code: `ExtensionManifest.kt`, `ExtensionPackage.kt`, `ExtensionStore.kt`, `ExtensionRegistry.kt`,
   `ExtensionPageActivity.kt`, `ExtensionPageBridge.kt`; fret styling in `FretSurface.kt`, `FretSuggestionModel.kt`.
-- Examples + tooling: `extensions/` (`blackberry-style-frets`, `send-to-obsidian`, `build.sh` with `--check`, `catalog.json`,
+- Examples + tooling: `extensions/` (`raised-frets`, `send-to-obsidian`, `build.sh` with `--check`, `catalog.json`,
   `index.json`, `dist/*.cpx`, `tools/`). `extensions/README.md` explains the build.
 - Delivery today: `.cpx` files are attached to the `apk-debug-latest` GitHub release by `build-apk-release.yml`.
   In the app, Browse shows "Catalog unavailable" because the public catalog repo does not exist yet.
 
 **Open items for project 2:**
-- Create the public catalog repo (planned name `mbaliga/clackpad-extensions`) with `index.json`; the app's Browse tab
+- Create the public catalog repo (planned name `asystemofcells/clackpad-extensions`) with `index.json`; the app's Browse tab
   reads it. This needs the owner to create the repo.
 - Studio for extensions: a web authoring UI that edits `extension.json`, validates against the same rules as
   `ExtensionManifest`/`ExtensionPackage` (share the schema, do not fork the rules), previews contributions, and exports a `.cpx`.
@@ -111,7 +111,7 @@ Settings switch, standalone `.cpkeymap.json` import, `Containment.Feature.KEYMAP
 byte-identical output); `create.mjs` scaffold; **Extension Studio** (`web-config/extension-studio.html`, built into the site by `build_studio.mjs`);
 `minClackpad` and version policy in EXTENSIONS.md; reviewer checklist [EXTENSIONS_REVIEW.md](EXTENSIONS_REVIEW.md); a CI workflow for the catalog repo
 (`extensions/.github/workflows/check.yml`).
-- *Still needs the owner:* create the public repository `mbaliga/clackpad-extensions` and publish `extensions/` into it (README there has the steps). Until
+- *Still needs the owner:* create the public repository `asystemofcells/clackpad-extensions` and publish `extensions/` into it (README there has the steps). Until
   then Browse shows "Catalog unavailable".
 - *Open:* contributions without a form (Tools tabs, settings page, fret styling, themes, i18n) are edited as JSON in the Studio; the app-side checks in
   `ExtensionManifest.kt`/`ExtensionPackage.kt` are the authority and were not re-run against the new Studio output on a device.

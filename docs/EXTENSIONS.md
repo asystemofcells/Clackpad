@@ -344,7 +344,7 @@ Without the tool: `cd my-ext && zip -r -X ../my.cpx . -x '.*'` (`extension.json`
 
 Review rules for what a maintainer checks (and what to check in your own package first) are in [EXTENSIONS_REVIEW.md](EXTENSIONS_REVIEW.md).
 
-The catalog is a static `index.json` (schema `clackpad-catalog/1`, see [EXTENSIONS_CATALOG.md](EXTENSIONS_CATALOG.md)). The default source is `https://raw.githubusercontent.com/mbaliga/clackpad-extensions/main/index.json`; users can point Clackpad at another URL under Extensions > Source.
+The catalog is a static `index.json` (schema `clackpad-catalog/1`, see [EXTENSIONS_CATALOG.md](EXTENSIONS_CATALOG.md)). The default source is `https://raw.githubusercontent.com/asystemofcells/clackpad-extensions/main/index.json`; users can point Clackpad at another URL under Extensions > Source.
 
 1. Host your `.cpx` at a stable `https` URL (a GitHub release asset works).
 2. `sha256sum my.cpx` (or the hash `pack.mjs` printed).
@@ -415,7 +415,7 @@ Clackpad does not ship third-party keyboard layouts, logos, fonts or sounds, and
 
 Two real extensions live in the repository's `extensions/` folder. They are **not** bundled in the app: they are built to `.cpx`, listed in `extensions/index.json` and meant to be published in the separate `clackpad-extensions` repository. `extensions/build.sh` validates, packs deterministically and regenerates the index; `ExampleExtensionsTest` installs the committed packages and checks what they do.
 
-### Example 1: Fret suggestions (BB-style) (`extensions/blackberry-style-frets`)
+### Example 1: Raised frets (`extensions/raised-frets`)
 
 A pure-configuration extension: no action, no tab, no page. It exists to show how an extension **styles** a host surface without ever seeing text.
 
