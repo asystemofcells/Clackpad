@@ -1187,43 +1187,29 @@ class NativeKeyboardView @JvmOverloads constructor(
     // null = off (the default): none of this runs and the board is today's board. Containment.Feature.KEYMAP trips it off
     // for the session if laying a layer out ever throws.
     private var keymap: KeymapModel.Keymap? = null
-    /** The layer left on by `to:`/`tg:` (0 = home). */
-    private var keymapLayer = 0
-    /** The layer a finger is holding with `mo:`, or -1. Wins over everything else while the finger is down. */
-    private var heldLayer = -1
-    /** The layer `osl:` armed for the next key only, or -1. */
-    private var oneShotLayer = -1
-    /** The pointer holding a `mo:` key, or -1: its release ends [heldLayer] whatever happened to the key list meanwhile. */
-    private var layerHoldPointerId = -1
+    /** Which layer is on and why (hold / one-shot / toggled): see [LayerState]. */
+    private val layerState = LayerState()
     /** True while the keys on screen are a non-home layer: glide typing is off there (its letters are not a word's path). */
     private var altLayerActive = false
 
     private fun activeKeymapLayer(): Int {
         val km = keymap ?: return 0
-        val i = if (heldLayer >= 0) heldLayer else if (oneShotLayer >= 0) oneShotLayer else keymapLayer
-        return if (i in km.layers.indices) i else 0
+        return layerState.active(km.layers.size)
     }
 
     /** Back to the home layer. Returns true if anything was on another layer. Callers that need the board redrawn call [relayout]. */
-    private fun resetKeymapLayers(): Boolean {
-        val was = keymapLayer != 0 || heldLayer >= 0 || oneShotLayer >= 0 || layerHoldPointerId >= 0
-        keymapLayer = 0; heldLayer = -1; oneShotLayer = -1; layerHoldPointerId = -1
-        return was
-    }
+    private fun resetKeymapLayers(): Boolean = layerState.reset()
 
     /** `mo:`: the layer comes on when the finger lands (after the touch event, so the key list is not swapped under it). */
     private fun beginHeldLayer(id: String, pointerId: Int) {
         val km = keymap ?: return
         val idx = KeymapModel.indexOf(km, id)
-        if (idx < 0 || layerHoldPointerId >= 0) return
-        layerHoldPointerId = pointerId
-        post { if (layerHoldPointerId == pointerId && heldLayer != idx) { heldLayer = idx; relayout() } }
+        if (idx < 0 || !layerState.beginHold(pointerId)) return
+        post { if (layerState.commitHold(pointerId, idx)) relayout() }
     }
 
     private fun endHeldLayer() {
-        if (layerHoldPointerId < 0) return
-        layerHoldPointerId = -1
-        if (heldLayer >= 0) { heldLayer = -1; relayout() }
+        if (layerState.endHold()) relayout()
     }
 
     /** A tapped [PortraitKeyPlan.Kind.ACTION] key (`mo:` already acted on touch-down). */
@@ -1235,21 +1221,16 @@ class NativeKeyboardView @JvmOverloads constructor(
                 val km = keymap ?: return
                 val colon = action.indexOf(':')
                 if (colon <= 0) return
-                val op = action.substring(0, colon)
                 val idx = KeymapModel.indexOf(km, action.substring(colon + 1))
                 if (idx < 0) return
-                when (op) {
-                    "to" -> { keymapLayer = idx; oneShotLayer = -1; relayout() }
-                    "tg" -> { keymapLayer = if (keymapLayer == idx) 0 else idx; oneShotLayer = -1; relayout() }
-                    "osl" -> { oneShotLayer = idx; relayout() }
-                }
+                if (layerState.fire(action.substring(0, colon), idx)) relayout()
             }
         }
     }
 
     /** After a typing key ran: a one-shot layer was for that key only. */
     private fun afterKeyFired(k: PortraitKeyPlan.KeySlot) {
-        if (oneShotLayer >= 0 && k.kind != PortraitKeyPlan.Kind.ACTION) { oneShotLayer = -1; relayout() }
+        if (layerState.afterKey(k.kind == PortraitKeyPlan.Kind.ACTION)) relayout()
     }
     /** True for exactly the [rebuildKeys] calls that actually laid the key
      *  grid out from [customGridRows] (i.e. not while [symLayer] is on — see
@@ -5613,7 +5594,7 @@ class NativeKeyboardView @JvmOverloads constructor(
                 val uxd = toDesignX(event.getX(pi)); val uyd = toDesignY(event.getY(pi))
                 if (id == railPointerId) { onRailUp(); return true }
                 // The finger that held a `mo:` key lifted: the layer goes, whatever else this release does.
-                if (id == layerHoldPointerId) endHeldLayer()
+                if (id == layerState.holdPointer) endHeldLayer()
                 // round-5/item1 — same "this pointer belongs to query mode"
                 // early-out as the ACTION_MOVE branch above.
                 if (id == searchPointerId) { onSearchUp(uxd, uyd); return true }
