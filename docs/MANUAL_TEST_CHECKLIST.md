@@ -2702,8 +2702,14 @@ physics are pinned by `FlingMathTest`, `ToolsTabClipFlingTest` and
 11. [ ] Already coasted before and should feel unchanged: Symbols (grid and
        category strip), Emoji, Stickers, Vernacular list.
 
-12. [ ] Layers (Settings > Keys & Layout > Layers keymap, with a keymap from the web Studio's Layers tab imported):
-       off by default and the board unchanged; switch on and the home layer looks as before; a `mo:` key shows its layer only
-       while held and a second finger can type on it; `tg:`/`to:` stay until the exit key; `osl:` lasts one key; hiding the
-       keyboard or starting a new field returns to home; glide typing is off on a non-home layer; TalkBack reads each layer key
-       and a click on a `mo:` key acts as next-key-only; a keymap with no way out is refused (the board keeps its layout).
+12. [ ] Layers (Settings > Keys & Layout > Layers keymap, with a keymap from the web Studio's Layers tab imported). Robolectric tests
+       already drive hold / toggle / one-shot / reset on hide / rollover across a layer change (`NativeKeyboardViewLayersTest`,
+       `LayerStateTest`), so this item is only what needs a person and a phone:
+       a. Fast two-thumb typing across a `mo:` key, releasing in sloppy order: nothing dropped, nothing doubled.
+       b. A normal sentence at full speed on the home layer with layers on: no change in feel; glide typing still works.
+       c. The lit look of a latched `tg:`/`to:` key and an armed `osl:` key reads clearly on your skin, and on one light-on-dark extreme.
+       d. TalkBack: every layer key reads sensibly, a click on a `mo:` key acts as next-key-only, and each layer change is announced.
+       e. Rotate to landscape and back, switch apps, hide and reopen the keyboard: always home (landscape keeps the live board).
+       f. A dense layer (10 by 5): is it usable, or only legal?
+       Not automated and not yet covered by a test: screen-reader click on `mo:`, glide being off on a non-home layer, the
+       Containment kill-switch fallback, reset on a new field.
