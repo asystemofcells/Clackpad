@@ -25,6 +25,7 @@
 window.ClackpadLayersPanel = (function () {
   'use strict';
   const K = window.ClackpadKeymap;
+  const ADV = window.ClackpadKeymapAdvice || null;
 
   const ERR = {
     too_large: 'Too large (over 32,768 characters).',
@@ -501,6 +502,8 @@ window.ClackpadLayersPanel = (function () {
     const layer = () => S.draft.layers[S.li];
     const newRow = (len, fill) => new Array(len).fill(fill);
     const homeRows = () => S.draft && S.draft.layers[0].rows;
+    /** The live board as explicit rows: the user's own keyboard layout (QWERTZ, Dvorak, ...), QWERTY if unknown. */
+    const liveHomeRows = () => (ADV ? ADV.liveRows(String(val('layout') || 'qwerty')) : clone(QWERTY));
     const fillFor = () => (S.li === 0 ? '' : (homeRows() ? 'trans' : 'none'));
     const layerLabel = id => { const l = S.draft.layers.find(x => x.id === id); return l ? (l.name || l.id) : id; };
     const TOKEN_LEGEND = { bksp: ['⌫', 'backspace'], enter: ['⏎', 'enter'], shift: ['⇧', 'shift'], space: ['␣', 'space'], tools: ['tools', 'tools'], sym: ['sym', 'symbols'], ctrl: ['ctrl', 'control'], alt: ['alt', 'alt'] };
@@ -995,7 +998,7 @@ window.ClackpadLayersPanel = (function () {
         box.appendChild(el('p', 'field-note', 'Home is your live keyboard. Make it a grid to place layer keys on it.'));
         const b = el('button', 'btn small primary', 'Edit the home layer as a grid'); b.type = 'button';
         b.setAttribute('data-km-act', 'edit-grid'); b.setAttribute('data-fk', 'act:edit-grid');
-        b.addEventListener('click', () => commit('Edit the home layer as a grid', () => { layer().rows = clone(QWERTY); S.sel = null; }, { structural: true }));
+        b.addEventListener('click', () => commit('Edit the home layer as a grid', () => { layer().rows = liveHomeRows(); S.sel = null; }, { structural: true }));
         box.appendChild(b);
         if (S.mode) box.appendChild(paintModeBar());
         return box;
@@ -1061,6 +1064,18 @@ window.ClackpadLayersPanel = (function () {
       box.appendChild(board);
       const nt = tx('p', 'field-note', '▽ transparent   ✕ disabled   dashed = no key'); nt.style.whiteSpace = 'pre-wrap'; box.appendChild(nt);
       if (dead) box.appendChild(tx('p', 'field-note', 'Some transparent keys have nothing under them on the home layer.'));
+      if (ADV && !homeRows() && S.li > 0 && ADV.transOverLive(S.draft).some(x => x.li === S.li)) {
+        box.appendChild(tx('p', 'field-note warn', 'Transparent keys do nothing while Home is your live keyboard. Convert it to a grid and they will use its keys.'));
+        const cv = tx('button', 'btn small', 'Convert the live keyboard to a grid'); cv.type = 'button';
+        cv.setAttribute('data-km-act', 'convert-live'); cv.setAttribute('data-fk', 'act:convert-live');
+        cv.addEventListener('click', () => commit('Convert the live keyboard to a grid', () => { S.draft.layers[0].rows = liveHomeRows(); }, { structural: true }));
+        box.appendChild(cv);
+      }
+      const sz = ADV && ADV.sizeAdvice(L.rows);
+      if (sz && (sz.tooShort || sz.tooNarrow)) {
+        box.appendChild(tx('p', 'field-note warn', 'On a 360 dp wide phone these keys come out about ' + sz.keyW + ' by ' + sz.keyH + ' dp' +
+          (sz.tooShort ? ' (fewer rows make taller keys)' : ' (fewer columns make wider keys)') + ', below a comfortable touch size (about 44 dp). It still works.'));
+      }
 
       // key and row tools
       const ctl = el('div', 'km-bar');
@@ -1111,7 +1126,7 @@ window.ClackpadLayersPanel = (function () {
       } else {
         const b = tx('button', 'btn small', 'Make Home a grid'); b.type = 'button';
         b.setAttribute('data-km-act', 'fix-homegrid'); b.setAttribute('data-fk', 'act:fix-homegrid');
-        b.addEventListener('click', () => commit('Edit the home layer as a grid', () => { S.draft.layers[0].rows = clone(QWERTY); }, { structural: true, focus: () => 'act:fix-reach' }));
+        b.addEventListener('click', () => commit('Edit the home layer as a grid', () => { S.draft.layers[0].rows = liveHomeRows(); }, { structural: true, focus: () => 'act:fix-reach' }));
         d.appendChild(b);
       }
       return d;
