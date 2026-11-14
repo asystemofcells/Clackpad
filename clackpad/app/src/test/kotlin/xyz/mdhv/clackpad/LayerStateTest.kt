@@ -88,6 +88,16 @@ class LayerStateTest {
         assertTrue(s.reset()); assertEquals(-1, s.holdPointer)
     }
 
+    @Test fun `a layer key is lit exactly while its layer is latched, armed or held`() {
+        val s = LayerState()
+        assertFalse(s.isLit("tg", 1)); assertFalse(s.isLit("osl", 1)); assertFalse(s.isLit("mo", 1))
+        s.fire("tg", 1); assertTrue(s.isLit("tg", 1)); assertTrue(s.isLit("to", 1)); assertFalse(s.isLit("tg", 2))
+        s.fire("osl", 2); assertTrue(s.isLit("osl", 2)); assertFalse(s.isLit("osl", 1))
+        s.beginHold(3); s.commitHold(3, 2); assertTrue(s.isLit("mo", 2))
+        s.endHold(); assertFalse(s.isLit("mo", 2))
+        assertFalse(s.isLit("zz", 1))
+    }
+
     @Test fun `an index past the end after a keymap change falls back to home`() {
         val s = LayerState()
         s.fire("to", 3); assertEquals(3, s.active(4))

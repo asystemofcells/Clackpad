@@ -193,6 +193,30 @@ class NativeKeyboardViewLayersTest {
         assertTrue(view.keyRectForTest { it.action.startsWith("mo:") } == null)
     }
 
+    // ── feedback (plan 1.5): a latched layer key is lit, and a layer change is announced ──
+
+    @Test fun `a toggled layer's key is lit while it is on and a one-shot key while armed`() {
+        val (view, _) = buildView()
+        assertFalse(view.keyLitForTest { it.action == "tg:fn" })
+        tap(view, action(view, "tg:fn"), 1_000L)
+        assertTrue("the tg: key of the layer that is on is lit", view.keyLitForTest { it.action == "tg:fn" })
+        tap(view, action(view, "tg:fn"), 2_000L)
+        assertFalse(view.keyLitForTest { it.action == "tg:fn" })
+        tap(view, action(view, "osl:fn"), 3_000L)
+        assertEquals("the board is already on the one-shot layer, which has no osl key", 1, view.activeLayerForTest)
+        tap(view, label(view, "1"), 4_000L)
+        assertFalse(view.keyLitForTest { it.action == "osl:fn" })
+    }
+
+    @Test fun `each layer change is announced by name and home is announced on return`() {
+        val (view, _) = buildView()
+        assertEquals(null, view.lastLayerAnnouncementForTest)
+        tap(view, action(view, "to:fn"), 1_000L)
+        assertEquals("Fn layer", view.lastLayerAnnouncementForTest)
+        tap(view, action(view, "to:base"), 2_000L)
+        assertEquals("Base layer", view.lastLayerAnnouncementForTest)
+    }
+
     // ── rollover across a layer change (plan 1.4): a key fires what it was when it was PRESSED ──
 
     @Test fun `a letter already down when mo lands still types on release`() {

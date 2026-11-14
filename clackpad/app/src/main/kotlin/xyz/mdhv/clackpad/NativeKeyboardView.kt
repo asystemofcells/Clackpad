@@ -1198,7 +1198,42 @@ class NativeKeyboardView @JvmOverloads constructor(
     private val carriedSlots = android.util.SparseArray<PortraitKeyPlan.KeySlot>()
     /** True only for the rebuild a layer change causes, so [rebuildKeys] knows to carry the in-flight presses. */
     private var layerChangeRebuild = false
-    private fun relayoutForLayer() { layerChangeRebuild = true; try { relayout() } finally { layerChangeRebuild = false } }
+    private fun relayoutForLayer() {
+        layerChangeRebuild = true
+        try { relayout() } finally { layerChangeRebuild = false }
+        announceLayerIfChanged()
+    }
+
+    /** The layer whose name was last announced; -1 until the first change. */
+    private var announcedLayer = -1
+    /** TEST-ONLY: the last layer announcement text (set whether or not a screen reader is on). */
+    internal var lastLayerAnnouncementForTest: String? = null; private set
+
+    /** Says which layer is on, through the accessibility channel, whenever it changes (docs/KEYMAP.md). */
+    private fun announceLayerIfChanged() {
+        val km = keymap ?: return
+        val i = layerState.active(km.layers.size)
+        if (i == announcedLayer) return
+        announcedLayer = i
+        val l = km.layers[i]
+        val text = context.getString(R.string.keymap_a11y_layer_active, l.name.ifEmpty { l.id })
+        lastLayerAnnouncementForTest = text
+        val am = context.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager
+        if (am?.isEnabled == true) announceForAccessibility(text)
+    }
+
+    /** Whether a layer key is drawn lit: its layer is the one left on, or its one-shot is armed, or it is held. */
+    private fun layerKeyLit(k: PortraitKeyPlan.KeySlot): Boolean {
+        if (k.kind != PortraitKeyPlan.Kind.ACTION) return false
+        val km = keymap ?: return false
+        val colon = k.action.indexOf(':')
+        if (colon <= 0) return false
+        val idx = KeymapModel.indexOf(km, k.action.substring(colon + 1))
+        return idx >= 0 && layerState.isLit(k.action.substring(0, colon), idx)
+    }
+
+    /** TEST-ONLY: whether the first live key matching [match] is drawn lit. */
+    internal fun keyLitForTest(match: (PortraitKeyPlan.KeySlot) -> Boolean): Boolean = keys.firstOrNull(match)?.let { layerKeyLit(it) } == true
     /** True while the keys on screen are a non-home layer: glide typing is off there (its letters are not a word's path). */
     private var altLayerActive = false
 
@@ -1208,7 +1243,7 @@ class NativeKeyboardView @JvmOverloads constructor(
     }
 
     /** Back to the home layer. Returns true if anything was on another layer. Callers that need the board redrawn call [relayout]. */
-    private fun resetKeymapLayers(): Boolean = layerState.reset()
+    private fun resetKeymapLayers(): Boolean { announcedLayer = -1; return layerState.reset() }
 
     /** `mo:`: the layer comes on when the finger lands (after the touch event, so the key list is not swapped under it). */
     private fun beginHeldLayer(id: String, pointerId: Int) {
@@ -4132,7 +4167,8 @@ class NativeKeyboardView @JvmOverloads constructor(
             drawSpaceKey(canvas, r, kind, k.col, k.right, pressed, legend, alt, iconRes, extraFilter, nowMs, ctrlHi)
             return
         }
-        keycapPainter.draw(canvas, r, kind, k.col, k.right, pressed, legend, alt, iconRes, shiftState != SHIFT_OFF, extraFilter, nowMs, ctrlHi)
+        // A latched layer key (tg:/to: on, osl: armed, mo: held) sits down, like a latched shift: the pressed look.
+        keycapPainter.draw(canvas, r, kind, k.col, k.right, pressed || layerKeyLit(k), legend, alt, iconRes, shiftState != SHIFT_OFF, extraFilter, nowMs, ctrlHi)
         if (shiftArmed) drawShiftKeyState(canvas, r, pressed)
     }
 
