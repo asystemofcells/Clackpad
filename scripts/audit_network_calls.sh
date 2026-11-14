@@ -97,7 +97,10 @@ pattern='HttpURLConnection|HttpsURLConnection|\.openConnection\(|\.openStream\(|
 #                        (1 MB catalog/page fetch, 5 MB package), no cookies or
 #                        credentials sent, host reported to NetworkAudit before
 #                        each request. Package bytes are verified against the
-#                        catalog's sha256 before anything is unpacked.
+#                        catalog's sha256 before anything is unpacked. Catalog
+#                        icons (CatalogIcons.kt, which has no network API of its own)
+#                        also go through it, only while Browse is open, only from the
+#                        catalog source's own host, PNG, 64 KB cap.
 #   NetworkAudit.kt    — P2.5's own debug-only audit-log object. Does NOT
 #                        itself call any network API; it only *documents* the
 #                        two sites above (and two ML Kit SDK-internal

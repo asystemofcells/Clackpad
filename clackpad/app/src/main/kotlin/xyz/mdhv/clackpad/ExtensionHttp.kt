@@ -17,6 +17,9 @@ sealed class TransportResult {
 /** The seam [CatalogClient] and the install-from-link path fetch through; tests substitute a fake. */
 fun interface ExtTransport {
     fun get(url: String, maxBytes: Int, onProgress: (Long) -> Unit): TransportResult
+
+    /** Like [get], but every hop, redirects included, must stay on [hosts]. Fakes that do not care inherit plain [get]. */
+    fun getFromHosts(url: String, maxBytes: Int, hosts: Set<String>): TransportResult = get(url, maxBytes) {}
 }
 
 /**
@@ -37,7 +40,7 @@ class ExtensionHttp(private val audit: (host: String) -> Unit = {}) : ExtTranspo
     override fun get(url: String, maxBytes: Int, onProgress: (Long) -> Unit): TransportResult = fetch(url, maxBytes, onProgress) { true }
 
     /** A sandboxed page's `net:<host>` fetch: every hop, redirects included, must stay on [hosts]. */
-    fun getFromHosts(url: String, maxBytes: Int, hosts: Set<String>): TransportResult = fetch(url, maxBytes, {}) { it in hosts }
+    override fun getFromHosts(url: String, maxBytes: Int, hosts: Set<String>): TransportResult = fetch(url, maxBytes, {}) { it in hosts }
 
     private fun fetch(url: String, maxBytes: Int, onProgress: (Long) -> Unit, hostOk: (String) -> Boolean): TransportResult {
         var current = url

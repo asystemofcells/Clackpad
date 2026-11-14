@@ -34,6 +34,12 @@ that runs in the keyboard.
   extension's own page that you enabled and that declared that exact host. Each
   is a plain HTTPS GET; nothing you typed is sent. Packages are checked against
   the catalog's SHA-256 before anything is unpacked.
+- **Icons.** While *Browse* (or an entry's detail) is open, the app downloads each
+  listed extension's icon from the catalog's own host, the same host as the catalog
+  file, and from nowhere else. Icons must be small PNG files (64 KB, 256 px at most);
+  anything else is ignored. They are cached on your device, so reopening *Browse*
+  does not download them again. Nothing is requested when Browse is closed, and
+  no screenshots are fetched.
 - An extension installs **switched off**; its permissions are shown at install
   and in its detail screen. It receives the text you typed **only when you tap
   its button** and it declared `typed:read`, and **never** from password,
