@@ -118,3 +118,15 @@ test('an unknown cell resolves to itself (an inert key), and trans may fall thro
   const r = K.parse(JSON.stringify({ schema: 'clackpad-keymap/1', layers: [{ id: 'base', rows: null }, { id: 'fn', rows: [['txt:hi', 'to:base']] }] }));
   assert.equal(K.resolve(r.keymap, 1, 0, 0).kind, 'unknown');
 });
+
+test('docs/samples/layers-test.cpkeymap.json (the device-test keymap) is valid and needs no repairs', () => {
+  const t = fs.readFileSync(path.join(__dirname, '..', 'docs/samples/layers-test.cpkeymap.json'), 'utf8');
+  const r = K.parse(t);
+  assert.equal(r.ok, true, String(r.error));
+  assert.equal(r.repairs, 0);
+  const ops = new Set();
+  for (const l of r.keymap.layers) if (l.rows) for (const row of l.rows) for (const a of row) if (a.kind === 'switch') ops.add(a.op);
+  assert.deepEqual([...ops].sort(), ['mo', 'osl', 'tg', 'to'], 'one of each layer operation');
+  const dense = r.keymap.layers.find(l => l.id === 'dense');
+  assert.equal(dense.rows.length, 5); assert.equal(Math.max(...dense.rows.map(x => x.length)), 10);
+});
