@@ -111,7 +111,7 @@ class ExampleExtensionsTest {
             assertTrue(e.noncommercial)
             val m = (ExtensionPackageReader.read(bytes, BuildConfig.VERSION_CODE) as PackageResult.Ok).pkg.manifest
             assertEquals(m.version, e.version); assertEquals(m.permissions.toSet(), e.permissions.toSet())
-            assertTrue(e.packageUrl.startsWith("https://raw.githubusercontent.com/asystemofcells/clackpad-extensions/main/dist/"))
+            assertTrue(e.packageUrl.startsWith("https://raw.githubusercontent.com/mbaliga/asystemofcells/main/extensions/clackpad/dist/"))
         }
         assertEquals("fan-made", r.entries.first { it.id == frets }.status)
     }

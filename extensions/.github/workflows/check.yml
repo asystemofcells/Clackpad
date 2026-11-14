@@ -1,4 +1,4 @@
-# Becomes the catalog repository's own workflow when this folder is published as asystemofcells/clackpad-extensions
+# Mirror of the website repository's extensions check (mbaliga/asystemofcells, .github/workflows/extensions.yml); kept here so the folder can be checked on its own.
 # (see README.md, "Publishing this folder"). It rebuilds every package and the index and fails if what is committed differs,
 # so a pull request cannot ship a stale index.json, a .cpx that does not match its source, or an invalid extension.
 name: check

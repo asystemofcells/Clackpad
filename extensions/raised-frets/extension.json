@@ -6,7 +6,7 @@
   "author": "A System of Cells",
   "description": "Predicted words on the fret bars, inspired by classic physical-keyboard phones. Unofficial, non-commercial fan project.",
   "minClackpad": 51,
-  "homepage": "https://github.com/asystemofcells/clackpad-extensions",
+  "homepage": "https://github.com/mbaliga/asystemofcells/tree/main/extensions/clackpad",
   "license": "MIT",
   "icon": "icon.png",
   "permissions": ["suggestions:surface"],

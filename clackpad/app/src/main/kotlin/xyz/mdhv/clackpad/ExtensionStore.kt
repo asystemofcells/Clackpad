@@ -102,7 +102,7 @@ class ExtensionStore(
     companion object {
         const val FAILURE_LIMIT = 5
         const val PREF_CATALOG_URL = "ext_catalog_url"
-        const val DEFAULT_CATALOG_URL = "https://raw.githubusercontent.com/asystemofcells/clackpad-extensions/main/index.json"
+        const val DEFAULT_CATALOG_URL = "https://raw.githubusercontent.com/mbaliga/asystemofcells/main/extensions/clackpad/index.json"
         private val ID_OK = Regex("[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+")
         const val SNAPSHOT = "snapshot.json"
         const val REGISTRY = "registry.json"

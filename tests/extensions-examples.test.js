@@ -44,7 +44,7 @@ test('index.json matches the built packages and the catalog schema shape', async
   assert.deepEqual(ids, [...ids].sort());
   for (const e of idx.extensions) {
     const file = e.package.split('/').pop();
-    assert.equal(e.package, `https://raw.githubusercontent.com/asystemofcells/clackpad-extensions/main/dist/${file}`);
+    assert.equal(e.package, `https://raw.githubusercontent.com/mbaliga/asystemofcells/main/extensions/clackpad/dist/${file}`);
     assert.equal(e.sha256, sha(fs.readFileSync(path.join(ext, 'dist', file))));
     assert.match(e.sha256, /^[0-9a-f]{64}$/);
     assert.ok(['official', 'community', 'fan-made'].includes(e.status));

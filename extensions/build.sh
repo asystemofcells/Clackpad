@@ -2,7 +2,7 @@
 # Validate, pack and regenerate the catalog index.
 #   ./build.sh                 validate each extension, write dist/*.cpx and index.json
 #   ./build.sh --check         change nothing; fail if dist/ or index.json is stale (use in CI)
-#   ./build.sh --vendor-sdk    copy the SDK from a Clackpad checkout into ./sdk (for a standalone clackpad-extensions repo)
+#   ./build.sh --vendor-sdk    copy the SDK from a Clackpad checkout into ./sdk
 #                              CLACKPAD=/path/to/Clackpad ./build.sh --vendor-sdk
 set -euo pipefail
 cd "$(dirname "$0")"

@@ -7,9 +7,8 @@ the keyboard, so what it can do is exactly what it declares.
 
 ## 1. Mechanical (the machine does it)
 
-- `node clackpad/extensions-sdk/validate.mjs my.cpx` passes. The catalog repository runs `./build.sh --check` on every pull request
-  (the workflow ships in `extensions/.github/workflows/check.yml`, so it becomes the repository's own when `extensions/` is published as
-  `clackpad-extensions`); a failing check is not reviewed further.
+- `node clackpad/extensions-sdk/validate.mjs my.cpx` passes. The website repository (`mbaliga/asystemofcells`) runs
+  `node extensions/tools/build.mjs clackpad --check` on every pull request that touches `extensions/`; a failing check is not reviewed further.
 - The entry's `sha256` is the file's hash, and its `id`, `name`, `version`, `author`, `description` and `permissions` equal the
   package's own (the app refuses a mismatch, so a wrong entry is a broken install, not just untidy).
 - `version` is higher than the previous entry's, and **no version number is re-used with different bytes**. Older `.cpx` files stay published.
