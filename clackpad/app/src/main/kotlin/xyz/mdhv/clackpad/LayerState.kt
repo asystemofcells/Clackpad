@@ -71,6 +71,17 @@ class LayerState {
         else -> false
     }
 
+    /**
+     * Whether a layer key `op:layer` should be drawn lit: a `tg:`/`to:` key while its layer is the one left on, an `osl:` key
+     * while it is armed, a `mo:` key while it is held. (A latched key sits down: the board draws it in the pressed look.)
+     */
+    fun isLit(op: String, layerIndex: Int): Boolean = when (op) {
+        "tg", "to" -> toggled == layerIndex
+        "osl" -> oneShot == layerIndex
+        "mo" -> held == layerIndex
+        else -> false
+    }
+
     /** After a typing key ran: a one-shot layer was for that key only. [wasLayerKey] keys (layer switches) do not spend it. */
     fun afterKey(wasLayerKey: Boolean): Boolean {
         if (oneShot >= 0 && !wasLayerKey) { oneShot = -1; return true }

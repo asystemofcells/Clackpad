@@ -872,4 +872,5 @@
     <string name="keymap_a11y_layer_tg">Toggle %1$s layer</string>
     <string name="keymap_a11y_layer_to">Switch to %1$s layer</string>
     <string name="keymap_a11y_layer_osl">%1$s layer for the next key</string>
+    <string name="keymap_a11y_layer_active">%1$s layer</string>
 </resources>
