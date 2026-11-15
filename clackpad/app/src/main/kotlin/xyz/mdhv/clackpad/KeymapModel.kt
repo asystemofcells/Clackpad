@@ -28,6 +28,11 @@ object KeymapModel {
     /** Raw text cap in UTF-16 units (not bytes, so Kotlin and JS agree on a lone surrogate). */
     const val MAX_CHARS = 32768
     const val MAX_NAME = 40
+    /** Forward compatibility: a well-formed cell or key this build does not understand is KEPT, not repaired. */
+    const val MAX_UNKNOWN_CELL = 64
+    const val MAX_EXTRAS = 16
+    const val MAX_EXTRA_CHARS = 4096
+    private const val MAX_EXTRA_DEPTH = 6
     const val MAX_LAYER_NAME = 24
     private const val MAX_DEPTH = 64
 
@@ -44,6 +49,10 @@ object KeymapModel {
 
     private val LAYER_ID = Regex("^[a-z][a-z0-9_-]{0,15}$")
     private val LAYER_CELL = Regex("^(mo|tg|to|osl):([a-z][a-z0-9_-]{0,15})$")
+    /** The reserved shape of a future cell kind: `lt:fn:A`, `txt:greeting`, `ext:id/action`. */
+    private val RESERVED_CELL = Regex("^([a-z]{2,6}):(.+)$")
+    private val EXTRA_KEY = Regex("^[A-Za-z_][A-Za-z0-9_-]{0,31}$")
+    private val INTEGER_LIKE = Regex("^[0-9]+$")
 
     /** What one cell does. */
     sealed class Action {
@@ -61,12 +70,22 @@ object KeymapModel {
         data class Token(val name: String) : Action()
         /** mo: layer while held. tg: toggle on/off. to: switch and stay. osl: next key only. */
         data class Switch(val op: String, val id: String) : Action()
+        /**
+         * A well-formed cell of a kind this build does not know (a later `/1` addition such as `lt:fn:A`). It is kept
+         * verbatim in the canonical text so an older app that imports and re-exports a newer file loses nothing, and
+         * it is drawn as an inert key.
+         */
+        data class Unknown(val text: String) : Action()
     }
 
     /** [rows] is null only on the first (home) layer: "use today's layout + geometry + custom grid". */
-    data class LayerDef(val id: String, val name: String, val rows: List<List<Action>>?)
+    data class LayerDef(
+        val id: String, val name: String, val rows: List<List<Action>>?,
+        /** Unknown per-layer keys, kept verbatim (see [MAX_EXTRAS]). */
+        val extras: Map<String, Any?> = emptyMap(),
+    )
 
-    data class Keymap(val name: String, val layers: List<LayerDef>)
+    data class Keymap(val name: String, val layers: List<LayerDef>, val extras: Map<String, Any?> = emptyMap())
 
     data class Result(
         val ok: Boolean,
@@ -74,11 +93,15 @@ object KeymapModel {
         val keymap: Keymap?,
         /** Cells that were not valid and became blanks. */
         val repairs: Int,
+        /** Well-formed cells of an unknown kind that were kept (not repairs). */
+        val unknown: Int,
+        /** Unknown keys or values that were too large, too many or not safely representable and were dropped. */
+        val dropped: Int,
         /** The canonical, compact JSON text of [keymap] (what gets stored); null when not [ok]. */
         val canonical: String?,
     )
 
-    private fun fail(code: String) = Result(false, code, null, 0, null)
+    private fun fail(code: String) = Result(false, code, null, 0, 0, 0, null)
 
     /** Code points a single-character cell may not be: controls, any space, zero-width and format characters, lone surrogates. */
     fun isBadCodePoint(cp: Int): Boolean =
@@ -92,6 +115,12 @@ object KeymapModel {
         if (s == "trans") return Action.Trans
         if (s in TOKENS || s in PUNC_TOKENS) return Action.Token(s)
         LAYER_CELL.matchEntire(s)?.let { return Action.Switch(it.groupValues[1], it.groupValues[2]) }
+        RESERVED_CELL.matchEntire(s)?.let { m ->
+            // A malformed mo:/tg:/to:/osl: is still a bad cell; any OTHER well-formed prefix is a future kind: keep it.
+            if (m.groupValues[1] in LAYER_OPS) return null
+            if (s.length > MAX_UNKNOWN_CELL || s.codePoints().anyMatch { isBadCodePoint(it) }) return null
+            return Action.Unknown(s)
+        }
         if (s.codePointCount(0, s.length) == 1) {
             val cp = s.codePointAt(0)
             if (isBadCodePoint(cp)) return null
@@ -109,6 +138,7 @@ object KeymapModel {
         is Action.Literal -> a.text
         is Action.Token -> a.name
         is Action.Switch -> "${a.op}:${a.id}"
+        is Action.Unknown -> a.text
     }
 
     /** Parses and validates [raw], repairing cells; see the class doc for the error codes. Never throws. */
@@ -130,7 +160,9 @@ object KeymapModel {
         val layersV = root["layers"] as? List<*> ?: return fail("layers_count")
         if (layersV.size < 1 || layersV.size > MAX_LAYERS) return fail("layers_count")
 
-        class Draft(val id: String, val name: String, val rows: List<List<Any?>>?)
+        var dropped = 0
+        val topExtras = collectExtras(root, setOf("schema", "name", "layers")) { dropped++ }
+        class Draft(val id: String, val name: String, val rows: List<List<Any?>>?, val extras: Map<String, Any?>)
         val drafts = ArrayList<Draft>()
         val ids = HashSet<String>()
         for ((i, lv) in layersV.withIndex()) {
@@ -144,7 +176,7 @@ object KeymapModel {
             val rowsV = l["rows"]
             if (rowsV == null) {
                 if (i != 0) return fail("rows_required")
-                drafts += Draft(id, lname, null)
+                drafts += Draft(id, lname, null, collectExtras(l, setOf("id", "name", "rows")) { dropped++ })
             } else {
                 val rl = rowsV as? List<*> ?: return fail("rows_shape")
                 if (rl.size < 1 || rl.size > MAX_ROWS) return fail("rows_shape")
@@ -154,11 +186,12 @@ object KeymapModel {
                     if (rr.size < 1 || rr.size > MAX_COLS) return fail("rows_shape")
                     rows += rr
                 }
-                drafts += Draft(id, lname, rows)
+                drafts += Draft(id, lname, rows, collectExtras(l, setOf("id", "name", "rows")) { dropped++ })
             }
         }
 
         var repairs = 0
+        var unknown = 0
         val layers = ArrayList<LayerDef>()
         for (d in drafts) {
             val rows = d.rows?.map { row ->
@@ -167,10 +200,10 @@ object KeymapModel {
                     // A layer switch must name an existing OTHER layer (tg to itself is the exit cell, so it stays).
                     val bad = a == null ||
                         (a is Action.Switch && (a.id !in ids || (a.id == d.id && a.op != "tg")))
-                    if (bad) { repairs++; Action.Blank } else a!!
+                    if (bad) { repairs++; Action.Blank } else { if (a is Action.Unknown) unknown++; a!! }
                 }
             }
-            layers += LayerDef(d.id, d.name, rows)
+            layers += LayerDef(d.id, d.name, rows, d.extras)
         }
 
         val home = layers[0]
@@ -189,8 +222,38 @@ object KeymapModel {
             if (!exit) return fail("no_exit")
         }
 
-        val km = Keymap(name, layers)
-        return Result(true, null, km, repairs, toJson(km))
+        val km = Keymap(name, layers, topExtras)
+        return Result(true, null, km, repairs, unknown, dropped, toJson(km))
+    }
+
+    /**
+     * The keys of [obj] that this build does not know, in encounter order, as long as each is safe to keep: a plain key
+     * name, at most [MAX_EXTRAS] of them, and a value that is JSON, at most [MAX_EXTRA_DEPTH] deep and [MAX_EXTRA_CHARS]
+     * long when written, built only from null, booleans, strings, whole numbers and arrays/objects whose keys are not
+     * integer-like (JavaScript would reorder those, and the two twins must write the same text). Anything else is dropped
+     * and reported through [onDrop].
+     */
+    private fun collectExtras(obj: Map<*, *>, known: Set<String>, onDrop: () -> Unit): Map<String, Any?> {
+        val out = LinkedHashMap<String, Any?>()
+        for ((k, v) in obj) {
+            val key = k as String
+            if (key in known) continue
+            if (!EXTRA_KEY.matches(key) || key == "__proto__" || out.size >= MAX_EXTRAS || !extraOk(v, 0) ||
+                MiniJson.write(v).length > MAX_EXTRA_CHARS) { onDrop(); continue }
+            out[key] = v
+        }
+        return out
+    }
+
+    private fun extraOk(v: Any?, depth: Int): Boolean {
+        if (depth > MAX_EXTRA_DEPTH) return false
+        return when (v) {
+            null, is Boolean, is String -> true
+            is Double -> v == Math.rint(v) && Math.abs(v) < 1e15
+            is List<*> -> v.all { extraOk(it, depth + 1) }
+            is Map<*, *> -> v.all { (k, x) -> k is String && !INTEGER_LIKE.matches(k) && k != "__proto__" && extraOk(x, depth + 1) }
+            else -> false
+        }
     }
 
     /** The canonical compact JSON of [km]: fixed key order, empty names omitted, every cell a string. */
@@ -200,12 +263,14 @@ object KeymapModel {
             m["id"] = l.id
             if (l.name.isNotEmpty()) m["name"] = l.name
             m["rows"] = l.rows?.map { row -> row.map { cellString(it) } }
+            for ((k, v) in l.extras) m[k] = v
             m
         }
         val root = LinkedHashMap<String, Any?>()
         root["schema"] = SCHEMA
         if (km.name.isNotEmpty()) root["name"] = km.name
         root["layers"] = layers
+        for ((k, v) in km.extras) root[k] = v
         return MiniJson.write(root)
     }
 

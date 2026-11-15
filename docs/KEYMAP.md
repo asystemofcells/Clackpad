@@ -47,9 +47,18 @@ Every cell is a string.
 | `to:ID` | switch to layer `ID` and stay |
 | `osl:ID` | layer `ID` for the **next key only** |
 
-Reserved for a later `/1` addition (an older app reads them as blank): chords, tap/hold, snippet and macro actions, extension actions.
+**Compatibility rule (keeps old apps safe).** A cell shaped `prefix:rest` (prefix 2 to 6 lower-case letters, at most 64 characters, no
+spaces or control characters) whose prefix is not `mo`, `tg`, `to` or `osl` is a **future cell kind** (chords, tap/hold, snippet, macro or
+extension actions are reserved for later `/1` additions). A build that does not know it keeps the cell **verbatim** in the canonical text,
+draws it as an inert key, and counts it as `unknown`, not as a repair. So a newer file imported and re-exported by an older app loses
+nothing. A malformed `mo:`/`tg:`/`to:`/`osl:` is still a bad cell and is blanked.
 
 ## Repairs and errors
+
+**Unknown keys are kept.** Keys this build does not know, at the top level and on a layer, are kept after the known keys, in the order they
+came, as long as each is safe: a plain key name (`[A-Za-z_][A-Za-z0-9_-]{0,31}`), at most 16 per object, a value of at most 4096 characters
+written, 6 levels deep, made of null, booleans, strings, whole numbers, arrays, and objects whose keys are not integer-like (JavaScript
+would reorder those). Anything else is dropped and counted as `dropped`. The 32768-character total still applies.
 
 A bad **cell** (unknown word, a layer that does not exist, `mo:`/`osl:`/`to:` of its own layer, a non-string) is never fatal: it becomes
 `""` and is counted. A bad **structure** is an error and the keymap is not used (the keyboard keeps the live board): `too_large`
