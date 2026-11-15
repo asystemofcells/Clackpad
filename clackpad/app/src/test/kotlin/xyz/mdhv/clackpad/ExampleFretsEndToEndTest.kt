@@ -19,7 +19,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * END TO END with the REAL `extensions/blackberry-style-frets` package: the built `.cpx` is installed through the store,
+ * END TO END with the REAL `extensions/raised-frets` package: the built `.cpx` is installed through the store,
  * enabled, its options changed through [ExtensionStore.setConfig] (what its Settings page does), and the keyboard view
  * then reloads the surface via `applyPrefs`. The placed fret model must follow the options: count 1..5, placement
  * (above-next-letter vs even), gesture (tap vs flick-up) and keep-strip. This is the path
@@ -32,7 +32,7 @@ class ExampleFretsEndToEndTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val prefs: SharedPreferences get() = app.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
     private val repo = listOf(File("../../extensions"), File("../extensions"), File("extensions")).first { File(it, "index.json").isFile }
-    private val id = "dev.asystemofcells.frets.bbstyle"
+    private val id = "dev.asystemofcells.frets.raised"
     private lateinit var store: ExtensionStore
     private var t = 5_000_000L
 

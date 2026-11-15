@@ -1,0 +1,37 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "clackpad-keymap/1",
+  "title": "Clackpad keymap (layers)",
+  "description": "Structure only, for editors and linters. The authoritative rules (cell grammar, layer references, the base-layer letter rule, the exit rule, repairs) are KeymapModel.kt and web-config/shared/keymap.js, pinned together by fixtures/cases.json. See docs/KEYMAP.md.",
+  "type": "object",
+  "required": ["schema", "layers"],
+  "properties": {
+    "schema": { "const": "clackpad-keymap/1" },
+    "name": { "type": "string", "maxLength": 40 },
+    "layers": {
+      "type": "array", "minItems": 1, "maxItems": 8,
+      "items": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,15}$" },
+          "name": { "type": "string", "maxLength": 24 },
+          "rows": {
+            "description": "null (or absent) is allowed on the FIRST layer only: it means the live board (layout + layout_geometry + custom_grid).",
+            "oneOf": [
+              { "type": "null" },
+              { "type": "array", "minItems": 1, "maxItems": 8,
+                "items": { "type": "array", "minItems": 1, "maxItems": 12, "items": { "$ref": "#/definitions/cell" } } }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "cell": {
+      "description": "A string. '' no key; 'none' inert key; 'trans' the home layer's cell; A-Z a letter; any other single character typed literally; a token word (space bksp enter shift tools sym ctrl alt, or comma period question exclaim apostrophe colon semicolon hyphen at hash); 'mo:ID' 'tg:ID' 'to:ID' 'osl:ID' a layer switch. Anything else is repaired to ''.",
+      "type": "string"
+    }
+  }
+}

@@ -243,6 +243,38 @@ this static preview — so editing it here only ever travels via
 export/import, never updates the iframe on the left. That is a real,
 by-design limitation of the browser context, not a missing Studio tab.
 
+## Layers tab (round 36)
+
+A QMK/VIA/Oryx-style keymap editor. Layer chips (plus an add-layer chip: blank, copy of this layer, or a starter) over a keyboard-shaped
+grid (ragged rows allowed; row and key add/remove controls). Select a key, then pick what it does from the docked key picker: **search**
+the catalog, or just **type** a character to assign it (this replaces the old "Any character" tab), or browse the groups (letters, digits,
+symbols, board keys and punctuation words, layer keys `mo`/`tg`/`to`/`osl`, blank/none/`trans`). The picker also has **Copy** (then tap
+keys to paste) and **Swap**. **Undo/Redo** cover every edit, and **Revert** returns to the last saved keymap. A layer that no key can reach
+shows an **unreachable-layer warning** (with the keys that would fix it). Two starting points: **Start from an example** (a home grid with a
+hold key to Fn) or **Import**; a home layer can also stay the live phone keyboard (`rows:null`). Format and rules:
+`docs/KEYMAP.md`. Code: `web-config/shared/layers-panel.js` (the tab) over `web-config/shared/keymap.js` (the validator, a twin of the app's
+`KeymapModel.kt`, pinned to it by `clackpad/keymap-spec/fixtures/cases.json`).
+
+- Every edit is validated; a **valid** keymap is stored canonical in the profile's `keymap_v1` pref (and `keymap_on` is the switch), an
+  **invalid** one is not stored and the reason is shown, so the last valid keymap is what exports.
+- Both prefs are `cfg:null` rows in `field-map.js` (like `app_profiles`): they travel with export/import only. The live `keyboard.html`
+  preview cannot draw layers, so **the grid is the preview**; a pixel-accurate native preview is the deferred `native-geom.js` project above.
+- **Export** writes the standalone `.cpkeymap.json` file the app's Settings Import accepts; **Import** reads one back.
+- `tests/studio-layers.test.js` drives the tab in Chromium when Playwright is installed (skipped otherwise).
+
+### Layers tab: DEFERRED (needs a schema or app change; not built in the web UI)
+
+Each item needs the change shown; none can be done in `layers-panel.js` alone.
+
+- **Layer colours / per-layer RGB**: a `color` field on a layer in the schema (`keymap.js`, `KeymapModel.kt`, fixtures) plus renderer support in the app.
+- **Per-key colours, custom key labels or icons**: a per-cell object grammar (cells are plain strings today) in both validators and the renderer.
+- **Tap/hold and double-tap keys, modified keys (e.g. Ctrl+C)**: a new cell grammar in `keymap.js` and `KeymapModel.kt`, plus tap-timing logic in the app (`docs/KEYMAP.md` lists these as reserved).
+- **TT (tap-toggle) and layer mod/lock keycodes**: new layer-op tokens in both validators and app handling of tap counts and locks.
+- **Combos and macros**: a new top-level section in the schema and an engine in the app (reserved in `docs/KEYMAP.md`).
+- **More than 8 layers (Oryx allows 32)**: raise `MAX_LAYERS` in `keymap.js` and `KeymapModel.kt` and update the fixtures.
+- **Revisions and share links**: need a server or account store, which conflicts with the on-device, no-network rule; not planned.
+- **Heatmap / typing training**: needs on-device key-press statistics from the app and an export path for them.
+
 ## Known limitations, phase by phase
 
 **Phase 1 — Studio configurator**

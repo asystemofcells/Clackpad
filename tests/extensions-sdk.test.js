@@ -84,3 +84,69 @@ test('minClackpad is checked against --host-version', async () => {
   assert.deepEqual(v.validatePath(hello, { hostVersion: 50 }), []);
   assert.ok(v.validatePath(hello, { hostVersion: 10 }).some((e) => e.includes('needs Clackpad build 50')));
 });
+
+// ---- Extension Studio support: the pure core, the shared zip writer, the scaffold, the template index ----
+
+test('validate-core.mjs is pure (no Node APIs), so the browser Extension Studio can import it', () => {
+  const code = (f) => fs.readFileSync(path.join(sdk, f), 'utf8').split('\n').map((l) => l.replace(/^\s*\/\/.*$/, '').replace(/\s\/\/ .*$/, '')).join('\n');
+  for (const f of ['validate-core.mjs', 'zip-core.mjs']) assert.doesNotMatch(code(f), /from\s+['"]node:|require\(|\bBuffer\b|process\./, f + ' must not use Node APIs');
+});
+
+test('the core validates plain Uint8Array files exactly like the Node wrapper', async () => {
+  const core = await import(path.join(sdk, 'validate-core.mjs'));
+  const v = await import(path.join(sdk, 'validate.mjs'));
+  const enc = new TextEncoder();
+  const m = JSON.parse(fs.readFileSync(path.join(hello, 'extension.json'), 'utf8'));
+  const files = new Map([['extension.json', enc.encode(JSON.stringify(m))]]);
+  for (const f of ['icon.png', 'pages/about.html', 'pages/about.css', 'pages/about.js']) files.set(f, new Uint8Array(fs.readFileSync(path.join(hello, f))));
+  assert.deepEqual(core.validateFiles(files), []);
+  files.delete('pages/about.html');
+  assert.deepEqual(core.validateFiles(files), v.validateFiles(new Map([...files].map(([k, d]) => [k, Buffer.from(d)]))));
+  assert.match(core.validateFiles(files).join('\n'), /about\.html/);
+  assert.equal(v.validateManifest, core.validateManifest, 'validate.mjs re-exports the core, it does not copy it');
+});
+
+test('zip-core: a stored zip is a valid package; with the same compressor it equals pack.mjs byte for byte', async () => {
+  const zlib = require('node:zlib');
+  const { buildZip, sortEntries } = await import(path.join(sdk, 'zip-core.mjs'));
+  const { v, p } = await load();
+  const entries = [];
+  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else entries.push({ name: path.relative(hello, f).split(path.sep).join('/'), data: fs.readFileSync(f) }); } };
+  walk(hello);
+  const stored = Buffer.from(buildZip(sortEntries(entries)));
+  const out = path.join(tmp(), 'stored.cpx'); fs.writeFileSync(out, stored);
+  assert.deepEqual(v.validatePath(out), [], 'a stored (uncompressed) package validates');
+  assert.deepEqual([...v.readZip(stored).keys()].sort(), entries.map((e) => e.name).sort());
+  const deflated = Buffer.from(buildZip(sortEntries(entries), (d) => zlib.deflateRawSync(d, { level: 9 })));
+  assert.ok(deflated.equals(p.zipFolder(hello)), 'same entries + same compressor = the same bytes as pack.mjs');
+});
+
+test('create.mjs scaffolds a package that validates, rejects a bad id before copying, and refuses a non-empty folder', async () => {
+  const { scaffold } = await import(path.join(sdk, 'create.mjs'));
+  const { v } = await load();
+  const d = path.join(tmp(), 'new');
+  assert.deepEqual(scaffold({ template: 'hello', dir: d, id: 'com.me.greeter', author: 'Me' }), []);
+  const m = JSON.parse(fs.readFileSync(path.join(d, 'extension.json'), 'utf8'));
+  assert.equal(m.id, 'com.me.greeter'); assert.equal(m.name, 'Greeter'); assert.equal(m.author, 'Me'); assert.equal(m.version, '1.0.0');
+  assert.ok(!('i18n' in m) && !('homepage' in m), 'the template\'s translations and homepage are not inherited');
+  assert.deepEqual(v.validatePath(d), []);
+  assert.throws(() => scaffold({ template: 'hello', dir: d, id: 'com.me.other' }), /not empty/);
+  const d2 = path.join(tmp(), 'bad');
+  assert.throws(() => scaffold({ template: 'hello', dir: d2, id: 'Bad Id' }), /^Error: id:/);
+  assert.ok(!fs.existsSync(d2), 'nothing was copied for a bad id');
+  assert.throws(() => scaffold({ template: 'nope', dir: d2, id: 'com.me.x' }), /unknown template/);
+  const t = path.join(tmp(), 'theme');
+  assert.deepEqual(scaffold({ template: 'theme', dir: t, id: 'com.me.night' }), []);
+});
+
+test('templates/index.json lists exactly the files of each template (the browser Studio loads templates from it)', () => {
+  const idx = JSON.parse(fs.readFileSync(path.join(sdk, 'templates', 'index.json'), 'utf8'));
+  const dirs = fs.readdirSync(path.join(sdk, 'templates'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort();
+  assert.deepEqual(Object.keys(idx).sort(), dirs);
+  for (const d of dirs) {
+    const found = [];
+    const walk = (x) => { for (const e of fs.readdirSync(x, { withFileTypes: true })) { const f = path.join(x, e.name); if (e.isDirectory()) walk(f); else found.push(path.relative(path.join(sdk, 'templates', d), f).split(path.sep).join('/')); } };
+    walk(path.join(sdk, 'templates', d));
+    assert.deepEqual(idx[d].files, found.sort(), d);
+  }
+});

@@ -3,7 +3,7 @@
 The catalog is one static file, `index.json`, schema `clackpad-catalog/1` (`clackpad/extensions-sdk/schemas/catalog.schema.json`). The app fetches it **only when the user opens Extensions > Browse** or taps *Check for updates*, never in the background.
 
 Default source (documented public source; the repository is created and owned by the maintainer):
-`https://raw.githubusercontent.com/mbaliga/clackpad-extensions/main/index.json`
+`https://raw.githubusercontent.com/mbaliga/asystemofcells/main/extensions/clackpad/index.json`
 The user can change it in Extensions > Source (for example to `asystemofcells.dev` later). If it cannot be reached the screen says "Catalog unavailable"; with no network, "Offline".
 
 ## Schema
@@ -58,6 +58,8 @@ An entry is accepted when all of these hold:
 4. **Honest naming**: no use of another company's name or logo as the extension's identity; imitation of a product's behaviour is `fan-made` and `noncommercial`, free, and described as unaffiliated.
 5. **No surprises**: the description says what it does; sandboxed pages do what the description says; any `net:` host is the service the description names.
 6. **Maintained**: a working homepage or repository and an author who can be contacted.
+
+How a maintainer actually checks each of these, permission by permission, is in [EXTENSIONS_REVIEW.md](EXTENSIONS_REVIEW.md).
 
 Removal: an entry may be removed without notice for malware, misleading naming, bundled third-party assets, or a takedown request from a rights holder. A removed entry stops appearing in Browse; already-installed copies keep working until the user removes them (the app never auto-updates or auto-removes).
 

@@ -4,17 +4,17 @@
   "updated": "2026-11-03",
   "extensions": [
     {
-      "id": "dev.asystemofcells.frets.bbstyle",
-      "name": "Fret suggestions (BB-style)",
+      "id": "dev.asystemofcells.frets.raised",
+      "name": "Raised frets",
       "version": "1.1.0",
       "author": "A System of Cells",
       "description": "Predicted words on the fret bars, inspired by classic physical-keyboard phones. Unofficial, non-commercial fan project.",
       "permissions": [
         "suggestions:surface"
       ],
-      "package": "https://raw.githubusercontent.com/mbaliga/clackpad-extensions/main/dist/dev.asystemofcells.frets.bbstyle-1.1.0.cpx",
-      "sha256": "9cb3b60e57735ed79775bd319a16d33a85edc4d885ef3a8afd937ed6612cab96",
-      "homepage": "https://github.com/mbaliga/clackpad-extensions",
+      "package": "https://raw.githubusercontent.com/mbaliga/asystemofcells/main/extensions/clackpad/dist/dev.asystemofcells.frets.raised-1.1.0.cpx",
+      "sha256": "721263cb9a11ac547c61750a30d855aa8dfe618cfb1fd376c71b09821948dbdc",
+      "homepage": "https://github.com/mbaliga/asystemofcells/tree/main/extensions/clackpad",
       "status": "fan-made",
       "noncommercial": true,
       "minClackpad": 51
@@ -31,9 +31,9 @@
         "folder:write",
         "uri:obsidian"
       ],
-      "package": "https://raw.githubusercontent.com/mbaliga/clackpad-extensions/main/dist/dev.asystemofcells.sendto.obsidian-1.0.0.cpx",
-      "sha256": "8ea4881fbaa9185683a8a60dd86e823f065c679a4292fa5cb872c33a2ed1885a",
-      "homepage": "https://github.com/mbaliga/clackpad-extensions",
+      "package": "https://raw.githubusercontent.com/mbaliga/asystemofcells/main/extensions/clackpad/dist/dev.asystemofcells.sendto.obsidian-1.0.0.cpx",
+      "sha256": "e8e933d0f387f00accebd7a34440829e1dcafca76c13a6c7c28f14dc09899115",
+      "homepage": "https://github.com/mbaliga/asystemofcells/tree/main/extensions/clackpad",
       "status": "community",
       "noncommercial": true,
       "minClackpad": 50

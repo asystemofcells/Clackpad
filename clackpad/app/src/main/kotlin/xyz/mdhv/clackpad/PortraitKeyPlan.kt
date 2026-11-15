@@ -108,7 +108,12 @@ object PortraitKeyPlan {
      * state machine the Trackpad Row's shift tile does (see
      * [NativeKeyboardView.onKeyDown]/[NativeKeyboardView.shiftDown]).
      */
-    enum class Kind { LETTER, BKSP, ENTER, SPACE, PUNC, SYM, ADAPTIVE, TOOLS, CURSOR_LEFT, WORD_LEFT, SHIFT }
+    /**
+     * ACTION (keymap layers, [KeymapModel]) — a key that types nothing itself. [KeySlot.action] says what it does: `""` is an
+     * inert key, `sym`/`ctrl`/`alt` run the board's own token of that name, and `mo:ID`/`tg:ID`/`to:ID`/`osl:ID` switch layer.
+     * Only [planKeymap] ever emits it.
+     */
+    enum class Kind { LETTER, BKSP, ENTER, SPACE, PUNC, SYM, ADAPTIVE, TOOLS, CURSOR_LEFT, WORD_LEFT, SHIFT, ACTION }
 
     /**
      * One laid-out key, design units, `right` mirrors `mkCPkey({right:...})`.
@@ -142,6 +147,8 @@ object PortraitKeyPlan {
          *  types the same way (its [label]); the board draws it with the letter cap of the key style so
          *  it matches the keys around it. False for every slot every other branch emits. */
         val gridCell: Boolean = false,
+        /** What a [Kind.ACTION] slot does (see [Kind.ACTION]); empty for every other kind. */
+        val action: String = "",
     )
 
     /**
@@ -334,6 +341,116 @@ object PortraitKeyPlan {
             }
         }
 
+        return out
+    }
+
+    /**
+     * KEYMAP LAYER (docs/KEYMAP.md) — the key slots of layer [layerIndex] of [km], laid out like [plan]'s custom-grid branch: the
+     * layer's rows are divided evenly over the area the three letter rows use ([PortraitGeometry.colX]`[0]`..`colX[9]+keyW`,
+     * [PortraitGeometry.r1Y]..`r3Y+r3H`), `colCount` the longest row, short rows leaving their trailing cells empty, adjacent
+     * `space` cells one wide bar. A cell is first resolved with [KeymapModel.resolve] (so `trans` shows the home layer's key).
+     *
+     * Cell to slot: a letter is [Kind.LETTER]; any other single character and the ten punctuation words are [Kind.PUNC] with
+     * [KeySlot.gridCell] (typed literally, wearing the letter cap, like a custom grid's punctuation cell); `space`/`bksp`/`enter`/`shift`/
+     * `tools` are their existing kinds; `none`, `sym`, `ctrl`, `alt` and the layer switches are [Kind.ACTION]. A blank is no key.
+     *
+     * The HOME layer (index 0) with explicit rows keeps [plan]'s promise that backspace, space and enter always exist: any of the
+     * three the grid did not place is appended at its fixed anchor. Other layers are exactly what the file says. The optional
+     * adaptive, number and punctuation rows are the user's own settings and are added the same way [plan] does.
+     */
+    fun planKeymap(
+        g: PortraitGeometry,
+        km: KeymapModel.Keymap,
+        layerIndex: Int,
+        adaptiveMode: String = "letters",
+    ): List<KeySlot> {
+        val out = ArrayList<KeySlot>(40)
+        if (g.adpRowH > 0) {
+            adaptiveChars(adaptiveMode).forEachIndexed { i, (p, a) ->
+                out += KeySlot(
+                    Kind.ADAPTIVE, 0, i, i, i >= 5,
+                    g.colX[i].toFloat(), g.adpY.toFloat(), g.keyW.toFloat(), g.adpRowH.toFloat(), p, a,
+                )
+            }
+        }
+        if (g.symRowH > 0) {
+            SYM_CHARS.forEachIndexed { i, ch ->
+                out += KeySlot(
+                    Kind.SYM, 0, i, i, i >= 5,
+                    g.colX[i].toFloat(), g.symY.toFloat(), g.keyW.toFloat(), g.symRowH.toFloat(), ch, SYM_ALT[i],
+                )
+            }
+        }
+
+        val rows = km.layers.getOrNull(layerIndex)?.rows
+        val placed = HashSet<Kind>(3)
+        if (rows != null && rows.isNotEmpty()) {
+            val colCount = rows.maxOf { it.size }
+            val rowCount = rows.size
+            val areaX0 = g.colX[0].toFloat()
+            val areaX1 = (g.colX[9] + g.keyW).toFloat()
+            val areaY0 = g.r1Y.toFloat()
+            val areaY1 = (g.r3Y + g.r3H).toFloat()
+            val colW = (areaX1 - areaX0) / colCount
+            val rowH = (areaY1 - areaY0) / rowCount
+            for (ri in 0 until rowCount) {
+                var col = 0
+                while (col < rows[ri].size) {
+                    val a = KeymapModel.resolve(km, layerIndex, ri, col)
+                    if (a == KeymapModel.Action.Blank) { col++; continue }
+                    val isSpace = a == KeymapModel.Action.Token("space")
+                    var span = 1
+                    if (isSpace) while (col + span < rows[ri].size &&
+                        KeymapModel.resolve(km, layerIndex, ri, col + span) == a) span++
+                    val right = (col + (span - 1) / 2.0) >= colCount / 2.0
+                    val x = areaX0 + col * colW
+                    val y = areaY0 + ri * rowH
+                    val w = colW * span
+                    fun slot(kind: Kind, label: String = "", gridCell: Boolean = false, action: String = "") =
+                        KeySlot(kind, ri, col, col, right, x, y, w, rowH, label, "", gridCell, action)
+                    when (a) {
+                        is KeymapModel.Action.Letter -> out += slot(Kind.LETTER, a.ch.toString())
+                        is KeymapModel.Action.Literal -> out += slot(Kind.PUNC, a.text, gridCell = true)
+                        KeymapModel.Action.None -> out += slot(Kind.ACTION)
+                        is KeymapModel.Action.Token -> when (a.name) {
+                            "space" -> { out += slot(Kind.SPACE); placed += Kind.SPACE }
+                            "bksp" -> { out += slot(Kind.BKSP); placed += Kind.BKSP }
+                            "enter" -> { out += slot(Kind.ENTER); placed += Kind.ENTER }
+                            "shift" -> out += slot(Kind.SHIFT)
+                            "tools" -> out += slot(Kind.TOOLS, "\u2318")
+                            "sym" -> out += slot(Kind.ACTION, "?123", action = "sym")
+                            "ctrl" -> out += slot(Kind.ACTION, "Ctrl", action = "ctrl")
+                            "alt" -> out += slot(Kind.ACTION, "Alt", action = "alt")
+                            else -> KeymapModel.PUNC_TOKENS[a.name]?.let { out += slot(Kind.PUNC, it, gridCell = true) }
+                        }
+                        is KeymapModel.Action.Switch -> {
+                            val target = km.layers.firstOrNull { it.id == a.id }
+                            val name = target?.name?.ifEmpty { null } ?: a.id
+                            out += slot(Kind.ACTION, name, action = "${a.op}:${a.id}")
+                        }
+                        // Blank was skipped above and resolve() never returns Trans.
+                        KeymapModel.Action.Blank, KeymapModel.Action.Trans -> {}
+                    }
+                    col += span
+                }
+            }
+        }
+        if (layerIndex == 0) {
+            if (Kind.BKSP !in placed)
+                out += KeySlot(Kind.BKSP, 1, 9, 9, true, g.colX[9].toFloat(), g.r2Y.toFloat(), g.keyW.toFloat(), g.r2H.toFloat(), "")
+            if (Kind.SPACE !in placed)
+                out += KeySlot(Kind.SPACE, 2, -1, -1, false, g.spX.toFloat(), g.spY.toFloat(), g.spW.toFloat(), g.spH.toFloat(), "")
+            if (Kind.ENTER !in placed)
+                out += KeySlot(Kind.ENTER, 2, 9, 9, true, g.colX[9].toFloat(), g.r3Y.toFloat(), g.keyW.toFloat(), g.r3H.toFloat(), "")
+        }
+        if (g.puncRowH > 0) {
+            for (i in PUNC_CHARS.indices) {
+                out += KeySlot(
+                    Kind.PUNC, 3, i, i, i >= 5,
+                    g.colX[i].toFloat(), g.puncY.toFloat(), g.keyW.toFloat(), g.puncRowH.toFloat(), PUNC_CHARS[i],
+                )
+            }
+        }
         return out
     }
 

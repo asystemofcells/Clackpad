@@ -1182,6 +1182,75 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  empty. Read fresh in [applyPrefs]; [rebuildKeys] is the only
      *  consumer, and only for the letters layer (see [usingCustomGrid]). */
     private var customGridRows: List<String> = emptyList()
+
+    // ── LAYERS (KeymapModel, docs/KEYMAP.md) ────────────────────────────────────────────────────────────────────────
+    // null = off (the default): none of this runs and the board is today's board. Containment.Feature.KEYMAP trips it off
+    // for the session if laying a layer out ever throws.
+    private var keymap: KeymapModel.Keymap? = null
+    /** The layer left on by `to:`/`tg:` (0 = home). */
+    private var keymapLayer = 0
+    /** The layer a finger is holding with `mo:`, or -1. Wins over everything else while the finger is down. */
+    private var heldLayer = -1
+    /** The layer `osl:` armed for the next key only, or -1. */
+    private var oneShotLayer = -1
+    /** The pointer holding a `mo:` key, or -1: its release ends [heldLayer] whatever happened to the key list meanwhile. */
+    private var layerHoldPointerId = -1
+    /** True while the keys on screen are a non-home layer: glide typing is off there (its letters are not a word's path). */
+    private var altLayerActive = false
+
+    private fun activeKeymapLayer(): Int {
+        val km = keymap ?: return 0
+        val i = if (heldLayer >= 0) heldLayer else if (oneShotLayer >= 0) oneShotLayer else keymapLayer
+        return if (i in km.layers.indices) i else 0
+    }
+
+    /** Back to the home layer. Returns true if anything was on another layer. Callers that need the board redrawn call [relayout]. */
+    private fun resetKeymapLayers(): Boolean {
+        val was = keymapLayer != 0 || heldLayer >= 0 || oneShotLayer >= 0 || layerHoldPointerId >= 0
+        keymapLayer = 0; heldLayer = -1; oneShotLayer = -1; layerHoldPointerId = -1
+        return was
+    }
+
+    /** `mo:`: the layer comes on when the finger lands (after the touch event, so the key list is not swapped under it). */
+    private fun beginHeldLayer(id: String, pointerId: Int) {
+        val km = keymap ?: return
+        val idx = KeymapModel.indexOf(km, id)
+        if (idx < 0 || layerHoldPointerId >= 0) return
+        layerHoldPointerId = pointerId
+        post { if (layerHoldPointerId == pointerId && heldLayer != idx) { heldLayer = idx; relayout() } }
+    }
+
+    private fun endHeldLayer() {
+        if (layerHoldPointerId < 0) return
+        layerHoldPointerId = -1
+        if (heldLayer >= 0) { heldLayer = -1; relayout() }
+    }
+
+    /** A tapped [PortraitKeyPlan.Kind.ACTION] key (`mo:` already acted on touch-down). */
+    private fun fireKeymapAction(action: String) {
+        when {
+            action.isEmpty() -> {}
+            action == "sym" || action == "ctrl" || action == "alt" -> handleFunctionToken(action)
+            else -> {
+                val km = keymap ?: return
+                val colon = action.indexOf(':')
+                if (colon <= 0) return
+                val op = action.substring(0, colon)
+                val idx = KeymapModel.indexOf(km, action.substring(colon + 1))
+                if (idx < 0) return
+                when (op) {
+                    "to" -> { keymapLayer = idx; oneShotLayer = -1; relayout() }
+                    "tg" -> { keymapLayer = if (keymapLayer == idx) 0 else idx; oneShotLayer = -1; relayout() }
+                    "osl" -> { oneShotLayer = idx; relayout() }
+                }
+            }
+        }
+    }
+
+    /** After a typing key ran: a one-shot layer was for that key only. */
+    private fun afterKeyFired(k: PortraitKeyPlan.KeySlot) {
+        if (oneShotLayer >= 0 && k.kind != PortraitKeyPlan.Kind.ACTION) { oneShotLayer = -1; relayout() }
+    }
     /** True for exactly the [rebuildKeys] calls that actually laid the key
      *  grid out from [customGridRows] (i.e. not while [symLayer] is on — see
      *  [rebuildKeys]'s own comment) — [altFor] reads this so a hand-authored
@@ -1812,6 +1881,10 @@ class NativeKeyboardView @JvmOverloads constructor(
         // empty list here always means "fall back to staggered" exactly like
         // activeGeometry() falling through to GEOMETRY_STAGGERED.
         customGridRows = if (layoutGeometryName == "custom") KbConfig.customGridRows(p) else emptyList()
+        // Layers: off unless the user turned them on and the stored keymap validates. A re-read starts from the home layer,
+        // so a changed layer list can never leave an index pointing past its end.
+        keymap = if (Containment.isDisabled(Containment.Feature.KEYMAP)) null else KbConfig.keymap(p)
+        resetKeymapLayers()
         capsOnKeys = p.getBoolean("caps_on_keys", true)
         autocap = p.getBoolean("autocap_on", true)
         popupOn = p.getBoolean("popup_on", true)
@@ -2071,6 +2144,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         primarySuggIndex = 0
         selectedWord = ""
         symLayer = false
+        resetKeymapLayers()
         shiftState = if (FieldCaps.wants(autocap, capsRequest, tail)) SHIFT_ON else SHIFT_OFF
         shiftHeld = false
         shiftDownWasLocked = false
@@ -2836,8 +2910,21 @@ class NativeKeyboardView @JvmOverloads constructor(
         // simplification, same spirit as keyboard.html's own landscape one
         // (see KbConfig.flattenCustomGridForLandscape's doc).
         val activeCustomRows = if (!symLayer) customGridRows.takeIf { it.isNotEmpty() } else null
-        usingCustomGrid = activeCustomRows != null
-        keys = if (theme.keyStyle == "katli") {
+        // Layers: a layer with explicit rows is laid out by [PortraitKeyPlan.planKeymap]; a home layer that is the live board
+        // (rows == null) falls through to the code below untouched. Never under ?123 or the katli lattice.
+        val km = keymap
+        val kmLayer = if (km != null && !symLayer && theme.keyStyle != "katli") activeKeymapLayer() else 0
+        val kmPlan: List<PortraitKeyPlan.KeySlot>? =
+            if (km != null && !symLayer && theme.keyStyle != "katli" && (kmLayer != 0 || km.layers[0].rows != null))
+                Containment.guard<List<PortraitKeyPlan.KeySlot>?>(Containment.Feature.KEYMAP, null) {
+                    PortraitKeyPlan.planKeymap(geometry, km, kmLayer, inputMode)
+                }
+            else null
+        altLayerActive = kmPlan != null && kmLayer != 0
+        usingCustomGrid = activeCustomRows != null || kmPlan != null
+        keys = if (kmPlan != null) {
+            kmPlan
+        } else if (theme.keyStyle == "katli") {
             // R8-10 — the diamond lattice replaces the ENTIRE letter block
             // with its own fixed six-row layout (see [PortraitKeyPlan.
             // planDiamond]'s own doc), never [KeyLayouts]/`?123`/a custom
@@ -3774,6 +3861,8 @@ class NativeKeyboardView @JvmOverloads constructor(
         // cases; only [popupSize] could theoretically reach this for one of
         // them, and none of the three ever arm a popup (see [armHolds]'s gate).
         PortraitKeyPlan.Kind.TOOLS, PortraitKeyPlan.Kind.CURSOR_LEFT, PortraitKeyPlan.Kind.WORD_LEFT -> CapKind.FN
+        // A keymap layer's switch / modifier / inert key: a plain function cap with its label (see [PortraitKeyPlan.Kind.ACTION]).
+        PortraitKeyPlan.Kind.ACTION -> CapKind.FN
         // A shift KEY (custom-grid "shift" token) is a modifier cap: it takes the same per-style
         // cap as backspace/enter (a flat "soft" function-key cap would look out of place among
         // candy/jelly blobs), with the arrow as its face — see [CapKind.SHIFT].
@@ -3993,6 +4082,8 @@ class NativeKeyboardView @JvmOverloads constructor(
         val legend = when (k.kind) {
             PortraitKeyPlan.Kind.LETTER -> displayChar(k)
             PortraitKeyPlan.Kind.PUNC, PortraitKeyPlan.Kind.SYM, PortraitKeyPlan.Kind.ADAPTIVE -> k.label
+            // Keymap layers only (the katli lattice never reaches here): the key's own label.
+            PortraitKeyPlan.Kind.TOOLS, PortraitKeyPlan.Kind.ACTION -> k.label.ifEmpty { null }
             else -> null
         }
         val alt = if (showAltGlyphs) altFor(k) else null
@@ -5521,6 +5612,8 @@ class NativeKeyboardView @JvmOverloads constructor(
                 val id = event.getPointerId(pi)
                 val uxd = toDesignX(event.getX(pi)); val uyd = toDesignY(event.getY(pi))
                 if (id == railPointerId) { onRailUp(); return true }
+                // The finger that held a `mo:` key lifted: the layer goes, whatever else this release does.
+                if (id == layerHoldPointerId) endHeldLayer()
                 // round-5/item1 — same "this pointer belongs to query mode"
                 // early-out as the ACTION_MOVE branch above.
                 if (id == searchPointerId) { onSearchUp(uxd, uyd); return true }
@@ -5614,7 +5707,7 @@ class NativeKeyboardView @JvmOverloads constructor(
                         val clean = abs(uxd - shiftKeyDownX) < slop && abs(uyd - shiftKeyDownY) < slop &&
                             keyAt(uxd, uyd) == ki
                         shiftUp(cancelled = !clean)
-                    } else if (!consumed) fireKey(k, uxd, uyd)
+                    } else if (!consumed) { fireKey(k, uxd, uyd); afterKeyFired(k) }
                 } else if (id == shiftKeyPointerId) {
                     // Defensive: a grid shift press whose key entry is gone (nothing in this class
                     // removes it, but a stuck "held" shift is the worst failure) ends as a cancel.
@@ -5631,6 +5724,7 @@ class NativeKeyboardView @JvmOverloads constructor(
                 fretPointerId = -1; fretFlickId = -1; fretSurface.pressed = -1
                 pointerKeys.clear()
                 releaseShiftKeyPress()
+                endHeldLayer()
                 // stage3/item C — keyboard.html's own hard-won touchcancel
                 // note (~14866-14874): a cancelled touch must drop the
                 // path/visited-keys/trail outright, or they silently prefix
@@ -6006,6 +6100,11 @@ class NativeKeyboardView @JvmOverloads constructor(
                 spaceBarFx.onPress(RectF(k.x, k.y, k.x + k.w, k.y + k.h))
             }
             PortraitKeyPlan.Kind.ENTER -> listener?.onFeedback("enter")
+            // `mo:` holds its layer for as long as the finger is down; every other action fires on release ([fireKey]).
+            PortraitKeyPlan.Kind.ACTION -> {
+                listener?.onFeedback("key")
+                if (k.action.startsWith("mo:")) beginHeldLayer(k.action.substring(3), pointerId)
+            }
             // A shift KEY (custom-grid cell) is pressed exactly like the Trackpad Row's shift tile
             // ([functionRowListener]'s onTokenDown): the real finger-down half of the caps state
             // machine, so tap / quick double-tap lock / tap-to-release / hold-and-chord all behave
@@ -6063,7 +6162,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         // Refusing to ARM (rather than only refusing to fire) also means no
         // trail is painted across the keys mid-search, which would read as a
         // gesture that is about to do something.
-        if (glideEnabled && k.kind == PortraitKeyPlan.Kind.LETTER && !multiTouchActive && !symLayer && !searchActive) {
+        if (glideEnabled && k.kind == PortraitKeyPlan.Kind.LETTER && !multiTouchActive && !symLayer && !altLayerActive && !searchActive) {
             glidePointerId = pointerId
             glideVisited.clear(); glideVisited.add(baseChar(k))
             glidePath.clear(); glidePath.add(GlidePoint(x.toDouble(), y.toDouble()))
@@ -6082,7 +6181,7 @@ class NativeKeyboardView @JvmOverloads constructor(
      */
     private fun armGlideFromGapDown(pointerId: Int, x: Float, y: Float) {
         // round-5/item1 — see the twin gate at the end of [onKeyDown].
-        if (!glideEnabled || symLayer || multiTouchActive || searchActive) return
+        if (!glideEnabled || symLayer || altLayerActive || multiTouchActive || searchActive) return
         if (glidePointerId >= 0) return
         if (y < geometry.caseTop) return
         val label = nearestGlideLetter(x, y) ?: return
@@ -6455,6 +6554,7 @@ class NativeKeyboardView @JvmOverloads constructor(
             // caret move, exactly what the edit overlay's own arrow cluster
             // sends for the same gesture.
             PortraitKeyPlan.Kind.TOOLS -> handleFunctionToken("tools")
+            PortraitKeyPlan.Kind.ACTION -> fireKeymapAction(k.action)
             PortraitKeyPlan.Kind.CURSOR_LEFT -> listener?.onEditCursor(-1, 0, false, "char")
             PortraitKeyPlan.Kind.WORD_LEFT -> listener?.onEditCursor(-1, 0, false, "word")
             // A real finger on a grid shift key never reaches here: its press/release run
@@ -7402,6 +7502,12 @@ class NativeKeyboardView @JvmOverloads constructor(
         keyLightFx.attach(context)
     }
 
+    /** Layers never outlive the keyboard being shown: hidden means home (the board is rebuilt when it is next shown). */
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility != View.VISIBLE && resetKeymapLayers()) relayout()
+    }
+
     override fun onDetachedFromWindow() {
         // MANDATORY: an orphaned repeat outliving the view is exactly the runaway
         // keyboard.html's DEL_MAX backstop exists to bound. Stop it at the source.
@@ -7519,6 +7625,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         PortraitKeyPlan.Kind.BKSP -> "Backspace"
         PortraitKeyPlan.Kind.ENTER -> enterLabel.replaceFirstChar { it.uppercase() }
         PortraitKeyPlan.Kind.TOOLS -> "Tools"
+        PortraitKeyPlan.Kind.ACTION -> keymapA11yLabel(k)
         PortraitKeyPlan.Kind.CURSOR_LEFT -> "Cursor left"
         PortraitKeyPlan.Kind.WORD_LEFT -> "Word left"
         // A shift KEY in a custom grid (see [PortraitKeyPlan.Kind.SHIFT]) speaks the
@@ -7546,7 +7653,28 @@ class NativeKeyboardView @JvmOverloads constructor(
         val cx = k.x + k.w / 2f
         val cy = k.y + k.h / 2f
         if (k.kind == PortraitKeyPlan.Kind.SPACE) spacePull.onDown(cx.toDouble(), cy.toDouble())
+        // A screen-reader click cannot hold a key down, so a `mo:` key acts as a one-shot layer for the next key.
+        if (k.kind == PortraitKeyPlan.Kind.ACTION && k.action.startsWith("mo:")) { fireKeymapAction("osl:" + k.action.substring(3)); return }
         fireKey(k, cx, cy)
+        afterKeyFired(k)
+    }
+
+    /** TalkBack's name for a keymap layer's [PortraitKeyPlan.Kind.ACTION] key: what a click on it does. */
+    private fun keymapA11yLabel(k: PortraitKeyPlan.KeySlot): String {
+        val a = k.action
+        return when {
+            a.isEmpty() -> context.getString(R.string.keymap_a11y_inert)
+            a == "sym" -> context.getString(R.string.keymap_a11y_sym)
+            a == "ctrl" -> context.getString(R.string.keymap_a11y_ctrl)
+            a == "alt" -> context.getString(R.string.keymap_a11y_alt)
+            else -> when (a.substringBefore(':')) {
+                "mo" -> context.getString(R.string.keymap_a11y_layer_mo, k.label)
+                "tg" -> context.getString(R.string.keymap_a11y_layer_tg, k.label)
+                "to" -> context.getString(R.string.keymap_a11y_layer_to, k.label)
+                "osl" -> context.getString(R.string.keymap_a11y_layer_osl, k.label)
+                else -> k.label.ifEmpty { context.getString(R.string.keymap_a11y_inert) }
+            }
+        }
     }
 
     /** Dispatches an [AccessibilityEvent] "from" one virtual key node —
