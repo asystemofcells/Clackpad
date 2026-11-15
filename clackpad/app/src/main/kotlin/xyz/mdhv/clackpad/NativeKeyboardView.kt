@@ -1189,6 +1189,16 @@ class NativeKeyboardView @JvmOverloads constructor(
     private var keymap: KeymapModel.Keymap? = null
     /** Which layer is on and why (hold / one-shot / toggled): see [LayerState]. */
     private val layerState = LayerState()
+    /**
+     * Keys that were DOWN when the layer changed, by pointer id. A key fires what it was when it was PRESSED (QMK's rule), so
+     * when a layer change replaces the key list under a finger, that finger's [KeySlot] is carried here and its release is
+     * dispatched from it. Only a layer change fills this; any other rebuild abandons the gesture, as it always did. Empty
+     * (and never read past an `isEmpty` check) whenever layers are off.
+     */
+    private val carriedSlots = android.util.SparseArray<PortraitKeyPlan.KeySlot>()
+    /** True only for the rebuild a layer change causes, so [rebuildKeys] knows to carry the in-flight presses. */
+    private var layerChangeRebuild = false
+    private fun relayoutForLayer() { layerChangeRebuild = true; try { relayout() } finally { layerChangeRebuild = false } }
     /** True while the keys on screen are a non-home layer: glide typing is off there (its letters are not a word's path). */
     private var altLayerActive = false
 
@@ -1205,11 +1215,11 @@ class NativeKeyboardView @JvmOverloads constructor(
         val km = keymap ?: return
         val idx = KeymapModel.indexOf(km, id)
         if (idx < 0 || !layerState.beginHold(pointerId)) return
-        post { if (layerState.commitHold(pointerId, idx)) relayout() }
+        post { if (layerState.commitHold(pointerId, idx)) relayoutForLayer() }
     }
 
     private fun endHeldLayer() {
-        if (layerState.endHold()) relayout()
+        if (layerState.endHold()) relayoutForLayer()
     }
 
     /** A tapped [PortraitKeyPlan.Kind.ACTION] key (`mo:` already acted on touch-down). */
@@ -1223,14 +1233,14 @@ class NativeKeyboardView @JvmOverloads constructor(
                 if (colon <= 0) return
                 val idx = KeymapModel.indexOf(km, action.substring(colon + 1))
                 if (idx < 0) return
-                if (layerState.fire(action.substring(0, colon), idx)) relayout()
+                if (layerState.fire(action.substring(0, colon), idx)) relayoutForLayer()
             }
         }
     }
 
     /** After a typing key ran: a one-shot layer was for that key only. */
     private fun afterKeyFired(k: PortraitKeyPlan.KeySlot) {
-        if (layerState.afterKey(k.kind == PortraitKeyPlan.Kind.ACTION)) relayout()
+        if (layerState.afterKey(k.kind == PortraitKeyPlan.Kind.ACTION)) relayoutForLayer()
     }
     /** True for exactly the [rebuildKeys] calls that actually laid the key
      *  grid out from [customGridRows] (i.e. not while [symLayer] is on — see
@@ -2690,6 +2700,12 @@ class NativeKeyboardView @JvmOverloads constructor(
         RectF(it.left * scale + xOffset, it.top * scale, it.right * scale + xOffset, it.bottom * scale)
     }
 
+    /** TEST-ONLY: the layer on screen (0 = home). */
+    internal val activeLayerForTest: Int get() = activeKeymapLayer()
+    /** TEST-ONLY: the DESIGN-unit rect of the first live key matching [match], or null. */
+    internal fun keyRectForTest(match: (PortraitKeyPlan.KeySlot) -> Boolean): RectF? =
+        keys.firstOrNull(match)?.let { RectF(it.x, it.y, it.x + it.w, it.y + it.h) }
+
     /** TEST-ONLY: a live letter key's DESIGN-unit rect (case-insensitive), once
      *  [applyPrefs] has run — for driving [simulateKeyPressForTest] against the
      *  real geometry. */
@@ -2868,6 +2884,17 @@ class NativeKeyboardView @JvmOverloads constructor(
         // index into the old one. Abandon the gesture rather than let a release
         // fire whatever happens to sit at that index in the new layout (a layer
         // switch or a settings change with a second finger down).
+        if (layerChangeRebuild) {
+            // A layer change: the fingers still down keep the key they pressed (not shift: releaseShiftKeyPress() below ends it;
+            // not a long press that already typed its alternate, nor a backspace that already repeated: those are spent).
+            for (i in 0 until pointerKeys.size()) {
+                val id = pointerKeys.keyAt(i)
+                val slot = keys.getOrNull(pointerKeys.valueAt(i)) ?: continue
+                if (slot.kind == PortraitKeyPlan.Kind.SHIFT || consumedPointers.get(id, false) ||
+                    (slot.kind == PortraitKeyPlan.Kind.BKSP && delRepeated)) continue
+                carriedSlots.put(id, slot)
+            }
+        } else carriedSlots.clear()
         cancelAllHolds()
         pointerKeys.clear()
         releaseShiftKeyPress()
@@ -5668,7 +5695,13 @@ class NativeKeyboardView @JvmOverloads constructor(
                 // [tryFireAltGesture]'s own doc).
                 val altGestureFired = !fretFlick && !hadRealGlide && !glideFired && tryFireAltGesture(id, uxd, uyd)
                 val ki = pointerKeys.get(id, -1)
-                if (ki >= 0 && ki < keys.size) {
+                val carried = if (carriedSlots.size() > 0) carriedSlots.get(id) else null
+                if (carried != null) carriedSlots.remove(id)
+                if (carried != null && ki < 0) {
+                    // This finger pressed a key before a layer change replaced the key list: it fires that key now.
+                    cancelHolds(id)
+                    if (!(glideFired || hadRealGlide || altGestureFired || fretFlick)) { fireKey(carried, uxd, uyd); afterKeyFired(carried) }
+                } else if (ki >= 0 && ki < keys.size) {
                     val k = keys[ki]
                     // Both "already dealt with" cases must be read BEFORE
                     // cancelHolds(): a long press already typed the alt
@@ -5704,6 +5737,7 @@ class NativeKeyboardView @JvmOverloads constructor(
                 cancelAllHolds()
                 fretPointerId = -1; fretFlickId = -1; fretSurface.pressed = -1
                 pointerKeys.clear()
+                carriedSlots.clear()
                 releaseShiftKeyPress()
                 endHeldLayer()
                 // stage3/item C — keyboard.html's own hard-won touchcancel
