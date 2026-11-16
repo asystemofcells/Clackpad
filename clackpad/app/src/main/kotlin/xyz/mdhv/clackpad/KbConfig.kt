@@ -427,6 +427,17 @@ object KbConfig {
      * so a caller can treat "empty" as "fall back to staggered" uniformly,
      * exactly like activeGeometry() falling through to GEOMETRY_STAGGERED.
      */
+    /**
+     * The layers keymap ([KeymapModel], docs/KEYMAP.md) when the user turned it on AND the stored text validates, else null
+     * (the board then draws today's layout untouched). Keys are literals here so scripts/gen_pref_types.py finds them.
+     */
+    fun keymap(p: SharedPreferences): KeymapModel.Keymap? {
+        if (!p.getBoolean("keymap_on", false)) return null
+        val raw = p.getString("keymap_v1", "") ?: ""
+        if (raw.isBlank()) return null
+        return KeymapModel.parse(raw).keymap
+    }
+
     fun customGridRows(p: SharedPreferences): List<String> {
         val raw = p.getString("custom_grid", "") ?: ""
         if (raw.isBlank()) return emptyList()

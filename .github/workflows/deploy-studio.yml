@@ -41,6 +41,7 @@ on:
       - 'claude/**'
     paths:
       - 'web-config/**'
+      - 'clackpad/extensions-sdk/**'
       - 'clackpad/app/src/main/assets/keyboard.html'
       - 'scripts/build_studio.mjs'
       - '.github/workflows/deploy-studio.yml'

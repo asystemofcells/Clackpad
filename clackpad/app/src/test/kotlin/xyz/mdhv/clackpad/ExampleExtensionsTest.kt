@@ -44,7 +44,7 @@ class ExampleExtensionsTest {
     private lateinit var store: ExtensionStore
 
     private val repo = listOf(File("../../extensions"), File("../extensions"), File("extensions")).first { File(it, "index.json").isFile }
-    private val frets = "dev.asystemofcells.frets.bbstyle"
+    private val frets = "dev.asystemofcells.frets.raised"
     private val obsidian = "dev.asystemofcells.sendto.obsidian"
     private val vaultUri = "content://com.android.externalstorage.documents/tree/primary%3ADocuments%2FMyVault"
 
@@ -111,7 +111,7 @@ class ExampleExtensionsTest {
             assertTrue(e.noncommercial)
             val m = (ExtensionPackageReader.read(bytes, BuildConfig.VERSION_CODE) as PackageResult.Ok).pkg.manifest
             assertEquals(m.version, e.version); assertEquals(m.permissions.toSet(), e.permissions.toSet())
-            assertTrue(e.packageUrl.startsWith("https://raw.githubusercontent.com/mbaliga/clackpad-extensions/main/dist/"))
+            assertTrue(e.packageUrl.startsWith("https://raw.githubusercontent.com/mbaliga/asystemofcells/main/extensions/clackpad/dist/"))
         }
         assertEquals("fan-made", r.entries.first { it.id == frets }.status)
     }

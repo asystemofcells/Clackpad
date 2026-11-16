@@ -862,4 +862,15 @@
     <string name="numpad_haptic_click">Click</string>
     <string name="numpad_haptic_thock">Thock</string>
     <string name="numpad_preview_desc">Keypad preview. Tap a key to try the haptics.</string>
+    <string name="s_layers_keymap">Layers keymap</string>
+    <string name="s_keymap_imported">Layers imported and switched on.</string>
+    <string name="keymap_a11y_inert">Unassigned key</string>
+    <string name="keymap_a11y_sym">Symbols</string>
+    <string name="keymap_a11y_ctrl">Control</string>
+    <string name="keymap_a11y_alt">Alt</string>
+    <string name="keymap_a11y_layer_mo">%1$s layer, next key only</string>
+    <string name="keymap_a11y_layer_tg">Toggle %1$s layer</string>
+    <string name="keymap_a11y_layer_to">Switch to %1$s layer</string>
+    <string name="keymap_a11y_layer_osl">%1$s layer for the next key</string>
+    <string name="keymap_a11y_layer_active">%1$s layer</string>
 </resources>

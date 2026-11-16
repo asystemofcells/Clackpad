@@ -29,7 +29,7 @@ that runs in the keyboard.
 - **No network use in the background, ever.** The only network requests are ones
   you start: opening *Browse* (fetches one public `index.json` from the catalog
   source shown under *Source*, by default
-  `raw.githubusercontent.com/mbaliga/clackpad-extensions`), tapping *Check for
+  `raw.githubusercontent.com/mbaliga/asystemofcells/main/extensions/clackpad`), tapping *Check for
   updates*, pasting a link under *From link*, or tapping a button in an
   extension's own page that you enabled and that declared that exact host. Each
   is a plain HTTPS GET; nothing you typed is sent. Packages are checked against

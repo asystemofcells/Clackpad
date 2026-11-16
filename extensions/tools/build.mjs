@@ -1,16 +1,21 @@
 #!/usr/bin/env node
 // Validate every extension folder, pack it deterministically into dist/<id>-<version>.cpx and regenerate index.json.
-//   node tools/build.mjs            write dist/ and index.json
-//   node tools/build.mjs --check    change nothing; exit 1 if dist/ or index.json is out of date
+//   node tools/build.mjs [app]            write dist/ and index.json
+//   node tools/build.mjs [app] --check    change nothing; exit 1 if dist/ or index.json is out of date
+// `app` is a sub-folder holding catalog.json + the extension folders (the website repo keeps one per app: extensions/clackpad/).
+// Without it the folder above tools/ is the app (the layout used inside the Clackpad repo).
 // The SDK (validate.mjs, pack.mjs) is found in $CLACKPAD_SDK, ./sdk, or ../clackpad/extensions-sdk (inside the Clackpad repo).
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const toolsRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const appArg = process.argv.slice(2).find((a) => !a.startsWith('--'));
+const root = appArg ? path.join(toolsRoot, appArg) : toolsRoot;
+if (!fs.existsSync(path.join(root, 'catalog.json'))) { console.error(`no catalog.json in ${root}`); process.exit(2); }
 const check = process.argv.includes('--check');
-const sdk = [process.env.CLACKPAD_SDK, path.join(root, 'sdk'), path.join(root, '..', 'clackpad', 'extensions-sdk')]
+const sdk = [process.env.CLACKPAD_SDK, path.join(toolsRoot, 'sdk'), path.join(toolsRoot, '..', 'clackpad', 'extensions-sdk')]
   .filter(Boolean).find((d) => fs.existsSync(path.join(d, 'validate.mjs')) && fs.existsSync(path.join(d, 'pack.mjs')));
 if (!sdk) { console.error('Clackpad SDK not found: set CLACKPAD_SDK or run ./build.sh --vendor-sdk'); process.exit(2); }
 const { validatePath } = await import(pathToFileURL(path.join(sdk, 'validate.mjs')).href);

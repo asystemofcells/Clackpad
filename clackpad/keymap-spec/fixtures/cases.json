@@ -1,0 +1,1902 @@
+{
+ "schema": "clackpad-keymap-fixtures/1",
+ "about": "Shared by tests/keymap.test.js and KeymapModelTest.kt. `input` is a JSON value, `raw` literal text, `raw_repeat` prefix+open*count+close*count+suffix. `expect` is exact.",
+ "cases": [
+  {
+   "name": "minimal home layer",
+   "note": "rows null = the live board",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "error": null,
+    "repairs": 0,
+    "canonical": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\",\"rows\":null}]}"
+   }
+  },
+  {
+   "name": "starter keymap",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "name": "",
+    "layers": [
+     {
+      "id": "base",
+      "name": "Base",
+      "rows": null
+     },
+     {
+      "id": "fn",
+      "name": "Fn",
+      "rows": [
+       [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "0"
+       ],
+       [
+        "!",
+        "@",
+        "#",
+        "$",
+        "%",
+        "^",
+        "&",
+        "*",
+        "(",
+        ")"
+       ],
+       [
+        "trans",
+        "trans",
+        "trans",
+        "trans",
+        "trans",
+        "trans",
+        "trans",
+        "trans",
+        "tg:fn",
+        "bksp"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "error": null,
+    "repairs": 0,
+    "canonical": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\",\"name\":\"Base\",\"rows\":null},{\"id\":\"fn\",\"name\":\"Fn\",\"rows\":[[\"1\",\"2\",\"3\",\"4\",\"5\",\"6\",\"7\",\"8\",\"9\",\"0\"],[\"!\",\"@\",\"#\",\"$\",\"%\",\"^\",\"&\",\"*\",\"(\",\")\"],[\"trans\",\"trans\",\"trans\",\"trans\",\"trans\",\"trans\",\"trans\",\"trans\",\"tg:fn\",\"bksp\"]]}]}"
+   }
+  },
+  {
+   "name": "names kept, empty names dropped",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "name": "Mine",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null,
+      "name": "Base"
+     },
+     {
+      "id": "fn",
+      "rows": [
+       [
+        "1",
+        "2",
+        "3"
+       ],
+       [
+        "trans",
+        "tg:fn",
+        "bksp"
+       ]
+      ],
+      "name": ""
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "error": null,
+    "repairs": 0,
+    "canonical": "{\"schema\":\"clackpad-keymap/1\",\"name\":\"Mine\",\"layers\":[{\"id\":\"base\",\"name\":\"Base\",\"rows\":null},{\"id\":\"fn\",\"rows\":[[\"1\",\"2\",\"3\"],[\"trans\",\"tg:fn\",\"bksp\"]]}]}"
+   }
+  },
+  {
+   "name": "explicit base with all 26 letters",
+   "note": "rows may be ragged and hold tokens",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": [
+       [
+        "Q",
+        "W",
+        "E",
+        "R",
+        "T",
+        "Y",
+        "U",
+        "I",
+        "O",
+        "P"
+       ],
+       [
+        "A",
+        "S",
+        "D",
+        "F",
+        "G",
+        "H",
+        "J",
+        "K",
+        "L",
+        "bksp"
+       ],
+       [
+        "Z",
+        "X",
+        "C",
+        "V",
+        "B",
+        "N",
+        "M",
+        "shift",
+        "space",
+        "enter"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "error": null,
+    "repairs": 0,
+    "canonical": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\",\"rows\":[[\"Q\",\"W\",\"E\",\"R\",\"T\",\"Y\",\"U\",\"I\",\"O\",\"P\"],[\"A\",\"S\",\"D\",\"F\",\"G\",\"H\",\"J\",\"K\",\"L\",\"bksp\"],[\"Z\",\"X\",\"C\",\"V\",\"B\",\"N\",\"M\",\"shift\",\"space\",\"enter\"]]}]}"
+   }
+  },
+  {
+   "name": "ragged rows keep their positions",
+   "note": "letters are free on non-base layers",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     },
+     {
+      "id": "nav",
+      "rows": [
+       [
+        "to:base"
+       ],
+       [
+        "",
+        "",
+        "A"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "error": null,
+    "repairs": 0,
+    "canonical": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\",\"rows\":null},{\"id\":\"nav\",\"rows\":[[\"to:base\"],[\"\",\"\",\"A\"]]}]}"
+   }
+  },
+  {
+   "name": "literals and unusual single characters",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     },
+     {
+      "id": "sym",
+      "rows": [
+       [
+        "1",
+        "!",
+        "a",
+        "é",
+        "😀",
+        "/",
+        "\\",
+        "\""
+       ],
+       [
+        "to:base"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "error": null,
+    "repairs": 0,
+    "canonical": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\",\"rows\":null},{\"id\":\"sym\",\"rows\":[[\"1\",\"!\",\"a\",\"é\",\"😀\",\"/\",\"\\\\\",\"\\\"\"],[\"to:base\"]]}]}"
+   }
+  },
+  {
+   "name": "every token and punctuation word",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     },
+     {
+      "id": "t",
+      "rows": [
+       [
+        "space",
+        "bksp",
+        "enter",
+        "shift",
+        "tools",
+        "sym",
+        "ctrl",
+        "alt",
+        "none",
+        "trans"
+       ],
+       [
+        "comma",
+        "period",
+        "question",
+        "exclaim",
+        "apostrophe",
+        "colon",
+        "semicolon",
+        "hyphen",
+        "at",
+        "hash"
+       ],
+       [
+        "to:base"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "error": null,
+    "repairs": 0,
+    "canonical": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\",\"rows\":null},{\"id\":\"t\",\"rows\":[[\"space\",\"bksp\",\"enter\",\"shift\",\"tools\",\"sym\",\"ctrl\",\"alt\",\"none\",\"trans\"],[\"comma\",\"period\",\"question\",\"exclaim\",\"apostrophe\",\"colon\",\"semicolon\",\"hyphen\",\"at\",\"hash\"],[\"to:base\"]]}]}"
+   }
+  },
+  {
+   "name": "all four layer operations",
+   "note": "b is reached by tg/to and has tg:b as its exit",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     },
+     {
+      "id": "a",
+      "rows": [
+       [
+        "mo:b",
+        "tg:b",
+        "to:b",
+        "osl:b",
+        "to:base"
+       ]
+      ]
+     },
+     {
+      "id": "b",
+      "rows": [
+       [
+        "tg:b",
+        "mo:a"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "error": null,
+    "repairs": 0,
+    "canonical": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\",\"rows\":null},{\"id\":\"a\",\"rows\":[[\"mo:b\",\"tg:b\",\"to:b\",\"osl:b\",\"to:base\"]]},{\"id\":\"b\",\"rows\":[[\"tg:b\",\"mo:a\"]]}]}"
+   }
+  },
+  {
+   "name": "unknown keys are kept",
+   "note": "forward compatibility: a newer editor's keys survive an older app's import and export, after the known keys, in the order they came",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "extra": 1,
+    "meta": {
+     "a": [
+      1,
+      "x",
+      null,
+      true
+     ]
+    },
+    "layers": [
+     {
+      "id": "base",
+      "rows": null,
+      "color": "red"
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "error": null,
+    "repairs": 0,
+    "unknown": 0,
+    "dropped": 0,
+    "canonical": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\",\"rows\":null,\"color\":\"red\"}],\"extra\":1,\"meta\":{\"a\":[1,\"x\",null,true]}}"
+   }
+  },
+  {
+   "name": "duplicate keys: the last wins",
+   "raw": "{\"schema\":\"clackpad-keymap/1\",\"name\":\"first\",\"name\":\"second\",\"layers\":[{\"id\":\"base\"}]}",
+   "expect": {
+    "ok": true,
+    "error": null,
+    "repairs": 0,
+    "canonical": "{\"schema\":\"clackpad-keymap/1\",\"name\":\"second\",\"layers\":[{\"id\":\"base\",\"rows\":null}]}"
+   }
+  },
+  {
+   "name": "whitespace around everything is fine",
+   "raw": " \n\t{ \"schema\" : \"clackpad-keymap/1\" , \"layers\" : [ { \"id\" : \"base\" , \"rows\" : null } ] }\r\n ",
+   "expect": {
+    "ok": true,
+    "error": null,
+    "repairs": 0,
+    "canonical": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\",\"rows\":null}]}"
+   }
+  },
+  {
+   "name": "escaped characters decode",
+   "raw": "{\"schema\":\"clackpad-keymap/1\",\"name\":\"a\\u00e9\\n\\\"q\\\"\\\\\",\"layers\":[{\"id\":\"base\"},{\"id\":\"x\",\"rows\":[[\"\\u0041\",\"\\ud83d\\ude00\",\"to:base\"]]}]}",
+   "expect": {
+    "ok": true,
+    "error": null,
+    "repairs": 0,
+    "canonical": "{\"schema\":\"clackpad-keymap/1\",\"name\":\"aé\\n\\\"q\\\"\\\\\",\"layers\":[{\"id\":\"base\",\"rows\":null},{\"id\":\"x\",\"rows\":[[\"A\",\"😀\",\"to:base\"]]}]}"
+   }
+  },
+  {
+   "name": "nesting at the depth limit is accepted",
+   "raw_repeat": {
+    "prefix": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\"}],\"junk\":",
+    "open": "[",
+    "close": "]",
+    "count": 63,
+    "suffix": "}"
+   },
+   "expect": {
+    "ok": true,
+    "error": null,
+    "repairs": 0,
+    "canonical": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\",\"rows\":null}]}"
+   }
+  },
+  {
+   "name": "bad cells become blanks and are counted",
+   "note": "row 1: 12 bad cells. row 2: true, array, object, osl:x are bad (4); tg:x (the exit), to:base, A, 7 stay. 16 repairs",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     },
+     {
+      "id": "x",
+      "rows": [
+       [
+        "ab",
+        " ",
+        5,
+        null,
+        "mo:missing",
+        "mo:x",
+        "to:x",
+        "MO:base",
+        "\u0007",
+        "\ud800",
+        " ",
+        "​"
+       ],
+       [
+        true,
+        [
+         "A"
+        ],
+        {},
+        "osl:x",
+        "tg:x",
+        "to:base",
+        "A",
+        "7"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "error": null,
+    "repairs": 16,
+    "canonical": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\",\"rows\":null},{\"id\":\"x\",\"rows\":[[\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\"],[\"\",\"\",\"\",\"\",\"tg:x\",\"to:base\",\"A\",\"7\"]]}]}"
+   }
+  },
+  {
+   "name": "cells past the column limit are an error, not a repair",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     },
+     {
+      "id": "x",
+      "rows": [
+       [
+        "A",
+        "A",
+        "A",
+        "A",
+        "A",
+        "A",
+        "A",
+        "A",
+        "A",
+        "A",
+        "A",
+        "A",
+        "A"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "error": "rows_shape",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "too large",
+   "raw_repeat": {
+    "prefix": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\"}],\"junk\":\"",
+    "open": "a",
+    "close": "",
+    "count": 40000,
+    "suffix": "\"}"
+   },
+   "expect": {
+    "ok": false,
+    "error": "too_large",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "empty text",
+   "raw": "",
+   "expect": {
+    "ok": false,
+    "error": "not_json",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "not json",
+   "raw": "hello",
+   "expect": {
+    "ok": false,
+    "error": "not_json",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "array root",
+   "raw": "[]",
+   "expect": {
+    "ok": false,
+    "error": "not_json",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "string root",
+   "raw": "\"x\"",
+   "expect": {
+    "ok": false,
+    "error": "not_json",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "trailing comma",
+   "raw": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\"},]}",
+   "expect": {
+    "ok": false,
+    "error": "not_json",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "trailing garbage",
+   "raw": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\"}]} x",
+   "expect": {
+    "ok": false,
+    "error": "not_json",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "single quotes",
+   "raw": "{'schema':'clackpad-keymap/1'}",
+   "expect": {
+    "ok": false,
+    "error": "not_json",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "raw control character in a string",
+   "raw": "{\"schema\":\"clackpad-keymap/1\",\"name\":\"a\tb\",\"layers\":[{\"id\":\"base\"}]}",
+   "expect": {
+    "ok": false,
+    "error": "not_json",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "bad number",
+   "raw": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\"}],\"n\":01}",
+   "expect": {
+    "ok": false,
+    "error": "not_json",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "byte order mark",
+   "raw": "﻿{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\"}]}",
+   "expect": {
+    "ok": false,
+    "error": "not_json",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "nesting past the depth limit",
+   "raw_repeat": {
+    "prefix": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\"}],\"junk\":",
+    "open": "[",
+    "close": "]",
+    "count": 65,
+    "suffix": "}"
+   },
+   "expect": {
+    "ok": false,
+    "error": "not_json",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "wrong schema",
+   "input": {
+    "schema": "clackpad-keymap/2",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "error": "schema",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "missing schema",
+   "input": {
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "error": "schema",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "name too long",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "error": "name",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "name is not a string",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "name": 5,
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "error": "name",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "no layers",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": []
+   },
+   "expect": {
+    "ok": false,
+    "error": "layers_count",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "layers missing",
+   "input": {
+    "schema": "clackpad-keymap/1"
+   },
+   "expect": {
+    "ok": false,
+    "error": "layers_count",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "layers not an array",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": {}
+   },
+   "expect": {
+    "ok": false,
+    "error": "layers_count",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "nine layers",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     },
+     {
+      "id": "l0",
+      "rows": [
+       [
+        "to:base"
+       ]
+      ]
+     },
+     {
+      "id": "l1",
+      "rows": [
+       [
+        "to:base"
+       ]
+      ]
+     },
+     {
+      "id": "l2",
+      "rows": [
+       [
+        "to:base"
+       ]
+      ]
+     },
+     {
+      "id": "l3",
+      "rows": [
+       [
+        "to:base"
+       ]
+      ]
+     },
+     {
+      "id": "l4",
+      "rows": [
+       [
+        "to:base"
+       ]
+      ]
+     },
+     {
+      "id": "l5",
+      "rows": [
+       [
+        "to:base"
+       ]
+      ]
+     },
+     {
+      "id": "l6",
+      "rows": [
+       [
+        "to:base"
+       ]
+      ]
+     },
+     {
+      "id": "l7",
+      "rows": [
+       [
+        "to:base"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "error": "layers_count",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "eight layers is the limit",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     },
+     {
+      "id": "l0",
+      "rows": [
+       [
+        "to:base"
+       ]
+      ]
+     },
+     {
+      "id": "l1",
+      "rows": [
+       [
+        "to:base"
+       ]
+      ]
+     },
+     {
+      "id": "l2",
+      "rows": [
+       [
+        "to:base"
+       ]
+      ]
+     },
+     {
+      "id": "l3",
+      "rows": [
+       [
+        "to:base"
+       ]
+      ]
+     },
+     {
+      "id": "l4",
+      "rows": [
+       [
+        "to:base"
+       ]
+      ]
+     },
+     {
+      "id": "l5",
+      "rows": [
+       [
+        "to:base"
+       ]
+      ]
+     },
+     {
+      "id": "l6",
+      "rows": [
+       [
+        "to:base"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "error": null,
+    "repairs": 0,
+    "canonical": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\",\"rows\":null},{\"id\":\"l0\",\"rows\":[[\"to:base\"]]},{\"id\":\"l1\",\"rows\":[[\"to:base\"]]},{\"id\":\"l2\",\"rows\":[[\"to:base\"]]},{\"id\":\"l3\",\"rows\":[[\"to:base\"]]},{\"id\":\"l4\",\"rows\":[[\"to:base\"]]},{\"id\":\"l5\",\"rows\":[[\"to:base\"]]},{\"id\":\"l6\",\"rows\":[[\"to:base\"]]}]}"
+   }
+  },
+  {
+   "name": "layer is not an object",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     "base"
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "error": "layer_shape",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "layer id with a capital",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "Base",
+      "rows": null
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "error": "layer_id",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "layer id too long",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "aaaaaaaaaaaaaaaaa",
+      "rows": null
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "error": "layer_id",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "layer id sixteen long is fine",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "aaaaaaaaaaaaaaaa",
+      "rows": null
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "error": null,
+    "repairs": 0,
+    "canonical": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"aaaaaaaaaaaaaaaa\",\"rows\":null}]}"
+   }
+  },
+  {
+   "name": "layer id missing",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "rows": null
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "error": "layer_id",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "layer id starts with a digit",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "1a",
+      "rows": null
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "error": "layer_id",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "layer id is a number",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": 1,
+      "rows": null
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "error": "layer_id",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "duplicate layer ids",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     },
+     {
+      "id": "base",
+      "rows": [
+       [
+        "A"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "error": "layer_dup",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "layer name too long",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null,
+      "name": "yyyyyyyyyyyyyyyyyyyyyyyyy"
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "error": "layer_name",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "layer name is not a string",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null,
+      "name": []
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "error": "layer_name",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "rows null on a later layer",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     },
+     {
+      "id": "x",
+      "rows": null
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "error": "rows_required",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "rows absent on a later layer",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     },
+     {
+      "id": "x"
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "error": "rows_required",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "rows not an array",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     },
+     {
+      "id": "x",
+      "rows": "A"
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "error": "rows_shape",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "empty rows",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     },
+     {
+      "id": "x",
+      "rows": []
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "error": "rows_shape",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "nine rows",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     },
+     {
+      "id": "x",
+      "rows": [
+       [
+        "A"
+       ],
+       [
+        "A"
+       ],
+       [
+        "A"
+       ],
+       [
+        "A"
+       ],
+       [
+        "A"
+       ],
+       [
+        "A"
+       ],
+       [
+        "A"
+       ],
+       [
+        "A"
+       ],
+       [
+        "A"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "error": "rows_shape",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "empty row",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     },
+     {
+      "id": "x",
+      "rows": [
+       []
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "error": "rows_shape",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "row is not an array",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     },
+     {
+      "id": "x",
+      "rows": [
+       "AB"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "error": "rows_shape",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "twelve columns is the limit",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     },
+     {
+      "id": "x",
+      "rows": [
+       [
+        "A",
+        "A",
+        "A",
+        "A",
+        "A",
+        "A",
+        "A",
+        "A",
+        "A",
+        "A",
+        "A",
+        "A"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "error": null,
+    "repairs": 0,
+    "canonical": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\",\"rows\":null},{\"id\":\"x\",\"rows\":[[\"A\",\"A\",\"A\",\"A\",\"A\",\"A\",\"A\",\"A\",\"A\",\"A\",\"A\",\"A\"]]}]}"
+   }
+  },
+  {
+   "name": "base letter twice",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": [
+       [
+        "Q",
+        "W",
+        "E",
+        "R",
+        "T",
+        "Y",
+        "U",
+        "I",
+        "O",
+        "P"
+       ],
+       [
+        "A",
+        "S",
+        "D",
+        "F",
+        "G",
+        "H",
+        "J",
+        "K",
+        "L",
+        "bksp"
+       ],
+       [
+        "Z",
+        "X",
+        "C",
+        "V",
+        "B",
+        "N",
+        "M",
+        "Q"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "error": "base_letters_dup",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "base letter missing",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": [
+       [
+        "Q",
+        "W",
+        "E",
+        "R",
+        "T",
+        "Y",
+        "U",
+        "I",
+        "O",
+        "P"
+       ],
+       [
+        "A",
+        "S",
+        "D",
+        "F",
+        "G",
+        "H",
+        "J",
+        "K",
+        "L",
+        "bksp"
+       ],
+       [
+        "Z",
+        "X",
+        "C",
+        "V",
+        "B",
+        "N"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "error": "base_letters_missing",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "base letter lowercase does not count",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": [
+       [
+        "Q",
+        "W",
+        "E",
+        "R",
+        "T",
+        "Y",
+        "U",
+        "I",
+        "O",
+        "P"
+       ],
+       [
+        "A",
+        "S",
+        "D",
+        "F",
+        "G",
+        "H",
+        "J",
+        "K",
+        "L",
+        "bksp"
+       ],
+       [
+        "Z",
+        "X",
+        "C",
+        "V",
+        "B",
+        "N",
+        "m"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "error": "base_letters_missing",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "letters on a later layer may repeat or be missing",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     },
+     {
+      "id": "x",
+      "rows": [
+       [
+        "A",
+        "A",
+        "to:base"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "error": null,
+    "repairs": 0,
+    "canonical": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\",\"rows\":null},{\"id\":\"x\",\"rows\":[[\"A\",\"A\",\"to:base\"]]}]}"
+   }
+  },
+  {
+   "name": "to: into a layer with no exit",
+   "note": "b is sticky and has nothing leading out",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     },
+     {
+      "id": "a",
+      "rows": [
+       [
+        "to:b"
+       ]
+      ]
+     },
+     {
+      "id": "b",
+      "rows": [
+       [
+        "A"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "error": "no_exit",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "tg: into a layer with no exit",
+   "note": "mo: does not count as an exit",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     },
+     {
+      "id": "a",
+      "rows": [
+       [
+        "tg:b"
+       ]
+      ]
+     },
+     {
+      "id": "b",
+      "rows": [
+       [
+        "A",
+        "mo:a"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "error": "no_exit",
+    "repairs": 0,
+    "canonical": null
+   }
+  },
+  {
+   "name": "tg: of itself is an exit",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     },
+     {
+      "id": "a",
+      "rows": [
+       [
+        "tg:b"
+       ]
+      ]
+     },
+     {
+      "id": "b",
+      "rows": [
+       [
+        "A",
+        "tg:b"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "error": null,
+    "repairs": 0,
+    "canonical": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\",\"rows\":null},{\"id\":\"a\",\"rows\":[[\"tg:b\"]]},{\"id\":\"b\",\"rows\":[[\"A\",\"tg:b\"]]}]}"
+   }
+  },
+  {
+   "name": "to: another layer is an exit",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     },
+     {
+      "id": "a",
+      "rows": [
+       [
+        "to:b"
+       ]
+      ]
+     },
+     {
+      "id": "b",
+      "rows": [
+       [
+        "to:a"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "error": null,
+    "repairs": 0,
+    "canonical": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\",\"rows\":null},{\"id\":\"a\",\"rows\":[[\"to:b\"]]},{\"id\":\"b\",\"rows\":[[\"to:a\"]]}]}"
+   }
+  },
+  {
+   "name": "mo: only needs no exit",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     },
+     {
+      "id": "a",
+      "rows": [
+       [
+        "mo:b"
+       ]
+      ]
+     },
+     {
+      "id": "b",
+      "rows": [
+       [
+        "A"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "error": null,
+    "repairs": 0,
+    "canonical": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\",\"rows\":null},{\"id\":\"a\",\"rows\":[[\"mo:b\"]]},{\"id\":\"b\",\"rows\":[[\"A\"]]}]}"
+   }
+  },
+  {
+   "name": "a repaired reference leaves nothing to trap",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     },
+     {
+      "id": "a",
+      "rows": [
+       [
+        "to:zz",
+        "A"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "error": null,
+    "repairs": 1,
+    "canonical": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\",\"rows\":null},{\"id\":\"a\",\"rows\":[[\"\",\"A\"]]}]}"
+   }
+  },
+  {
+   "name": "the home layer needs no exit",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     },
+     {
+      "id": "a",
+      "rows": [
+       [
+        "to:base"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "error": null,
+    "repairs": 0,
+    "canonical": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\",\"rows\":null},{\"id\":\"a\",\"rows\":[[\"to:base\"]]}]}"
+   }
+  },
+  {
+   "name": "unknown cell kinds are kept verbatim",
+   "note": "well-formed cells of a kind this build does not know become inert keys and stay in the canonical text; they are counted as unknown, not repaired",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     },
+     {
+      "id": "fn",
+      "rows": [
+       [
+        "lt:base:A",
+        "txt:greeting",
+        "ext:dev.x/act",
+        "to:base"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "error": null,
+    "repairs": 0,
+    "unknown": 3,
+    "dropped": 0,
+    "canonical": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\",\"rows\":null},{\"id\":\"fn\",\"rows\":[[\"lt:base:A\",\"txt:greeting\",\"ext:dev.x/act\",\"to:base\"]]}]}"
+   }
+  },
+  {
+   "name": "malformed layer operations are still repairs",
+   "note": "mo/tg/to/osl are known kinds: a bad id is a repair, never an unknown cell",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     },
+     {
+      "id": "fn",
+      "rows": [
+       [
+        "mo:Bad",
+        "tg:",
+        "osl:a b",
+        "to:base"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "error": null,
+    "repairs": 3,
+    "unknown": 0,
+    "dropped": 0,
+    "canonical": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\",\"rows\":null},{\"id\":\"fn\",\"rows\":[[\"\",\"\",\"\",\"to:base\"]]}]}"
+   }
+  },
+  {
+   "name": "unknown cells that are too long or unsafe are repairs",
+   "note": "cap 64 characters; no spaces or control characters; prefix is 2 to 6 lower-case letters",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     },
+     {
+      "id": "fn",
+      "rows": [
+       [
+        "txt:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "txt:a b",
+        "TXT:a",
+        "t:a",
+        "txt:",
+        "to:base"
+       ]
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "error": null,
+    "repairs": 5,
+    "unknown": 0,
+    "dropped": 0,
+    "canonical": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\",\"rows\":null},{\"id\":\"fn\",\"rows\":[[\"\",\"\",\"\",\"\",\"\",\"to:base\"]]}]}"
+   }
+  },
+  {
+   "name": "oversized and unsafe extras are dropped and counted",
+   "note": "too long when written (over 4096), a fractional number, an integer-like object key, a key with a space, a deep value; the safe one stays",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "ok": true,
+    "big": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "float": 1.5,
+    "idx": {
+     "1": 2
+    },
+    "bad key": 1,
+    "deep": [
+     [
+      [
+       [
+        [
+         [
+          [
+           [
+            1
+           ]
+          ]
+         ]
+        ]
+       ]
+      ]
+     ]
+    ],
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "error": null,
+    "repairs": 0,
+    "unknown": 0,
+    "dropped": 5,
+    "canonical": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\",\"rows\":null}],\"ok\":true}"
+   }
+  },
+  {
+   "name": "at most sixteen extras are kept per object",
+   "note": "the first sixteen in order; the rest are dropped and counted",
+   "input": {
+    "schema": "clackpad-keymap/1",
+    "k00": 0,
+    "k01": 1,
+    "k02": 2,
+    "k03": 3,
+    "k04": 4,
+    "k05": 5,
+    "k06": 6,
+    "k07": 7,
+    "k08": 8,
+    "k09": 9,
+    "k10": 10,
+    "k11": 11,
+    "k12": 12,
+    "k13": 13,
+    "k14": 14,
+    "k15": 15,
+    "k16": 16,
+    "k17": 17,
+    "layers": [
+     {
+      "id": "base",
+      "rows": null
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "error": null,
+    "repairs": 0,
+    "unknown": 0,
+    "dropped": 2,
+    "canonical": "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\",\"rows\":null}],\"k00\":0,\"k01\":1,\"k02\":2,\"k03\":3,\"k04\":4,\"k05\":5,\"k06\":6,\"k07\":7,\"k08\":8,\"k09\":9,\"k10\":10,\"k11\":11,\"k12\":12,\"k13\":13,\"k14\":14,\"k15\":15}"
+   }
+  }
+ ]
+}

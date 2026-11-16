@@ -23,7 +23,7 @@ convert -size 512x512 xc:none -fill '#1B1B24' -draw 'roundrectangle 8,8 503,503 
   "$tmp/metal.png" -geometry +56+70 -composite \
   -font "$font" -pointsize 76 -fill '#2A2A36' -annotate +142+152 'word' \
   -fill '#4A4A60' "${keys[@]}" \
-  -resize 64x64 -depth 8 -strip "$here/blackberry-style-frets/icon.png"
+  -resize 64x64 -depth 8 -strip "$here/raised-frets/icon.png"
 
 # 2) Send to Obsidian: a page with a pen-line and an arrow leaving a keyboard row (no third-party mark).
 convert -size 512x512 xc:none -fill '#1B1B24' -draw 'roundrectangle 8,8 503,503 96,96' \

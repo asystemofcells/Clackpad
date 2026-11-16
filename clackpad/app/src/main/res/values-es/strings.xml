@@ -848,4 +848,15 @@
     <string name="numpad_haptic_click">Clic</string>
     <string name="numpad_haptic_thock">Thock</string>
     <string name="numpad_preview_desc">Vista previa del teclado. Toca una tecla para probar la vibración.</string>
+    <string name="s_layers_keymap">Mapa de capas</string>
+    <string name="s_keymap_imported">Capas importadas y activadas.</string>
+    <string name="keymap_a11y_inert">Tecla sin asignar</string>
+    <string name="keymap_a11y_sym">Símbolos</string>
+    <string name="keymap_a11y_ctrl">Control</string>
+    <string name="keymap_a11y_alt">Alt</string>
+    <string name="keymap_a11y_layer_mo">Capa %1$s, solo la siguiente tecla</string>
+    <string name="keymap_a11y_layer_tg">Alternar capa %1$s</string>
+    <string name="keymap_a11y_layer_to">Cambiar a la capa %1$s</string>
+    <string name="keymap_a11y_layer_osl">Capa %1$s para la siguiente tecla</string>
+    <string name="keymap_a11y_layer_active">Capa %1$s</string>
 </resources>
