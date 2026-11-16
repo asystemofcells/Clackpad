@@ -21,7 +21,7 @@ concurrency:
 jobs:
   logic-and-audits:
     name: JS logic tests + static audits
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -51,7 +51,7 @@ jobs:
 
   android-lint-and-guards:
     name: Android lint + JVM guard tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
