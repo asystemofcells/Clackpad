@@ -22,6 +22,8 @@ Everything below is NEEDS-DEVICE-VALIDATION unless stated. Record results here w
    Double space -> `. `. Suggestion strip; glide. Numeric pad in a number/phone field.
 8. Return key: sends in a chat field and a search field. Caret move mid-word, then type: no `wI'll`-style corruption
    (Maliit `update()` may not fire on a plain caret move; this is the unverified assumption in KeyboardView.qml).
+   Opposite risk: if `update()` fires asynchronously AFTER our own commit (outside the `selfEdit` bracket),
+   word tracking resets on every keystroke and autocorrect never triggers. If step 7 shows no corrections, suspect this first.
 9. `file://` XHR read of the dictionary works on the device's Qt (else set `QML_XHR_ALLOW_FILE_READ=1`
    or move reading into C++).
 

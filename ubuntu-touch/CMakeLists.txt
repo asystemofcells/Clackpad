@@ -6,12 +6,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
 find_package(Qt5 REQUIRED COMPONENTS Core Gui Qml Quick)
-# maliit-framework ships a pkg-config file (maliit-plugins.pc or similar,
-# name has varied across releases) — this is the standard way UBports'
-# own keyboard plugin locates it. Verify the exact module name against
-# `pkg-config --list-all | grep -i maliit` on the target build machine;
-# this environment has no Maliit packages installed to confirm against
-# (see ubuntu-touch/README.md).
+# maliit-framework ships a pkg-config file (maliit-plugins.pc). BUILT-HERE: the name
+# resolved against maliit-framework-dev 2.3.0 on Ubuntu 24.04; the 20.04 Clickable
+# container (older Maliit) is unproven.
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(MALIIT REQUIRED maliit-plugins)
 

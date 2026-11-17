@@ -155,3 +155,9 @@ ios/
     typo_map_en.txt
   project.yml                    # XcodeGen spec — generates the .xcodeproj
 ```
+
+## Reviewer note (adversarial review, 2026-11-17)
+The Swift toolchain was not re-run in the review container (disk full); the 37-test result above is the implementer's
+run, reviewed by reading only. `ios/project.yml` was changed in review to reference the Info.plists via `INFOPLIST_FILE`
+(complete standard keys added) instead of XcodeGen's `info:` key, which can regenerate and overwrite hand-written plists.
+Both changes are CODE-ONLY until xcodegen/Xcode actually run.

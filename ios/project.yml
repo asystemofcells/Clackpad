@@ -32,10 +32,12 @@ targets:
     sources:
       - path: App
       - path: PrivacyInfo.xcprivacy
-    info:
-      path: App/Info.plist
+    # Info.plist is referenced via INFOPLIST_FILE, NOT XcodeGen's `info:` key:
+    # `info:` makes XcodeGen regenerate (overwrite) the plist from its own
+    # properties and would drop the hand-written NSExtension keys.
     settings:
       base:
+        INFOPLIST_FILE: App/Info.plist
         PRODUCT_BUNDLE_IDENTIFIER: $(CLACKPAD_BUNDLE_ID)
         # iPhone + iPad (owner has an iPad Pro and an iPhone 12 mini). The
         # layout has never been touch-tested on either: NEEDS-DEVICE-VALIDATION.
@@ -55,10 +57,10 @@ targets:
       - path: PrivacyInfo.xcprivacy
     resources:
       - path: Resources
-    info:
-      path: KeyboardExtension/Info.plist
     settings:
       base:
+        INFOPLIST_FILE: KeyboardExtension/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
         PRODUCT_BUNDLE_IDENTIFIER: $(CLACKPAD_BUNDLE_ID).keyboard
         TARGETED_DEVICE_FAMILY: "1,2"
     dependencies:
