@@ -1,15 +1,25 @@
-# XcodeGen project spec — see ios/README.md for why this repo ships a
-# generated-project spec instead of a hand-authored .xcodeproj (that binary
-# .pbxproj format is not something to hand-edit blind in an environment with
-# no Xcode to verify it against).
-#
-# Build: `brew install xcodegen && xcodegen generate` from this directory,
-# then open Clackpad.xcodeproj.
+# XcodeGen project spec. A generated project is used instead of a hand-written
+# .pbxproj: that binary-ish format cannot be authored or checked without Xcode.
+# Build: `brew install xcodegen && xcodegen generate` from this directory
+# (CI does exactly this: .github/workflows/ios.yml).
 name: Clackpad
 options:
-  bundleIdPrefix: xyz.mdhv.clackpad
+  bundleIdPrefix: com.asoc
   deploymentTarget:
     iOS: "15.0"
+
+# ---------------------------------------------------------------------------
+# BUNDLE IDS - the ONE place they are set.
+# Owner ruling 2026-11-17: Apple bundle ids are com.asoc.<appname>.
+# OWNER FOLLOW-UP: plan rule R11 wants a NAMES.md row for "clackpad" first;
+# NAMES.md lives outside this repo. Change CLACKPAD_BUNDLE_ID here only.
+# The extension id MUST be prefixed by the container id (Apple rule).
+# ---------------------------------------------------------------------------
+settings:
+  base:
+    CLACKPAD_BUNDLE_ID: com.asoc.clackpad
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
 
 packages:
   ClackpadCore:
@@ -21,12 +31,16 @@ targets:
     platform: iOS
     sources:
       - path: App
+      - path: PrivacyInfo.xcprivacy
     info:
       path: App/Info.plist
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.clackpad.ios
-        TARGETED_DEVICE_FAMILY: "1" # iPhone only for v1; add iPad once the layout is touch-tested there
+        PRODUCT_BUNDLE_IDENTIFIER: $(CLACKPAD_BUNDLE_ID)
+        # iPhone + iPad (owner has an iPad Pro and an iPhone 12 mini). The
+        # layout has never been touch-tested on either: NEEDS-DEVICE-VALIDATION.
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: NO
     dependencies:
       - target: ClackpadKeyboard
         embed: true
@@ -36,12 +50,25 @@ targets:
     platform: iOS
     sources:
       - path: KeyboardExtension
+        excludes:
+          - Info.plist
+      - path: PrivacyInfo.xcprivacy
     resources:
       - path: Resources
     info:
       path: KeyboardExtension/Info.plist
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.clackpad.ios.keyboard
+        PRODUCT_BUNDLE_IDENTIFIER: $(CLACKPAD_BUNDLE_ID).keyboard
+        TARGETED_DEVICE_FAMILY: "1,2"
     dependencies:
       - package: ClackpadCore
+
+schemes:
+  Clackpad:
+    build:
+      targets:
+        Clackpad: all
+        ClackpadKeyboard: all
+    test:
+      targets: []
