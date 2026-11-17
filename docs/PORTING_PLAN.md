@@ -494,3 +494,18 @@ When the owner confirms or changes the line, this repo's original cells above st
 | Typing in a real app, memory, haptics, iPad | unknown | NEEDS-DEVICE-VALIDATION |
 
 Details, gaps and owner steps: `ios/README.md`, `docs/IOS_DEVICE_CHECKLIST.md`.
+
+
+## Status 2026-11-17: Ubuntu Touch (owner request overrides the proposed no-port line for scope)
+
+| Item | State | Evidence |
+|---|---|---|
+| Line chosen | Native Maliit plugin (C++/QML) with a plain-JS core, from the handoff-pr7 branch, corrected against real maliit-framework-dev 2.3.0 headers. It is a standalone keyboard, not the Android app and not a layout contribution | decision |
+| Delivery | Not a store click: system-dir plugin load via developer sideload on a writable rootfs (route A). Upstream layout (B) and Fcitx5 (C) not built. See `docs/ubuntu-touch/ROUTES.md` | investigated |
+| JS core tests | 24 pass on node | BUILT-HERE |
+| Plugin compile + load, QML smoke | pass (Qt 5.15.13, offscreen, fake input context); no Maliit server, no Lomiri | BUILT-HERE |
+| `.github/workflows/ubuntu-touch.yml` | written, YAML parsed | CI-LANE-WRITTEN |
+| `maliit` click hook, window area | written | CODE-ONLY |
+| Loading in maliit-server, typing, sizing | unknown | NEEDS-DEVICE-VALIDATION |
+
+Details and owner steps: `ubuntu-touch/README.md`, `docs/ubuntu-touch/OWNER_VERIFY.md`.

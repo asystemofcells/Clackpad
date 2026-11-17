@@ -22,6 +22,7 @@ Short, accurate index. For anything deeper follow the pointers; this file does n
 | Privacy and Play data safety | `docs/privacy.md`, `docs/data-safety.md` |
 | Original product brief | `SCOPE.md` (historical) |
 | Multi-platform porting plan | `docs/PORTING_PLAN.md` (iOS status: section "Status 2026-11-17" at its end) |
+| Ubuntu Touch port (Maliit plugin + QML), routes, owner steps | `ubuntu-touch/README.md`, `docs/ubuntu-touch/ROUTES.md`, `docs/ubuntu-touch/OWNER_VERIFY.md`, `.github/workflows/ubuntu-touch.yml` |
 | iOS port (native Swift keyboard extension), owner steps | `ios/README.md`, `docs/IOS_DEVICE_CHECKLIST.md`, `.github/workflows/ios.yml` |
 
 ## Tests
@@ -38,6 +39,14 @@ Native Swift keyboard extension + container app under `ios/` (core logic in the 
 - NEEDS-DEVICE-VALIDATION: everything about typing in a real host app, memory ceiling, globe key, haptics, iPad layout.
 - Scope is core typing only, and its Autocorrect is a subset of the current Kotlin one (no context-aware contraction policy, noisy-channel candidates, n-gram). Gaps are listed in `ios/README.md`.
 - Bundle ids `com.asoc.clackpad` / `.keyboard` are set in one place (`ios/project.yml`); a NAMES.md row (R11) is an owner follow-up.
+
+## Ubuntu Touch (2026-11-17)
+
+Native Maliit plugin (C++) + QML keyboard + plain-JS core under `ubuntu-touch/`, imported from `origin/claude/handoff-pr7-lc9jb1` (not merged) and corrected against real headers. Core typing only. Evidence classes:
+- BUILT-HERE: `node --test ubuntu-touch/tests/core.test.js` 24 pass; plugin compiles/links against real maliit-framework-dev 2.3.0 + Qt 5.15.13 and loads via `QPluginLoader`; real `KeyboardView.qml` driven offscreen against a fake input context (`ctest` 2/2); `qmllint` clean; clickable 8.10.0 parses `clickable.yaml`; `cd host-contract && node --test` 25 pass. The build found and fixed 3 launch-blocking bugs in the from-memory code (wrong plugin API, `Layout` import collision, shadowed `inputContext`).
+- CI-LANE-WRITTEN: `.github/workflows/ubuntu-touch.yml` (node, Qt build + ctest, Clickable arm64 click). Never run; the Clickable container build is unproven (no Docker daemon here).
+- CODE-ONLY: the `maliit` click hook in `manifest.json.in` (no evidence it exists), window area/position handling.
+- NEEDS-DEVICE-VALIDATION: everything else. Whether Lomiri loads a click-delivered plugin is probably false; the realistic route is a developer sideload onto a writable rootfs. See `docs/ubuntu-touch/ROUTES.md`. No LICENSE/NAMES.md row yet (owner).
 
 ## Device verification
 
