@@ -1,0 +1,6 @@
+{
+  "name": "clackpad-ubuntu-touch-core-tests",
+  "private": true,
+  "description": "Node tests for the QML typing core. Test-only; ships nothing.",
+  "scripts": { "test": "node --test tests/core.test.js" }
+}
