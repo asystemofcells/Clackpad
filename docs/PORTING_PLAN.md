@@ -480,3 +480,17 @@ The Apple column is now split: iPhone and iPad are judged apart. Where an app po
 - **Skin contract (OQ-39, 2026-10-14):** proposed conformance level for this app: Level 1 (cost class C) or Level 0 (cost 0.5 days), the owner's choice; it stays outside Hyle's look. The owner chose Tier 1 (palette) everywhere first and every app declaring its own level; the assistant chose JSON, not XML, after the owner asked for a check; the draft spec is Personal-Tracker `porting/skin-contract/SPEC-DRAFT.md`. This is a proposal, not decided for this app.
 
 When the owner confirms or changes the line, this repo's original cells above stay as the engineering detail; only the verdicts and re-costs in program section 5A.12 change.
+
+
+## Status 2026-11-17: iOS (owner request overrides the proposed no-port line for scope)
+
+| Item | State | Evidence |
+|---|---|---|
+| Line chosen | Native Swift keyboard (UIKit extension + `ClackpadCore` SPM), NOT keyboard.html in a WKWebView. Reason: the shipping Android keyboard is native views and keyboard.html is only the legacy fallback/preview (STATE.md), so hosting it would port a non-shipping engine, and a 972 KB WebView is a worse fit for the iOS extension memory ceiling. The K0 WKWebView shim (`host-contract/ios/`, `apple/Shared/Resources/`) is kept as an optional second track for Studio/keyboard.html parity | decision |
+| `ClackpadCore` tests | 37 pass on Linux Swift 6.0.3 | BUILT-HERE |
+| Extension, container, `project.yml` | written, syntax-parsed only | CODE-ONLY |
+| `.github/workflows/ios.yml` | written, actionlint clean | CI-LANE-WRITTEN |
+| Bundle ids | `com.asoc.clackpad`, `com.asoc.clackpad.keyboard` (one variable in `ios/project.yml`); R11 NAMES.md row pending | owner follow-up |
+| Typing in a real app, memory, haptics, iPad | unknown | NEEDS-DEVICE-VALIDATION |
+
+Details, gaps and owner steps: `ios/README.md`, `docs/IOS_DEVICE_CHECKLIST.md`.

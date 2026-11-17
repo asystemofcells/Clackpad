@@ -21,12 +21,23 @@ Short, accurate index. For anything deeper follow the pointers; this file does n
 | What a human must check on a phone | `docs/MANUAL_TEST_CHECKLIST.md` |
 | Privacy and Play data safety | `docs/privacy.md`, `docs/data-safety.md` |
 | Original product brief | `SCOPE.md` (historical) |
-| Multi-platform porting plan (a plan only, nothing built) | `docs/PORTING_PLAN.md` |
+| Multi-platform porting plan | `docs/PORTING_PLAN.md` (iOS status: section "Status 2026-11-17" at its end) |
+| iOS port (native Swift keyboard extension), owner steps | `ios/README.md`, `docs/IOS_DEVICE_CHECKLIST.md`, `.github/workflows/ios.yml` |
 
 ## Tests
 
 - JS: `npm test` from the repo root (Studio, validators, extension tooling).
 - Android: Gradle from `clackpad/` (see the handoff note's build section). CI: `.github/workflows/ci.yml`.
+
+## iOS (2026-11-17)
+
+Native Swift keyboard extension + container app under `ios/` (core logic in the UIKit-free SPM package `ClackpadCore`). Evidence classes:
+- BUILT-HERE: `cd ios && swift test --disable-sandbox` on Linux Swift 6.0.3, 37 tests, 0 failures; `swiftc -parse` of the extension and app sources (syntax only); `cd host-contract && node --test` 25 pass; `actionlint` clean on `ios.yml`.
+- CI-LANE-WRITTEN: `.github/workflows/ios.yml` (Linux core tests, macOS swift test, xcodegen, simulator build, plist checks, unsigned archive on tags/dispatch). Never run.
+- CODE-ONLY: UIKit extension (`KeyboardExtension/`), SwiftUI container, `project.yml`, privacy manifest. Never compiled with Xcode.
+- NEEDS-DEVICE-VALIDATION: everything about typing in a real host app, memory ceiling, globe key, haptics, iPad layout.
+- Scope is core typing only, and its Autocorrect is a subset of the current Kotlin one (no context-aware contraction policy, noisy-channel candidates, n-gram). Gaps are listed in `ios/README.md`.
+- Bundle ids `com.asoc.clackpad` / `.keyboard` are set in one place (`ios/project.yml`); a NAMES.md row (R11) is an owner follow-up.
 
 ## Device verification
 
