@@ -1,0 +1,36 @@
+{
+  "host": "ios-keyboard-extension",
+  "note": "Which host-contract capabilities the iOS keyboard extension (UIInputViewController + WKWebView) can honour. A capability not listed in supported is hidden: its commands are dropped in the page-side shim and never reach Swift, its reads return the empty value. Authored from general UIKit knowledge, NOT verified on a device (NEEDS-DEVICE-VALIDATION). textDocumentProxy exposes a bounded window of surrounding text, no selection API, no key events, no clipboard history; Full Access is NOT requested (RequestsOpenAccess=false).",
+  "supported": {
+    "text-commit": "textDocumentProxy.insertText",
+    "text-delete": "deleteBackward; forward delete is emulated by adjustTextPosition + deleteBackward",
+    "cursor-move": "adjustTextPosition(byCharacterOffset:) for chars and words; line/vertical/page moves are not available",
+    "surrounding-text": "documentContextBeforeInput / AfterInput (bounded window, bounds unverified), mirrored into a page-side cache",
+    "keyboard-chrome": "dismissKeyboard",
+    "haptics": "UIImpactFeedbackGenerator (may need Full Access on a real device; unverified)",
+    "diagnostics": "kept in memory only; nothing is transmitted",
+    "metrics": "dropped (debug metrics are Android-only)",
+    "vernacular": "extension-private UserDefaults only",
+    "prefs-write": "extension-private UserDefaults only"
+  },
+  "hidden": {
+    "selection": "no selection API on UITextDocumentProxy",
+    "key-combo": "no key events from an extension",
+    "pointer-injection": "no pointer injection",
+    "clipboard-history": "needs Full Access and a privacy decision (OQ-2)",
+    "clipboard-write": "UIPasteboard needs Full Access",
+    "recovery-buffer": "no host-app identity or incognito signal (K0.9 reading, unverified)",
+    "gif-local": "no rich commit plumbing in v1",
+    "gif-online": "no egress in v1",
+    "stickers": "no rich commit plumbing in v1",
+    "voice": "no microphone path in v1",
+    "speech-out": "not in v1",
+    "floating": "no floating keyboard control",
+    "ai-on-device": "AI-free v1 (extension memory ceiling)",
+    "translate": "AI-free v1",
+    "ink": "not in v1",
+    "settings-launch": "container app is opened by the user, not by the keyboard",
+    "open-uri": "no egress and no open-URL path in an extension",
+    "media-volume": "not available to an extension"
+  }
+}
