@@ -451,14 +451,11 @@
     <string name="state_on_lower">"  on"</string>
     <string name="tile_analytics">Analytics &amp; Trends</string>
     <string name="tile_analytics_desc">Analytics and Trends. Your typing speed, favourite words and habits, kept on this phone.</string>
-    <string name="tile_analytics_sub">Speed, words, habits</string>
     <string name="tile_customization">Customization</string>
     <string name="tile_customization_desc">Customization. Keys, looks and gestures. You are here.</string>
-    <string name="tile_customization_sub">Keys, looks, gestures</string>
     <string name="tile_dictionary">Dictionary &amp; Thesaurus</string>
     <string name="tile_dictionary_desc">Dictionary and Thesaurus. Look up words and see how they connect.</string>
     <string name="tile_dictionary_short">Dictionary</string>
-    <string name="tile_dictionary_sub">Words, meanings, graph</string>
     <string name="tile_selected_suffix">, selected</string>
     <plurals name="ago_days">
         <item quantity="one">%d day ago</item>
@@ -632,10 +629,8 @@
     <string name="lang_ko">Korean</string>
     <string name="lang_zh">Chinese</string>
     <string name="lang_ar">Arabic</string>
-    <string name="tile_notes_sub">Jot, link, graph</string>
     <string name="tile_notes_desc">Notes. Jot ideas, link them and see the graph.</string>
     <string name="tile_extensions">Extensions</string>
-    <string name="tile_extensions_sub">Add-ons</string>
     <string name="tile_extensions_desc">Extensions. Add-ons for Clackpad.</string>
     <string name="ext_empty">No extensions yet</string>
     <string name="s_theme">Theme</string>
@@ -854,7 +849,6 @@
     <string name="pwgen_strength_very_strong">Very strong</string>
     <!-- Numpad section (payment keypad) -->
     <string name="tile_numpad">Numpad</string>
-    <string name="tile_numpad_sub">Payment keypad</string>
     <string name="tile_numpad_desc">Numpad. The payment keypad: where it shows and how it looks.</string>
     <string name="numpad_title">Numpad</string>
     <string name="numpad_view_desc">Payment keypad</string>

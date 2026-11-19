@@ -437,14 +437,11 @@
     <string name="state_on_lower">"  an"</string>
     <string name="tile_analytics">Analyse &amp; Trends</string>
     <string name="tile_analytics_desc">Analyse und Trends. Dein Tempo, Lieblingswörter und Gewohnheiten, nur auf diesem Handy.</string>
-    <string name="tile_analytics_sub">Tempo, Wörter, Gewohnheiten</string>
     <string name="tile_customization">Anpassung</string>
     <string name="tile_customization_desc">Anpassung. Tasten, Look und Gesten. Du bist hier.</string>
-    <string name="tile_customization_sub">Tasten, Look, Gesten</string>
     <string name="tile_dictionary">Wörterbuch &amp; Thesaurus</string>
     <string name="tile_dictionary_desc">Wörterbuch und Thesaurus. Wörter nachschlagen und ihre Verbindungen sehen.</string>
     <string name="tile_dictionary_short">Wörterbuch</string>
-    <string name="tile_dictionary_sub">Wörter, Sinn, Netz</string>
     <string name="tile_selected_suffix">, ausgewählt</string>
     <plurals name="ago_days">
         <item quantity="one">vor %d Tag</item>
@@ -618,10 +615,8 @@
     <string name="lang_ko">Koreanisch</string>
     <string name="lang_zh">Chinesisch</string>
     <string name="lang_ar">Arabisch</string>
-    <string name="tile_notes_sub">Notieren, verknüpfen, Graph</string>
     <string name="tile_notes_desc">Notizen. Ideen notieren, verknüpfen und den Graphen ansehen.</string>
     <string name="tile_extensions">Erweiterungen</string>
-    <string name="tile_extensions_sub">Add-ons</string>
     <string name="tile_extensions_desc">Erweiterungen. Add-ons für Clackpad.</string>
     <string name="ext_empty">Noch keine Erweiterungen</string>
     <string name="s_theme">Design</string>
@@ -840,7 +835,6 @@
     <string name="pwgen_strength_very_strong">Sehr stark</string>
     <!-- Numpad section (payment keypad) -->
     <string name="tile_numpad">Ziffernblock</string>
-    <string name="tile_numpad_sub">Zahlungs-Tastatur</string>
     <string name="tile_numpad_desc">Ziffernblock. Die Zahlungs-Tastatur: wo sie erscheint und wie sie aussieht.</string>
     <string name="numpad_title">Ziffernblock</string>
     <string name="numpad_view_desc">Zahlungs-Tastatur</string>

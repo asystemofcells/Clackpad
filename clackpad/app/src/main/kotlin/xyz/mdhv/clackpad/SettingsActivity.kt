@@ -572,83 +572,78 @@ class SettingsActivity : Activity() {
 
     // ── The app's six sections (Customization | Dictionary & Thesaurus | Analytics & Trends | Notes | Extensions | Numpad) ──
     /**
-     * The landing band at the top of Config's home: the app has five sections and five reasons to come back, and this
-     * is where they sit side by side: two rows of three equal tiles (Numpad is the sixth). The Settings home IS the navigation between sections (each section's back arrow
-     * returns here); the sections carry no tab pill of their own.
-     * Customization IS this screen (selected, inert); the others open their own Activities with the same plain Intents the
-     * list rows below them use. It deliberately is NOT a new launcher Activity: the launcher, the deep links
-     * (`section`/`anchor` extras), the keyboard's Settings buttons, the shortcuts and the file-manager import all still land on
-     * [SettingsActivity] exactly as before. Each tile is at least 48 dp (the top row 96 dp) tall and labelled for TalkBack.
+     * The landing band at the top of Config's home: the six sections as one row of TABS, separated by a slanted "/". The
+     * selected tab (Customization, which IS this screen) shows its icon and its name; the other five are icon only, and each
+     * carries its full name for TalkBack and as a long-press tooltip. The Settings home IS the navigation between sections
+     * (each section's back arrow returns here); the sections carry no tab pill of their own. The others open their own
+     * Activities with the same plain Intents the list rows below use. It deliberately is NOT a new launcher Activity: the
+     * launcher, the deep links (`section`/`anchor` extras), the keyboard's Settings buttons, the shortcuts and the file-manager
+     * import all still land on [SettingsActivity] exactly as before. Every tab is 48 dp tall; each icon tab is 44 dp wide and
+     * OWNS the slash drawn before it (so the slashes cost no extra width and the target stays 44 dp), and the strip bleeds 18 dp into
+     * the column padding so all six fit on a 360 dp phone with the selected name whole (it shrinks a little on narrower screens).
      */
     private fun homeSectionTiles(d: Float): View {
-        fun tileRow(last: Boolean) = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { bottomMargin = ((if (last) 14 else 8)*d).toInt() }
+                .apply { bottomMargin = (14*d).toInt(); marginStart = -(18*d).toInt(); marginEnd = -(18*d).toInt() }
         }
-        val top = tileRow(false)
-        val bottom = tileRow(true)
-        fun tile(tagName: String, title: String, sub: String, icon: String, selected: Boolean, desc: String, wide: Boolean = false, onClick: () -> Unit): View =
+        fun tab(tagName: String, title: String, icon: String, selected: Boolean, desc: String, onClick: () -> Unit): View =
             LinearLayout(this).apply {
-                orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-                gravity = if (wide) Gravity.CENTER_VERTICAL else Gravity.CENTER_HORIZONTAL
-                minimumHeight = ((if (wide) 64 else 96)*d).toInt()
-                setPadding(((if (wide) 12 else 6)*d).toInt(), ((if (wide) 8 else 12)*d).toInt(), ((if (wide) 8 else 6)*d).toInt(), ((if (wide) 8 else 10)*d).toInt())
-                background = GradientDrawable().apply {
-                    cornerRadius = 16*d; setColor(if (selected) SEGSEL else CARD)
-                    setStroke((1*d).toInt().coerceAtLeast(1), if (selected) ACCENT else Color.parseColor("#23202F"))
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+                minimumHeight = (48*d).toInt(); minimumWidth = (44*d).toInt()
+                if (selected) {
+                    setPadding((8*d).toInt(), 0, (8*d).toInt(), 0)
+                    background = GradientDrawable().apply { cornerRadius = 24*d; setColor(SEGSEL); setStroke((1*d).toInt().coerceAtLeast(1), ACCENT) }
                 }
                 isClickable = true; isFocusable = true
                 contentDescription = desc + if (selected) getString(R.string.tile_selected_suffix) else ""
+                androidx.core.view.ViewCompat.setTooltipText(this, title)
                 tag = "section-tile:" + tagName
-                addView(iconView(icon, 26, if (selected) ACCENT else FG, d).apply {
+                val glyph = iconView(icon, if (selected) 22 else 24, if (selected) ACCENT else FG, d).apply {
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                    if (wide) (layoutParams as? LinearLayout.LayoutParams)?.marginEnd = (10*d).toInt()
-                })
-                val texts = LinearLayout(this@SettingsActivity).apply {
-                    orientation = LinearLayout.VERTICAL; gravity = if (wide) Gravity.START else Gravity.CENTER_HORIZONTAL
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                    addView(TextView(this@SettingsActivity).apply {
-                        text = title; textSize = 13f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
-                        gravity = if (wide) Gravity.START else Gravity.CENTER
-                        if (!wide) setPadding(0, (6*d).toInt(), 0, 0); maxLines = 3
-                    })
-                    addView(TextView(this@SettingsActivity).apply {
-                        text = sub; textSize = 11f; setTextColor(SUB); gravity = if (wide) Gravity.START else Gravity.CENTER; maxLines = 2
-                    })
+                    alpha = if (selected) 1f else 0.78f
                 }
-                addView(texts, LinearLayout.LayoutParams(if (wide) 0 else ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, if (wide) 1f else 0f))
+                if (selected) addView(glyph) else {
+                    // The slash before this tab is part of the tab, so the tab is a full 44 dp wide and the slash costs nothing extra.
+                    addView(SlantDividerView(this@SettingsActivity, SUB))
+                    addView(android.widget.FrameLayout(this@SettingsActivity).apply {
+                        addView(glyph, android.widget.FrameLayout.LayoutParams(glyph.layoutParams.width, glyph.layoutParams.height, Gravity.CENTER))
+                    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+                }
+                if (selected) addView(TextView(this@SettingsActivity).apply {
+                    text = title; setTextColor(FG); setTypeface(null, Typeface.BOLD); maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END; includeFontPadding = false
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    // "Customization" is long: let it shrink (13sp down to 9sp) before it would be cut.
+                    androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 9, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                    setPadding((5*d).toInt(), 0, 0, 0)
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 setOnClickListener { onClick() }
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-                    val m = (4*d).toInt(); setMargins(m, 0, m, 0)
-                }
+                // The selected tab takes the width that is left; the icon tabs stay icon-sized.
+                layoutParams = if (selected) LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    else LinearLayout.LayoutParams((44*d).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
             }
-        top.addView(tile("Customization", getString(R.string.tile_customization), getString(R.string.tile_customization_sub), "ic_appearance", true,
-            getString(R.string.tile_customization_desc)) {})
-        top.addView(tile("Dictionary & Thesaurus", getString(R.string.tile_dictionary), getString(R.string.tile_dictionary_sub), "ic_language", false,
-            getString(R.string.tile_dictionary_desc)) {
-            startActivity(Intent(this, DictionaryActivity::class.java))
-        })
-        top.addView(tile("Analytics & Trends", getString(R.string.tile_analytics), getString(R.string.tile_analytics_sub), "ic_trends", false,
-            getString(R.string.tile_analytics_desc)) {
-            startActivity(Intent(this, AnalyticsActivity::class.java))
-        })
-        bottom.addView(tile("Notes", getString(R.string.notes_title), getString(R.string.tile_notes_sub), "ic_notes", false,
-            getString(R.string.tile_notes_desc)) {
-            startActivity(Intent(this, NotesActivity::class.java))
-        })
-        bottom.addView(tile("Extensions", getString(R.string.tile_extensions), getString(R.string.tile_extensions_sub), "ic_extensions", false,
-            getString(R.string.tile_extensions_desc)) {
-            startActivity(Intent(this, ExtensionsActivity::class.java))
-        })
-        bottom.addView(tile("Numpad", getString(R.string.tile_numpad), getString(R.string.tile_numpad_sub), "ic_numpad", false,
-            getString(R.string.tile_numpad_desc)) {
-            startActivity(NumpadActivity.intent(this))
-        })
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(top); addView(bottom)
-        }
+        val tabs = listOf(
+            tab("Customization", getString(R.string.tile_customization), "ic_appearance", true, getString(R.string.tile_customization_desc)) {},
+            tab("Dictionary & Thesaurus", getString(R.string.tile_dictionary), "ic_language", false, getString(R.string.tile_dictionary_desc)) {
+                startActivity(Intent(this, DictionaryActivity::class.java))
+            },
+            tab("Analytics & Trends", getString(R.string.tile_analytics), "ic_trends", false, getString(R.string.tile_analytics_desc)) {
+                startActivity(Intent(this, AnalyticsActivity::class.java))
+            },
+            tab("Notes", getString(R.string.notes_title), "ic_notes", false, getString(R.string.tile_notes_desc)) {
+                startActivity(Intent(this, NotesActivity::class.java))
+            },
+            tab("Extensions", getString(R.string.tile_extensions), "ic_extensions", false, getString(R.string.tile_extensions_desc)) {
+                startActivity(Intent(this, ExtensionsActivity::class.java))
+            },
+            tab("Numpad", getString(R.string.tile_numpad), "ic_numpad", false, getString(R.string.tile_numpad_desc)) {
+                startActivity(NumpadActivity.intent(this))
+            },
+        )
+        tabs.forEach { bar.addView(it) }
+        return bar
     }
 
     // ── navigation ───────────────────────────────────────────────────────────

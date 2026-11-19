@@ -437,14 +437,11 @@
     <string name="state_on_lower">"  sí"</string>
     <string name="tile_analytics">Analíticas y tendencias</string>
     <string name="tile_analytics_desc">Analíticas y tendencias. Tu velocidad, palabras favoritas y hábitos, solo en este teléfono.</string>
-    <string name="tile_analytics_sub">Velocidad, palabras, hábitos</string>
     <string name="tile_customization">Personalización</string>
     <string name="tile_customization_desc">Personalización. Teclas, aspecto y gestos. Estás aquí.</string>
-    <string name="tile_customization_sub">Teclas, aspecto, gestos</string>
     <string name="tile_dictionary">Diccionario y tesauro</string>
     <string name="tile_dictionary_desc">Diccionario y tesauro. Busca palabras y mira cómo se relacionan.</string>
     <string name="tile_dictionary_short">Diccionario</string>
-    <string name="tile_dictionary_sub">Palabras, significados, gráfico</string>
     <string name="tile_selected_suffix">, seleccionado</string>
     <plurals name="ago_days">
         <item quantity="one">hace %d día</item>
@@ -618,10 +615,8 @@
     <string name="lang_ko">Coreano</string>
     <string name="lang_zh">Chino</string>
     <string name="lang_ar">Árabe</string>
-    <string name="tile_notes_sub">Apunta, enlaza, grafo</string>
     <string name="tile_notes_desc">Notas. Apunta ideas, enlázalas y mira el grafo.</string>
     <string name="tile_extensions">Extensiones</string>
-    <string name="tile_extensions_sub">Complementos</string>
     <string name="tile_extensions_desc">Extensiones. Complementos para Clackpad.</string>
     <string name="ext_empty">Aún no hay extensiones</string>
     <string name="s_theme">Tema</string>
@@ -840,7 +835,6 @@
     <string name="pwgen_strength_very_strong">Muy fuerte</string>
     <!-- Numpad section (payment keypad) -->
     <string name="tile_numpad">Teclado numérico</string>
-    <string name="tile_numpad_sub">Teclado de pagos</string>
     <string name="tile_numpad_desc">Teclado numérico. El teclado de pagos: dónde aparece y cómo se ve.</string>
     <string name="numpad_title">Teclado numérico</string>
     <string name="numpad_view_desc">Teclado de pagos</string>

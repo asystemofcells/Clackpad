@@ -437,14 +437,11 @@
     <string name="state_on_lower">"  चालू"</string>
     <string name="tile_analytics">विश्लेषण और रुझान</string>
     <string name="tile_analytics_desc">विश्लेषण और रुझान। आपकी टाइपिंग की गति, पसंदीदा शब्द और आदतें, सिर्फ़ इसी फ़ोन पर।</string>
-    <string name="tile_analytics_sub">गति, शब्द, आदतें</string>
     <string name="tile_customization">अनुकूलन</string>
     <string name="tile_customization_desc">अनुकूलन। कुंजियाँ, रूप और इशारे। आप यहीं हैं।</string>
-    <string name="tile_customization_sub">कुंजियाँ, रूप, इशारे</string>
     <string name="tile_dictionary">शब्दकोश और थिसॉरस</string>
     <string name="tile_dictionary_desc">शब्दकोश और थिसॉरस। शब्द खोजें और देखें कि वे कैसे जुड़ते हैं।</string>
     <string name="tile_dictionary_short">शब्दकोश</string>
-    <string name="tile_dictionary_sub">शब्द, अर्थ, ग्राफ़</string>
     <string name="tile_selected_suffix">, चयनित</string>
     <plurals name="ago_days">
         <item quantity="one">%d दिन पहले</item>
@@ -618,10 +615,8 @@
     <string name="lang_ko">कोरियाई</string>
     <string name="lang_zh">चीनी</string>
     <string name="lang_ar">अरबी</string>
-    <string name="tile_notes_sub">लिखें, जोड़ें, ग्राफ़</string>
     <string name="tile_notes_desc">नोट्स। विचार लिखें, उन्हें जोड़ें और ग्राफ़ देखें।</string>
     <string name="tile_extensions">एक्सटेंशन</string>
-    <string name="tile_extensions_sub">ऐड-ऑन</string>
     <string name="tile_extensions_desc">एक्सटेंशन। Clackpad के लिए ऐड-ऑन।</string>
     <string name="ext_empty">अभी कोई एक्सटेंशन नहीं</string>
     <string name="s_theme">थीम</string>
@@ -840,7 +835,6 @@
     <string name="pwgen_strength_very_strong">बहुत मज़बूत</string>
     <!-- Numpad section (payment keypad) -->
     <string name="tile_numpad">नंबरपैड</string>
-    <string name="tile_numpad_sub">भुगतान कीपैड</string>
     <string name="tile_numpad_desc">नंबरपैड। भुगतान कीपैड: कहाँ दिखे और कैसा दिखे।</string>
     <string name="numpad_title">नंबरपैड</string>
     <string name="numpad_view_desc">भुगतान कीपैड</string>

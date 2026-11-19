@@ -60,9 +60,16 @@ class AnalyticsEntryPointsTest {
         assertTrue(tiles[0].contentDescription.toString().endsWith("selected"))
         assertFalse(tiles[1].contentDescription.toString().endsWith("selected"))
         val dp = app.resources.displayMetrics.density
-        for (t in tiles) { assertTrue(t.isClickable && t.isFocusable); assertTrue("tile at least 48dp: ${t.minimumHeight / dp}", t.minimumHeight >= 48 * dp - 1) }
-        for (t in tiles) assertTrue("tile at least 96dp", t.minimumHeight >= 96 * dp - 1)
-        assertEquals("three tiles in each of the two rows", listOf(3, 3), tiles.groupBy { it.parent }.values.map { it.size })
+        for (t in tiles) { assertTrue(t.isClickable && t.isFocusable); assertTrue("tab at least 48dp: ${t.minimumHeight / dp}", t.minimumHeight >= 48 * dp - 1) }
+        assertEquals("all six tabs sit in one row", 1, tiles.groupBy { it.parent }.size)
+        // Only the selected tab shows its name; the other five are icons (their names are for TalkBack and the tooltip).
+        fun hasText(v: View) = views(v).filterIsInstance<TextView>().any { it.text.isNotEmpty() }
+        assertTrue(hasText(tiles[0])); for (t in tiles.drop(1)) assertFalse(hasText(t))
+        for (t in tiles) assertTrue("every tab is named for a screen reader", t.contentDescription.isNotEmpty())
+        assertEquals("a slanted divider before each icon tab, so between every pair", 5, views(rootOf(a)).count { it is SlantDividerView })
+        for (t in tiles.drop(1)) assertTrue("an icon tab is 44dp wide", (t.layoutParams.width) >= 44 * dp - 1)
+        assertFalse("the second line of text under each title is gone",
+            texts(a).any { it in listOf("Keys, looks, gestures", "Words, meanings, graph", "Speed, words, habits", "Jot, link, graph", "Add-ons", "Payment keypad") })
     }
 
     @Test fun `the section tiles open their screens and customization stays put`() {
