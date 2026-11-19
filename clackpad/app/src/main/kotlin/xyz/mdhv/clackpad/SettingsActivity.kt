@@ -1096,7 +1096,7 @@ class SettingsActivity : Activity() {
     //  SECTION BUILDERS
     // ════════════════════════════════════════════════════════════════════════
     private fun buildSetup(d: Float) {
-        add(sectionHeader(getString(R.string.s_setup), d))
+        add(checklistHeader(getString(R.string.s_setup), d))
         setupRows(d).forEach { add(it) }
         add(statusLine(d))
         add(actionButton(getString(R.string.s_replay_the_tour), d) { showTutorial(true) })
@@ -1232,6 +1232,10 @@ class SettingsActivity : Activity() {
         textSize = 12f; setTextColor(SUB); setPadding(0, (8*d).toInt(), 0, (4*d).toInt())
     }
 
+    /** The title above the setup checklist: the usual section title with real air under it, so it does not sit on the first row. */
+    private fun checklistHeader(title: String, d: Float): View =
+        sectionHeaderText(title, d).apply { setPadding(0, (18*d).toInt(), 0, (12*d).toInt()) }
+
     /** A tappable checklist row whose tick reflects [done] (re-rendered onResume). */
     private fun checklistRow(label: String, done: Boolean, d: Float, onClick: () -> Unit): View {
         val row = LinearLayout(this).apply {
@@ -1246,11 +1250,17 @@ class SettingsActivity : Activity() {
             ).apply { bottomMargin = (8*d).toInt() }
             isClickable = true; setOnClickListener { onClick() }
         }
-        row.addView(TextView(this).apply {
-            text = if (done) "☑" else "☐"; textSize = 20f
-            setTextColor(if (done) ACCENT else Color.parseColor("#6E6790"))
-            setPadding(0, 0, (14*d).toInt(), 0)
+        // A small box with a large tick (see [ChecklistTickView]); the row itself says "checked" to a screen reader.
+        row.addView(ChecklistTickView(this, done, ACCENT, Color.parseColor("#6E6790")).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { rightMargin = (12*d).toInt() }
         })
+        row.accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.className = "android.widget.CheckBox"; info.isCheckable = true; info.isChecked = done
+            }
+        }
         row.addView(TextView(this).apply {
             text = label; textSize = 15f; setTextColor(if (done) SUB else FG)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -1264,7 +1274,7 @@ class SettingsActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(0, 0, 0, (16*d).toInt())
         }
-        box.addView(sectionHeader(getString(R.string.s_get_set_up), d))
+        box.addView(checklistHeader(getString(R.string.s_get_set_up), d))
         setupRows(d).take(3).forEach { box.addView(it) }
         return box
     }
