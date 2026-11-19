@@ -1071,6 +1071,11 @@ window.ClackpadLayersPanel = (function () {
         cv.addEventListener('click', () => commit('Convert the live keyboard to a grid', () => { S.draft.layers[0].rows = liveHomeRows(); }, { structural: true }));
         box.appendChild(cv);
       }
+      const lf = ADV && ADV.landscapeFit(L.rows);
+      if (lf && !lf.fits) {
+        box.appendChild(tx('p', 'field-note warn', 'In landscape this layer has too many ' + lf.reason + ' (' + (lf.reason === 'rows' ? lf.rows : lf.cols) +
+          '; landscape takes at most ' + (lf.reason === 'rows' ? ADV.LAND_MAX_ROWS : ADV.LAND_MAX_COLS) + '), so it shows your live landscape board instead while this layer is on. Portrait is unaffected.'));
+      }
       const sz = ADV && ADV.sizeAdvice(L.rows);
       if (sz && (sz.tooShort || sz.tooNarrow)) {
         box.appendChild(tx('p', 'field-note warn', 'On a 360 dp wide phone these keys come out about ' + sz.keyW + ' by ' + sz.keyH + ' dp' +

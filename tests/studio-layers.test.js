@@ -1828,3 +1828,30 @@ test('STUDIO.md and the panel header describe the delivered Layers UI', () => {
   const js = fs.readFileSync(path.join(ROOT, 'web-config', 'shared', 'layers-panel.js'), 'utf8').slice(0, 1800);
   assert.ok(!js.includes('equal-sized') && /undo\/redo/.test(js) && /search/.test(js));
 });
+
+// Advice in the Layers tab (keymap-advice.js): the trans-over-live-board warning with its convert button, and the landscape note.
+test('Layers tab advice: trans over a live home offers a convert; too many rows says landscape falls back', SKIP, () => withStudio({ width: 1280, height: 900 }, async pg => {
+  const errs = [];
+  pg.on('pageerror', e => errs.push(e.message));
+  await pg.click('.tabbtn:text-is("Layers")');
+  await pg.click('button:has-text("Start from an example")');
+  // Put Home back on the live keyboard (Layer menu on Home), then look at Fn, which uses transparent keys.
+  await pg.click('[data-km-act="layermenu"]');
+  await pg.click('[data-fk="lm:livehome"]');
+  await pg.click('.km-chip:has-text("Fn")');
+  // Transparent keys do nothing while Home is the live board: say so, and offer the fix.
+  assert.match(await pg.locator('.field-note.warn').first().innerText(), /Transparent keys do nothing while Home is your live keyboard/);
+  assert.equal(await pg.locator('[data-km-act="convert-live"]').count(), 1);
+  assert.equal(await pg.locator('.field-note.warn:has-text("landscape")').count(), 0, 'three rows fit landscape: no note');
+  // Add rows until the layer is taller than landscape takes (4): the note appears and names the limit.
+  await pg.locator('.km-cell').nth(0).click();
+  for (let i = 0; i < 2; i++) await pg.click('[data-km-act="rowadd"]');
+  const note = pg.locator('.field-note.warn:has-text("landscape")');
+  assert.equal(await note.count(), 1);
+  assert.match(await note.innerText(), /too many rows \(5; landscape takes at most 4\).*live landscape board/s);
+  // Converting the live board turns Home into a grid, and the trans warning goes.
+  await pg.click('[data-km-act="convert-live"]');
+  assert.equal(await pg.locator('[data-km-act="convert-live"]').count(), 0);
+  assert.match(await pg.locator('.km-status').innerText(), /^Saved/);
+  assert.deepEqual(errs, []);
+}));
