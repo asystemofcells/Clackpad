@@ -32,7 +32,7 @@ object AnalyticsVizPayload {
     const val TONE = "night"
     /** The dashboard's card colours, so the kit draws on the ground it sits on (the kit needs the solid colour behind a chart). */
     const val INK = "#F2F2F2"
-    const val GROUND = "#14131E"
+    const val GROUND = "#000000"
     const val SUB = "#8B8BA0"
     const val BORDER = "#23202F"
 
