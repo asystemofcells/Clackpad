@@ -251,19 +251,22 @@ class AnalyticsActivity : Activity() {
     /** The range as a compact segmented control, and the word graph beside it. */
     private fun controlRow(selected: Int): View = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        // The 7 / 30 / 90 day choice is plain text: no track, no capsule and no box around the chosen one. The chosen day is told
+        // apart by bold accent ink, and a slanted "/" sits between the days (the same look as the Config home tabs).
         val track = LinearLayout(this@AnalyticsActivity).apply {
-            orientation = LinearLayout.HORIZONTAL; tag = TAG_RANGE
-            background = GradientDrawable().apply { cornerRadius = dp(14f).toFloat(); setColor(CARD); setStroke(dp(1f), BORDER) }
-            setPadding(dp(2f), dp(2f), dp(2f), dp(2f))
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; tag = TAG_RANGE
         }
-        for (days in listOf(7, 30, 90)) track.addView(TextView(this@AnalyticsActivity).apply {
-            text = getString(R.string.an_range_days, days); textSize = 13f; gravity = Gravity.CENTER; fontFeatureSettings = "tnum"
-            minHeight = dp(48f); minWidth = dp(56f)
-            isClickable = true; isFocusable = true
-            contentDescription = resources.getQuantityString(R.plurals.an_range_desc, days, days) + if (days == selected) getString(R.string.tile_selected_suffix) else ""
-            if (days == selected) { setTextColor(FG); setTypeface(null, Typeface.BOLD); background = GradientDrawable().apply { cornerRadius = dp(11f).toFloat(); setColor(CARD2) } } else setTextColor(SUB)
-            setOnClickListener { AnalyticsSettings.setRangeDays(this@AnalyticsActivity, days); render() }
-        })
+        for ((i, days) in listOf(7, 30, 90).withIndex()) {
+            if (i > 0) track.addView(SlantDividerView(this@AnalyticsActivity, SUB))
+            track.addView(TextView(this@AnalyticsActivity).apply {
+                text = getString(R.string.an_range_days, days); textSize = 13f; gravity = Gravity.CENTER; fontFeatureSettings = "tnum"
+                minHeight = dp(48f); minWidth = dp(48f)
+                isClickable = true; isFocusable = true
+                contentDescription = resources.getQuantityString(R.plurals.an_range_desc, days, days) + if (days == selected) getString(R.string.tile_selected_suffix) else ""
+                if (days == selected) { setTextColor(ACCENT); setTypeface(null, Typeface.BOLD) } else setTextColor(SUB)
+                setOnClickListener { AnalyticsSettings.setRangeDays(this@AnalyticsActivity, days); render() }
+            })
+        }
         addView(track, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(View(this@AnalyticsActivity), LinearLayout.LayoutParams(0, 1, 1f))
         addView(textButton(getString(R.string.an_word_graph), getString(R.string.an_word_graph_desc)) { startActivity(AnalyticsGraphActivity.intent(this@AnalyticsActivity)) }

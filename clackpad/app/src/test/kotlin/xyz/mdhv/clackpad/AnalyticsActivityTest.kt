@@ -139,6 +139,19 @@ class AnalyticsActivityTest {
         assertFalse(AnalyticsSettings.isOn(app))
     }
 
+    // ───────────────────────── the range choice ─────────────────────────
+
+    @Test fun `the 7 30 90 day choice is not boxed - no track, no capsule around the chosen day, slashes between`() {
+        populate(); val a = open()
+        val range = byTag(a, AnalyticsActivity.TAG_RANGE) as ViewGroup
+        assertEquals("no track behind the choice", null, range.background)
+        val days = views(range).filterIsInstance<TextView>()
+        assertEquals(listOf("7 d", "30 d", "90 d").size, days.size)
+        for (d in days) assertEquals("no box around ${d.text}", null, d.background)
+        assertEquals("a slanted divider between each pair of days", 2, views(range).count { it is SlantDividerView })
+        for (d in days) assertTrue("48dp target", d.minHeight >= 48 * a.resources.displayMetrics.density - 1)
+    }
+
     // ───────────────────────── the dashboard ─────────────────────────
 
     @Test fun `with nothing counted yet every tile says no data yet and no chart breaks`() {
