@@ -576,6 +576,10 @@
     <string name="an_kind_search">खोज</string>
     <string name="an_n_bytes">%1$d बाइट</string>
     <string name="an_no_data">अभी कोई डेटा नहीं</string>
+    <string name="an_viz_show_table">तालिका के रूप में दिखाएँ</string>
+    <string name="an_viz_show_chart">चार्ट के रूप में दिखाएँ</string>
+    <string name="an_viz_readout">रीडआउट; तीर कुंजियों से बिंदुओं पर जाएँ</string>
+    <string name="an_viz_share">हिस्सा</string>
     <string name="an_turn_on">चालू करें</string>
     <string name="an_turn_on_words_desc">शब्द-स्तर का विश्लेषण चालू करें</string>
     <string name="an_insight_lookup">आपने इस हफ़्ते “%1$s” को %2$d बार खोजा है</string>

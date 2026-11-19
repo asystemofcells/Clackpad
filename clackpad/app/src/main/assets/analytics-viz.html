@@ -1,0 +1,176 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<!--
+  Clackpad's Analytics chart grid. Generic and tiny: it draws what AnalyticsVizPayload sends, with the bundled ASOC.viz kit
+  (viz.js, viz-charts.js, copied from shared-libraries/web/viz-kit at build time).
+  It contains NO user-visible text: every string arrives in the payload and is set with textContent, never as markup.
+  Payload: { tone, ink, ground, sub, border, lang, columns, labels:{showTable,showChart,readout,share},
+             cards:[{ id, title, caption?, desc, kind, data, opts?, empty?, select?, legend? }] }
+  The page does not scroll: it reports its content height through window.ClackpadViz.onHeight(cssPx), and a tapped bar of a
+  card with select:"word" calls window.ClackpadViz.openWord(word). Nothing is fetched.
+-->
+<style>
+  :root { --ink:#f2f2f2; --ground:#14131e; --sub:#8b8ba0; --border:#23202f; --accent:#8e7bff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; -webkit-text-size-adjust: 100%; }
+  body { color: var(--ink); font: 14px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #root { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; width: 100%; }
+  .card { min-width: 0; background: var(--ground); border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px 6px; display: flex; flex-direction: column; }
+  .card > h2 { margin: 0 0 6px; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--sub); overflow-wrap: anywhere; }
+  .chart { position: relative; min-width: 0; margin: 2px 0; }
+  .keys { margin: 8px 0 0; overflow: hidden; }
+  .keys span { min-width: 0; overflow-wrap: anywhere; }
+  .cap { margin: 6px 0 2px; font-size: 11.5px; color: var(--sub); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .empty { margin: 0; min-height: 64px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 13px; color: var(--sub); overflow-wrap: anywhere; }
+  .grow { flex: 1 1 auto; }
+  button.view { align-self: flex-start; min-height: 44px; min-width: 44px; margin: 0 -8px; padding: 0 8px; background: none; border: 0; color: var(--accent); font: 700 12.5px system-ui, sans-serif; cursor: pointer; }
+  button.view:focus-visible, svg [tabindex]:focus-visible, svg:focus-visible { outline: 2px solid var(--accent); }
+  .tbl { overflow-wrap: anywhere; }
+  .tbl table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .tbl th, .tbl td { padding: 5px 4px; text-align: start; border-bottom: 1px solid var(--border); font-weight: 400; }
+  .tbl thead th { color: var(--sub); }
+  .tbl tbody th { font-weight: 400; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="viz.js"></script>
+<script src="viz-charts.js"></script>
+<script>
+(function () {
+  'use strict';
+  var KINDS = { line: 1, spark: 1, bars: 1, fan: 1, stack: 1, steps: 1, columns: 1, area: 1, halftone: 1, calendar: 1 };
+  var COLOUR = /^#[0-9a-f]{3,8}$/i;
+  var root = document.getElementById('root');
+  var live = [], lastH = -1, uid = 0;
+
+  function bridge() { return window.ClackpadViz || null; }
+  function report() {
+    var h = Math.ceil(root.getBoundingClientRect().height);
+    if (h === lastH) return;
+    lastH = h;
+    var b = bridge();
+    if (b && typeof b.onHeight === 'function') { try { b.onHeight(h); } catch (e) {} }
+  }
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(report).observe(root);
+
+  function make(tag, cls, text, parent) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = String(text);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function str(v) { return typeof v === 'string' ? v : ''; }
+  function colour(v, d) { return typeof v === 'string' && COLOUR.test(v) ? v : d; }
+
+  function clear() {
+    live.forEach(function (c) { try { c.destroy(); } catch (e) {} });
+    live = [];
+    root.textContent = '';
+  }
+
+  function drawCard(p, c, i, cols, n) {
+    var sec = make('section', 'card', null, root);
+    var rem = n % cols, lastRow = rem > 0 && i >= n - rem, span = 6 / (lastRow ? rem : cols);
+    sec.style.gridColumn = 'span ' + span;
+    sec.setAttribute('data-card', str(c.id));
+    var h = make('h2', null, str(c.title), sec);
+    h.id = 'h' + (++uid);
+    sec.setAttribute('aria-labelledby', h.id);
+
+    if (typeof c.empty === 'string' || !KINDS[c.kind] || typeof ASOC.viz[c.kind] !== 'function') {
+      var empty = make('p', 'empty grow', typeof c.empty === 'string' ? c.empty : str(c.desc), sec);
+      empty.setAttribute('role', 'note');
+      return;
+    }
+
+    var box = make('div', 'chart', null, sec);
+    var o = {};
+    var src = c.opts && typeof c.opts === 'object' ? c.opts : {};
+    for (var k in src) if (k !== 'on' && k !== 'label') o[k] = src[k];
+    o.tone = p.tone; o.ink = p.ink; o.ground = p.ground; o.font = 'inherit'; o.weight = 400;
+    // a card whose rows can be tapped needs rows of at least 44 px (the kit's bars are 2.5 rem tall)
+    o.rem = c.select ? 18 : 14;
+    o.label = str(c.desc);
+    if (c.select === 'word') {
+      o.on = { select: function (d) {
+        var b = bridge();
+        if (d && typeof d.label === 'string' && b && typeof b.openWord === 'function') { try { b.openWord(d.label); } catch (e) {} }
+      } };
+    }
+
+    var chart;
+    try { chart = ASOC.viz[c.kind](box, c.data, o); }
+    catch (e) { box.remove(); make('p', 'empty grow', str(c.desc), sec); return; }
+    live.push(chart);
+
+    // The kit puts each mark's transparent hit area UNDER the painted bar, so a tap on the bar itself never reaches it:
+    // let the painted parts of a mark pass pointer events through to the hit area.
+    var hits = box.querySelectorAll('rect[fill="transparent"][role="img"]');
+    for (var m = 0; m < hits.length; m++) {
+      var g = hits[m].parentNode;
+      if (g && g.tagName === 'g') for (var n2 = 0; n2 < g.children.length; n2++) if (g.children[n2] !== hits[m]) g.children[n2].style.pointerEvents = 'none';
+    }
+
+    // the kit's own English readout hint is replaced with the app's localised one
+    var hint = box.querySelectorAll('[aria-label^="Readout"]');
+    for (var j = 0; j < hint.length; j++) hint[j].setAttribute('aria-label', str(p.labels && p.labels.readout));
+
+    var keys = null;
+    if (Array.isArray(c.legend) && c.legend.length && typeof ASOC.viz.legend === 'function') {
+      keys = make('div', 'keys', null, sec);
+      var values = c.legend.some(function (x) { return typeof x.value === 'number'; });
+      ASOC.viz.legend(keys, c.legend, { ink: p.ink, ground: p.ground, rem: 14, row: true, values: values });
+    }
+    if (typeof c.caption === 'string' && c.caption) make('p', 'cap', c.caption, sec);
+    make('div', 'grow', null, sec);
+
+    // the table view: the same figures as a table, reachable by touch, keyboard and screen reader
+    var tbl = make('div', 'tbl', null, sec); tbl.hidden = true;
+    var btn = make('button', 'view', str(p.labels && p.labels.showTable), sec);
+    btn.type = 'button'; btn.setAttribute('aria-expanded', 'false');
+    btn.addEventListener('click', function () {
+      var show = tbl.hidden;
+      if (show) {
+        tbl.textContent = '';
+        var t = chart.table();
+        var ths = t.querySelectorAll('thead th');
+        if (ths.length && !ths[0].textContent) ths[0].textContent = str(c.title);
+        for (var q = 0; q < ths.length; q++) if (ths[q].textContent === 'Share') ths[q].textContent = str(p.labels && p.labels.share);
+        tbl.appendChild(t);
+      }
+      tbl.hidden = !show; box.hidden = show; if (keys) keys.hidden = show;
+      btn.textContent = str(p.labels && (show ? p.labels.showChart : p.labels.showTable));
+      btn.setAttribute('aria-expanded', show ? 'true' : 'false');
+      report();
+    });
+  }
+
+  function render(text) {
+    var p = JSON.parse(text);
+    if (!p || !Array.isArray(p.cards)) throw new Error('payload');
+    p.tone = typeof p.tone === 'string' ? p.tone : 'night';
+    p.ink = colour(p.ink, '#f2f2f2'); p.ground = colour(p.ground, '#14131e');
+    p.labels = p.labels && typeof p.labels === 'object' ? p.labels : {};
+    var st = document.documentElement.style;
+    st.setProperty('--ink', p.ink); st.setProperty('--ground', p.ground);
+    st.setProperty('--sub', colour(p.sub, '#8b8ba0')); st.setProperty('--border', colour(p.border, '#23202f'));
+    if (typeof p.lang === 'string' && /^[A-Za-z0-9-]{2,35}$/.test(p.lang)) document.documentElement.lang = p.lang;
+    var cols = Math.max(1, Math.min(3, Math.floor(+p.columns) || 1));
+    clear();
+    p.cards.forEach(function (c, i) { drawCard(p, c || {}, i, cols, p.cards.length); });
+    report();
+    return 'ok';
+  }
+
+  /* the only entry point the app calls: the payload arrives as ONE string and is parsed here, never run as code */
+  window.AnalyticsViz = { render: function (text) { try { return render(text); } catch (e) { return 'err'; } } };
+})();
+</script>
+</body>
+</html>
