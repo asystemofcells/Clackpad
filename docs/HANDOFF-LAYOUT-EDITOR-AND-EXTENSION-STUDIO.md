@@ -105,7 +105,7 @@ Settings switch, standalone `.cpkeymap.json` import, `Containment.Feature.KEYMAP
 - *Not checked (no Android SDK in that session):* the Gradle build, `KeymapPrefTest`, and every `NativeKeyboardView`/`SettingsActivity` change were
   written and read-checked only (a whole-tree compile showed no error other than missing Android classes, and the two exhaustive `when`s were
   confirmed). Run the Gradle build and the manual checklist item 12 before merging.
-- *Open:* landscape (keeps the live board), chords/tap-hold/snippet/macro/extension actions (reserved in `/1`), a pixel-accurate native preview.
+- *Open (landscape now done, round 37):* chords/tap-hold/snippet/macro/extension actions (reserved in `/1`), a pixel-accurate native preview.
 
 **Project 2, extension dev side.** `validate-core.mjs` (pure rules, shared by the CLI and the browser) and `zip-core.mjs` (writer shared with `pack.mjs`,
 byte-identical output); `create.mjs` scaffold; **Extension Studio** (`web-config/extension-studio.html`, built into the site by `build_studio.mjs`);
