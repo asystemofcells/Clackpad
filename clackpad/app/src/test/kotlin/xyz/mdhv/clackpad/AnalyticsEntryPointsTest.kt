@@ -66,6 +66,7 @@ class AnalyticsEntryPointsTest {
         fun hasText(v: View) = views(v).filterIsInstance<TextView>().any { it.text.isNotEmpty() }
         assertTrue(hasText(tiles[0])); for (t in tiles.drop(1)) assertFalse(hasText(t))
         for (t in tiles) assertTrue("every tab is named for a screen reader", t.contentDescription.isNotEmpty())
+        for (t in tiles) assertEquals("no tab is drawn in a box or capsule", null, t.background)
         assertEquals("a slanted divider before each icon tab, so between every pair", 5, views(rootOf(a)).count { it is SlantDividerView })
         for (t in tiles.drop(1)) assertTrue("an icon tab is 44dp wide", (t.layoutParams.width) >= 44 * dp - 1)
         assertFalse("the second line of text under each title is gone",

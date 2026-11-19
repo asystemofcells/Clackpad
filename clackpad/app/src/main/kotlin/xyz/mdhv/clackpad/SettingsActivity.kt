@@ -592,10 +592,8 @@ class SettingsActivity : Activity() {
             LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
                 minimumHeight = (48*d).toInt(); minimumWidth = (44*d).toInt()
-                if (selected) {
-                    setPadding((8*d).toInt(), 0, (8*d).toInt(), 0)
-                    background = GradientDrawable().apply { cornerRadius = 24*d; setColor(SEGSEL); setStroke((1*d).toInt().coerceAtLeast(1), ACCENT) }
-                }
+                // The selected tab is NOT boxed (no capsule, no outline): it is told apart by showing its name, and by its accent ink.
+                if (selected) setPadding((8*d).toInt(), 0, (8*d).toInt(), 0)
                 isClickable = true; isFocusable = true
                 contentDescription = desc + if (selected) getString(R.string.tile_selected_suffix) else ""
                 androidx.core.view.ViewCompat.setTooltipText(this, title)
