@@ -1848,7 +1848,7 @@ test('Layers tab advice: trans over a live home offers a convert; too many rows 
   for (let i = 0; i < 2; i++) await pg.click('[data-km-act="rowadd"]');
   const note = pg.locator('.field-note.warn:has-text("landscape")');
   assert.equal(await note.count(), 1);
-  assert.match(await note.innerText(), /too many rows \(5; landscape takes at most 4\).*live landscape board/s);
+  assert.match(await note.innerText(), /too many rows \(5; landscape takes at most 4\).*landscape keeps your live board/s);
   // Converting the live board turns Home into a grid, and the trans warning goes.
   await pg.click('[data-km-act="convert-live"]');
   assert.equal(await pg.locator('[data-km-act="convert-live"]').count(), 0);

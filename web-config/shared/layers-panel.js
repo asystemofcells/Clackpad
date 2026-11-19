@@ -1074,7 +1074,7 @@ window.ClackpadLayersPanel = (function () {
       const lf = ADV && ADV.landscapeFit(L.rows);
       if (lf && !lf.fits) {
         box.appendChild(tx('p', 'field-note warn', 'In landscape this layer has too many ' + lf.reason + ' (' + (lf.reason === 'rows' ? lf.rows : lf.cols) +
-          '; landscape takes at most ' + (lf.reason === 'rows' ? ADV.LAND_MAX_ROWS : ADV.LAND_MAX_COLS) + '), so it shows your live landscape board instead while this layer is on. Portrait is unaffected.'));
+          '; landscape takes at most ' + (lf.reason === 'rows' ? ADV.LAND_MAX_ROWS : ADV.LAND_MAX_COLS) + '), so landscape keeps your live board instead of drawing it (a switch into it is left at once). Portrait is unaffected.'));
       }
       const sz = ADV && ADV.sizeAdvice(L.rows);
       if (sz && (sz.tooShort || sz.tooNarrow)) {

@@ -54,7 +54,7 @@
   }
 
   // Landscape lays a layer out in the two clusters either side of the trackpad, which hold fewer rows than portrait's board:
-  // a layer over these limits is not drawn there; landscape keeps the live board while that layer is on.
+  // a layer over these limits is not drawn there: landscape keeps the live board, and a to:/tg: switch into it is left at once.
   const LAND_MAX_ROWS = 4, LAND_MAX_COLS = 12;
 
   /** {fits, rows, cols, reason} for a layer's grid in landscape, or null without rows (the live board is fine everywhere). */
