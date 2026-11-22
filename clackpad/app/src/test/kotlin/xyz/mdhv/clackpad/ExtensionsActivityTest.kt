@@ -148,7 +148,7 @@ class ExtensionsActivityTest {
         assertTrue("nothing is fetched until Browse is opened", asked.isEmpty())
         byTag(a, ExtensionsActivity.TAG_BROWSE).single().performClick()
         await { texts(a).contains("Fan Thing") }
-        assertTrue(texts(a).containsAll(listOf("fan-made", "non-commercial", "does a thing", "clipboard")))
+        assertTrue(texts(a).containsAll(listOf("fan-made", "non-commercial", "does a thing", "Reads or writes the clipboard, when you tap")))
         assertEquals(listOf(ExtensionStore.DEFAULT_CATALOG_URL), asked)
         click(a, "Install")
         await { ShadowDialog.getLatestDialog() != null && (ShadowDialog.getLatestDialog() as? AlertDialog)?.isShowing == true }
@@ -194,6 +194,154 @@ class ExtensionsActivityTest {
         assertTrue(dt.toString(), dt.any { it.contains("not reviewed") } && dt.any { it.contains(pkg.sha256.take(16)) } && dt.any { it.contains("sideloaded") })
         dlg.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
         assertNull(store.get("com.example.side"))                              // cancel installs nothing
+    }
+
+    // ───────────── rich Browse and catalog detail ─────────────
+
+    private val iconHost = "https://raw.githubusercontent.com/mbaliga/asystemofcells/main/extensions/clackpad"
+    private fun rich(id: String, name: String, cat: String?, tags: List<String>, perms: List<String>, desc: String = "does a thing", extra: JSONObject.() -> Unit = {}): JSONObject =
+        JSONObject().put("id", id).put("name", name).put("version", "1.0.0").put("author", "Fan").put("description", desc).put("permissions", JSONArray(perms))
+            .put("package", "https://example.com/$id.cpx").put("sha256", "0".repeat(64)).put("status", "fan-made").put("noncommercial", true)
+            .also { o -> cat?.let { o.put("category", it) }; if (tags.isNotEmpty()) o.put("tags", JSONArray(tags)); o.extra() }
+
+    private fun richCatalog() = catalogJson(
+        rich("com.example.frets", "Raised frets", "typing", listOf("suggestions", "frets"), listOf("suggestions:surface"), "Predicted words on the fret bars") {
+            put("size", 6893); put("minClackpad", 51); put("homepage", "https://github.com/mbaliga/asystemofcells"); put("icon", "$iconHost/frets.png") },
+        rich("com.example.obsidian", "Send to Obsidian", "productivity", listOf("notes"), listOf("typed:read", "clipboard", "uri:obsidian"), "Sends text to your vault"),
+        rich("com.example.plain", "Plain thing", null, emptyList(), emptyList(), "Nothing special"))
+
+    private fun openBrowse(transport: (String) -> TransportResult): ExtensionsActivity {
+        ExtensionsActivity.testTransport = ExtTransport { u, _, _ -> transport(u) }
+        val a = open(); byTag(a, ExtensionsActivity.TAG_BROWSE).single().performClick()
+        await { byTag(a, ExtensionsActivity.TAG_SEARCH).isNotEmpty() }
+        return a
+    }
+    private val noIcons: (String) -> TransportResult = { u -> if (u == ExtensionStore.DEFAULT_CATALOG_URL) TransportResult.Ok(richCatalog().toByteArray()) else TransportResult.Failure(TransportResult.Kind.HTTP, 404) }
+
+    @Test fun `browse shows search, only the categories present, a count and plain-language permission lines`() {
+        val a = openBrowse(noIcons)
+        val chips = byTag(a, ExtensionsActivity.TAG_CATEGORY).map { (it as TextView).text.toString() }
+        assertEquals(listOf("All", "Typing", "Productivity"), chips)
+        assertEquals("3 of 3", (byTag(a, ExtensionsActivity.TAG_COUNT).single() as TextView).text.toString())
+        val t = texts(a)
+        assertTrue(t.toString(), t.containsAll(listOf("Raised frets", "Send to Obsidian", "Plain thing", "No permissions", "Shows suggestions on the fret bars")))
+        // the riskiest permission leads, the rest are counted, and sensitive ones are amber
+        val line = views(a.window.decorView).filterIsInstance<TextView>().first { it.text.toString().startsWith("Reads the text you just typed") }
+        assertTrue(line.text.toString(), line.text.toString().endsWith("+2 more"))
+        assertEquals(android.graphics.Color.parseColor("#F6AD55"), line.currentTextColor)
+        assertEquals(3, byTag(a, ExtensionsActivity.TAG_ROW).size)
+    }
+
+    @Test fun `search and category chips filter the rows and the count`() {
+        val a = openBrowse(noIcons)
+        val search = byTag(a, ExtensionsActivity.TAG_SEARCH).single() as EditText
+        search.setText("OBSIDIAN")
+        assertEquals(1, byTag(a, ExtensionsActivity.TAG_ROW).size)
+        assertEquals("1 of 3", (byTag(a, ExtensionsActivity.TAG_COUNT).single() as TextView).text.toString())
+        search.setText("hardware-nothing")
+        assertTrue(texts(a).contains("No matches"))
+        search.setText("frets")                                   // a tag and part of the name
+        assertEquals(1, byTag(a, ExtensionsActivity.TAG_ROW).size)
+        search.setText("")
+        byTag(a, ExtensionsActivity.TAG_CATEGORY).first { (it as TextView).text == "Productivity" }.performClick()
+        assertEquals(1, byTag(a, ExtensionsActivity.TAG_ROW).size); assertTrue(texts(a).contains("Send to Obsidian"))
+        byTag(a, ExtensionsActivity.TAG_CATEGORY).first { (it as TextView).text == "All" }.performClick()
+        assertEquals(3, byTag(a, ExtensionsActivity.TAG_ROW).size)
+    }
+
+    @Test fun `a catalog without the new fields shows All only and every row`() {
+        val a = openBrowse { u -> if (u == ExtensionStore.DEFAULT_CATALOG_URL) TransportResult.Ok(catalogJson(entry("com.example.fan", "Fan Thing", ByteArray(1))).toByteArray()) else TransportResult.Failure(TransportResult.Kind.HTTP, 404) }
+        assertEquals(listOf("All"), byTag(a, ExtensionsActivity.TAG_CATEGORY).map { (it as TextView).text.toString() })
+        assertEquals(1, byTag(a, ExtensionsActivity.TAG_ROW).size)
+    }
+
+    @Test fun `tapping a row opens the detail and back keeps the search and filter`() {
+        val a = openBrowse(noIcons)
+        (byTag(a, ExtensionsActivity.TAG_SEARCH).single() as EditText).setText("fret")
+        byTag(a, ExtensionsActivity.TAG_CATEGORY).first { (it as TextView).text == "Typing" }.performClick()
+        byTag(a, ExtensionsActivity.TAG_ROW).single().performClick()
+        val t = texts(a)
+        assertTrue(t.toString(), t.containsAll(listOf("Raised frets", "v1.0.0 · Fan", "fan-made", "non-commercial", "Typing", "Predicted words on the fret bars",
+            "Size", "6.7 KB", "Requires", "Clackpad build 51 or newer", "Homepage", "github.com/mbaliga/asystemofcells", "Permissions", "Install")))
+        assertTrue("tags are shown", t.containsAll(listOf("suggestions", "frets")))
+        assertTrue("browse chrome is gone in the detail", byTag(a, ExtensionsActivity.TAG_SEARCH).isEmpty())
+        a.onBackPressed()
+        assertFalse(a.isFinishing)
+        assertEquals("fret", (byTag(a, ExtensionsActivity.TAG_SEARCH).single() as EditText).text.toString())
+        assertTrue((byTag(a, ExtensionsActivity.TAG_CATEGORY).first { (it as TextView).text == "Typing" }).isSelected)
+        assertEquals(1, byTag(a, ExtensionsActivity.TAG_ROW).size)
+        a.onBackPressed()                                         // Browse -> list
+        assertTrue(texts(a).contains("Installed"))
+    }
+
+    @Test fun `the detail lists every permission with the sensitive ones in amber and opens only an https homepage`() {
+        val a = openBrowse(noIcons)
+        byTag(a, ExtensionsActivity.TAG_ROW).first { views(it).filterIsInstance<TextView>().any { t -> t.text == "Send to Obsidian" } }.performClick()
+        val tvs = views(a.window.decorView).filterIsInstance<TextView>()
+        val amber = android.graphics.Color.parseColor("#F6AD55")
+        for (s in listOf("Reads the text you just typed, when you tap its button", "Reads or writes the clipboard, when you tap", "Opens obsidian: links in other apps"))
+            assertEquals(s, amber, tvs.first { it.text.toString().endsWith(s) }.currentTextColor)
+        assertTrue("no homepage row when the entry has none", byTag(a, ExtensionsActivity.TAG_HOMEPAGE).isEmpty())
+        a.onBackPressed()
+        byTag(a, ExtensionsActivity.TAG_ROW).first { views(it).filterIsInstance<TextView>().any { t -> t.text == "Raised frets" } }.performClick()
+        byTag(a, ExtensionsActivity.TAG_HOMEPAGE).single().performClick()
+        val started = shadowOf(a).nextStartedActivity
+        assertEquals(android.content.Intent.ACTION_VIEW, started.action); assertEquals("https://github.com/mbaliga/asystemofcells", started.dataString)
+    }
+
+    @Test fun `browse and detail controls are 48dp, labelled for TalkBack, and icons have a description`() {
+        val a = openBrowse(noIcons); val d = a.resources.displayMetrics.density
+        for (v in byTag(a, ExtensionsActivity.TAG_CATEGORY) + byTag(a, ExtensionsActivity.TAG_ACTION) + byTag(a, ExtensionsActivity.TAG_SEARCH)) {
+            assertTrue("${v.tag} height", (v as TextView).minHeight >= 48 * d - 1)
+            assertFalse(v.contentDescription.isNullOrBlank())
+        }
+        assertEquals("Install Raised frets", byTag(a, ExtensionsActivity.TAG_ACTION).first().contentDescription.toString())
+        for (i in byTag(a, ExtensionsActivity.TAG_ICON)) assertTrue(i.contentDescription.toString().endsWith(" icon"))
+        for (r in byTag(a, ExtensionsActivity.TAG_ROW)) assertTrue(r.isClickable && r.minimumHeight >= 48 * d)
+        byTag(a, ExtensionsActivity.TAG_ROW).first().performClick()
+        for (v in byTag(a, ExtensionsActivity.TAG_ACTION)) assertTrue((v as TextView).minHeight >= 48 * d - 1)
+    }
+
+    @Test fun `an installed entry shows Installed and a newer one shows Update in the row and the detail`() {
+        install("com.example.frets", "Raised frets", "fan-made", emptyList(), version = "0.9.0")
+        install("com.example.plain", "Plain thing", "fan-made", emptyList(), version = "1.0.0")
+        val a = openBrowse(noIcons)
+        assertTrue(texts(a).containsAll(listOf("Update", "Installed")))
+        assertEquals("Update Raised frets", byTag(a, ExtensionsActivity.TAG_ACTION).first().contentDescription.toString())   // updates are listed first
+        byTag(a, ExtensionsActivity.TAG_ROW).first().performClick()
+        assertTrue(texts(a).contains("Update"))
+    }
+
+    @Test fun `icons load from the catalog host once, only while Browse is open, and reopening makes no repeat request`() {
+        val png = CatalogIconsTest().png(48, 48)
+        val asked = ArrayList<String>()
+        val t: (String) -> TransportResult = { u -> asked += u; if (u == "$iconHost/frets.png") TransportResult.Ok(png) else noIcons(u) }
+        ExtensionsActivity.testTransport = ExtTransport { u, _, _ -> t(u) }
+        val a = open()
+        assertTrue(asked.isEmpty())
+        byTag(a, ExtensionsActivity.TAG_BROWSE).single().performClick()
+        await { asked.contains("$iconHost/frets.png") }
+        assertEquals(1, asked.count { it == "$iconHost/frets.png" })
+        await { views(a.window.decorView).filterIsInstance<android.widget.ImageView>().any { it.visibility == View.VISIBLE && it.drawable != null } }
+        // a second visit (a new screen) reads the cache
+        val a2 = open(); byTag(a2, ExtensionsActivity.TAG_BROWSE).single().performClick()
+        await { byTag(a2, ExtensionsActivity.TAG_SEARCH).isNotEmpty() }
+        await { views(a2.window.decorView).filterIsInstance<android.widget.ImageView>().any { it.visibility == View.VISIBLE && it.drawable != null } }
+        assertEquals(1, asked.count { it == "$iconHost/frets.png" })
+    }
+
+    @Test fun `an icon on a foreign host is never requested and a failing icon leaves the placeholder`() {
+        val cat = catalogJson(
+            rich("com.example.evil", "Evil icon", null, emptyList(), emptyList()) { put("icon", "https://tracker.example.net/i.png") },
+            rich("com.example.broken", "Broken icon", null, emptyList(), emptyList()) { put("icon", "$iconHost/broken.png") })
+        val asked = ArrayList<String>()
+        val a = openBrowse { u -> asked += u; if (u == ExtensionStore.DEFAULT_CATALOG_URL) TransportResult.Ok(cat.toByteArray()) else TransportResult.Failure(TransportResult.Kind.HTTP, 404) }
+        await { asked.contains("$iconHost/broken.png") }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(asked.any { it.contains("tracker.example.net") })
+        assertEquals(2, byTag(a, ExtensionsActivity.TAG_ROW).size)
+        assertTrue(texts(a).containsAll(listOf("E", "B")))                       // the first-letter placeholders
+        assertTrue(views(a.window.decorView).filterIsInstance<android.widget.ImageView>().none { it.visibility == View.VISIBLE })
     }
 
     @Test fun `back from detail returns to the list`() {
