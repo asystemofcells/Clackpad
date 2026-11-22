@@ -23,9 +23,9 @@
   body { color: var(--ink); font: 300 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 
   /* one column on a phone; the same markup reflows wider */
-  #root { display: grid; grid-template-columns: minmax(0, 1fr); gap: 34px 18px; width: 100%; padding: 4px 0 8px; grid-auto-flow: dense; }
-  @media (min-width: 640px) { #root { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dc.wide { grid-column: span 2; } }
-  @media (min-width: 960px) { #root { grid-template-columns: repeat(3, minmax(0, 1fr)); } .dc.wide { grid-column: span 3; } .dc.hero { grid-column: span 2; } }
+  #root { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 30px 16px; width: 100%; padding: 4px 0 8px; grid-auto-flow: dense; }
+  #root > .dc.wide, #root > .dc.hero, #root > .tools { grid-column: 1 / -1; }
+  @media (min-width: 960px) { #root { grid-template-columns: repeat(3, minmax(0, 1fr)); } .dc.wide { grid-column: 1 / -1; } .dc.hero { grid-column: span 2; } }
 
   .dc { --g: transparent; --i: var(--ink); min-width: 0; display: flex; flex-direction: column; gap: 12px; color: var(--i); }
   .dc.tone { background: var(--g); border-radius: 26px; padding: 16px 20px 20px; overflow: hidden; }
@@ -77,7 +77,7 @@
     };
   }
   /* how a card is shaped on the page (data stays the payload's): the hero and the wide card span columns on a wider screen */
-  var LOOK = { typing: { cls: 'hero', height: 150 }, languages: { fan90: true, flush: true }, mistakes: { as: 'stack' }, activity: { cls: 'wide', height: 130 } };
+  var LOOK = { typing: { cls: 'hero', height: 150 }, languages: { cls: 'wide', fan90: true, flush: true }, mistakes: { as: 'stack' }, activity: { cls: 'wide', height: 130 } };
 
   function bridge() { return window.ClackpadViz || null; }
   function report() {
