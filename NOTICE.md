@@ -20,6 +20,7 @@ step: every id below appears in the app, and every notice line the app shows app
 | `inter` | Inter (Light, Latin subset) | OFL-1.1 |
 | `keypad-fonts` | Numpad typefaces: Arimo, Hanken Grotesk, Inter, DM Sans, Figtree, Geist, Sora | OFL-1.1 |
 | `antv-g6` | AntV G6 | MIT |
+| `asoc-viz` | ASOC viz-kit 0.3.0 (the Analytics charts) | Apache-2.0 |
 | `mlkit` | Google ML Kit, MediaPipe | Google terms, Apache-2.0 |
 | `models` | Downloadable models (not bundled) | per model |
 | `stickers` | Bao and Fauna sticker packs | original artwork |
@@ -111,6 +112,18 @@ corpora and nothing else (the build refuses any other source; the licence ledger
 - C4 (Raffel et al., 2020), hosted by AI2 as `allenai/c4`, ODC-By 1.0, derived from Common Crawl; the underlying
   pages carry their own copyright, and only aggregate n-gram statistics were taken from them.
 - Project Gutenberg ebooks (public domain in the USA), boilerplate stripped.
+
+---
+
+## ASOC viz-kit
+
+The charts on the Analytics & Trends screen are drawn by `viz.js` and `viz-charts.js` (ASOC.viz 0.3.0),
+dependency-free browser scripts from the `web/viz-kit` folder of
+[`mbaliga/Shared-Libraries-asoc`](https://github.com/mbaliga/Shared-Libraries-asoc) (the `shared-libraries`
+submodule). They are not copied into this repository: the Gradle task `copyVizKit` (`clackpad/app/build.gradle.kts`)
+copies the two files from the submodule into the APK's assets at build time, and the app serves them to an offline
+WebView from memory. Nothing is fetched at run time. The kit is distributed under the Apache License, Version 2.0
+(<https://www.apache.org/licenses/LICENSE-2.0>), the licence of that repository.
 
 ---
 

@@ -89,6 +89,8 @@ Some features store data **locally only**, in the keyboard's private storage:
   the explanation on its first screen (or Settings → Privacy). Two levels: **counts** (numbers only: how many words, how fast,
   sessions per app, language share, tools used, typing-test results) and, only if you also switch on **Remember which words**,
   **the words themselves** as a count per word per day — never a log of what you typed, in what order, or to whom.
+  - The charts are drawn on the device by a script bundled in the app (shown in an offline, locked-down view that cannot reach
+    the network); nothing is fetched and no word or count is sent anywhere to draw them.
   - **Nothing at all** is counted in a password field, an incognito/private-browsing field, a no-suggestions field, or in any
     app you marked *never learn* or *force incognito* in Settings → Privacy (not even that you opened the app).
   - It is stored in one small database in the app's private storage that Android **does not back up** and does not copy

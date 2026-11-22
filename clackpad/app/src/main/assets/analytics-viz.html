@@ -1,0 +1,224 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<!--
+  Clackpad's Analytics charts. Generic and small: it draws what AnalyticsVizPayload sends, with the bundled ASOC.viz kit
+  (viz.js, viz-charts.js, copied from shared-libraries/web/viz-kit at build time).
+  It contains NO user-visible text: every string arrives in the payload and is set with textContent, never as markup.
+  Payload: { tone, ink, ground, sub, border, lang, columns, labels:{showTable,showChart,readout,share},
+             cards:[{ id, title, caption?, desc, kind, data, opts?, empty?, select?, legend? }] }
+  The page does not scroll: it reports its content height through window.ClackpadViz.onHeight(cssPx), and a tapped bar of a
+  card with select:"word" calls window.ClackpadViz.openWord(word). Nothing is fetched.
+
+  LOOK (the kit's own rule, from its dashboard examples): only a few cards are loud, each in one colour ground; every other
+  chart sits directly on the page, held apart by space and told apart by its heading. Boxing everything is what makes a
+  dashboard look cluttered. The payload says WHAT to draw; this page decides how it looks (LOUD, LOOK below).
+-->
+<style>
+  :root { --ink:#f2f2f2; --ground:#000; --sub:#8b8ba0; --border:#23202f; --accent:#8e7bff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; -webkit-text-size-adjust: 100%; }
+  body { color: var(--ink); font: 300 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+
+  /* one column on a phone; the same markup reflows wider */
+  #root { display: grid; grid-template-columns: minmax(0, 1fr); gap: 34px 18px; width: 100%; padding: 4px 0 8px; grid-auto-flow: dense; }
+  @media (min-width: 640px) { #root { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dc.wide { grid-column: span 2; } }
+  @media (min-width: 960px) { #root { grid-template-columns: repeat(3, minmax(0, 1fr)); } .dc.wide { grid-column: span 3; } .dc.hero { grid-column: span 2; } }
+
+  .dc { --g: transparent; --i: var(--ink); min-width: 0; display: flex; flex-direction: column; gap: 12px; color: var(--i); }
+  .dc.tone { background: var(--g); border-radius: 26px; padding: 16px 20px 20px; overflow: hidden; }
+  .dc.tone.flush { padding-bottom: 0; }
+  .dc h3 { margin: 0; font-size: 1.05rem; font-weight: 400; letter-spacing: -.005em; overflow-wrap: anywhere; }
+  .body { display: flex; flex-direction: column; gap: 12px; flex: 1; min-width: 0; }
+  .chart { position: relative; min-width: 0; }
+  .keys { margin: 2px 0 0; overflow: hidden; }
+  .keys span { min-width: 0; overflow-wrap: anywhere; }
+  .cap { margin: 0; font-size: .82rem; opacity: .72; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .empty { margin: 0; font-size: .86rem; opacity: .62; overflow-wrap: anywhere; }
+  .fanwrap { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: end; }
+  .fanwrap .keys { padding-bottom: 20px; }
+  .fanwrap .chart { height: 180px; margin-right: -20px; }
+
+  .tools { grid-column: 1 / -1; }
+  button.view { min-height: 44px; min-width: 44px; margin: 0 -10px; padding: 0 10px; background: none; border: 0; color: var(--sub); font: 400 .86rem system-ui, sans-serif; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  button.view:focus-visible, svg [tabindex]:focus-visible, svg:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .tbl { overflow-wrap: anywhere; }
+  .tbl table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .82rem; font-variant-numeric: tabular-nums; }
+  .tbl th, .tbl td { padding: 8px 6px 8px 0; text-align: start; font-weight: 300; }
+  .tbl tbody tr + tr th, .tbl tbody tr + tr td { border-top: 1px solid currentColor; border-top-color: color-mix(in srgb, currentColor 16%, transparent); }
+  .tbl thead th { font-size: .72rem; opacity: .65; }
+  .tbl tbody th { font-weight: 400; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="viz.js"></script>
+<script src="viz-charts.js"></script>
+<script>
+(function () {
+  'use strict';
+  var KINDS = { line: 1, spark: 1, bars: 1, fan: 1, stack: 1, steps: 1, columns: 1, area: 1, halftone: 1, calendar: 1 };
+  var COLOUR = /^#[0-9a-f]{3,8}$/i;
+  var root = document.getElementById('root');
+  var live = [], parts = [], lastH = -1, uid = 0, tablesOn = false;
+
+  /* The three loud cards and their grounds: the kit's lime ("radium"), Clackpad's own violet, and a near-black that
+     reads as a quiet plate on the app's black. Every other card is bare. Keyed by card id so the payload stays about data. */
+  var LOUD = { typing: 'A', languages: 'B', activity: 'C' };
+  function tones() {
+    var T = (window.ASOC && ASOC.viz && ASOC.viz.tones) || {};
+    return {
+      A: T.radium || { ground: '#ccec75', ink: '#07070a' },
+      B: T.violet || { ground: '#8e7bff', ink: '#07070a', accent: '#ccec75' },
+      C: { ground: '#15141c', ink: '#ecebe6', accent: '#ccec75' }
+    };
+  }
+  /* how a card is shaped on the page (data stays the payload's): the hero and the wide card span columns on a wider screen */
+  var LOOK = { typing: { cls: 'hero', height: 150 }, languages: { fan90: true, flush: true }, mistakes: { as: 'stack' }, activity: { cls: 'wide', height: 130 } };
+
+  function bridge() { return window.ClackpadViz || null; }
+  function report() {
+    var h = Math.ceil(root.getBoundingClientRect().height);
+    if (h === lastH) return;
+    lastH = h;
+    var b = bridge();
+    if (b && typeof b.onHeight === 'function') { try { b.onHeight(h); } catch (e) {} }
+  }
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(report).observe(root);
+
+  function make(tag, cls, text, parent) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = String(text);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function str(v) { return typeof v === 'string' ? v : ''; }
+  function colour(v, d) { return typeof v === 'string' && COLOUR.test(v) ? v : d; }
+
+  function clear() {
+    live.forEach(function (c) { try { c.destroy(); } catch (e) {} });
+    live = []; parts = []; tablesOn = false;
+    root.textContent = '';
+  }
+
+  function drawCard(p, c, T) {
+    var id = str(c.id), slot = LOUD[id], look = LOOK[id] || {};
+    var tone = slot ? T[slot] : { ground: p.ground, ink: p.ink };
+    var sec = make('section', 'dc' + (slot ? ' tone' : '') + (look.flush ? ' flush' : '') + (look.cls ? ' ' + look.cls : ''), null, root);
+    sec.setAttribute('data-card', id);
+    sec.style.setProperty('--i', tone.ink);
+    if (slot) sec.style.setProperty('--g', tone.ground);
+    var h = make('h3', null, str(c.title), sec);
+    h.id = 'h' + (++uid);
+    sec.setAttribute('aria-labelledby', h.id);
+    var body = make('div', 'body', null, sec);
+
+    if (typeof c.empty === 'string' || !KINDS[c.kind] || typeof ASOC.viz[c.kind] !== 'function') {
+      make('p', 'empty', typeof c.empty === 'string' ? c.empty : str(c.desc), body).setAttribute('role', 'note');
+      return;
+    }
+
+    var kind = look.as && KINDS[look.as] ? look.as : c.kind;
+    var o = {};
+    var src = c.opts && typeof c.opts === 'object' ? c.opts : {};
+    for (var k in src) if (k !== 'on' && k !== 'label') o[k] = src[k];
+    if (look.fan90 && kind === 'fan') { o.sweep = 90; delete o.inner; delete o.caption; }
+    if (look.as === 'stack') { delete o.sweep; delete o.inner; delete o.callout; delete o.caption; }
+    if (look.height) o.height = look.height;
+    o.tone = null; o.ink = tone.ink; o.ground = tone.ground; if (tone.accent) o.accent = tone.accent;
+    o.font = 'inherit';
+    // a card whose rows can be tapped needs rows of at least 44 px (the kit's bars are 2.5 rem tall)
+    o.rem = c.select ? 18 : 16;
+    o.label = str(c.desc);
+    if (c.select === 'word') {
+      o.on = { select: function (d) {
+        var b = bridge();
+        if (d && typeof d.label === 'string' && b && typeof b.openWord === 'function') { try { b.openWord(d.label); } catch (e) {} }
+      } };
+    }
+
+    var keys = null, hasKeys = Array.isArray(c.legend) && c.legend.length && typeof ASOC.viz.legend === 'function';
+    var wrap = look.fan90 ? make('div', 'fanwrap', null, body) : body;
+    function drawKeys(into) {
+      keys = make('div', 'keys', null, into);
+      var values = c.legend.some(function (x) { return typeof x.value === 'number'; });
+      ASOC.viz.legend(keys, c.legend, { ink: tone.ink, ground: tone.ground, accent: tone.accent, rem: 15, row: !look.fan90, values: values });
+    }
+    if (look.fan90 && hasKeys) drawKeys(wrap);       // the key stands to the left of the fan, as in the kit's own example
+    var box = make('div', 'chart', null, wrap);
+    var chart;
+    try { chart = ASOC.viz[kind](box, c.data, o); }
+    catch (e) { box.remove(); if (keys) keys.remove(); make('p', 'empty', str(c.desc), body); return; }
+    live.push(chart);
+
+    // The kit puts each mark's transparent hit area UNDER the painted bar, so a tap on the bar itself never reaches it:
+    // let the painted parts of a mark pass pointer events through to the hit area.
+    var hits = box.querySelectorAll('rect[fill="transparent"][role="img"]');
+    for (var m = 0; m < hits.length; m++) {
+      var g = hits[m].parentNode;
+      if (g && g.tagName === 'g') for (var n2 = 0; n2 < g.children.length; n2++) if (g.children[n2] !== hits[m]) g.children[n2].style.pointerEvents = 'none';
+    }
+    // the kit's own English readout hint is replaced with the app's localised one
+    var hint = box.querySelectorAll('[aria-label^="Readout"]');
+    for (var j = 0; j < hint.length; j++) hint[j].setAttribute('aria-label', str(p.labels && p.labels.readout));
+
+    if (hasKeys && !look.fan90) drawKeys(body);
+    var cap = (typeof c.caption === 'string' && c.caption) ? make('p', 'cap', c.caption, body) : null;
+    parts.push({ c: c, chart: chart, body: body, wrap: wrap, box: box, keys: keys, cap: cap, tbl: null });
+  }
+
+  /* One quiet control for the whole page (not one button per card): the same figures as tables, for touch, keyboard and
+     screen reader. */
+  function drawTools(p) {
+    if (!parts.length) return;
+    var tools = make('div', 'tools', null, root);
+    var btn = make('button', 'view', str(p.labels && p.labels.showTable), tools);
+    btn.type = 'button'; btn.setAttribute('aria-expanded', 'false');
+    btn.addEventListener('click', function () {
+      tablesOn = !tablesOn;
+      parts.forEach(function (x) {
+        if (tablesOn && !x.tbl) {
+          x.tbl = make('div', 'tbl', null, x.body);
+          var t = x.chart.table(), ths = t.querySelectorAll('thead th');
+          if (ths.length && !ths[0].textContent) ths[0].textContent = str(x.c.title);
+          for (var q = 0; q < ths.length; q++) if (ths[q].textContent === 'Share') ths[q].textContent = str(p.labels && p.labels.share);
+          x.tbl.appendChild(t);
+        }
+        if (x.tbl) x.tbl.hidden = !tablesOn;
+        x.wrap.hidden = tablesOn;
+        if (x.cap) x.cap.hidden = tablesOn;
+        if (x.keys && x.wrap === x.body) x.keys.hidden = tablesOn;
+      });
+      btn.textContent = str(p.labels && (tablesOn ? p.labels.showChart : p.labels.showTable));
+      btn.setAttribute('aria-expanded', tablesOn ? 'true' : 'false');
+      report();
+    });
+  }
+
+  function render(text) {
+    var p = JSON.parse(text);
+    if (!p || !Array.isArray(p.cards)) throw new Error('payload');
+    p.ink = colour(p.ink, '#f2f2f2'); p.ground = colour(p.ground, '#000000');
+    p.labels = p.labels && typeof p.labels === 'object' ? p.labels : {};
+    var st = document.documentElement.style;
+    st.setProperty('--ink', p.ink); st.setProperty('--ground', p.ground);
+    st.setProperty('--sub', colour(p.sub, '#8b8ba0')); st.setProperty('--border', colour(p.border, '#23202f'));
+    if (typeof p.lang === 'string' && /^[A-Za-z0-9-]{2,35}$/.test(p.lang)) document.documentElement.lang = p.lang;
+    clear();
+    var T = tones();
+    p.cards.forEach(function (c) { drawCard(p, c || {}, T); });
+    drawTools(p);
+    report();
+    return 'ok';
+  }
+
+  /* the only entry point the app calls: the payload arrives as ONE string and is parsed here, never run as code */
+  window.AnalyticsViz = { render: function (text) { try { return render(text); } catch (e) { return 'err'; } } };
+})();
+</script>
+</body>
+</html>

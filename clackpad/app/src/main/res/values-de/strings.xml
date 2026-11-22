@@ -573,6 +573,10 @@
     <string name="an_kind_search">Suche</string>
     <string name="an_n_bytes">%1$d Bytes</string>
     <string name="an_no_data">Noch keine Daten</string>
+    <string name="an_viz_show_table">Als Tabelle anzeigen</string>
+    <string name="an_viz_show_chart">Als Diagramm anzeigen</string>
+    <string name="an_viz_readout">Anzeige; mit den Pfeiltasten durch die Punkte gehen</string>
+    <string name="an_viz_share">Anteil</string>
     <string name="an_turn_on">Einschalten</string>
     <string name="an_turn_on_words_desc">Wortbezogene Analyse einschalten</string>
     <string name="an_insight_lookup">Du hast „%1$s“ diese Woche %2$d Mal nachgeschlagen</string>

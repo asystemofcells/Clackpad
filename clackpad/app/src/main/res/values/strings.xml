@@ -587,6 +587,10 @@
     <string name="an_kind_search">Keyboard dictionary search</string>
     <string name="an_n_bytes">%1$d bytes</string>
     <string name="an_no_data">No data yet</string>
+    <string name="an_viz_show_table">Show as table</string>
+    <string name="an_viz_show_chart">Show as chart</string>
+    <string name="an_viz_readout">Readout; arrow keys step through the points</string>
+    <string name="an_viz_share">Share</string>
     <string name="an_turn_on">Turn on</string>
     <string name="an_turn_on_words_desc">Turn on word-level analytics</string>
     <string name="an_insight_lookup">You\'ve looked up “%1$s” %2$d times this week</string>

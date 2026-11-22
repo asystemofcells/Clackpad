@@ -573,6 +573,10 @@
     <string name="an_kind_search">Búsqueda</string>
     <string name="an_n_bytes">%1$d bytes</string>
     <string name="an_no_data">Aún no hay datos</string>
+    <string name="an_viz_show_table">Ver como tabla</string>
+    <string name="an_viz_show_chart">Ver como gráfico</string>
+    <string name="an_viz_readout">Lectura; las flechas recorren los puntos</string>
+    <string name="an_viz_share">Parte</string>
     <string name="an_turn_on">Activar</string>
     <string name="an_turn_on_words_desc">Activar analíticas a nivel de palabra</string>
     <string name="an_insight_lookup">Has consultado «%1$s» %2$d veces esta semana</string>

@@ -65,6 +65,9 @@ class AnalyticsActivity : Activity() {
         const val TAG_ROW = "analytics-grid-row"
         const val TAG_RANGE = "analytics-range"
         const val TAG_GRAPH = "analytics-word-graph"
+        /** The kit-drawn chart grid (one WebView) and the native row under it (typing test, game, "words are off"). */
+        const val TAG_VIZ = "analytics-viz"
+        const val TAG_VIZ_ACTIONS = "analytics-viz-actions"
 
         /** Chart-tile columns for a content width: 1 on a narrow phone, 2 on phones from 360 dp, 3 on tablets and landscape. */
         fun gridColumns(widthDp: Int): Int = when { widthDp < 360 -> 1; widthDp < 600 -> 2; else -> 3 }
@@ -90,6 +93,10 @@ class AnalyticsActivity : Activity() {
     private lateinit var exportButton: TextView
     private var pendingSave: ByteArray? = null
     private var showAll25 = false
+    /** The kit chart grid, kept across [render]s so the WebView is built once per screen; null until first used. */
+    private var vizView: AnalyticsVizView? = null
+    /** The chart page failed on this screen (or the WebView could not be made): the native tiles stay for the rest of it. */
+    private var vizFailed = false
 
     private fun dp(v: Float) = (v * density).toInt()
 
@@ -134,8 +141,19 @@ class AnalyticsActivity : Activity() {
         purgeOldExports()
     }
 
+    override fun onPause() {
+        vizView?.pause()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        vizView?.destroy(); vizView = null
+        super.onDestroy()
+    }
+
     override fun onResume() {
         super.onResume()
+        vizView?.resume()
         if (AnalyticsStore.forContext(this).takeRecoveryNotice()) android.widget.Toast.makeText(this, R.string.analytics_recovered, android.widget.Toast.LENGTH_LONG).show()
         render()
     }
@@ -200,10 +218,64 @@ class AnalyticsActivity : Activity() {
         content.addView(kpiRow(snap), lp(bottom = 12))
         content.addView(controlRow(snap.rangeDays), lp(bottom = 8))
 
-        val tiles = listOf(typingTile(snap), wordsTile(snap), appsTile(snap), languagesTile(snap), mistakesTile(snap),
-            lookupsTile(snap), testsTile(snap), vernacularTile(snap), activityTile(snap))
-        content.addView(grid(tiles, gridColumns(contentWidthDp())), lp(bottom = 12))
+        val kit = kitGrid(snap)
+        if (kit != null) {
+            content.addView(kit, lp(bottom = 12))
+            content.addView(kitActions(snap), lp(bottom = 12))
+        } else {
+            val tiles = listOf(typingTile(snap), wordsTile(snap), appsTile(snap), languagesTile(snap), mistakesTile(snap),
+                lookupsTile(snap), testsTile(snap), vernacularTile(snap), activityTile(snap))
+            content.addView(grid(tiles, gridColumns(contentWidthDp())), lp(bottom = 12))
+        }
         content.addView(dataTile(snap))
+    }
+
+    // ───────────────────────────── the kit-drawn chart grid ─────────────────────────────
+
+    /**
+     * The nine chart tiles as ONE offline WebView drawn by the bundled ASOC.viz kit ([AnalyticsVizView], [AnalyticsVizPayload]),
+     * or null when the screen must draw its native tiles: the kit files are not in this build, the feature was switched off by
+     * [Containment] (ANALYTICS_VIZ), or the page already failed on this screen.
+     */
+    private fun kitGrid(snap: AnalyticsSnapshot): View? {
+        if (vizFailed || Containment.isDisabled(Containment.Feature.ANALYTICS_VIZ)) return null
+        val open = { name: String -> runCatching { assets.open(name) }.getOrNull() }
+        if (!AnalyticsVizHost.available(open)) return null
+        return Containment.guardOr(Containment.Feature.ANALYTICS_VIZ, { null }) {
+            val payload = AnalyticsVizPayload.build(snap, AndroidVizStrings(this), gridColumns(contentWidthDp()))
+            vizNeedsWords = payload.needsWordLevel
+            val view = vizView ?: AnalyticsVizView.create(this, AnalyticsVizHost(open), ::onVizFailed, ::openWord)?.also { vizView = it }
+                ?: return null
+            (view.parent as? ViewGroup)?.removeView(view)
+            view.tag = TAG_VIZ
+            view.show(payload.toJson())
+            view
+        }
+    }
+
+    private var vizNeedsWords = false
+
+    /** The page failed, the renderer died or no WebView exists: remember it, count it, and redraw with the native tiles. */
+    private fun onVizFailed(reason: String) {
+        Containment.record(Containment.Feature.ANALYTICS_VIZ, IllegalStateException("analytics charts: $reason"))
+        vizFailed = true
+        vizView = null
+        if (!isFinishing) render()
+    }
+
+    private fun openWord(word: String) {
+        startActivity(Intent(this, DictionaryActivity::class.java).putExtra("word", word))
+    }
+
+    /** What the native tiles carried besides charts, kept native under the grid: the "words are off" switch and the two tests. */
+    private fun kitActions(snap: AnalyticsSnapshot): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; tag = TAG_VIZ_ACTIONS
+        if (vizNeedsWords) addView(LinearLayout(this@AnalyticsActivity).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(tv(getString(R.string.an_words_off), 13f, SUB), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(wordLevelPrompt())
+        })
+        addView(testGameRow())
     }
 
     // ───────────────────────────── KPI row, controls, grid ─────────────────────────────
@@ -429,11 +501,15 @@ class AnalyticsActivity : Activity() {
                 addView(chart, chartLp)
             } else if (cap == null) addView(empty())
             caption(cap)
-            val row = LinearLayout(this@AnalyticsActivity).apply { orientation = LinearLayout.HORIZONTAL }
-            row.addView(textButton(getString(R.string.an_test), getString(R.string.an_test_desc)) { startActivity(Intent(this@AnalyticsActivity, TypingGameActivity::class.java)) }.apply { setPadding(0, 0, dp(14f), 0) })
-            row.addView(textButton(getString(R.string.an_game), getString(R.string.an_game_desc)) { startActivity(Intent(this@AnalyticsActivity, GameActivity::class.java)) })
-            addView(row)
+            addView(testGameRow())
         }
+    }
+
+    /** "Test" and "Game": the typing speed test and the Clackpad Culture game. */
+    private fun testGameRow(): View = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        addView(textButton(getString(R.string.an_test), getString(R.string.an_test_desc)) { startActivity(Intent(this@AnalyticsActivity, TypingGameActivity::class.java)) }.apply { setPadding(0, 0, dp(14f), 0) })
+        addView(textButton(getString(R.string.an_game), getString(R.string.an_game_desc)) { startActivity(Intent(this@AnalyticsActivity, GameActivity::class.java)) })
     }
 
     private fun vernacularTile(s: AnalyticsSnapshot): View {

@@ -45,6 +45,8 @@ class AnalyticsActivityTest {
     private val today get() = AnalyticsStore.dayOf(now)
 
     @Before fun clean() {
+        // these tests are about the native tiles; AnalyticsVizActivityTest covers the kit view and this fallback
+        Containment.resetForTest(); repeat(Containment.LIMIT) { Containment.record(Containment.Feature.ANALYTICS_VIZ, RuntimeException("native tiles under test")) }
         FileProviderTestReset.clear()
         AnalyticsCollector.resetForTest(); AnalyticsStore.resetShared(); AnalyticsBoost.clear()
         app.deleteDatabase(AnalyticsStore.DB_NAME)
@@ -54,7 +56,7 @@ class AnalyticsActivityTest {
         File(app.cacheDir, "exports").deleteRecursively()
     }
 
-    @After fun after() { AnalyticsCollector.resetForTest(); AnalyticsStore.resetShared(); app.deleteDatabase(AnalyticsStore.DB_NAME); NoteStore.resetShared() }
+    @After fun after() { Containment.resetForTest(); AnalyticsCollector.resetForTest(); AnalyticsStore.resetShared(); app.deleteDatabase(AnalyticsStore.DB_NAME); NoteStore.resetShared() }
 
     private fun views(v: View, out: MutableList<View> = ArrayList()): List<View> {
         out += v; if (v is ViewGroup) for (i in 0 until v.childCount) views(v.getChildAt(i), out); return out
