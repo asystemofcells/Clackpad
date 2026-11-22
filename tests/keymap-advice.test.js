@@ -49,3 +49,14 @@ test('sizeAdvice: three rows is comfortable, many rows are too short, a dozen co
   assert.equal(A.sizeAdvice(null), null);
   assert.equal(A.sizeAdvice([]), null);
 });
+
+test('landscapeFit: up to 4 rows and 12 columns fit, more falls back to the live landscape board', () => {
+  const grid = (rows, cols) => Array.from({ length: rows }, () => Array(cols).fill('1'));
+  assert.deepEqual(A.landscapeFit(grid(3, 10)), { fits: true, rows: 3, cols: 10, reason: null });
+  assert.equal(A.landscapeFit(grid(4, 12)).fits, true);
+  assert.deepEqual(A.landscapeFit(grid(5, 10)), { fits: false, rows: 5, cols: 10, reason: 'rows' });
+  assert.equal(A.landscapeFit(grid(8, 12)).reason, 'rows');
+  assert.equal(A.landscapeFit(null), null);
+  assert.equal(A.landscapeFit([]), null);
+  assert.equal(A.LAND_MAX_ROWS, 4); assert.equal(A.LAND_MAX_COLS, 12);
+});
