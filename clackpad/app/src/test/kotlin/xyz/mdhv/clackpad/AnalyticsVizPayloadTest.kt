@@ -105,7 +105,10 @@ class AnalyticsVizPayloadTest {
         assertEquals("bars", c.getString("kind")); assertEquals("word", c.getString("select"))
         val rows = c.getJSONArray("data")
         assertEquals("project", rows.getJSONObject(0).getString("label")); assertEquals(142.0, rows.getJSONObject(0).getDouble("value"), 0.0)
-        assertFalse(rows.getJSONObject(0).has("fill")); assertEquals("hatch", rows.getJSONObject(1).getString("fill"))
+        assertEquals("solid", rows.getJSONObject(0).getString("fill")); assertEquals("hatch", rows.getJSONObject(1).getString("fill"))
+        // bars that mean nothing special each get a different fill, so the chart is not a stack of identical bars
+        val fills = (0 until rows.length()).map { rows.getJSONObject(it).getString("fill") }.filter { it != "hatch" }
+        assertEquals(fills.size, fills.toSet().size)
         assertEquals(1, c.getJSONArray("legend").length())
     }
 

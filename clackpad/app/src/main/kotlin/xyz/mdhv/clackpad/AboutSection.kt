@@ -8,7 +8,6 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -149,15 +148,20 @@ internal object AboutSection {
             setPadding(0, v.dp(2), 0, v.dp(12))
         })
         if (suite != null) {
-            val strip = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
-            suite.apps.forEach { app ->
-                strip.addView(v.tile(app, 40), LinearLayout.LayoutParams(v.dp(40), v.dp(40)).apply { rightMargin = v.dp(8) })
-            }
-            card.addView(HorizontalScrollView(a).apply {
-                isHorizontalScrollBarEnabled = false
-                addView(strip)
+            // The apps wrap onto rows that fit the card, so no icon is ever cut off at an edge (a sideways scroller cropped them).
+            val perRow = ((a.resources.displayMetrics.widthPixels - v.dp(104)) / v.dp(48)).coerceIn(4, 10)
+            val grid = LinearLayout(a).apply {
+                orientation = LinearLayout.VERTICAL
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            })
+            }
+            suite.apps.chunked(perRow).forEach { chunk ->
+                val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
+                chunk.forEach { app ->
+                    row.addView(v.tile(app, 40), LinearLayout.LayoutParams(v.dp(40), v.dp(40)).apply { rightMargin = v.dp(8); bottomMargin = v.dp(8) })
+                }
+                grid.addView(row)
+            }
+            card.addView(grid)
             val count = suite.apps.size
             card.addView(TextView(a).apply {
                 text = a.getString(R.string.about_whole_house, count); textSize = 14f

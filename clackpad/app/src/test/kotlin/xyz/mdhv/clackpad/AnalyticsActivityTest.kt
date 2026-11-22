@@ -325,12 +325,12 @@ class AnalyticsActivityTest {
         assertEquals(GameActivity::class.java.name, shadowOf(a).nextStartedActivity.component!!.className)
     }
 
-    @Test fun `the header has no section pill, only back, the title and Export`() {
+    @Test fun `the shared section tab strip sits under the header with Analytics selected`() {
         populate()
         val a = open()
-        assertNull(byDesc(a, "Customization"))
-        assertNull(byDesc(a, "Dictionary and Thesaurus"))
-        assertNull(byDesc(a, "Analytics and Trends"))
+        val tabs = views(root(a)).filter { (it.tag as? String)?.startsWith("section-tile:") == true }
+        assertEquals(6, tabs.size)
+        assertTrue(tabs[2].contentDescription.toString().endsWith("selected"))
         assertNotNull(byDesc(a, "Back"))
     }
 

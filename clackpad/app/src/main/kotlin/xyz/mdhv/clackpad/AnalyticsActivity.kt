@@ -125,6 +125,7 @@ class AnalyticsActivity : Activity() {
         exportButton = textButton(getString(R.string.s_export), getString(R.string.an_export_desc)) { showExportDialog() }.apply { tag = TAG_EXPORT }
         header.addView(exportButton)
         root.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        root.addView(SectionTabs.build(this, SectionTabs.Section.ANALYTICS, FG))
 
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16f), dp(6f), dp(16f), dp(28f)) }
         scroll = ScrollView(this).apply { isFillViewport = false }
@@ -312,7 +313,10 @@ class AnalyticsActivity : Activity() {
     }
 
     /** A stat tile: big tabular numeral, optional small delta beside it, small label under. */
-    private fun kpi(label: String, value: String, delta: String, deltaColor: Int, desc: String): View = tile(null, desc) {
+    private fun kpi(label: String, value: String, delta: String, deltaColor: Int, desc: String): View = LinearLayout(this).apply {
+        // Bare numbers on the black ground: no card, no border (only the three coloured chart cards are boxed).
+        orientation = LinearLayout.VERTICAL; contentDescription = desc; isFocusable = true
+        setPadding(dp(4f), dp(4f), dp(4f), dp(4f))
         val line = LinearLayout(this@AnalyticsActivity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
         line.addView(tv(value, 24f, FG, true).apply { fontFeatureSettings = "tnum"; maxLines = 1 })
         if (delta.isNotEmpty()) line.addView(tv(delta, 12f, deltaColor, true).apply { fontFeatureSettings = "tnum"; setPadding(dp(4f), 0, 0, dp(3f)) })

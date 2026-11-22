@@ -178,7 +178,7 @@ object AnalyticsVizPayload {
         val personal = shown.any { it.personal }
         return VizCard("words", clean(title), capt(s, "words", snap),
             d(s.text(VizText.TOP_WORDS_DESC, shown.joinToString(", ") { "${clean(it.word)} ${it.count}" })), "bars",
-            shown.map { row(it.word, num(it.count), if (it.personal) "hatch" else null) },
+            shown.mapIndexed { i, w -> row(w.word, num(w.count), if (w.personal) "hatch" else plainFill(i)) },
             opts = linkedMapOf("unit" to clean(title)),
             select = "word",
             legend = if (personal) listOf(linkedMapOf("label" to clean(s.text(VizText.OWN_WORDS_KEY)), "fill" to "hatch")) else emptyList())
@@ -191,7 +191,7 @@ object AnalyticsVizPayload {
         val rows = shown.map { it to clean(s.appLabel(it.pkg)) }
         return VizCard("apps", clean(title), capt(s, "apps", snap),
             d(s.text(VizText.APPS_DESC, rows.joinToString(", ") { (a, l) -> "$l ${a.sessions}" })), "bars",
-            rows.map { (a, l) -> row(l, num(a.sessions)) },
+            rows.mapIndexed { i, (a, l) -> row(l, num(a.sessions), plainFill(i)) },
             opts = linkedMapOf("unit" to clean(s.text(VizText.SESSIONS_UNIT))))
     }
 
@@ -228,7 +228,7 @@ object AnalyticsVizPayload {
         val rows = shown.map { clean(s.kindLabel(it.term)) to it.count }
         return VizCard("lookups", clean(title), capt(s, "lookups", snap),
             d(s.text(VizText.LOOKUPS_DESC, rows.joinToString(", ") { (l, n) -> "$l $n" })), "bars",
-            rows.map { (l, n) -> row(l, num(n)) },
+            rows.mapIndexed { i, (l, n) -> row(l, num(n), plainFill(i)) },
             opts = linkedMapOf("unit" to clean(title)))
     }
 
@@ -271,6 +271,9 @@ object AnalyticsVizPayload {
     private fun dayOf(ms: Long): Int = Math.floorDiv(ms + java.util.TimeZone.getDefault().getOffset(ms), 86_400_000L).toInt()
 
     /** The kit's textures in its fixed order (a legend key must match what the fan paints). */
+    /** Fills for bars that carry no meaning of their own (hatch stays reserved for "your own words"/"reverted"): each bar differs. */
+    private val PLAIN = listOf("solid", "dots", "fade", "cross", "lines", "checks", "stipple")
+    private fun plainFill(i: Int): String = PLAIN[i % PLAIN.size]
     val TEXTURES = listOf("solid", "hatch", "dots", "fade", "cross", "lines", "checks", "stipple")
 
     /** "950", "1.2k", "34k", "1.5M". */

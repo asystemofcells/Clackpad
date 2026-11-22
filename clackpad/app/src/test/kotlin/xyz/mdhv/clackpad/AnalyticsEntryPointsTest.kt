@@ -68,7 +68,7 @@ class AnalyticsEntryPointsTest {
         for (t in tiles) assertTrue("every tab is named for a screen reader", t.contentDescription.isNotEmpty())
         for (t in tiles) assertEquals("no tab is drawn in a box or capsule", null, t.background)
         assertEquals("a slanted divider before each icon tab, so between every pair", 5, views(rootOf(a)).count { it is SlantDividerView })
-        for (t in tiles.drop(1)) assertTrue("an icon tab is 44dp wide", (t.layoutParams.width) >= 44 * dp - 1)
+        for (t in tiles.drop(1)) assertTrue("an icon tab is 44dp wide", t.minimumWidth >= 44 * dp - 1)
         assertFalse("the second line of text under each title is gone",
             texts(a).any { it in listOf("Keys, looks, gestures", "Words, meanings, graph", "Speed, words, habits", "Jot, link, graph", "Add-ons", "Payment keypad") })
     }

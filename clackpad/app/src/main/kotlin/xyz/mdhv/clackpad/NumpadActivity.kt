@@ -76,6 +76,7 @@ class NumpadActivity : Activity() {
             isAccessibilityHeading = true
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        root.addView(SectionTabs.build(this, SectionTabs.Section.NUMPAD, FG))
 
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16f), dp(6f), dp(16f), dp(28f)) }
         val scroll = ScrollView(this).apply { isFillViewport = false }

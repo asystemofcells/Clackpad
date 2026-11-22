@@ -582,67 +582,8 @@ class SettingsActivity : Activity() {
      * OWNS the slash drawn before it (so the slashes cost no extra width and the target stays 44 dp), and the strip bleeds 18 dp into
      * the column padding so all six fit on a 360 dp phone with the selected name whole (it shrinks a little on narrower screens).
      */
-    private fun homeSectionTiles(d: Float): View {
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { bottomMargin = (14*d).toInt(); marginStart = -(18*d).toInt(); marginEnd = -(18*d).toInt() }
-        }
-        fun tab(tagName: String, title: String, icon: String, selected: Boolean, desc: String, onClick: () -> Unit): View =
-            LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-                minimumHeight = (48*d).toInt(); minimumWidth = (44*d).toInt()
-                // The selected tab is NOT boxed (no capsule, no outline): it is told apart by showing its name, and by its accent ink.
-                if (selected) setPadding((8*d).toInt(), 0, (8*d).toInt(), 0)
-                isClickable = true; isFocusable = true
-                contentDescription = desc + if (selected) getString(R.string.tile_selected_suffix) else ""
-                androidx.core.view.ViewCompat.setTooltipText(this, title)
-                tag = "section-tile:" + tagName
-                val glyph = iconView(icon, if (selected) 22 else 24, if (selected) ACCENT else FG, d).apply {
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                    alpha = if (selected) 1f else 0.78f
-                }
-                if (selected) addView(glyph) else {
-                    // The slash before this tab is part of the tab, so the tab is a full 44 dp wide and the slash costs nothing extra.
-                    addView(SlantDividerView(this@SettingsActivity, SUB))
-                    addView(android.widget.FrameLayout(this@SettingsActivity).apply {
-                        addView(glyph, android.widget.FrameLayout.LayoutParams(glyph.layoutParams.width, glyph.layoutParams.height, Gravity.CENTER))
-                    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
-                }
-                if (selected) addView(TextView(this@SettingsActivity).apply {
-                    text = title; setTextColor(FG); setTypeface(null, Typeface.BOLD); maxLines = 1
-                    ellipsize = android.text.TextUtils.TruncateAt.END; includeFontPadding = false
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                    // "Customization" is long: let it shrink (13sp down to 9sp) before it would be cut.
-                    androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 9, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-                    setPadding((5*d).toInt(), 0, 0, 0)
-                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                setOnClickListener { onClick() }
-                // The selected tab takes the width that is left; the icon tabs stay icon-sized.
-                layoutParams = if (selected) LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                    else LinearLayout.LayoutParams((44*d).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
-            }
-        val tabs = listOf(
-            tab("Customization", getString(R.string.tile_customization), "ic_appearance", true, getString(R.string.tile_customization_desc)) {},
-            tab("Dictionary & Thesaurus", getString(R.string.tile_dictionary), "ic_language", false, getString(R.string.tile_dictionary_desc)) {
-                startActivity(Intent(this, DictionaryActivity::class.java))
-            },
-            tab("Analytics & Trends", getString(R.string.tile_analytics), "ic_trends", false, getString(R.string.tile_analytics_desc)) {
-                startActivity(Intent(this, AnalyticsActivity::class.java))
-            },
-            tab("Notes", getString(R.string.notes_title), "ic_notes", false, getString(R.string.tile_notes_desc)) {
-                startActivity(Intent(this, NotesActivity::class.java))
-            },
-            tab("Extensions", getString(R.string.tile_extensions), "ic_extensions", false, getString(R.string.tile_extensions_desc)) {
-                startActivity(Intent(this, ExtensionsActivity::class.java))
-            },
-            tab("Numpad", getString(R.string.tile_numpad), "ic_numpad", false, getString(R.string.tile_numpad_desc)) {
-                startActivity(NumpadActivity.intent(this))
-            },
-        )
-        tabs.forEach { bar.addView(it) }
-        return bar
-    }
+    private fun homeSectionTiles(d: Float): View =
+        SectionTabs.build(this, SectionTabs.Section.CUSTOMIZATION, FG, ACCENT, SUB) { s -> startActivity(s.intent(this)) }
 
     // ── navigation ───────────────────────────────────────────────────────────
     private fun showHome() {
@@ -675,7 +616,6 @@ class SettingsActivity : Activity() {
                 // occupies the same "first thing you see" spot the Dictionary card
                 // would otherwise take, so only one leads at a time.
                 if (!setupComplete()) listHolder.addView(homeSetupCard(d))
-                else listHolder.addView(homeDictionaryCard(d))
                 SECTIONS.forEach { s -> listHolder.addView(homeRow(s, d)) }
                 // Always present regardless of setup state (unlike the card above),
                 // so Dictionary stays reachable as an ordinary row even mid-setup.
@@ -1272,31 +1212,7 @@ class SettingsActivity : Activity() {
         return box
     }
 
-    /** Prominent Dictionary & Thesaurus card — only shown once setup is complete
-     *  (see homeSetupCard's spot above it), so a brand-new install leads with
-     *  finishing setup rather than a feature it can't fully use as a keyboard yet;
-     *  the standalone screen itself works either way, this is purely about which
-     *  card gets the "first thing you see" spot on Config's home. */
-    private fun homeDictionaryCard(d: Float): View =
-        LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            isClickable = true
-            background = GradientDrawable().apply {
-                setColor(CARD); cornerRadius = 14*d
-                setStroke((1*d).toInt(), Color.parseColor("#23202F"))
-            }
-            setPadding((16*d).toInt(), (14*d).toInt(), (16*d).toInt(), (14*d).toInt())
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = (16*d).toInt() }
-            setOnClickListener { startActivity(Intent(this@SettingsActivity, DictionaryActivity::class.java)) }
-            addView(TextView(this@SettingsActivity).apply {
-                text = getString(R.string.tile_dictionary); textSize = 17f; setTextColor(FG)
-                setTypeface(null, Typeface.BOLD)
-            })
-        }
-
-    /** The same destination as homeDictionaryCard, as a plain section-list row —
+    /** The Dictionary & Thesaurus destination as a plain section-list row —
      *  always present (setup complete or not) so it's never more than one tap
      *  away, the way every SECTIONS entry already is. */
     private fun dictionaryHomeRow(d: Float): View {
