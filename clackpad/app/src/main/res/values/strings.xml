@@ -23,7 +23,7 @@
     <string name="widget_label_deck">Due cards</string>
     <string name="widget_label_boxes">Leitner boxes</string>
     <string name="widget_as_of">as of %1$s</string>
-    <string name="widget_join">%1$s · %2$s</string>
+    <string name="widget_join" translatable="false">%1$s · %2$s</string>
     <string name="widget_wordbook_error">Couldn\'t read your Wordbook. Tap to open the Dictionary.</string>
     <plurals name="widget_due_count">
         <item quantity="one">%d due</item>
@@ -80,8 +80,8 @@
     <string name="widget_deck_nothing_due">Nothing due</string>
     <string name="widget_deck_empty_title">No cards yet</string>
     <string name="widget_deck_empty_body">Look up a word in the Dictionary and it joins your deck.</string>
-    <string name="widget_deck_mark_due">●</string>
-    <string name="widget_deck_mark_later">○</string>
+    <string name="widget_deck_mark_due" translatable="false">●</string>
+    <string name="widget_deck_mark_later" translatable="false">○</string>
     <string name="widget_deck_state_due">due</string>
     <string name="widget_deck_state_later">coming up</string>
     <string name="widget_deck_tomorrow">tomorrow</string>

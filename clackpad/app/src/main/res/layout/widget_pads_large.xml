@@ -3,6 +3,7 @@
      adding the typing speed test, the Culture game and the keyboard settings.
      Pad rows grow with the font scale, as in widget_pads_medium.xml. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@android:id/background"
     style="@style/ClackpadWidget.Root"
     android:layout_width="match_parent"
@@ -27,7 +28,8 @@
             android:layout_height="20dp"
             android:importantForAccessibility="no"
             android:src="@drawable/ic_search"
-            android:tint="@color/widget_sub" />
+            android:tint="@color/widget_sub"
+            tools:ignore="UseAppTint" />
 
         <TextView
             style="@style/ClackpadWidget.Row"

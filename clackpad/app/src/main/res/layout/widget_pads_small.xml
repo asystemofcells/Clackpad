@@ -3,6 +3,7 @@
      so it collapses to the look-up bar alone; the whole widget is that one
      tap target. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@android:id/background"
     style="@style/ClackpadWidget.Root"
     android:layout_width="match_parent"
@@ -28,7 +29,8 @@
             android:layout_height="20dp"
             android:importantForAccessibility="no"
             android:src="@drawable/ic_search"
-            android:tint="@color/widget_sub" />
+            android:tint="@color/widget_sub"
+            tools:ignore="UseAppTint" />
 
         <TextView
             style="@style/ClackpadWidget.Row"

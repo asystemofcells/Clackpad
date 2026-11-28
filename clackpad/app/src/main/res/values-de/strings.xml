@@ -882,4 +882,96 @@
     <string name="keymap_a11y_layer_osl">Ebene %1$s für die nächste Taste</string>
     <string name="keymap_a11y_layer_active">Ebene %1$s</string>
     <string name="s_row_quick_gestures">Leistengesten</string>
+    <!-- Home-screen widgets -->
+    <string name="widget_wotd_name">Clackpad: Wort des Tages</string>
+    <string name="widget_wotd_description">Das heutige Wort aus dem Wörterbuch auf dem Gerät, mit Bedeutungen und verwandten Wörtern. Jede Mitternacht ein neues Wort.</string>
+    <string name="widget_deck_name">Clackpad: Fällige Karten</string>
+    <string name="widget_deck_description">Welche Wordbook-Karten zur Wiederholung fällig sind und wann die nächsten kommen.</string>
+    <string name="widget_boxes_name">Clackpad: Leitner-Boxen</string>
+    <string name="widget_boxes_description">Wie sich die Wörter in deinem Wordbook auf die fünf Wiederholungsboxen verteilen.</string>
+    <string name="widget_pads_name">Clackpad: Nachschlagen</string>
+    <string name="widget_pads_description">Ein Wort nachschlagen oder direkt zu Wiederholung, Wordbook, Wortgraph, Schreibtest, Culture-Spiel oder Tastatureinstellungen springen.</string>
+    <string name="widget_loading">Lädt…</string>
+    <string name="widget_label_review">Wiederholung</string>
+    <string name="widget_label_wotd">Wort des Tages</string>
+    <string name="widget_label_deck">Fällige Karten</string>
+    <string name="widget_label_boxes">Leitner-Boxen</string>
+    <string name="widget_as_of">Stand %1$s</string>
+    <string name="widget_wordbook_error">Dein Wordbook konnte nicht gelesen werden. Tippen, um das Wörterbuch zu öffnen.</string>
+    <plurals name="widget_due_count">
+        <item quantity="one">%d fällig</item>
+        <item quantity="other">%d fällig</item>
+    </plurals>
+    <string name="widget_words_hidden">Wörter sind auf dem Startbildschirm ausgeblendet. Ändern unter Einstellungen › Datenschutz.</string>
+    <plurals name="widget_withheld">
+        <item quantity="one">%d Wort nicht angezeigt</item>
+        <item quantity="other">%d Wörter nicht angezeigt</item>
+    </plurals>
+    <string name="widget_review_prompt">Tippen, um es in der Wiederholung abzurufen</string>
+    <string name="widget_review_withheld">Eine Karte ist fällig</string>
+    <string name="widget_review_box">Box %1$d von %2$d</string>
+    <string name="widget_wotd_error_title">Wörterbuch</string>
+    <string name="widget_wotd_error_short">Nicht geladen</string>
+    <string name="widget_wotd_error_body">Das heutige Wort konnte nicht geladen werden. Tippen, um das Wörterbuch zu öffnen.</string>
+    <string name="widget_pos_noun">Substantiv</string>
+    <string name="widget_pos_verb">Verb</string>
+    <string name="widget_pos_adj">Adjektiv</string>
+    <string name="widget_pos_adv">Adverb</string>
+    <string name="widget_also">auch: %1$s</string>
+    <string name="widget_opposite">Gegenteil: %1$s</string>
+    <string name="widget_action_look_up">Nachschlagen</string>
+    <string name="widget_action_graph">Wortgraph</string>
+    <string name="widget_action_graph_short">Graph</string>
+    <string name="widget_action_review">Wiederholung</string>
+    <string name="widget_action_wordbook">Wordbook</string>
+    <string name="widget_action_typing">Tippen</string>
+    <string name="widget_action_culture">Culture</string>
+    <string name="widget_action_keyboard">Tastatur</string>
+    <string name="widget_search_hint">Wort nachschlagen…</string>
+    <string name="widget_cd_search">Wörterbuch öffnen, um ein Wort nachzuschlagen</string>
+    <string name="widget_cd_look_up_word">%1$s im Wörterbuch nachschlagen</string>
+    <string name="widget_cd_graph_word">Wortgraph für %1$s öffnen</string>
+    <string name="widget_cd_graph">Wortgraph öffnen</string>
+    <string name="widget_cd_review">Wiederholung öffnen</string>
+    <string name="widget_cd_wordbook">Wordbook öffnen</string>
+    <string name="widget_cd_typing">Schreibgeschwindigkeitstest öffnen</string>
+    <string name="widget_cd_culture">Das Clackpad-Culture-Spiel öffnen</string>
+    <string name="widget_cd_keyboard">Tastatureinstellungen öffnen</string>
+    <string name="widget_deck_due_now">jetzt fällig</string>
+    <string name="widget_deck_cards">Karten</string>
+    <string name="widget_deck_tap_review">Zum Wiederholen tippen</string>
+    <string name="widget_deck_next">Nächste: %1$s</string>
+    <string name="widget_deck_nothing_due">Nichts fällig</string>
+    <string name="widget_deck_empty_title">Noch keine Karten</string>
+    <string name="widget_deck_empty_body">Schlage ein Wort im Wörterbuch nach und es kommt in dein Deck.</string>
+    <string name="widget_deck_state_due">fällig</string>
+    <string name="widget_deck_state_later">demnächst</string>
+    <string name="widget_deck_tomorrow">morgen</string>
+    <plurals name="widget_deck_in_wordbook">
+        <item quantity="one">%d Karte in deinem Wordbook</item>
+        <item quantity="other">%d Karten in deinem Wordbook</item>
+    </plurals>
+    <plurals name="widget_boxes_words">
+        <item quantity="one">%d Wort</item>
+        <item quantity="other">%d Wörter</item>
+    </plurals>
+    <string name="widget_boxes_value">%1$d von %2$d</string>
+    <string name="widget_boxes_in_box">in Box %1$d</string>
+    <string name="widget_boxes_top">%1$d von %2$d in Box %3$d</string>
+    <string name="widget_box_n">Box %1$d</string>
+    <string name="widget_box_daily">täglich</string>
+    <plurals name="widget_box_every_days">
+        <item quantity="one">alle %d Tag</item>
+        <item quantity="other">alle %d Tage</item>
+    </plurals>
+    <string name="widget_boxes_empty_title">Noch keine Wörter</string>
+    <string name="widget_boxes_empty_body">Schlage ein Wort im Wörterbuch nach, um deine erste Box zu starten.</string>
+    <plurals name="widget_boxes_due">
+        <item quantity="one">%d jetzt fällig</item>
+        <item quantity="other">%d jetzt fällig</item>
+    </plurals>
+    <plurals name="widget_cd_box">
+        <item quantity="one">Box %1$d: %2$d von %3$d Wort</item>
+        <item quantity="other">Box %1$d: %2$d von %3$d Wörtern</item>
+    </plurals>
 </resources>
