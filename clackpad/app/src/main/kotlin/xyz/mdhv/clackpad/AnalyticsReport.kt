@@ -212,13 +212,17 @@ object AnalyticsReport {
         return n
     }
 
-    fun mistakeStats(store: AnalyticsStore, from: Int, to: Int): List<MistakeStat> {
+    /** Every typo -> fix pair ever recorded (My corrections lists them all, not just the top [TOP_MISTAKES] of a range). */
+    fun allMistakeStats(store: AnalyticsStore, limit: Int = 2000): List<MistakeStat> =
+        mistakeStats(store, AnalyticsStore.ROLLED_DAY, Int.MAX_VALUE, limit)
+
+    fun mistakeStats(store: AnalyticsStore, from: Int, to: Int, limit: Int = TOP_MISTAKES): List<MistakeStat> {
         val applied = store.bySub(AnalyticsKeys.FIX_AUTO, from, to)
         val reverted = store.bySub(AnalyticsKeys.FIX_REV, from, to)
         return (applied.keys + reverted.keys).distinct().mapNotNull { sub ->
             val (typo, fix) = AnalyticsKeys.splitPair(sub) ?: return@mapNotNull null
             MistakeStat(typo, fix, applied[sub] ?: 0, reverted[sub] ?: 0)
-        }.sortedWith(compareByDescending<MistakeStat> { it.applied + it.reverted }.thenBy { it.typo }).take(TOP_MISTAKES)
+        }.sortedWith(compareByDescending<MistakeStat> { it.applied + it.reverted }.thenBy { it.typo }).take(limit)
     }
 
     /** Words the user can call their own: the learner's promoted words and Settings > Personal Dictionary. */

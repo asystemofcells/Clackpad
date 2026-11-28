@@ -230,6 +230,7 @@ internal object PrefTypes {
         "tutorial_seen" to "B",
         "url" to "S",
         "use_words" to "B",
+        "user_corrections" to "S",
         "user_words" to "S",
         "vernacular_on" to "B",
         "vernacular_pairs_on" to "B",

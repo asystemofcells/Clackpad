@@ -2271,4 +2271,108 @@ class NativeTypingEngineTest {
         assertEquals("teh ", host.field.toString())
         assertTrue(host.appliedOps.isEmpty())
     }
+
+    // ── My corrections (UserCorrections): the user's rules, consulted first ──────────────────────────
+
+    private fun rulesPrefs(rules: String, noCorrect: String = "", autocorrect: Boolean = true, strength: String = "balanced") =
+        RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs_uc", 0).also {
+            it.edit().clear().putString("user_corrections", rules).putString("no_correct", noCorrect)
+                .putBoolean("autocorrect_on", autocorrect).putString("ac_strength", strength).commit()
+            engine.applyPrefs(it)
+        }
+
+    @Test
+    fun `a user rule beats the built-in typo map`() {
+        rulesPrefs("""{"teh":"tha"}""")
+        type("well teh ", "teh")
+        assertEquals("well tha ", host.field.toString())
+        assertEquals(NativeKeyboardView.PendingChoice("teh", "tha"), engine.pendingChoice)
+    }
+
+    @Test
+    fun `a user rule beats the noisy channel and still applies when strength is gentle`() {
+        rulesPrefs("""{"frend":"buddy"}""")
+        type("my frend ", "frend")
+        assertEquals("my buddy ", host.field.toString())
+        rulesPrefs("""{"frend":"buddy"}""", strength = "gentle")
+        type("my frend ", "frend")
+        assertEquals("my buddy ", host.field.toString())
+        rulesPrefs("{}", strength = "gentle")
+        type("my frend ", "frend")
+        assertEquals("gentle without a rule leaves it", "my frend ", host.field.toString())
+    }
+
+    @Test
+    fun `a lower-case rule also fixes the Capitalised and ALL CAPS forms in their shape`() {
+        rulesPrefs("""{"frend":"buddy"}""")
+        type("My frend ", "frend"); assertEquals("My buddy ", host.field.toString())
+        type("Frend ", "frend"); assertEquals("Buddy ", host.field.toString())
+        type("MY FREND ", "frend"); assertEquals("MY BUDDY ", host.field.toString())
+    }
+
+    @Test
+    fun `the never-correct list beats a user rule`() {
+        rulesPrefs("""{"frend":"buddy","teh":"tha"}""", noCorrect = "frend,teh")
+        type("my frend ", "frend")
+        assertTrue(host.appliedOps.isEmpty())
+        type("my teh ", "teh")
+        assertTrue(host.appliedOps.isEmpty())
+    }
+
+    @Test
+    fun `a user rule never fires in private, never-learn, code, address or no-suggestion fields`() {
+        rulesPrefs("""{"frend":"buddy"}""")
+        for (start in listOf<() -> Unit>(
+            { engine.onFieldStart("com.example", false, true) },
+            { engine.onFieldStart("com.example", true, false) },
+            { engine.onFieldStart("com.termux", neverLearn = false, priv = false, code = true) },
+            { engine.onFieldStart("com.example", neverLearn = false, priv = false, rawText = true) },
+            { engine.onFieldStart("com.example", neverLearn = true, priv = false, noSuggestionsOnly = true) },
+        )) {
+            start()
+            type("my frend ", "frend")
+            assertTrue("no rule in this field", host.appliedOps.isEmpty())
+            assertEquals("my frend ", host.field.toString())
+        }
+        engine.onFieldStart("com.example", neverLearn = false, priv = false)
+        type("my frend ", "frend")
+        assertEquals("my buddy ", host.field.toString())
+    }
+
+    @Test
+    fun `a user rule never fires for a word glued to a handle, address, path or number`() {
+        rulesPrefs("""{"frend":"buddy"}""")
+        for (text in listOf("@frend ", "mail me@frend ", "/home/frend ", "frend2024 ".replace("frend2024", "2024frend"))) {
+            type(text, "frend")
+            assertTrue("$text must stay", host.appliedOps.isEmpty())
+        }
+    }
+
+    @Test
+    fun `a user rule is off with autocorrect off and changes land with the next prefs snapshot`() {
+        rulesPrefs("""{"frend":"buddy"}""", autocorrect = false)
+        type("my frend ", "frend")
+        assertTrue(host.appliedOps.isEmpty())
+        val p = rulesPrefs("""{"frend":"buddy"}""")
+        type("my frend ", "frend")
+        assertEquals("my buddy ", host.field.toString())
+        p.edit().putString("user_corrections", """{"frend":"pal"}""").commit()
+        type("my frend ", "frend")
+        assertEquals("the old rule stays until the next snapshot", "my buddy ", host.field.toString())
+        engine.applyPrefs(p)
+        type("my frend ", "frend")
+        assertEquals("my pal ", host.field.toString())
+    }
+
+    @Test
+    fun `reverting a user rule fix shields it for the session and joins the never-correct list`() {
+        rulesPrefs("""{"frend":"buddy"}""")
+        type("my frend ", "frend")
+        assertEquals("my buddy ", host.field.toString())
+        engine.onPendingChoiceTap(keepTyped = true)
+        assertEquals("my frend ", host.field.toString())
+        assertTrue("frend" in host.neverCorrect)
+        type("my frend ", "frend")
+        assertTrue(host.appliedOps.isEmpty())
+    }
 }

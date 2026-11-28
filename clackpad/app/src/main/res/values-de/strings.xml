@@ -870,6 +870,35 @@
     <string name="numpad_haptic_click">Klick</string>
     <string name="numpad_haptic_thock">Thock</string>
     <string name="numpad_preview_desc">Vorschau der Tastatur. Tippe auf eine Taste, um die Haptik zu testen.</string>
+
+    <!-- My corrections (UserCorrectionsActivity) -->
+    <string name="uc_title">Meine Korrekturen</string>
+    <string name="uc_link">Meine Korrekturen →</string>
+    <string name="uc_edit_corrections">Korrekturen bearbeiten</string>
+    <string name="uc_search">Korrekturen suchen</string>
+    <string name="uc_add">Neu</string>
+    <string name="uc_add_cd">Korrektur hinzufügen</string>
+    <string name="uc_edit_cd">Korrektur für %1$s bearbeiten</string>
+    <string name="uc_delete_cd">Korrektur für %1$s löschen</string>
+    <string name="uc_allow">Erlauben</string>
+    <string name="uc_allow_cd">%1$s wieder korrigieren</string>
+    <string name="uc_save">Speichern</string>
+    <string name="uc_typo_hint">Tippfehler</string>
+    <string name="uc_fix_hint">Korrektur</string>
+    <string name="uc_row_cd">%1$s wird zu %2$s</string>
+    <string name="uc_clackpad_fix">Fix von Clackpad</string>
+    <string name="uc_your_fix">Deine Korrektur</string>
+    <string name="uc_left_alone">Unverändert</string>
+    <string name="uc_applied">%1$d× angewendet</string>
+    <string name="uc_applied_kept">%1$d× angewendet · %2$d%% behalten</string>
+    <string name="uc_empty">Noch keine Korrekturen.</string>
+    <string name="uc_no_match">Keine Treffer.</string>
+    <string name="uc_err_typo">Tippfehler: nur Buchstaben, ’ und -, bis 32</string>
+    <string name="uc_err_fix">Korrektur: nur Buchstaben, ’ und -, bis 32</string>
+    <string name="uc_err_same">Die Korrektur ist dasselbe Wort</string>
+    <string name="uc_err_full">Zu viele Korrekturen (höchstens 500)</string>
+    <string name="uc_deleted">%1$s gelöscht</string>
+    <string name="uc_allowed">%1$s wird wieder korrigiert</string>
     <string name="s_layers_keymap">Ebenen-Tastenbelegung</string>
     <string name="s_keymap_imported">Ebenen importiert und eingeschaltet.</string>
     <string name="keymap_a11y_inert">Nicht belegte Taste</string>

@@ -249,6 +249,13 @@
             android:exported="false"
             android:theme="@style/Theme.HorizKeeb.Config" />
 
+        <!-- MY CORRECTIONS: the typo -> fix rules the user controls (edit, delete, add). Internal; opened from Analytics and Settings > Typing. -->
+        <activity
+            android:name=".UserCorrectionsActivity"
+            android:label="My corrections"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
+
         <activity
             android:name=".ExtensionsActivity"
             android:label="Extensions"
