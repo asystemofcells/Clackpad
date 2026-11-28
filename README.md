@@ -135,7 +135,7 @@ the screen, drop a preview); the guard only enforces that one exists.
 Two separate mechanisms, because keyboard failures come in two shapes:
 
 - **Fatal** — a throwable, a native crash, an ANR. `ClackpadApp` installs
-  `dev.aarso:crash-recovery`'s default uncaught-exception handler (the IME
+  `com.asystemofcells:crash-recovery`'s default uncaught-exception handler (the IME
   service runs in the default process, so this covers the keyboard too), and
   `SettingsActivity.onCreate` shows the recovery screen on the next launch. The
   module also mines `ActivityManager.getHistoricalProcessExitReasons`, so native

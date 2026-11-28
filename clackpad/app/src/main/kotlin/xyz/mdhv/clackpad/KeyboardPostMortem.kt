@@ -13,7 +13,7 @@ import android.os.Process
  * dead keyboard and neither one can see the death that actually matters most for
  * an IME:
  *
- *  • [dev.aarso.crashrecovery.CrashRecovery] mines ApplicationExitInfo, but its
+ *  • [com.asystemofcells.crashrecovery.CrashRecovery] mines ApplicationExitInfo, but its
  *    `captureExitDeath` deliberately accepts only `REASON_CRASH_NATIVE`,
  *    `REASON_ANR` and `REASON_CRASH` — "background low-memory kills are routine
  *    process churn, not crashes, and are deliberately ignored". That is the RIGHT
