@@ -110,6 +110,9 @@ internal object AboutSection {
         into.addView(linkRow(a, v, a.getString(R.string.about_privacy_policy), a.getString(R.string.about_privacy_policy_desc)) {
             SuiteViews.openUrl(a, HouseBrand.PRIVACY_URL)
         })
+        into.addView(linkRow(a, v, a.getString(R.string.about_terms), a.getString(R.string.about_terms_desc)) {
+            SuiteViews.openUrl(a, HouseBrand.TERMS_URL)
+        })
 
         into.addView(header(a.getString(R.string.about_licences_title)))
         val n = LicenceCatalog.all.size

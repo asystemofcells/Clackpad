@@ -25,6 +25,8 @@
     <string name="about_option_desc">Acerca de %1$s</string>
     <string name="about_privacy_policy">Política de privacidad</string>
     <string name="about_privacy_policy_desc">Abrir la política de privacidad en el navegador</string>
+    <string name="about_terms">Términos del servicio</string>
+    <string name="about_terms_desc">Abrir los términos del servicio de Clackpad en el navegador</string>
     <string name="about_support">Soporte</string>
     <string name="about_the_house">La casa</string>
     <string name="about_tip_body">Si Clackpad te resulta útil, invítame a un café.</string>

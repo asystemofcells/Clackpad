@@ -70,6 +70,8 @@ class AboutScreenTest {
         assertEquals("mailto:${HouseBrand.SUPPORT_EMAIL}", shadowOf(a).nextStartedActivity.data.toString())
         byDesc(root, "Open the privacy policy").performClick()
         assertEquals(HouseBrand.PRIVACY_URL, shadowOf(a).nextStartedActivity.data.toString())
+        byDesc(root, "Open the Clackpad terms of service").performClick()
+        assertEquals(HouseBrand.TERMS_URL, shadowOf(a).nextStartedActivity.data.toString())
         byDesc(root, "Open the Clackpad page").performClick()
         assertEquals(HouseBrand.CLACKPAD_URL, shadowOf(a).nextStartedActivity.data.toString())
         byDesc(root, "Open the ${HouseBrand.NAME} contact page").performClick()
