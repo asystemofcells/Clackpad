@@ -3,7 +3,7 @@ package xyz.mdhv.clackpad
 import android.text.InputType
 
 /**
- * Which focused fields get the payment keypad (the WebView-based [KeypadWebView]) instead of the plain native numeric
+ * Which focused fields get the payment keypad (the native [NativeNumpadKeypad]) instead of the plain native numeric
  * keypad. Pure, so it is unit-tested like [HorizKeebService.computeAdaptiveInputMode]. Only ever consulted for a
  * field that already wants a numeric keypad; the scope setting is [NumpadOptions.KEY_SCOPE].
  */

@@ -2709,7 +2709,11 @@ physics are pinned by `FlingMathTest`, `ToolsTabClipFlingTest` and
        b. A normal sentence at full speed on the home layer with layers on: no change in feel; glide typing still works.
        c. The lit look of a latched `tg:`/`to:` key and an armed `osl:` key reads clearly on your skin, and on one light-on-dark extreme.
        d. TalkBack: every layer key reads sensibly, a click on a `mo:` key acts as next-key-only, and each layer change is announced.
-       e. Rotate to landscape and back, switch apps, hide and reopen the keyboard: always home (landscape keeps the live board).
+       e. Rotate to landscape and back, switch apps, hide and reopen the keyboard: always home.
+       e2. Landscape (person-only): a layer of up to 3 rows by 10 columns splits evenly around the trackpad and reads well at thumb
+       reach; a 4-row or 12-column layer is usable or only legal; a layer of 5+ rows or 13+ columns never strands you (the board stays
+       as it was); `mo:` held with one thumb while the other types, in sloppy release order, drops and doubles nothing; the lit look of
+       a latched key reads on your skin in landscape; the `ctrl`/`tools`/`shift` cells behave like the chips; TalkBack reads each key.
        f. A dense layer (10 by 5): is it usable, or only legal?
        Not automated and not yet covered by a test: screen-reader click on `mo:`, glide being off on a non-home layer, the
        Containment kill-switch fallback, reset on a new field.

@@ -17,6 +17,11 @@ data class CatalogEntry(
     val status: String,
     val noncommercial: Boolean,
     val minClackpad: Int,
+    /** Optional listing fields (clackpad-catalog/1 additions); absent in older catalogs. */
+    val category: String? = null,
+    val tags: List<String> = emptyList(),
+    /** Package size in bytes, as the catalog states it (display only; the download is capped separately). */
+    val sizeBytes: Int? = null,
 )
 
 sealed class CatalogResult {
@@ -49,6 +54,8 @@ class CatalogClient(private val transport: ExtTransport, private val isOnline: (
         const val INDEX_MAX_BYTES = 1024 * 1024
         const val MAX_ENTRIES = 500
         val STATUSES = setOf("official", "community", "fan-made")
+        const val MAX_TAGS = 5
+        const val MAX_TAG_LEN = 24
         private val ID = Regex("[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+")
         private val SEMVER = Regex("(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(-[0-9A-Za-z]+(\\.[0-9A-Za-z]+)*)?")
         private val SHA = Regex("[0-9a-f]{64}")
@@ -100,7 +107,14 @@ class CatalogClient(private val transport: ExtTransport, private val isOnline: (
             val home = s("homepage", 200)?.takeIf { it.startsWith("https://") }
             val icon = s("icon", 500)?.takeIf { ExtensionHttp.parseHttps(it) != null }
             val min = (e.opt("minClackpad") as? Int) ?: 1
-            return CatalogEntry(id, name, version, author, desc, perms, url, sha, home, icon, status, e.optBoolean("noncommercial", false), min)
+            // Optional listing fields: a bad value is dropped, never a reason to skip the entry.
+            val category = (e.opt("category") as? String)?.takeIf { it in CatalogBrowse.CATEGORIES }
+            val ta = e.optJSONArray("tags")
+            val tags = if (ta == null) emptyList() else (0 until ta.length()).mapNotNull { i ->
+                (ta.opt(i) as? String)?.takeIf { it.isNotBlank() && it.length <= MAX_TAG_LEN && it.none { c -> c < ' ' || c == '\u007f' } }
+            }.distinctBy { it.lowercase() }.take(MAX_TAGS)
+            val size = when (val v = e.opt("size")) { is Int -> v; is Long -> v.takeIf { it <= Int.MAX_VALUE }?.toInt(); else -> null }?.takeIf { it >= 0 }
+            return CatalogEntry(id, name, version, author, desc, perms, url, sha, home, icon, status, e.optBoolean("noncommercial", false), min, category, tags, size)
         }
     }
 

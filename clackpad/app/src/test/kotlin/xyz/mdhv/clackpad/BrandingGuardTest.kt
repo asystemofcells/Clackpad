@@ -69,7 +69,7 @@ class BrandingGuardTest {
     }
 
     @Test fun `the house links all point at asystemofcells com`() {
-        for (u in listOf(HouseBrand.SITE, HouseBrand.CLACKPAD_URL, HouseBrand.ABOUT_URL, HouseBrand.PRIVACY_URL, HouseBrand.CONTACT_URL)) {
+        for (u in listOf(HouseBrand.SITE, HouseBrand.CLACKPAD_URL, HouseBrand.ABOUT_URL, HouseBrand.PRIVACY_URL, HouseBrand.TERMS_URL, HouseBrand.CONTACT_URL)) {
             assertTrue(u, u == "https://asystemofcells.com" || u.startsWith("https://asystemofcells.com/"))
         }
         assertTrue(HouseBrand.SUPPORT_EMAIL.endsWith("@asystemofcells.com"))

@@ -231,7 +231,7 @@ Only possible after the merge, because the `includeBuild` wiring lives on PR #7'
 
 ```kotlin
 // clackpad/app/build.gradle.kts, after the merge
-implementation("dev.aarso:crash-recovery:1.0.0")   // resolved via includeBuild of Hyle-Design-System
+implementation("com.asystemofcells:crash-recovery:1.0.0")   // resolved via includeBuild of Hyle-Design-System
 ```
 
 The graph was deliberately built self-contained so this is a move, not a rewrite:

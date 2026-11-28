@@ -1,4 +1,4 @@
 [submodule "shared-libraries"]
 	path = shared-libraries
 	url = https://github.com/mbaliga/Shared-Libraries-asoc.git
-	branch = claude/handoff-pr7-lc9jb1
+	branch = main

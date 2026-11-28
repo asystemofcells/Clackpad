@@ -6,6 +6,7 @@
  *    gives them their own layout and not always QWERTY. tests/keymap-advice.test.js pins the table to KeyLayouts.kt.
  *  - transOverLive(draft): `trans` cells on a layer whose home is the live board, where pass-through resolves to nothing.
  *  - sizeAdvice(rows): whether a layer's grid makes keys too small to hit comfortably on a 360 dp wide phone.
+ *  - landscapeFit(rows): whether a layer's grid fits the landscape board, or landscape keeps the live board for that layer.
  *
  * Works as a <script> (window.ClackpadKeymapAdvice) and as a CommonJS module (node tests).
  */
@@ -52,5 +53,18 @@
     return { cols, rows: rows.length, keyW, keyH, tooShort: keyH < MIN_H, tooNarrow: keyW < MIN_W };
   }
 
-  return { LAYOUTS, liveRows, transOverLive, sizeAdvice, PHONE_W, MIN_H, MIN_W };
+  // Landscape lays a layer out in the two clusters either side of the trackpad, which hold fewer rows than portrait's board:
+  // a layer over these limits is not drawn there: landscape keeps the live board, and a to:/tg: switch into it is left at once.
+  const LAND_MAX_ROWS = 4, LAND_MAX_COLS = 12;
+
+  /** {fits, rows, cols, reason} for a layer's grid in landscape, or null without rows (the live board is fine everywhere). */
+  function landscapeFit(rows) {
+    if (!Array.isArray(rows) || !rows.length) return null;
+    const cols = Math.max(1, ...rows.map(r => (Array.isArray(r) ? r.length : 0)));
+    const tooManyRows = rows.length > LAND_MAX_ROWS, tooManyCols = cols > LAND_MAX_COLS;
+    const reason = tooManyRows ? 'rows' : tooManyCols ? 'columns' : null;
+    return { fits: !reason, rows: rows.length, cols, reason };
+  }
+
+  return { LAYOUTS, liveRows, transOverLive, sizeAdvice, landscapeFit, LAND_MAX_ROWS, LAND_MAX_COLS, PHONE_W, MIN_H, MIN_W };
 });

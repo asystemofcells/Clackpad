@@ -41,7 +41,10 @@ The user can change it in Extensions > Source (for example to `asystemofcells.de
 | `sha256` | of the exact `.cpx` bytes; verified before unpacking |
 | `status` | `official` (made by the Clackpad maintainer), `community` (independent, reviewed), `fan-made` (tribute or imitation of a third-party product; not affiliated) |
 | `noncommercial` | `true` for free fan work; shown as a label |
-| `icon` | optional and **reserved**: the app does not fetch catalog icons (no extra requests) |
+| `category` | optional, one of `typing`, `writing`, `productivity`, `appearance`, `accessibility`, `developer`; any other value is ignored (the entry stays, with no category). Browse shows a chip per category in use |
+| `tags` | optional, at most 5 short strings (1 to 24 characters, no control characters); invalid items are dropped. Searchable and shown in the detail |
+| `size` | optional, the package size in bytes (a non-negative integer); shown in the detail. Display only, the download is still capped at 5 MB |
+| `icon` | optional `https` URL of a PNG. Fetched only while Extensions > Browse or an entry's detail is on screen, under these rules: the icon's host must **equal the host of the catalog source** (redirects included; no third-party hosts), at most **64 KB**, **PNG** only (checked by its signature), at most **256 x 256 px**. Cached on the device (`cache/ext-icons`, keyed by a hash of the URL) so reopening Browse makes no repeat request. If it fails, a letter placeholder is shown. Screenshots are never fetched |
 | `minClackpad` | optional; entries needing a newer build are hidden |
 
 Entries that are malformed, use an unknown permission or status, duplicate an `id`, or need a newer Clackpad are skipped silently (never a crash). At most 500 entries; the file is capped at 1 MB. `official` is shown only when the catalog came from the default source; from any other source it is shown as `community`.

@@ -69,6 +69,14 @@ android {
     // Regenerate with stickers/tools/build_android_assets.py, never by hand.
     sourceSets["main"].assets.srcDir("../../shared-libraries/stickers/android-assets")
 
+    // The Analytics chart kit (ASOC.viz, Apache-2.0: viz.js and viz-charts.js from
+    // mbaliga/Shared-Libraries-asoc web/viz-kit) is NOT vendored here. The `copyVizKit` task below copies the two
+    // files out of the submodule into build/generated/viz-kit/assets/viz-kit/ at build time, and that folder is an asset
+    // root, so AnalyticsVizHost serves them as assets/viz-kit/*.js. If the pinned submodule does not contain web/viz-kit
+    // (an older pin), the task warns and copies nothing: the APK has no kit, AnalyticsVizHost.available() is false and
+    // the Analytics screen draws its native tiles. Attribution: NOTICE.md, `asoc-viz`.
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/viz-kit/assets"))
+
     // The 16 default GIFs (src/main/assets/default_gifs/: the .gif files + manifest.json)
     // need no source-set line — src/main/assets is already an asset root — and nothing in
     // this file (no noCompress/androidResources block, no packaging excludes, no lint
@@ -252,6 +260,25 @@ android {
     }
 }
 
+
+// See the `sourceSets` comment on the viz-kit asset root: copy (never vendor) the kit's two files at build time.
+// -PvizKitDir=<dir holding viz.js and viz-charts.js> points the copy at another checkout of the kit (a build, or a test, made
+// before the submodule pin contains web/viz-kit); the default is the submodule.
+val vizKitSrc = providers.gradleProperty("vizKitDir").map { layout.projectDirectory.dir(it) }
+    .orElse(layout.projectDirectory.dir("../../shared-libraries/web/viz-kit"))
+val copyVizKit = tasks.register<Copy>("copyVizKit") {
+    from(vizKitSrc) { include("viz.js", "viz-charts.js") }
+    into(layout.buildDirectory.dir("generated/viz-kit/assets/viz-kit"))
+    doFirst {
+        val dir = vizKitSrc.get().asFile
+        if (!dir.resolve("viz.js").isFile) {
+            logger.warn("copyVizKit: $dir has no viz.js (the shared-libraries pin predates web/viz-kit). " +
+                "The Analytics charts will use the native tiles in this build.")
+        }
+    }
+}
+tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(copyVizKit) }
+
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     // Inline autofill suggestions (native keyboard path only, API 30+ — see
@@ -266,7 +293,7 @@ dependencies {
     // HEALTH-RECOVERY H3 — the shared crash-recovery screen. Zero-dependency, plain
     // android.widget (no Compose, no Material), so it adds no UI stack of its own —
     // that independence is why an app forbidden from depending on Hyle can take it.
-    // Taken as a subproject rather than the `dev.aarso:crash-recovery:1.4.0`
+    // Taken as a subproject rather than the `com.asystemofcells:crash-recovery:1.4.0`
     // composite-build coordinate; see clackpad/settings.gradle.kts for why the
     // composite is unusable here (AGP lockstep).
     implementation(project(":crash-recovery"))

@@ -40,7 +40,7 @@ concurrency:
 jobs:
   core:
     name: QML core tests (node)
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, x64]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -52,7 +52,7 @@ jobs:
 
   qt-build:
     name: Maliit plugin + offscreen QML smoke (Qt 5.15, real maliit headers)
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, x64]
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -82,7 +82,7 @@ jobs:
 
   click:
     name: Clickable arm64 click build (unsigned)
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, x64]
     timeout-minutes: 45
     needs: [core, qt-build]
     steps:

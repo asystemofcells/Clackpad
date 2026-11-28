@@ -57,9 +57,13 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, x64]
     steps:
       - uses: actions/checkout@v4
+      # The self-hosted runner has no Node on PATH (hosted runners did), so install it like ci.yml does.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
       - name: Build dist/
         run: node scripts/build_studio.mjs
       # Production Pages artifact — only meaningful (and only allowed to
@@ -86,7 +90,7 @@ jobs:
   deploy:
     needs: build
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, x64]
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

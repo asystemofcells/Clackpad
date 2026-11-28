@@ -48,7 +48,7 @@ concurrency:
 jobs:
   core-linux:
     name: ClackpadCore tests (Linux, Swift 6.0.3)
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, x64]
     timeout-minutes: 15
     container: swift:6.0.3-noble
     steps:

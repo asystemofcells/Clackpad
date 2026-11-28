@@ -24,7 +24,10 @@
         "package": { "type": "string", "pattern": "^https://", "description": "https URL of the .cpx" },
         "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
         "homepage": { "type": "string", "pattern": "^https://" },
-        "icon": { "type": "string", "pattern": "^https://", "description": "Reserved: the app does not fetch catalog icons." },
+        "icon": { "type": "string", "pattern": "^https://", "description": "PNG, at most 64 KB and 256x256 px, on the same host as the catalog source; fetched only while Browse is open." },
+        "category": { "enum": ["typing", "writing", "productivity", "appearance", "accessibility", "developer"] },
+        "tags": { "type": "array", "maxItems": 5, "items": { "type": "string", "minLength": 1, "maxLength": 24 } },
+        "size": { "type": "integer", "minimum": 0, "description": "Package size in bytes (display only)." },
         "status": { "enum": ["official", "community", "fan-made"] },
         "noncommercial": { "type": "boolean" },
         "minClackpad": { "type": "integer", "minimum": 1 }
