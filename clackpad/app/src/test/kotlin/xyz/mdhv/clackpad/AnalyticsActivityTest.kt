@@ -45,6 +45,8 @@ class AnalyticsActivityTest {
     private val today get() = AnalyticsStore.dayOf(now)
 
     @Before fun clean() {
+        // these tests are about the native tiles; AnalyticsVizActivityTest covers the kit view and this fallback
+        Containment.resetForTest(); repeat(Containment.LIMIT) { Containment.record(Containment.Feature.ANALYTICS_VIZ, RuntimeException("native tiles under test")) }
         FileProviderTestReset.clear()
         AnalyticsCollector.resetForTest(); AnalyticsStore.resetShared(); AnalyticsBoost.clear()
         app.deleteDatabase(AnalyticsStore.DB_NAME)
@@ -54,7 +56,7 @@ class AnalyticsActivityTest {
         File(app.cacheDir, "exports").deleteRecursively()
     }
 
-    @After fun after() { AnalyticsCollector.resetForTest(); AnalyticsStore.resetShared(); app.deleteDatabase(AnalyticsStore.DB_NAME); NoteStore.resetShared() }
+    @After fun after() { Containment.resetForTest(); AnalyticsCollector.resetForTest(); AnalyticsStore.resetShared(); app.deleteDatabase(AnalyticsStore.DB_NAME); NoteStore.resetShared() }
 
     private fun views(v: View, out: MutableList<View> = ArrayList()): List<View> {
         out += v; if (v is ViewGroup) for (i in 0 until v.childCount) views(v.getChildAt(i), out); return out
@@ -137,6 +139,19 @@ class AnalyticsActivityTest {
         byDesc(b, "Show the explanation")!!.performClick()
         assertTrue(texts(b).contains("Before anything is counted"))
         assertFalse(AnalyticsSettings.isOn(app))
+    }
+
+    // ───────────────────────── the range choice ─────────────────────────
+
+    @Test fun `the 7 30 90 day choice is not boxed - no track, no capsule around the chosen day, slashes between`() {
+        populate(); val a = open()
+        val range = byTag(a, AnalyticsActivity.TAG_RANGE) as ViewGroup
+        assertEquals("no track behind the choice", null, range.background)
+        val days = views(range).filterIsInstance<TextView>()
+        assertEquals(listOf("7 d", "30 d", "90 d").size, days.size)
+        for (d in days) assertEquals("no box around ${d.text}", null, d.background)
+        assertEquals("a slanted divider between each pair of days", 2, views(range).count { it is SlantDividerView })
+        for (d in days) assertTrue("48dp target", d.minHeight >= 48 * a.resources.displayMetrics.density - 1)
     }
 
     // ───────────────────────── the dashboard ─────────────────────────
@@ -310,12 +325,12 @@ class AnalyticsActivityTest {
         assertEquals(GameActivity::class.java.name, shadowOf(a).nextStartedActivity.component!!.className)
     }
 
-    @Test fun `the header has no section pill, only back, the title and Export`() {
+    @Test fun `the shared section tab strip sits under the header with Analytics selected`() {
         populate()
         val a = open()
-        assertNull(byDesc(a, "Customization"))
-        assertNull(byDesc(a, "Dictionary and Thesaurus"))
-        assertNull(byDesc(a, "Analytics and Trends"))
+        val tabs = views(root(a)).filter { (it.tag as? String)?.startsWith("section-tile:") == true }
+        assertEquals(6, tabs.size)
+        assertTrue(tabs[2].contentDescription.toString().endsWith("selected"))
         assertNotNull(byDesc(a, "Back"))
     }
 

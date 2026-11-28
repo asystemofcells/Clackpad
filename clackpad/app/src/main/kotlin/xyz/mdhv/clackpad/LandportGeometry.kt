@@ -78,8 +78,13 @@ data class LandportKey(
      *  cluster (mirrors the left half's gradient/skew art per [CapGeometry]/
      *  the `.lport-key.r` CSS rule). */
     val right: Boolean,
+    /** What a [Kind.ACTION] key does (`""` inert, `shift`/`ctrl`/`alt`/`tools`, or `mo:ID`/`tg:ID`/`to:ID`/`osl:ID`); empty for every
+     *  other kind. Only [LandportKeymapPlan] ever sets it. */
+    val action: String = "",
 ) {
-    enum class Kind { LETTER, BKSP, ENTER, SPACE }
+    /** [PUNC] (a literal or punctuation key, its [label] typed as written) and [ACTION] (types nothing: see [action]) are emitted ONLY by
+     *  [LandportKeymapPlan], i.e. only when the layers keymap is on; the live board never contains them. */
+    enum class Kind { LETTER, BKSP, ENTER, SPACE, PUNC, ACTION }
 }
 
 /** The trackpad/trackball's resting and pop-out ("engaged") geometry —

@@ -48,7 +48,7 @@ import android.widget.Toast
  *
  * Plain `android.app.Activity` + `android.widget` only — no AppCompat, no
  * Material, no Compose, no new dependency — matching [FallbackKeyboardView] and
- * dev.aarso.crashrecovery.CrashRecoveryActivity.
+ * com.asystemofcells.crashrecovery.CrashRecoveryActivity.
  */
 class FarewellActivity : Activity() {
     override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLocale.wrap(base))

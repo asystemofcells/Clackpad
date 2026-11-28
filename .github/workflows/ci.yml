@@ -12,7 +12,7 @@ on:
 
 # Runs on the owner's self-hosted runner (labels: self-hosted, linux, x64) because hosted-runner minutes are unavailable. The
 # Android job needs the Android SDK (platform 36, build-tools) on that machine, found through ANDROID_HOME. Release workflows
-# (APK/AAB) still use hosted runners on purpose: the AAB job handles signing secrets.
+# (APK/AAB) and the Pages deploy use the same runner set; the AAB job handles signing secrets, so keep the runner private to this repo.
 # Read-only everywhere; nothing here needs to write to the repo, create releases or read secrets.
 permissions:
   contents: read

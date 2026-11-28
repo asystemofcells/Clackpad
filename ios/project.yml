@@ -1,0 +1,47 @@
+# XcodeGen project spec — see ios/README.md for why this repo ships a
+# generated-project spec instead of a hand-authored .xcodeproj (that binary
+# .pbxproj format is not something to hand-edit blind in an environment with
+# no Xcode to verify it against).
+#
+# Build: `brew install xcodegen && xcodegen generate` from this directory,
+# then open Clackpad.xcodeproj.
+name: Clackpad
+options:
+  bundleIdPrefix: xyz.mdhv.clackpad
+  deploymentTarget:
+    iOS: "15.0"
+
+packages:
+  ClackpadCore:
+    path: .
+
+targets:
+  Clackpad:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+    info:
+      path: App/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.clackpad.ios
+        TARGETED_DEVICE_FAMILY: "1" # iPhone only for v1; add iPad once the layout is touch-tested there
+    dependencies:
+      - target: ClackpadKeyboard
+        embed: true
+
+  ClackpadKeyboard:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: KeyboardExtension
+    resources:
+      - path: Resources
+    info:
+      path: KeyboardExtension/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.clackpad.ios.keyboard
+    dependencies:
+      - package: ClackpadCore

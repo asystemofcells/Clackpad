@@ -25,6 +25,8 @@
     <string name="about_option_desc">Acerca de %1$s</string>
     <string name="about_privacy_policy">Política de privacidad</string>
     <string name="about_privacy_policy_desc">Abrir la política de privacidad en el navegador</string>
+    <string name="about_terms">Términos del servicio</string>
+    <string name="about_terms_desc">Abrir los términos del servicio de Clackpad en el navegador</string>
     <string name="about_support">Soporte</string>
     <string name="about_the_house">La casa</string>
     <string name="about_tip_body">Si Clackpad te resulta útil, invítame a un café.</string>
@@ -437,14 +439,11 @@
     <string name="state_on_lower">"  sí"</string>
     <string name="tile_analytics">Analíticas y tendencias</string>
     <string name="tile_analytics_desc">Analíticas y tendencias. Tu velocidad, palabras favoritas y hábitos, solo en este teléfono.</string>
-    <string name="tile_analytics_sub">Velocidad, palabras, hábitos</string>
     <string name="tile_customization">Personalización</string>
     <string name="tile_customization_desc">Personalización. Teclas, aspecto y gestos. Estás aquí.</string>
-    <string name="tile_customization_sub">Teclas, aspecto, gestos</string>
     <string name="tile_dictionary">Diccionario y tesauro</string>
     <string name="tile_dictionary_desc">Diccionario y tesauro. Busca palabras y mira cómo se relacionan.</string>
     <string name="tile_dictionary_short">Diccionario</string>
-    <string name="tile_dictionary_sub">Palabras, significados, gráfico</string>
     <string name="tile_selected_suffix">, seleccionado</string>
     <plurals name="ago_days">
         <item quantity="one">hace %d día</item>
@@ -576,6 +575,10 @@
     <string name="an_kind_search">Búsqueda</string>
     <string name="an_n_bytes">%1$d bytes</string>
     <string name="an_no_data">Aún no hay datos</string>
+    <string name="an_viz_show_table">Ver como tabla</string>
+    <string name="an_viz_show_chart">Ver como gráfico</string>
+    <string name="an_viz_readout">Lectura; las flechas recorren los puntos</string>
+    <string name="an_viz_share">Parte</string>
     <string name="an_turn_on">Activar</string>
     <string name="an_turn_on_words_desc">Activar analíticas a nivel de palabra</string>
     <string name="an_insight_lookup">Has consultado «%1$s» %2$d veces esta semana</string>
@@ -618,10 +621,8 @@
     <string name="lang_ko">Coreano</string>
     <string name="lang_zh">Chino</string>
     <string name="lang_ar">Árabe</string>
-    <string name="tile_notes_sub">Apunta, enlaza, grafo</string>
     <string name="tile_notes_desc">Notas. Apunta ideas, enlázalas y mira el grafo.</string>
     <string name="tile_extensions">Extensiones</string>
-    <string name="tile_extensions_sub">Complementos</string>
     <string name="tile_extensions_desc">Extensiones. Complementos para Clackpad.</string>
     <string name="ext_empty">Aún no hay extensiones</string>
     <string name="s_theme">Tema</string>
@@ -751,6 +752,28 @@
     <string name="ext_perm_uri">Abre enlaces %1$s: en otras apps</string>
     <string name="ext_perm_net">Se conecta a %1$s (solo páginas)</string>
     <string name="ext_perm_unknown">Permiso desconocido: %1$s</string>
+    <string name="ext_search_hint">Buscar extensiones</string>
+    <string name="ext_cat_all">Todas</string>
+    <string name="ext_cat_typing">Escritura</string>
+    <string name="ext_cat_writing">Redacción</string>
+    <string name="ext_cat_productivity">Productividad</string>
+    <string name="ext_cat_appearance">Apariencia</string>
+    <string name="ext_cat_accessibility">Accesibilidad</string>
+    <string name="ext_cat_developer">Desarrollo</string>
+    <string name="ext_category_desc">Categoría %1$s</string>
+    <string name="ext_results_count">%1$d de %2$d</string>
+    <string name="ext_no_results">Sin resultados</string>
+    <string name="ext_perm_more">+%1$d más</string>
+    <string name="ext_install_desc">Instalar %1$s</string>
+    <string name="ext_update_desc">Actualizar %1$s</string>
+    <string name="ext_installed_desc">%1$s está instalada</string>
+    <string name="ext_icon_desc">Icono de %1$s</string>
+    <string name="ext_open_details_desc">Detalles de %1$s</string>
+    <string name="ext_size_label">Tamaño</string>
+    <string name="ext_requires_label">Requiere</string>
+    <string name="ext_requires_value">Clackpad compilación %1$d o posterior</string>
+    <string name="ext_homepage_label">Página web</string>
+    <string name="ext_open_homepage_desc">Abrir la página web de %1$s</string>
     <string name="fret_suggestion_cd">Sugerencia: %1$s</string>
     <string name="crash_hist_title">Historial de fallos</string>
     <string name="crash_hist_heading">HISTORIAL DE FALLOS</string>
@@ -818,7 +841,6 @@
     <string name="pwgen_strength_very_strong">Muy fuerte</string>
     <!-- Numpad section (payment keypad) -->
     <string name="tile_numpad">Teclado numérico</string>
-    <string name="tile_numpad_sub">Teclado de pagos</string>
     <string name="tile_numpad_desc">Teclado numérico. El teclado de pagos: dónde aparece y cómo se ve.</string>
     <string name="numpad_title">Teclado numérico</string>
     <string name="numpad_view_desc">Teclado de pagos</string>
@@ -859,4 +881,5 @@
     <string name="keymap_a11y_layer_to">Cambiar a la capa %1$s</string>
     <string name="keymap_a11y_layer_osl">Capa %1$s para la siguiente tecla</string>
     <string name="keymap_a11y_layer_active">Capa %1$s</string>
+    <string name="s_row_quick_gestures">Gestos de la fila</string>
 </resources>

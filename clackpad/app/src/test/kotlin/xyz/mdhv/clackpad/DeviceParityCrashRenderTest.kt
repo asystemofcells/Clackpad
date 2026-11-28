@@ -7,8 +7,8 @@ import android.graphics.Canvas
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
-import dev.aarso.crashrecovery.CrashRecovery
-import dev.aarso.crashrecovery.CrashRecoveryActivity
+import com.asystemofcells.crashrecovery.CrashRecovery
+import com.asystemofcells.crashrecovery.CrashRecoveryActivity
 import java.io.File
 import org.junit.After
 import org.junit.Assume

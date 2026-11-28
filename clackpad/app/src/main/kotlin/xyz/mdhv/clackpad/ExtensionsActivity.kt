@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
@@ -19,6 +20,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -56,7 +59,16 @@ class ExtensionsActivity : Activity() {
         const val TAG_SWITCH = "ext-switch"
         const val TAG_REMOVE = "ext-remove"
         const val TAG_UPDATES = "ext-check-updates"
+        const val TAG_SEARCH = "ext-search"
+        const val TAG_CATEGORY = "ext-category"
+        const val TAG_COUNT = "ext-count"
+        const val TAG_ICON = "ext-icon"
+        const val TAG_ACTION = "ext-action"
+        const val TAG_HOMEPAGE = "ext-homepage"
+        /** At most this many result rows ask for an icon; the rest keep the placeholder (a search narrows the list). */
+        private const val ICON_ROW_LIMIT = 40
         private val MAIN_EXEC = Executors.newSingleThreadExecutor()
+        private val ICON_EXEC = Executors.newSingleThreadExecutor()
 
         /** Test seams: a store and transport substituted for the real ones. */
         @JvmStatic internal var testStore: ExtensionStore? = null
@@ -83,10 +95,23 @@ class ExtensionsActivity : Activity() {
     private val WARN = Color.parseColor("#F6AD55")
     private val BAD = Color.parseColor("#FC8181")
 
-    private enum class Screen { LIST, DETAIL, BROWSE }
+    private enum class Screen { LIST, DETAIL, BROWSE, CATALOG_DETAIL }
     private var screen = Screen.LIST
     private var detailId: String? = null
+    private var catalogDetailId: String? = null
     private var browse: CatalogState = CatalogState.Idle
+    // Browse view state, kept while a catalog detail is open so Back returns to the same search and filter.
+    private var browseQuery = ""
+    private var browseCategory: String? = null
+    private var browseResults: LinearLayout? = null
+    private var browseChips: LinearLayout? = null
+    private var browseCount: TextView? = null
+    // Icons: loaded only while Browse / a catalog detail is showing; see CatalogIcons for the rules.
+    private var iconGen = 0
+    private var icons: CatalogIcons? = null
+    private val iconBitmaps = HashMap<String, Bitmap>()
+    private val iconFailed = HashSet<String>()
+    private val iconSlots = HashMap<String, MutableList<ImageView>>()
     private var density = 1f
     private lateinit var store: ExtensionStore
     private lateinit var content: LinearLayout
@@ -127,6 +152,7 @@ class ExtensionsActivity : Activity() {
         titleView = TextView(this).apply { textSize = 19f; setTextColor(FG); setTypeface(null, Typeface.BOLD); maxLines = 1; ellipsize = TextUtils.TruncateAt.END; isAccessibilityHeading = true }
         header.addView(titleView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        root.addView(SectionTabs.build(this, SectionTabs.Section.EXTENSIONS, FG))
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16f), dp(6f), dp(16f), dp(28f)) }
         scroll = ScrollView(this)
         scroll.addView(content, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -145,6 +171,7 @@ class ExtensionsActivity : Activity() {
     }
 
     override fun onDestroy() {
+        iconGen++
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
             backInvokedCallback?.let { runCatching { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) } }
         super.onDestroy()
@@ -157,15 +184,24 @@ class ExtensionsActivity : Activity() {
     override fun onBackPressed() = handleBack()
 
     private fun handleBack() {
-        if (screen == Screen.LIST) finish() else { screen = Screen.LIST; detailId = null; render() }
+        when (screen) {
+            Screen.LIST -> finish()
+            Screen.CATALOG_DETAIL -> { screen = Screen.BROWSE; catalogDetailId = null; render() }
+            else -> { screen = Screen.LIST; detailId = null; render() }
+        }
     }
 
     private fun render() {
         content.removeAllViews()
+        browseResults = null; browseChips = null; browseCount = null
+        iconSlots.clear()
+        // leaving Browse: anything still queued for an icon is dropped, nothing more is requested
+        if (screen != Screen.BROWSE && screen != Screen.CATALOG_DETAIL) iconGen++
         when (screen) {
             Screen.LIST -> renderList()
             Screen.DETAIL -> renderDetail()
             Screen.BROWSE -> renderBrowse()
+            Screen.CATALOG_DETAIL -> renderCatalogDetail()
         }
         scroll.scrollTo(0, 0)
     }
@@ -351,6 +387,7 @@ class ExtensionsActivity : Activity() {
     private fun openBrowse(updatesOnly: Boolean) {
         screen = Screen.BROWSE
         browse = CatalogState.Loading
+        browseQuery = ""; browseCategory = null; catalogDetailId = null
         render()
         val url = store.catalogUrl()
         val client = CatalogClient(transport(), ::online)
@@ -380,11 +417,146 @@ class ExtensionsActivity : Activity() {
             CatalogState.Offline -> stateBlock(getString(R.string.ext_catalog_offline))
             CatalogState.Unavailable -> stateBlock(getString(R.string.ext_catalog_unavailable))
             is CatalogState.Ready -> {
-                val sorted = s.entries.sortedByDescending { c -> store.get(c.id)?.let { CatalogClient.isNewer(c.version, it.manifest.version) } == true }
-                if (sorted.isEmpty()) content.addView(tv(getString(R.string.ext_none), 14f, SUB).apply { gravity = Gravity.CENTER; minHeight = dp(120f) })
-                for (c in sorted) content.addView(catalogRow(c))
+                if (s.entries.isEmpty()) { content.addView(tv(getString(R.string.ext_none), 14f, SUB).apply { gravity = Gravity.CENTER; minHeight = dp(120f) }); return }
+                content.addView(searchBox(), lp(bottom = 4))
+                content.addView(HorizontalScrollView(this).apply {
+                    isHorizontalScrollBarEnabled = false
+                    val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+                    browseChips = row; addView(row)
+                }, lp(bottom = 2))
+                content.addView(tv("", 12f, SUB).apply { tag = TAG_COUNT; setPadding(dp(2f), 0, 0, dp(6f)) }.also { browseCount = it })
+                content.addView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also { browseResults = it })
+                renderBrowseChips(s.entries)
+                renderBrowseResults(s.entries)
             }
         }
+    }
+
+    private fun searchBox(): View = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        background = GradientDrawable().apply { cornerRadius = dp(14f).toFloat(); setColor(CARD); setStroke(dp(1f), BORDER) }
+        setPadding(dp(12f), dp(2f), dp(8f), dp(2f))
+        val et = EditText(context).apply {
+            tag = TAG_SEARCH
+            setText(browseQuery); textSize = 14.5f; setTextColor(FG); setHintTextColor(SUB)
+            hint = getString(R.string.ext_search_hint); contentDescription = getString(R.string.ext_search_hint)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            setSingleLine(true); background = null; minHeight = dp(48f)
+            setOnEditorActionListener { v, a, _ -> if (a == EditorInfo.IME_ACTION_SEARCH) { v.clearFocus(); true } else false }
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    browseQuery = s?.toString().orEmpty()
+                    (browse as? CatalogState.Ready)?.let { renderBrowseResults(it.entries) }
+                }
+            })
+        }
+        addView(et, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    }
+
+    private fun categoryLabel(c: String): String = getString(when (c) {
+        "typing" -> R.string.ext_cat_typing; "writing" -> R.string.ext_cat_writing; "productivity" -> R.string.ext_cat_productivity
+        "appearance" -> R.string.ext_cat_appearance; "accessibility" -> R.string.ext_cat_accessibility; else -> R.string.ext_cat_developer
+    })
+
+    /** "All" plus only the categories this catalog uses; one tap selects, tapping the selected one again keeps it. */
+    private fun renderBrowseChips(entries: List<CatalogEntry>) {
+        val row = browseChips ?: return
+        row.removeAllViews()
+        val cats = CatalogBrowse.categoriesPresent(entries)
+        if (browseCategory !in cats) browseCategory = null
+        for (c in listOf<String?>(null) + cats) {
+            val on = c == browseCategory
+            val label = if (c == null) getString(R.string.ext_cat_all) else categoryLabel(c)
+            row.addView(TextView(this).apply {
+                text = label; textSize = 13f; gravity = Gravity.CENTER; maxLines = 1
+                setTextColor(if (on) Color.WHITE else FG); setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
+                background = GradientDrawable().apply { cornerRadius = dp(20f).toFloat(); setColor(if (on) ACCENT else CARD2); if (!on) setStroke(dp(1f), BORDER) }
+                minHeight = dp(48f); minWidth = dp(56f); setPadding(dp(16f), 0, dp(16f), 0)
+                isClickable = true; isFocusable = true; isSelected = on; tag = TAG_CATEGORY
+                contentDescription = if (c == null) label else getString(R.string.ext_category_desc, label)
+                setOnClickListener { browseCategory = c; renderBrowseChips(entries); renderBrowseResults(entries) }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8f) })
+        }
+    }
+
+    private fun hasUpdate(c: CatalogEntry): Boolean = store.get(c.id)?.let { CatalogClient.isNewer(c.version, it.manifest.version) } == true
+
+    private fun renderBrowseResults(entries: List<CatalogEntry>) {
+        val host = browseResults ?: return
+        host.removeAllViews()
+        val shown = CatalogBrowse.visible(entries, browseQuery, browseCategory, ::hasUpdate)
+        browseCount?.let { it.text = getString(R.string.ext_results_count, shown.size, entries.size); it.contentDescription = it.text }
+        if (shown.isEmpty()) host.addView(tv(getString(R.string.ext_no_results), 14f, SUB).apply { gravity = Gravity.CENTER; minHeight = dp(96f) })
+        shown.forEachIndexed { i, c -> host.addView(catalogRow(c, withIcon = i < ICON_ROW_LIMIT)) }
+    }
+
+    // ───────────────────────────── catalog icons ─────────────────────────────
+
+    /** A rounded square with the first letter of the name, drawn in code: the neutral placeholder and the failure state. */
+    private fun placeholderIcon(name: String, size: Int): View = TextView(this).apply {
+        text = name.trim().take(1).uppercase(); gravity = Gravity.CENTER; textSize = size * 0.4f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
+        background = GradientDrawable().apply { cornerRadius = dp(if (size >= 56) 14f else 10f).toFloat(); setColor(CARD2); setStroke(dp(1f), BORDER) }
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    /** The catalog entry's icon: the placeholder first, replaced by the PNG when it has loaded from the catalog's own host. */
+    private fun catalogIconView(c: CatalogEntry, size: Int, load: Boolean): View {
+        val r = dp(if (size >= 56) 14f else 10f).toFloat()
+        val img = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP; clipToOutline = true; visibility = View.GONE
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, r) }
+            }
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        val holder = FrameLayout(this).apply {
+            tag = TAG_ICON; contentDescription = getString(R.string.ext_icon_desc, c.name); isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+        holder.addView(placeholderIcon(c.name, size), FrameLayout.LayoutParams(dp(size.toFloat()), dp(size.toFloat())))
+        holder.addView(img, FrameLayout.LayoutParams(dp(size.toFloat()), dp(size.toFloat())))
+        val url = c.iconUrl
+        if (load && url != null && url !in iconFailed && CatalogIcons.allowed(url, store.catalogUrl())) {
+            val have = iconBitmaps[url]
+            if (have != null) img.apply { setImageBitmap(have); visibility = View.VISIBLE }
+            else requestIcon(url, img)
+        }
+        return holder
+    }
+
+    private fun requestIcon(url: String, into: ImageView) {
+        val waiting = iconSlots[url]
+        if (waiting != null) { waiting += into; return }
+        iconSlots[url] = mutableListOf(into)
+        val gen = iconGen
+        val catalogUrl = store.catalogUrl()
+        val loader = icons ?: CatalogIcons(cacheDir, transport()).also { icons = it }
+        val target = dp(72f)
+        ICON_EXEC.execute {
+            if (gen != iconGen) return@execute
+            val bmp = runCatching { loader.load(url, catalogUrl)?.let { decodeIcon(it, target) } }.getOrNull()
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                if (bmp == null) iconFailed += url else iconBitmaps[url] = bmp
+                val slots = iconSlots.remove(url)
+                if (bmp != null && gen == iconGen) slots?.forEach { it.setImageBitmap(bmp); it.visibility = View.VISIBLE }
+            }
+        }
+    }
+
+    /** Decode with bounds first: anything over 256 px is refused before pixels are allocated, then sample down to the view. */
+    private fun decodeIcon(bytes: ByteArray, targetPx: Int): Bitmap? {
+        val declared = CatalogIcons.pngSize(bytes) ?: return null
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+        val w = if (o.outWidth > 0) o.outWidth else declared.first
+        val h = if (o.outHeight > 0) o.outHeight else declared.second
+        if (w > CatalogIcons.MAX_DIM || h > CatalogIcons.MAX_DIM) return null
+        val d = BitmapFactory.Options().apply { inSampleSize = CatalogIcons.sampleSize(w, h, targetPx) }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, d)
     }
 
     private fun stateBlock(text: String) {
@@ -392,33 +564,112 @@ class ExtensionsActivity : Activity() {
         content.addView(pill(getString(R.string.ext_retry), false, null) { openBrowse(false) }, lp(height = 48))
     }
 
-    private fun catalogRow(c: CatalogEntry): View {
-        val have = store.get(c.id)
-        val newer = have != null && CatalogClient.isNewer(c.version, have.manifest.version)
+    private fun catalogRow(c: CatalogEntry, withIcon: Boolean): View {
         val status = CatalogClient.effectiveStatus(store.catalogUrl(), c.status)
         return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; tag = TAG_ROW
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; tag = TAG_ROW
             background = GradientDrawable().apply { cornerRadius = dp(14f).toFloat(); setColor(CARD); setStroke(dp(1f), BORDER) }
-            setPadding(dp(14f), dp(10f), dp(10f), dp(10f)); layoutParams = lp(bottom = 8)
-            addView(LinearLayout(context).apply {
+            setPadding(dp(12f), dp(10f), dp(6f), dp(10f)); minimumHeight = dp(72f); layoutParams = lp(bottom = 8)
+            isClickable = true; isFocusable = true
+            setOnClickListener { catalogDetailId = c.id; screen = Screen.CATALOG_DETAIL; render() }
+            addView(catalogIconView(c, 48, withIcon), LinearLayout.LayoutParams(dp(48f), dp(48f)).apply { rightMargin = dp(12f) })
+            val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(tv(c.name, 15f, FG, true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                addView(chip(statusLabel(status), chipColor(status)))
+                addView(tv("v${c.version}", 11.5f, SUB).apply { maxLines = 1; setPadding(dp(6f), 0, 0, 0) })
+            })
+            col.addView(LinearLayout(context).apply {
+                addView(chip(statusLabel(status), chipColor(status)).apply { (layoutParams as LinearLayout.LayoutParams).leftMargin = 0 })
                 if (c.noncommercial) addView(chip(getString(R.string.ext_noncommercial), SUB))
-            })
-            addView(tv(getString(R.string.ext_version_by, c.version, c.author), 12f, SUB))
-            addView(tv(c.description, 13f, FG).apply { setPadding(0, dp(4f), 0, dp(4f)); maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
-            addView(LinearLayout(context).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                addView(tv(permSummary(c.permissions), 12f, if (c.permissions.any(ExtPerm::isSensitive)) WARN else SUB), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                if (have != null && !newer) addView(tv(getString(R.string.ext_installed_badge), 13f, SUB).apply { minHeight = dp(48f); gravity = Gravity.CENTER })
-                else addView(textButton(getString(if (newer) R.string.ext_update else R.string.ext_install), null) { download(c, status) })
-            })
+            }, lp(top = 3))
+            col.addView(tv(c.description, 13f, FG).apply { setPadding(0, dp(4f), 0, dp(2f)); maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+            col.addView(permLine(c.permissions, 12f))
+            addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(4f) })
+            addView(actionView(c, status, big = false))
         }
     }
 
-    private fun permSummary(p: List<String>): String =
-        if (p.isEmpty()) getString(R.string.ext_no_permissions) else p.joinToString(" · ")
+    /** One plain-language line: the riskiest permission in the app's own words, plus how many more there are. Amber when any is sensitive. */
+    private fun permLine(perms: List<String>, size: Float): TextView {
+        if (perms.isEmpty()) return tv(getString(R.string.ext_no_permissions), size, SUB).apply { maxLines = 1 }
+        val first = perms.sortedByDescending(ExtPerm::isSensitive).first()
+        val (res, arg) = ExtPerm.describe(first)
+        var text = if (arg != null) getString(res, arg) else getString(res)
+        if (perms.size > 1) text += "  " + getString(R.string.ext_perm_more, perms.size - 1)
+        return tv(text, size, if (perms.any(ExtPerm::isSensitive)) WARN else SUB).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
+    }
+
+    /** Install / Update / Installed for a catalog entry (the same states in the row and in the detail). */
+    private fun actionView(c: CatalogEntry, status: String, big: Boolean): View {
+        val have = store.get(c.id)
+        val newer = have != null && CatalogClient.isNewer(c.version, have.manifest.version)
+        if (have != null && !newer) return tv(getString(R.string.ext_installed_badge), 13f, SUB).apply {
+            tag = TAG_ACTION; minHeight = dp(48f); minWidth = dp(56f); gravity = Gravity.CENTER; setPadding(dp(10f), 0, dp(10f), 0)
+            contentDescription = getString(R.string.ext_installed_desc, c.name)
+            isFocusable = true
+        }
+        val label = getString(if (newer) R.string.ext_update else R.string.ext_install)
+        val desc = getString(if (newer) R.string.ext_update_desc else R.string.ext_install_desc, c.name)
+        val v = if (big) pill(label, true, TAG_ACTION) { download(c, status) } else textButton(label, TAG_ACTION) { download(c, status) }
+        v.contentDescription = desc
+        return v
+    }
+
+    // ───────────────────────────── catalog detail ─────────────────────────────
+
+    private fun renderCatalogDetail() {
+        val c = (browse as? CatalogState.Ready)?.entries?.firstOrNull { it.id == catalogDetailId }
+        if (c == null) { screen = Screen.BROWSE; catalogDetailId = null; renderBrowse(); return }
+        val status = CatalogClient.effectiveStatus(store.catalogUrl(), c.status)
+        titleView.text = c.name
+        content.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(catalogIconView(c, 72, true), LinearLayout.LayoutParams(dp(72f), dp(72f)).apply { rightMargin = dp(14f) })
+            val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(tv(getString(R.string.ext_version_by, c.version, c.author), 13f, FG))
+            col.addView(LinearLayout(context).apply {
+                addView(chip(statusLabel(status), chipColor(status)).apply { (layoutParams as LinearLayout.LayoutParams).leftMargin = 0 })
+                if (c.noncommercial) addView(chip(getString(R.string.ext_noncommercial), SUB))
+                c.category?.let { addView(chip(categoryLabel(it), SUB)) }
+            }, lp(top = 4))
+            addView(col)
+        }, lp(bottom = 10))
+        content.addView(tv(c.description, 14f, FG).apply { setPadding(0, 0, 0, dp(10f)) })
+        content.addView(actionView(c, status, big = true), lp(bottom = 10, height = 48))
+        if (c.tags.isNotEmpty()) content.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(LinearLayout(context).apply {
+                for (t in c.tags) addView(chip(t, SUB).apply { (layoutParams as LinearLayout.LayoutParams).apply { leftMargin = 0; rightMargin = dp(6f) } })
+            })
+        }, lp(bottom = 10))
+        val rows = ArrayList<View>()
+        c.sizeBytes?.let { rows += factRow(getString(R.string.ext_size_label), CatalogBrowse.humanSize(it.toLong())) }
+        if (c.minClackpad > 1) rows += factRow(getString(R.string.ext_requires_label), getString(R.string.ext_requires_value, c.minClackpad))
+        val home = c.homepage
+        if (home != null) rows += valueRow(getString(R.string.ext_homepage_label), home.removePrefix("https://")) { openHomepage(home) }.apply {
+            tag = TAG_HOMEPAGE; contentDescription = getString(R.string.ext_open_homepage_desc, c.name)
+        }
+        if (rows.isNotEmpty()) content.addView(card { rows.forEach { addView(it) } })
+        content.addView(card(getString(R.string.ext_permissions)) {
+            if (c.permissions.isEmpty()) addView(tv(getString(R.string.ext_no_permissions), 14f, SUB))
+            for (p in c.permissions.sortedByDescending(ExtPerm::isSensitive)) addView(permissionLine(p))
+        })
+    }
+
+    private fun factRow(label: String, value: String): View = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(44f)
+        isFocusable = true; contentDescription = "$label: $value"
+        addView(tv(label, 14.5f, FG), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addView(tv(value, 13f, SUB))
+    }
+
+    /** The homepage opens in the user's browser: https only, through the same URI guard the keyboard's link actions use. */
+    private fun openHomepage(url: String) {
+        val ok = url.startsWith("https://") && IntentGuards.isSafeViewUri(url) &&
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)) }.isSuccess
+        if (!ok) Toast.makeText(this, R.string.ext_msg_failed, Toast.LENGTH_SHORT).show()
+    }
 
     private fun download(c: CatalogEntry, status: String) {
         val client = CatalogClient(transport(), ::online)

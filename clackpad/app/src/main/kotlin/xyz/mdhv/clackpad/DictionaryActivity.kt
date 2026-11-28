@@ -151,6 +151,7 @@ class DictionaryActivity : Activity() {
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         header.addView(reviewEntryPoint(d))
         root.addView(header)
+        root.addView(SectionTabs.build(this, SectionTabs.Section.DICTIONARY, FG))
 
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

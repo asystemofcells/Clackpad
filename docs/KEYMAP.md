@@ -79,9 +79,16 @@ hidden or a new field starts, so a keymap can never strand someone on a layer.
 ## In the app
 
 Settings > Keys & Layout > **Layers keymap** switches it on. The keymap arrives with a settings import, or as a standalone `.cpkeymap.json`
-through the same Import picker (stored canonical and switched on). Layers are portrait only for now; landscape keeps the live board.
+through the same Import picker (stored canonical and switched on). Layers work in portrait and in landscape.
 The app returns to the home layer when the keyboard is hidden, on a new field and when settings change. Glide typing is off on a non-home
 layer. A screen reader's click on a `mo:` key acts as a one-shot layer, since a click cannot hold.
+
+**Landscape.** The same grid is split at the column midpoint into the left and right key clusters either side of the trackpad (an odd
+column count keeps the extra column on the left). A layer of more than **4 rows or 12 columns** does not fit there and the live landscape
+board stays (the board also leaves such a layer at once, so nobody is stranded on it); so does a home layer that is the live board
+(`rows: null`), exactly as in portrait. Landscape has no symbols layer, so a `sym` cell is an inert key; `shift`, `ctrl` and `alt` drive the
+board's own shift and one-shot ctrl/alt, and `tools` opens the Tools Panel. The katli key style keeps its own lattice in both orientations.
+Rotating returns to the home layer.
 
 ## Code and tests
 
