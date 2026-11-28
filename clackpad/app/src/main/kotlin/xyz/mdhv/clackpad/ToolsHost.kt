@@ -54,6 +54,9 @@ interface ToolsHost {
      */
     fun commitText(text: String)
 
+    /** Send an Android key code (F1 to F12, Esc, Tab, Home and so on) to the focused field as a real key event, not as text. */
+    fun sendKeyCode(keyCode: Int) {}
+
     /**
      * Commit text the keyboard did NOT author — a pasted clip, a recovered
      * fragment, a password-generator result, an AI rewrite the user chose to

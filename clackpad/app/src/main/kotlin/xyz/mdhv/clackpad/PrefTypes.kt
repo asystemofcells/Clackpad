@@ -127,6 +127,8 @@ internal object PrefTypes {
         "key_sound_custom" to "S",
         "key_style" to "S",
         "keyboard_reset_requested_ms" to "L",
+        "keymap_on" to "B",
+        "keymap_v1" to "S",
         "land_layout" to "S",
         "land_split" to "F",
         "lang2" to "S",

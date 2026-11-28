@@ -275,7 +275,11 @@ window.ClackpadFieldMap = (function(){
     // POST-MERGE GAP FIX — see the header comment above. No cfg key: this
     // never reaches keyboard.html/CFG, only exists so it round-trips through
     // export/import like every other portable pref.
-    {pref:'app_profiles', cfg:null, kind:'raw', def:''}
+    {pref:'app_profiles', cfg:null, kind:'raw', def:''},
+    // Layers (docs/KEYMAP.md): the keymap text and its on/off switch. No CFG twin (keyboard.html cannot draw layers), so
+    // translatePrefsToCfg()/translateCfgToPrefs() skip both; they only travel with export/import, like app_profiles.
+    {pref:'keymap_on', cfg:null, kind:'bool', def:false},
+    {pref:'keymap_v1', cfg:null, kind:'raw', def:''}
   ];
 
   const SPECIAL_CODECS = {

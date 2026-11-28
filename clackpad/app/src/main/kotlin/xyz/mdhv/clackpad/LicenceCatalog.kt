@@ -79,6 +79,9 @@ object LicenceCatalog {
         LicenceComponent("antv-g6", LicenceGroup.GRAPH, "AntV G6", "MIT",
             "Draws the Notes graph and the word graph", "https://g6.antv.antgroup.com",
             "vendor/g6-LICENSE.txt", "Copyright (c) 2018 Alipay.inc"),
+        LicenceComponent("asoc-viz", LicenceGroup.GRAPH, "ASOC viz-kit", "Apache-2.0",
+            "Draws the charts on Analytics & Trends", "https://github.com/mbaliga/Shared-Libraries-asoc",
+            "licences/asoc-viz.txt", "Apache License, Version 2.0"),
         // ── AI models ───────────────────────────────────────────────────
         LicenceComponent("mlkit", LicenceGroup.AI, "Google ML Kit and MediaPipe", "Google / Apache",
             "On-device smart reply, translation, handwriting, rewriting", "https://developers.google.com/ml-kit/terms",

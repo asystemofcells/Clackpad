@@ -9,7 +9,7 @@ import android.content.SharedPreferences
  * The recovery screen promises "No identifiers of any kind" and "you can read every word of it", and
  * the report is built from the throwable. The module cannot know that an exception message quoted an
  * input string, a JSON body, a vault folder, a note's file name or a BYO-AI key — this app can. So
- * [CrashRecovery.install][dev.aarso.crashrecovery.CrashRecovery.install] is given [sanitizer], which the
+ * [CrashRecovery.install][com.asystemofcells.crashrecovery.CrashRecovery.install] is given [sanitizer], which the
  * module applies to every piece of free text BEFORE it is written: what is on disk, on the screen, in the
  * clipboard and in the mail is already clean, and there is no raw copy to leak.
  *

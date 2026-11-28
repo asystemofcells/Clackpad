@@ -2,7 +2,7 @@ package xyz.mdhv.clackpad
 
 import android.content.Intent
 import android.content.pm.PackageManager
-import dev.aarso.crashrecovery.CrashRecovery
+import com.asystemofcells.crashrecovery.CrashRecovery
 import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals

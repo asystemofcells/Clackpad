@@ -76,6 +76,16 @@ mkdirSync(dirname(KEYBOARD_OUT), { recursive: true });
 // header comment).
 cpSync(join(REPO_ROOT, 'web-config/index.html'), join(STUDIO_OUT, 'index.html'));
 cpSync(join(REPO_ROOT, 'web-config/studio.html'), join(STUDIO_OUT, 'studio.html'));
+// Extension Studio imports the SDK's own pure modules from ../clackpad/extensions-sdk/ (the same relative place as in the repo),
+// so it applies exactly the rules `node validate.mjs` does. Only what the page loads, not the CLI scripts.
+cpSync(join(REPO_ROOT, 'web-config/extension-studio.html'), join(STUDIO_OUT, 'extension-studio.html'));
+const SDK_SRC = join(REPO_ROOT, 'clackpad/extensions-sdk');
+const SDK_OUT = join(OUT, 'clackpad/extensions-sdk');
+for (const f of ['validate-core.mjs', 'zip-core.mjs']) { must(join(SDK_SRC, f), `clackpad/extensions-sdk/${f}`); }
+mkdirSync(SDK_OUT, { recursive: true });
+cpSync(join(SDK_SRC, 'validate-core.mjs'), join(SDK_OUT, 'validate-core.mjs'));
+cpSync(join(SDK_SRC, 'zip-core.mjs'), join(SDK_OUT, 'zip-core.mjs'));
+cpSync(join(SDK_SRC, 'templates'), join(SDK_OUT, 'templates'), { recursive: true });
 cpSync(join(REPO_ROOT, 'web-config/shared'), join(STUDIO_OUT, 'shared'), { recursive: true });
 
 // The real production keyboard, at the same relative depth studio.html's
@@ -85,5 +95,7 @@ cpSync(KEYBOARD_SRC, KEYBOARD_OUT);
 console.log(`build_studio: wrote ${OUT}`);
 console.log('  dist/studio/index.html');
 console.log('  dist/studio/studio.html');
+console.log('  dist/studio/extension-studio.html');
+console.log('  dist/clackpad/extensions-sdk/ (validate-core, zip-core, templates)');
 console.log('  dist/studio/shared/');
 console.log('  dist/clackpad/app/src/main/assets/keyboard.html');

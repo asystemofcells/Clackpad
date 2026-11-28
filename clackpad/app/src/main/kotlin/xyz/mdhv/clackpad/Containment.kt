@@ -16,7 +16,9 @@ import java.util.concurrent.atomic.AtomicInteger
  * swallowed throw there could silently drop or duplicate the user's text.
  */
 object Containment {
-    enum class Feature { FRETS, EXTENSION_TAB, THEME_OVERLAY, ANALYTICS, THUMBNAILS, NUMPAD }
+    enum class Feature { FRETS, EXTENSION_TAB, THEME_OVERLAY, ANALYTICS, THUMBNAILS, NUMPAD, KEYMAP,
+        /** The kit-drawn chart grid on the Analytics screen; when off the screen draws its native tiles. */
+        ANALYTICS_VIZ }
 
     const val LIMIT = 3
 

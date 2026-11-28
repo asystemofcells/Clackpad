@@ -41,6 +41,7 @@ on:
       - 'claude/**'
     paths:
       - 'web-config/**'
+      - 'clackpad/extensions-sdk/**'
       - 'clackpad/app/src/main/assets/keyboard.html'
       - 'scripts/build_studio.mjs'
       - '.github/workflows/deploy-studio.yml'
@@ -56,9 +57,13 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
     steps:
       - uses: actions/checkout@v4
+      # The self-hosted runner has no Node on PATH (hosted runners did), so install it like ci.yml does.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
       - name: Build dist/
         run: node scripts/build_studio.mjs
       # Production Pages artifact — only meaningful (and only allowed to
@@ -85,7 +90,7 @@ jobs:
   deploy:
     needs: build
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

@@ -138,4 +138,43 @@ class CatalogClientTest {
         for (bad in listOf("http://example.com", "https://", "https://u:p@example.com", "file:///x", "https://a b.com", "javascript:1", "https://example.com/" + "x".repeat(2100)))
             assertTrue(bad, ExtensionHttp.parseHttps(bad) == null)
     }
+
+    private fun parseOne(vararg extra: Pair<String, Any?>): CatalogEntry {
+        val e = entry(); for ((k, v) in extra) e.put(k, v)
+        return (CatalogClient.parse(catalog(e)) as CatalogResult.Ok).entries.single()
+    }
+
+    @Test fun `optional listing fields are parsed`() {
+        val c = parseOne("category" to "typing", "tags" to JSONArray(listOf("suggestions", "frets")), "size" to 6893)
+        assertEquals("typing", c.category); assertEquals(listOf("suggestions", "frets"), c.tags); assertEquals(6893, c.sizeBytes)
+        for (cat in CatalogBrowse.CATEGORIES) assertEquals(cat, parseOne("category" to cat).category)
+    }
+
+    @Test fun `an old catalog without the new fields still works`() {
+        val c = parseOne()
+        assertEquals(null, c.category); assertEquals(emptyList<String>(), c.tags); assertEquals(null, c.sizeBytes); assertEquals(null, c.iconUrl)
+    }
+
+    @Test fun `bad optional fields are dropped, never a reason to skip the entry`() {
+        assertEquals(null, parseOne("category" to "games").category)
+        assertEquals(null, parseOne("category" to "Typing").category)
+        assertEquals(null, parseOne("category" to 5).category)
+        assertEquals(null, parseOne("size" to -1).sizeBytes)
+        assertEquals(null, parseOne("size" to "6893").sizeBytes)
+        assertEquals(null, parseOne("size" to 1.5).sizeBytes)
+        assertEquals(null, parseOne("size" to 5_000_000_000L).sizeBytes)
+        assertEquals(0, parseOne("size" to 0).sizeBytes)
+        assertEquals(emptyList<String>(), parseOne("tags" to "notanarray").tags)
+    }
+
+    @Test fun `tags are capped at five, 24 characters, no control characters, duplicates dropped`() {
+        val t = JSONArray(listOf("ok", "", "   ", "x".repeat(25), "bad\ntag", "tab\there", "Ok", 7, "a", "b", "c", "d", "e", "f"))
+        assertEquals(listOf("ok", "a", "b", "c", "d"), parseOne("tags" to t).tags)
+        assertEquals(listOf("x".repeat(24)), parseOne("tags" to JSONArray(listOf("x".repeat(24), "x".repeat(25)))).tags)
+    }
+
+    @Test fun `an icon url that is not https is dropped and the entry stays`() {
+        assertEquals(null, parseOne("icon" to "http://example.com/i.png").iconUrl)
+        assertEquals("https://example.com/i.png", parseOne("icon" to "https://example.com/i.png").iconUrl)
+    }
 }

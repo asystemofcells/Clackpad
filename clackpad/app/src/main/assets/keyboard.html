@@ -9046,7 +9046,10 @@ function typeChar(ch, forceUpper){
   const out=/[a-zA-Z]/.test(ch)?((forceUpper||shiftOn)?ch.toUpperCase():ch.toLowerCase()):ch;
   emitChar(out);
   typedBuffer+=out;
-  if(/[a-z]/i.test(out)) curWord+=out.toLowerCase(); else curWord='';
+  // See onLetter's matching comment: apostrophe must extend curWord, not
+  // reset it, or typing a contraction's ' mid-word (im → i'm) drops the
+  // word-so-far and the suggestion row/next correction only sees the tail.
+  if(/[a-zA-Z']/.test(out)) curWord+=out.toLowerCase(); else curWord='';
   shiftUsed=true;
   if(shiftOn&&!capsLock&&!shiftHeld) setShift(false);
   autoSpaceComma(out);
@@ -9454,7 +9457,12 @@ function onLetter(k){
   // advance typedBuffer/curWord, so auto-cap's next check ran against a stale
   // buffer (missing everything typed since the last punctuation/space).
   typedBuffer+=out;
-  if(!altOn && /[a-z]/i.test(out)) curWord+=out.toLowerCase(); else curWord='';
+  // Apostrophe is a word character here (matches onCursorContext's
+  // /[A-Za-z']+$/ resync regex) — without this, typing the ' in a contraction
+  // (im → i'm) reset curWord to '' instead of extending it, so the suggestion
+  // row and any subsequent correction/replace lost track of the word being
+  // edited and only ever saw the fragment typed after the apostrophe.
+  if(!altOn && /[a-zA-Z']/.test(out)) curWord+=out.toLowerCase(); else curWord='';
   if(shiftOn&&!capsLock&&!shiftHeld) setShift(false);
   if(altOn&&!altLock) setAlt(false);
 }

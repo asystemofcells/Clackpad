@@ -1,6 +1,6 @@
 package xyz.mdhv.clackpad
 
-import dev.aarso.crashrecovery.CrashRecovery
+import com.asystemofcells.crashrecovery.CrashRecovery
 
 /**
  * HEALTH-RECOVERY H3 — the app's [android.app.Application].

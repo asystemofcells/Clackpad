@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Clackpad Extension Studio</title>
+<style>
+:root{
+  --bg:#0f0f14; --bg2:#16161d; --panel:#1c1c26; --panel2:#22222e;
+  --line:#2c2c3a; --text:#eceef2; --sub:#9497a6; --accent:#8e7bff;
+  --accent2:#5aa0ff; --good:#36c58f; --bad:#ff6b7a; --warn:#ffd166;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:14px}
+a{color:var(--accent2)}
+header{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);background:rgba(15,15,20,.9);position:sticky;top:0;z-index:5;flex-wrap:wrap}
+header h1{font-size:16px;margin:0}
+header .sp{flex:1}
+main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;padding:16px;max-width:1400px;margin:0 auto}
+@media (max-width:900px){main{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+.card h2{font-size:14px;margin:0 0 8px}
+.note{color:var(--sub);font-size:12.5px;margin:4px 0 8px;line-height:1.45}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.tab,.btn{border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:9px;padding:8px 12px;font-size:13px;font-weight:600;cursor:pointer;min-height:36px}
+.tab{color:var(--sub);border-radius:999px}
+.tab.on{color:#fff;border-color:var(--accent);background:rgba(142,123,255,.18)}
+.btn:hover,.tab:hover{border-color:var(--accent)}
+.btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));border:none;color:#fff}
+.btn.danger:hover{border-color:var(--bad);color:var(--bad)}
+.btn.small{padding:5px 9px;font-size:12px;min-height:30px}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+label.f{display:block;margin:8px 0 2px;font-size:12px;color:var(--sub)}
+input[type=text],input[type=number],select,textarea{width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;min-height:36px}
+textarea{min-height:84px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>*{flex:1 1 140px}
+.row>.btn,.row>.fix{flex:0 0 auto}
+.item{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0;background:var(--bg2)}
+.chk{display:flex;gap:8px;align-items:center;margin:6px 0;min-height:32px}
+.chk input{width:18px;height:18px}
+.problems{margin:0;padding:0;list-style:none}
+.problems li{padding:6px 8px;border-radius:8px;margin:4px 0;font-size:12.5px;border:1px solid var(--bad);color:var(--bad);word-break:break-word}
+.okbox{padding:8px 10px;border-radius:8px;border:1px solid var(--good);color:var(--good);font-size:13px}
+.pv-ui{border:1px solid var(--line);border-radius:10px;padding:10px;background:#000}
+.pv-title{font-weight:700;font-size:15px;margin:4px 0}.pv-body{margin:4px 0}.pv-cap{margin:4px 0;font-size:11.5px;color:var(--sub)}
+.pv-btn{display:inline-block;border:1px solid var(--line);background:var(--panel2);border-radius:9px;padding:10px 12px;min-height:44px;margin:3px}
+.pv-btn.p{background:linear-gradient(135deg,var(--accent),var(--accent2));border:none}
+.pv-field{padding:8px 0;color:var(--sub)}
+.pv-div{border-top:1px solid var(--line);margin:8px 0}
+.pv-row{display:flex;gap:6px}
+.pv-list .pv-btn{display:block}
+code,.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+.pill{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:2px 8px;font-size:11.5px;color:var(--sub);margin:2px}
+.pill.amber{border-color:var(--warn);color:var(--warn)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 14px;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <h1>Clackpad Extension Studio</h1>
+  <a href="studio.html">Keyboard Studio</a>
+  <span class="sp"></span>
+  <label style="color:var(--sub);font-size:12px">Host version <input id="hostVersion" type="number" value="50" style="width:90px;display:inline-block;margin-left:6px" aria-label="Clackpad versionCode to check minClackpad against"></label>
+  <select id="tplPick" aria-label="Starter template" style="width:auto"></select>
+  <button class="btn" id="tplGo" type="button">Start from template</button>
+  <button class="btn" id="openBtn" type="button">Open .cpx / extension.json</button>
+  <input id="openFile" type="file" accept=".cpx,.zip,.json,application/json" hidden>
+</header>
+<main>
+  <section>
+    <div class="tabs" id="tabs" role="tablist"></div>
+    <div id="form"></div>
+  </section>
+  <aside>
+    <div class="card"><h2>Problems</h2><div id="problems" role="status" aria-live="polite"></div></div>
+    <div class="card"><h2>Preview</h2><div class="note">Approximate: it shows what the app would list and which text an action would type, not pixels.</div><div id="preview"></div></div>
+  </aside>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script type="module">
+/* The rules are NOT here. validate-core.mjs / zip-core.mjs are the Node SDK's own modules (clackpad/extensions-sdk), so this page
+   accepts exactly what `node validate.mjs` accepts. In the repo they sit at ../clackpad/extensions-sdk/; scripts/build_studio.mjs
+   copies them to the same relative place in the published site. */
+const SDK = '../clackpad/extensions-sdk/';
+let core, zip;
+try {
+  core = await import(SDK + 'validate-core.mjs');
+  zip = await import(SDK + 'zip-core.mjs');
+} catch (e) {
+  document.body.insertAdjacentHTML('afterbegin', '<p style="padding:20px;color:#ff6b7a">Could not load the SDK modules from ' + SDK + ' (' + e.message + '). Serve the repository root (or the built site), not web-config/ alone.</p>');
+  throw e;
+}
+const { validateFiles, FIXED_PERMS, URI_SCHEMES, LIMITS, nameProblem, looksLikeCode } = core;
+const enc = (s) => new TextEncoder().encode(s), dec = (u) => new TextDecoder().decode(u);
+const $ = (s, r = document) => r.querySelector(s);
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2600); }
+
+/* ---------------- state ---------------- */
+const blank = () => ({ schema: 'clackpad-extension/1', id: 'com.example.myextension', name: 'My extension', version: '1.0.0', author: '', description: '', minClackpad: 50, permissions: [], contributes: {} });
+let manifest = blank();
+let files = new Map();            // every file except extension.json: name -> Uint8Array
+let activeTab = 'basics';
+let editingFile = null;
+
+const CONTRIB = () => (manifest.contributes = manifest.contributes && typeof manifest.contributes === 'object' ? manifest.contributes : {});
+
+/** Drops keys whose value is empty so the manifest stays minimal and the validator sees "absent", not "". */
+function put(obj, k, v) { if (v === '' || v == null || (Array.isArray(v) && !v.length)) delete obj[k]; else obj[k] = v; }
+
+function packageFiles() {
+  const m = new Map([['extension.json', enc(JSON.stringify(manifest, null, 2) + '\n')]]);
+  for (const [k, v] of files) m.set(k, v);
+  return m;
+}
+
+function allProblems() {
+  const out = [];
+  const m = packageFiles();
+  // What the app checks on every entry when it unpacks (validateFiles only sees the manifest and what it points at).
+  if (m.size > LIMITS.entries) out.push(`more than ${LIMITS.entries} entries`);
+  for (const [n, d] of m) {
+    const why = nameProblem(n, false); if (why) out.push(`${n}: ${why}`);
+    if (d.length > LIMITS.entryBytes) out.push(`${n}: is larger than 5 MB`);
+    if (looksLikeCode(d)) out.push(`${n}: contains native or Dalvik code, which extensions may never ship`);
+  }
+  out.push(...validateFiles(m, { hostVersion: Number($('#hostVersion').value) || Infinity }));
+  return out;
+}
+
+/* ---------------- form helpers ---------------- */
+function field(labelText, inputEl, parent) {
+  const l = el('label', 'f', esc(labelText)); parent.appendChild(l); parent.appendChild(inputEl); return inputEl;
+}
+function text(parent, labelText, value, onInput, opts = {}) {
+  const i = document.createElement(opts.area ? 'textarea' : 'input');
+  if (!opts.area) i.type = opts.type || 'text';
+  i.value = value == null ? '' : value; if (opts.ph) i.placeholder = opts.ph;
+  i.addEventListener('input', () => { onInput(i.value); refresh(); });
+  return field(labelText, i, parent);
+}
+function check(parent, labelText, checked, onChange) {
+  const w = el('label', 'chk'); const i = document.createElement('input'); i.type = 'checkbox'; i.checked = !!checked;
+  i.addEventListener('change', () => { onChange(i.checked); refresh(); });
+  w.appendChild(i); w.appendChild(el('span', '', esc(labelText))); parent.appendChild(w); return i;
+}
+function select(parent, labelText, options, value, onChange) {
+  const s = document.createElement('select');
+  for (const o of options) { const op = document.createElement('option'); op.value = o; op.textContent = o; if (o === value) op.selected = true; s.appendChild(op); }
+  s.addEventListener('change', () => { onChange(s.value); renderForm(); refresh(); });
+  return field(labelText, s, parent);
+}
+const btn = (label, fn, cls = '') => { const b = el('button', 'btn small ' + cls, esc(label)); b.type = 'button'; b.addEventListener('click', fn); return b; };
+
+/* ---------------- tabs ---------------- */
+const TABS = [['basics', 'Basics'], ['perms', 'Permissions'], ['options', 'Options'], ['actions', 'Actions'], ['other', 'Tabs, themes, i18n'], ['files', 'Files'], ['export', 'Export']];
+function renderTabs() {
+  const bar = $('#tabs'); bar.innerHTML = '';
+  for (const [id, label] of TABS) {
+    const b = el('button', 'tab' + (id === activeTab ? ' on' : ''), label); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', id === activeTab);
+    b.addEventListener('click', () => { activeTab = id; renderTabs(); renderForm(); }); bar.appendChild(b);
+  }
+}
+
+function renderForm() {
+  const host = $('#form'); host.innerHTML = '';
+  const card = el('div', 'card'); host.appendChild(card);
+  ({ basics, perms, options, actions, other, files: filesTab, export: exportTab })[activeTab](card);
+  if (activeTab === 'export') refreshExport();
+}
+
+/* ---- basics ---- */
+function basics(c) {
+  text(c, 'Id (permanent, reverse-DNS, lower case)', manifest.id, (v) => { manifest.id = v; }, { ph: 'com.you.myextension' });
+  text(c, 'Name (1 to 40)', manifest.name, (v) => { manifest.name = v; });
+  const r = el('div', 'row'); c.appendChild(r);
+  text(r, 'Version (semver)', manifest.version, (v) => { manifest.version = v; });
+  text(r, 'minClackpad (a versionCode)', manifest.minClackpad, (v) => { manifest.minClackpad = v === '' ? '' : Number(v); }, { type: 'number' });
+  text(c, 'Author (1 to 60)', manifest.author, (v) => { manifest.author = v; });
+  text(c, 'Description (one sentence, 140 at most)', manifest.description, (v) => { manifest.description = v; });
+  text(c, 'Homepage (https://, optional)', manifest.homepage, (v) => put(manifest, 'homepage', v));
+  text(c, 'License (SPDX id, optional)', manifest.license, (v) => put(manifest, 'license', v), { ph: 'MIT' });
+  c.appendChild(el('label', 'f', 'Icon (PNG, 64 KB at most, ideally 64x64)'));
+  const row = el('div', 'row'); c.appendChild(row);
+  const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/png';
+  i.addEventListener('change', async () => {
+    const f = i.files[0]; if (!f) return;
+    files.set('icon.png', new Uint8Array(await f.arrayBuffer())); manifest.icon = 'icon.png'; refresh(); renderForm();
+  });
+  row.appendChild(i);
+  if (files.has('icon.png')) {
+    const img = document.createElement('img'); img.width = 48; img.height = 48; img.alt = 'icon preview'; img.style.borderRadius = '10px';
+    img.src = URL.createObjectURL(new Blob([files.get('icon.png')], { type: 'image/png' })); row.appendChild(img);
+    row.appendChild(btn('Remove icon', () => { files.delete('icon.png'); delete manifest.icon; refresh(); renderForm(); }, 'danger'));
+  }
+}
+
+/* ---- permissions ---- */
+const PERM_TEXT = {
+  'typed:read': 'Reads the text you just typed, when you tap its button',
+  'clipboard': 'Reads or writes the clipboard, when you tap',
+  'notes:write': 'Creates notes in Notes',
+  'folder:write': 'Writes files to a folder you choose',
+  'suggestions:surface': 'Shows suggestions on the fret bars',
+};
+const permText = (p) => PERM_TEXT[p] || (p.startsWith('uri:') ? `Opens ${p.slice(4)}: links in other apps` : p.startsWith('net:') ? `Connects to ${p.slice(4)} (pages only)` : p);
+function perms(c) {
+  c.appendChild(el('div', 'note', 'Permissions are the security boundary. Ask only for what the extension uses: an update that adds one is installed switched off. Templates that use <code>{{typed}}</code>, <code>{{clipboard}}</code> and so on need the matching permission or the package is refused.'));
+  const has = (p) => (manifest.permissions || []).includes(p);
+  const toggle = (p, on) => { const s = new Set(manifest.permissions || []); on ? s.add(p) : s.delete(p); put(manifest, 'permissions', [...s]); };
+  for (const p of FIXED_PERMS) check(c, `${p}: ${PERM_TEXT[p]}`, has(p), (on) => toggle(p, on));
+  c.appendChild(el('label', 'f', 'Opens links (uri:)'));
+  for (const s of URI_SCHEMES) check(c, `uri:${s}`, has('uri:' + s), (on) => toggle('uri:' + s, on));
+  const nets = (manifest.permissions || []).filter((p) => p.startsWith('net:')).map((p) => p.slice(4));
+  text(c, 'Network hosts for sandboxed pages (net:, one lower-case host per line, 8 at most)', nets.join('\n'), (v) => {
+    const keep = (manifest.permissions || []).filter((p) => !p.startsWith('net:'));
+    const hosts = v.split('\n').map((x) => x.trim()).filter(Boolean).map((h) => 'net:' + h);
+    put(manifest, 'permissions', [...keep, ...hosts]);
+  }, { area: true });
+}
+
+/* ---- options (config) ---- */
+const CONFIG_TYPES = ['toggle', 'choice', 'text', 'number', 'color', 'folder'];
+function options(c) {
+  c.appendChild(el('div', 'note', 'Options the user sets in the extension\'s Settings page. Use them in templates as <code>{{config.key}}</code>.'));
+  const list = manifest.config = manifest.config || [];
+  list.forEach((f, i) => {
+    const it = el('div', 'item'); c.appendChild(it);
+    const r = el('div', 'row'); it.appendChild(r);
+    text(r, 'Key', f.key, (v) => { f.key = v; }, { ph: 'size' });
+    select(r, 'Type', CONFIG_TYPES, f.type, (v) => { f.type = v; });
+    text(it, 'Label (40)', f.label, (v) => { f.label = v; });
+    if (f.type === 'toggle') check(it, 'On by default', f.default === true, (v) => { f.default = v; });
+    else if (f.type === 'number') {
+      const rr = el('div', 'row'); it.appendChild(rr);
+      for (const k of ['default', 'min', 'max']) text(rr, k, f[k], (v) => { if (v === '') delete f[k]; else f[k] = Number(v); }, { type: 'number' });
+    } else if (f.type === 'text') {
+      text(it, 'Default', f.default, (v) => put(f, 'default', v));
+      text(it, 'maxLength (1 to 500)', f.maxLength, (v) => { if (v === '') delete f.maxLength; else f.maxLength = Number(v); }, { type: 'number' });
+    } else if (f.type === 'color') text(it, 'Default (#RRGGBB)', f.default, (v) => put(f, 'default', v));
+    else if (f.type === 'choice') {
+      text(it, 'Choices (one per line: value=Label)', (f.options || []).map((o) => `${o.value}=${o.label}`).join('\n'), (v) => {
+        f.options = v.split('\n').map((x) => x.trim()).filter(Boolean).map((x) => { const j = x.indexOf('='); return j < 0 ? { value: x, label: x } : { value: x.slice(0, j), label: x.slice(j + 1) }; });
+      }, { area: true });
+      text(it, 'Default (one of the values)', f.default, (v) => put(f, 'default', v));
+    }
+    it.appendChild(btn('Remove option', () => { list.splice(i, 1); if (!list.length) delete manifest.config; refresh(); renderForm(); }, 'danger'));
+  });
+  c.appendChild(btn('+ Add option', () => { list.push({ key: 'option' + (list.length + 1), type: 'text', label: 'Option', default: '' }); renderForm(); refresh(); }, 'primary'));
+}
+
+/* ---- actions ---- */
+const ACTION_TYPES = ['insertText', 'openUri', 'saveToFolder', 'share', 'copyToClipboard', 'launchExtensionPage', 'openSettings'];
+const ACTION_FIELDS = {
+  insertText: ['template'], openUri: ['uriTemplate'], saveToFolder: ['folder', 'fileName', 'template', 'mode'], share: ['template', 'subject'],
+  copyToClipboard: ['template'], launchExtensionPage: ['page'], openSettings: [],
+};
+function actions(c) {
+  c.appendChild(el('div', 'note', 'Named operations. Buttons in a Tools tab and sandboxed pages run them. Template variables: <code>{{typed}} {{selection}} {{clipboard}} {{title}} {{date}} {{time}} {{datetime}} {{config.key}} {{param.key}}</code>'));
+  const list = CONTRIB().action = CONTRIB().action || [];
+  const pages = [...files.keys()].filter((n) => n.endsWith('.html'));
+  list.forEach((a, i) => {
+    const it = el('div', 'item'); c.appendChild(it);
+    const r = el('div', 'row'); it.appendChild(r);
+    text(r, 'Id', a.id, (v) => { a.id = v; });
+    select(r, 'Type', ACTION_TYPES, a.type, (v) => { const keep = { id: a.id, type: v, label: a.label, quick: a.quick }; for (const k of Object.keys(a)) delete a[k]; Object.assign(a, keep); if (!a.quick) delete a.quick; });
+    text(it, 'Label (40)', a.label, (v) => put(a, 'label', v));
+    check(it, 'Quick button (when there is no Tools tab)', a.quick === true, (v) => { if (v) a.quick = true; else delete a.quick; });
+    for (const k of ACTION_FIELDS[a.type] || []) {
+      if (k === 'mode') select(it, 'mode', ['create', 'append'], a.mode || 'create', (v) => { a.mode = v; });
+      else if (k === 'page') select(it, 'page (an .html file in Files)', ['', ...pages], a.page || '', (v) => put(a, 'page', v));
+      else text(it, k, a[k], (v) => put(a, k, v), { area: k === 'template' });
+    }
+    it.appendChild(btn('Remove action', () => { list.splice(i, 1); if (!list.length) delete CONTRIB().action; refresh(); renderForm(); }, 'danger'));
+  });
+  c.appendChild(btn('+ Add action', () => { list.push({ id: 'action' + (list.length + 1), type: 'insertText', label: 'Insert', template: 'Hello' }); renderForm(); refresh(); }, 'primary'));
+}
+
+/* ---- raw JSON for the rest ---- */
+const RAW = [['toolsTab', 'Tools Panel tabs (contributes.toolsTab)'], ['settingsPage', 'Settings page (contributes.settingsPage)'], ['suggestionSurface', 'Fret styling (contributes.suggestionSurface)'], ['theme', 'Theme packs (contributes.theme)'], ['i18n', 'Translations (i18n)']];
+function other(c) {
+  c.appendChild(el('div', 'note', 'These kinds are edited as JSON (see docs/EXTENSIONS.md for each shape). The Problems list checks them live; a value that is not JSON is kept as you typed it and not applied.'));
+  for (const [k, title] of RAW) {
+    const cur = k === 'i18n' ? manifest.i18n : CONTRIB()[k];
+    const ta = text(c, title, cur === undefined ? '' : JSON.stringify(cur, null, 2), (v) => {
+      err.textContent = '';
+      if (v.trim() === '') { if (k === 'i18n') delete manifest.i18n; else delete CONTRIB()[k]; return; }
+      try { const j = JSON.parse(v); if (k === 'i18n') manifest.i18n = j; else CONTRIB()[k] = j; }
+      catch (e) { err.textContent = 'Not valid JSON yet: ' + e.message; }
+    }, { area: true });
+    const err = el('div', 'note'); err.style.color = 'var(--warn)'; ta.after(err);
+  }
+}
+
+/* ---- files ---- */
+const TEXT_EXT = /\.(html|css|js|json|md|txt|svg)$/i;
+function filesTab(c) {
+  c.appendChild(el('div', 'note', 'Everything besides extension.json: the icon, sandboxed pages, theme files. Paths are relative; no .., no native code.'));
+  for (const [n, d] of [...files].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const r = el('div', 'row'); c.appendChild(r);
+    r.appendChild(el('span', 'mono', `${esc(n)} <span class="pill">${d.length} bytes</span>`));
+    if (TEXT_EXT.test(n)) r.appendChild(btn(editingFile === n ? 'Close' : 'Edit', () => { editingFile = editingFile === n ? null : n; renderForm(); }));
+    r.appendChild(btn('Remove', () => { files.delete(n); if (editingFile === n) editingFile = null; refresh(); renderForm(); }, 'danger'));
+    if (editingFile === n) {
+      const ta = document.createElement('textarea'); ta.value = dec(d); ta.style.minHeight = '220px'; ta.setAttribute('aria-label', 'Contents of ' + n);
+      ta.addEventListener('input', () => { files.set(n, enc(ta.value)); refresh(); });
+      c.appendChild(ta);
+    }
+  }
+  const row = el('div', 'row'); row.style.marginTop = '10px'; c.appendChild(row);
+  const path = document.createElement('input'); path.type = 'text'; path.placeholder = 'pages/about.html'; path.setAttribute('aria-label', 'Path for a new or uploaded file');
+  row.appendChild(path);
+  row.appendChild(btn('+ New text file', () => { const n = path.value.trim(); if (!n) return toast('Give it a path first'); files.set(n, enc('')); editingFile = n; refresh(); renderForm(); }, 'primary'));
+  const up = document.createElement('input'); up.type = 'file'; up.multiple = true;
+  up.addEventListener('change', async () => { for (const f of up.files) files.set((path.value.trim() && up.files.length === 1) ? path.value.trim() : f.name, new Uint8Array(await f.arrayBuffer())); refresh(); renderForm(); });
+  c.appendChild(el('label', 'f', 'Upload files')); c.appendChild(up);
+}
+
+/* ---- export ---- */
+let lastZip = null;
+function buildPackage() {
+  const entries = zip.sortEntries([...packageFiles()].map(([name, data]) => ({ name, data })));
+  return zip.buildZip(entries);
+}
+async function sha256Hex(u8) { const h = new Uint8Array(await crypto.subtle.digest('SHA-256', u8)); return [...h].map((b) => b.toString(16).padStart(2, '0')).join(''); }
+function download(name, bytes, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+const cpxName = () => `${manifest.id || 'extension'}-${manifest.version || '0.0.0'}.cpx`;
+function exportTab(c) {
+  c.appendChild(el('div', 'note', 'The package is built with the same writer as <code>pack.mjs</code> (entries stored, not compressed here; the app accepts both). Fix every problem first: the buttons stay off until the package validates.'));
+  const row = el('div', 'row'); c.appendChild(row);
+  const dl = btn('Download .cpx', () => { download(cpxName(), buildPackage(), 'application/octet-stream'); }, 'primary'); dl.id = 'dlCpx'; row.appendChild(dl);
+  const dm = btn('Download extension.json', () => download('extension.json', packageFiles().get('extension.json'), 'application/json')); dm.id = 'dlManifest'; row.appendChild(dm);
+  c.appendChild(el('div', 'note')).id = 'exportInfo';
+  c.appendChild(el('label', 'f', 'Catalog entry for the pull request (fill in the package URL where you host the .cpx)'));
+  const ta = document.createElement('textarea'); ta.id = 'catalogEntry'; ta.readOnly = true; ta.style.minHeight = '190px'; c.appendChild(ta);
+  c.appendChild(el('div', 'note', 'See docs/EXTENSIONS_CATALOG.md and docs/EXTENSIONS_REVIEW.md for the review rules. <code>status</code> is the catalog\'s claim, not yours: a maintainer sets it.'));
+}
+async function refreshExport() {
+  const info = $('#exportInfo'); if (!info) return;
+  const probs = allProblems();
+  $('#dlCpx').disabled = $('#dlManifest').disabled = probs.length > 0;
+  if (probs.length) { info.textContent = probs.length + ' problem(s) to fix before exporting.'; $('#catalogEntry').value = ''; return; }
+  const buf = buildPackage(); lastZip = buf;
+  const sha = await sha256Hex(buf);
+  if ($('#exportInfo') !== info) return;
+  info.innerHTML = `<span class="mono">${esc(cpxName())}</span> &middot; ${buf.length} bytes &middot; sha256 <span class="mono">${sha}</span>`;
+  const entry = { id: manifest.id, name: manifest.name, version: manifest.version, author: manifest.author, description: manifest.description, permissions: manifest.permissions || [],
+    package: 'https://example.com/replace-with-where-you-host/' + cpxName(), sha256: sha, ...(manifest.homepage ? { homepage: manifest.homepage } : {}), status: 'community', minClackpad: manifest.minClackpad };
+  $('#catalogEntry').value = JSON.stringify(entry, null, 2);
+}
+
+/* ---------------- problems + preview ---------------- */
+function refresh() {
+  const probs = allProblems();
+  const box = $('#problems'); box.innerHTML = '';
+  if (!probs.length) box.appendChild(el('div', 'okbox', 'Valid: this package would install.'));
+  else { const ul = el('ul', 'problems'); probs.forEach((p) => ul.appendChild(el('li', '', esc(p)))); box.appendChild(ul); }
+  renderPreview();
+  if (activeTab === 'export') refreshExport();
+}
+
+function sample(tpl) {
+  if (/\{\{[#^]/.test(tpl)) return tpl + '   (uses sections; shown unexpanded)';
+  const cfg = {}; for (const f of manifest.config || []) if (f && f.key) cfg[f.key] = f.default == null ? '' : f.default;
+  const now = new Date(); const d = now.toISOString().slice(0, 10), t = now.toTimeString().slice(0, 5);
+  return String(tpl).replace(/\{\{\s*([^{}]*?)\s*\}\}/g, (_, v) => {
+    if (v === 'typed' || v === 'selection') return '«typed text»'; if (v === 'clipboard') return '«clipboard»'; if (v === 'title') return 'Sample title';
+    if (v === 'date') return d; if (v === 'time') return t; if (v === 'datetime') return d + ' ' + t;
+    if (v.startsWith('config.')) return String(cfg[v.slice(7)] ?? ''); if (v.startsWith('param.')) return ''; return '{{' + v + '}}';
+  });
+}
+function renderUi(items, depth = 0) {
+  const w = el('div');
+  for (const it of Array.isArray(items) ? items : []) {
+    if (!it || typeof it !== 'object') continue;
+    if (it.type === 'text') w.appendChild(el('div', it.style === 'title' ? 'pv-title' : it.style === 'caption' ? 'pv-cap' : 'pv-body', esc(it.text || '')));
+    else if (it.type === 'button') w.appendChild(el('span', 'pv-btn' + (it.primary ? ' p' : ''), esc(it.label || '')));
+    else if (it.type === 'field') { const f = (manifest.config || []).find((x) => x.key === it.config); w.appendChild(el('div', 'pv-field', esc((it.label || it.config || '') + ': ' + (f && f.default !== undefined && f.default !== '' ? f.default : (it.empty || 'not set'))))); }
+    else if (it.type === 'divider') w.appendChild(el('div', 'pv-div'));
+    else if (it.type === 'row' && depth < 3) { const r = el('div', 'pv-row'); r.appendChild(renderUi(it.children, depth + 1)); w.appendChild(r); }
+    else if (it.type === 'list') { const l = el('div', 'pv-list'); for (const x of it.items || []) l.appendChild(el('span', 'pv-btn', esc((x && x.label) || ''))); w.appendChild(l); }
+  }
+  return w;
+}
+function renderPreview() {
+  const p = $('#preview'); p.innerHTML = '';
+  const head = el('div', ''); head.innerHTML = `<strong>${esc(manifest.name || '')}</strong> <span class="pill">${esc(manifest.version || '')}</span> <span class="pill">${esc(manifest.id || '')}</span><div class="note">${esc(manifest.description || '')}</div>`;
+  p.appendChild(head);
+  const pm = manifest.permissions || [];
+  p.appendChild(el('label', 'f', 'Install prompt: what it can do'));
+  if (!pm.length) p.appendChild(el('div', 'note', 'No permissions.'));
+  for (const x of pm) p.appendChild(el('div', 'pill' + (/^(typed:read|clipboard|uri:|net:)/.test(x) ? ' amber' : ''), esc(permText(String(x)))));
+  const acts = (manifest.contributes && manifest.contributes.action) || [];
+  if (acts.length) {
+    p.appendChild(el('label', 'f', 'Actions (sample values)'));
+    for (const a of acts) {
+      const body = a.template != null ? sample(a.template) : a.uriTemplate != null ? sample(a.uriTemplate) : a.page ? 'opens ' + a.page : '';
+      p.appendChild(el('div', 'item', `<strong>${esc(a.label || a.id || '')}</strong> <span class="pill">${esc(a.type || '')}</span><div class="mono" style="white-space:pre-wrap;margin-top:4px">${esc(body)}</div>`));
+    }
+  }
+  const tabs = (manifest.contributes && manifest.contributes.toolsTab) || [];
+  (Array.isArray(tabs) ? tabs : []).forEach((t) => {
+    p.appendChild(el('label', 'f', 'Tools tab: ' + esc((t && t.icon ? t.icon + '  ' : '') + (t && t.title || ''))));
+    const box = el('div', 'pv-ui'); box.appendChild(renderUi(t && t.ui)); p.appendChild(box);
+  });
+  const themes = (manifest.contributes && manifest.contributes.theme) || [];
+  if (Array.isArray(themes) && themes.length) { p.appendChild(el('label', 'f', 'Themes (Settings > Appearance > Theme)')); themes.forEach((t) => p.appendChild(el('span', 'pill', esc((t && (t.file || (t.pack && t.pack.name))) || 'theme')))); }
+}
+
+/* ---------------- templates + import ---------------- */
+async function loadTemplates() {
+  try {
+    const idx = await (await fetch(SDK + 'templates/index.json')).json();
+    const pick = $('#tplPick'); pick.innerHTML = '';
+    for (const [id, t] of Object.entries(idx)) { const o = document.createElement('option'); o.value = id; o.textContent = t.title + ' starter'; pick.appendChild(o); }
+    const o = document.createElement('option'); o.value = ''; o.textContent = 'Blank'; pick.appendChild(o);
+    $('#tplGo').addEventListener('click', async () => {
+      const id = pick.value;
+      if (!id) { manifest = blank(); files = new Map(); }
+      else {
+        const t = idx[id]; const nf = new Map(); let m = null;
+        for (const f of t.files) {
+          const buf = new Uint8Array(await (await fetch(`${SDK}templates/${id}/${f}`)).arrayBuffer());
+          if (f === 'extension.json') m = JSON.parse(dec(buf)); else nf.set(f, buf);
+        }
+        manifest = m; files = nf;
+      }
+      editingFile = null; renderForm(); refresh(); toast('Loaded ' + (id || 'blank') + '. Change the id: it is permanent.');
+    });
+  } catch (e) { $('#tplGo').disabled = true; $('#tplPick').innerHTML = '<option>templates unavailable</option>'; }
+}
+
+async function inflateRaw(u8) { return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()); }
+/** Browser twin of validate.mjs readZip: same limits, same name rules (they come from validate-core.mjs). Throws Error. */
+async function readZip(u8) {
+  if (u8.length > LIMITS.packageBytes) throw new Error('package is larger than 5 MB');
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 22 - 65535); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('not a zip file');
+  const total = dv.getUint16(eocd + 10, true), cdSize = dv.getUint32(eocd + 12, true), cdOff = dv.getUint32(eocd + 16, true);
+  if (total === 0xffff || cdOff === 0xffffffff) throw new Error('Zip64 packages are not accepted');
+  if (total > LIMITS.entries) throw new Error(`more than ${LIMITS.entries} entries`);
+  if (total === 0) throw new Error('package is empty');
+  if (cdOff + cdSize > eocd) throw new Error('corrupt zip directory');
+  const out = new Map(); const seen = new Set(); let declared = 0, p = cdOff;
+  for (let n = 0; n < total; n++) {
+    if (p + 46 > u8.length || dv.getUint32(p, true) !== 0x02014b50) throw new Error('corrupt zip directory');
+    const madeBy = dv.getUint16(p + 4, true), flags = dv.getUint16(p + 8, true), method = dv.getUint16(p + 10, true);
+    const csize = dv.getUint32(p + 20, true), usize = dv.getUint32(p + 24, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true);
+    const ext = dv.getUint32(p + 38, true), lho = dv.getUint32(p + 42, true);
+    const name = dec(u8.subarray(p + 46, p + 46 + nl)); p += 46 + nl + xl + cl;
+    if (flags & 1) throw new Error('encrypted entries are not accepted');
+    if (method !== 0 && method !== 8) throw new Error(`"${name}" uses an unsupported compression method`);
+    if ((madeBy >> 8) === 3 && ((ext >>> 16) & 0xf000) === 0xa000) throw new Error(`"${name}" is a symbolic link`);
+    const isDir = name.endsWith('/'); const why = nameProblem(name, isDir); if (why) throw new Error(`"${name.slice(0, 60)}" ${why}`);
+    if (seen.has(name.toLowerCase())) throw new Error(`"${name}" appears twice`); seen.add(name.toLowerCase());
+    if (usize > LIMITS.entryBytes) throw new Error(`"${name}" is larger than 5 MB unpacked`);
+    declared += usize; if (declared > LIMITS.unpackedBytes) throw new Error('package unpacks to more than 16 MB');
+    if (isDir) continue;
+    if (dv.getUint32(lho, true) !== 0x04034b50) throw new Error('corrupt zip directory');
+    const start = lho + 30 + dv.getUint16(lho + 26, true) + dv.getUint16(lho + 28, true);
+    const raw = u8.subarray(start, start + csize);
+    const data = method === 0 ? raw.slice() : await inflateRaw(raw);
+    if (data.length > usize) throw new Error(`"${name}" unpacks to more than its declared size`);
+    if (looksLikeCode(data)) throw new Error(`"${name}" contains native or Dalvik code, which extensions may never ship`);
+    out.set(name, data);
+  }
+  return out;
+}
+$('#openBtn').addEventListener('click', () => $('#openFile').click());
+$('#openFile').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return; e.target.value = '';
+  try {
+    const u8 = new Uint8Array(await f.arrayBuffer());
+    if (/\.json$/i.test(f.name)) { manifest = JSON.parse(dec(u8)); files = new Map(); }
+    else {
+      const m = await readZip(u8); const mb = m.get('extension.json'); if (!mb) throw new Error('extension.json is missing at the package root');
+      manifest = JSON.parse(dec(mb)); m.delete('extension.json'); files = m;
+    }
+    editingFile = null; renderForm(); refresh(); toast('Opened ' + f.name);
+  } catch (err) { toast('Could not open it: ' + err.message); }
+});
+
+/* ---------------- init ---------------- */
+$('#hostVersion').addEventListener('input', refresh);
+window.ExtensionStudio = { get manifest() { return manifest; }, get files() { return files; }, allProblems, buildPackage, packageFiles };
+renderTabs(); renderForm(); refresh(); loadTemplates();
+</script>
+</body>
+</html>

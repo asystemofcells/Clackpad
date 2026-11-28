@@ -54,7 +54,9 @@ its justification.
 
 ## Security practices
 
-- **Is all user data encrypted in transit?** N/A — no data is transmitted.
+- **Is all user data encrypted in transit?** Yes, for the only content that can leave the device: the text sent by the opt-in
+  Bring-your-own-AI and online GIF search features goes over HTTPS (`network_security_config.xml` refuses cleartext). Nothing else
+  you type is transmitted.
 - **Can users request that data be deleted?** N/A — no data is collected or
   stored off-device. Locally stored items (clipboard history, snippets,
   settings) are removed when the user clears them or uninstalls the app.
@@ -64,7 +66,9 @@ its justification.
 ## Notes for the reviewer / future maintainer
 
 - All typing, prediction, glide decoding, and AI (Gemini Nano via ML Kit GenAI +
-  on-device Smart Reply) run **on-device**. No keyboard input is transmitted.
+  on-device Smart Reply) run **on-device**. No keyboard input is transmitted by default or by any on-device feature. The one
+  exception is the opt-in **Bring your own AI** (off until the user enters their own endpoint and key): when the user taps an AI
+  action, the text they chose to rewrite, complete or translate is sent, over HTTPS, to the endpoint they entered, and nowhere else.
 - The app declares the `INTERNET` permission, but **input handling never uses it**: no keystroke, prediction, glide or
   on-device AI call touches the network. The only paths that carry user-supplied text are the two opt-in ones in the table above.
 - The ML Kit GenAI / Smart Reply SDKs may download their **models** from Google

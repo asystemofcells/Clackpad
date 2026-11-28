@@ -8,6 +8,7 @@ import android.content.SharedPreferences
  *    SharedPreferences.getInt on a String, getBoolean on an Int... throws ClassCastException, and a restored Auto Backup
  *    from another build, a hand-edited settings import or a half-applied downgrade can leave exactly that behind; one
  *    such key used to be enough to keep the keyboard or Settings from starting. A NaN or infinite float is dropped too.
+ *  - the layers keymap (`keymap_v1`) is dropped if it does not validate and rewritten canonical if it does ([KeymapModel.parse]).
  *  - the Numpad section's two string settings are repaired to values the keypad knows: `numpad_options` becomes its canonical
  *    JSON (known keys, known values, see [NumpadOptions.sanitize]) and an unknown `numpad_scope` is dropped (default: payment apps).
  *  - `user_corrections` (the My corrections rules) is repaired to the valid typo -> fix pairs ([UserCorrections.sanitize]) and removed when none is left.
@@ -36,6 +37,13 @@ object PrefSanitizer {
                 val clean = UserCorrections.parse(v)
                 if (clean.isEmpty()) ed().remove(k) else ed().putString(k, UserCorrections.toJson(clean))
                 n++; continue
+            }
+            // The layers keymap: a text that does not validate is dropped (the board then keeps its live layout), a valid one is
+            // rewritten to its canonical form (cells repaired). See [KeymapModel].
+            if (k == KeymapModel.PREF_KEY && v is String) {
+                val r = KeymapModel.parse(v)
+                if (!r.ok) { ed().remove(k); n++ } else if (r.canonical != v) { ed().putString(k, r.canonical); n++ }
+                continue
             }
             val r = ranges[k] ?: continue
             when (v) {

@@ -3,7 +3,7 @@
 The catalog is one static file, `index.json`, schema `clackpad-catalog/1` (`clackpad/extensions-sdk/schemas/catalog.schema.json`). The app fetches it **only when the user opens Extensions > Browse** or taps *Check for updates*, never in the background.
 
 Default source (documented public source; the repository is created and owned by the maintainer):
-`https://raw.githubusercontent.com/mbaliga/clackpad-extensions/main/index.json`
+`https://raw.githubusercontent.com/mbaliga/asystemofcells/main/extensions/clackpad/index.json`
 The user can change it in Extensions > Source (for example to `asystemofcells.dev` later). If it cannot be reached the screen says "Catalog unavailable"; with no network, "Offline".
 
 ## Schema
@@ -41,7 +41,10 @@ The user can change it in Extensions > Source (for example to `asystemofcells.de
 | `sha256` | of the exact `.cpx` bytes; verified before unpacking |
 | `status` | `official` (made by the Clackpad maintainer), `community` (independent, reviewed), `fan-made` (tribute or imitation of a third-party product; not affiliated) |
 | `noncommercial` | `true` for free fan work; shown as a label |
-| `icon` | optional and **reserved**: the app does not fetch catalog icons (no extra requests) |
+| `category` | optional, one of `typing`, `writing`, `productivity`, `appearance`, `accessibility`, `developer`; any other value is ignored (the entry stays, with no category). Browse shows a chip per category in use |
+| `tags` | optional, at most 5 short strings (1 to 24 characters, no control characters); invalid items are dropped. Searchable and shown in the detail |
+| `size` | optional, the package size in bytes (a non-negative integer); shown in the detail. Display only, the download is still capped at 5 MB |
+| `icon` | optional `https` URL of a PNG. Fetched only while Extensions > Browse or an entry's detail is on screen, under these rules: the icon's host must **equal the host of the catalog source** (redirects included; no third-party hosts), at most **64 KB**, **PNG** only (checked by its signature), at most **256 x 256 px**. Cached on the device (`cache/ext-icons`, keyed by a hash of the URL) so reopening Browse makes no repeat request. If it fails, a letter placeholder is shown. Screenshots are never fetched |
 | `minClackpad` | optional; entries needing a newer build are hidden |
 
 Entries that are malformed, use an unknown permission or status, duplicate an `id`, or need a newer Clackpad are skipped silently (never a crash). At most 500 entries; the file is capped at 1 MB. `official` is shown only when the catalog came from the default source; from any other source it is shown as `community`.
@@ -58,6 +61,8 @@ An entry is accepted when all of these hold:
 4. **Honest naming**: no use of another company's name or logo as the extension's identity; imitation of a product's behaviour is `fan-made` and `noncommercial`, free, and described as unaffiliated.
 5. **No surprises**: the description says what it does; sandboxed pages do what the description says; any `net:` host is the service the description names.
 6. **Maintained**: a working homepage or repository and an author who can be contacted.
+
+How a maintainer actually checks each of these, permission by permission, is in [EXTENSIONS_REVIEW.md](EXTENSIONS_REVIEW.md).
 
 Removal: an entry may be removed without notice for malware, misleading naming, bundled third-party assets, or a takedown request from a rights holder. A removed entry stops appearing in Browse; already-installed copies keep working until the user removes them (the app never auto-updates or auto-removes).
 
