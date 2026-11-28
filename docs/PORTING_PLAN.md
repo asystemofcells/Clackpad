@@ -105,8 +105,10 @@ Platform-bound APIs that matter:
   caller; `buildConfigJson` and `buildPreviewJson` carry identical key sets; `pro_unlocked` is never exported.
 - **Do-not-build** (docs/REMAINING.md): cloud sync, accounts, any new egress; contacts import (ask first); more
   cosmetic or lighting packs; native-script Indic input; a hard Gemini Nano dependency; Gboard/SwiftKey AI-suite
-  parity; always-on generative rewriting. This plan adds none; Apple- or desktop-side substitutes for ML Kit are
-  not planned.
+  parity; always-on generative rewriting. This plan adds none; desktop-side substitutes for ML Kit are
+  not planned. **Apple platforms are the exception, by owner ruling 2026-11-19:** iOS, iPadOS and macOS use Apple's own
+  on-device model through the Foundation Models framework (IOS.7), under the same limits Android's AI already has
+  (optional, capability-gated, user-initiated, on-device, never a hard dependency).
 - **Environment honesty and privacy gates** (STATE.md; docs/REMAINING.md; docs/PERF_BUDGETS.md "No device numbers
   exist yet"; docs/privacy.md). P8 floating mode, P8.1 recovery and GGUF have never run on hardware, and a port
   never claims device behaviour. Recovery is default-OFF, memory-only, masked and never active in password,
@@ -134,7 +136,7 @@ Platform-bound APIs that matter:
 |---|---|---|---|---|---|
 | Ubuntu Touch | reframe | Thin companions only: a Studio click and a dictionary/review click hosting web content (webapp-container or a QML web view, chosen by a spike). The keyboard cannot be a click: Lomiri's keyboard is a Maliit plugin in the system image and layouts reach it by upstream merge request | No third-party keyboard path (`NOT-APPLICABLE` for "Clackpad as an Ubuntu Touch keyboard"); K0; web host and local-file loading unverified; clipboard and haptics under confinement unknown; no licence; no device on record (OQ-1) | 4, excluding K0 | PLAN |
 | Linux desktop | reframe | "Clackpad Desk": an on-screen keyboard and trackpad app for touch laptops, 2-in-1s, handhelds in desktop mode, accessibility use. `keyboard.html` in a web shell (Tauri 2, R8's default for web content) behind the K0 contract; text injection layered by environment; trackpad becomes native pointer injection; settings are Studio; AppImage and deb first | No single injection path (GNOME exposes no third-party input-method protocol; surrounding-text reads exist only where a protocol offers them); K0; focus behaviour of an always-on-top keyboard per compositor unknown; no on-device voice engine; no licence; private-repo CI (OQ-20) | 10, of which about 3-4 is K0 | PLAN |
-| iOS / iPadOS | moderate | The one like-for-like port: a custom keyboard extension hosting `keyboard.html` in a WKWebView with an async script-message bridge and a URL-scheme handler for the virtual hosts, plus a SwiftUI container (Studio, dictionary, review, graph, game). Unsupported capabilities hidden by flag; AI-free v1 | Extension memory ceiling (community-reported 48-60 MB, unverified) against a WebView-hosted UI; no network or shared container without Allow Full Access (settings and Pro path unknown); no microphone; haptics unknown; App Review of a WebView keyboard unknown; Apple Program and delivery route (OQ-2); K0 | 12, of which about 4 is K0 | PLAN |
+| iOS / iPadOS | moderate | The one like-for-like port: a custom keyboard extension hosting `keyboard.html` in a WKWebView with an async script-message bridge and a URL-scheme handler for the virtual hosts, plus a SwiftUI container (Studio, dictionary, review, graph, game). Unsupported capabilities hidden by flag; AI through Apple's Foundation Models framework, capability-gated, once the IOS.7 spike shows the keyboard extension can call it | Extension memory ceiling (community-reported 48-60 MB, unverified) against a WebView-hosted UI; no network or shared container without Allow Full Access (settings and Pro path unknown); no microphone; haptics unknown; App Review of a WebView keyboard unknown; Apple Program and delivery route (OQ-2); K0 | 12, of which about 4 is K0 | PLAN |
 | macOS | reframe | The iOS container's companions (Studio, dictionary, review, graph, game) through "Designed for iPad" or a Mac shell over the same WKWebView host. An optional keyboard window (`CGEventPost` under the Accessibility permission, sharing the desktop adapter) is not recommended before demand | No keyboard category (extensions are an iOS/iPadOS concept); Accessibility injection gives no reliable surrounding text; depends on the iOS host; no Mac on record (OQ-5); no licence | 4 (thin app; the window adds about 5, not planned) | PLAN |
 | Windows | reframe | "Clackpad Desk" on the Linux shell (WebView2), `SendInput` for keys and pointer, UI Automation text reads where an app supports them, else keystroke-only; MSI and portable zip | Category reframe (a touch keyboard cannot be replaced); UI Automation reads are app-dependent; depends on the Linux shell; signing route (OQ-3); no touch Windows device on record; no licence | 6 (about 3-4 if the Linux shell is reused unchanged) | PLAN |
 
@@ -309,8 +311,9 @@ Gate: OQ-6 (an iOS keyboard wanted), OQ-2, K0 complete, a privacy statement and 
   `textBeforeCursor` and `textAfterCursor` (a bounded window, not the whole field; bounds unverified); the secure-entry flag backs
   password gating. Hidden by capability: `selectWord`, `selectLine`, `keyCombo`, `deleteLine`, clipboard history into the
   host, GIF and sticker commit, floating mode, trackpad, voice, AI, per-app rules and the recovery buffer (until K0.9
-  shows a gate). AI-free v1: Apple-side ML Kit substitutes are new work beside the do-not-build list, the extension
-  stays model-free for memory, and the container has no text target for a model.
+  shows a gate). AI: hidden by capability until IOS.7 proves it can run where the text is. The extension stays model-free
+  (Apple says the system model is not loaded into an extension's memory, so using it does not count against the extension's
+  limit; a model of our own would, and is not planned on iOS).
 - **IOS.4 `apple/ClackpadApp/` (SwiftUI).** Enable-keyboard onboarding, Studio (repo layout mirrored behind the scheme
   handler), dictionary and review (`companion/dictionary/`), word graph, game. A StoreKit 2 one-time Pro only if the
   owner carries Pro to iOS and IOS.2 shows how the extension learns the entitlement.
@@ -321,7 +324,34 @@ Gate: OQ-6 (an iOS keyboard wanted), OQ-2, K0 complete, a privacy statement and 
   automatically, an OS-level egress the privacy copy must disclose and the owner must accept. A "Data Not Collected"
   label is an aim to check against the shipped build, not a claim. iPad keyboard sizing for the landscape console
   design (SCOPE.md) is unverified.
-
+- **IOS.7 AI through Apple's Foundation Models framework (owner ruling 2026-11-19; device spike first).**
+  *What it is.* Apple's on-device language model for Apple Intelligence, reached through the Foundation Models framework
+  (`import FoundationModels`; `SystemLanguageModel`, `LanguageModelSession`). It is the Apple counterpart of what Android
+  reaches through AICore and Gemini Nano via ML Kit GenAI (`AiEngine.kt`). The name is "Foundation Models", not an "AI kit".
+  *Facts checked against Apple's own sources (2026-11-19):* available from iOS 26, iPadOS 26 and macOS 26 on Apple
+  Intelligence-compatible devices with Apple Intelligence on; the app must check `SystemLanguageModel.default.availability`
+  (available, or unavailable with a reason) before creating a session; it depends on region and device language
+  (`supportsLocale`); an Apple DTS engineer states the system model is not loaded into the app or extension's memory and so
+  does not count against an extension's memory limit.
+  *Unverified, and the first thing to settle:* the same Apple answer says some extensions do not allow XPC "due to privacy
+  reason" and so cannot use a model through the framework; Apple does not say which, and no source found says whether a
+  **custom keyboard extension** can. Later OS releases have also changed what "available" requires (for example a Siri
+  setting), so read the current documentation at build time.
+  *Spike (device-only; NDV), before any feature work:* from a keyboard extension with `RequestsOpenAccess` off, then on,
+  report `availability`, one short `respond(to:)`, memory and time. Pass: a reply from inside the extension. Fail: it is
+  unavailable there; then the options are (a) AI only in the container app on text the user pastes or shares in (weak),
+  (b) a "rewrite" action that hands the selected text to the container and back (needs IOS.2's shared state), or (c) hide
+  AI on iOS. The owner picks; do not build (b) before the spike says (a) is the best that works.
+  *Features, mapped from what Android ships (`AiEngine.kt`):* Rewrite / tone (`rewrite`), Fix grammar (`proofread`) and Smart
+  reply (`smartReply`) become a `LanguageModelSession` with fixed instructions per action; Smart reply asks for a short list
+  of replies as a structured result (`@Generable`) so the UI never parses free text. Everything is user-initiated, one tap,
+  on the text the user chose; no always-on rewriting and no next-word augmentation (both stay on the do-not-build list).
+  *Gating and privacy:* the existing capability flag (`CFG.aiAvailable`, which already hides every AI surface) is set from
+  `availability`; when it is false nothing AI is drawn. No text is logged, stored or sent anywhere: the model runs on the
+  device, adds no network call, and the Data Safety and privacy statements stay true. Bring-your-own-AI stays an Android and
+  desktop option and is not carried to iOS in this item.
+  *macOS:* the same framework exists on macOS 26, so the MAC port inherits this item rather than adding its own.
+  *Not planned:* any bundled or downloaded model on iOS (memory and review risk), and any fallback to a network service.
 ### MAC. macOS (`apple/`, `desktop/macos/`, `packaging/macos/`; 4 weeks)
 
 Gate: the iOS container exists (IOS.4) or the owner picks skip; no Mac on record, so every gate is NOV (OQ-5).
@@ -480,3 +510,11 @@ The Apple column is now split: iPhone and iPad are judged apart. Where an app po
 - **Skin contract (OQ-39, 2026-10-14):** proposed conformance level for this app: Level 1 (cost class C) or Level 0 (cost 0.5 days), the owner's choice; it stays outside Hyle's look. The owner chose Tier 1 (palette) everywhere first and every app declaring its own level; the assistant chose JSON, not XML, after the owner asked for a check; the draft spec is Personal-Tracker `porting/skin-contract/SPEC-DRAFT.md`. This is a proposal, not decided for this app.
 
 When the owner confirms or changes the line, this repo's original cells above stay as the engineering detail; only the verdicts and re-costs in program section 5A.12 change.
+
+## Update 2026-11-19: iOS AI is in, through Apple's Foundation Models framework
+
+The owner ruled that iOS should also have AI, using Apple's on-device model (the Apple counterpart of Android's
+AICore / Gemini Nano). This reverses two lines above: "AI-free v1" for iOS, and "Apple- or desktop-side substitutes for ML
+Kit are not planned" (now desktop-only). Scope and limits are IOS.7: optional, capability-gated, user-initiated, on-device,
+no new egress, never a hard dependency. The one thing no source settles is whether a custom keyboard extension may call the
+framework; IOS.7's device spike answers it before any AI work starts, and the owner decides the fallback if it cannot.
