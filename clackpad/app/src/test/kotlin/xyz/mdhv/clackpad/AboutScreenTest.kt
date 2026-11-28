@@ -95,7 +95,7 @@ class AboutScreenTest {
         val min = 48 * a.resources.displayMetrics.density
         val mine = listOf("Email ", "Open ", "Tip Jar", "The whole house", "Licences and attribution")
         val houseControls = views(root).filter { v -> v.isClickable && mine.any { v.contentDescription?.toString()?.startsWith(it) == true } }
-        assertEquals(9, houseControls.size)
+        assertEquals(10, houseControls.size)   // the Terms of service row is the tenth
         for (c in houseControls) assertTrue("${c.contentDescription}: ${c.minimumHeight}px", c.minimumHeight >= min)
     }
 }

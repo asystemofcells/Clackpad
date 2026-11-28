@@ -3,8 +3,8 @@
 > **This is the working copy, not the hosted one.** The URL Play Console points at
 > is **https://asystemofcells.com/clackpad/privacy**. Keep the two in sync by hand.
 >
-> Note: `Personal-Tracker/CONSTELLATION.md` records an older intended URL of
-> `mdhv.xyz/clackpad/privacy`. The house convention is now
+> Note: `Personal-Tracker/CONSTELLATION.md` records an older intended URL on the
+> maker's previous domain. The house convention is now
 > `asystemofcells.com/<slug>/privacy`; use that, and if the old one was ever
 > published, redirect it.
 
