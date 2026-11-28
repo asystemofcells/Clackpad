@@ -8100,7 +8100,7 @@ class SettingsActivity : Activity() {
         val swatch: Int, val keyStyle: String, val apply: () -> Unit, val matches: () -> Boolean
     )
 
-    private val ROW_DEFAULT = "shift,sym,emoji,tools,pad,clip,punct,ctrl,alt"
+    private val ROW_DEFAULT = "shift,sym,emoji,tools,pad,clip,fn,ctrl,alt"
 
     private fun quickThemePresets(): List<QuickTheme> {
         // A preset writes the FULL set of look-defining prefs so it's deterministic

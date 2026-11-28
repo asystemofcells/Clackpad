@@ -173,7 +173,7 @@ window.ClackpadFieldMap = (function(){
     // through export/import without pushing a nonexistent CFG key.
     {pref:'sugg_mag', cfg:null, kind:'float', def:1.0},
     {pref:'strip_order', cfg:'stripOrder', kind:'string', def:'shift,sym,emoji,tools,clip,punct'},  // legacy, superseded by rowItems
-    {pref:'row_items', cfg:'rowItems', kind:'special', def:'shift,sym,emoji,tools,pad,clip,punct,ctrl,alt'},
+    {pref:'row_items', cfg:'rowItems', kind:'special', def:'shift,sym,emoji,tools,pad,clip,fn,ctrl,alt'},
     {pref:'port_cursor', cfg:'portCursor', kind:'string', def:'pad'},
     {pref:'joy_style', cfg:'joyStyle', kind:'string', def:'analog'},
     {pref:'quick_pull_fx', cfg:'quickPullFx', kind:'string', def:'smoke'},

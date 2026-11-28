@@ -31,9 +31,10 @@ object LandportQuickRow {
      * `hand` opens the One-handed tab, whose width/side only narrow PORTRAIT's key area —
      * landscape has no one-handed mode, so that tab's controls would change nothing the user can
      * see. `blank` is an inert spacer: it exists to leave a gap between two portrait columns, and
-     * a scrolling strip of equal tiles has no columns to leave a gap in.
+     * a scrolling strip of equal tiles has no columns to leave a gap in. `fn` (the F-keys tab) is portrait-only for now: it took
+     * Punctuation's place in the default row, and landscape keeps its three-button default (emoji, tools, clip).
      */
-    val NOT_ON_THIS_BOARD: Set<String> = setOf("sym", "punct", "hand", "blank")
+    val NOT_ON_THIS_BOARD: Set<String> = setOf("sym", "punct", "hand", "blank", "fn")
 
     /** Tokens with no button on the landscape board, whatever the user's row says. */
     val EXCLUDED: Set<String> = OWN_CONTROLS + NOT_ON_THIS_BOARD
