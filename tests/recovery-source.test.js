@@ -160,11 +160,54 @@ test('P8.1: every noteAuthored() call site is an AUTHORSHIP site, enumerated her
   // coming from the clipboard panel, the recovery panel or the scrub-clear Undo
   // did not — that is commitPastedText (→ clearAuthored). The swipe-delete
   // put-back is restoreChar (→ noteRestored).
+  // Since the native tools panel landed, the bridge methods and the ToolsHost
+  // implementation share one private body each (doCommitText / doTypeKey), so
+  // the authorship boundary is those shared bodies, not the @JavascriptInterface
+  // wrappers.
+  //
+  // RECOVERY-NATIVE — onChar/onSuggestionPicked are HorizKeebService's own
+  // NativeKeyboardListener overrides, the default (WebView-free) keyboard's
+  // equivalent of the bridge's doTypeKey/doCommitText: a character or a picked
+  // suggestion typed on the native boards is text THIS KEYBOARD produced,
+  // exactly as much as one typed through the WebView, so it belongs in the
+  // same authorship ledger — a user who enables Settings → Recovery (or opens
+  // the native Recovery tools tab) gets a working feature regardless of which
+  // engine is running, not a silently-inert one on the engine that ships by
+  // default. This was a deliberate correction to an earlier version of this
+  // list that had the native listener call clearAuthored() unconditionally
+  // instead (P8.1's original design predates the native keyboard); adding
+  // these two call sites is what makes native recovery entries possible at
+  // all, not a leak to guard against.
+  //
+  // glide-wipes-recovery-ledger — applyEngineOps is EngineHost.apply's own
+  // body: an autocorrect fix, a glide commit, or a glide-alternative swap
+  // used to run clearAuthored() UNCONDITIONALLY here (RECOVERY-NATIVE never
+  // touched this path), wiping any in-progress ledger every time the user
+  // glide-typed a word. EditOp.Replace/Commit now carry the corrected/
+  // glide-typed text as `authored` for exactly those three call sites (see
+  // their own docs), and applyEngineOps calls noteAuthored(op.authored) —
+  // the corrected/glide-typed word is keyboard-authored, same reasoning as
+  // onSuggestionPicked's picked word above.
+  //
+  // item2/item15 — onFixLoneI is HorizKeebService's atomic replacement for
+  // the old, unsafe onBackspace()+onChar("I") pair (see NativeKeyboardView.
+  // fixLoneI's own doc): a lone "i" the user just typed is auto-capitalized
+  // to "I" as a single beginBatchEdit/deleteSurroundingText/commitText/
+  // endBatchEdit. Ledger discipline mirrors onSuggestionPicked: the "i" is
+  // a loss (noteBackwardLoss), and the "I" that replaces it is keyboard-
+  // authored (noteAuthored) — same reasoning as every other programmatic
+  // correction on this list, not a new kind of exposure.
   assert.deepEqual(callSitesOf('noteAuthored'), [
-    'commitText',       // the ordinary typing path
-    'commitVoiceText',  // dictation THROUGH this keyboard is authored by it
-    'performEnter',     // a newline is an ordinary authored character (×2 branches)
-    'typeKey',          // digits/letters sent as real KeyEvents
+    'applyEngineOps',       // native keyboard, autocorrect fix / glide commit / glide-alt swap — see the note above
+    'commitVoiceText',      // dictation THROUGH this keyboard is authored by it
+    'doCommitText',         // the ordinary typing path (bridge + native panel)
+    'doDefineSheetReplace', // native strip Define/Similar sheet: a tapped synonym replaces the typed word (deleted prefix = backward loss, inserted word = authored), same rule as the Dictionary tab's synonym tap
+    'doTypeKey',            // digits/letters sent as real KeyEvents (bridge + native panel)
+    'onChar',               // native keyboard, per-character commit — see the note above
+    'onFixLoneI',           // native keyboard, lone-i auto-cap correction — see the note above
+    'onMidWordSuggestionPicked', // round 29: a chip tapped with the caret inside a word; same ledger rule as onSuggestionPicked (prefix = loss, picked word = authored)
+    'onSuggestionPicked',   // native keyboard, suggestion accept — see the note above
+    'performEnter',        // a newline is an ordinary authored character (×2 branches)
   ]);
   // The un-record path is reachable ONLY from the explicit swipe-restore bridge
   // method. If it ever becomes reachable from the generic commit path, the
@@ -174,9 +217,15 @@ test('P8.1: every noteAuthored() call site is an AUTHORSHIP site, enumerated her
 
 test('P8.1: foreign text reaches the field WITHOUT touching the ledger', () => {
   // The Kotlin half: a commit variant whose ledger effect is clearAuthored().
-  const paste = funBody('commitPastedText', '@JavascriptInterface\n        fun ');
-  assert.match(paste, /clearAuthored\(\)/, 'commitPastedText must drop the ledger');
-  assert.ok(!paste.includes('noteAuthored'), 'commitPastedText must never feed the ledger');
+  // The shared body behind both AndroidBridge.commitPastedText and
+  // ToolsHost.commitPastedText.
+  const paste = funBody('doCommitPastedText');
+  assert.match(paste, /clearAuthored\(\)/, 'doCommitPastedText must drop the ledger');
+  assert.ok(!paste.includes('noteAuthored'), 'doCommitPastedText must never feed the ledger');
+  // …and both public entry points route through it, never through doCommitText.
+  const bridgePaste = funBody('commitPastedText', '@JavascriptInterface\n        fun ');
+  assert.match(bridgePaste, /doCommitPastedText\(/);
+  assert.ok(!bridgePaste.includes('doCommitText('), 'bridge commitPastedText must not use the ledgered body');
 
   // The JS half: the four call sites that insert text this keyboard did not
   // author must not pass it to bridge.commitText. Pinned by the exact
@@ -259,11 +308,15 @@ test('P8.1: recoveryHistory() refuses to paint plaintext in a private field', ()
   // character window, which would silently start passing/failing as comments are
   // edited around it. What matters is that the FIRST statement is an
   // unconditional early return on currentPrivateMode.
-  const bridge = funBody('recoveryHistory', '@JavascriptInterface\n        fun ');
+  // The gate lives in the shared body behind AndroidBridge.recoveryHistory and
+  // ToolsHost.recoveryHistory.
+  const bridge = funBody('doRecoveryHistory');
   assert.match(bridge, /^\{\s*if\s*\(currentPrivateMode\)\s*return/,
-    'recoveryHistory() must OPEN by returning [] while a private/incognito field is focused');
+    'doRecoveryHistory() must OPEN by returning [] while a private/incognito field is focused');
   // …and that it re-reads the on/off state rather than trusting a stale field.
   assert.match(bridge, /refreshRecoveryTtl\(\)/);
+  assert.match(code, /fun recoveryHistory\(\): String = doRecoveryHistory\(\)/,
+    'the bridge entry point must be a pure delegate to doRecoveryHistory');
 });
 
 /* ── re-entry item 4: invisible to the settings backup ───────────────── */
@@ -330,7 +383,7 @@ test('P8.1: eviction is bounded and there is no pin to escape expiry', () => {
 test('P8.1: the shipped default is off, in both config builders and Settings', () => {
   const settings = readFileSync(
     path.join(__dirname, '..', 'clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/SettingsActivity.kt'), 'utf8');
-  assert.match(settings, /carSelect\("Text recovery",\s*"recovery_window",\s*"off"/,
+  assert.match(settings, /carSelect\((?:"Text recovery"|getString\(R\.string\.s_text_recovery\)),\s*"recovery_window",\s*"off"/,
     'the Settings control must default to off');
   const kbconfig = readFileSync(
     path.join(__dirname, '..', 'clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/KbConfig.kt'), 'utf8');

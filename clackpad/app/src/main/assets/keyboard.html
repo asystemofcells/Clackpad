@@ -1192,8 +1192,17 @@ html.kl-modtint .cpk:not(.letterkey):not(.cpspace){filter:brightness(1.1) contra
 /* One board: strips stop painting their own dark bars so the slab runs through. */
 .cpkb.stone .cpfstrip,.cpkb.stone .cptool{background:none;box-shadow:none;border-bottom:none;}
 .cpkb.stone .cpbezel{background:none;}
-[data-cw=black] .cpkb.stone .cpcasebg,[data-cw=black] .cpkb.stone .cpcasebg.railed,
-[data-cw=black] .cpkb.stone .cpcasebg.railed.flatrail{background:#000;box-shadow:none;}
+/* Full Black deliberately does NOT get the holo-style "true pitch OLED black"
+   override here (compare .cpkb.holo's .cpcasebg override above): stone has a
+   real granite texture to lose, and --key-tint (a near-opaque black wash under
+   this colourway, set in [data-cw=black] above) already layers over that
+   texture in .cpcasebg's own background list, same as every other cap style —
+   the slab reads black with the grain still visible through it. A
+   [data-cw=black] .cpkb.stone .cpcasebg{background:#000} rule used to sit
+   here, replacing that whole layered background (texture included) with flat
+   black — copied from the holo override just above without accounting for
+   stone actually having a texture worth keeping. Removing it restores the
+   intended carved-granite look for every colourway, Full Black included. */
 
 /* Stone — landscape port: same carved caps at console scale. Letter keys are
    the ones carrying [data-col] (wired in mkLPKey), which scopes the pips;
@@ -1231,7 +1240,9 @@ html.kl-modtint .cpk:not(.letterkey):not(.cpspace){filter:brightness(1.1) contra
     radial-gradient(120% 90% at 50% 0%,rgba(255,255,255,.03),rgba(0,0,0,0) 55%),
     linear-gradient(180deg,#38373c 0%,#302f34 25%,#252428 43%,#1e1d21 61%,#18171a 79%,#111013 98%);}
 .lport-cv.stone .lport-lip,.lport-cv.stone .lport-fret,.lport-cv.stone .lport-bezel{background:none;}
-[data-cw=black] .lport-cv.stone,[data-cw=black] .lport-cv.stone .lport-center{background:#000;}
+/* Same fix as .cpkb.stone .cpcasebg above: no flat-black override here either
+   — --key-tint already darkens this slab correctly for Full Black while
+   keeping the granite gradient underneath it. */
 
 /* Trapezoidal space bar */
 .cpk.cpspace{border-radius:6px;clip-path:polygon(0 0,100% 0,91.5% 100%,8.5% 100%);
@@ -1397,6 +1408,20 @@ html.kl-modtint .cpk:not(.letterkey):not(.cpspace){filter:brightness(1.1) contra
    0 8px 16px rgba(0,0,0,.65);}
 [data-cw=black] .cpkb.candy .cpk-popup span,[data-cw=black] .cpkb.jelly .cpk-popup span{
   color:#ececf0;}
+/* Stone: every other non-candy/jelly style (sharp, angled, jellybean, blocky,
+   soft) is some flavour of rounded rectangle already close enough to the
+   default bubble's own 12px radius to pass, so only candy/jelly ever got a
+   shape override. Stone's carved caps are a near-circle (56px radius on a key
+   not much wider than that), so the default bubble read as a plain grey
+   rectangle sitting on top of a completely round pressed key — the one style
+   where the mismatch is unmistakable. Same carved-slab gradient as the caps
+   themselves (colourway-independent, like .cpkb.stone .cpk above), just round. */
+.cpkb.stone .cpk-popup{
+  border-radius:50%;
+  background:linear-gradient(180deg,#0f0f13 2%,#17161b 20%,#1e1d24 45%,#34333a 88%,#2a2930 96%,#0a090e 100%);
+  box-shadow:inset 0 3px 3px rgba(140,139,150,.28),inset 0 -3px 6px rgba(0,0,0,.55),
+   0 0 0 4px #0d0c11,0 0 0 6px rgba(94,93,100,.22),0 8px 16px rgba(0,0,0,.45);}
+.cpkb.stone .cpk-popup span{color:#dcdadf;text-shadow:0 2px 3px rgba(0,0,0,.7);}
 
 body.dock{padding:0;align-items:stretch;background:#070707;}
 body.single{padding:0;display:block;}
@@ -1776,6 +1801,13 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cpstk-editbtn{position:absolute;left:8px;bottom:8px;width:44px;height:44px;border-radius:50%;
   background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;pointer-events:auto;}
 .cpstk-editbtn svg{width:24px;height:24px;stroke:#fff;fill:none;}
+/* Category chip row — same look as the clipboard tab's .cpclip-chip* (48dp-equivalent
+   tap height in design units), between the search box and the sticker grid. */
+.cpstk-chips{flex:0 0 auto;display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;padding:0 0 18px;}
+.cpstk-chips::-webkit-scrollbar{display:none;}
+.cpstk-chip{flex:0 0 auto;color:#8a84a8;font-size:calc(26px*var(--sugg,1));font-weight:600;padding:12px 26px;border-radius:16px;
+  background:#15151c;cursor:pointer;white-space:nowrap;border:1px solid rgba(255,255,255,.07);}
+.cpstk-chip.on{color:#e6e6ee;background:rgba(142,123,255,.20);box-shadow:inset 0 0 0 1.5px var(--v);}
 
 /* ── Sticker editor: a full-panel stage (base image + ink + draggable text/
    emoji layers) with a WhatsApp-style top toolbar (close / emoji / text / draw)
@@ -1917,6 +1949,71 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cpdef-ant{padding:11px 20px;border-radius:14px;background:rgba(255,255,255,.05);
   color:#a9a6b4;font-size:28px;}
 .cpdef-empty{padding:40px 0 46px;text-align:center;color:#8b8796;font-size:30px;line-height:1.45;}
+/* Dictionary-language picker (Define tab). A plain scrolling chip row rather
+   than a <select>: the panel is already a touch surface and a native dropdown
+   inside the IME window renders behind the keyboard on several OEM builds.
+   Edge spacing lives in the row's own PADDING (not an outer margin the way
+   renderDefineTab used to apply it inline) so the scrollable content itself
+   carries the gutter: the last chip gets real breathing room past it when
+   scrolled all the way over instead of stopping flush against the row's own
+   right edge, which is what read as the row getting clipped just short of
+   the screen edge. Chip size matches .cpdef-syn/.cpdef-ant just below —
+   tappable pills already sized right for this same panel. */
+.cpdef-langs{display:flex;gap:10px;overflow-x:auto;padding:2px 30px 14px;scrollbar-width:none;}
+.cpdef-langs::-webkit-scrollbar{display:none;}
+.cpdef-lang{flex:0 0 auto;padding:11px 20px;border-radius:16px;font-size:28px;
+  background:rgba(255,255,255,.06);color:#b9b4c6;white-space:nowrap;cursor:pointer;}
+.cpdef-lang.on{background:#5b53d6;color:#fff;}
+/* Reading line: kana for Japanese, tone-marked pinyin for Chinese. */
+.cpdef-reading{font-size:26px;color:#9d97ad;padding:0 0 8px;}
+/* Stroke order. The ghost layer is the whole glyph at low opacity so the
+   character stays legible while the ink strokes draw over it in order. */
+.cpstroke{width:190px;height:190px;display:block;margin:4px auto 14px;}
+.cpstroke-ghost{fill:none;stroke:rgba(255,255,255,.10);stroke-width:5;
+  stroke-linecap:round;stroke-linejoin:round;}
+.cpstroke-ink{fill:none;stroke:#cfc9e0;stroke-width:5.5;
+  stroke-linecap:round;stroke-linejoin:round;
+  stroke-dasharray:360;stroke-dashoffset:360;}
+.cpstroke-num{fill:#8f87ff;font-size:8px;font-weight:700;}
+/* Under reduced motion strokeDiagram() emits no animation at all, so the ink
+   must already be at full extent -- otherwise every stroke would sit invisible
+   at dashoffset 360 and the diagram would render blank. */
+html.reduce-motion .cpstroke-ink{stroke-dashoffset:0;}
+@keyframes cpstrokedraw{to{stroke-dashoffset:0;}}
+.cpstroke-none{font-size:24px;color:#8b8796;text-align:center;padding:6px 0 14px;}
+/* Per-screen source acknowledgement -- required by EDRDG's licence for any
+   on-screen dictionary display, and good manners for the other CC BY-SA sets. */
+.cpdef-attrib{font-size:19px;color:#6e6a7c;padding:14px 0 8px;line-height:1.5;}
+
+/* ── Dictionary landing: ambient parallax word field ──────────────────────────
+   The Define tab's empty state is a slow drift of real dictionary words rather
+   than one line of grey copy. Three visual cues — size, speed and opacity — are
+   all lerped from ONE hidden per-word variable (`depth`, 0 = far … 1 = near),
+   and that coupling is the whole illusion: a word that is merely bigger reads
+   as "large text", a word that is merely faster reads as "hurrying", and a word
+   that is merely dimmer reads as "faded". Only when all three move together
+   does the eye stop seeing a flat plane of animated spans and start seeing
+   objects sitting at different distances. So none of the three is ever rolled
+   independently — see startDefineDrift().
+   Colour: this sheet already hardcodes its own palette (.cpdef-gloss,
+   .cpdef-empty, .cpdef-ant …) instead of deriving from the case colourway
+   tokens, so the field follows the same convention with a warm cream over the
+   panel's near-black. It is exposed as --cpdrift (an RGB triplet, like the
+   --qg-* tokens) so a future theme hook has exactly one place to override. */
+.cpdef-drift{position:absolute;inset:0;overflow:hidden;pointer-events:none;
+  --cpdrift:232,213,183;contain:layout paint style;}
+.cpdef-dw{position:absolute;left:0;top:0;white-space:nowrap;color:rgb(var(--cpdrift));
+  letter-spacing:.01em;will-change:transform,opacity;}
+/* The occasional speck between the words — same physics, no glyph. */
+.cpdef-dw.dot{border-radius:50%;background:rgb(var(--cpdrift));}
+/* The invitation still has to be readable, so it sits ON TOP of the field:
+   same cream (one composition, not a label pasted over a screensaver) with a
+   black glow behind it so a bright near-field word passing underneath can
+   never swallow the sentence. */
+.cpdef-driftcopy{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);
+  pointer-events:none;text-align:center;padding:0 30px;
+  color:rgba(var(--cpdrift),.90);font-size:31px;line-height:1.5;
+  text-shadow:0 0 30px #000,0 0 16px #000,0 0 6px #000;}
 .cpdef-spin{padding:46px 0;text-align:center;color:#8b8796;font-size:29px;}
 
 /* Voice: concentric sonar rings behind a big mic. Rings are explicit circles
@@ -1935,19 +2032,26 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
    on all four sides and gets cropped, exactly as in the mockup. */
 .cpvoice-ring{position:absolute;left:50%;top:50%;border-radius:50%;border:0;
   background:radial-gradient(closest-side,
-    rgba(12,16,180,.095) 0%,
-    rgba(12,16,180,.095) 91%,
-    rgba(12,16,180,.055) 97%,
+    rgba(12,16,180,.16) 0%,
+    rgba(12,16,180,.16) 91%,
+    rgba(12,16,180,.09) 97%,
     rgba(12,16,180,0) 100%);
   transform:translate(-50%,-50%) scale(1);will-change:transform,opacity;}
 /* Listening: the stack breathes rather than sweeping outward from nothing.
    A full sonar sweep (scale .3 → 1) collapses the nested-disc look for most of
-   the cycle; a shallow staggered pulse keeps the mockup's composition on screen
-   at every frame while still reading as live. */
+   the cycle, so this never drops to fully hidden — but the swing still has to
+   be wide enough to actually read as motion against these low-alpha discs:
+   the original pulse (opacity .72→1, scale .955→1.045 on a .095-alpha disc)
+   measured under 6% of full-scale luminance change frame-to-frame — the '.on'
+   class was toggling correctly, but nothing about its effect was visible
+   against the resting disc, so the panel read as a static mic no matter the
+   listening state. Raising the disc's own peak alpha (.095→.16) and widening
+   the swing (opacity .3→1, scale .82→1.18) keeps the staggered cascade on
+   screen at every frame while making it unmistakably breathe. */
 .cpvoice-ring.on{animation:vripple 3.2s ease-in-out infinite;}
 @keyframes vripple{
-  0%,100%{opacity:.72;transform:translate(-50%,-50%) scale(.955);}
-  50%{opacity:1;transform:translate(-50%,-50%) scale(1.045);}
+  0%,100%{opacity:.3;transform:translate(-50%,-50%) scale(.82);}
+  50%{opacity:1;transform:translate(-50%,-50%) scale(1.18);}
 }
 .cpvoice-mic{position:relative;z-index:1;color:#fff;cursor:pointer;transition:transform .06s;
   filter:drop-shadow(0 6px 18px rgba(0,0,0,.5));}
@@ -2614,17 +2718,13 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   font-size:24px;color:var(--dim);opacity:.45;white-space:nowrap;pointer-events:none;
 }
 /* ── P5.1 — trackpad editing-mode overlay ──────────────────────────────
-   Badge: a small corner button ON the cursor pad (child of orbEl, so it
-   tracks the pad's own position/one-handed offset for free). Scrim + sheet:
-   a dimmed backdrop over the WHOLE keyboard with a bottom-anchored panel —
-   deliberately not a full-bleed solid panel like .cpclip (the tools panel):
-   this is meant to read as a temporary, dismissible overlay, and tapping the
-   dimmed backdrop (anywhere the panel itself doesn't cover) closes it. */
-.bbedit-badge{position:absolute;top:-14px;right:-14px;width:52px;height:52px;
-  border-radius:50%;display:flex;align-items:center;justify-content:center;
-  background:linear-gradient(180deg,#6f5fd6,#4a3fae);border:2px solid rgba(255,255,255,.2);
-  color:#fff;font-size:30px;line-height:1;box-shadow:0 3px 10px rgba(0,0,0,.55);z-index:2;}
-.bbedit-badge:active{filter:brightness(.8);}
+   Entry point is a stationary long-press on the pad/orb itself (wired inside
+   attachOrb/attachJoystick) — the corner badge this comment used to describe
+   is gone. Scrim + sheet: a dimmed backdrop over the WHOLE keyboard with a
+   bottom-anchored panel — deliberately not a full-bleed solid panel like
+   .cpclip (the tools panel): this is meant to read as a temporary,
+   dismissible overlay, and tapping the dimmed backdrop (anywhere the panel
+   itself doesn't cover) closes it. */
 .bbedit-scrim{position:absolute;left:0;top:0;z-index:32;background:rgba(6,5,10,.6);display:none;}
 .bbedit-scrim.show{display:block;}
 .bbedit-panel{position:absolute;left:0;bottom:0;z-index:33;background:#0b0b0d;
@@ -2637,28 +2737,32 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .bbedit-body{flex:1;overflow-y:auto;padding:0 26px 28px;}
 .bbedit-row{display:flex;gap:12px;margin-top:16px;}
 .bbedit-seg{display:flex;gap:8px;background:#151318;border-radius:14px;padding:6px;flex:1;}
-.bbedit-chip{flex:1;text-align:center;padding:14px 8px;border-radius:10px;
-  font-size:24px;font-weight:700;color:#8a84a8;cursor:pointer;}
+/* Sizing below matches the tappable-pill convention used for similar controls
+   elsewhere (.cpxform-pill, .cpmacro-row): ~28-30px body text and enough
+   padding that each control clears a legible/tappable target, not the
+   original 24px text on a barely-there 14px/8px pad. */
+.bbedit-chip{flex:1;text-align:center;padding:18px 10px;border-radius:10px;
+  font-size:28px;font-weight:700;color:#8a84a8;cursor:pointer;}
 .bbedit-chip.on{background:linear-gradient(180deg,#6f5fd6,#4a3fae);color:#fff;}
-.bbedit-btn{flex:1;min-width:0;text-align:center;padding:20px 8px;border-radius:14px;
-  font-size:24px;font-weight:700;color:#e8e6f5;background:#1c1a22;
+.bbedit-btn{flex:1;min-width:0;text-align:center;padding:24px 10px;border-radius:14px;
+  font-size:28px;font-weight:700;color:#e8e6f5;background:#1c1a22;
   border:1px solid rgba(255,255,255,.08);cursor:pointer;}
 .bbedit-btn:active{filter:brightness(.75);}
 .bbedit-btn.danger{color:#ffb0b0;}
 .bbedit-btn.primary{color:#fff;background:linear-gradient(180deg,#6f5fd6,#4a3fae);
-  border-color:rgba(142,123,255,.6);flex:0 0 auto;padding:20px 34px;}
-.bbedit-arrows{display:grid;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(2,64px);
+  border-color:rgba(142,123,255,.6);flex:0 0 auto;padding:24px 36px;}
+.bbedit-arrows{display:grid;grid-template-columns:repeat(3,76px);grid-template-rows:repeat(2,76px);
   gap:8px;justify-content:center;margin-top:18px;}
 .bbedit-arrow{display:flex;align-items:center;justify-content:center;background:#1c1a22;
-  border:1px solid rgba(255,255,255,.08);border-radius:14px;font-size:28px;color:#e8e6f5;cursor:pointer;}
+  border:1px solid rgba(255,255,255,.08);border-radius:14px;font-size:32px;color:#e8e6f5;cursor:pointer;}
 .bbedit-arrow:active{filter:brightness(.75);}
-.bbedit-sublabel{font-size:22px;color:#8a84a8;margin-top:22px;font-weight:600;}
+.bbedit-sublabel{font-size:26px;color:#8a84a8;margin-top:22px;font-weight:600;}
 .bbedit-clipstrip{display:flex;gap:10px;overflow-x:auto;margin-top:10px;padding-bottom:6px;}
-.bbedit-clipitem{flex:0 0 auto;max-width:220px;background:#1c1a22;border:1px solid rgba(255,255,255,.08);
-  border-radius:12px;padding:12px 16px;font-size:20px;color:#c9c5db;
+.bbedit-clipitem{flex:0 0 auto;max-width:260px;background:#1c1a22;border:1px solid rgba(255,255,255,.08);
+  border-radius:12px;padding:16px 20px;font-size:26px;color:#c9c5db;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;}
 .bbedit-clipitem.masked{color:#ffd27a;letter-spacing:.2em;font-weight:700;}
-.bbedit-empty{color:#6f6a86;font-size:20px;padding:10px 0;}
+.bbedit-empty{color:#6f6a86;font-size:26px;padding:10px 0;}
 /* ── Phase 5 — AI surfaces (only shown when CFG.aiAvailable) ── */
 .cpai-btn{position:absolute;display:flex;align-items:center;justify-content:center;
   border-radius:14px;background:linear-gradient(180deg,#2a2350,#1a1633);
@@ -2666,6 +2770,19 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cpai-btn svg{width:60%;height:60%;fill:var(--v);}
 .cpai-btn:active{background:rgba(142,123,255,.3);}
 .cpai-btn.on{background:var(--v);} .cpai-btn.on svg{fill:#fff;}
+/* Round 22 / E — the labelled "Fix typos" chip (was a bare unlabelled tick in the cpai-btn square). Same look as the
+   native board's SOFT chip: accent-tinted fill, light ink. Shown only while there is something to fix (syncProofChip);
+   the ::before is invisible hit slop, because the strip band is only ~26dp tall and the pill ~20dp. */
+.cpproof-btn{position:absolute;display:none;align-items:center;justify-content:center;white-space:nowrap;
+  border-radius:999px;background:rgba(142,123,255,.18);border:1px solid rgba(142,123,255,.5);
+  color:#e4e0ff;font-weight:600;letter-spacing:.01em;line-height:1;z-index:6;cursor:pointer;
+  user-select:none;-webkit-user-select:none;box-shadow:0 2px 6px rgba(0,0,0,.5);}
+.cpproof-btn::before{content:'';position:absolute;top:-14px;bottom:-14px;left:-24px;right:-14px;}
+.cpproof-btn:active{background:rgba(142,123,255,.38);}
+/* the candidates fade out BEFORE the chip instead of running under it */
+.cprbn.sc.proofing{
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 4%,#000 calc(100% - var(--proofw,0px) - 130px),transparent calc(100% - var(--proofw,0px) - 8px));
+  mask-image:linear-gradient(90deg,transparent,#000 4%,#000 calc(100% - var(--proofw,0px) - 130px),transparent calc(100% - var(--proofw,0px) - 8px));}
 .cpai-cmpl{color:var(--v)!important;font-weight:700;}
 /* Ambient macro-recording banner — takes over the whole suggestion ribbon
    (same spot the password-chip / symbols-number-row exclusive modes already
@@ -2954,6 +3071,126 @@ let altLock=false;   // sticky alt (double-tap alt) — type several numbers/sym
 
 /* ── bridge ──────────────────────────────────────── */
 const bridge=window.AndroidBridge||null;
+/* FIX-CRASHES F1c — until now there was NO global error handling anywhere in
+   this file: window.onerror had zero hits. Combined with every
+   evaluateJavascript() call site passing a null ResultCallback, that meant a
+   JS exception was discarded twice over and the host could not tell a keyboard
+   that had failed to draw from a healthy one. These two listeners are the
+   reporting channel; they deliberately only RECORD (see reportJsError's kdoc)
+   — escalation belongs to reportBootFailure, which knows the build actually
+   failed. Both are wrapped so a broken bridge can never turn an error report
+   into a second error. */
+addEventListener('error',e=>{
+  try{ if(bridge&&bridge.reportJsError)
+    bridge.reportJsError('window.onerror', String((e&&e.error&&e.error.stack)||(e&&e.message)||e)); }catch(_){}
+});
+addEventListener('unhandledrejection',e=>{
+  try{ if(bridge&&bridge.reportJsError)
+    bridge.reportJsError('unhandledrejection', String((e&&e.reason&&e.reason.stack)||(e&&e.reason)||e)); }catch(_){}
+});
+
+/* ── HEALTH-RECOVERY H1 — the un-gated "I drew a keyboard" signal ──
+   Separate from _metric('ready'), which stays debug-only on BOTH sides
+   (CFG.debugMetrics here, BuildConfig.CLACKPAD_DEBUG_METRICS in Kotlin) and so
+   simply does not exist in the release the owner runs — which is precisely why
+   a keyboard that failed to draw looked identical to one that worked. This one
+   always fires, and it fires on EVERY render rather than once per page, because
+   the native watchdog is re-armed on every rebuild and needs a fresh answer
+   each time. */
+function _kbBoardBuilt(){
+  try{
+    var pk=document.getElementById('portkb');
+    if(!(pk&&pk.firstElementChild)) return false;
+    /* A CONTAINER is not a keyboard, and this is the difference every caller
+       depends on. buildPortrait() empties #portkb and appends its .cpfit/.cpkb
+       wrapper within its first dozen statements — long before a single key
+       exists — so `firstElementChild` alone is already true for a build that
+       threw halfway and left an empty box on screen.
+       The honest question is therefore "is a real KEY attached under #portkb
+       right now?", and the only thing that can answer it is the LIVE DOM.
+       keyReg cannot, in two separate ways:
+         • keyReg is not the board. buildLandPort() and buildLandPortLinear()
+           clear keyReg and push one entry per key while building into a
+           DETACHED node (the FIX-CRASHES F2 transform), swapping it into
+           #portkb only at the very end — so mid-build keyReg counts keys that
+           are NOT on screen, while the PREVIOUS board is the one the user can
+           actually press. Measured, not reasoned: a fault injected into
+           mkLPKey after 8 keys takes keyReg from 26 to 8 while all 30 keys of
+           the previous board are still attached under #portkb.
+         • keyReg holds CHARACTER keys only. mkCPkey() and mkLPKey() both push
+           inside `if(!fn&&p)`, so space, backspace, enter, shift and the mode
+           toggles are absent (the space-bar tap handler further down says so in
+           as many words). A board built entirely from function keys —
+           reachable through a custom rowItems / custom_grid with no character
+           keys — is still a board the user is looking at, and counting keyReg
+           would call it "no keyboard" and walk the ready ladder down to the
+           lifeboat underneath a working one.
+       .cpk is portrait's key class (mkCPkey), .cpnk the numpad's, .lport-key
+       both landscape builders' (mkLPKey). Class selectors match whole tokens,
+       so `.cpk` cannot be satisfied by the `.cpkb` wrapper, and a detached
+       node is by definition not a descendant of #portkb. */
+    return !!pk.querySelector('.cpk,.cpnk,.lport-key');
+  }catch(e){
+    /* Cannot inspect the DOM at all — say "built" rather than condemn a keyboard
+       we are simply unable to look at. A false NOT-ready costs a happy user a
+       rebuild; that trade is the wrong way round. Logged, never silent. */
+    console.error('_kbBoardBuilt could not inspect #portkb:',e);
+    return true;
+  }
+}
+
+/* HEALTH-RECOVERY H1b — how a build failure during a ROUTINE config push is
+   reported, and the one place that decides whether it is worth a teardown.
+
+   applyConfig() runs many times in a normal session (ambient-light glyph
+   brightness, a Settings change, a permission grant). A throw inside the
+   rebuild it does can land on either side of buildPortrait()'s
+   `host.innerHTML=''`, and those two outcomes are NOT the same event:
+
+     • keys still on screen  → the user is typing on a working board this very
+       second. It shows the previous configuration rather than the new one, so
+       it is worth RECORDING, but tearing it down would take a keyboard away
+       from someone who has one. reportJsError() is the record-only channel and
+       explicitly never escalates (see its kdoc on the Kotlin side).
+     • no keys on screen     → there is nothing to type on. reportBootFailure()
+       retires the WebView and raises the pure-Kotlin lifeboat, which is
+       strictly better than an empty box.
+
+   Escalating unconditionally is what makes this dangerous rather than merely
+   noisy: on the Kotlin side reportBootFailure() calls activateFallbackKeyboard(),
+   which nulls mainView, so the next field focus rebuilds, re-applies the same
+   bad config, throws again and drops again — a flip-flop on every field focus
+   for the rest of the session, from one persisted bad setting. */
+function _reportBuildFault(stage,e){
+  try{
+    var detail=String((e&&e.stack)||e);
+    if(_kbBoardBuilt()){
+      if(bridge&&bridge.reportJsError) bridge.reportJsError('build_failed_'+stage, detail);
+    } else if(bridge&&bridge.reportBootFailure){
+      bridge.reportBootFailure(stage, detail);
+    }
+  }catch(e2){
+    /* An error REPORT must never raise a second error — this runs from a catch
+       block whose whole job is to keep a working keyboard on screen. But it does
+       not get to be silent either: without this line a broken bridge would make
+       every build fault vanish with no trace anywhere, which is the exact class
+       of invisible failure this package exists to end. console.error is itself
+       wrapped because a console shim is one of the things that can be broken. */
+    try{ console.error('_reportBuildFault('+stage+') could not report:',e2); }catch(_){}
+  }
+}
+function _kbReady(mode){
+  try{ if(bridge&&bridge.keyboardReady) bridge.keyboardReady(String(mode||'')); }
+  catch(e){ console.error('keyboardReady bridge call failed:',e); }
+}
+/* Answer to a native re-ask (HorizKeebService.onReadyTimeout rung 1). The point
+   of the re-ask is to be free: it renders nothing, rebuilds nothing, and only
+   answers when there is genuinely a board in #portkb — "the script is alive" is
+   not the claim being made, "there is a keyboard on screen" is. A page that has
+   not finished loading has no such function yet and the `typeof` guard on the
+   Kotlin side makes the call a silent no-op. */
+function _kbReadyPing(){ if(_kbBoardBuilt()) _kbReady(portMode?'port':'landport'); }
+window._kbReadyPing=_kbReadyPing;
 
 /* ── P2.1 — private/incognito field gate ────────────
    Pushed from Kotlin (HorizKeebService.onStartInputView → jsCall("setPrivateMode",…),
@@ -2967,6 +3204,19 @@ const bridge=window.AndroidBridge||null;
    — see HorizKeebService's currentPrivateMode checks). Clipboard-capture gating is
    a Kotlin-only concern (P2.2) and deliberately NOT handled here. */
 let PRIVATE_MODE=false;
+/* True only inside the Settings/Dictionary "live preview" — a narrow embedded
+   box, nowhere near a real keyboard's width, loaded with &preview=1 (see the
+   mode-wiring IIFE below). PreviewBridge already no-ops every tools-panel
+   action (clipHistory/gifList/insertGif/insertSignature/recognizeInk all
+   return empty or do nothing — see PreviewBridge.kt), so the panel was never
+   actually usable there; it was just reachable, which meant a real coverflow
+   (built assuming a full keyboard's width) got squeezed into a box a few
+   hundred px wide with almost no room for its own edge padding — that's the
+   clipped-card-jammed-against-the-wall look reported against the Clipboard
+   tab. Gating the panel shut in preview mode removes a broken-looking,
+   already-nonfunctional surface instead of trying to make coverflow math work
+   at an arbitrary, much narrower width it was never designed for. */
+let PREVIEW_MODE=false;
 function applyPrivateModeUi(){
   document.body.classList.toggle('bb-private-mode', PRIVATE_MODE);
   const badge=document.getElementById('bbprivate');
@@ -3055,6 +3305,9 @@ function motionReduced(){ return OS_REDUCED_MOTION || !!CFG.reducedMotion; }
 function applyReducedMotionState(){
   document.documentElement.classList.toggle('reduce-motion', motionReduced());
   if(motionReduced() && chinTipTimer){ clearInterval(chinTipTimer); chinTipTimer=null; }
+  // Same contract for the Define tab's drift field: the words stay where they
+  // are (startDefineDrift already laid them out), the loop just stops.
+  if(motionReduced()) stopDefineDrift();
   if(typeof updateCapsBar==='function') updateCapsBar();   // re-evaluate the inline-styled battery pulse
 }
 function setReducedMotion(on){
@@ -3316,7 +3569,7 @@ const SYMBOL_CATS=[
   {name:'Currency', chars:('$ ¢ £ € ¥ ₹ ₽ ₩ ₿ ₪ ₫ ₴ ₦ ₱ ₡ ₲ ₵ ₸ ₺ ₼ ₾ ₭ ₮ ₥ ₠ ₧ ₨ ₣ ₤ ৳ ฿ ﷼ ¤ ƒ 元 円 圓 ₰ ℳ').split(' ')},
   {name:'Math',     chars:('+ − × ÷ = ≠ ± ∓ ≈ ≅ ≡ ∝ ≤ ≥ ≪ ≫ ∞ ∑ ∏ ∫ ∮ √ ∛ ∜ ∂ ∇ ∆ ° ′ ″ π µ ∈ ∉ ∋ ∪ ∩ ⊂ ⊃ ⊆ ⊇ ∀ ∃ ∄ ∧ ∨ ¬ ⊕ ⊗ ⋅ ∘ ∅ ℝ ℤ ℕ ℚ ℂ').split(' ')},
   {name:'Arrows',   chars:('← → ↑ ↓ ↔ ↕ ↖ ↗ ↘ ↙ ⇐ ⇒ ⇑ ⇓ ⇔ ⇕ ↩ ↪ ↺ ↻ ⤴ ⤵ ➜ ➤ ➔ ⟶ ⟵ » « ‹ › ▲ ▼ ◀ ▶').split(' ')},
-  {name:'Punct',    chars:('… — – ‑ • · ‣ ⁃ ¶ § † ‡ ※ ‽ ¿ ¡ ‘ ’ “ ” „ ‚ « » ‹ › ⟨ ⟩ ⸢ ⸣ ⁝ ⁞ ‖ ⌇').split(' ')},
+  {name:'Punctuation', chars:('… — – ‑ • · ‣ ⁃ ¶ § † ‡ ※ ‽ ¿ ¡ ‘ ’ “ ” „ ‚ « » ‹ › ⟨ ⟩ ⸢ ⸣ ⁝ ⁞ ‖ ⌇').split(' ')},
   {name:'Brackets', chars:('( ) [ ] { } ⟨ ⟩ ⌈ ⌉ ⌊ ⌋ 「 」 『 』 【 】 〔 〕 〈 〉 ﹙ ﹚ ⦃ ⦄ ⟦ ⟧').split(' ')},
   {name:'Greek',    chars:('α β γ δ ε ζ η θ ι κ λ μ ν ξ ο π ρ σ ς τ υ φ χ ψ ω Α Β Γ Δ Ε Ζ Η Θ Λ Ξ Π Σ Φ Ψ Ω').split(' ')},
   {name:'Numbers',  chars:('½ ⅓ ⅔ ¼ ¾ ⅕ ⅛ ⅜ ⅝ ⅞ ⁰ ¹ ² ³ ⁴ ⁵ ⁶ ⁷ ⁸ ⁹ ⁺ ⁻ ⁼ ⁽ ⁾ ₀ ₁ ₂ ₃ ₄ ₅ ₆ ₇ ₈ ₉ ① ② ③ ④ ⑤ Ⅰ Ⅱ Ⅲ Ⅳ Ⅴ Ⅹ').split(' ')},
@@ -3380,10 +3633,10 @@ const EMOJI_CATS=[
   {ic:'👍',list:("👍 👎 👌 🤌 🤏 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ 👋 🤚 🖐️ ✋ 🖖 👏 🙌 🙏 🤝 💪 🦾 👀 🫶 ❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💔 💯 ✨").split(' ')},
   {ic:'🐱',list:("🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🐤 🦄 🐴 🦋 🐌 🐝 🐢 🐙 🐬 🐳 🐟 🌵 🌲 🌴 🌸 🌺 🌻 🌹 🍀 🍁").split(' ')},
   {ic:'🍔',list:("🍏 🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🫐 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🥑 🍔 🍟 🍕 🌭 🥪 🌮 🌯 🍜 🍝 🍣 🍦 🍩 🍪 🎂 🍰 🍫 🍬 🍭 ☕ 🍺").split(' ')},
-  {ic:'⚽',list:("⚽ 🏀 🏈 ⚾ 🎾 🏐 🏉 🎱 🏓 🏸 🥅 🏒 🏑 🏏 ⛳ 🏹 🎣 🥊 🥋 🎽 ⛸️ 🛹 🎿 🏂 🏋️ 🤸 ⛹️ 🚴 🏆 🥇 🥈 🥉 🎮 🎲 🎯 🎸 🎺 🎮").split(' ')},
+  {ic:'⚽',list:("⚽ 🏀 🏈 ⚾ 🎾 🏐 🏉 🎱 🏓 🏸 🥅 🏒 🏑 🏏 ⛳ 🏹 🎣 🥊 🥋 🎽 ⛸️ 🛹 🎿 🏂 🏋️ 🤸 ⛹️ 🚴 🏆 🥇 🥈 🥉 🎮 🎲 🎯 🎸 🎺 🎳").split(' ')},
   {ic:'✈️',list:("🚗 🚕 🚙 🚌 🚓 🚑 🚒 🚜 🏍️ 🚲 ✈️ 🚀 🛸 🚁 ⛵ 🚤 🛳️ ⚓ 🚦 🗺️ 🗽 🗼 🏰 🎡 🎢 🎠 🏖️ 🏝️ 🏔️ 🌋 🗻 🏕️ 🌅 🌄 🌇 🌃 🌉 🌌").split(' ')},
   {ic:'💡',list:("⌚ 📱 💻 ⌨️ 🖥️ 🖨️ 🖱️ 💽 💾 📷 📸 🎥 📺 📻 🎙️ ⏰ 💡 🔦 🔋 🔌 💵 💰 🛒 🔧 🔨 🧰 🔑 🔒 📌 📎 ✂️ 📝 📚 📖 ✏️ 🖊️ 📅 📦").split(' ')},
-  {ic:'❤️',list:("❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 ✅ ❌ ⭐ 🌟 🔥 💥 💫 ⚡ ☀️ 🌙 ⭐ ♻️ ✔️ ➕ ➖ ❓ ❗ 💲 🔔 🎵").split(' ')},
+  {ic:'❤️',list:("❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 ✅ ❌ ⭐ 🌟 🔥 💥 💫 ⚡ ☀️ 🌙 🌠 ♻️ ✔️ ➕ ➖ ❓ ❗ 💲 🔔 🎵").split(' ')},
   {ic:'🚩',list:("🚩 🏁 🏳️ 🏴 🏳️‍🌈 🇺🇸 🇬🇧 🇨🇦 🇮🇳 🇯🇵 🇰🇷 🇨🇳 🇫🇷 🇩🇪 🇮🇹 🇪🇸 🇧🇷 🇲🇽 🇦🇺 🇷🇺 🇿🇦 🇳🇬 🇪🇬 🇸🇦 🇦🇪 🇸🇬 🇮🇩 🇹🇭").split(' ')}
 ];
 /* P4.1 — human-readable names for the EMOJI_CATS above, same order, used only
@@ -3501,7 +3754,8 @@ const EMOJI_KW_RAW=(
 "🇮🇹 italy|🇪🇸 spain|🇧🇷 brazil|🇲🇽 mexico|"+
 "🇦🇺 australia|🇷🇺 russia|🇿🇦 south africa|🇳🇬 nigeria|"+
 "🇪🇬 egypt|🇸🇦 saudi arabia|🇦🇪 uae emirates|🇸🇬 singapore|"+
-"🇮🇩 indonesia|🇹🇭 thailand").split("|");
+"🇮🇩 indonesia|🇹🇭 thailand|"+
+"🎳 bowling|🌠 shooting star wish").split("|");
 /* emoji → keyword string, built once from the table above. */
 const EMOJI_KW=(function(){
   const m=Object.create(null);
@@ -3737,7 +3991,7 @@ function validateCustomGrid(rows){
     }
   }
   const missing=[]; for(let i=0;i<26;i++){ const L=String.fromCharCode(65+i); if(!seen[L]) missing.push(L); }
-  if(missing.length) return {ok:false, reason:`${missing.length} letters unplaced: ${missing.join(',')}`, missing};
+  if(missing.length) return {ok:false, reason:`${missing.length} letter${missing.length===1?'':'s'} unplaced: ${missing.join(',')}`, missing};
   return {ok:true, missing:[]};
 }
 
@@ -4075,7 +4329,12 @@ let revealedRecoveryIds=new Set();
 let clipSearchQuery='', clipCategoryFilter='all', clipSearchKbOpen=false;
 let panelTab='clip';   // bottom panel tab: 'clip' (clipboard) | 'gif' (My GIFs)
 let aiBtnEl=null, aiTbEl=null, aiSheetEl=null, aiPending='', aiPendingTone='';
-let proofBtnEl=null;   // P6.2 — deterministic proofread button (shown only when the AI button isn't)
+let proofBtnEl=null;   // P6.2 — deterministic proofread chip (round 22: a labelled "Fix typos" pill, only while there is something to fix)
+let proofRibbonOrdinary=false;   // refreshSugg's last build was the ordinary candidate strip (the only mode the chip belongs to)
+let proofHidAny=false;           // hideBehindProofChip has a candidate withheld right now (so it must run again to restore it)
+const PROOF_CHIP_GAP=8;          // clear space between the last candidate and the chip (the fade in .cprbn.sc.proofing ends here)
+let proofBufFromStart=false;     // typedBuffer began at the very start of the field (see onCursorContext)
+let PROOF_FIELD={raw:false,caps:true};   // pushed per field start (setProofreadField): address/search box? field asked for capitals?
 let PORT_KB_EL=null;   // P6.4 — current portrait .cpkb element, cached by buildPortrait()
 let macroRecEl=null;   // ambient "still recording" badge, visible on the keyboard itself while typing (see startMacroRecording)
 let symBtn=null, emojiBtn=null, cursorBtn=null, altBtn=null, punctBtn=null;
@@ -4086,6 +4345,7 @@ const keyReg=[];
 /* ── runtime config ── */
 const CFG={
   debugMetrics:false, // P0.3 — mirrors BuildConfig.CLACKPAD_DEBUG_METRICS; not user-facing, no settings row
+  faultLandPort:false, // FIX-CRASHES F1 verify — debug-only buildLandPort fault injector; literal false in every release build
   colorway:'black',         // case + keys colorway (data-cw) — all-black default
   fretColorway:'silver',    // fret bars colorway (data-fret) — independent metal frets
   rails:false,
@@ -4156,7 +4416,6 @@ const CFG={
      none|volume|wordjump|undo|redo|copy|paste|selectall|hidekb|emoji|tools|onehand */
   gest2up:'volume', gest2down:'volume', gest2left:'wordjump', gest2right:'wordjump',
   gestPinchIn:'none', gestPinchOut:'none', gest3up:'none', gest3down:'none',        // two-finger swipe: vertical = volume, horizontal = jump caret by word
-  editIcon:true,             // P5.1 — small badge on the cursor pad that opens the editing-mode overlay (long-press the pad always works, badge on or off)
   ambientGlyph:false,        // ambient-light-reactive glyph brightness (sensor-driven)
   modSymbols:false,          // ctrl/alt labels: false = text, true = Mac glyphs ⌃/⌥
   keySound:'off',            // key click sound: 'off'|'clack'|'thock'|'tick'|'system'|'custom'
@@ -4211,7 +4470,7 @@ const CFG={
   chinStickers:[],           // emoji decorations on the chin: [{e,x,y,s,r}]
   chinEdit:false,            // true only in the Settings preview → stickers become draggable/resizable
   padTint:'',                // unified trackpad-surface + trackball-ring tint ('' = preset/default)
-  proUnlocked:false,         // $1 one-time Pro — removes the mdhv.xyz chin watermark
+  proUnlocked:false,         // $1 one-time Pro — removes the chin watermark
   aiAvailable:false,         // Phase 5 — on-device GenAI (Gemini Nano) usable on this device
   aiPredict:true,            // 5a — AI next-word augmentation (when available)
   aiComplete:false,          // 5c — sentence-complete chip (opt-in, default off)
@@ -4221,6 +4480,7 @@ const CFG={
   userWords:'',              // personal dictionary (comma list) — suggested, never auto-corrected
   noCorrect:'',              // exception list (comma list) — typed words autocorrect must leave alone
   lang2:'off',               // 6d — second language for dual suggestions ('off' or one of LANG2_CODES); dictionary is lazy-fetched, see loadLang2()
+  dictLang:'en',             // language the Dictionary tab looks words up in (one of ML_CODES). Deliberately NOT lang2 — see dictLang()
   snippets:[],               // 6b — [{k:'/addr',v:'…'}] text shortcuts, on-device only
   clipExpiry:'24h',          // P2.2 — clip-history retention window; enforcement is Kotlin-side (server-filtered), not read by JS logic today
   reducedMotion:false,       // P4.2 — manual "reduce motion" override; ORed with the live OS signal, see motionReduced()
@@ -4398,7 +4658,7 @@ function computeLayout(){
   BEZEL_Y = PUNC_Y + PUNC_ROW_H;
   KBH = BEZEL_Y + BEZEL + (chinShown() ? CFG.chinH : 0);
 }
-/* Free builds always carry the "mdhv.xyz" chin watermark; a one-time $1 Pro
+/* Free builds always carry the chin watermark; a one-time $1 Pro
    unlock removes it (then the chin is whatever the user configured). */
 function chinShown(){ return CFG.chin || !CFG.proUnlocked; }
 function chinLabel(){ return 'BALIGA'; }   // fixed, uppercase (editable later with Pro)
@@ -4761,7 +5021,14 @@ function padDialEnds(strip){
   strip.insertBefore(mk(lh),strip.firstChild);
   strip.appendChild(mk(rh));
 }
+/** Round 22 — builds the strip (refreshSuggBuild), then lets the "Fix typos" chip follow it: the chip belongs to
+ *  the ORDINARY candidate strip only, which refreshSuggBuild says by setting proofRibbonOrdinary. */
 function refreshSugg(){
+  proofRibbonOrdinary=false;
+  refreshSuggBuild();
+  syncProofChip();
+}
+function refreshSuggBuild(){
   if(CFG.chinMode==='word') updateChinWordDisplay();
   if(landPortActive){ updateLandStrip(); return; }
   if(!portMode||!ribbonEl) return;
@@ -4849,6 +5116,7 @@ function refreshSugg(){
   if(!CFG.codeMode && !cands.length){ ribbonEl.className='cprbn'; ribbonEl.style.display='flex'; maybeCompleteChip(); return; }
   // Scrolling strip. In code mode it leads with quick code symbols (6a).
   ribbonEl.className='cprbn sc';
+  proofRibbonOrdinary=!CFG.codeMode;   // round 22 — the ordinary candidate strip: where the "Fix typos" chip may sit
   if(CFG.codeMode){
     CODE_SYMS.forEach(s=>{
       const it=document.createElement('div'); it.className='cprbn-sc'; it.style.opacity='.92'; it.textContent=s;
@@ -5099,10 +5367,13 @@ const TYPO={teh:'the',adn:'and',hte:'the',taht:'that',wnat:'want',wiht:'with',
   recieve:'receive',seperate:'separate',definately:'definitely',occured:'occurred',
   untill:'until',becuase:'because',freind:'friend',thier:'their',alot:'a lot',
   tommorow:'tomorrow',wich:'which',youre:'you’re',dont:'don’t',cant:'can’t',
-  wont:'won’t',im:'I’m',ive:'I’ve',ill:'I’ll',doesnt:'doesn’t',didnt:'didn’t',
+  wont:'won’t',im:'I’m',ive:'I’ve',doesnt:'doesn’t',didnt:'didn’t',
   isnt:'isn’t',wasnt:'wasn’t',couldnt:'couldn’t',shouldnt:'shouldn’t',wouldnt:'wouldn’t',
-  thats:'that’s',whats:'what’s',lets:'let’s',gonna:'gonna',realy:'really',
-  becasue:'because',beleive:'believe',wierd:'weird',agian:'again',thnx:'thanks',
+  thats:'that’s',whats:'what’s',gonna:'gonna',realy:'really',
+  becasue:'because',beleive:'believe',wierd:'weird',agian:'again',
+  // Round 22: `ill` and `lets` are real words ("I feel ill", "she lets the dog out"), so they are NOT here any more: a context-free
+  // rewrite turned both into the contraction. They follow contractionCtxFix below. `thnx` left too: text-speak is the writer's
+  // register, never expanded (the native engine's rule since round 19).
   // Contractions — the apostrophe versions people expect (only forms that are NOT
   // themselves valid standalone words, so nothing common gets mangled).
   youll:'you’ll',youve:'you’ve',youd:'you’d',
@@ -5121,6 +5392,46 @@ const TYPO={teh:'the',adn:'and',hte:'the',taht:'that',wnat:'want',wiht:'with',
 // never be fixed. bestCorrection also scans these stems so a 1-edit adjacent slip
 // of one resolves to its apostrophe form ("doednt" -> "doesn't").
 const TYPO_KEYS=Object.keys(TYPO);
+/* Round 22 — the context-aware apostrophes the native engine has had since round 19 (ContractionPolicy.kt), for the two stems the
+   context-free map above used to rewrite wrongly. Counts from edited text: `ill` is the contraction 93 % of the time, so it is
+   rewritten unless the word before it announces the adjective; `lets` only after a word (or a sentence start) after which the
+   contraction is the reading at least 88 % of the time. Everything else the native engine does with context (`its`, `id`, `shed`,
+   `wed`, the noisy channel, the casing table) is native-only on purpose: see docs/PREDICTION_BENCHMARK.md R22. */
+const ILL_ADJECTIVE_AFTER=new Set(('was were is are am be been being become became becomes get gets got getting fell fall falls fallen falling '+
+  'felt feel feels feeling look looks looked looking seem seems seemed very too quite rather fairly somewhat a an the no any his her their my our '+
+  'your these those of to with for from by at in into out make makes made keep speak or not really still pretty bit mostly taken take took taking '+
+  'stay stays stayed staying remain remains remained remaining report reported').split(' '));
+const BE_WITHOUT_APOSTROPHE=new Set('im youre theyre hes shes thats whats theres heres whos isnt wasnt arent werent aint'.split(' '));
+const LETS_AFTER=new Set(['^','so','now','but','ok','on']);
+function isBeContraction(prev){
+  if(BE_WITHOUT_APOSTROPHE.has(prev)) return true;
+  return /['’](m|s|re)$/.test(prev)||/^(isn|wasn|aren|weren|ain)['’]t$/.test(prev);
+}
+/** [ctx] = {prev, prev2, sentenceStart} (lower-case words of the same sentence, "" when none): the contraction for `ill` / `lets`, or null. */
+function contractionCtxFix(w,ctx){
+  const key=ctx.sentenceStart?'^':(ctx.prev||'');
+  if(!key) return null;
+  if(w==='lets') return LETS_AFTER.has(key)?'let’s':null;
+  if(w!=='ill') return null;
+  const adj=ILL_ADJECTIVE_AFTER.has(key)||(key.length>4&&key.slice(-2)==='ly')||isBeContraction(key)||
+    (key==='so'&&!!ctx.prev2&&(ILL_ADJECTIVE_AFTER.has(ctx.prev2)||isBeContraction(ctx.prev2)));
+  return adj?null:'I’ll';
+}
+/** What surrounds the word just typed, read from the typed buffer [buf] (which ends with [w], the breaker not yet in it). */
+function wordCtxBefore(buf,w){
+  const pre=buf.slice(0,Math.max(0,buf.length-w.length)).toLowerCase();
+  const t=pre.replace(/[ \t ]+$/,'');
+  const sentenceStart=t===''||/[\n.!?]$/.test(t)||/[.!?]["'’)\]}]$/.test(t);
+  const last=function(s){                      // the word that ends at, or before, the end of s; also where it starts
+    let j=s.length, digit=false;
+    while(j>0&&!/[a-z'’]/.test(s[j-1])){ const c=s[j-1]; if(/[0-9]/.test(c)) digit=true; if(c==='.'||c==='!'||c==='?'||c==='\n') return ['',j]; j--; }
+    let i=j; while(i>0&&/[a-z'’]/.test(s[i-1])) i--;
+    return [(j>i&&!digit)?s.slice(i,j).replace(/’/g,"'"):'',i];
+  };
+  let prev='', prev2='';
+  if(!sentenceStart){ const a=last(t); prev=a[0]; if(prev) prev2=last(t.slice(0,a[1]))[0]; }
+  return {prev:prev,prev2:prev2,sentenceStart:sentenceStart};
+}
 /** Levenshtein distance between a and b, capped at maxd (returns maxd+1 if over).
    Banded DP with a per-row early-exit so most dictionary words bail in O(len). */
 function editDistCap(a,b,maxd){
@@ -5165,6 +5476,10 @@ function bestCorrection(w,maxd){
   // Contraction stems (doesnt, didnt, …): a 1-edit adjacent slip resolves to the
   // apostrophe form. The 1e9 sentinel rank keeps these out of the "common word"
   // fast-accept, so they only win on a genuine adjacent-key typo (via the adj gate).
+  // TYPO[k] below is safe unguarded — unlike correctionFor's TYPO[w] (see its
+  // hasOwnProperty comment), k here only ever comes from TYPO_KEYS itself
+  // (Object.keys(TYPO)), which can never yield an Object.prototype name like
+  // "constructor" in the first place.
   for(let ti=0;ti<TYPO_KEYS.length;ti++){
     const k=TYPO_KEYS[ti];
     if(k.length<3||k===w||Math.abs(k.length-w.length)>maxd) continue;
@@ -6042,6 +6357,295 @@ function lookupWord(raw){
   };
   return tryAt(0);
 }
+/* ── Multilingual dictionary & stroke order ───────────────────────────────────
+   Definitions for German, French, Italian, Spanish, Japanese, Korean, Chinese
+   and Arabic, plus KanjiVG stroke-order paths, from assets/mldict/ (generated by
+   scripts/build_multilang_dict.sh, shipped via the Shared-Libraries-asoc
+   submodule). Served over the same intercepted dict.clackpad.local host as the
+   English corpus, and just as fully on-device — nothing here touches a network.
+
+   LOOKUP AND STROKE DISPLAY ONLY. This is not an input method: Clackpad has no
+   composing-text pipeline (everything commits through commitText), so there is
+   deliberately no kana→kanji or pinyin→hanzi conversion anywhere in this block.
+
+   Sharding differs from the English defs/<a-z>.txt scheme because it has to.
+   There is no "first letter" in 日本語 or العربية, and one-shard-per-Unicode-block
+   is hopelessly uneven (CJK Unified Ideographs alone would be a single 4 MB
+   shard, defeating the point). Instead each language's headwords are sorted in
+   UTF-16 code-unit order and cut into CONTIGUOUS ~420 KB runs — the same
+   ballpark as the English shards — with index.json listing the first headword of
+   each. A lookup binary-searches that list and fetches exactly one shard, so the
+   cost of checking one word is unchanged from the English path.
+
+   UTF-16 code-unit order because JS `<`, JS Array#sort and Kotlin's
+   String.compareTo all already agree on it; the generator sorts the same way, so
+   the web and native lookups cannot disagree without anyone writing a collator.
+
+   Row format is the English one with a single appended field:
+     sense = pos \x1f gloss \x1f syn \x1f ant \x1f reading
+   `reading` is kana for Japanese, tone-marked pinyin for Chinese, empty
+   elsewhere. Appended, not inserted, so parseDefPayload keeps working verbatim. */
+/* [code, label shown on the chip (the language's own name), English name for
+   the accessibility label]. The chip shows 日本語 because that is what someone
+   scanning for Japanese looks for; the aria-label says "Japanese" because a
+   screen reader set to English cannot pronounce the native script. */
+const ML_LANGS=[['en','English','English'],['de','Deutsch','German'],['fr','Français','French'],
+                ['it','Italiano','Italian'],['es','Español','Spanish'],['ja','日本語','Japanese'],
+                ['ko','한국어','Korean'],['zh','中文','Chinese'],['ar','العربية','Arabic']];
+const ML_CODES=ML_LANGS.map(function(x){return x[0];});
+const _mlIndex={};                 // lang -> Promise<string[]> of shard boundaries
+const _mlShards=new Map();         // "lang/n" -> Promise<Map> (LRU, ML_MAX_SHARDS)
+const ML_MAX_SHARDS=3;
+
+function mlIndex(lang){
+  if(_mlIndex[lang]) return _mlIndex[lang];
+  _mlIndex[lang]=fetch('https://dict.clackpad.local/ml/'+lang+'/index.json')
+    .then(function(r){ if(!r.ok) throw new Error('ml index '+r.status); return r.json(); })
+    .then(function(j){ return (j&&j.bounds)||[]; })
+    .catch(function(){
+      // Same failure policy as defShard/loadFullDict: drop the rejected promise
+      // so the next lookup retries, rather than caching an empty index and
+      // reporting "no entry" for this language forever.
+      _mlIndex[lang]=null; return [];
+    });
+  return _mlIndex[lang];
+}
+
+/** Index of the shard that would hold `w`: the last boundary <= w. -1 when the
+ *  corpus is missing or w sorts before the first headword — both mean "no
+ *  entry", and clamping to 0 there would fetch 420 KB to learn nothing. */
+function mlShardFor(bounds,w){
+  if(!bounds.length||w<bounds[0]) return -1;
+  let lo=0,hi=bounds.length-1;
+  while(lo<hi){ const mid=(lo+hi+1)>>1; if(bounds[mid]<=w) lo=mid; else hi=mid-1; }
+  return lo;
+}
+
+function mlShard(lang,n){
+  const key=lang+'/'+n;
+  if(_mlShards.has(key)){ const m=_mlShards.get(key); _mlShards.delete(key); _mlShards.set(key,m); return m; }
+  const p=fetch('https://dict.clackpad.local/ml/'+lang+'/s'+String(n).padStart(2,'0')+'.txt')
+    .then(function(r){ if(!r.ok) throw new Error('ml shard '+r.status); return r.text(); })
+    .then(function(txt){
+      const m=new Map();
+      for(const line of txt.split('\n')){
+        const t=line.indexOf('\t');
+        if(t>0) m.set(line.slice(0,t), line.slice(t+1));
+      }
+      _mlShards.set(key,m);
+      while(_mlShards.size>ML_MAX_SHARDS) _mlShards.delete(_mlShards.keys().next().value);
+      return m;
+    }).catch(function(){ _mlShards.delete(key); return new Map(); });
+  _mlShards.set(key,p);
+  return p;
+}
+
+function mlRaw(lang,w){
+  return Promise.resolve(mlIndex(lang)).then(function(b){
+    const n=mlShardFor(b,w);
+    if(n<0) return null;
+    return Promise.resolve(mlShard(lang,n)).then(function(m){ return m.get(w)||null; });
+  });
+}
+
+/** Look `raw` up in `lang`. Resolves to {word,senses:[{pos,gloss,syn,ant,reading}]}
+ *  or null. Exactly ONE alias hop, as the English path does: alias rows point at
+ *  a real lemma by construction (kana→kanji, traditional→simplified), so a second
+ *  hop would mean a malformed corpus and risks a cycle.
+ *
+ *  Case handling is deliberately light — the query is tried verbatim BEFORE its
+ *  lowercased form, because German nouns are capitalised and stored that way.
+ *  For the uncased scripts the second attempt is a free miss on a loaded shard. */
+function mlLookup(raw,lang){
+  const q=String(raw||'').trim();
+  if(!q) return Promise.resolve(null);
+  const cands=q===q.toLowerCase()?[q]:[q,q.toLowerCase()];
+  const tryAt=function(i){
+    if(i>=cands.length) return Promise.resolve(null);
+    const c=cands[i];
+    return mlRaw(lang,c).then(function(p){
+      if(!p) return tryAt(i+1);
+      if(p.charAt(0)==='='){
+        const lem=p.slice(1);
+        return mlRaw(lang,lem).then(function(p2){
+          return (p2&&p2.charAt(0)!=='=') ? parseMlPayload(lem,p2) : tryAt(i+1);
+        });
+      }
+      return parseMlPayload(c,p);
+    });
+  };
+  return tryAt(0);
+}
+
+/** Like parseDefPayload but keeps field 4 (the reading). */
+function parseMlPayload(word,payload){
+  return { word:word, senses: payload.split('\x1e').map(function(sn){
+    const f=sn.split('\x1f');
+    return { pos:f[0]||'', gloss:f[1]||'',
+             syn:(f[2]||'').split(',').filter(Boolean),
+             ant:(f[3]||'').split(',').filter(Boolean),
+             reading:f[4]||'' };
+  }).filter(function(x){ return x.gloss; }) };
+}
+
+/** The active dictionary language.
+
+    A DISTINCT setting from CFG.lang2, deliberately. lang2 means "the other
+    language I TYPE in": it feeds WORDS2, autocorrect and the suggestion strip,
+    and its code list is the eleven space-delimited Latin-script languages that
+    glide typing can actually aim at. Dictionary language means "the language of
+    the word I am LOOKING UP", which is a different question with a different
+    answer — someone types English all day and looks up 漢字. Folding the two
+    together would either pour hanzi into the autocorrect word list (which would
+    wreck suggestions, since CJK has no spaces for the tokeniser to work with) or
+    restrict lookup to the Latin subset, and neither is acceptable. They are
+    independent on purpose; 'en' is the default and needs no corpus. */
+function dictLang(){
+  const c=CFG.dictLang;
+  return (c&&ML_CODES.indexOf(c)>=0)?c:'en';
+}
+
+/** Dispatcher every dictionary UI goes through: English keeps the WordNet path
+ *  (inflection peeling, alias rows, 78k headwords); everything else goes to the
+ *  bundled multilingual corpora. */
+function lookupAnyLang(word,lang){
+  const l=lang||dictLang();
+  return l==='en' ? lookupWord(word) : mlLookup(word,l);
+}
+
+/* ── Stroke order (KanjiVG, CC BY-SA 3.0) ─────────────────────────────────────
+   Per character, the ordered SVG path `d` attributes on KanjiVG's 109x109
+   canvas. Sharded and fetched exactly like the dictionaries above.
+
+   Coverage is Japanese kanji (6,703 characters). Chinese hanzi resolve only
+   where the character is ALSO a Japanese kanji — about 42% of CC-CEDICT's
+   single-character headwords. That gap is a licensing outcome, not an oversight:
+   makemeahanzi, the usual simplified-Chinese stroke source, is Arphic Public
+   Licence and cannot ship inside a proprietary APK (see NOTICE.md). Callers must
+   handle null by saying so, never by implying the character has no strokes. */
+function mlStrokes(ch){
+  if(!ch) return Promise.resolve(null);
+  return mlRaw('stroke',ch).then(function(p){
+    if(!p) return null;
+    const paths=p.split('\x1f').filter(Boolean);
+    return paths.length?paths:null;
+  });
+}
+const ML_STROKE_VIEWBOX=109;
+
+/* Per-screen data attribution.
+
+   EDRDG's licence is explicit that an on-screen dictionary display must carry
+   the acknowledgement on EACH screen, not only in an About page ("the
+   acknowledgement must be made on each screen display, e.g. in the form of a
+   message at the foot of the screen"). JMdict is the one that demands it, but
+   every corpus here is CC BY-SA and wants attribution anyway, so each language
+   names its source rather than special-casing Japanese. The full licence texts
+   live in NOTICE.md and in Config -> About -> Licenses & Attribution. */
+const ML_SOURCES={
+  en:'WordNet 3.0 · Princeton University',
+  ja:'JMdict · EDRDG · CC BY-SA 4.0',
+  zh:'CC-CEDICT · MDBG · CC BY-SA 4.0',
+  de:'Wiktionary via Wiktextract · CC BY-SA 4.0',
+  fr:'Wiktionary via Wiktextract · CC BY-SA 4.0',
+  it:'Wiktionary via Wiktextract · CC BY-SA 4.0',
+  es:'Wiktionary via Wiktextract · CC BY-SA 4.0',
+  ko:'Wiktionary via Wiktextract · CC BY-SA 4.0',
+  ar:'Wiktionary via Wiktextract · CC BY-SA 4.0'
+};
+const ML_STROKE_SOURCE='Stroke order: KanjiVG · Ulrich Apel · CC BY-SA 3.0';
+
+/** Append the source line for `lang` (and, when strokes were drawn, KanjiVG's)
+ *  to the foot of a results pane. */
+function appendAttribution(host,lang,hadStrokes){
+  const a=document.createElement('div');
+  a.className='cpdef-attrib';
+  a.textContent=ML_SOURCES[lang]||'';
+  if(hadStrokes) a.textContent+=' · '+ML_STROKE_SOURCE;
+  host.appendChild(a);
+}
+
+/** True for characters we might plausibly have stroke data for: CJK ideographs
+ *  (and the compatibility block). Kana and Hangul are deliberately excluded --
+ *  KanjiVG does carry a few kana glyphs, but "stroke order" as a feature is
+ *  about the ideographs, and offering it for ひ would be noise. */
+function isIdeograph(ch){
+  const c=ch.codePointAt(0);
+  return (c>=0x4E00&&c<=0x9FFF)||(c>=0x3400&&c<=0x4DBF)||(c>=0xF900&&c<=0xFAFF);
+}
+
+/** Render stroke order for every ideograph in `word` into `host`.
+ *
+ *  A word is often several characters (漢字 is two), and the useful thing is a
+ *  diagram per character, in order. Each is fetched independently; a character
+ *  with no bundled data gets an explicit note rather than silently nothing, so
+ *  the Chinese coverage gap is visible instead of looking like a bug. */
+function renderStrokes(host,word){
+  const chars=Array.from(String(word||'')).filter(isIdeograph).slice(0,4);
+  if(!chars.length) return false;
+  chars.forEach(function(ch){
+    const slot=document.createElement('div');
+    host.appendChild(slot);
+    mlStrokes(ch).then(function(paths){
+      if(!slot.isConnected) return;
+      if(!paths){
+        const n=document.createElement('div');
+        n.className='cpstroke-none';
+        n.textContent='No stroke data for '+ch;
+        slot.appendChild(n);
+        return;
+      }
+      slot.appendChild(strokeDiagram(paths));
+    });
+  });
+  return true;
+}
+
+/** Build the stroke diagram for one character.
+
+    Animated by default: each stroke is drawn by animating its own dash offset,
+    staggered so they appear in writing order — which is the entire point, since
+    KanjiVG's paths are already ordered. Under reduced motion the same SVG
+    renders as a STATIC numbered diagram instead (every stroke drawn, each
+    labelled with its order), so the information survives without any motion.
+    That respects motionReduced() the way the rest of the keyboard does rather
+    than merely disabling the animation and leaving a blank box. */
+function strokeDiagram(paths){
+  const NS='http://www.w3.org/2000/svg';
+  const svg=document.createElementNS(NS,'svg');
+  svg.setAttribute('viewBox','0 0 '+ML_STROKE_VIEWBOX+' '+ML_STROKE_VIEWBOX);
+  svg.setAttribute('class','cpstroke');
+  const still=motionReduced();
+  // Faint full glyph underneath, so the character stays readable while the
+  // strokes draw over it.
+  paths.forEach(function(d){
+    const g=document.createElementNS(NS,'path');
+    g.setAttribute('d',d); g.setAttribute('class','cpstroke-ghost');
+    svg.appendChild(g);
+  });
+  paths.forEach(function(d,i){
+    const p=document.createElementNS(NS,'path');
+    p.setAttribute('d',d); p.setAttribute('class','cpstroke-ink');
+    if(!still){
+      p.style.animation='cpstrokedraw .5s linear forwards';
+      p.style.animationDelay=(i*0.42)+'s';
+    }
+    svg.appendChild(p);
+  });
+  if(still){
+    // Numbered diagram: label each stroke at its start point (the first
+    // coordinate pair of the path's opening moveto).
+    paths.forEach(function(d,i){
+      const m=d.match(/^[Mm]\s*(-?[\d.]+)[,\s]+(-?[\d.]+)/);
+      if(!m) return;
+      const t=document.createElementNS(NS,'text');
+      t.setAttribute('x',m[1]); t.setAttribute('y',m[2]);
+      t.setAttribute('class','cpstroke-num'); t.textContent=String(i+1);
+      svg.appendChild(t);
+    });
+  }
+  return svg;
+}
 /* ── Dictionary sheet UI ───────────────────────────────────────────────────────
    Opened by long-pressing a suggestion chip, or from the Dictionary tools tab.
    Tapping a synonym swaps it for the word currently being typed, which is the
@@ -6580,7 +7184,7 @@ function multiAdjFix(w){
  *   balanced    — + a single confident edit (close, common, or a fat-finger slip)
  *   aggressive  — + two-edit fixes toward reasonably common words
  */
-function correctionFor(w){
+function correctionFor(w,ctx){
   // Personal exception list: words autocorrect must never touch (names, slang,
   // project jargon the user actually types on purpose).
   if(typeof NO_CORRECT!=='undefined'&&NO_CORRECT.has(w)) return null;
@@ -6592,7 +7196,16 @@ function correctionFor(w){
   // valid in the active second language is a real word here, full stop — never
   // run it through the TYPO map or edit-distance matching against English.
   if(WORDS2_SET.has(w)) return null;
-  if(TYPO[w]) return TYPO[w];
+  // hasOwnProperty guard, not a plain TYPO[w] truthiness check: TYPO is an
+  // object literal, so an unguarded lookup resolves Object.prototype's own
+  // members for a word that happens to share their name — "constructor",
+  // "toString", "hasOwnProperty", "valueOf", "__proto__" and friends — to
+  // that FUNCTION, which is truthy, so it would fall straight through as the
+  // "correction" and end up committed into the user's text via the bridge
+  // (which stringifies it as e.g. "function Object() { [native code] }").
+  if(Object.prototype.hasOwnProperty.call(TYPO,w)) return TYPO[w];
+  // Round 22: `ill` and `lets` are real words; with no context to read they stay as typed (see contractionCtxFix).
+  if(w==='ill'||w==='lets') return ctx?contractionCtxFix(w,ctx):null;
   const strength=CFG.acStrength||'balanced';
   if(strength==='gentle') return null;
   // Never "correct" a word that's already in the dictionary, and leave very short
@@ -6615,7 +7228,7 @@ function autocorrectWord(){
   acChoice=null; glideChoice=null;            // any fresh word finalising closes the previous choice
   if(!CFG.autocorrect) return;
   const w=curWord; if(!w||w.length<2||!/^[a-z]+$/.test(w)) return;
-  const fix=correctionFor(w);
+  const fix=correctionFor(w,wordCtxBefore(typedBuffer,w));
   if(!fix||fix===w) return;
   // Preserve the casing the user ACTUALLY typed (curWord is lower-cased, so read
   // the original from the buffer). Fixes losing the auto-capital at sentence
@@ -6750,9 +7363,10 @@ const WORD_END_PUNCT=new Set([',','.','!','?',':',';']);
 /* ── Phase 5 — on-device AI (Gemini Nano via ML Kit) ───────────────── */
 const AI_ICON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.1 5.4 5.4 2.1-5.4 2.1L12 17.5l-2.1-5.4L4.5 10l5.4-2.1z"/><path d="M18.5 14.5l.9 2.3 2.3.9-2.3.9-.9 2.3-.9-2.3-2.3-.9 2.3-.9z"/></svg>';
 const AI_TONES=[['rephrase','Rephrase'],['shorten','Shorten'],['formal','Formal'],['casual','Casual'],['grammar','Fix grammar']];
-// P6.2 — a plain checkmark, deliberately NOT the ✦ AI sparkle: this button
-// runs zero ML, so it shouldn't visually imply the on-device model is doing it.
-const PROOF_ICON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.2l-3.5-3.5L4 14.2l5 5 11-11-1.5-1.5z"/></svg>';
+// P6.2 — the deterministic proofread chip runs zero ML, so it deliberately does NOT wear the ✦ AI sparkle. Round 22:
+// it is also no longer a bare tick (nobody could tell what it did): a labelled pill, the same words the native
+// board's chip uses (StripChipMath.PROOFREAD_LABEL).
+const PROOF_LABEL='Fix typos';
 
 function buildAiUi(kb){
   // Small ✦ button at the right edge of the ribbon → toggles the tone toolbar.
@@ -6775,15 +7389,18 @@ function buildAiUi(kb){
   });
   kb.appendChild(aiTbEl);
 
-  // P6.2 — deterministic proofread button. Occupies the EXACT same slot as
-  // aiBtnEl (never shown at the same time — see updateAiUi() below) rather
+  // P6.2 — deterministic proofread chip. Occupies the same right-hand slot as
+  // aiBtnEl (never shown at the same time — see syncProofChip() below) rather
   // than adding a second permanent icon, so devices without Gemini Nano
   // still get one clear "check my text" affordance, and capable devices
   // aren't cluttered with two buttons that both end up fixing grammar.
-  proofBtnEl=document.createElement('div'); proofBtnEl.className='cpai-btn';
-  proofBtnEl.setAttribute('role','button'); proofBtnEl.setAttribute('aria-label','Proofread (on-device, no AI)');
-  proofBtnEl.style.cssText='top:'+(Math.round((SUGG_H-bs)/2))+'px;left:'+(KBW-bs-14)+'px;width:'+bs+'px;height:'+bs+'px;';
-  proofBtnEl.innerHTML=PROOF_ICON;
+  // Round 22: a LABELLED pill ("Fix typos", like the native board's chip) that is only up while
+  // proofreadWouldChange() says tapping it would change the text just typed — hidden otherwise.
+  proofBtnEl=document.createElement('div'); proofBtnEl.className='cpproof-btn';
+  proofBtnEl.setAttribute('role','button'); proofBtnEl.setAttribute('aria-label',PROOF_LABEL+' (on-device, no AI)');
+  proofBtnEl.textContent=PROOF_LABEL;
+  proofBtnEl.style.cssText='top:'+(Math.round((SUGG_H-bs)/2))+'px;right:14px;height:'+bs+'px;'+
+    'padding:0 '+Math.round(bs*0.36)+'px;font-size:'+Math.round(bs*0.56)+'px;';
   proofBtnEl.addEventListener('click',doDeterministicProofread);
   kb.appendChild(proofBtnEl);
 
@@ -6813,9 +7430,68 @@ function updateAiUi(){
   // flips async — see onAiSupport below), this hides itself in the same
   // updateAiUi() call that reveals aiBtnEl, so there's never a moment with
   // both buttons visible.
-  const proofOk=(CFG.localProofread!==false) && !CFG.aiAvailable && !PRIVATE_MODE;
-  if(proofBtnEl) proofBtnEl.style.display=proofOk?'flex':'none';
+  syncProofChip();
 }
+
+/** Round 22 / E — the one place that decides whether the "Fix typos" chip is up. Everything the native board's
+ *  chip needs, over the WebView's own state: the `proofread_on` setting (CFG.localProofread); not Private Mode /
+ *  a code field / an address-or-search box (setProofreadField); not when the AI toolbar owns the slot
+ *  (CFG.aiAvailable); only over the ordinary candidate strip (proofRibbonOrdinary: never over a pending
+ *  autocorrect/glide choice, the emoji / symbol / password / punctuation strips, a smart-action chip row or the
+ *  Complete chip); and only while proofProbe() says the text just typed HAS something to fix. No per-keystroke
+ *  InputConnection read: the probe runs over typedBuffer, the synchronous mirror every keystroke already keeps. */
+function proofChipWanted(){
+  if(!proofBtnEl||PRIVATE_MODE||CFG.aiAvailable||CFG.localProofread===false||CFG.codeMode||PROOF_FIELD.raw) return false;
+  if(!proofRibbonOrdinary) return false;
+  return proofProbe(typedBuffer,proofBufFromStart,undefined,PROOF_FIELD.caps&&CFG.autocap!==false);
+}
+function syncProofChip(){
+  if(!proofBtnEl) return;
+  const show=proofChipWanted();
+  proofBtnEl.style.display=show?'flex':'none';
+  if(ribbonEl){
+    ribbonEl.classList.toggle('proofing',show);
+    // the candidates fade out before the pill (see .cprbn.sc.proofing): pill width + its right margin
+    if(show) ribbonEl.style.setProperty('--proofw',((proofBtnEl.offsetWidth||0)+14)+'px');
+  }
+  hideBehindProofChip();
+}
+/** A candidate the chip would cut in half is not shown at all (the native board's rule, suggBehindChip), instead of
+ *  leaving a dim fragment of a word beside the chip. Re-run on every scroll of the strip (the candidates move) and
+ *  whenever the chip comes or goes; layout is not touched (visibility only), so nothing shifts when it toggles. */
+function hideBehindProofChip(){
+  if(!ribbonEl) return;
+  const show=!!proofBtnEl && proofBtnEl.style.display!=='none' && ribbonEl.classList.contains('proofing');
+  if(!show && !proofHidAny) return;
+  let chipLeft=Infinity, zoom=1;
+  if(show){
+    const cr=proofBtnEl.getBoundingClientRect();
+    zoom=proofBtnEl.offsetWidth?cr.width/proofBtnEl.offsetWidth:1;   // the zoom the keyboard is shown at
+    chipLeft=cr.left;
+  }
+  const kids=ribbonEl.children, items=[], els=[];
+  for(let i=0;i<kids.length;i++){
+    const it=kids[i];
+    if(it.classList.contains('spc')) continue;
+    const r=it.getBoundingClientRect();
+    const scale=it.offsetWidth?r.width/it.offsetWidth:1;      // zoom x dock magnification
+    items.push({right:r.right,padR:it.classList.contains('cprbn-sc')?22*scale:0});   // 22 = .cprbn-sc's side padding
+    els.push(it);
+  }
+  const flags=proofBehindChipFlags(items,chipLeft,PROOF_CHIP_GAP*zoom);
+  proofHidAny=false;
+  for(let i=0;i<els.length;i++){
+    els[i].style.visibility=flags[i]?'hidden':'';
+    if(flags[i]) proofHidAny=true;
+  }
+}
+/** Kotlin → JS, once per field start: is this an address / search / filter box the engine leaves exactly as
+ *  typed ([raw]), and did the field ask for automatic capitals ([caps])? Same two facts the native board's chip
+ *  gate uses (HorizKeebService.proofreadAllowedHere / proofreadCapitalises). */
+window.setProofreadField=function(raw,caps){
+  PROOF_FIELD={raw:raw===true||raw==='true',caps:!(caps===false||caps==='false')};
+  syncProofChip();
+};
 
 /** Ambient "still recording a macro" badge, at the OPPOSITE corner of the
  *  ribbon from the AI button. The Macros tab's own rec-live nav dot (see
@@ -7047,7 +7723,7 @@ function hideAiSheet(){ if(aiSheetEl){ aiSheetEl.classList.remove('show'); aiShe
  * ("3,000"), times ("12:30"), URLs, file paths, and emoticons; the
  * "wrong more often than right" bar isn't met, so it's left alone.
  */
-function deterministicProofread(text,isAttestedPair){
+function deterministicProofread(text,isAttestedPair,capitalise){
   const attested=isAttestedPair||(w=>vernAttested(w+' '+w));
   if(!text) return text;
   let out=text;
@@ -7055,15 +7731,60 @@ function deterministicProofread(text,isAttestedPair){
   let prev;
   do{ prev=out; out=out.replace(/\b(\w+)([ \t]+)\1\b/gi,(m,word)=>attested(word)?m:word); }while(out!==prev);
   out=out.replace(/[ \t]+([,.;:!?])/g,'$1');
-  if(!CFG.codeMode) out=out.replace(/(^\s*|[.!?]\s+)([a-z])/g,(m,p1,p2)=>p1+p2.toUpperCase());
+  // [capitalise] (round 22 — the native pass's own switch): false = leave sentence starts alone (a field that
+  // asked for no capitals, or the user's Auto-capitalise off). Omitted = the old behaviour (capitalise unless code).
+  if(!CFG.codeMode && capitalise!==false) out=out.replace(/(^\s*|[.!?]\s+)([a-z])/g,(m,p1,p2)=>p1+p2.toUpperCase());
   return out;
+}
+
+/* ── Round 22 / E — "would the Fix typos chip fix anything?" (the labelled chip's gate) ──────────────────────
+ * A port of VernacularGuard.proofreadWouldChange (Kotlin; the native board's chip probe), so the WebView strip
+ * offers its "Fix typos" chip under exactly the same rule: only while tapping it would CHANGE the text just typed
+ * (the very deterministicProofread above), hidden otherwise. [recent] is the tail of the text before the caret,
+ * the half-typed word already removed; [atFieldStart] is true when [recent] begins at the start of the field.
+ * Only the last PROOF_PROBE_TAIL characters are judged (the chip answers for what was JUST typed and withdraws a
+ * few words after the fault); when the window starts mid-text its first (possibly cut) word is dropped and an
+ * "A" put in front, so a window that begins mid-sentence is never reported as "needs a capital". Superset
+ * property: every rule is local and the window is cut at a word boundary, so anything reported here is a fault
+ * the full-text pass the tap runs finds too. */
+const PROOF_READ=100, PROOF_PROBE_TAIL=60;   // = NativeTypingEngine.CONTEXT_READ, VernacularGuard.PROBE_TAIL
+function proofreadWouldChange(recent,atFieldStart,isAttestedPair,capitalise){
+  if(!recent||!recent.trim()) return false;
+  let text=recent, fromStart=!!atFieldStart;
+  if(text.length>PROOF_PROBE_TAIL){ text=text.slice(text.length-PROOF_PROBE_TAIL); fromStart=false; }
+  if(!fromStart){
+    const cut=text.search(/\s/);
+    if(cut<0) return false;
+    text='A'+text.slice(cut);
+  }
+  return deterministicProofread(text,isAttestedPair,capitalise)!==text;
+}
+/** The chip's probe over the keyboard's own synchronous mirror of the text before the caret ([buffer], i.e.
+ *  typedBuffer): NO InputConnection read of its own. Mirrors what the native engine hands the same gate: the last
+ *  PROOF_READ characters, the half-typed word taken off the end (so the chip does not flicker mid-word).
+ *  [bufferFromStart] — the mirror began at the start of the field (see proofBufFromStart). */
+function proofProbe(buffer,bufferFromStart,isAttestedPair,capitalise){
+  const b=buffer||'';
+  const recent=b.slice(-PROOF_READ).replace(/[\p{L}'\u2019]+$/u,'');
+  return proofreadWouldChange(recent,!!bufferFromStart&&b.length<PROOF_READ,isAttestedPair,capitalise);
+}
+
+/** Which strip items the "Fix typos" chip would cut: the native board's suggBehindChip, over rendered pixels. [items]
+ *  is [{right,padR}] (an item's right edge and the padding after its text, both as rendered — after the dock
+ *  magnification's scale — in viewport px), [chipLeft] the chip's left edge (Infinity: no chip), [gap] the clear space
+ *  wanted between a candidate and the chip. An item whose TEXT would not end left of chipLeft-gap is withheld whole,
+ *  so the strip never shows a stray fragment of a glyph (a dim "th") beside the chip. */
+function proofBehindChipFlags(items,chipLeft,gap){
+  if(!(chipLeft<Infinity)) return items.map(()=>false);
+  const limit=chipLeft-gap;
+  return items.map(it=>(it.right-(it.padR||0))>limit);
 }
 
 function doDeterministicProofread(){
   if(PRIVATE_MODE) return;
   const text=aiContextText();
   if(!text) return;
-  const fixed=deterministicProofread(text);
+  const fixed=deterministicProofread(text,undefined,PROOF_FIELD.caps&&CFG.autocap!==false);
   aiPending=text;
   const changed=fixed!==text;
   // result='' (not null — null means "still thinking", which doesn't apply
@@ -7720,7 +8441,8 @@ function attachOrb(el){
   if(padMode) el.classList.add('padmode');
   // Resolve the bloom target lazily — padBloomEl is created later in buildPortrait,
   // so capturing it now would be null (that was why the full-keyboard bloom never showed).
-  const tgt=()=>padMode?el:padBloomEl;
+  const padOff=CFG.padBloom==='off';   // 'off' → no dot grid at all (no target to paint)
+  const tgt=()=>padOff?null:padMode?el:padBloomEl;
   function bloom(cx,cy){
     const target=tgt();
     if(!target||!rect||!rect.width) return;
@@ -7908,8 +8630,8 @@ function attachJoystick(el){
 }
 
 /* ── P5.1 — trackpad editing-mode overlay ───────────────────────────────
-   Entry points: long-press the pad (attachOrb/attachJoystick above) or tap
-   the pad's corner badge (buildPortrait, gated on CFG.editIcon). A bottom
+   Entry point: long-press the pad (attachOrb/attachJoystick above) — the
+   corner badge this comment used to also mention has been removed. A bottom
    sheet + dimmed scrim over the whole keyboard, NOT the same mechanism as
    the tools/clipboard panel (.cpclip) — kept fully separate so this can be
    opened/closed independent of panelTab/showClipboard's own state machine.
@@ -8324,7 +9046,10 @@ function typeChar(ch, forceUpper){
   const out=/[a-zA-Z]/.test(ch)?((forceUpper||shiftOn)?ch.toUpperCase():ch.toLowerCase()):ch;
   emitChar(out);
   typedBuffer+=out;
-  if(/[a-z]/i.test(out)) curWord+=out.toLowerCase(); else curWord='';
+  // See onLetter's matching comment: apostrophe must extend curWord, not
+  // reset it, or typing a contraction's ' mid-word (im → i'm) drops the
+  // word-so-far and the suggestion row/next correction only sees the tail.
+  if(/[a-zA-Z']/.test(out)) curWord+=out.toLowerCase(); else curWord='';
   shiftUsed=true;
   if(shiftOn&&!capsLock&&!shiftHeld) setShift(false);
   autoSpaceComma(out);
@@ -8697,6 +9422,9 @@ function onCursorContext(before){
   before = before || '';
   acChoice=null; glideChoice=null;   // caret moved; the pending choice no longer applies
   typedBuffer = before;
+  // Round 22 — Kotlin hands over up to 80 characters: fewer means that IS the whole text before the caret, so the
+  // "Fix typos" probe may treat its first word as a sentence start (see proofProbe / proofreadWouldChange).
+  proofBufFromStart = before.length < 80;
   const m = before.match(/[A-Za-z']+$/);
   curWord = m ? m[0].toLowerCase() : '';
   if(CFG.autocap && !capsLock){
@@ -8729,7 +9457,12 @@ function onLetter(k){
   // advance typedBuffer/curWord, so auto-cap's next check ran against a stale
   // buffer (missing everything typed since the last punctuation/space).
   typedBuffer+=out;
-  if(!altOn && /[a-z]/i.test(out)) curWord+=out.toLowerCase(); else curWord='';
+  // Apostrophe is a word character here (matches onCursorContext's
+  // /[A-Za-z']+$/ resync regex) — without this, typing the ' in a contraction
+  // (im → i'm) reset curWord to '' instead of extending it, so the suggestion
+  // row and any subsequent correction/replace lost track of the word being
+  // edited and only ever saw the fragment typed after the apostrophe.
+  if(!altOn && /[a-zA-Z']/.test(out)) curWord+=out.toLowerCase(); else curWord='';
   if(shiftOn&&!capsLock&&!shiftHeld) setShift(false);
   if(altOn&&!altLock) setAlt(false);
 }
@@ -9208,6 +9941,10 @@ function applyConfig(cfg){
   // closes it with no way back in until the user reopens it manually. Note
   // whether it was open first and restore it on the same tab afterward.
   const clipWasOpen=!!(clipPanelEl&&clipPanelEl.classList.contains('show'));
+  /* HEALTH-RECOVERY H1 — did this apply actually leave a keyboard on screen?
+     Only a "yes" may answer the native readiness watchdog at the end of this
+     function; a "no" must leave it running so it can recover. */
+  var _cfgBuildOk=true;
   if(portMode){
     computeLayout();
     // applyConfig() fires on every routine config push (ambient-light glyph
@@ -9220,11 +9957,46 @@ function applyConfig(cfg){
     // showing stale content for the rest of the session with no visible error
     // anywhere. Isolating just the rebuild means one bad build can't also take
     // down scalePortrait/refreshSugg/the tools-panel restore below with it.
-    try{ buildPortrait(); }catch(e){ console.error('buildPortrait failed, suggestion strip may be stale until the next rebuild:',e); }
+    //
+    // HEALTH-RECOVERY H1b — the consequence of a throw here depends entirely on
+    // whether keys survived it, so _reportBuildFault() looks before it escalates.
+    // Keys still on screen means the user is typing on a working (if stale)
+    // board, and that must be RECORDED rather than answered by retiring the
+    // whole keyboard: the exact "bad custom rowItems string" this comment names
+    // would otherwise throw on every routine push, and every one of those pushes
+    // would trade the user's working keyboard for the lifeboat. An empty board
+    // is a different event and does escalate — see _reportBuildFault.
+    try{ buildPortrait(); }
+    catch(e){
+      _cfgBuildOk=false;
+      console.error('buildPortrait failed, suggestion strip may be stale until the next rebuild:',e);
+      _reportBuildFault('port_config',e);
+    }
     scalePortrait(); refreshSugg();
     if(clipWasOpen) showClipboard();
   }
-  else if(landPortActive){ buildLandPort(); }
+  else if(landPortActive){
+    /* FIX-CRASHES F1b — same guard, same reasoning as the portrait rebuild a few
+       lines above. Everything after this point (updateSpaceGlyphs, applyTpLabels,
+       the numpad round-trip, the ready signal) MUST still run when the landscape
+       build fails: one throw here used to suppress all of it, including the only
+       signal anybody had that the keyboard had rendered at all. */
+    try{ buildLandPort(); }
+    catch(e){
+      _cfgBuildOk=false;
+      console.error('buildLandPort failed on config apply:',e);
+      try{ if(bridge&&bridge.reportBootFailure)
+        bridge.reportBootFailure('landport_config', String((e&&e.stack)||e)); }
+      catch(e2){ try{ console.error('could not report landport_config failure:',e2); }catch(_){} }
+    }
+  }
+  else {
+    /* Neither branch rebuilt anything this time round — which is also what
+       happens when a landscape build threw before it could set landPortActive,
+       i.e. exactly the reported failure. Fall back to asking the DOM whether a
+       board is actually there rather than assuming one is. */
+    _cfgBuildOk=_kbBoardBuilt();
+  }
   updateSpaceGlyphs();
   if(typeof window.applyTpLabels==='function') window.applyTpLabels();
   // Switch to/from the numpad as the focused field type changes (round-trip, so
@@ -9234,6 +10006,11 @@ function applyConfig(cfg){
   // P0.3 cold-start span: first successful config apply + render == "ready".
   // Kotlin owns the start timestamp (onCreateInputView); this just signals the end.
   if(!_readySignalled){ _readySignalled=true; _metric('ready',0); }
+  /* HEALTH-RECOVERY H1 — the release-build readiness answer, LAST statement of
+     this function so everything above has had its chance to throw first. Unlike
+     _readySignalled above this is deliberately NOT once-only: the native
+     watchdog re-arms on every rebuild and needs a fresh answer each time. */
+  if(_cfgBuildOk) _kbReady(portMode?'port':'landport');
 }
 let _readySignalled=false;
 /** Called by the service when a field (re)gains focus — clear the local typing
@@ -9800,7 +10577,7 @@ function buildPortrait(){
   ribbonEl.setAttribute('aria-label','suggestions');
   ribbonEl.style.cssText='left:0;top:0;width:'+KBW+'px;height:'+SUGG_H+'px;';
   ribbonEl.style.display='none';
-  ribbonEl.addEventListener('scroll',()=>applyMag(ribbonEl),{passive:true});
+  ribbonEl.addEventListener('scroll',()=>{ applyMag(ribbonEl); hideBehindProofChip(); },{passive:true});
   kb.appendChild(ribbonEl);
 
   // When the pad's pop-out clearance floor (MIN_POP_CLEARANCE, computeLayout)
@@ -9869,6 +10646,19 @@ function buildPortrait(){
   // regardless of what was open last. Row default's 5th slot; still a
   // drag-in-either-direction swap with 'hand' via Settings ▸ Trackpad Row.
   const clipDirectBtn=mkFicon(IC.clip,()=>{ panelTab='clip'; showClipboard(); },'clipboard');
+  // Same "direct jump" idiom as clipDirectBtn above, one per remaining
+  // tools-panel-nav tab (see NAV_TABS in buildClipboard) — added so every
+  // action the tools panel offers is available as its own Trackpad Row tile
+  // via Settings ▸ Trackpad Row editor, not just Clipboard.
+  const gifDirectBtn=mkFicon('<span class="f123">GIF</span>',()=>{ panelTab='gif'; showClipboard(); },'GIFs');
+  const aiDirectBtn=mkFicon(IC.ai,()=>{ panelTab='ai'; showClipboard(); },'AI');
+  const xformDirectBtn=mkFicon('<span class="f123">Tt</span>',()=>{ panelTab='xform'; showClipboard(); },'Transform');
+  const macroDirectBtn=mkFicon('●',()=>{ panelTab='macro'; showClipboard(); },'Macros');
+  const stickerDirectBtn=mkFicon(IC.sticker,()=>{ panelTab='sticker'; showClipboard(); },'Stickers');
+  const voiceDirectBtn=mkFicon(IC.mic,()=>{ panelTab='voice'; showClipboard(); },'Voice');
+  const signDirectBtn=mkFicon(IC.pen,()=>{ panelTab='sign'; showClipboard(); },'Sign');
+  const pwgenDirectBtn=mkFicon('<span class="f123">ID</span>',()=>{ panelTab='pwgen'; showClipboard(); },'Password generator');
+  const defineDirectBtn=mkFicon(IC.book,()=>{ panelTab='define'; showClipboard(); },'Dictionary');
   // Optional function-row icon: dismiss/collapse the keyboard on demand. Not in
   // the row by default (the row is already at its 8-icon capacity either side of
   // the trackpad) — added to the token catalog so it's a drag-in swap away via
@@ -9933,51 +10723,11 @@ function buildPortrait(){
       : CFG.portCursor==='orb' ? 'cursor trackball, drag to move the text cursor'
       : 'cursor trackpad, drag to move the text cursor');
 
-    // P5.1 — editing-mode overlay, entry point #2: a small badge docked to the
-    // pad's own corner (entry point #1 is long-pressing the pad itself, wired
-    // inside attachOrb/attachJoystick — always on, independent of this flag).
-    // Deliberately NOT a 7th slot in the movable CFG.stripOrder strip: that
-    // strip is a fixed 10-column pixel grid (COL_X_CUR) with exactly 6 hard-
-    // coded movable positions and a Settings editor (stripOrderEditor) that's
-    // itself hard-locked to exactly those 6 names — extending either without a
-    // device to visually verify the result was a worse risk/reward trade than
-    // a badge anchored to the pad's own already-known box. See the P5.1 build
-    // report for the full reasoning. A child of orbEl (not a fstrip sibling)
-    // so it never needs its own COL_X_CUR math and automatically follows the
-    // pad wherever one-handed mode/key-height settings move it.
-    // P5.3 — code-aware apps (CFG.codeMode, pushed by the Kotlin side from
-    // CODE_PACKAGES on every field focus — see onStartInputView/onFieldStart)
-    // force this badge ON even when the user's general editIcon preference is
-    // off. This is a deliberate, narrow override, not editIcon's default
-    // being silently rewritten: nothing here persists or mutates the stored
-    // editIcon setting (it stays exactly what Settings has, and reverts to
-    // hidden the instant the field is no longer code-aware) — only THIS
-    // badge's render condition is widened for THIS context. Chosen over
-    // "code mode changes editIcon's default" because that would either (a)
-    // require distinguishing "user never touched editIcon" from "user
-    // explicitly turned it off", which CFG's plain boolean + the existing
-    // prefs read (getBoolean(key, default)) cannot do, or (b) silently
-    // stomp an explicit off choice everywhere, including apps the user
-    // never meant it to affect. It also matches the existing precedent one
-    // block up: entry point #1 (long-press the pad) is ALREADY always on
-    // "independent of this flag" — editIcon has only ever gated the badge's
-    // visual prominence, never the underlying editing-mode feature itself,
-    // so bumping that same prominence specifically in the one context
-    // (IDE/terminal) this whole phase exists for is a narrow extension of
-    // that existing rule, not a new kind of override.
-    if(CFG.editIcon!==false || CFG.codeMode){
-      const badge=mkFicon('✎',null,'open text editing mode');
-      badge.className='bbedit-badge';
-      // Independent gesture target: stop the pointer event from ALSO reaching
-      // orbEl's own pointerdown (which would engage a drag/tap-select) — the
-      // badge is a plain tap target, not part of the pad's own gesture surface.
-      badge.addEventListener('pointerdown',e=>{ e.stopPropagation(); },{passive:true});
-      badge.addEventListener('click',e=>{ e.stopPropagation();
-        if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
-        if(typeof showEditMode==='function') showEditMode();
-      });
-      orbEl.appendChild(badge);
-    }
+    // P5.1 — editing-mode overlay: long-pressing the pad itself (wired inside
+    // attachOrb/attachJoystick) is the sole entry point. The corner badge
+    // that used to be entry point #1 (and P5.3's code-aware "always on"
+    // override of it) has been removed; CFG.codeMode itself stays and still
+    // drives other code-aware behaviour elsewhere in this file.
   }
 
   // ctrl + alt, styled like keys and placed on the two rightmost key columns so
@@ -10036,7 +10786,10 @@ function buildPortrait(){
   })();
   // ── Flexible function-row layout (Settings → Trackpad Row editor) ──────────
   // CFG.rowItems is an ordered CSV of tokens laid left→right across the key area:
-  //   shift · sym · emoji · tools · hand · punct · ctrl · alt · collapse · pad · blank
+  //   shift · sym · emoji · tools · hand · punct · ctrl · alt · collapse · clip ·
+  //   gif · ai · xform · macro · sticker · voice · sign · pwgen · define · pad · blank
+  // (the tokens after 'clip' are all direct jumps into one tools-panel-nav tab —
+  // see BTN's *DirectBtn entries above and NAV_TABS in buildClipboard)
   // Column-aligned, not proportional: every non-pad icon is exactly ONE
   // key-column wide (the same columns as the letter row below it), and 'pad'
   // is exactly TWO columns wide, always dead-centre. Up to 4 icons sit on
@@ -10054,7 +10807,10 @@ function buildPortrait(){
   if(shiftBtn){ shiftBtn.classList.toggle('active',shiftOn); shiftBtn.classList.toggle('caps',capsLock); }
   (function(){
     const BTN={shift:shiftBtn,sym:symBtn,emoji:emojiBtn,tools:clipBtn,hand:handBtn,
-      punct:punctBtn,ctrl:ctrlBtn,alt:altBtn,collapse:collapseBtn,clip:clipDirectBtn};
+      punct:punctBtn,ctrl:ctrlBtn,alt:altBtn,collapse:collapseBtn,clip:clipDirectBtn,
+      gif:gifDirectBtn,ai:aiDirectBtn,xform:xformDirectBtn,macro:macroDirectBtn,
+      sticker:stickerDirectBtn,voice:voiceDirectBtn,sign:signDirectBtn,
+      pwgen:pwgenDirectBtn,define:defineDirectBtn};
     let items=(Array.isArray(CFG.rowItems)?CFG.rowItems:String(CFG.rowItems||'').split(','))
       .map(x=>String(x).trim()).filter(x=>x);
     if(!items.length) items=['shift','sym','emoji','tools','pad','clip','punct','ctrl','alt'];
@@ -10868,6 +11624,26 @@ function showClipboard(){
   // console/landscape layout with no error and no way in. landPortActive
   // mounts it on .lport-cv instead, sized to that canvas by sizeClipPanel().
   const kbEl=document.querySelector(landPortActive?'.lport-cv':'.cpkb'); if(!kbEl) return;
+  // PREVIEW_MODE: none of these tabs actually work here (PreviewBridge no-ops
+  // clipHistory/gifList/insertGif/insertSignature/recognizeInk), and the real
+  // panel's coverflow layouts assume a full keyboard's width, which this
+  // narrow embedded box doesn't have. Rather than let someone poke at a
+  // broken-looking, already-nonfunctional surface, say so plainly and bail —
+  // the real keyboard is one tap away for anything that needs this panel.
+  if(PREVIEW_MODE){
+    if(!clipPanelEl || clipPanelEl.parentNode!==kbEl){
+      if(clipPanelEl && clipPanelEl.parentNode) clipPanelEl.parentNode.removeChild(clipPanelEl);
+      clipPanelEl=document.createElement('div'); clipPanelEl.className='cpclip'+(landPortActive?' landmode':'');
+      kbEl.appendChild(clipPanelEl);
+    }
+    sizeClipPanel();
+    clipPanelEl.innerHTML='';
+    const msg=document.createElement('div'); msg.className='cpclip-empty';
+    msg.textContent='Clipboard, GIFs, Stickers and the other tools only work on the real keyboard — not in this preview.';
+    clipPanelEl.appendChild(msg);
+    clipPanelEl.classList.add('show');
+    return;
+  }
   if(!clipPanelEl || clipPanelEl.parentNode!==kbEl){
     if(clipPanelEl && clipPanelEl.parentNode) clipPanelEl.parentNode.removeChild(clipPanelEl);
     clipPanelEl=document.createElement('div'); clipPanelEl.className='cpclip'+(landPortActive?' landmode':'');
@@ -10879,6 +11655,7 @@ function showClipboard(){
 }
 function hideClipboard(){
   if(clipPanelEl) clipPanelEl.classList.remove('show');
+  stopDefineDrift();   // the panel is off screen; nothing may keep animating behind it
   revealedClipIds=new Set();   // P2.2 — re-mask everything the next time the panel opens
   revealedRecoveryIds=new Set();   // P8.1 — same, for recovered-text cards
   // P2.3 — search/category/mini-keyboard state is likewise panel-session-only.
@@ -10886,6 +11663,11 @@ function hideClipboard(){
 }
 function buildClipboard(){
   if(!clipPanelEl) return;
+  // Every tab switch and every panel rebuild lands here and blows away
+  // clipBodyEl's contents, so this is the single choke point that guarantees
+  // the Define landing's rAF loop dies with the DOM it was animating — and
+  // that re-opening the tab can never leave two loops running at once.
+  stopDefineDrift();
   sizeClipPanel();
   clipPanelEl.innerHTML='';
   const body=document.createElement('div'); body.className='cpclip-body'; clipBodyEl=body;
@@ -10981,7 +11763,7 @@ function buildClipboard(){
           // Exactly 7 tabs, user-picked (Settings > Tools Panel Nav); falls
           // back to the first 7 if the picker was never touched.
           const chosen=(Array.isArray(CFG.navFixedTabs)&&CFG.navFixedTabs.length)
-            ? CFG.navFixedTabs : ['clip','gif','sym','ai','sticker','voice','sign'];
+            ? CFG.navFixedTabs : ['clip','gif','sym','ai','sticker','voice','define'];
           const byId={}; NAV_TABS.forEach(t=>{byId[t[0]]=t;});
           return chosen.map(id=>byId[id]).filter(Boolean);
         })()
@@ -11010,6 +11792,238 @@ function buildClipboard(){
   renderClipTab();
 }
 
+/* ── Dictionary landing: parallax word drift ───────────────────────────────────
+   Ambient background texture for the Define tab's empty state — words from the
+   app's own lexicon drifting slowly across a near-black field at several
+   apparent distances.
+
+   THE DEPTH MODEL. Every word carries one hidden number, `d` (0 = far away,
+   1 = right up against the glass), and size, drift speed and opacity are all
+   linear interpolations of that same `d`:
+
+       size    SZ_MIN → SZ_MAX     nearer words are physically larger
+       speed   SPD_MIN → SPD_MAX   nearer words sweep past faster (parallax)
+       opacity OP_MIN → OP_MAX     farther words sit further into the haze
+
+   They are deliberately never rolled independently. Randomising them
+   separately produces a field that reads as "assorted animated text" — the
+   brain has no consistent cue to bind size to distance, so it just sees noise.
+   Coupled to one axis, the three cues corroborate each other and the flat
+   plane resolves into depth. The speed ratio matters most: a ~2.6× spread
+   between the nearest and farthest layer is what makes the near words visibly
+   overtake the far ones, which is the actual parallax.
+
+   Sizes are in the 1637-unit logical canvas (see KBW), where the sheet's own
+   body copy is ~31 units — so the range below is roughly 0.8× to 2.1× body
+   text, the same spread as the reference design.
+
+   Density is deliberately low. This is meant to read as calm and meditative,
+   and the empty space between the words is doing as much work as the words. */
+const DRIFT_POOL=11;         // reused nodes; never grows, nothing is created per frame
+const DRIFT_SZ_MIN=25, DRIFT_SZ_MAX=66;      // canvas units
+const DRIFT_SPD_MIN=16, DRIFT_SPD_MAX=42;    // canvas units per second
+const DRIFT_OP_MIN=0.20, DRIFT_OP_MAX=0.72;
+// Every Nth pool SLOT is a speck rather than a word. Rolling this per respawn
+// instead let an unlucky draw turn most of the field into dots at once (7 of 11
+// in one observed run); pinning it to the slot keeps the composition fixed —
+// always a couple of specks, always the rest words — while the words, depths
+// and paths behind them stay fully random.
+const DRIFT_DOT_EVERY=5;
+let driftRaf=0;
+
+/** Cancel the landing animation. Safe to call when nothing is running, and
+ *  called from EVERY path that can take the field off screen — a leaked rAF
+ *  loop behind a closed panel would burn battery all day on a resident IME. */
+function stopDefineDrift(){
+  if(driftRaf){ cancelAnimationFrame(driftRaf); driftRaf=0; }
+}
+
+/* WORDS_EXT (and the bundled full dictionary behind it) are raw web-corpus
+   frequency lists, so the common ranks contain a handful of words nobody wants
+   idling on a landing screen in front of whoever is looking over their
+   shoulder. The typing path doesn't care — it only ever surfaces these when the
+   user typed them — but this one decorates the UI unprompted, so it needs its
+   own small exclusion list. */
+const DRIFT_SKIP=new Set(('fuck fucking fucked shit shitty bitch bitches cunt cock cocks dick dicks '+
+  'porn porno pussy tits boobs anal fetish slut whore nude nudes naked sexy sluts xxx erotic '+
+  'penis vagina orgasm horny milf hentai rape nazi hitler').split(' '));
+/** Words for the field. ACTIVE_WORDS is frequency-ordered in BOTH of its
+ *  states — the bundled BASE_WORDS bootstrap list AND the 118k full dictionary
+ *  that replaces it once loadFullDict() lands — so a rank window picks the same
+ *  character of word either way and the landing never has to wait on (or
+ *  degrade because of) the lazy dictionary fetch. The window skips the first
+ *  few dozen ranks because "the/of/and" read as noise rather than as words,
+ *  and the length filter drops both stopwords and unpronounceable long tail. */
+function driftWordPool(){
+  const src=(typeof ACTIVE_WORDS!=='undefined'&&ACTIVE_WORDS.length)?ACTIVE_WORDS:[];
+  const out=[]; const top=Math.min(src.length,2600);
+  for(let i=60;i<top;i++){
+    const w=src[i];
+    if(w.length>=4 && w.length<=10 && /^[a-z]+$/.test(w) && !DRIFT_SKIP.has(w)) out.push(w);
+  }
+  // Should never happen (BASE_WORDS is compiled into the page), but a landing
+  // screen with nothing on it is a worse failure than a short fixed list.
+  return out.length>=24 ? out : ['language','meaning','define','synonym','origin','sense','phrase','lexicon'];
+}
+
+/** Build the drift field inside `host` and start it. Under reduced motion the
+ *  same field is laid out once and left completely still — no loop is armed. */
+function startDefineDrift(host){
+  stopDefineDrift();
+  const stage=document.createElement('div'); stage.className='cpdef-drift';
+  host.appendChild(stage);
+  const pool=driftWordPool();
+  // Measured off the live stage; the panel adds .show BEFORE buildClipboard()
+  // runs, so this is a real layout. The fallbacks only matter if something ever
+  // renders this tab detached.
+  const W=stage.clientWidth||KBW, H=stage.clientHeight||Math.round(KBW*0.42);
+  // How far from an edge a word takes to fade fully in or out. Horizontal and
+  // vertical are sized off their own axis: the panel is much wider than it is
+  // tall, and one shared value either snaps words in at the sides or dims the
+  // whole middle band vertically.
+  const FADE_X=Math.max(70,W*0.10), FADE_Y=Math.max(40,H*0.12);
+  // Horizontal band reserved for .cpdef-driftcopy (two lines at ~31 units on a
+  // 1.5 line-height, plus breathing room), centred like the copy itself.
+  const COPY_H=Math.min(H*0.55,130), COPY_Y0=(H-COPY_H)/2, COPY_Y1=(H+COPY_H)/2;
+  const items=[];
+
+  /* Give one pooled node a fresh identity at a fresh depth. `seed` is true only
+     for the initial fill, where words are scattered across the whole field so
+     the tab opens mid-scene instead of with an empty screen slowly filling from
+     the right edge. */
+  function respawn(it,seed){
+    const d=Math.random();                       // the one depth axis; everything below derives from it
+    it.d=d;
+    it.size=DRIFT_SZ_MIN+(DRIFT_SZ_MAX-DRIFT_SZ_MIN)*d;
+    it.op=DRIFT_OP_MIN+(DRIFT_OP_MAX-DRIFT_OP_MIN)*d;
+    const spd=DRIFT_SPD_MIN+(DRIFT_SPD_MAX-DRIFT_SPD_MIN)*d;
+    // Everything drifts the same way (right → left) with only a few degrees of
+    // per-word wander. Randomising direction per word reads as scattering
+    // confetti; a shared heading reads as one field seen from a moving point,
+    // which is what lets the speed spread be legible as depth at all.
+    const ang=Math.PI+(Math.random()-0.5)*0.30;
+    it.vx=Math.cos(ang)*spd; it.vy=Math.sin(ang)*spd;
+    // Paint order is the fourth thing depth has to control. DOM order is fixed
+    // by the pool slot, so without this a FAR word can be drawn over a near one
+    // when their paths cross — which is the one arrangement the eye reads as
+    // definitely wrong, and it undoes the size/speed/opacity cues in one frame.
+    it.el.style.zIndex=String(Math.round(d*100));
+    if(it.slot%DRIFT_DOT_EVERY===DRIFT_DOT_EVERY-1){
+      const r=Math.max(3,it.size*0.085);
+      it.el.className='cpdef-dw dot';
+      it.el.textContent='';
+      it.el.style.width=(r*2).toFixed(1)+'px'; it.el.style.height=(r*2).toFixed(1)+'px';
+      it.w=r*2; it.h=r*2;
+    } else {
+      const word=pool[(Math.random()*pool.length)|0];
+      it.el.className='cpdef-dw';
+      it.el.style.width=''; it.el.style.height='';
+      it.el.textContent=word;
+      it.el.style.fontSize=it.size.toFixed(1)+'px';
+      // Cheap advance-width estimate rather than an offsetWidth read: this runs
+      // inside the frame loop on respawn, and measuring here would force a
+      // layout flush mid-animation. It only feeds the off-screen test and the
+      // fade envelope, where being ~10% out is invisible.
+      it.w=word.length*it.size*0.55; it.h=it.size*1.25;
+    }
+    // Seeds land inside the fully-lit band so the tab opens on a scene that is
+    // already legible; respawns start just past the right edge, invisible, and
+    // fade up as they come in.
+    it.x=seed ? FADE_X+Math.random()*Math.max(1,W-it.w-FADE_X*2) : W+8;
+    it.y=pickY(it,seed);
+  }
+
+  /* Placement is random, but purely random placement lets two words land on top
+     of each other, which reads as a rendering fault rather than as depth. Rather
+     than a real collision solver (overkill for a pool this small, and a hard constraint
+     would make the field look gridded), try a handful of candidates and keep
+     whichever sits furthest from its neighbours. Only neighbours that are
+     actually near this word horizontally count — anything already halfway across
+     the panel can never be confused with a word entering behind it. */
+  function pickY(it,seed){
+    let best=0, bestScore=-Infinity;
+    for(let n=0;n<10;n++){
+      const y=Math.random()*Math.max(1,H-it.h);
+      let gap=1e9;
+      for(let i=0;i<items.length;i++){
+        const o=items[i];
+        if(o===it) continue;
+        if(!seed && Math.abs(o.x-it.x)>Math.max(o.w,it.w)) continue;
+        gap=Math.min(gap, Math.abs(o.y-y)+(seed?Math.abs(o.x-it.x)*0.35:0));
+      }
+      // The invitation copy is the one thing on this screen that must stay
+      // readable, so the field parts around it rather than relying on the
+      // copy's drop shadow to win a fight with a large near-field word.
+      const score=(y<COPY_Y1 && y+it.h>COPY_Y0) ? gap-1e6 : gap;
+      if(score>bestScore){ bestScore=score; best=y; }
+    }
+    return best;
+  }
+
+  /* Write the node's position and alpha. Transform + opacity only — never
+     top/left, which would relayout the stage on every node every frame. */
+  function place(it){
+    it.el.style.transform='translate3d('+it.x.toFixed(1)+'px,'+it.y.toFixed(1)+'px,0)';
+    // Edge envelope: alpha ramps up while a word is entering and down while it
+    // is leaving, on both axes, so nothing ever pops in or out. It MULTIPLIES
+    // the depth opacity rather than replacing it — a far word fading in must
+    // still top out dimmer than a near one, or the depth cue breaks at the edges.
+    // Measured on the word's OWN box, not just its origin, so alpha reaches 0
+    // before any part of it touches the stage's overflow clip — a word sliced in
+    // half by the panel edge reads as a layout fault, not as something leaving.
+    const ax=Math.min(it.x/FADE_X,(W-it.x-it.w)/FADE_X,1);
+    const ay=Math.min(it.y/FADE_Y,(H-it.y-it.h)/FADE_Y,1);
+    const a=Math.max(0,Math.min(ax,ay));
+    it.el.style.opacity=(it.op*a).toFixed(3);
+  }
+
+  const frag=document.createDocumentFragment();
+  for(let i=0;i<DRIFT_POOL;i++){
+    const it={el:document.createElement('div'),slot:i,x:0,y:0,vx:0,vy:0,w:0,h:0,size:0,op:0,d:0};
+    respawn(it,true); place(it);
+    frag.appendChild(it.el); items.push(it);
+  }
+  stage.appendChild(frag);
+
+  // P4.2 — reduced motion gets the composition without the movement: the field
+  // is already laid out above, so simply never arming the loop leaves a still
+  // arrangement of words at their seeded depths. Same contract as the other
+  // motionReduced() call sites (chin tips, caps pulse, glide trail): the
+  // feature degrades to its static form, it does not disappear.
+  if(motionReduced()) return stage;
+
+  let last=0;
+  function defineDriftFrame(ts){
+    // Belt-and-braces teardown: every known path calls stopDefineDrift(), but
+    // if some future one forgets, the stage being detached from the document
+    // ends the loop on the very next frame instead of running forever.
+    if(!stage.isConnected){ driftRaf=0; return; }
+    // Clamped delta: a WebView that was backgrounded resumes with a multi-second
+    // gap, which would teleport the whole field across the panel in one frame.
+    const dt=last?Math.min(0.05,(ts-last)/1000):0;
+    last=ts;
+    for(let i=0;i<items.length;i++){
+      const it=items[i];
+      it.x+=it.vx*dt; it.y+=it.vy*dt;
+      if(it.x<-it.w-8 || it.y<-it.h*2 || it.y>H+it.h*2) respawn(it,false);
+      place(it);
+    }
+    driftRaf=requestAnimationFrame(defineDriftFrame);
+  }
+  driftRaf=requestAnimationFrame(defineDriftFrame);
+  return stage;
+}
+
+/** The Define tab's empty state: the drift field, with the invitation copy
+ *  overlaid on it so the tab still explains what it is for. */
+function renderDefineLanding(host){
+  host.style.position='relative';   // containing block for the absolutely-placed stage
+  startDefineDrift(host);
+  const copy=document.createElement('div'); copy.className='cpdef-driftcopy';
+  copy.innerHTML='Type a word to see what it means,<br>and what you could say instead.';
+  host.appendChild(copy);
+}
+
 /** Dictionary tab — look up any word, not just one that's on the suggestion
  *  strip. Opens pre-filled with whatever is being typed, so the common case
  *  ("what does the word I just wrote mean?") is already answered on arrival. */
@@ -11022,16 +12036,51 @@ function renderDefineTab(){
   box.value=defineQuery||curWord||'';
   const out=document.createElement('div');
   out.style.cssText='flex:1;min-height:0;overflow-y:auto;padding:6px 30px 26px;scrollbar-width:none;';
-  wrap.append(box,out);
+  // Dictionary-language picker. Switching language re-runs the SAME query
+  // immediately rather than clearing the box: looking a word up in one language
+  // and then checking whether the other has it is the actual motion here.
+  const langRow=document.createElement('div');
+  langRow.className='cpdef-langs';   // edge spacing is CSS padding on .cpdef-langs, not a margin here
+  ML_LANGS.forEach(function(pair){
+    const chip=document.createElement('div');
+    chip.className='cpdef-lang'+(pair[0]===dictLang()?' on':'');
+    chip.textContent=pair[1];
+    // The chip is a div, so it needs the role and the state spelled out: the
+    // label carries the language's English name because a screen reader
+    // announcing the native-script text in the wrong voice is worse than useless.
+    chip.setAttribute('role','button');
+    chip.setAttribute('aria-label','Look up words in '+pair[2]);
+    chip.setAttribute('aria-pressed',pair[0]===dictLang()?'true':'false');
+    chip.addEventListener('click',function(){
+      if(CFG.dictLang===pair[0]) return;
+      CFG.dictLang=pair[0];
+      if(bridge&&bridge.setDictLang) bridge.setDictLang(pair[0]);
+      langRow.querySelectorAll('.cpdef-lang').forEach(function(c){
+        c.classList.remove('on'); c.setAttribute('aria-pressed','false');
+      });
+      chip.classList.add('on'); chip.setAttribute('aria-pressed','true');
+      run();
+    });
+    langRow.appendChild(chip);
+  });
+  wrap.append(box,langRow,out);
   clipBodyEl.appendChild(wrap);
 
   function render(d,asked){
+    // Any change of state ends the landing animation: the drift only ever runs
+    // while this tab is showing nothing else. Typing a query stops it here.
+    stopDefineDrift();
     out.innerHTML='';
-    if(!asked){ out.innerHTML='<div class="cpdef-empty">Type a word to see what it means,<br>'+
-      'and what you could say instead.</div>'; return; }
+    if(!asked){ renderDefineLanding(out); return; }
     if(!d){ out.innerHTML='<div class="cpdef-empty">No entry for “'+asked+'”.</div>'; return; }
     if(d.word!==asked) { const h=document.createElement('div'); h.className='cpdef-from';
       h.style.cssText='padding:6px 0 10px;'; h.textContent=asked+' · '+d.word; out.appendChild(h); }
+    // Reading (kana / tone-marked pinyin) — field 4 of the payload, carried on
+    // every sense but identical across them, so the first one is the entry's.
+    const rd=(d.senses[0]||{}).reading;
+    if(rd){ const r=document.createElement('div'); r.className='cpdef-reading';
+      r.textContent=rd; out.appendChild(r); }
+    const hadStrokes=renderStrokes(out,d.word);
     d.senses.forEach(function(sn){
       const box2=document.createElement('div'); box2.className='cpdef-sense';
       const pos=document.createElement('div'); pos.className='cpdef-pos'; pos.textContent=sn.pos;
@@ -11058,16 +12107,31 @@ function renderDefineTab(){
       });
       out.appendChild(box2);
     });
+    appendAttribution(out,dictLang(),hadStrokes);
   }
   let deb=0, seq=0;
   function run(){
-    const q=box.value.trim().toLowerCase();
+    // English is lowercased to match the WordNet corpus; the other languages are
+    // NOT, because German nouns are capitalised and stored that way. mlLookup
+    // falls back to a lowercased attempt itself, so nothing is lost either way.
+    const lang=dictLang();
+    const q=lang==='en'?box.value.trim().toLowerCase():box.value.trim();
     defineQuery=box.value;
     if(!q){ render(null,''); return; }
     const my=++seq;
-    lookupWord(q).then(function(d){ if(my===seq) render(d,q); });
+    lookupAnyLang(q,lang).then(function(d){ if(my===seq && out.isConnected) render(d,q); });
   }
-  box.addEventListener('input',function(){ clearTimeout(deb); deb=setTimeout(run,180); });
+  // Both deferred paths above (the 180ms debounce and lookupWord's promise) can
+  // still resolve AFTER this tab's DOM has been torn down — switch tabs within
+  // the debounce window and the timer fires against a detached `out`. Harmless
+  // for the markup it writes into nowhere, but render() also calls
+  // stopDefineDrift(), which is module-global: a stale callback landing just
+  // after the tab was re-opened would silently kill the NEW landing's animation
+  // for good. Gating both on `out` still being in the document is what keeps
+  // that impossible. The first, synchronous run() below is deliberately not
+  // gated — it runs while `out` is definitely mounted.
+  box.addEventListener('input',function(){ clearTimeout(deb);
+    deb=setTimeout(function(){ if(out.isConnected) run(); },180); });
   run();
 }
 
@@ -11116,7 +12180,19 @@ function renderClipTab(){
       ['Stay hidden','Card numbers, one-time codes and long token-looking pastes show as •••• until you tap to reveal them. Nothing is captured at all while a password/incognito field is focused.'],
       ['Find fast','Search the box above, filter by Link / Number / Email / Text, or tap the pin to keep a card forever (once it\'s not hidden).']
     ];
-    SAMPLES.forEach(function(s){
+    // Render THREE copies (prev/current/next), same trick as the real clip
+    // list below (see `loop`/wireLoopingCoverflow) — and land on the FIRST
+    // card of the MIDDLE copy rather than the true first card. A one-copy
+    // render starts the coverflow at a genuine list edge: centerFlowPad's
+    // padding is sized to let that edge card reach dead-centre, which means
+    // the side with no neighbour renders as a huge slab of empty padding
+    // while the far side shows the next several cards tapering off, with
+    // whichever one lands on the flow's own boundary hard-sliced instead of
+    // faded out. Three copies means even "card 0" always has a real (if
+    // duplicate) neighbour on both sides, so it reads as a symmetric coverflow
+    // from the very first paint instead of a lopsided one.
+    const renderSamples=SAMPLES.concat(SAMPLES,SAMPLES);
+    renderSamples.forEach(function(s){
       const slot=document.createElement('div'); slot.className='cpclip-slot';
       const card=document.createElement('div'); card.className='cpclip-card sample';
       const hd=document.createElement('div'); hd.className='cpclip-shdr'; hd.textContent=s[0];
@@ -11124,8 +12200,13 @@ function renderClipTab(){
       card.append(hd,t); slot.appendChild(card); flow.appendChild(slot);
     });
     clipBodyEl.appendChild(flow);
-    flow.addEventListener('scroll',()=>applyFlowMag(flow),{passive:true});
-    centerFlowPad(flow); const f0=flow.querySelector('.cpclip-slot'); if(f0) centerStripOn(flow,f0); applyFlowMag(flow); return;
+    centerFlowPad(flow);
+    const sampleSlots=[...flow.querySelectorAll('.cpclip-slot')];
+    const sampleStart=sampleSlots[SAMPLES.length];
+    if(sampleStart) centerStripOn(flow,sampleStart);
+    applyFlowMag(flow);
+    wireLoopingCoverflow(flow,sampleSlots,SAMPLES.length);
+    return;
   }
   // P2.3 — search box + category chips, only once there's something to
   // search/filter. Both compose: category narrows first, then the search
@@ -11248,48 +12329,7 @@ function renderClipTab(){
   if(startSlot) centerStripOn(flow,startSlot);
   applyFlowMag(flow);
   if(loop){
-    let ticking=false;
-    // Runaway guard: a native snap/fling animation can survive a wrap teleport and
-    // keep chasing an offset a whole copy away, re-triggering the wrap forever
-    // (seen once in the field as an endless scroll). That failure mode is defined
-    // by wrapping with NO finger on the glass — while a finger IS down, every wrap
-    // is directly the user's own drag (with few clips, a deliberate back-and-forth
-    // browse can cross a "one set" boundary several times in a row, which is
-    // completely normal and must NOT be treated as runaway). So only count wraps,
-    // and only force-recentre, while the flow is untouched.
-    let wraps=0, lastWrap=0, touching=false;
-    flow.addEventListener('touchstart',()=>{ touching=true; wraps=0; },{passive:true});
-    flow.addEventListener('touchend',()=>{ touching=false; },{passive:true});
-    flow.addEventListener('touchcancel',()=>{ touching=false; },{passive:true});
-    flow.addEventListener('scroll',()=>{
-      applyFlowMag(flow);
-      if(ticking) return; ticking=true;
-      requestAnimationFrame(()=>{
-        ticking=false;
-        const oneSet=slots[clips.length].offsetLeft-slots[0].offsetLeft;
-        if(!oneSet) return;
-        const midStart=slots[clips.length].offsetLeft;
-        const midEnd=slots[2*clips.length-1].offsetLeft+slots[2*clips.length-1].offsetWidth;
-        const center=flow.scrollLeft+flow.clientWidth/2;
-        if(center>=midStart&&center<=midEnd) return;
-        if(!touching){
-          const now=performance.now();
-          if(now-lastWrap>1500) wraps=0;
-          lastWrap=now; wraps++;
-          if(wraps>6){
-            wraps=0;
-            flow.style.scrollSnapType='none';
-            const target=slots[clips.length];
-            flow.scrollLeft=target.offsetLeft+target.offsetWidth/2-flow.clientWidth/2;
-            applyFlowMag(flow);
-            requestAnimationFrame(()=>{ flow.style.scrollSnapType=''; });
-            return;
-          }
-        }
-        if(center<midStart) flow.scrollLeft+=oneSet;
-        else flow.scrollLeft-=oneSet;
-      });
-    },{passive:true});
+    wireLoopingCoverflow(flow,slots,clips.length);
   } else {
     flow.addEventListener('scroll',()=>applyFlowMag(flow),{passive:true});
   }
@@ -11300,7 +12340,11 @@ function renderClipTab(){
  *  the matching Settings import section). */
 function renderMediaEmpty(msg,sectionId){
   const wrap=document.createElement('div'); wrap.className='cpempty';
-  const img=document.createElement('img'); img.src='img/empty_bowl.png'; img.alt='';
+  // DEBLOAT D3: the JPEG is the SAME illustration at 640x714, 32,864 B, and is
+  // already what DictionaryActivity/ReviewActivity/SettingsActivity show for
+  // this exact empty state. The 700x781 PNG it replaces was 303,484 B for a
+  // picture drawn at 220 px wide, and carried no alpha to lose (colour type 2).
+  const img=document.createElement('img'); img.src='img/empty_bowl.jpg'; img.alt='';
   const m=document.createElement('div'); m.className='cpempty-msg'; m.textContent=msg;
   wrap.append(img,m);
   wrap.addEventListener('click',()=>{ if(bridge&&bridge.openSettingsSection) bridge.openSettingsSection(sectionId); hideClipboard(); });
@@ -11820,7 +12864,27 @@ window.showSymbols=showSymbols;
  *  sideways. Tap to drop one in; the panel stays open to add several in a row.
  *  Long-press any sticker (imported or built-in) to favourite/unfavourite it;
  *  the star rail icon then filters the grid down to favourites only. */
-let stkSearchQ='', stkFavOnly=false;
+let stkSearchQ='', stkFavOnly=false, stkCat='all';
+// Category buckets are derived purely from the seeded file-name prefixes (see
+// the naming convention: "default_" + asset path with "/" -> "_"). Anything
+// that doesn't match a known pack/category prefix is the user's own sticker
+// ("Mine"). Order here is also the chip display order.
+const STK_CATS=[
+  ['all','All',null],
+  ['originals','Originals','default_bao_00-originals_'],
+  ['emotions','Emotions','default_bao_01-core-emotions_'],
+  ['chat','Chat','default_bao_02-conversation_'],
+  ['love','Love','default_bao_03-affection-support_'],
+  ['life','Life','default_bao_04-everyday-life_'],
+  ['fauna','Fauna','default_fauna_'],
+  ['flora','Flora','default_flora_'],
+  ['mine','Mine',null]
+];
+function stkCatOf(name){
+  const n=(name||'').toLowerCase();
+  for(const [id,,pfx] of STK_CATS){ if(pfx&&n.startsWith(pfx)) return id; }
+  return 'mine';
+}
 function renderStickersTab(){
   let names=[];
   try{ names=JSON.parse((bridge&&bridge.stickerList)?bridge.stickerList():'[]')||[]; }catch(e){ names=[]; }
@@ -11838,19 +12902,34 @@ function renderStickersTab(){
   const searchBox=document.createElement('input'); searchBox.className='cpmedia-search'; searchBox.placeholder='Search stickers';
   searchBox.style.display='none'; searchBox.value=stkSearchQ;
   searchBox.addEventListener('input',()=>{ stkSearchQ=searchBox.value.toLowerCase(); buildGrid(); });
+  // Category chip row — counts are taken from the current sticker list once
+  // per tab render (imports happen via the editor, which re-renders the tab
+  // on return), so a bucket with nothing in it just doesn't get a chip.
+  const catCounts={};
+  names.forEach(n=>{ const c=stkCatOf(n); catCounts[c]=(catCounts[c]||0)+1; });
+  if(!STK_CATS.some(([id])=>id===stkCat&&(id==='all'||catCounts[id]))) stkCat='all';
+  const chips=document.createElement('div'); chips.className='cpstk-chips';
+  STK_CATS.forEach(([id,label])=>{
+    if(id!=='all'&&!catCounts[id]) return;
+    const chip=document.createElement('div'); chip.className='cpstk-chip'+(stkCat===id?' on':''); chip.textContent=label;
+    chip.setAttribute('role','button'); chip.setAttribute('aria-label',label); chip.setAttribute('aria-pressed',stkCat===id?'true':'false');
+    chip.addEventListener('click',()=>{ if(stkCat===id) return; stkCat=id; chips.querySelectorAll('.cpstk-chip').forEach(c=>{ c.classList.remove('on'); c.setAttribute('aria-pressed','false'); }); chip.classList.add('on'); chip.setAttribute('aria-pressed','true'); buildGrid(); });
+    chips.appendChild(chip);
+  });
   const scroll=document.createElement('div'); scroll.className='cpstk-scroll';
   function buildGrid(){
     scroll.innerHTML='';
     const grid=document.createElement('div'); grid.className='cpstk-grid';
-    // "Create a sticker" tile - always first, opens the editor on a blank canvas.
-    if(!stkSearchQ&&!stkFavOnly){
+    // "Create a sticker" tile - opens the editor on a blank canvas. Shown
+    // under "All" and "Mine" only (it makes something that belongs in Mine).
+    if(!stkSearchQ&&!stkFavOnly&&(stkCat==='all'||stkCat==='mine')){
       const create=document.createElement('div'); create.className='cpstk-cell cpstk-create';
       create.innerHTML='<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>';
       create.addEventListener('click',()=>openStickerEditor(null));
       grid.appendChild(create);
     }
     // Your own imported stickers come first, then the built-in emoji set below.
-    names.filter(n=>(!stkSearchQ||n.toLowerCase().indexOf(stkSearchQ)>=0)&&(!stkFavOnly||isFav('sticker',n)))
+    names.filter(n=>(!stkSearchQ||n.toLowerCase().indexOf(stkSearchQ)>=0)&&(!stkFavOnly||isFav('sticker',n))&&(stkCat==='all'||stkCatOf(n)===stkCat))
       .forEach(function(n){
       const cell=document.createElement('div'); cell.className='cpstk-cell';
       const img=document.createElement('img'); img.src='https://stickers.clackpad.local/'+encodeURIComponent(n); img.alt='';
@@ -11865,7 +12944,8 @@ function renderStickersTab(){
       cell.appendChild(editBtn);
       grid.appendChild(cell);
     });
-    LAND_STICKERS.filter(s=>(!stkSearchQ)&&(!stkFavOnly||isFav('sticker',s))).forEach(function(s){
+    // Built-in emoji fallback: only under "All" (it isn't part of any pack/category).
+    LAND_STICKERS.filter(s=>(!stkSearchQ)&&(!stkFavOnly||isFav('sticker',s))&&stkCat==='all').forEach(function(s){
       const cell=document.createElement('div'); cell.className='cpstk-cell'; cell.textContent=s;
       const hold=attachFavHold(cell,'sticker',s,()=>{ if(stkFavOnly) buildGrid(); });
       cell.addEventListener('click',()=>{ if(hold.wasLongPress()) return; if(bridge) bridge.commitText(s); typedBuffer+=s; curWord='';
@@ -11875,7 +12955,7 @@ function renderStickersTab(){
     scroll.appendChild(grid);
   }
   buildGrid();
-  body.append(searchBox,scroll); wrap.appendChild(body); clipBodyEl.appendChild(wrap);
+  body.append(searchBox,chips,scroll); wrap.appendChild(body); clipBodyEl.appendChild(wrap);
 }
 function showStickers(){ panelTab='sticker'; showClipboard(); }
 window.showStickers=showStickers;
@@ -12520,6 +13600,62 @@ function applyFlowMag(flow){
     card.classList.toggle('pri',i===ci);
   }
 }
+/** Shared by every coverflow rendered as THREE back-to-back copies of one list
+ *  (prev/current/next — see renderClipTab's `loop` for the real clip list and
+ *  its empty-state SAMPLES, the only two callers): watches scroll and, once the
+ *  centred card drifts out of the MIDDLE copy (index [setLen, 2*setLen-1]),
+ *  silently jumps back by exactly one copy's width so swiping past either end
+ *  wraps around instead of hitting a genuine list edge. Landing on a genuine
+ *  edge is exactly the bug this exists to avoid: centerFlowPad's padding lets
+ *  an edge card reach dead-centre, so the side with no neighbour renders as a
+ *  huge block of empty padding while the far side's cards taper off with
+ *  whichever one lands on the flow's own boundary hard-sliced instead of faded
+ *  — three real copies mean there's always a genuine (if duplicate) neighbour
+ *  on both sides, at any scroll position, including the very first paint. */
+function wireLoopingCoverflow(flow,slots,setLen){
+  let ticking=false;
+  // Runaway guard: a native snap/fling animation can survive a wrap teleport and
+  // keep chasing an offset a whole copy away, re-triggering the wrap forever
+  // (seen once in the field as an endless scroll). That failure mode is defined
+  // by wrapping with NO finger on the glass — while a finger IS down, every wrap
+  // is directly the user's own drag (with few items, a deliberate back-and-forth
+  // browse can cross a "one set" boundary several times in a row, which is
+  // completely normal and must NOT be treated as runaway). So only count wraps,
+  // and only force-recentre, while the flow is untouched.
+  let wraps=0, lastWrap=0, touching=false;
+  flow.addEventListener('touchstart',()=>{ touching=true; wraps=0; },{passive:true});
+  flow.addEventListener('touchend',()=>{ touching=false; },{passive:true});
+  flow.addEventListener('touchcancel',()=>{ touching=false; },{passive:true});
+  flow.addEventListener('scroll',()=>{
+    applyFlowMag(flow);
+    if(ticking) return; ticking=true;
+    requestAnimationFrame(()=>{
+      ticking=false;
+      const oneSet=slots[setLen].offsetLeft-slots[0].offsetLeft;
+      if(!oneSet) return;
+      const midStart=slots[setLen].offsetLeft;
+      const midEnd=slots[2*setLen-1].offsetLeft+slots[2*setLen-1].offsetWidth;
+      const center=flow.scrollLeft+flow.clientWidth/2;
+      if(center>=midStart&&center<=midEnd) return;
+      if(!touching){
+        const now=performance.now();
+        if(now-lastWrap>1500) wraps=0;
+        lastWrap=now; wraps++;
+        if(wraps>6){
+          wraps=0;
+          flow.style.scrollSnapType='none';
+          const target=slots[setLen];
+          flow.scrollLeft=target.offsetLeft+target.offsetWidth/2-flow.clientWidth/2;
+          applyFlowMag(flow);
+          requestAnimationFrame(()=>{ flow.style.scrollSnapType=''; });
+          return;
+        }
+      }
+      if(center<midStart) flow.scrollLeft+=oneSet;
+      else flow.scrollLeft-=oneSet;
+    });
+  },{passive:true});
+}
 
 function buildNumpad(){
   const kbEl=document.querySelector('.cpkb');
@@ -12576,8 +13712,23 @@ function buildNumpad(){
 function buildLandPortLinear(){
   keyReg.length=0; landPortActive=true;
   lpStripEl=null; lpClickBoxEl=null; lpModeTogEl=null; lpAltBtn=null; lpCtrlBtn=null;
-  const host=document.getElementById('portkb'); host.innerHTML='';
-  const fit=document.createElement('div'); fit.className='lport-fit'; host.appendChild(fit);
+  const host=document.getElementById('portkb');
+  const fit=document.createElement('div'); fit.className='lport-fit';
+  /* FIX-CRASHES F2 — build DETACHED. `host.innerHTML=''` used to be the 5th
+     statement of this function, so a throw anywhere below left #portkb empty:
+     a black rectangle where the keyboard was, before F1's catch could do
+     anything about it. Building into a detached node and swapping it in at the
+     very end makes the rebuild atomic — a mid-build throw now leaves the
+     PREVIOUS board on screen, which the user can still type on, until the
+     fallback takes over.
+     Precondition, re-verified by hand rather than trusted: nothing between here
+     and the swap measures layout or re-queries the document for a .lport-*
+     node. The one call that DOES measure is scaleLandPort() (it reads
+     fit.clientWidth and finds its target via document.querySelector), which is
+     why it has been moved BELOW the swap — a detached node has clientWidth 0
+     and would have scaled the board to nothing. If a future edit adds a measure
+     or a document query above the swap, revert this transform rather than
+     patching around it. */
 
   const LW=3200, LIPL=10, FRL=14, R1HL=108, R2HL=104, R3HL=108, BEZELL=18;
   const LIPY=0, FR1Y=LIPY+LIPL, R1Y=FR1Y+FRL, FR2Y=R1Y+R1HL, R2Y=FR2Y+FRL,
@@ -12720,7 +13871,12 @@ function buildLandPortLinear(){
 
   repaintKeys(); checkAutoCap(); setShift(shiftOn);
   updateLandStrip(); updateLandClickBox();
-  fit.appendChild(cv); attachLandSwipeDelete(cv); scaleLandPort();
+  fit.appendChild(cv); attachLandSwipeDelete(cv);
+  /* FIX-CRASHES F2 — the atomic swap. Everything above built into a detached
+     node; only now does the old board leave the screen. scaleLandPort() must
+     run AFTER this (it measures fit.clientWidth). */
+  host.innerHTML=''; host.appendChild(fit);
+  scaleLandPort();
   // Geometry (COL_X_CUR/R1_Y/etc.) and the active layout are both settled well
   // before this point (computeLayout() runs unconditionally at module load —
   // see the boot IIFE — before either landscape build path can ever run), so
@@ -12737,13 +13893,34 @@ function buildLandPortLinear(){
 }
 
 function buildLandPort(){
+  /* FIX-CRASHES F1 verify — debug-only fault injector, so the landscape failure
+     this whole package exists for is actually reproducible on a device instead
+     of being reasoned about. CFG.faultLandPort is emitted by buildConfigJson()
+     as a literal `false` unless BuildConfig.CLACKPAD_DEBUG_METRICS is true, and
+     the Settings toggle that writes the pref is gated on the same constant, so
+     this line is unreachable in every release build. */
+  if(CFG.faultLandPort) throw new Error('injected landport fault');
   stopDelRepeat();   // a mid-hold orientation/layout switch destroys the backspace key
   if((CFG.landLayout||'console')==='linear'){ buildLandPortLinear(); return; }
   keyReg.length=0; landPortActive=true;
   lpStripEl=null; lpClickBoxEl=null; lpModeTogEl=null; lpAltBtn=null;
-  const host=document.getElementById('portkb'); host.innerHTML='';
+  const host=document.getElementById('portkb');
   const fit=document.createElement('div'); fit.className='lport-fit';
-  host.appendChild(fit);
+  /* FIX-CRASHES F2 — build DETACHED. `host.innerHTML=''` used to be the 5th
+     statement of this function, so a throw anywhere below left #portkb empty:
+     a black rectangle where the keyboard was, before F1's catch could do
+     anything about it. Building into a detached node and swapping it in at the
+     very end makes the rebuild atomic — a mid-build throw now leaves the
+     PREVIOUS board on screen, which the user can still type on, until the
+     fallback takes over.
+     Precondition, re-verified by hand rather than trusted: nothing between here
+     and the swap measures layout or re-queries the document for a .lport-*
+     node. The one call that DOES measure is scaleLandPort() (it reads
+     fit.clientWidth and finds its target via document.querySelector), which is
+     why it has been moved BELOW the swap — a detached node has clientWidth 0
+     and would have scaled the board to nothing. If a future edit adds a measure
+     or a document query above the swap, revert this transform rather than
+     patching around it. */
 
   // Canvas geometry — wide centre console (design 2026-06-24). The console width
   // is user-tunable (CFG.landSplit 0.7–1.3): narrower console = wider key halves.
@@ -12977,6 +14154,10 @@ function buildLandPort(){
   repaintKeys(); checkAutoCap(); setShift(shiftOn);
   updateLandStrip(); updateLandClickBox();
   fit.appendChild(cv); attachLandSwipeDelete(cv);
+  /* FIX-CRASHES F2 — the atomic swap. Everything above built into a detached
+     node; only now does the old board leave the screen. scaleLandPort() must
+     run AFTER this (it measures fit.clientWidth). */
+  host.innerHTML=''; host.appendChild(fit);
   scaleLandPort();
   // See the matching comment in buildLandPortLinear() above — same fix, same
   // reasoning. This is the console (non-linear) landscape build path.
@@ -13960,6 +15141,7 @@ function attachSwipeGesture(kb){
   // this real keyboard in an iframe via document.write) boot portrait mode without
   // a location query — the bridge is injected on the iframe window before parse.
   const land=/mode=land/.test(s), port=/mode=port/.test(s)||!!window.FORCE_PORT;
+  PREVIEW_MODE=/[?&]preview=1/.test(s);
   // Start pulling the real dictionary the moment the page boots, in every mode.
   // applyDict() also kicks this off, but applyDict only runs when the host pushes
   // config — so a slow or missing first pushConfig used to leave the keyboard
@@ -13976,10 +15158,22 @@ function attachSwipeGesture(kb){
     halves.style.display='none';
     pk.classList.add('show');
     document.body.classList.add('dock');
-    try{ buildPortrait(); }catch(e){ console.error('buildPortrait failed on boot:',e); }
+    var portOk=true;
+    try{ buildPortrait(); }
+    catch(e){
+      portOk=false;
+      console.error('buildPortrait failed on boot:',e);
+      try{ if(bridge&&bridge.reportBootFailure)
+        bridge.reportBootFailure('port_boot', String((e&&e.stack)||e)); }
+      catch(e2){ try{ console.error('could not report port_boot failure:',e2); }catch(_){} }
+    }
     new ResizeObserver(scalePortrait).observe(pk);
     addEventListener('resize',scalePortrait);
     refreshSugg();
+    /* HEALTH-RECOVERY H1 — last statement of the branch, and only when the build
+       actually succeeded: reporting ready after a failed build would cancel the
+       very watchdog that exists to catch it. */
+    if(portOk) _kbReady('port');
     return;
   }
   if(bridge&&/mode=landport/.test(s)){
@@ -13988,10 +15182,27 @@ function attachSwipeGesture(kb){
     halves.style.display='none';
     pk.classList.add('show');
     document.body.classList.add('dock');
-    buildLandPort();
+    /* FIX-CRASHES F1a — the portrait branch above has been guarded since its own
+       incident; this one never was. A throw inside buildLandPort() used to
+       propagate out of this IIFE, which ALSO skipped the ResizeObserver, the
+       resize listener and refreshSugg() below — that is what made the blank
+       landscape state permanent rather than merely wrong for one frame. Those
+       three now live outside the try on purpose, so a failed build still leaves
+       a page that can respond to a resize. */
+    var landOk=true;
+    try{ buildLandPort(); }
+    catch(e){
+      landOk=false;
+      console.error('buildLandPort failed on boot:',e);
+      try{ if(bridge&&bridge.reportBootFailure)
+        bridge.reportBootFailure('landport_boot', String((e&&e.stack)||e)); }
+      catch(e2){ try{ console.error('could not report landport_boot failure:',e2); }catch(_){} }
+    }
     new ResizeObserver(scaleLandPort).observe(pk);
     addEventListener('resize',scaleLandPort);
     refreshSugg();
+    /* HEALTH-RECOVERY H1 — see the portrait branch above. */
+    if(landOk) _kbReady('landport');
     return;
   }
   if(bridge&&land&&side){

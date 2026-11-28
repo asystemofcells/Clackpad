@@ -91,7 +91,7 @@ changed on the JS/caller side and in Kotlin doc comments only.
 | `setLang2` | `v: String` → `Unit` | — | **Pre-existed on 6e's line; brought into this branch at the 312f935 merge along with a behavior fix.** Persists the spacebar-pulldown second-language pick (`lang2` pref) and remembers the last non-off pick (`lang2_last`) for the toggle-back gesture. **Merge fix: the allow-list was widened from 7 to all 11 languages** (`hi,es,fr,de,it,pt,nl,pl,tr,id,ro`) to match Settings' `langChips` and `keyboard.html`'s `LANG2_CODES` — before the merge, this branch's version silently rejected `nl`/`pl`/`tr`/`id`/`ro` from the spacebar gesture even though Settings already offered them and the dictionaries already existed (this branch's lazy-fetch `lang_<code>.json` files, kept over the other line's inline dictionaries — see the changelog entry). Any value outside the 11-code allow-list (including malformed input) is a silent no-op. |
 | `lastLang2` | — → `String` | — | **New at the 312f935 merge** (brought in from 6e's parallel line). Read-only complement to `setLang2`'s `lang2_last` write — lets the spacebar pull-down preview and `langSwitch()`'s toggle-back (`keyboard.html`) know which language to switch back TO after the second language was turned off, without keyboard.html needing to remember it itself across a WebView reload. |
 | `setTpClickMode` | `v: String` → `Unit` | — | **New at the 312f935 merge** (brought in from 6e's parallel line). Persists whether the trackpad's click button acts as a mouse click (Shizuku pointer injection) or a Copy/Paste shortcut pair — the in-keyboard one-time offer `keyboard.html` shows the first time the trackpad's click affordance would otherwise be ambiguous. Only `"mouse"`/`"shortcuts"` are accepted; anything else is a silent no-op (the pref keeps its previous value, defaulting unset until the offer is answered). |
-| `gifList` | — → `String` (JSON array) | — | Lists locally-imported GIF filenames only; no network. |
+| `gifList` | — → `String` (JSON array) | — | Lists the filenames of the GIFs in the app-private `gifs/` folder, newest first: the user's own imports (and saved online inserts) **and the 16 bundled default GIFs**, which `DefaultGifs` seeds there on first run as `default_<slug>.gif` (see `docs/DEFAULT_GIFS.md`; the call waits for a still-running first-run copy, so it never returns a half list). Filenames only; no network. |
 | `insertGif` | `name: String` → `Unit` | — | Reads a local file, served via `FileProvider`; path-containment-checked against `gifsDir()`. |
 | `insertSignature` | `dataUrl: String` → `Unit` | — | Decodes and writes a local PNG file; no network. |
 | `recognizeInk` | `payload: String` → `Unit` (async `onInkResult`) | — | Runs ML Kit Digital Ink recognition on-device; the model itself may require a one-time download (one of two ML Kit SDK-internal egress paths — see P2.5 below for the full list). **Store flavors:** ML Kit Digital Ink is excluded from `foss` entirely (its model can only download via a Play-services API `foss` doesn't have — see `docs/ARCHITECTURE_NOTES.md` §15.2); `InkRecognizer.recognize()` on that flavor always calls `onError()`, matching `play`'s own already-graceful failure on a Play-less device. |
@@ -334,10 +334,11 @@ table above.
   JS side: a new editing-mode overlay in `keyboard.html`
   (`showEditMode`/`hideEditMode`/`buildEditPanel`), entered by long-pressing
   the trackpad/cursor pad (550ms, gated off while `SCREEN_READER` is true —
-  same reasoning as P4.1's key long-press gating) or tapping a small "✎"
-  badge on the pad (`CFG.editIcon`, on by default, toggleable in Settings →
-  Trackpad → "Edit-mode badge" — the long-press entry point is always live
-  regardless of the badge setting). The panel: arrow/word/line/doc cursor
+  same reasoning as P4.1's key long-press gating). UPDATE (item7-b): the
+  small "✎" corner badge that used to be a second, tappable entry point
+  (`CFG.editIcon`, toggleable in Settings → Trackpad → "Edit-mode badge")
+  has been removed on both engines — long-press is now the SOLE entry
+  point, with no on/off toggle for it. The panel: arrow/word/line/doc cursor
   jumps and Home/End/Page Up/Page Down (`moveCursorBy`/`moveCursorLine`/
   `pageScroll`), select word/line/paragraph/all (`extendSelection`/
   `selectLine`/`selectParagraph`/the existing `selectAll`), delete
@@ -429,28 +430,26 @@ table above.
   gets device feel-testing.
 
 - **Phase 5 — P5.3 (code/terminal profile wiring)**: **no bridge changes**
-  — pure JS + existing Kotlin→JS config wiring. The P5.1 "✎" edit-mode
-  badge (`CFG.editIcon`, on `orbEl` in `buildPortrait`) now also renders
-  when `CFG.codeMode` is true, even if `CFG.editIcon` is explicitly
-  `false` — condition changed from `CFG.editIcon!==false` to
-  `CFG.editIcon!==false || CFG.codeMode`. `CFG.codeMode` is not a new
-  signal: it's the pre-Phase-5 `currentCodeMode` flag Kotlin already
-  computes every field focus (`onStartInputView`'s `CODE_PACKAGES.any {
-  pkg.contains(it) }` substring match) and already pushes through the
-  existing `applyConfig`/`onFieldStart` JS calls — P5.3 only changed how
-  JS *reacts* to a value it already had. Rejected alternative: making code
-  mode change `editIcon`'s stored *default* — that would require
-  distinguishing "user never touched editIcon" from "user explicitly
-  turned it off" (the plain boolean pref + `getBoolean(key, default)` read
-  can't, without a `contains()`-style presence check that doesn't exist
-  today), and risks silently overwriting an explicit off choice outside
-  code apps too. The narrow render-condition override affects only this
-  one badge, only while the field is code-aware, never touches the stored
-  preference, and reverts the instant the field isn't code-aware anymore
-  — see the `if(CFG.editIcon!==false || CFG.codeMode)` comment block in
-  `buildPortrait` for the full reasoning, including why this is a small
-  extension of an existing precedent (long-press-to-open-edit-mode was
-  already "always on, independent of this flag" before P5.3).
+  — pure JS + existing Kotlin→JS config wiring. Originally: the P5.1 "✎"
+  edit-mode badge (`CFG.editIcon`, on `orbEl` in `buildPortrait`) also
+  rendered when `CFG.codeMode` was true, even if `CFG.editIcon` was
+  explicitly `false` — condition `CFG.editIcon!==false || CFG.codeMode`.
+  `CFG.codeMode` was not a new signal: it's the pre-Phase-5
+  `currentCodeMode` flag Kotlin already computes every field focus
+  (`onStartInputView`'s `CODE_PACKAGES.any { pkg.contains(it) }` substring
+  match) and already pushes through the existing `applyConfig`/
+  `onFieldStart` JS calls.
+
+  RETIRED (item7-b): the badge itself — and with it this whole
+  badge-in-code-apps override — is gone. `CFG.codeMode` stays and still
+  drives every OTHER code-aware behaviour in this file (see the
+  `ADP_CODE`/word-boundary branches); only the "force the edit badge on
+  in code-aware apps" special case went away, because there is no longer
+  an edit badge for it to force on. Long-press-to-open-edit-mode remains
+  "always on, independent of any flag", now the ONLY entry point on
+  either engine. Flagging this explicitly so it is not later rediscovered
+  and re-"fixed" as a regression — it is an intentional retirement, not a
+  dropped feature.
 
   Word-jump/selection/delete "code convention" boundaries (camelCase/
   snake_case-aware `Ctrl+Arrow`) were evaluated and **deliberately

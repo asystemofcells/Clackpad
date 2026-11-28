@@ -1,67 +1,67 @@
-xanax	nan antianxiety agent (trade name Xanax) of the benzodiazepine classalprazolam
-xanthate	na salt or ester of xanthic acid
-xanthine	ncrystalline oxidation product of the metabolism of nucleoproteins
+xanax	nan antianxiety agent (trade name Xanax) of the benzodiazepine classalprazolambenzodiazepine
+xanthate	na salt or ester of xanthic acidsalt
+xanthine	ncrystalline oxidation product of the metabolism of nucleoproteins; precursor of uric acid; found in many organs and in urineorganic compound
 xanthium	ncoarse herbs having small heads of greenish flowers followed by burrs with hooked bristlesgenus Xanthium
 xanthomonas	na genus of bacteria similar to Pseudomonas but producing a yellow pigment that is not soluble in watergenus Xanthomonas
-xanthophyll	nyellow carotenoid pigments in plants and animal fats and egg yolksxanthophyl,lutein
-xavier	nSpanish missionary and Jesuit who establish missionaries in Japan and Ceylon and the East Indies (1506-1552)Saint Francis Xavier
-xc	nthe cardinal number that is the product of ten and nineninety,90adjbeing ten more than eightyninety,90
-xe	na colorless odorless inert gaseous element occurring in the earth's atmosphere in trace amountsxenon,atomic number 54
-xenoliths	n(geology) a piece of rock of different origin from the igneous rock in which it is embeddedxenolith
-xenon	na colorless odorless inert gaseous element occurring in the earth's atmosphere in trace amountsXe,atomic number 54
-xenophobia	na fear of foreigners or strangers
-xenophobic	adjsuffering from xenophobia
-xenophon	nGreek general and historian
-xenopus	nan African clawed froggenus Xenopus
-xenotime	na brown-to-yellow mineral that is a phosphate of yttrium in crystalline form
-xeric	adjbeing deficient in moisturehydric,mesic
-xeroderma	na mild form of ichthyosis characterized by abnormal dryness and roughness of the skinxerodermia
-xerography	nforming an image by the action of light on a specially coated charged plate
-xerophytic	adjadapted to a xeric (or dry) environment
-xerostomia	nabnormal dryness of the mouth resulting from decreased secretion of salivadry mouth
-xerox	na copy made by a xerographic printerxerox copyna duplicator (trade mark Xerox) that copies graphic matter by the action of light on an electrically charged photoconductive insulating surface in…xerographic copier,Xerox machinevreproduce by xerographyphotocopy,run off
+xanthophyll	nyellow carotenoid pigments in plants and animal fats and egg yolksxanthophyl,luteincarotenoid
+xavier	nSpanish missionary and Jesuit who establish missionaries in Japan and Ceylon and the East Indies (1506-1552)Saint Francis Xaviermissionary
+xc	adjbeing ten more than eighty90,ninetyordinalcardinal
+xe	na colorless odorless inert gaseous element occurring in the earth's atmosphere in trace amountsxenon,atomic number 54element
+xenolith	n(geology) a piece of rock of different origin from the igneous rock in which it is embeddedstone
+xenoliths	=xenolith
+xenon	na colorless odorless inert gaseous element occurring in the earth's atmosphere in trace amountsatomic number 54element
+xenophobia	na fear of foreigners or strangersxenophobic
+xenophobic	adjsuffering from xenophobia; having abnormal fear or hatred of the strange or foreignunafraidafraid,xenophobia
+xenophon	nGreek general and historian; student of Socrates (430-355 BC)general,historian
+xenopus	nan African clawed frog; in some classifications made the type genus of a separate family Xenopodidaegenus Xenopus
+xenotime	na brown-to-yellow mineral that is a phosphate of yttrium in crystalline formmineral
+xeric	adjbeing deficient in moisturehydric,mesicdeserts provide xeric environmentsxerophytic
+xeroderma	na mild form of ichthyosis characterized by abnormal dryness and roughness of the skinxerodermiaichthyosis
+xerography	nforming an image by the action of light on a specially coated charged plate; the latent image is developed with powders that adhere only to electrically charged areasedge enhancement is intrinsic in xerographyphotography,xerographic
+xerophytic	adjadapted to a xeric (or dry) environmenthydric,mesiccacti are xerophytic plantsxerophytic adaptationsxeric,xerophyte
+xerostomia	nabnormal dryness of the mouth resulting from decreased secretion of salivadry mouthdryness
+xerox	na copy made by a xerographic printerxerox copycopyvreproduce by xerographyphotocopy,run offreproduce
 xeroxed	=xerox
 xeroxes	=xerox
 xeroxing	=xerox
 xes	=xe
-xhosa	na member of the Negroid people of southern South Africana community of Negroid people in southern South Africana Bantu language closely related to Zulu
-xi	nthe cardinal number that is the sum of ten and oneeleven,11nthe 14th letter of the Greek alphabetadjbeing one more than teneleven,11
-xian	na city of central ChinaSian,Singan,Changan,Hsian
-xii	nthe cardinal number that is the sum of eleven and onetwelve,12,dozenadjdenoting a quantity consisting of 12 items or unitstwelve,12,dozen
-xiii	nthe cardinal number that is the sum of twelve and onethirteen,13,baker's dozen,long dozenadjbeing one more than twelvethirteen,13
-xinjiang	nan autonomous province in far northwestern China on the border with Mongolia and KazakhstanSinkiang,Xinjiang Uighur Autonomous Region
+xhosa	na member of the Negroid people of southern South AfricaAfricanna community of Negroid people in southern South Africacommunityna Bantu language closely related to ZuluNguni
+xi	nthe 14th letter of the Greek alphabetletteradjbeing one more than teneleven,11ordinalcardinal
+xian	na city of central China; capital of ancient Chinese empire 221-206 BCSian,Singan,Changan,Hsian
+xii	adjdenoting a quantity consisting of 12 items or units12,twelve,dozenordinal
+xiii	adjbeing one more than twelve13,thirteenordinalcardinal
+xinjiang	nan autonomous province in far northwestern China on the border with Mongolia and Kazakhstan; the largest province in the People's Republic of China and the homeland of the Uighur peopleSinkiang,Xinjiang Uighur Autonomous Regionstate
 xiphias	ntype genus of the Xiphiidaegenus Xiphias
 xis	=xi
-xiv	nthe cardinal number that is the sum of thirteen and onefourteen,14adjbeing one more than thirteenfourteen,14
-xix	nthe cardinal number that is the sum of eighteen and onenineteen,19adjbeing one more than eighteennineteen,19
-xl	nthe cardinal number that is the product of ten and fourforty,40adjbeing ten more than thirtyforty,40,twoscore
+xiv	adjbeing one more than thirteen14,fourteenordinalcardinal
+xix	adjbeing one more than eighteen19,nineteenordinalcardinal
+xl	adjbeing ten more than thirty40,forty,twoscoreordinal
 xls	=xl
-xlviii	adjbeing eight more than fortyforty-eight,48
-xmas	na Christian holiday celebrating the birth of ChristChristmas,Christmas Day,Dec 25
-xs	nthe cardinal number that is the sum of nine and oneten,10,X,tenner,decadenthe 24th letter of the Roman alphabetX,x,exnstreet names for methylenedioxymethamphetamineAdam,ecstasy,XTC,go,disco biscuit,cristal,X,hug drug
-xt	nthe presence of an unwanted signal via an accidental couplingcrosstalk
+xlviii	adjbeing eight more than fortyforty-eight,48ordinalcardinal
+xmas	na Christian holiday celebrating the birth of Christ; a quarter day in England, Wales, and IrelandChristmas,Christmas Day,Dec 25
+xt	nthe presence of an unwanted signal via an accidental couplingcrosstalkinterference
 xts	=xt
-xv	nthe cardinal number that is the sum of fourteen and onefifteen,15adjbeing one more than fourteenfifteen,15
-xvi	nthe cardinal number that is the sum of fifteen and onesixteen,16adjbeing one more than fifteensixteen,16
-xvii	nthe cardinal number that is the sum of sixteen and oneseventeen,17adjbeing one more than sixteenseventeen,17
-xviii	nthe cardinal number that is the sum of seventeen and oneeighteen,18adjbeing one more than seventeeneighteen,18
+xv	adjbeing one more than fourteen15,fifteenordinalcardinal
+xvi	adjbeing one more than fifteen16,sixteenordinalcardinal
+xvii	adjbeing one more than sixteenseventeen,17ordinalcardinal
+xviii	adjbeing one more than seventeen18,eighteenordinalcardinal
 xvs	=xv
-xx	nthe cardinal number that is the sum of nineteen and onetwenty,20n(genetics) normal complement of sex chromosomes in a femaleadjdenoting a quantity consisting of 20 items or unitstwenty,20
-xxi	nthe cardinal number that is the sum of twenty and onetwenty-one,21adjbeing one more than twentytwenty-one,21
-xxii	nthe cardinal number that is the sum of twenty-one and onetwenty-two,22adjbeing two more than twentytwenty-two,22
-xxiii	nthe cardinal number that is the sum of twenty-two and onetwenty-three,23adjbeing three more than twentytwenty-three,23
-xxiv	nthe cardinal number that is the sum of twenty-three and onetwenty-four,24,two dozenadjbeing four more than twentytwenty-four,24
-xxix	nthe cardinal number that is the sum of twenty-eight and onetwenty-nine,29adjbeing nine more than twentytwenty-nine,29
+xx	adjdenoting a quantity consisting of 20 items or units20,twentyordinalcardinal
+xxi	adjbeing one more than twenty21,twenty-oneordinalcardinal
+xxii	adjbeing two more than twenty22,twenty-twoordinalcardinal
+xxiii	adjbeing three more than twenty23,twenty-threeordinalcardinal
+xxiv	adjbeing four more than twenty24,twenty-fourordinalcardinal
+xxix	adjbeing nine more than twenty29,twenty-nineordinalcardinal
 xxs	=xx
-xxv	nthe cardinal number that is the sum of twenty-four and onetwenty-five,25adjbeing five more than twentytwenty-five,25
-xxvi	nthe cardinal number that is the sum of twenty-five and onetwenty-six,26adjbeing six more than twentytwenty-six,26
-xxvii	nthe cardinal number that is the sum of twenty-six and onetwenty-seven,27adjbeing seven more than twentytwenty-seven,27
-xxviii	nthe cardinal number that is the sum of twenty-seven and onetwenty-eight,28adjbeing eight more than twentytwenty-eight,28
-xxx	nthe cardinal number that is the product of ten and threethirty,30n(genetics) abnormal complement of three X chromosomes in a femaleadjbeing ten more than twentythirty,30
-xy	n(genetics) normal complement of sex hormones in a male
-xylem	nthe woody part of plants: the supporting and water-conducting tissue, consisting primarily of tracheids and vessels
-xylene	na colorless flammable volatile liquid hydrocarbon used as a solventxylol
+xxv	adjbeing five more than twenty25,twenty-fiveordinalcardinal
+xxvi	adjbeing six more than twenty26,twenty-sixordinalcardinal
+xxvii	adjbeing seven more than twenty27,twenty-sevenordinalcardinal
+xxviii	adjbeing eight more than twenty28,twenty-eightordinalcardinal
+xxx	adjbeing ten more than twenty30,thirtyordinalcardinal
+xy	n(genetics) normal complement of sex hormones in a malesex chromosome
+xylem	nthe woody part of plants: the supporting and water-conducting tissue, consisting primarily of tracheids and vesselsvascular tissue
+xylene	na colorless flammable volatile liquid hydrocarbon used as a solventxylolsolvent
 xylenes	=xylene
-xylophone	na percussion instrument with wooden bars tuned to produce a chromatic scale and with resonatorsmarimba
+xylophone	na percussion instrument with wooden bars tuned to produce a chromatic scale and with resonators; played with small malletsmarimba
 xylophones	=xylophone
-xylose	na sugar extracted from wood or strawwood sugar
+xylose	na sugar extracted from wood or straw; used in foods for diabeticswood sugarcarbohydrate

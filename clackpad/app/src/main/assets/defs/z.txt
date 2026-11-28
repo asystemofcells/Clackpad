@@ -1,185 +1,191 @@
-zabaglione	nlight foamy custard-like dessert served hot or chilledsabayon
-zacharias	na Hebrew minor prophet of the late 6th century BCZechariahnan Old Testament book telling the prophecies of Zechariah which are concerned mainly with the renewal of Israel after the Babylonian CaptivityZechariah,Book of Zachariah
+zabaglione	nlight foamy custard-like dessert served hot or chilledsabayondessert
+zacharias	na Hebrew minor prophet of the late 6th century BCZechariahprophetnan Old Testament book telling the prophecies of Zechariah which are concerned mainly with the renewal of Israel after the Babylonian CaptivityZechariah,Book of Zachariahbook
 zag	nan angular shape characterized by sharp turns in alternating directionszigzag,zig
-zagreb	nthe capital of Croatia
+zagreb	nthe capital of Croatianational capital
 zags	=zag
-zaire	nthe basic unit of money in Zairena republic in central AfricaCongo,Democratic Republic of the Congo,Belgian Congo
+zaire	nthe basic unit of money in Zaire
 zama	nthe battle in 202 BC in which Scipio decisively defeated Hannibal at the end of the second Punic Warbattle of Zama
-zaman	nlarge ornamental tropical American tree with bipinnate leaves and globose clusters of flowers with crimson stamens and seed pods that are eaten by…rain tree,saman,monkeypod,monkey pod,zamang,Albizia saman
-zambezi	nan African riverZambezi River
-zambia	na republic in central AfricaRepublic of Zambia,Northern Rhodesia
-zambian	na native or inhabitant of Zambiaadjof or relating to or characteristic of Zambia or its people
+zaman	nlarge ornamental tropical American tree with bipinnate leaves and globose clusters of flowers with crimson stamens and seed pods that are eaten by cattlesaman,monkeypod,zamang,rain tree,monkey pod
+zambezi	nan African river; flows into the Indian OceanZambezi Riverriver
+zambia	na republic in central Africa; formerly controlled by Great Britain and called Northern Rhodesia until it gained independence within the commonwealth in 1964Republic of Zambia,Northern Rhodesia
+zambian	na native or inhabitant of ZambiaAfricanadjof or relating to or characteristic of Zambia or its peopleZambia
 zambians	=zambian
-zamia	nany of various cycads of the genus Zamia
+zamia	nany of various cycads of the genus Zamia; among the smallest and most verdant cycadscycad
+zanier	=zany
+zaniest	=zany
 zanthoxylum	ndeciduous or evergreen trees or shrubs: prickly ashgenus Zanthoxylum
-zany	na buffoon in one of the old comediesna man who is a stupid incompetent foolfathead,goof,goofball,bozo,jackass,goose,cuckoo,twatadjludicrous, foolishcockamamie,cockamamy,goofy,sappy,silly,wacky,whacky
-zanzibar	nan island in the Indian Ocean off the east coast of Africa
-zap	na sudden event that imparts energy or excitement, usually with a dramatic impactvstrike suddenly and with forcevkill with or as if with a burst of gunfire or electric current or as if by shootingvaporize
-zapata	nMexican revolutionary who led a revolt for agrarian reforms (1879-1919)Emiliano Zapata
-zapotec	na member of a large tribe of Mesoamericans living in southern Mexico whose civilization flourished around 300 to 900Zapotecannthe language of the ZapotecZapotecanadjof or relating to the language or culture of the Zapotec people
+zany	na buffoon in one of the old comedies; imitates others for ludicrous effectclownna man who is a stupid incompetent fooljackass,fathead,goof,goofball,bozo,goose,cuckoo,twatadjludicrous, foolishsilly,wacky,cockamamie,cockamamy,goofy,sappy,whackywisegave me a cockamamie reason for not goingwore a goofy hatadjlike a clownbuffoonish,clownish,clownlikehumorlessa buffoonish walka clownish face
+zanzibar	nan island in the Indian Ocean off the east coast of Africa; part of the United Republic of Tanzaniaisland
+zap	na sudden event that imparts energy or excitement, usually with a dramatic impactthey gave it another zap of radiationeventvstrike suddenly and with forceThis show zaps the viewers with some shocking scenesstrikevkill with or as if with a burst of gunfire or electric current or as if by shootingvaporizein this computer game, space travellers are vaporized by alienskillvstrike at with firepower or bombsnuke,atomize,atomisezap the enemyvcook or heat in a microwave ovenmicrowave,micro-cook,nukeYou can microwave the leftovers
+zapata	nMexican revolutionary who led a revolt for agrarian reforms (1879-1919)Emiliano Zapatarevolutionist
+zapotec	na member of a large tribe of Mesoamericans living in southern Mexico whose civilization flourished around 300 to 900ZapotecanIndiannthe language of the ZapotecZapotecanUto-Aztecanadjof or relating to the language or culture of the Zapotec people
 zapotecs	=zapotec
 zapped	=zap
+zapping	=zap
 zaps	=zap
-zaragoza	nan ancient city on the Ebro River in northeastern SpainSaragossa
-zarathustra	nPersian prophet who founded Zoroastrianism (circa 628-551 BC)Zoroaster
+zaragoza	nan ancient city on the Ebro River in northeastern Spain; formerly the capital of AragonSaragossacity
+zarathustra	nPersian prophet who founded Zoroastrianism (circa 628-551 BC)Zoroasterprophet
 zea	ncorngenus Zea
-zeal	na feeling of strong eagerness (usually in favor of a person or cause)ardor,ardour,elannexcessive fervor to do something or accomplish some endnprompt willingnessreadiness,eagerness,forwardness
-zealand	nthe largest island of Denmark and the site of CopenhagenSeeland,Sjaelland
-zealander	na native or inhabitant of Zealand
+zeal	na feeling of strong eagerness (usually in favor of a person or cause)ardor,ardour,elanthey were imbued with a revolutionary ardorhe felt a kind of religious zealnexcessive fervor to do something or accomplish some endhe had an absolute zeal for litigationfirenprompt willingnessreadiness,eagerness,forwardnessreadiness to continue discussionsthey showed no eagerness to spread the gospel
+zealand	nthe largest island of Denmark and the site of CopenhagenSeeland,Sjaellandisland
+zealander	na native or inhabitant of ZealandDane
 zealanders	=zealander
-zealot	na member of an ancient Jewish sect in Judea in the first century who fought to the death against the Romans and who killed or persecuted Jews who c…na fervent and even militant proponent of somethingpartisan,drumbeaternonpartisan
-zealotry	nexcessive intolerance of opposing viewsfanaticism,fanatism
+zealot	na fervent and even militant proponent of somethingpartisan,drumbeateradvocate
+zealotry	nexcessive intolerance of opposing viewsfanaticism,fanatismintolerance
 zealots	=zealot
-zealous	adjmarked by active interest and enthusiasmavid
-zealously	advin a zealous manner
-zebra	nany of several fleet black-and-white striped African equines
+zealous	adjmarked by active interest and enthusiasmavidunenthusiastican avid sports fanenthusiastic
+zealously	advin a zealous mannershe worked zealously to raise funds for the literacy projectzealous
+zebra	nany of several fleet black-and-white striped African equinesequine
 zebras	=zebra
-zebrawood	nhandsomely striped or mottled wood of the zebrawood treenany of various trees or shrubs having mottled or striped woodzebrawood tree
-zebu	ndomesticated ox having a humped back and long horns and a large dewlap
-zechariah	na Hebrew minor prophet of the late 6th century BCZachariasnan Old Testament book telling the prophecies of Zechariah which are concerned mainly with the renewal of Israel after the Babylonian CaptivityZacharias,Book of Zachariah
-zed	nthe 26th letter of the Roman alphabetZ,z,zee,ezed,izzard
+zebrawood	nhandsomely striped or mottled wood of the zebrawood tree; used especially for cabinetworkwoodnany of various trees or shrubs having mottled or striped woodzebrawood treetree
+zebu	ndomesticated ox having a humped back and long horns and a large dewlap; used chiefly as a draft animal in India and east Asia
+zechariah	na Hebrew minor prophet of the late 6th century BCZachariasprophetnan Old Testament book telling the prophecies of Zechariah which are concerned mainly with the renewal of Israel after the Babylonian CaptivityZacharias,Book of Zachariahbook
+zed	nthe 26th letter of the Roman alphabetz,zee,ezed,izzardthe British call Z zed and the Scots call it ezed but Americans call it zeehe doesn't know A from izzard
 zeds	=zed
-zee	nthe 26th letter of the Roman alphabetZ,z,zed,ezed,izzard
+zee	nthe 26th letter of the Roman alphabetz,zed,ezed,izzardthe British call Z zed and the Scots call it ezed but Americans call it zeehe doesn't know A from izzard
 zees	=zee
-zeitgeist	nthe spirit of the time
-zen	nschool of Mahayana Buddhism asserting that enlightenment can come through meditation and intuition rather than faithZen Buddhismna Buddhist doctrine that enlightenment can be attained through direct intuitive insightZen Buddhismnstreet name for lysergic acid diethylamideacid,back breaker,battery-acid,dose,dot,Elvis,loony toons,Lucy in the sky with diamonds
-zend	nan ancient Iranian languageAvestan
+zeitgeist	nthe spirit of the time; the spirit characteristic of an age or generationspirit
+zen	nschool of Mahayana Buddhism asserting that enlightenment can come through meditation and intuition rather than faith; China and JapanZen BuddhismBuddhismna Buddhist doctrine that enlightenment can be attained through direct intuitive insightZen BuddhismBuddhism
+zend	nan ancient Iranian languageAvestanIranian
 zenith	nthe point above the observer that is directly opposite the nadir on the imaginary sphere against which celestial bodies appear to be projectednadir
-zenithal	adjrelating to or located at or near the zenith
+zenithal	adjrelating to or located at or near the zenithzenith
 zeniths	=zenith
-zeno	nancient Greek philosopher who formulated paradoxes that defended the belief that motion and change are illusory (circa 495-430 BC)Zeno of Eleanancient Greek philosopher who founded the Stoic school (circa 335-263 BC)Zeno of Citium
+zeno	nancient Greek philosopher who formulated paradoxes that defended the belief that motion and change are illusory (circa 495-430 BC)Zeno of Eleaphilosophernancient Greek philosopher who founded the Stoic school (circa 335-263 BC)Zeno of Citiumphilosopher
 zens	=zen
-zeolite	nany of a family of glassy minerals analogous to feldspar containing hydrated aluminum silicates of calcium or sodium or potassium
+zeolite	nany of a family of glassy minerals analogous to feldspar containing hydrated aluminum silicates of calcium or sodium or potassium; formed in cavities in lava flows and in plutonic rocksmineral
 zeolites	=zeolite
-zep	na large sandwich made of a long crusty roll split lengthwise and filled with meats and cheese (and tomato and onion and lettuce and condiments)bomber,grinder,hero,hero sandwich,hoagie,hoagy,Cuban sandwich,Italian sandwich
-zephyr	na slight wind (usually refreshing)breeze,gentle wind,airn(Greek mythology) the Greek god of the west wind
+zep	na large sandwich made of a long crusty roll split lengthwise and filled with meats and cheese (and tomato and onion and lettuce and condiments); different names are used in different sections of the United Statesbomber,grinder,hero,hoagie,hoagy,sub,submarine,torpedo,wedge,hero sandwich
+zephyr	na slight wind (usually refreshing)breeze,air,gentle windthe breeze was cooled by the lakeas he waited he could feel the air on his neck
 zephyrs	=zephyr
-zeppelin	nGerman inventor who designed and built the first rigid motorized dirigible (1838-1917)Count Ferdinand von Zeppelinna large rigid dirigible designed to carry passengers or bombsGraf Zeppelin
+zeppelin	na large rigid dirigible designed to carry passengers or bombsairship
 zeppelins	=zeppelin
-zero	na quantity of no importancenothing,nil,nix,nada,null,aught,cipher,cypherna mathematical element that when added to another number yields the same number0,nought,cipher,cyphernthe point on a scale from which positive or negative numerical quantities can be measuredzero point
+zero	na quantity of no importancenothing,naught,nil,nix,nada,null,aught,cipher,cypher,zilchit looked like nothing I had ever seen beforereduced to nil all the work we had donena mathematical element that when added to another number yields the same number0,nought,cipher,cyphernthe point on a scale from which positive or negative numerical quantities can be measuredzero pointnthe sight setting that will cause a projectile to hit the center of the target with no wind blowingvadjust (an instrument or device) to zero valueadjustvadjust (as by firing under test conditions) the zero of (a gun)zero inHe zeroed in his rifle at 200 yardsadjustadjindicating the absence of any or all units under consideration0ordinala zero scorecardinaladjhaving no measurable or otherwise determinable valueall,somethe goal is zero population growthnoadjindicating an initial point or origincardinalordinaladjof or relating to the null set (a set with no members)
 zeroed	=zero
 zeroes	=zero
 zeroing	=zero
 zeros	=zero
-zes	nthe ending of a series or sequenceomega,Znthe 26th letter of the Roman alphabetZ,z,zee,zed,ezed,izzard
-zest	nvigorous and enthusiastic enjoymentgusto,relish,zestfulnessna tart spicy qualitynip,piquance,piquancy,piquantness,tang,tanginessvadd herbs or spices tospice,spice up
-zestful	adjmarked by spirited enjoymentyeasty,zesty,barmy
-zesty	adjhaving an agreeably pungent tastepiquant,savory,savoury,spicyadjmarked by spirited enjoymentzestful,yeasty,barmy
-zeta	nthe 6th letter of the Greek alphabet
+zest	nvigorous and enthusiastic enjoymentrelish,gusto,zestfulnessna tart spicy qualitytang,nip,piquance,piquancy,piquantness,tanginessvadd herbs or spices tospice,spice upseason
+zestful	adjmarked by spirited enjoymentyeasty,zesty,barmyspiritless
+zesty	adjhaving an agreeably pungent tastepiquant,savory,savoury,spicytastelessadjmarked by spirited enjoymentzestful,yeasty,barmyspiritless
+zeta	nthe 6th letter of the Greek alphabetletter
 zetas	=zeta
-zeugma	nuse of a word to govern two or more words though appropriate to only one
-zeus	n(Greek mythology) the supreme god of ancient Greek mythologyntype genus of the family Zeidaegenus Zeus
-zhou	nthe imperial dynasty of China from 1122 to 221 BCZhou dynasty,Chou,Chou dynasty,Chow,Chow dynasty
+zeugma	nuse of a word to govern two or more words though appropriate to only one‘Mr. Pickwick took his hat and his leave’ is an example of zeugmasyllepsis
+zeus	n(Greek mythology) the supreme god of ancient Greek mythology; son of Rhea and Cronus whom he dethroned; husband and brother of Hera; brother of Poseidon and Hades; father of many gods; counterpart of Roman Jupiterntype genus of the family Zeidaegenus Zeus
+zhou	nthe imperial dynasty of China from 1122 to 221 BC; notable for the rise of Confucianism and TaoismChou,Chow,Zhou dynasty,Chou dynasty,Chow dynasty
 ziegfeld	nUnited States theatrical producer noted for a series of extravagant revues known as the Ziegfeld Follies (1869-1932)Flo Ziegfeld,Florenz Ziegfeld
-ziegler	nGerman chemist honored for his research on polymers (1898-1973)Karl Waldemar Ziegler
+ziegler	nGerman chemist honored for his research on polymers (1898-1973)Karl Waldemar Zieglerchemist
 zig	nan angular shape characterized by sharp turns in alternating directionszigzag,zag
-ziggurat	na rectangular tiered temple or terraced mound erected by the ancient Assyrians and Babylonianszikkurat,zikurat
+ziggurat	na rectangular tiered temple or terraced mound erected by the ancient Assyrians and Babylonianszikkurat,zikurattemple
 ziggurats	=ziggurat
 zigs	=zig
-zigzag	nan angular shape characterized by sharp turns in alternating directionszig,zagvtravel along a zigzag pathcrankadjhaving short sharp turns or angleszig-zag
+zigzag	nan angular shape characterized by sharp turns in alternating directionszig,zagzig-zagvtravel along a zigzag pathcrankThe river zigzags through the countrysidegoadjhaving short sharp turns or angleszig-zagstraightcrookedadvin a zigzag course or on a zigzag pathbirds flew zigzag across the blue sky
 zigzagged	=zigzag
+zigzagging	=zigzag
 zigzags	=zigzag
-zilch	na quantity of no importancenothing,nil,nix,nada,null,aught,cipher,cypher
-zillion	na very large indefinite number (usually hyperbole)million,billion,trillion,jillion,gazillionadjvery large indeterminate number
-zimbabwe	na landlocked republic in south central Africa formerly called RhodesiaRepublic of Zimbabwe,Rhodesia,Southern Rhodesia
-zimbabwean	na native or inhabitant of Zimbabweadjof or relating to or characteristic of Zimbabwe or its people
+zilch	na quantity of no importancenothing,zero,naught,nil,nix,nada,null,aught,cipher,cypherit looked like nothing I had ever seen beforereduced to nil all the work we had done
+zillion	na very large indefinite number (usually hyperbole)million,billion,trillion,jillion,gazillionthere were millions of fliesadjvery large indeterminate numberordinala zillion people were therecardinal
+zimbabwe	na landlocked republic in south central Africa formerly called Rhodesia; achieved independence from the United Kingdom in 1980Rhodesia,Republic of Zimbabwe,Southern Rhodesia
+zimbabwean	na native or inhabitant of ZimbabweAfricanadjof or relating to or characteristic of Zimbabwe or its peopleZimbabwe
 zimbabweans	=zimbabwean
-zimmer	na light enclosing framework (trade name Zimmer) with rubber castors or wheels and handleswalker,Zimmer frame
-zinc	na bluish-white lustrous metallic elementZn,atomic number 30vcoat or cover with zinc
-zinfandel	nsmall black grape grown chiefly in Californiandry fruity red wine from California
-zing	na brief high-pitched buzzing or humming soundnthe activeness of an energetic personalitydynamism,pizzazz,pizzaz,oomph
-zinger	na striking or amusing or caustic remark
+zimmer	na light enclosing framework (trade name Zimmer) with rubber castors or wheels and handles; helps invalids or the handicapped or the aged to walkwalker,Zimmer frameframework
+zinc	na bluish-white lustrous metallic element; brittle at ordinary temperatures but malleable when heated; used in a wide variety of alloys and in galvanizing iron; it occurs naturally as zinc sulphide in zinc blendeatomic number 30metalvcoat or cover with zinccoat
+zinfandel	ndry fruity red wine from California
+zing	na brief high-pitched buzzing or humming soundthe zing of the passing bulletsoundnthe activeness of an energetic personalitydynamism,pizzazz,pizzaz,oomph
+zinger	na striking or amusing or caustic remarkhe always greeted me with a new zingershe tried to think of some killer of an argument, a real zinger that would disarm all oppositionremark
 zingiber	ntropical Asiatic and Polynesian perennial plants: gingergenus Zingiber
 zingiberaceae	na family of tropical monocotyledonous plants of order Musalesfamily Zingiberaceae,ginger family
 zings	=zing
-zinnia	nany of various plants of the genus Zinnia cultivated for their variously and brightly colored flower headsold maid,old maid flower
+zinnia	nany of various plants of the genus Zinnia cultivated for their variously and brightly colored flower headsold maid,old maid flowerflower
 zinnias	=zinnia
-zion	noriginally a stronghold captured by David (the 2nd king of the Israelites)SionnJewish republic in southwestern Asia at eastern end of MediterraneanIsrael,State of Israel,Yisrael,Sionnan imaginary place considered to be perfect or idealUtopia,Sion
-zionism	na policy for establishing and developing a national homeland for Jews in Palestinena movement of world Jewry that arose late in the 19th century with the aim of creating a Jewish state in PalestineZionist movement
-zionist	na Jewish supporter of Zionismadjrelating to or characteristic of Zionismadjrelating to or characteristic of a supporter of Zionism
+zion	noriginally a stronghold captured by David (the 2nd king of the Israelites); above it was built a temple and later the name extended to the whole hill; finally it became a synonym for the city of JerusalemSionthe inhabitants of Jerusalem are personified as ‘the daughter of Zion’hillnJewish republic in southwestern Asia at eastern end of Mediterranean; formerly part of PalestineIsrael,Yisrael,Sion,State of Israelnan imaginary place considered to be perfect or idealUtopia,Sion
+zionism	na policy for establishing and developing a national homeland for Jews in Palestinepolicy,Zionistna movement of world Jewry that arose late in the 19th century with the aim of creating a Jewish state in PalestineZionist movementmovement,Zionist
+zionist	na Jewish supporter of ZionismJew,Zionismadjrelating to or characteristic of Zionismthe Zionist movementZionismadjrelating to or characteristic of a supporter of Zionismthe Zionist leader Theodor Herzl
 zionists	=zionist
 zions	=zion
-zip	na quantity of no importancenothing,nil,nix,nada,null,aught,cipher,cypherna code of letters and digits added to a postal address to aid in the sorting of mailZIP code,postcode,postal codenforceful exertionenergy,vigor,vigour
+zip	na quantity of no importancenothing,zero,naught,nil,nix,nada,null,aught,cipher,cypherit looked like nothing I had ever seen beforereduced to nil all the work we had donenforceful exertionenergy,vigor,vigourhe plays tennis with great energyhe's full of zipna fastener for locking together two toothed edges by means of a sliding tabzipper,slide fastener,zip fastenervclose with a zipperzipper,zip upZip up your jacket--it's coldfastenvmove very fasthurry,speed,travel rapidlyThe runner zipped past us at breakneck speed
 zipes	=zip
 zipped	=zip
-zipper	na fastener for locking together two toothed edges by means of a sliding tabslide fastener,zip,zip fastenervclose with a zipperzip up,zipunzip
+zipper	na fastener for locking together two toothed edges by means of a sliding tabzip,slide fastener,zip fastenervclose with a zipperzip,zip upZip up your jacket--it's coldfasten
 zippered	=zipper
 zippers	=zipper
+zippier	=zippy
+zippiest	=zippy
 zipping	=zip
-zippo	na quantity of no importancenothing,nil,nix,nada,null,aught,cipher,cypher
-zippy	adjquick and energeticalert,brisk,lively,merry,rattling,snappy,spankingadjmarked by lively actionbouncing,bouncy,peppy,spirited
+zippo	na quantity of no importancenothing,zero,naught,nil,nix,nada,null,aught,cipher,cypherit looked like nothing I had ever seen beforereduced to nil all the work we had done
+zippy	adjquick and energeticbrisk,alert,lively,merry,rattling,snappy,spankinglethargica brisk walk in the parka lively gaitadjmarked by lively actionbouncing,bouncy,peppy,spiriteddulla bouncing gaitbouncy tunes
 zips	=zip
-zircon	na common mineral occurring in small crystalszirconium silicate
-zirconia	na white crystalline oxidezirconium oxide,zirconium dioxide
-zirconium	na lustrous grey strong metallic element resembling titaniumZr,atomic number 40
+zircon	na common mineral occurring in small crystals; chief source of zirconium; used as a refractory when opaque and as a gem when transparentzirconium silicatemineral
+zirconia	na white crystalline oxide; used in refractories and in insulation and abrasives and enamels and glazeszirconium oxide,zirconium dioxideoxide
+zirconium	na lustrous grey strong metallic element resembling titanium; it is used in nuclear reactors as a neutron absorber; it occurs in baddeleyite but is obtained chiefly from zirconatomic number 40metal
 zircons	=zircon
-zit	na small inflamed elevation of the skinpimple,hickey
-zither	na musical stringed instrument with strings stretched over a flat sounding boardcither,zithern
+zit	na small inflamed elevation of the skin; a pustule or papule; common symptom in acnepimple,hickeyacne
+zither	na musical stringed instrument with strings stretched over a flat sounding board; it is laid flat and played with a plectrum and with fingerscither,zitherndulcimer
 zithers	=zither
-ziti	nmedium-sized tubular pasta in short pieces
+ziti	nmedium-sized tubular pasta in short piecespasta
 zits	=zit
 zloty	nthe basic unit of money in Poland
-zn	na bluish-white lustrous metallic elementzinc,atomic number 30
-zocor	nan oral lipid-lowering medicine (trade name Zocor) administered to reduce blood cholesterol levelssimvastatin
-zodiac	na belt-shaped region in the heavens on either side to the eclipticn(astrology) a circular diagram representing the 12 zodiacal constellations and showing their signs
-zodiacal	adjrelating to or included in the zodiac
+zn	na bluish-white lustrous metallic element; brittle at ordinary temperatures but malleable when heated; used in a wide variety of alloys and in galvanizing iron; it occurs naturally as zinc sulphide in zinc blendezinc,atomic number 30metal
+zocor	nan oral lipid-lowering medicine (trade name Zocor) administered to reduce blood cholesterol levels; recommended after heart attackssimvastatin
+zodiac	na belt-shaped region in the heavens on either side to the ecliptic; divided into 12 constellations or signs for astrological purposesregionn(astrology) a circular diagram representing the 12 zodiacal constellations and showing their signsdiagram
+zodiacal	adjrelating to or included in the zodiaczodiacal constellationszodiac
 zodiacs	=zodiac
-zoic	adjpertaining to animals or animal life or action
-zola	nFrench novelist and criticEmile Zola
+zoic	adjpertaining to animals or animal life or actionanimal
+zola	nFrench novelist and critic; defender of Dreyfus (1840-1902)Emile Zolanovelist
 zoloft	na selective-serotonin reuptake inhibitor commonly prescribed as an antidepressant (trade name Zoloft)sertraline
-zombi	n(voodooism) a spirit or supernatural force that reanimates a dead bodyzombie,zombi spirit,zombie spiritna god of voodoo cults of African origin worshipped especially in West Indieszombie,snake godna dead body that has been brought back to life by a supernatural forcezombie,living dead
-zombie	na dead body that has been brought back to life by a supernatural forcezombi,living deadn(voodooism) a spirit or supernatural force that reanimates a dead bodyzombi,zombi spirit,zombie spiritna god of voodoo cults of African origin worshipped especially in West Indieszombi,snake god
+zombi	n(voodooism) a spirit or supernatural force that reanimates a dead bodyzombie,zombi spirit,zombie spiritna god of voodoo cults of African origin worshipped especially in West Indieszombie,snake godgodna dead body that has been brought back to life by a supernatural forcezombie,living deaddecedentnsomeone who acts or responds in a mechanical or apathetic wayautomaton,zombieonly an automaton wouldn't have noticedanomalynseveral kinds of rum with fruit juice and usually apricot liqueurzombiehighball
+zombie	na dead body that has been brought back to life by a supernatural forcezombi,living deaddecedentn(voodooism) a spirit or supernatural force that reanimates a dead bodyzombi,zombi spirit,zombie spiritna god of voodoo cults of African origin worshipped especially in West Indieszombi,snake godgodnsomeone who acts or responds in a mechanical or apathetic wayautomaton,zombionly an automaton wouldn't have noticedanomalynseveral kinds of rum with fruit juice and usually apricot liqueurzombihighball
 zombies	=zombie
-zona	n(anatomy) any encircling or beltlike structurezone
-zonal	adjrelating to or of the nature of a zonezonaryadjassociated with or divided into zonesazonal
+zona	n(anatomy) any encircling or beltlike structurezonestructure
+zonal	adjrelating to or of the nature of a zonezonarythe zonal frontierzoneadjassociated with or divided into zonesazonala zonal pattern of cell structurezonal division
 zonas	=zona
-zone	na locally circumscribed place characterized by some distinctive featuresnany of the regions of the surface of the Earth loosely divided according to latitude or longitudegeographical zonenan area or region distinguished from adjacent parts by a distinctive feature or characteristic
+zone	na locally circumscribed place characterized by some distinctive featuresplacenany of the regions of the surface of the Earth loosely divided according to latitude or longitudegeographical zonenan area or region distinguished from adjacent parts by a distinctive feature or characteristicregionn(anatomy) any encircling or beltlike structurezonastructurevregulate housing in; of certain areas of townsdistrictgovernvseparate or apportion into sectionspartitionpartition a room offseparate
 zoned	=zone
 zones	=zone
-zoning	=zone
+zoning	ndividing an area into zones or sections reserved for different purposes such as residence and business and manufacturing etcdivisionvpresent participle of zonezone
 zonotrichia	nlarge New World sparrowsgenus Zonotrichia
-zoo	nthe facility where wild animals are housed for exhibitionmenagerie,zoological garden
-zooid	none of the distinct individuals forming a colonial animal such as a bryozoan or hydrozoan
+zoo	nthe facility where wild animals are housed for exhibitionmenagerie,zoological gardenfacility
+zooid	none of the distinct individuals forming a colonial animal such as a bryozoan or hydrozoanorganism
 zooids	=zooid
-zoological	adjconcerning the study of animals and their classification and propertiesadjof or relating to animals or animal groups
-zoologist	na specialist in the branch of biology dealing with animalsanimal scientist
+zoological	adjconcerning the study of animals and their classification and propertieszoological researchzoologyadjof or relating to animals or animal groupszoological gardenanimal
+zoologist	na specialist in the branch of biology dealing with animalsanimal scientistbiologist,zoology
 zoologists	=zoologist
-zoology	nall the animal life in a particular region or periodfaunafloranthe branch of biology that studies animalszoological science
-zoom	na rapid riserapid climb,rapid growthnthe act of rising upward into the airsoarvmove along very quicklyzoom along,whizz,whizz along
+zoology	nall the animal life in a particular region or periodfaunathe fauna of Chinathe zoology of the Pliocene epochcollectionnthe branch of biology that studies animalszoological sciencebiology,zoological,zoologist
+zoom	na rapid riserapid climb,rapid growthrisenthe act of rising upward into the airsoarrisevmove along very quicklywhizz,zoom along,whizz alongvmove with a low humming noisegovrise rapidlysoar,surge,soar up,soar upwardsthe dollar soared against the yen
 zoomed	=zoom
 zooming	=zoom
 zooms	=zoom
-zoonosis	nan animal disease that can be transmitted to humanszoonotic disease
-zoonotic	adjof or relating to or constituting zoonosis
-zoophilia	na sexual attraction to animalszoophilism
-zoophytes	nany of various invertebrate animals resembling a plant such as a sea anemone or coral or spongezoophyte
-zooplankton	nanimal constituent of plankton
+zoonoses	=zoonosis
+zoonosis	nan animal disease that can be transmitted to humanszoonotic diseasezoonotic
+zoonotic	adjof or relating to or constituting zoonosisthe Ebola virus is believed to be zoonoticzoonosis
+zoophilia	na sexual attraction to animalszoophilismparaphilia
+zoophyte	nany of various invertebrate animals resembling a plant such as a sea anemone or coral or spongeinvertebrate
+zoophytes	=zoophyte
+zooplankton	nanimal constituent of plankton; mainly small crustaceans and fish larvaeanimal
 zoos	=zoo
-zoospore	nan asexual spore of some algae and fungi that moves by means of flagella
+zoospore	nan asexual spore of some algae and fungi that moves by means of flagellaspore
 zoospores	=zoospore
-zoroaster	nPersian prophet who founded Zoroastrianism (circa 628-551 BC)Zarathustra
-zoroastrian	nfollower of Zoroaster and Zoroastrianismadjof or pertaining to Zoroaster or the religion he founded
-zoroastrianism	nsystem of religion founded in Persia in the 6th century BC by ZoroasterMazdaism
+zoroaster	nPersian prophet who founded Zoroastrianism (circa 628-551 BC)Zarathustraprophet,Zoroastrian
+zoroastrian	nfollower of Zoroaster and Zoroastrianismadherentadjof or pertaining to Zoroaster or the religion he foundedZoroaster
+zoroastrianism	nsystem of religion founded in Persia in the 6th century BC by Zoroaster; set forth in the Zend-Avesta; based on concept of struggle between light (good) and dark (evil)Mazdaismreligion
 zoroastrians	=zoroastrian
-zoster	neruptions along a nerve path often accompanied by severe neuralgiaherpes zoster,shingles
+zoster	neruptions along a nerve path often accompanied by severe neuralgiashingles,herpes zosterherpes
 zostera	n(or in some classifications family Zosteraceae) small genus of widely distributed marine plantsgenus Zostera
-zoysia	nany of several creeping grasses of the genus Zoysia
-zr	na lustrous grey strong metallic element resembling titaniumzirconium,atomic number 40
-zs	nthe ending of a series or sequenceomega,Znthe 26th letter of the Roman alphabetZ,z,zee,zed,ezed,izzard
+zoysia	nany of several creeping grasses of the genus Zoysiagrass
+zr	na lustrous grey strong metallic element resembling titanium; it is used in nuclear reactors as a neutron absorber; it occurs in baddeleyite but is obtained chiefly from zirconzirconium,atomic number 40metal
 zu	nevil storm god represented as a black birdZubird
-zucchini	nmarrow squash plant whose fruit are eaten when smallcourgettensmall cucumber-shaped vegetable marrowcourgette
+zucchini	nmarrow squash plant whose fruit are eaten when smallcourgettemarrownsmall cucumber-shaped vegetable marrow; typically dark greencourgette
 zucchinis	=zucchini
-zulu	na member of the tall Negroid people of eastern South Africana community of Negroid people in eastern South Africana Bantu language of considerable literary importance in southeastern Africa
+zulu	na member of the tall Negroid people of eastern South Africa; some live in KwaZulu-Natal under the traditional clan system but many now work in the citiesAfricanna community of Negroid people in eastern South Africacommunityna Bantu language of considerable literary importance in southeastern AfricaNguni
 zulus	=zulu
-zuni	na member of the Pueblo people living in western New Mexico
+zuni	na member of the Pueblo people living in western New MexicoPueblo
 zunis	=zuni
-zurich	nthe largest city in Switzerland
-zweig	nAustrian writer (1881-1942)Stefan Zweig
-zwieback	nslice of sweet raised bread baked again until it is brown and hard and crisprusk,Brussels biscuit,twice-baked bread
-zygoma	nthe slender arch formed by the temporal process of the cheekbone that bridges to the zygomatic process of the temporal bonezygomatic arch,arcus zygomaticus
-zygomatic	nthe arch of bone beneath the eye that forms the prominence of the cheekcheekbone,zygomatic bone,malar,malar bone,jugal bone,os zygomaticumadjof or relating to the cheek region of the face
-zygomorphic	adjcapable of division into symmetrical halves by only one longitudinal plane passing through the axisbilaterally symmetrical,zygomorphousactinomorphic
-zygote	n(genetics) the diploid cell resulting from the union of a haploid spermatozoon and ovum (including the organism that develops from that cell)fertilized ovum
+zurich	nthe largest city in Switzerland; located in the northern part of the countryZurich is the center of the German-speaking part of Switzerlandcity
+zweig	nAustrian writer (1881-1942)Stefan Zweigauthor
+zwieback	nslice of sweet raised bread baked again until it is brown and hard and crisprusk,twice-baked breadtoast
+zygoma	nthe slender arch formed by the temporal process of the cheekbone that bridges to the zygomatic process of the temporal bonezygomatic arch,arcus zygomaticusbone
+zygomatic	nthe arch of bone beneath the eye that forms the prominence of the cheekcheekbone,malar,zygomatic bone,malar bone,jugal bone,os zygomaticumadjof or relating to the cheek region of the facecheek
+zygomorphic	adjcapable of division into symmetrical halves by only one longitudinal plane passing through the axiszygomorphous,bilaterally symmetricalactinomorphic
+zygote	n(genetics) the diploid cell resulting from the union of a haploid spermatozoon and ovum (including the organism that develops from that cell)fertilized ovumcell
 zygotes	=zygote
-zygotic	adjof or relating to a zygote
-zymogen	nany of a group of compounds that are inactive precursors of enzymes and require some change (such as the hydrolysis of a fragment that masks an act…proenzyme
+zygotic	adjof or relating to a zygotezygote
+zymogen	nany of a group of compounds that are inactive precursors of enzymes and require some change (such as the hydrolysis of a fragment that masks an active enzyme) to become activeproenzyme

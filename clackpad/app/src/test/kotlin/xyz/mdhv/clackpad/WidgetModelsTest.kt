@@ -23,7 +23,7 @@ class WidgetModelsTest {
 
     private val allBreakpoints = listOf(WidgetSizing.CARD, WidgetSizing.LIST, WidgetSizing.PROGRESS, WidgetSizing.PADS)
 
-    private fun entry(word: String, box: Int, dueAt: Long) = Wordbook.Entry(word, 0L, box, dueAt)
+    private fun entry(word: String, box: Int, dueAt: Long) = Wordbook.Entry(word, 0L, dueAt, FsrsCard(CardState.REVIEW, null, doubleArrayOf(1.0, 3.0, 10.0, 30.0, 90.0)[box.coerceIn(1, 5) - 1], 5.0, dueAt, 0L))
 
     // ── sizing ──────────────────────────────────────────────────────────
 
@@ -247,10 +247,10 @@ class WidgetModelsTest {
     }
 
     @Test
-    fun `box intervals match the Leitner schedule`() {
-        assertEquals(listOf(1, 3, 7, 14, 30), (1..5).map { Wordbook.intervalDays(it) })
+    fun `box intervals are the lower edge of each stability bucket`() {
+        assertEquals(listOf(1, 2, 7, 21, 60), (1..5).map { Wordbook.intervalDays(it) })
         assertEquals(1, Wordbook.intervalDays(0))
-        assertEquals(30, Wordbook.intervalDays(9))
+        assertEquals(60, Wordbook.intervalDays(9))
     }
 
     // ── time ────────────────────────────────────────────────────────────

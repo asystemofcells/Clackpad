@@ -35,8 +35,21 @@ import java.io.ByteArrayInputStream
  * host that another app can lift wholesale.
  */
 class GraphActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(AppLocale.wrap(base))
+
 
     private lateinit var web: WebView
+
+    companion object {
+        /** The fake host the polished page ([DictionaryGraphPage]) is answered from; its relative-free fetches go to the *.wordgraph.local hosts below. */
+        const val PAGE_HOST = "map.wordgraph.local"
+    }
+
+    /** The library's graph.html with [DictionaryGraphPage]'s polish, or unchanged if the library moved an anchor. */
+    private val pageHtml: String by lazy {
+        val raw = assets.open("graph.html").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        DictionaryGraphPage.patch(raw) ?: raw
+    }
 
     @Suppress("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,6 +67,8 @@ class GraphActivity : Activity() {
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
+                allowFileAccess = false
+                allowContentAccess = false
                 setSupportZoom(false)
                 builtInZoomControls = false
                 displayZoomControls = false
@@ -65,7 +80,7 @@ class GraphActivity : Activity() {
             webViewClient = graphWebViewClient()
             val word = intent?.getStringExtra("word")?.trim().orEmpty()
             val q = if (word.isNotEmpty()) "?word=" + Uri.encode(word) else ""
-            loadUrl("file:///android_asset/graph.html$q")
+            loadUrl("https://$PAGE_HOST/index.html$q")
         }
         root.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         setContentView(root)
@@ -105,11 +120,42 @@ class GraphActivity : Activity() {
      * origin, mirroring dictFullResponse/defsShardResponse exactly.
      */
     private fun graphWebViewClient() = object : WebViewClient() {
+        /**
+         * FIX-CRASHES F6 — all four of this app's WebViews share ONE renderer
+         * process (one process, same file:// origin, no android:process anywhere
+         * in the manifest). Only HorizKeebService used to override this; the
+         * documented consequence of the inherited `return false` is that the
+         * framework kills the app process — and that process is also the IME's,
+         * so a renderer death while the word graph was open cost the user their
+         * keyboard. Returning true keeps the process alive; this screen is
+         * disposable, so it just closes itself.
+         */
+        override fun onRenderProcessGone(
+            view: WebView?, detail: android.webkit.RenderProcessGoneDetail?
+        ): Boolean {
+            android.util.Log.w("Clackpad",
+                "Renderer gone in GraphActivity; closing screen, keeping process alive")
+            runCatching { (view?.parent as? android.view.ViewGroup)?.removeView(view); view?.destroy() }
+                .onFailure { android.util.Log.w("Clackpad", "dead graph WebView teardown failed", it) }
+            runCatching { finish() }
+                .onFailure { android.util.Log.w("Clackpad", "GraphActivity finish() failed after renderer death", it) }
+            return true
+        }
+
         override fun shouldInterceptRequest(
             view: WebView, request: WebResourceRequest
         ): WebResourceResponse? {
             val u = request.url
             when (u.host) {
+                PAGE_HOST -> {
+                    if (u.path != "/index.html") return notFound()
+                    return runCatching {
+                        WebResourceResponse(
+                            "text/html", "utf-8", 200, "OK",
+                            mapOf("Access-Control-Allow-Origin" to "*"),
+                            ByteArrayInputStream(pageHtml.toByteArray(Charsets.UTF_8)))
+                    }.getOrElse { notFound() }
+                }
                 "graph.wordgraph.local" -> {
                     val name = u.lastPathSegment ?: return notFound()
                     if (name !in setOf("nodes.tsv", "edges.tsv", "words.tsv")) return notFound()

@@ -1,0 +1,24 @@
+{"id":"gutenberg:test:595#29","src":"gutenberg","slice":"formal","doc":"pg84","ctx":"be more easily ","gold":"satisfied","i":29,"sb":false,"kind":"plain","in_dict":true,"rank":4434}
+{"id":"gutenberg:test:524#4","src":"gutenberg","slice":"formal","doc":"pg55","ctx":"is Aunt Em?\" ","gold":"inquired","i":4,"sb":true,"kind":"plain","in_dict":true,"rank":29734}
+{"id":"gutenberg:test:548#2","src":"gutenberg","slice":"formal","doc":"pg98","ctx":"Defarge drew ","gold":"out","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":42}
+{"id":"gutenberg:test:590#6","src":"gutenberg","slice":"formal","doc":"pg1661","ctx":"joy was as ","gold":"passionate","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":6112}
+{"id":"gutenberg:test:556#6","src":"gutenberg","slice":"formal","doc":"pg1661","ctx":"your statement is ","gold":"singularly","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":38559}
+{"id":"gutenberg:test:183#2","src":"gutenberg","slice":"formal","doc":"pg1661","ctx":"One day, ","gold":"however","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":227}
+{"id":"gutenberg:test:316#19","src":"gutenberg","slice":"formal","doc":"pg1399","ctx":"some order to ","gold":"a","i":19,"sb":false,"kind":"plain","in_dict":false,"rank":-1}
+{"id":"gutenberg:test:41#7","src":"gutenberg","slice":"formal","doc":"pg84","ctx":"my cheeks, and ","gold":"I","i":7,"sb":false,"kind":"pronoun_I","in_dict":false,"rank":-1}
+{"id":"gutenberg:test:578#21","src":"gutenberg","slice":"formal","doc":"pg98","ctx":"and will lead ","gold":"him","i":21,"sb":false,"kind":"plain","in_dict":true,"rank":79}
+{"id":"gutenberg:test:257#9","src":"gutenberg","slice":"formal","doc":"pg1661","ctx":"policeman, who may ","gold":"remain","i":9,"sb":false,"kind":"plain","in_dict":true,"rank":1537}
+{"id":"gutenberg:test:557#11","src":"gutenberg","slice":"formal","doc":"pg98","ctx":"imagination could record ","gold":"itself","i":11,"sb":false,"kind":"plain","in_dict":true,"rank":801}
+{"id":"gutenberg:test:476#15","src":"gutenberg","slice":"formal","doc":"pg1399","ctx":"the body, and ","gold":"drags","i":15,"sb":false,"kind":"plain","in_dict":true,"rank":20977}
+{"id":"gutenberg:test:554#7","src":"gutenberg","slice":"formal","doc":"pg1399","ctx":"have been at ","gold":"my","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":24}
+{"id":"gutenberg:test:530#16","src":"gutenberg","slice":"formal","doc":"pg1661","ctx":"and looked it ","gold":"all","i":16,"sb":false,"kind":"plain","in_dict":true,"rank":29}
+{"id":"gutenberg:test:316#13","src":"gutenberg","slice":"formal","doc":"pg1399","ctx":"in the doorway ","gold":"Countess","i":13,"sb":false,"kind":"cap_mid","in_dict":true,"rank":14198}
+{"id":"gutenberg:test:437#1","src":"gutenberg","slice":"formal","doc":"pg1399","ctx":"It ","gold":"wasn't","i":1,"sb":false,"kind":"contraction","in_dict":true,"rank":515}
+{"id":"gutenberg:test:368#10","src":"gutenberg","slice":"formal","doc":"pg1399","ctx":"that it was ","gold":"one","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":35}
+{"id":"gutenberg:test:148#2","src":"gutenberg","slice":"formal","doc":"pg1399","ctx":"One lady ","gold":"was","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":13}
+{"id":"gutenberg:test:66#13","src":"gutenberg","slice":"formal","doc":"pg1399","ctx":"offering, and straightened ","gold":"his","i":13,"sb":false,"kind":"plain","in_dict":true,"rank":31}
+{"id":"gutenberg:test:14#24","src":"gutenberg","slice":"formal","doc":"pg1399","ctx":"and still there ","gold":"was","i":24,"sb":false,"kind":"plain","in_dict":true,"rank":13}
+{"id":"gutenberg:test:151#7","src":"gutenberg","slice":"formal","doc":"pg1399","ctx":"splendid ball. One ","gold":"of","i":7,"sb":false,"kind":"plain","in_dict":true,"rank":3}
+{"id":"gutenberg:test:406#8","src":"gutenberg","slice":"formal","doc":"pg1399","ctx":"do you tell ","gold":"me","i":8,"sb":false,"kind":"plain","in_dict":true,"rank":33}
+{"id":"gutenberg:test:287#0","src":"gutenberg","slice":"formal","doc":"pg1399","ctx":"","gold":"That's","i":0,"sb":true,"kind":"contraction","in_dict":true,"rank":136}
+{"id":"gutenberg:test:330#2","src":"gutenberg","slice":"formal","doc":"pg98","ctx":"It is ","gold":"so","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":30}

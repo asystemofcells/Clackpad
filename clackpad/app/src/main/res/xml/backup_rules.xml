@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Auto Backup on Android 11 and older (android:fullBackupContent). Before this file the app had no rules, i.e. everything
+     was backed up; this keeps that EXACTLY as it was and only excludes Analytics & Trends: its database (and the journal /
+     WAL files SQLite may create next to it) and its small preferences file (the switches and dismissed tips), so a restored
+     phone starts with analytics OFF and asks again, and what was counted on one device is never copied to another.
+     See docs/ANALYTICS.md. -->
+<full-backup-content>
+    <exclude domain="database" path="analytics.db" />
+    <exclude domain="database" path="analytics.db-journal" />
+    <exclude domain="database" path="analytics.db-wal" />
+    <exclude domain="database" path="analytics.db-shm" />
+    <exclude domain="sharedpref" path="clackpad_analytics.xml" />
+    <!-- The user's own API keys (SecretPrefs): never copied off the device. -->
+    <exclude domain="sharedpref" path="clackpad_secrets.xml" />
+</full-backup-content>

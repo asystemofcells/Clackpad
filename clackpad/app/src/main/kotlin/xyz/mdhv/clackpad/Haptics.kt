@@ -42,15 +42,14 @@ object Haptics {
      */
     fun playStyled(v: Vibrator, style: String, intensity: Float): Boolean {
         if (!v.hasVibrator()) return false
-        val sdk = Build.VERSION.SDK_INT
         val scale = intensity.coerceIn(0.05f, 1f)
 
         // 1) Composition primitives: the richest, most distinct feel.
-        if (sdk >= 30) {
+        if (Build.VERSION.SDK_INT >= 30) {
             val pClick = VibrationEffect.Composition.PRIMITIVE_CLICK
             val pTick = VibrationEffect.Composition.PRIMITIVE_TICK
-            val pSoft = if (sdk >= 31) VibrationEffect.Composition.PRIMITIVE_LOW_TICK else pTick
-            val pHeavy = if (sdk >= 31) VibrationEffect.Composition.PRIMITIVE_THUD else pClick
+            val pSoft = if (Build.VERSION.SDK_INT >= 31) VibrationEffect.Composition.PRIMITIVE_LOW_TICK else pTick
+            val pHeavy = if (Build.VERSION.SDK_INT >= 31) VibrationEffect.Composition.PRIMITIVE_THUD else pClick
             val prim = when (style) {
                 "click", "double" -> pClick
                 "tick" -> pTick
@@ -78,7 +77,7 @@ object Haptics {
         val amp = (255 * scale).toInt().coerceIn(24, 255)
         val hasAmp = runCatching { v.hasAmplitudeControl() }.getOrDefault(false)
         val played = runCatching {
-            if (sdk >= 26) {
+            if (Build.VERSION.SDK_INT >= 26) {
                 if (hasAmp) {
                     val (timings, amps) = when (style) {
                         "click"  -> longArrayOf(0, 18) to intArrayOf(0, amp)
@@ -106,7 +105,7 @@ object Haptics {
         if (played) return true
 
         // 3) Predefined effects: last resort (older devices / odd OEM stacks).
-        if (sdk >= 29) {
+        if (Build.VERSION.SDK_INT >= 29) {
             val eff = when (style) {
                 "click" -> VibrationEffect.EFFECT_CLICK
                 "tick", "soft" -> VibrationEffect.EFFECT_TICK
@@ -163,12 +162,12 @@ object Haptics {
         sb.append("Android API: $sdk\n")
         sb.append("hasVibrator: ${v?.hasVibrator() ?: false}\n")
         sb.append("hasAmplitudeControl: ${runCatching { v?.hasAmplitudeControl() }.getOrNull() ?: "n/a"}\n")
-        if (v != null && sdk >= 30) {
+        if (v != null && Build.VERSION.SDK_INT >= 30) {
             val prims = linkedMapOf(
                 "CLICK" to VibrationEffect.Composition.PRIMITIVE_CLICK,
                 "TICK" to VibrationEffect.Composition.PRIMITIVE_TICK
             )
-            if (sdk >= 31) {
+            if (Build.VERSION.SDK_INT >= 31) {
                 prims["LOW_TICK"] = VibrationEffect.Composition.PRIMITIVE_LOW_TICK
                 prims["THUD"] = VibrationEffect.Composition.PRIMITIVE_THUD
                 prims["SPIN"] = VibrationEffect.Composition.PRIMITIVE_SPIN

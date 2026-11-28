@@ -1,0 +1,24 @@
+{"id":"sms_uci:test:269#10","src":"sms_uci","slice":"conv","doc":"sms2152","ctx":"will always be ","gold":"in","i":10,"sb":false,"kind":"plain","in_dict":true,"rank":4}
+{"id":"sms_uci:test:125#3","src":"sms_uci","slice":"conv","doc":"sms4880","ctx":"Yeah just open ","gold":"chat","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":2576}
+{"id":"sms_uci:test:312#6","src":"sms_uci","slice":"conv","doc":"sms3195","ctx":"expect you whenever ","gold":"you","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":8}
+{"id":"sms_uci:test:161#5","src":"sms_uci","slice":"conv","doc":"sms2615","ctx":"your day is ","gold":"going","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":117}
+{"id":"sms_uci:test:387#21","src":"sms_uci","slice":"conv","doc":"sms3668","ctx":"to the gym ","gold":"too","i":21,"sb":false,"kind":"plain","in_dict":true,"rank":116}
+{"id":"sms_uci:test:484#2","src":"sms_uci","slice":"conv","doc":"sms5032","ctx":"Hey... Very ","gold":"inconvenient","i":2,"sb":false,"kind":"plain","in_dict":true,"rank":15505}
+{"id":"sms_uci:test:72#3","src":"sms_uci","slice":"conv","doc":"sms3336","ctx":"Sorry, got a ","gold":"late","i":3,"sb":false,"kind":"plain","in_dict":true,"rank":438}
+{"id":"sms_uci:test:256#4","src":"sms_uci","slice":"conv","doc":"sms96","ctx":"telugu movie..wat ","gold":"abt","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":20913}
+{"id":"sms_uci:test:117#22","src":"sms_uci","slice":"conv","doc":"sms3791","ctx":"my love ... I ","gold":"shall","i":22,"sb":false,"kind":"plain","in_dict":true,"rank":971}
+{"id":"sms_uci:test:105#14","src":"sms_uci","slice":"conv","doc":"sms901","ctx":"outstanding invoices for ","gold":"work","i":14,"sb":false,"kind":"plain","in_dict":true,"rank":111}
+{"id":"sms_uci:test:349#5","src":"sms_uci","slice":"conv","doc":"sms4680","ctx":"jst nw only ","gold":"i","i":5,"sb":false,"kind":"plain","in_dict":false,"rank":-1}
+{"id":"sms_uci:test:386#2","src":"sms_uci","slice":"conv","doc":"sms4890","ctx":"And finally ","gold":"Kerala","i":2,"sb":false,"kind":"cap_mid","in_dict":true,"rank":14244}
+{"id":"sms_uci:test:65#5","src":"sms_uci","slice":"conv","doc":"sms2978","ctx":"now, you at ","gold":"castor","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":22676}
+{"id":"sms_uci:test:57#5","src":"sms_uci","slice":"conv","doc":"sms4312","ctx":"happens that there ","gold":"r","i":5,"sb":false,"kind":"plain","in_dict":false,"rank":-1}
+{"id":"sms_uci:test:471#20","src":"sms_uci","slice":"conv","doc":"sms154","ctx":"all Callers. Press *9 ","gold":"to","i":20,"sb":false,"kind":"plain","in_dict":true,"rank":1}
+{"id":"sms_uci:test:301#4","src":"sms_uci","slice":"conv","doc":"sms3814","ctx":"i wont belive ","gold":"god","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":229}
+{"id":"sms_uci:test:310#4","src":"sms_uci","slice":"conv","doc":"sms2586","ctx":"will be outside ","gold":"office","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":374}
+{"id":"sms_uci:test:9#12","src":"sms_uci","slice":"conv","doc":"sms3517","ctx":"all said no ","gold":"they","i":12,"sb":false,"kind":"plain","in_dict":true,"rank":32}
+{"id":"sms_uci:test:125#6","src":"sms_uci","slice":"conv","doc":"sms4880","ctx":"chat and click ","gold":"friend","i":6,"sb":false,"kind":"plain","in_dict":true,"rank":404}
+{"id":"sms_uci:test:410#5","src":"sms_uci","slice":"conv","doc":"sms244","ctx":"told u dat ","gold":"i'm","i":5,"sb":false,"kind":"contraction","in_dict":true,"rank":71}
+{"id":"sms_uci:test:241#7","src":"sms_uci","slice":"conv","doc":"sms4902","ctx":"u wan 2 come ","gold":"n","i":7,"sb":false,"kind":"plain","in_dict":false,"rank":-1}
+{"id":"sms_uci:test:120#5","src":"sms_uci","slice":"conv","doc":"sms3108","ctx":"New Year. I ","gold":"dont","i":5,"sb":false,"kind":"plain","in_dict":true,"rank":1818}
+{"id":"sms_uci:test:117#4","src":"sms_uci","slice":"conv","doc":"sms3791","ctx":"love you !!! You ","gold":"know","i":4,"sb":false,"kind":"plain","in_dict":true,"rank":81}
+{"id":"sms_uci:test:87#8","src":"sms_uci","slice":"conv","doc":"sms2907","ctx":"welcomes\" \"You\" \"Enjoy\" \"","gold":"This","i":8,"sb":false,"kind":"cap_mid","in_dict":true,"rank":12}

@@ -1,0 +1,25 @@
+{"id":"cr0","set":"contractions_restore","typed":"i dont know what to say","expected":"I don't know what to say","focus":"dont"}
+{"id":"cr1","set":"contractions_restore","typed":"you cant be serious","expected":"You can't be serious","focus":"cant"}
+{"id":"cr2","set":"contractions_restore","typed":"she wont come tonight","expected":"She won't come tonight","focus":"wont"}
+{"id":"cr6","set":"contractions_restore","typed":"theyre already here","expected":"They're already here","focus":"theyre"}
+{"id":"cr7","set":"contractions_restore","typed":"thats a great idea","expected":"That's a great idea","focus":"thats"}
+{"id":"cr8","set":"contractions_restore","typed":"whats going on","expected":"What's going on","focus":"whats"}
+{"id":"cr9","set":"contractions_restore","typed":"lets go to the park","expected":"Let's go to the park","focus":"lets"}
+{"id":"cr12","set":"contractions_restore","typed":"he wasnt there","expected":"He wasn't there","focus":"wasnt"}
+{"id":"cr17","set":"contractions_restore","typed":"it doesnt matter","expected":"It doesn't matter","focus":"doesnt"}
+{"id":"cr19","set":"contractions_restore","typed":"we couldnt find it","expected":"We couldn't find it","focus":"couldnt"}
+{"id":"cr20","set":"contractions_restore","typed":"that wouldnt work","expected":"That wouldn't work","focus":"wouldnt"}
+{"id":"cr21","set":"contractions_restore","typed":"you shouldnt worry","expected":"You shouldn't worry","focus":"shouldnt"}
+{"id":"cr25","set":"contractions_restore","typed":"youd better hurry","expected":"You'd better hurry","focus":"youd"}
+{"id":"cr28","set":"contractions_restore","typed":"theyd rather stay","expected":"They'd rather stay","focus":"theyd"}
+{"id":"cr29","set":"contractions_restore","typed":"weve got time","expected":"We've got time","focus":"weve"}
+{"id":"cr30","set":"contractions_restore","typed":"hes at work","expected":"He's at work","focus":"hes"}
+{"id":"cr32","set":"contractions_restore","typed":"theres no milk left","expected":"There's no milk left","focus":"theres"}
+{"id":"cr38","set":"contractions_restore","typed":"it aint over","expected":"It ain't over","focus":"aint"}
+{"id":"cr40","set":"contractions_restore","typed":"yall coming tonight","expected":"Y'all coming tonight","focus":"yall"}
+{"id":"cr43","set":"contractions_restore","typed":"ill call you later","expected":"I'll call you later","focus":"ill"}
+{"id":"cr45","set":"contractions_restore","typed":"cant wait to see you","expected":"Can't wait to see you","focus":"cant"}
+{"id":"cr46","set":"contractions_restore","typed":"wont be long","expected":"Won't be long","focus":"wont"}
+{"id":"cr49","set":"contractions_restore","typed":"didnt think so","expected":"Didn't think so","focus":"didnt"}
+{"id":"cr53","set":"contractions_restore","typed":"im sorry about that","expected":"I'm sorry about that","focus":"im"}
+{"id":"cr57","set":"contractions_restore","typed":"havent seen him","expected":"Haven't seen him","focus":"havent"}

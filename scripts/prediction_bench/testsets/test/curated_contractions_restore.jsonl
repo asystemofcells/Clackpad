@@ -1,0 +1,35 @@
+{"id":"cr3","set":"contractions_restore","typed":"im on my way home","expected":"I'm on my way home","focus":"im"}
+{"id":"cr4","set":"contractions_restore","typed":"ive been waiting for an hour","expected":"I've been waiting for an hour","focus":"ive"}
+{"id":"cr5","set":"contractions_restore","typed":"youre going to love it","expected":"You're going to love it","focus":"youre"}
+{"id":"cr10","set":"contractions_restore","typed":"it isnt ready yet","expected":"It isn't ready yet","focus":"isnt"}
+{"id":"cr11","set":"contractions_restore","typed":"we arent late","expected":"We aren't late","focus":"arent"}
+{"id":"cr13","set":"contractions_restore","typed":"they werent home","expected":"They weren't home","focus":"werent"}
+{"id":"cr14","set":"contractions_restore","typed":"she hasnt called back","expected":"She hasn't called back","focus":"hasnt"}
+{"id":"cr15","set":"contractions_restore","typed":"we havent started","expected":"We haven't started","focus":"havent"}
+{"id":"cr16","set":"contractions_restore","typed":"he hadnt finished","expected":"He hadn't finished","focus":"hadnt"}
+{"id":"cr18","set":"contractions_restore","typed":"i didnt see you","expected":"I didn't see you","focus":"didnt"}
+{"id":"cr22","set":"contractions_restore","typed":"you mustnt tell anyone","expected":"You mustn't tell anyone","focus":"mustnt"}
+{"id":"cr23","set":"contractions_restore","typed":"youll see tomorrow","expected":"You'll see tomorrow","focus":"youll"}
+{"id":"cr24","set":"contractions_restore","typed":"youve got mail","expected":"You've got mail","focus":"youve"}
+{"id":"cr26","set":"contractions_restore","typed":"theyll be late","expected":"They'll be late","focus":"theyll"}
+{"id":"cr27","set":"contractions_restore","typed":"theyve left already","expected":"They've left already","focus":"theyve"}
+{"id":"cr31","set":"contractions_restore","typed":"shes my sister","expected":"She's my sister","focus":"shes"}
+{"id":"cr33","set":"contractions_restore","typed":"heres the link","expected":"Here's the link","focus":"heres"}
+{"id":"cr34","set":"contractions_restore","typed":"wheres my phone","expected":"Where's my phone","focus":"wheres"}
+{"id":"cr35","set":"contractions_restore","typed":"i couldve helped","expected":"I could've helped","focus":"couldve"}
+{"id":"cr36","set":"contractions_restore","typed":"you shouldve called","expected":"You should've called","focus":"shouldve"}
+{"id":"cr37","set":"contractions_restore","typed":"it wouldve been fun","expected":"It would've been fun","focus":"wouldve"}
+{"id":"cr39","set":"contractions_restore","typed":"be there at five oclock","expected":"Be there at five o'clock","focus":"oclock"}
+{"id":"cr41","set":"contractions_restore","typed":"whos coming with us","expected":"Who's coming with us","focus":"whos"}
+{"id":"cr42","set":"contractions_restore","typed":"hows it going","expected":"How's it going","focus":"hows"}
+{"id":"cr44","set":"contractions_restore","typed":"dont forget the milk","expected":"Don't forget the milk","focus":"dont"}
+{"id":"cr47","set":"contractions_restore","typed":"thats all for today","expected":"That's all for today","focus":"thats"}
+{"id":"cr48","set":"contractions_restore","typed":"im so tired","expected":"I'm so tired","focus":"im"}
+{"id":"cr50","set":"contractions_restore","typed":"doesnt look right","expected":"Doesn't look right","focus":"doesnt"}
+{"id":"cr51","set":"contractions_restore","typed":"isnt it great","expected":"Isn't it great","focus":"isnt"}
+{"id":"cr52","set":"contractions_restore","typed":"whats your name","expected":"What's your name","focus":"whats"}
+{"id":"cr54","set":"contractions_restore","typed":"ive never been there","expected":"I've never been there","focus":"ive"}
+{"id":"cr55","set":"contractions_restore","typed":"couldnt agree more","expected":"Couldn't agree more","focus":"couldnt"}
+{"id":"cr56","set":"contractions_restore","typed":"wouldnt you say so","expected":"Wouldn't you say so","focus":"wouldnt"}
+{"id":"cr58","set":"contractions_restore","typed":"hasnt arrived","expected":"Hasn't arrived","focus":"hasnt"}
+{"id":"cr59","set":"contractions_restore","typed":"arent you coming","expected":"Aren't you coming","focus":"arent"}

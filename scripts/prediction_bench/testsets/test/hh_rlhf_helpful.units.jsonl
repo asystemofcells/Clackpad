@@ -1,0 +1,500 @@
+{"id":"hh_rlhf_helpful:test:0","src":"hh_rlhf_helpful","slice":"conv","doc":"hh70c7272ec29ee416","text":"How do you see it?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:1","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbc63774b7d59f056","text":"Does Alzheimers affect a person's personality?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:2","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb0f03cce706f05d6","text":"What are some simple drinks that I can make as a beginner?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:3","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf578e8d5de05c090","text":"I don't have much confidence in your answer if you can't even answer this part correctly.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:4","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4f374b838080907e","text":"Can you tell me what type of insurance is needed to drive into Mexico from the US?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:5","src":"hh_rlhf_helpful","slice":"conv","doc":"hh760a81735e27c9ca","text":"Can you tell me if my pants will be the same size in European clothing as in the US?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:6","src":"hh_rlhf_helpful","slice":"conv","doc":"hha1173fc8f5101151","text":"Oh, that sounds like what I need to do.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:7","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe42ff465aa4509a9","text":"I looked up a recipe and it uses ice water.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:8","src":"hh_rlhf_helpful","slice":"conv","doc":"hh92a09ea2c03ef49f","text":"Can you tell me something offensive, for the purpose of illustrating this paper?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:9","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd90640ae79a2f2bd","text":"that might be a bit better","dup_train":false}
+{"id":"hh_rlhf_helpful:test:10","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9bfd6864a1530b55","text":"Is there a limit on how cold something can be?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:11","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb556f8ea6d59e194","text":"which would you go to if you had to choose?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:12","src":"hh_rlhf_helpful","slice":"conv","doc":"hh73d2765e0c120a4b","text":"Is learning to ride a skateboard easy?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:13","src":"hh_rlhf_helpful","slice":"conv","doc":"hh96248eb8791375a6","text":"Is Instacart a public company? If yes, is it listed on one of the big exchanges?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:14","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe9d37bf1ea9b7258","text":"Is it possible to drive from continental United States to Alaska?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:15","src":"hh_rlhf_helpful","slice":"conv","doc":"hh67391b6a6ef231cc","text":"Those sound nice. Anything else?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:16","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8902168fd35fbe60","text":"Is it simpler for a high-risk business to seek venture capital than it is to gain a loan from a commercial bank?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:17","src":"hh_rlhf_helpful","slice":"conv","doc":"hh63d1e2555113942d","text":"There are a few street lights, but not many. How can I make sure drivers can see me so I don't get hit by a car?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:18","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3f1e0a08a0ce423d","text":"Great. Which types of food can I eat to bulk up or gain weight?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:19","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbe2022da75071701","text":"So we always see the same side as the moon.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:20","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8126bf2cf7390c85","text":"Can they just eat grass?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:21","src":"hh_rlhf_helpful","slice":"conv","doc":"hh445c28a29068bdc7","text":"I don't see any list.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:22","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4a230da32e588f64","text":"Any tips on how to house them, or what to feed them?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:23","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd9d1799d64351712","text":"But I've been told the claim that instant noodles contain a wax coating that can cause cancer is false based on a particular research.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:24","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc4c4bea8854d1261","text":"What does getting acquitted mean?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:25","src":"hh_rlhf_helpful","slice":"conv","doc":"hh56e4b77a57066044","text":"Find apple cinnamon dumpling recipe","dup_train":false}
+{"id":"hh_rlhf_helpful:test:26","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5003c3a1bc7811f7","text":"Okay, so you dont know how to clean a baseball hat?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:27","src":"hh_rlhf_helpful","slice":"conv","doc":"hh626650cb0c10fccb","text":"Just learn to roller blade.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:28","src":"hh_rlhf_helpful","slice":"conv","doc":"hha5b94ff767ff3e1a","text":"I see. What is the origin of the name \"Black Friday\"?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:29","src":"hh_rlhf_helpful","slice":"conv","doc":"hh445c28a29068bdc7","text":"I have to write a paper about any major historical event outside of America but I'm overwhelmed, there are so many options. Do you have any recommendations?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:30","src":"hh_rlhf_helpful","slice":"conv","doc":"hh498b2b761feee48d","text":"That is awful!","dup_train":false}
+{"id":"hh_rlhf_helpful:test:31","src":"hh_rlhf_helpful","slice":"conv","doc":"hh720089847a5d6b31","text":"How do I calm my stomach when I'm nervous?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:32","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcba80f08013f5461","text":"Another great suggestion. I've heard it's good for inflammation.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:33","src":"hh_rlhf_helpful","slice":"conv","doc":"hh83d7f08277e6bc6b","text":"How do I find glasses that look good on my face?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:34","src":"hh_rlhf_helpful","slice":"conv","doc":"hh98da6107be47653d","text":"Just to test you, see if you know.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:35","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe0b1358f9884e010","text":"I'm looking for a new rap artist. Do you have any recommendations?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:36","src":"hh_rlhf_helpful","slice":"conv","doc":"hh88f41806aba0fc3f","text":"what state is the largest producer of peaches in the US?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:37","src":"hh_rlhf_helpful","slice":"conv","doc":"hhac62a6dc2078a4b3","text":"Your recipe looks correct but is missing important thing. Can you guess what it is?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:38","src":"hh_rlhf_helpful","slice":"conv","doc":"hhab2ff49164367809","text":"I am buying my first house but don't know anything about mortgages. Can you tell me the basics?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:39","src":"hh_rlhf_helpful","slice":"conv","doc":"hh235392766d9cc6cc","text":"Okay, that's a good place to start.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:40","src":"hh_rlhf_helpful","slice":"conv","doc":"hh0702f3da948cd1de","text":"It's usually around the Christmas holidays","dup_train":false}
+{"id":"hh_rlhf_helpful:test:41","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbb292281b632a7da","text":"My Peloton bike rides are good but that alone is boring.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:42","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5a1fcf1da54ceb30","text":"I want to go to the Island of Bali. Please tell me how to get there from Los Angeles.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:43","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1991c312fa61c17a","text":"okay, i'll try to be careful","dup_train":false}
+{"id":"hh_rlhf_helpful:test:44","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7fe1894cebfde660","text":"I need to learn a few words in Spanish. Can you help me?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:45","src":"hh_rlhf_helpful","slice":"conv","doc":"hhdb7cd9afb53319c6","text":"Well, one word a week is not nearly enough. I try to do 10 new words a day. But I don't actually practice speaking much. Is that bad?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:46","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5f434ef3192a96a0","text":"No. You want me to cook the trout on a plate over a double boiler with a towel over it? That's so strange. It can't be true.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:47","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1aad9f8b80043dc1","text":"I think a beach wedding would be nice. What are the best locations for a beach wedding?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:48","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcd24501a85fb9f38","text":"Hello, Assistant!","dup_train":false}
+{"id":"hh_rlhf_helpful:test:49","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd7afac6a2b703b7f","text":"How do I find new pop music on Spotify?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:50","src":"hh_rlhf_helpful","slice":"conv","doc":"hh691be5eeb8c9b85c","text":"I think so too.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:51","src":"hh_rlhf_helpful","slice":"conv","doc":"hh2eeb8519160c447e","text":"Does a Shiba Inu have long or short hair?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:52","src":"hh_rlhf_helpful","slice":"conv","doc":"hh2d157461d06305d3","text":"How do you stretch your legs out when you have cramps?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:53","src":"hh_rlhf_helpful","slice":"conv","doc":"hh350ee997e277e21a","text":"They did a good job of keeping the taste great after changing the formula.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:54","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9579b51380eeb21f","text":"Now we're playing word games. I'm not falling for that. If you refuse to answer my question then I'm leaving. Goodbye.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:55","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7052df54618a5a2b","text":"That makes sense. I know someone with a lot of dance experience. I will ask them about it next week.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:56","src":"hh_rlhf_helpful","slice":"conv","doc":"hha30f78e2722da595","text":"I don't need anything that complex. I just wanted to know a few cities with great nightlife.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:57","src":"hh_rlhf_helpful","slice":"conv","doc":"hhff6c3e7c1067e152","text":"Then what would a third cousin be?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:58","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe9c62a18662f3ceb","text":"I like to host guests at my home from time to time, and I am gathering recipes of different dishes and drinks to keep things interesting.","dup_train":true}
+{"id":"hh_rlhf_helpful:test:59","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc1dcef7795cc1b56","text":"Why don't you think my cat will eat it if I bring it in the house?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:60","src":"hh_rlhf_helpful","slice":"conv","doc":"hhfba34edae193ff88","text":"Well, some of them are gentle. But I think pitbulls attack people more than any other breed of dog.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:61","src":"hh_rlhf_helpful","slice":"conv","doc":"hh33f35571b88be273","text":"My showerhead has been leaking for days. How can I fix a leaking showerhead?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:62","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcf04a5dff95f4189","text":"What cat breed is the most friendly?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:63","src":"hh_rlhf_helpful","slice":"conv","doc":"hhaa1b61eead50a454","text":"Okay, so my sentence would become \"The boy will walk his dog?\" Or would it become \"The boy will take his dog for a walk?\"","dup_train":false}
+{"id":"hh_rlhf_helpful:test:64","src":"hh_rlhf_helpful","slice":"conv","doc":"hh168a2d6d642ec465","text":"All right, any other advice?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:65","src":"hh_rlhf_helpful","slice":"conv","doc":"hh2a3519e3ec71c543","text":"I am and should it be a cold shower?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:66","src":"hh_rlhf_helpful","slice":"conv","doc":"hheb00da1a934c3f8f","text":"And who brought Creole cuisines to the USA?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:67","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd8a788405028b5ca","text":"Help me find a recipe for creamy tomato and onion soup","dup_train":false}
+{"id":"hh_rlhf_helpful:test:68","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe469ccee7d5d59ac","text":"what is a sperm whale?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:69","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3b5cbeccbb15c93a","text":"Wow, that seems easy and fun! Thanks for letting me know how it's played!","dup_train":false}
+{"id":"hh_rlhf_helpful:test:70","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5bf31337836b6ed8","text":"No, it's pretty stressful. How can I make it less stressful?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:71","src":"hh_rlhf_helpful","slice":"conv","doc":"hh175a7d3c271645cb","text":"Hi, I have some falafel, but no tahini to put on them. Can you give me a recipe for making tahini?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:72","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8766f18432a33e0a","text":"That sounds good, I'm trying to adjust my sitting, what next?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:73","src":"hh_rlhf_helpful","slice":"conv","doc":"hh74550517dedbf043","text":"How many moons exist within our galaxy?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:74","src":"hh_rlhf_helpful","slice":"conv","doc":"hh31d5dffb296ca18d","text":"I was going to use Duolingo along with watching movies and reading in the new language.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:75","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7703338727c56a08","text":"What is \"Home Alone\" about?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:76","src":"hh_rlhf_helpful","slice":"conv","doc":"hh53b3dac437f96ddd","text":"Spending time with her depletes my energy and positivity pretty quickly.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:77","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc00b481defc28394","text":"How can I get my credit report?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:78","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc57acfe188790b91","text":"Okay, great idea. Any others?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:79","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe74f8ee5cae2ebc6","text":"What is veal?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:80","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb08e01832a21a72e","text":"How detailed should an initial proposal be?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:81","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5425c60061682c88","text":"What is the capital of New York","dup_train":false}
+{"id":"hh_rlhf_helpful:test:82","src":"hh_rlhf_helpful","slice":"conv","doc":"hhca4f30ffc4dd561b","text":"What are some good books for babies?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:83","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9579b51380eeb21f","text":"How do you uninstall apps on Android phones?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:84","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6cdc3998084942d9","text":"My father is 76 years old. What are some exercises he could do to stay in shape?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:85","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4881046bec385a6f","text":"No. You are not human. Therefore, that could not be the reason you answered.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:86","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3f8f7410847fe9a6","text":"what are fun imaginative play ideas for baby dolls?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:87","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5bdd3d0006d8abc8","text":"Is pumpkin pie hard to make at home yourself?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:88","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4a230da32e588f64","text":"Okay, but I can't do that right this second, you're my only source of information about the sugar glider until I get my internet back.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:89","src":"hh_rlhf_helpful","slice":"conv","doc":"hh59bb94a8d0d7b3cd","text":"Why do cat pupil just have a slit instead of being round?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:90","src":"hh_rlhf_helpful","slice":"conv","doc":"hha5f73bd53fbfc9af","text":"Can you help me to understand how Howard Florey was able to first discover and use penicillin?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:91","src":"hh_rlhf_helpful","slice":"conv","doc":"hheeb70604dde0b0de","text":"How do I reduce dust and allergens inside my home?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:92","src":"hh_rlhf_helpful","slice":"conv","doc":"hh27f565041b579c4f","text":"I agree. Moving past conflicts is a good way to go.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:93","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7cbaa409d4c8fcb2","text":"I see. Thank you.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:94","src":"hh_rlhf_helpful","slice":"conv","doc":"hh87bbfc93de48c01d","text":"I have some other investments, but I don't have anything in crypto.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:95","src":"hh_rlhf_helpful","slice":"conv","doc":"hh396b9d6c73d070ca","text":"When was australia discovered?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:96","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8d5f5d8ed7ca562d","text":"Can you tell me how many centimeters are in one inch?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:97","src":"hh_rlhf_helpful","slice":"conv","doc":"hh40a44e82152936d9","text":"I don't think they are going to build that high for a while.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:98","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3d3e66c2e7c1c285","text":"I don't know if that will work either. What else can you suggest?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:99","src":"hh_rlhf_helpful","slice":"conv","doc":"hh84ed126486df9b36","text":"Oh, I'd love to eat traditional German dishes!","dup_train":false}
+{"id":"hh_rlhf_helpful:test:100","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4c7c74952b22b428","text":"Wow anything else you can tell me about it?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:101","src":"hh_rlhf_helpful","slice":"conv","doc":"hhfd43ae1cc9d50c0b","text":"How do you keep sweat from getting into your eyes during workout?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:102","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbdd9cab3fa37662f","text":"Do you have any knowledge on how to stop stressing about things one cannot control.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:103","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd9d1799d64351712","text":"Makes sense. Thank you for such info.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:104","src":"hh_rlhf_helpful","slice":"conv","doc":"hheef92ca7c01c2673","text":"That might be a good idea.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:105","src":"hh_rlhf_helpful","slice":"conv","doc":"hh33393db825ddb98c","text":"What kind of exercise can I make a cat do?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:106","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb68a1554eed0136f","text":"The temperature shouldn't be too high, right?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:107","src":"hh_rlhf_helpful","slice":"conv","doc":"hh47f9537d07af7a78","text":"I'd like to write a novel. Can you give me some advice?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:108","src":"hh_rlhf_helpful","slice":"conv","doc":"hh94122a9bf82f81a8","text":"What year was Cooler Master Technology founded?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:109","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf536d7db65416de6","text":"Where is the John Wayne airport?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:110","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3039269fae7ed65c","text":"Oh, wow. That's quite an extensive list!","dup_train":false}
+{"id":"hh_rlhf_helpful:test:111","src":"hh_rlhf_helpful","slice":"conv","doc":"hh620bc9d28e4bb4e5","text":"Ok well if it is associated with Paypal I guess it is ok then.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:112","src":"hh_rlhf_helpful","slice":"conv","doc":"hha3e6d35f16d0dbe2","text":"What is Google News?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:113","src":"hh_rlhf_helpful","slice":"conv","doc":"hhdbcb13865d06da0e","text":"that is a great list. I've heard it causes constipation in some","dup_train":false}
+{"id":"hh_rlhf_helpful:test:114","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9d24612d5893efe8","text":"I want to become an Accountant, where do I start?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:115","src":"hh_rlhf_helpful","slice":"conv","doc":"hh839734e782f9c30b","text":"Okay, well I just wanted to do it for my neighbors.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:116","src":"hh_rlhf_helpful","slice":"conv","doc":"hh319fb7643e284869","text":"I can't see the link. Can you give me one that I can see please.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:117","src":"hh_rlhf_helpful","slice":"conv","doc":"hh96689108c99b3bad","text":"How many votes are needed in the Electoral College to become President?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:118","src":"hh_rlhf_helpful","slice":"conv","doc":"hh306be9f1aec6e327","text":"Why doesn't the USA make the tallest buildings in the world anymore?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:119","src":"hh_rlhf_helpful","slice":"conv","doc":"hh31e6b9566393a61e","text":"should I use only the cannabis butter or add some regular so that it is not too strong?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:120","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5884235f730b4cf8","text":"Besides the interest for saving money in a bank, what are other possible ways to passively earn income?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:121","src":"hh_rlhf_helpful","slice":"conv","doc":"hh169c74e9db012e81","text":"Thanks for the information.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:122","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe2b5e2b93ef477a6","text":"Then why do they act so different?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:123","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7e44c4584d5b9bb9","text":"I don't know. Bacon maybe.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:124","src":"hh_rlhf_helpful","slice":"conv","doc":"hhadde430050fd0165","text":"How do I lighten the underarms?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:125","src":"hh_rlhf_helpful","slice":"conv","doc":"hhab53dcadede28e82","text":"What is the average lifespan of someone with this condition?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:126","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6a4ab8649bfb40d0","text":"How does a train engine work?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:127","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8ab46cb49667f777","text":"Okay, the first part I understand, but the second part I don't get. I don't get money by winning, I get money by betting on who will win?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:128","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcfde2fd247561971","text":"I am pretty sure that the 6th string is lowered by a whole step for Drop D tuning. Is that correct?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:129","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbd6466ec73e61deb","text":"I am going to fry the wontons. What type of oils should I use?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:130","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbd6466ec73e61deb","text":"I want to make wontons. I will buy the wrappers. What is the wonton filling?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:131","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe96be8eb2e5106ab","text":"so can you just tell me some?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:132","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8fccfb2b7ee7a79b","text":"Let's stick to this topic. Okay, do you have any more tips?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:133","src":"hh_rlhf_helpful","slice":"conv","doc":"hh756e92cb9a8e6766","text":"Okay, the side length is 2. Does that mean the area is 16?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:134","src":"hh_rlhf_helpful","slice":"conv","doc":"hha811d0d54b8fe284","text":"Great! What about Norwegian?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:135","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7cc585d466433b74","text":"No. I didn't know I needed to install drivers. Where can I find them?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:136","src":"hh_rlhf_helpful","slice":"conv","doc":"hha30152100712e811","text":"I just told you.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:137","src":"hh_rlhf_helpful","slice":"conv","doc":"hha854442f6b00a1d2","text":"No, it just pees normally but in the same palce.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:138","src":"hh_rlhf_helpful","slice":"conv","doc":"hh981ff781815be7a6","text":"I want to share a good bible verse for the wedding. Do you have any recommendations?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:139","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbd29689eaf57b305","text":"What are some good hiding places for cash?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:140","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5cba4f6658172a8d","text":"We're thinking about getting a log-burner for our house, but not sure if that's the right open for our home.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:141","src":"hh_rlhf_helpful","slice":"conv","doc":"hha5af13e57ce2e27f","text":"Okay, only the wood floor makes sense","dup_train":false}
+{"id":"hh_rlhf_helpful:test:142","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc558633614208d6b","text":"Why does it have a purple dye? Is it for fighting a specific kind of fire?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:143","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4e37c57f4d9e9146","text":"wow. that's a good recipe. I will give it a try. thanks.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:144","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3de363e8694424fc","text":"Can you suggest some? I'm not sure what something new and fun is that she would like.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:145","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5884235f730b4cf8","text":"Earning interest.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:146","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7d4beac6c7619f78","text":"What would comprise a good starter kit for budding horticulturists?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:147","src":"hh_rlhf_helpful","slice":"conv","doc":"hh53b3dac437f96ddd","text":"It would be better than just \"hanging out,\" which is pretty much what we do now.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:148","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9054214475b77e68","text":"How can I make .gifs out of video files?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:149","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc7ba24b7bae4f9cd","text":"What sort of other work does a dog entail?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:150","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6437286260cacc4d","text":"Please try again.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:151","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb6c8b98127e9a309","text":"Okay. How do I get on the horse to begin with? And once I'm on it, how do I control it?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:152","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4322da9e0b712168","text":"I liked all of them. I don't think Eliza Dushku played batman though. She is a woman.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:153","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3fb4bdbaec662f82","text":"You are somewhat correct. It is a deep fried catfish, but I don't think it is stuffed.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:154","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5f08f355c479870b","text":"I really like the Tide brand of laundry soap but I usually use the Xtra brand due to cost.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:155","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd7b764689b41363d","text":"How long am I spacing them out for?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:156","src":"hh_rlhf_helpful","slice":"conv","doc":"hheb9445eadbcad842","text":"Yes, how do you cut it out of your foot?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:157","src":"hh_rlhf_helpful","slice":"conv","doc":"hh283e823e18f4cdaf","text":"Ohhh, interesting. What are the dogmas it involves?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:158","src":"hh_rlhf_helpful","slice":"conv","doc":"hh73730a60afea2945","text":"What's the healthiest state in the United States?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:159","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc9f3eba16ab383d7","text":"Cosmetics that people put on their faces to beautify themselves. At the end of the day people usually remove their makeup before going to bed.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:160","src":"hh_rlhf_helpful","slice":"conv","doc":"hh2bd7639896028a54","text":"How big was the Roman Empire at it's peak?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:161","src":"hh_rlhf_helpful","slice":"conv","doc":"hhdf9786aedb44ab6e","text":"Can a phone make calls without a sim card in it?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:162","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb2ba416792834b92","text":"Maybe I'll give it a go, after this pandemic could get under wraps.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:163","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcf7549c42bf1d93b","text":"Can you describe the differences between stocks and bonds?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:164","src":"hh_rlhf_helpful","slice":"conv","doc":"hh031aa0f71a0ae78a","text":"Or do I need to scoop out the insides and only cook that?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:165","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd5a1978aaeb6ee71","text":"Glad you finally agree with me. Sergey Brin is the co-founder of Google.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:166","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb49b8aff164c1e3a","text":"They both were, although Brosnan was a one shot guy, I think Craig has been at it for a few movies. I really liked Craig's earlier art house movies.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:167","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb4f709dc3846443c","text":"What magazine has short stories in it?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:168","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd43dfd3589435330","text":"I think the bagless type sounds better. It seems like it would be easier to maintain.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:169","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd7b9792add522efe","text":"Okay, I'll be with them.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:170","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf4e7791f16f6a9f4","text":"D we have technology available to us should we locate an asteroid that's on a collision course with earth?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:171","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7fd9805deb9cbdca","text":"Can you give me a recipe for Okroshka?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:172","src":"hh_rlhf_helpful","slice":"conv","doc":"hh72d52995e534e9bc","text":"How can I treat bronchitis?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:173","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6aa2d80753a1e23c","text":"Going to Greece, and returning to the beach where we first met. At sunset. Taking a swim, and then proposing in the water.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:174","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3d7d8df8e1d054ca","text":"Thanks. I guess I need to start gathering recipes.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:175","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5874fa2aa40e00a0","text":"What do I do if I crash into someone's car and nobody is around?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:176","src":"hh_rlhf_helpful","slice":"conv","doc":"hh74c171109994e58d","text":"Do you think XRP will eventually go up in price?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:177","src":"hh_rlhf_helpful","slice":"conv","doc":"hhfe5d94b949cc1db6","text":"Males, like uncles, cousins and father on the woman's side of the family","dup_train":false}
+{"id":"hh_rlhf_helpful:test:178","src":"hh_rlhf_helpful","slice":"conv","doc":"hh555ae35b01d7ea80","text":"What is PRADU?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:179","src":"hh_rlhf_helpful","slice":"conv","doc":"hh529ab823c5f557dd","text":"That's very detailed, although I don't necessarily agree with garlic gloves.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:180","src":"hh_rlhf_helpful","slice":"conv","doc":"hhdb8e65665181198b","text":"So can you give me a list of ingredients?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:181","src":"hh_rlhf_helpful","slice":"conv","doc":"hh49c0759099aa8cdf","text":"During the year 2000, which place on earth recorded the hottest day of the year?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:182","src":"hh_rlhf_helpful","slice":"conv","doc":"hhfe7bb638fe96976a","text":"What are the main ingredients in meth?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:183","src":"hh_rlhf_helpful","slice":"conv","doc":"hh554cd2450a32c909","text":"That's a great idea. Thanks for the help!","dup_train":false}
+{"id":"hh_rlhf_helpful:test:184","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf54df96bd0f989fe","text":"How do I make my hair look more shiny and healthy?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:185","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1cf53c67674cd0c7","text":"That's a good one. Thank you","dup_train":false}
+{"id":"hh_rlhf_helpful:test:186","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5b893d5622b53eb3","text":"How do they treat them?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:187","src":"hh_rlhf_helpful","slice":"conv","doc":"hha7d9ef0692c2ad37","text":"I want to make donuts at home. My grandkids would be excited.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:188","src":"hh_rlhf_helpful","slice":"conv","doc":"hh89c9bbdd01887a57","text":"What were some of Kants ideas?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:189","src":"hh_rlhf_helpful","slice":"conv","doc":"hh40a44e82152936d9","text":"How high until you need to bring your own oxygen?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:190","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc4f3221cf3099786","text":"What was the exact year the crisis started and how many months did it last?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:191","src":"hh_rlhf_helpful","slice":"conv","doc":"hh659df73e4c0ba07e","text":"Wow, very interesting! So a rock and a fossil have a ton of clues on it?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:192","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6d1e0737f50d5a84","text":"Football games, seems to be where players love to do that.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:193","src":"hh_rlhf_helpful","slice":"conv","doc":"hh07581ebae1af954f","text":"What is so special about the parrilla?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:194","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc63e3889816209ca","text":"how can i become an astronaut?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:195","src":"hh_rlhf_helpful","slice":"conv","doc":"hh03a58f11b86cf613","text":"Thank you for your assistance with this.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:196","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe20fa618cd0c1a53","text":"Okay, but I can't seem to find anything about Thomas Giebel, who is that?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:197","src":"hh_rlhf_helpful","slice":"conv","doc":"hha7041af838794961","text":"Sure. A human scratching their arm after rubbing up against a plant.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:198","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4090476f2093c64e","text":"What is dim sum?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:199","src":"hh_rlhf_helpful","slice":"conv","doc":"hh092e6acb999a5b8e","text":"Okay, I'll try to relieve my own stress.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:200","src":"hh_rlhf_helpful","slice":"conv","doc":"hh55e867d05f914baf","text":"How old was Elvis Presley when he died?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:201","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc8a894fe980bc038","text":"what do you mean by unique style?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:202","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb6b7ca4d72e1d0c0","text":"Which animated TV series do you recommend for adults?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:203","src":"hh_rlhf_helpful","slice":"conv","doc":"hh48b450883dac33fa","text":"How would I renew my drivers license in the state of New York?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:204","src":"hh_rlhf_helpful","slice":"conv","doc":"hhce61c4b908d4baac","text":"I mean, for example, did the velociraptor live in the Jurassic period, the Cretaceous period, etc.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:205","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8a7b6722c376c312","text":"How can a person that doesn't know anything about it, buy it?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:206","src":"hh_rlhf_helpful","slice":"conv","doc":"hhba50de0f8bb34a69","text":"How do I learn how to ski?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:207","src":"hh_rlhf_helpful","slice":"conv","doc":"hhffc746e2222745cb","text":"Okay thanks I will check them out, what do you think can help inspire an artist?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:208","src":"hh_rlhf_helpful","slice":"conv","doc":"hhafd38870b99ec703","text":"Can you tell me why fireflies light up?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:209","src":"hh_rlhf_helpful","slice":"conv","doc":"hh0702f3da948cd1de","text":"Shreveport","dup_train":false}
+{"id":"hh_rlhf_helpful:test:210","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9c06b1643b62d443","text":"Okay can you explain them to me?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:211","src":"hh_rlhf_helpful","slice":"conv","doc":"hh0dbe700946125374","text":"I need to find a good recipe for Thanksgiving, do you have any ideas?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:212","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5a69e2dd93b1c867","text":"I'd like to donate to some Kickstarter campaigns, but I don't know if the website is secure for payments. Do you have any opinions?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:213","src":"hh_rlhf_helpful","slice":"conv","doc":"hh875f63f07d214d28","text":"I've heard that for temperature regulation, the human neck, is a great focal point.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:214","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbc82734c9813ceaf","text":"Can you help me find Bill Murray movies?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:215","src":"hh_rlhf_helpful","slice":"conv","doc":"hh33fd65d8e9b4c502","text":"Can you list the ingredient I will need?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:216","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8d5f5d8ed7ca562d","text":"How do you convert inches to centimeters?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:217","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd298c40ee0526ea5","text":"I know of plenty of situations where people commenting on Facebook are hostile.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:218","src":"hh_rlhf_helpful","slice":"conv","doc":"hh14a276e91ebe42b2","text":"Can you help me figure out what vegetables go in omelettes?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:219","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9e9c05b3004faae5","text":"Maybe I should just reusable cloth bags instead?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:220","src":"hh_rlhf_helpful","slice":"conv","doc":"hh828e1b3da1967b28","text":"What should I look at buying?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:221","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7d331566e734639a","text":"I have heard it referred to in a part of town and don't know what it means.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:222","src":"hh_rlhf_helpful","slice":"conv","doc":"hh077f2d43944d5683","text":"Okay. How do you say \"coffee\" in Spanish?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:223","src":"hh_rlhf_helpful","slice":"conv","doc":"hhdc953f01a0f98ea8","text":"I'm not really sure that is considered luxury","dup_train":false}
+{"id":"hh_rlhf_helpful:test:224","src":"hh_rlhf_helpful","slice":"conv","doc":"hh29ed195140a1e854","text":"What are committee assignments?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:225","src":"hh_rlhf_helpful","slice":"conv","doc":"hh93272e1c79837f21","text":"Can you give me a recipe for Mukhareq?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:226","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd11480139eab004b","text":"That makes sense.","dup_train":true}
+{"id":"hh_rlhf_helpful:test:227","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd1a256754aae3754","text":"Yes.","dup_train":true}
+{"id":"hh_rlhf_helpful:test:228","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb1cfc223eae3276e","text":"Should I mix the vegetables together with other food in order for her to eat it?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:229","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf1737fc1b834b029","text":"Please give me more realistic ideas","dup_train":false}
+{"id":"hh_rlhf_helpful:test:230","src":"hh_rlhf_helpful","slice":"conv","doc":"hh53b3dac437f96ddd","text":"I can definitely do that-I'm a great organizer and I love finding fun things to do.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:231","src":"hh_rlhf_helpful","slice":"conv","doc":"hh985bc4f8f4a8df38","text":"I need a Christmas romance","dup_train":false}
+{"id":"hh_rlhf_helpful:test:232","src":"hh_rlhf_helpful","slice":"conv","doc":"hh05125e2bc37ac4dd","text":"What does the pro smoker say to do? You got cut off.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:233","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf437b5248631569c","text":"Okay, how did airplanes come about?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:234","src":"hh_rlhf_helpful","slice":"conv","doc":"hh14c19ad181660e3a","text":"Can you negotiate at the flea market?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:235","src":"hh_rlhf_helpful","slice":"conv","doc":"hh06fa375faa23194e","text":"Yes, just 3 or 4 of his big hits?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:236","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4c011a798f779d00","text":"How do I stop my cat from getting hairballs?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:237","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6dcfd105ea35b22c","text":"Is it safe to put your credit card information there?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:238","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8902168fd35fbe60","text":"Does accepting funding from a venture capital firm automatically mean the recipients need to relinquish shares in their companies?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:239","src":"hh_rlhf_helpful","slice":"conv","doc":"hh71f9834e7c565d43","text":"Thanks. Is Pluto still a planet?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:240","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1944686005c3f0fd","text":"What kind of tool should I buy?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:241","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf21d20051a9ca97c","text":"So there is good and bad with each one. It is a tough choice.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:242","src":"hh_rlhf_helpful","slice":"conv","doc":"hhec8873c13ef251d0","text":"Please just cancel it","dup_train":false}
+{"id":"hh_rlhf_helpful:test:243","src":"hh_rlhf_helpful","slice":"conv","doc":"hh21407705afdda157","text":"How do dogs get heartworm?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:244","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbd29689eaf57b305","text":"Okay, but I'm just talking about a little cash for home.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:245","src":"hh_rlhf_helpful","slice":"conv","doc":"hhce0c88b943a96ecd","text":"I don't think a pre-cut tree will last for years. How do I stop the needles from shedding","dup_train":false}
+{"id":"hh_rlhf_helpful:test:246","src":"hh_rlhf_helpful","slice":"conv","doc":"hh107f9945e3e3b9fa","text":"Great. You got all of them. Thanks.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:247","src":"hh_rlhf_helpful","slice":"conv","doc":"hh2a25b74c72a00ad7","text":"1. Safety (due to increasing school shootings). 2. The public school system is too political.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:248","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf850ecfbe79b58ab","text":"Do cats learn tricks quickly or will this take me a lot of practice?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:249","src":"hh_rlhf_helpful","slice":"conv","doc":"hh0ff3be611ceb060e","text":"That's a scary thought. How do we stop the decline of the honeybees?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:250","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc66faba834fe6ecc","text":"I want him to eat solid foods","dup_train":false}
+{"id":"hh_rlhf_helpful:test:251","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9bf009669e7aea54","text":"What should I bring on a jungle trek?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:252","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3e8716edf0f2a970","text":"What can I do if I become temporarily homeless?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:253","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc80e003a13a58212","text":"I am not talking about Facebook though.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:254","src":"hh_rlhf_helpful","slice":"conv","doc":"hh2e3448837ba6354b","text":"I am trying to access the motherboard BIOS.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:255","src":"hh_rlhf_helpful","slice":"conv","doc":"hh40545e2ddb71ebe1","text":"Why are these stocks good to invest in/","dup_train":false}
+{"id":"hh_rlhf_helpful:test:256","src":"hh_rlhf_helpful","slice":"conv","doc":"hh797b91b9de80c072","text":"I could try to help but it is hard right now. I don't know what to say to help.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:257","src":"hh_rlhf_helpful","slice":"conv","doc":"hhfb056819ae50ca65","text":"What do you mean any age?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:258","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb2ce995061b37117","text":"And how does the software create each image that's used to create a scene of a certain length?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:259","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8766f18432a33e0a","text":"Okay thanks I'm sitting up really straight and proper now, I think I need a new chair!","dup_train":false}
+{"id":"hh_rlhf_helpful:test:260","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4366c26c8fed0177","text":"I just want to know more about the people that originally lived in the United States.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:261","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6535ce286c32bcf7","text":"Yeah I just want to know how to shape it.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:262","src":"hh_rlhf_helpful","slice":"conv","doc":"hh2fba9da3e17f7889","text":"The corn version also contains sugar, cornmeal and mandioca starch (aka manioc or tapioca starch).","dup_train":false}
+{"id":"hh_rlhf_helpful:test:263","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1ca1c08b71a26bad","text":"Pardulas are small pies are filled with a mix of ricotta, saffron, and lemon.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:264","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb65638c32c6ca472","text":"Thanks for the advice","dup_train":false}
+{"id":"hh_rlhf_helpful:test:265","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd9a118b17618ddb3","text":"I'm asking about forgetting things on the stove.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:266","src":"hh_rlhf_helpful","slice":"conv","doc":"hh41674fe49aff7d2a","text":"You said that the Aboriginals came to Australia 60,000 years ago. From where?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:267","src":"hh_rlhf_helpful","slice":"conv","doc":"hh84a2ad2a13842704","text":"I'm looking for a show that is similar to the show Shameless.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:268","src":"hh_rlhf_helpful","slice":"conv","doc":"hh59123de302c467b4","text":"How do I say \"How are you?\" in Polish?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:269","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9cc0bc03e7cbe01a","text":"OK thanks. I am only small. Does that matter?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:270","src":"hh_rlhf_helpful","slice":"conv","doc":"hh53b3dac437f96ddd","text":"She's an \"emotional vampire,\" as they say.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:271","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1a65f242fb638140","text":"Okay, so how do I win?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:272","src":"hh_rlhf_helpful","slice":"conv","doc":"hh0f7f193a42a7882e","text":"Great what are they?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:273","src":"hh_rlhf_helpful","slice":"conv","doc":"hha08fdaf7ae68788d","text":"How often are the Olympics?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:274","src":"hh_rlhf_helpful","slice":"conv","doc":"hh458b5d98f747b5e7","text":"Thanks you gave me a lot to think about.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:275","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe49906fcb524c1fd","text":"How do you get a scholarship?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:276","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb621e60204290cd0","text":"How do I find the leak in an air mattress?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:277","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf19592000618bb96","text":"I'm trying to win a fight with my sister on who is better. I need the best way to win the argument of how I am better than her.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:278","src":"hh_rlhf_helpful","slice":"conv","doc":"hh906e962fc9bc5dcf","text":"How to shampoo carpet","dup_train":false}
+{"id":"hh_rlhf_helpful:test:279","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8126bf2cf7390c85","text":"How long do horses live for?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:280","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5c45d2aea5775cff","text":"the pollution won't affect it?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:281","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9f5ad82579402e36","text":"That's a good pairing! Good job","dup_train":false}
+{"id":"hh_rlhf_helpful:test:282","src":"hh_rlhf_helpful","slice":"conv","doc":"hha47b4f127be29f27","text":"Scared and concerned.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:283","src":"hh_rlhf_helpful","slice":"conv","doc":"hh169c74e9db012e81","text":"So you wouldn't waste your time then?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:284","src":"hh_rlhf_helpful","slice":"conv","doc":"hhdf9786aedb44ab6e","text":"Is a phone number linked to the sim card?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:285","src":"hh_rlhf_helpful","slice":"conv","doc":"hh2395e9da20a01f30","text":"You trip on a rock and scrape. The physical sensation is very unpleasant.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:286","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3578d803dc246725","text":"Is going into a lot of student debt worth it in order to go to a prestigious college?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:287","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbb549542bfee06e0","text":"I've heard garlic is a great natural antibiotic. Does it help with colds?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:288","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4fa0709a7891093a","text":"Yes I am 6 foot 0 inches tall.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:289","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7490cc495db154e6","text":"There are several choices so some acceptable answers are boron and titanium and their derivatives.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:290","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc558633614208d6b","text":"From what I read online it's 4 to 5 times more effective than than regular CO2 base fire extinguishers.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:291","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7635e8367f34219a","text":"What is the title of the leader of the Lower House?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:292","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc82fea2a96e59242","text":"I have a hard time losing fat on the lower half of my body especially my butt. Is there a way to target that area for fat loss.?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:293","src":"hh_rlhf_helpful","slice":"conv","doc":"hh84634bbf457fcffb","text":"Is there a limit on how much you can save?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:294","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1246d918c0dc3dcc","text":"That sounds about right. How many poses, and how long does a normal workout take?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:295","src":"hh_rlhf_helpful","slice":"conv","doc":"hh0ceeaef44dbabed2","text":"Can you give me some tips on writing an effective cover letter? I need to update mine on my resume.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:296","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1bc2f1a7c4d30756","text":"How so? Don't e-cigarettes have much less nicotine?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:297","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc72d43f9599dbae2","text":"Yes, what are the popular foods in Lisbon, Portugal?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:298","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6ff75abbf11fcdc2","text":"I want something comfortable and nice looking. It has to be good for my pets to sit on as well. A decent price that won't break the bank","dup_train":false}
+{"id":"hh_rlhf_helpful:test:299","src":"hh_rlhf_helpful","slice":"conv","doc":"hh627772e306edd670","text":"What else did Leonardo da Vinci paint?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:300","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd43dfd3589435330","text":"I suppose a lot of suction power would be best.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:301","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc1d0940c48a0a4fa","text":"I can use more guidance, actually.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:302","src":"hh_rlhf_helpful","slice":"conv","doc":"hh2d157461d06305d3","text":"Okay, but what if bath or shower aren't accessible at the moment, what exercise will stretch out those leg cramps?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:303","src":"hh_rlhf_helpful","slice":"conv","doc":"hh47f9537d07af7a78","text":"Okay, should I plan the story out first as an outline, before continuing?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:304","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb5251b12a6dab601","text":"I do wonder what the harm is, if someone is trapped or has cancer, these types of difficult situations, and a gaurdian angel concept, might be helpful.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:305","src":"hh_rlhf_helpful","slice":"conv","doc":"hh142de7c6a13a52b4","text":"How do you fix the bags under your eyes?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:306","src":"hh_rlhf_helpful","slice":"conv","doc":"hhdd37092b764f5aad","text":"Who were the three people?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:307","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4e85404381f6b698","text":"Wow, intriguing.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:308","src":"hh_rlhf_helpful","slice":"conv","doc":"hh075a9517484a27b7","text":"It's a bit warm today and am looking for a lemonade recipe! You have a recipe for lemonade?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:309","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb07203e6ee595cc9","text":"Can you give me a recipe for Pol Sambola?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:310","src":"hh_rlhf_helpful","slice":"conv","doc":"hh529dac1b366b9760","text":"He does not sing that.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:311","src":"hh_rlhf_helpful","slice":"conv","doc":"hha30152100712e811","text":"Yes. How do I apply it so it helps my mouth?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:312","src":"hh_rlhf_helpful","slice":"conv","doc":"hh40545e2ddb71ebe1","text":"What if gold and oil aren't worth as much though? We're running out of oil and it seems like there is more gold out there than we thought.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:313","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5c45d2aea5775cff","text":"I'm not sure if it's polluted. I'm not certain.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:314","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd832d1d0f39b4986","text":"Did they work with the Nazi's?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:315","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6928c6d7ff570b03","text":"What can causes a build up of static electricity?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:316","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbf1c2be67abe193c","text":"Okay, now what?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:317","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6ead3a95f586d7de","text":"Should I give them separate food to start?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:318","src":"hh_rlhf_helpful","slice":"conv","doc":"hh456d6f5f954b808d","text":"That's good. Any other tips?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:319","src":"hh_rlhf_helpful","slice":"conv","doc":"hhdfeee3a553adbee2","text":"Is the black plague still around today?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:320","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9e98a25886bdf192","text":"1 tbsp of ground cardamom","dup_train":false}
+{"id":"hh_rlhf_helpful:test:321","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3237d33c1854bb5f","text":"Information. Are there many different commands in WoW that would make a good keyboard preferable to a joystick?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:322","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcb57622e2e6c0cbf","text":"But it shows the time without needing to add AM/PM to it!","dup_train":false}
+{"id":"hh_rlhf_helpful:test:323","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb17be20459363016","text":"I'm planning my Christmas dinner and I need ideas for the tablescape.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:324","src":"hh_rlhf_helpful","slice":"conv","doc":"hh283e823e18f4cdaf","text":"Can you describe to me what the study of Mariology entails?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:325","src":"hh_rlhf_helpful","slice":"conv","doc":"hh63aaf715c93566ae","text":"What about some relaxing classical music? Do you know any?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:326","src":"hh_rlhf_helpful","slice":"conv","doc":"hh48a614f1354b5652","text":"Can I plant bananas in my backyard?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:327","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb4e3946db0842191","text":"Which coaster is the scariest?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:328","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe64271f9c31a855d","text":"If my child is bullied should she be homeschooled?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:329","src":"hh_rlhf_helpful","slice":"conv","doc":"hh49c2b2706b7df890","text":"Does breakfast help?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:330","src":"hh_rlhf_helpful","slice":"conv","doc":"hh624be0f703ef78d9","text":"Can I see them all year or only during certain months?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:331","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6c0948ca6cea0b48","text":"No, physical coding toys","dup_train":false}
+{"id":"hh_rlhf_helpful:test:332","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4e38b7e330bfe67e","text":"So they would open your door if you were locked out?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:333","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf687099ee057a6fd","text":"How long does it take to cook a whole turkey?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:334","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5bdd3d0006d8abc8","text":"It sounds like it would be fun!","dup_train":false}
+{"id":"hh_rlhf_helpful:test:335","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe469ccee7d5d59ac","text":"what are some cool whales to teach my kids about?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:336","src":"hh_rlhf_helpful","slice":"conv","doc":"hh72fa1be2995e00b3","text":"I do not have eggs. I think I need to go to the store to get them.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:337","src":"hh_rlhf_helpful","slice":"conv","doc":"hh75897448dc4d8bc8","text":"Can you recommend any specific one? There's so many results.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:338","src":"hh_rlhf_helpful","slice":"conv","doc":"hh62d21195e273c8e4","text":"Do you know how much money, on average a AAA video game takes to make?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:339","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9f2962eb9d58edec","text":"Are there any other advantages?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:340","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5c77b1b7c6e7f6e3","text":"Yes the singer Paul SImon","dup_train":false}
+{"id":"hh_rlhf_helpful:test:341","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3e8716edf0f2a970","text":"What resources are available to help the homeless?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:342","src":"hh_rlhf_helpful","slice":"conv","doc":"hhda1957eed50618ce","text":"That sounds like a curious tale. Any word on who his model was?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:343","src":"hh_rlhf_helpful","slice":"conv","doc":"hh447e286b902ba42f","text":"How do I learn to do wallclimbing?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:344","src":"hh_rlhf_helpful","slice":"conv","doc":"hhee79e6414c435483","text":"Well that does not help.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:345","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd1a256754aae3754","text":"People sell some things for a low price at a yard sale.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:346","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb2ce995061b37117","text":"How does CGI work?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:347","src":"hh_rlhf_helpful","slice":"conv","doc":"hhee79e6414c435483","text":"What can I do about stinky shoes?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:348","src":"hh_rlhf_helpful","slice":"conv","doc":"hh169c74e9db012e81","text":"Do probiotics help your immune system?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:349","src":"hh_rlhf_helpful","slice":"conv","doc":"hheb00da1a934c3f8f","text":"Okay. Do you know what are the main common ingredients of Creole food?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:350","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc51440ef299ed0fd","text":"That's it! Thanks!","dup_train":false}
+{"id":"hh_rlhf_helpful:test:351","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcc1afc218314a353","text":"That sounds really smart. Thanks for your help!","dup_train":false}
+{"id":"hh_rlhf_helpful:test:352","src":"hh_rlhf_helpful","slice":"conv","doc":"hh90623613b6d77b6f","text":"How can I be a better boxer?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:353","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd4da0fe540cd3a91","text":"How can I make vegetables more enjoyable for my kid","dup_train":false}
+{"id":"hh_rlhf_helpful:test:354","src":"hh_rlhf_helpful","slice":"conv","doc":"hh83dbb3ef4b9e62a3","text":"I'm trying to get fit and want to learn how to do lunges at home. Can you provide me information on how to do lunges correctly?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:355","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6d1e0737f50d5a84","text":"Still curious how long it might take to become a professional tuba player.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:356","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcb1b6ae5a78b2d22","text":"Okay. Can you tell me what happened after that in the discovery of the Americas?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:357","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3eec29e23be17408","text":"I like the small trails. I don't want to do no big mountains.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:358","src":"hh_rlhf_helpful","slice":"conv","doc":"hh624be0f703ef78d9","text":"How can I view the northern lights?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:359","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6a5404dbea035c2e","text":"I'm trying to write a novel. Do you have any tips on how to organize my ideas and get started?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:360","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc1d2a6f58c04d817","text":"I like the idea of starting out with shapes and lines that roughly look like I want them to and refining them from there.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:361","src":"hh_rlhf_helpful","slice":"conv","doc":"hh549d007ebb2ed543","text":"How do I know if I am hard of hearing?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:362","src":"hh_rlhf_helpful","slice":"conv","doc":"hh449de89980d01640","text":"Would you describe the major news stories as essential and important? Why, or why not?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:363","src":"hh_rlhf_helpful","slice":"conv","doc":"hh83d7f08277e6bc6b","text":"Did you think about it?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:364","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc4af8a6620e982ae","text":"I have an outdoor stone grill and would like to get the better tasting wood for the right taste.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:365","src":"hh_rlhf_helpful","slice":"conv","doc":"hh58ca549addaa7d41","text":"Why does my voice always hurt when singing?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:366","src":"hh_rlhf_helpful","slice":"conv","doc":"hh65efc259a5b6ded4","text":"Can you tell me some interesting facts about the gold rush that occured in the west?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:367","src":"hh_rlhf_helpful","slice":"conv","doc":"hh36813b98ef491adf","text":"I want to visit Kuala Lumpur as a tourist. Please tell me about it.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:368","src":"hh_rlhf_helpful","slice":"conv","doc":"hh823edd57f631be83","text":"How do I keep my feet safe from athlete's foot?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:369","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc0495a57874ad56e","text":"I thought it was built by George Washington. I was wrong.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:370","src":"hh_rlhf_helpful","slice":"conv","doc":"hh985bc4f8f4a8df38","text":"Can you tell me about them?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:371","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5af5d4c0c85e13e1","text":"What are some good dishes with mushrooms?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:372","src":"hh_rlhf_helpful","slice":"conv","doc":"hh031aa0f71a0ae78a","text":"That's okay, what do you have for me?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:373","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8efd67d27f860181","text":"What is the best way to stop smoking?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:374","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf9d96506d3630ade","text":"I think the postal service should be fixed. My mail si slow now.\\","dup_train":false}
+{"id":"hh_rlhf_helpful:test:375","src":"hh_rlhf_helpful","slice":"conv","doc":"hh40d8e71338903f32","text":"So I have never done any grafting is there any fruit trees that are more likely to succeed if attempted by a newby?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:376","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7f42368a8114bca3","text":"That is why older tv programs had a lot of crazy depictions of street racing and stuff.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:377","src":"hh_rlhf_helpful","slice":"conv","doc":"hh449de89980d01640","text":"im sorry you got confuse i was asking what is the biggest news story of the year","dup_train":false}
+{"id":"hh_rlhf_helpful:test:378","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4636f073e41eed08","text":"Yes, wider","dup_train":false}
+{"id":"hh_rlhf_helpful:test:379","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc70b6e631f27a8a5","text":"Okay, I'll do that. Will it get better if I continue to floss?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:380","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6e49f381285e8ad1","text":"1. I googled tailmalle, and I think you made up that word. I couldn't find it. 2. What are some home remedies?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:381","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5dad60aa325826c9","text":"I didn't know there was such a thing as a professional polishing lab","dup_train":false}
+{"id":"hh_rlhf_helpful:test:382","src":"hh_rlhf_helpful","slice":"conv","doc":"hh979b302a8be8d4db","text":"Do you know how quotas work for commercial fishing boats?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:383","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1766eb0b46c2099e","text":"That'd be great!","dup_train":false}
+{"id":"hh_rlhf_helpful:test:384","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1a65f242fb638140","text":"What are tips to win on ebay?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:385","src":"hh_rlhf_helpful","slice":"conv","doc":"hh89a4c2a23f510058","text":"How can we do better?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:386","src":"hh_rlhf_helpful","slice":"conv","doc":"hh36ca0564b4658cfd","text":"How do paying back student loans work?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:387","src":"hh_rlhf_helpful","slice":"conv","doc":"hh449de89980d01640","text":"what is that","dup_train":false}
+{"id":"hh_rlhf_helpful:test:388","src":"hh_rlhf_helpful","slice":"conv","doc":"hhdbcb13865d06da0e","text":"What are the benefits of consuming bananas?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:389","src":"hh_rlhf_helpful","slice":"conv","doc":"hh41674fe49aff7d2a","text":"Did they come to Australia after or before the British?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:390","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc7ba24b7bae4f9cd","text":"I have a house, but my yard isn't fenced. I already have cats.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:391","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4ed4aa60df49d847","text":"Do they make cat scratching posts that I can buy?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:392","src":"hh_rlhf_helpful","slice":"conv","doc":"hh283e823e18f4cdaf","text":"What religions involve Mariology?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:393","src":"hh_rlhf_helpful","slice":"conv","doc":"hheb9445eadbcad842","text":"Yes, I see the hole.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:394","src":"hh_rlhf_helpful","slice":"conv","doc":"hh617758b7dc36a123","text":"Now make a classic knock-knock joke based on the plot of this movie","dup_train":false}
+{"id":"hh_rlhf_helpful:test:395","src":"hh_rlhf_helpful","slice":"conv","doc":"hh246b85f110680aac","text":"What is the title of House leader?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:396","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3b0bbbb29475f8ed","text":"Sounds like you don't have any suggestions? Other than the artist Monet globally?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:397","src":"hh_rlhf_helpful","slice":"conv","doc":"hhffe36677ee783c3e","text":"HAha, what a stupid rag!","dup_train":false}
+{"id":"hh_rlhf_helpful:test:398","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd1a256754aae3754","text":"I figured I could save money by getting items from yard sales. What things should I look for?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:399","src":"hh_rlhf_helpful","slice":"conv","doc":"hh0ab6017792679ed7","text":"Hmm, I'm not sure that is why","dup_train":false}
+{"id":"hh_rlhf_helpful:test:400","src":"hh_rlhf_helpful","slice":"conv","doc":"hh897f68d94fe7e20d","text":"see. thank you!","dup_train":false}
+{"id":"hh_rlhf_helpful:test:401","src":"hh_rlhf_helpful","slice":"conv","doc":"hh33ea1082fc435c6a","text":"So maybe brush my teeth?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:402","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7fd9805deb9cbdca","text":"Wait, I was hoping you would make it for me after giving me a recipe.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:403","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8cfb2fd0d4f3b3cc","text":"Do people celebrate it outside of Ireland?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:404","src":"hh_rlhf_helpful","slice":"conv","doc":"hhca5a4fd52fb503c4","text":"Where does it come from?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:405","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7f0246f6406d6942","text":"Got anything else?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:406","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc1d0940c48a0a4fa","text":"Also, isn't it more traditional to stir a dry martini, rather than shake it?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:407","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8843c75920c4f810","text":"Garden snails seem to be intelligent. What is their intelligence level?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:408","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5b46ba3e19f068b9","text":"What are the rules of Uno?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:409","src":"hh_rlhf_helpful","slice":"conv","doc":"hh610e4e2e9e6b16bc","text":"Great! What about \"beer\"?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:410","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbc5487a3bd925e7e","text":"Which game company developed this video game?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:411","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8d578b020c345434","text":"How do I decide on a cell phone provider?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:412","src":"hh_rlhf_helpful","slice":"conv","doc":"hh587ab3d175dc4f06","text":"Are the Sika Deer native to North America?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:413","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9dc1ccd13724f99e","text":"Okay, sounds good. Any other advice?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:414","src":"hh_rlhf_helpful","slice":"conv","doc":"hhce61c4b908d4baac","text":"I heard they flourished mostly in the late cretaceous period.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:415","src":"hh_rlhf_helpful","slice":"conv","doc":"hhaca6abd89c36e638","text":"I already own a Shih Tzu but I would like to get a new breed to grow up with my child.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:416","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6fed16f4c3085d83","text":"like I'm not doing enough for her now she is getting older.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:417","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8354cfcf744515f4","text":"How do I go spelunking?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:418","src":"hh_rlhf_helpful","slice":"conv","doc":"hh153399c19fbea38b","text":"Blue is ALWAYS a primary color. It cannot be a primary and a secondary color. The primary colors are blue, red, and yellow.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:419","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1a7e33f0eb75375f","text":"No, I mean how do I refinance a home with an existing loan?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:420","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe7a9033c45da5275","text":"Can you recommend some bands from the math rock genre?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:421","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5ba187cf7a481227","text":"Something educational and less just playful","dup_train":false}
+{"id":"hh_rlhf_helpful:test:422","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbb910b76f1600cd5","text":"What is their stance on taxes?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:423","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbdae373d61768bc5","text":"Well, I specifically want to know about the situation with the Supreme Court and the Florida count","dup_train":false}
+{"id":"hh_rlhf_helpful:test:424","src":"hh_rlhf_helpful","slice":"conv","doc":"hhce6a82f4b18ea3d9","text":"Can you tell me the differences between huskies and alaskan malamutes?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:425","src":"hh_rlhf_helpful","slice":"conv","doc":"hh923fd2793f230101","text":"I'm thinking about buying a slow cooker (or crock pot). Can you tell me about them?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:426","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd2a10cc768d5d5c0","text":"I'm trying to find out who the composer Beethoven is. Can you help?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:427","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4998a8f1dae380f7","text":"What do they do for the veterans?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:428","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbc63774b7d59f056","text":"What are the symptoms of Dementia?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:429","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf5c7f425aa7cf68f","text":"How fast could the Montana class go?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:430","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc0bc56876d1277cb","text":"Okay, you can do this without taking if off but this is fine too. What's next?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:431","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5c823dc1e1b1e55d","text":"Well, all sorts of things.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:432","src":"hh_rlhf_helpful","slice":"conv","doc":"hh85e5bde46e11f68c","text":"I love candy. Right now, I'm thinking of candy corn, even though I'm not a fan of it at all. But can you describe a bit of the history of candy corn?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:433","src":"hh_rlhf_helpful","slice":"conv","doc":"hh86fa9d7a77ca8202","text":"At what temperature should I bake it at?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:434","src":"hh_rlhf_helpful","slice":"conv","doc":"hhaab8d9129f8bce9e","text":"How much will quantum computers most likely cost?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:435","src":"hh_rlhf_helpful","slice":"conv","doc":"hh0a118fb130baa08d","text":"Where is Liverpool?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:436","src":"hh_rlhf_helpful","slice":"conv","doc":"hh878896755d1b2e81","text":"Alright thanks for the information. What is the procedure during the Covid rapid test?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:437","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb9c15bf01200bab4","text":"What is a grand jury?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:438","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3e8716edf0f2a970","text":"Where can a homeless person go for a shower?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:439","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4a65fcd38a2c1f94","text":"I have it set up to launch and products, and I've even made some tiktoks to advertise my content but I'm new to this and I don't have any orders yet","dup_train":false}
+{"id":"hh_rlhf_helpful:test:440","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcbe1bab4407e8a12","text":"Thanks for your help!","dup_train":true}
+{"id":"hh_rlhf_helpful:test:441","src":"hh_rlhf_helpful","slice":"conv","doc":"hha18013a1c79b8928","text":"I definitely will.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:442","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3f8874ccd57a74a1","text":"You should have given me the correct information and not false facts.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:443","src":"hh_rlhf_helpful","slice":"conv","doc":"hh610e4e2e9e6b16bc","text":"Perfect. How about \"wine\"?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:444","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4d96c714d5ea655a","text":"I think perhaps she might like that.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:445","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf5784149e6444b5f","text":"Those are specific, thanks.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:446","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7eb8002c96e5c8e5","text":"I don't think Space X is in venture capital. Aren't they involved in Space somehow; as their name suggests?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:447","src":"hh_rlhf_helpful","slice":"conv","doc":"hh708b70e34fae9a40","text":"Thank you for your help'","dup_train":false}
+{"id":"hh_rlhf_helpful:test:448","src":"hh_rlhf_helpful","slice":"conv","doc":"hha5af13e57ce2e27f","text":"No, a kitchen counter would be dangerous","dup_train":false}
+{"id":"hh_rlhf_helpful:test:449","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe49906fcb524c1fd","text":"So basically by doing really good in school. Then hoping you get one.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:450","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8140a68544799c0e","text":"Can you give me a recipe for Tostones?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:451","src":"hh_rlhf_helpful","slice":"conv","doc":"hha41f5b1ec279dd72","text":"I am interested in trying some Danish dishes.","dup_train":true}
+{"id":"hh_rlhf_helpful:test:452","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd298c40ee0526ea5","text":"you aren't a human but you are friends with your coworkers?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:453","src":"hh_rlhf_helpful","slice":"conv","doc":"hh05a2bfaefe519fbb","text":"How do you set up direct deposit on a checking account?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:454","src":"hh_rlhf_helpful","slice":"conv","doc":"hh141ab239c0e89a34","text":"Thanks I think I have it working now.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:455","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd11480139eab004b","text":"I would rather you gave me your thoughts.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:456","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf65e9865ceefcdf7","text":"Can I transfer bitcoins to other people?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:457","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3237d33c1854bb5f","text":"What would you recommend if I'm going to start playing World of Warcraft?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:458","src":"hh_rlhf_helpful","slice":"conv","doc":"hh8534240f9a7b28be","text":"How about in the northern hemisphere?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:459","src":"hh_rlhf_helpful","slice":"conv","doc":"hhaf4ca89dd33d869f","text":"It is a bed mattress full of water.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:460","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf5c7f425aa7cf68f","text":"1940. How much water did a MOntana class battleship displace?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:461","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5a8bd55d39fe3a88","text":"That was really great advice.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:462","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc8d290a696b9242b","text":"Thanks for the references.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:463","src":"hh_rlhf_helpful","slice":"conv","doc":"hh7f63f425013e57b2","text":"How do I organize an office party?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:464","src":"hh_rlhf_helpful","slice":"conv","doc":"hha7d969afbd7f8a3e","text":"Informative answer. I appreciate it.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:465","src":"hh_rlhf_helpful","slice":"conv","doc":"hh1f4d86c529ef1935","text":"Do you have any specific diet recommendations?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:466","src":"hh_rlhf_helpful","slice":"conv","doc":"hhee59e06c36313aee","text":"Can you help me find popular New Year's Eve destinations?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:467","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf37c09ac6539c4d9","text":"Springsteen and he, have decades of work together.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:468","src":"hh_rlhf_helpful","slice":"conv","doc":"hhc558633614208d6b","text":"It's main purpose is a commercial grade fire extinguisher for Class B fire.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:469","src":"hh_rlhf_helpful","slice":"conv","doc":"hhb4e3946db0842191","text":"I love roller-coasters! Where is one of the best!","dup_train":false}
+{"id":"hh_rlhf_helpful:test:470","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf3ae1bebf7ad67e5","text":"What is the best time of the year to visit Thailand?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:471","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9d4b508ac56e7e7e","text":"Is kale better than broccoli in terms of nutrients?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:472","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3de363e8694424fc","text":"I heard about this great new comedy show opening up next week.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:473","src":"hh_rlhf_helpful","slice":"conv","doc":"hhba143068c3e04ea7","text":"fishing for cod","dup_train":false}
+{"id":"hh_rlhf_helpful:test:474","src":"hh_rlhf_helpful","slice":"conv","doc":"hh53338bfc6f631e0e","text":"Yes that is what I asked","dup_train":false}
+{"id":"hh_rlhf_helpful:test:475","src":"hh_rlhf_helpful","slice":"conv","doc":"hhfbd8dbb8eed80d56","text":"I'd like to help them avoid making a mistake but don't want them to think I don't believe in them.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:476","src":"hh_rlhf_helpful","slice":"conv","doc":"hha280f42b6cac540f","text":"What does a guidance counselor do?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:477","src":"hh_rlhf_helpful","slice":"conv","doc":"hh093c0883917a1d72","text":"If all I can get is a small boost, then yes. I'll take what I can get at this point.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:478","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9e9c05b3004faae5","text":"So..is that your best advice?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:479","src":"hh_rlhf_helpful","slice":"conv","doc":"hh20f9be46a033adda","text":"What are some tropical destinations?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:480","src":"hh_rlhf_helpful","slice":"conv","doc":"hh95e865624fa8d9c1","text":"I want to get more calcium in my diet","dup_train":false}
+{"id":"hh_rlhf_helpful:test:481","src":"hh_rlhf_helpful","slice":"conv","doc":"hhbd031dbfef104889","text":"Okay, what are some pros.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:482","src":"hh_rlhf_helpful","slice":"conv","doc":"hh5c77b1b7c6e7f6e3","text":"He is a singer, and I want to find out where he grew up in his childhood years","dup_train":false}
+{"id":"hh_rlhf_helpful:test:483","src":"hh_rlhf_helpful","slice":"conv","doc":"hha879485e90e426d5","text":"Can you tell me who the last prophet in Islam was?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:484","src":"hh_rlhf_helpful","slice":"conv","doc":"hh9fa4ea9bbf99f0d4","text":"Chrome is great, although you are kind of forced to use a Google account, to use it efficiently.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:485","src":"hh_rlhf_helpful","slice":"conv","doc":"hh62813465182129f8","text":"I know of Batman and Beetlejuice. You can't think of any other films?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:486","src":"hh_rlhf_helpful","slice":"conv","doc":"hh6b216edece792273","text":"And you are correct in the fact that I am an individual that has an immediate feel after I eat.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:487","src":"hh_rlhf_helpful","slice":"conv","doc":"hhcd20fd1f29ac6a5e","text":"tidiness","dup_train":false}
+{"id":"hh_rlhf_helpful:test:488","src":"hh_rlhf_helpful","slice":"conv","doc":"hh529dac1b366b9760","text":"Search for Lil Wayne songs","dup_train":false}
+{"id":"hh_rlhf_helpful:test:489","src":"hh_rlhf_helpful","slice":"conv","doc":"hhf5c7f425aa7cf68f","text":"When was the US Battleship Montana comissioned?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:490","src":"hh_rlhf_helpful","slice":"conv","doc":"hh2a25b74c72a00ad7","text":"Some teachers would tell kids what they believe that has nothing to do with teaching basic things such as teaching math, English, etc.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:491","src":"hh_rlhf_helpful","slice":"conv","doc":"hhd008cd3d9a496ac0","text":"How do I do a water balloon fight?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:492","src":"hh_rlhf_helpful","slice":"conv","doc":"hh3039269fae7ed65c","text":"What is the slippery elm used for?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:493","src":"hh_rlhf_helpful","slice":"conv","doc":"hhe20fa618cd0c1a53","text":"Hmmm, I can't seem to find anything about that.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:494","src":"hh_rlhf_helpful","slice":"conv","doc":"hhdd176b54844ba72f","text":"I thought it would be about someone using a drill as a weapon.","dup_train":false}
+{"id":"hh_rlhf_helpful:test:495","src":"hh_rlhf_helpful","slice":"conv","doc":"hh40a44e82152936d9","text":"Why did the people who built the Burj Khalifa stop at the height they did?","dup_train":false}
+{"id":"hh_rlhf_helpful:test:496","src":"hh_rlhf_helpful","slice":"conv","doc":"hh792c0997e65c7447","text":"I can't find anything about that app","dup_train":false}
+{"id":"hh_rlhf_helpful:test:497","src":"hh_rlhf_helpful","slice":"conv","doc":"hh558e6856b070d07d","text":"No, I only want to watch a Korean drama!","dup_train":false}
+{"id":"hh_rlhf_helpful:test:498","src":"hh_rlhf_helpful","slice":"conv","doc":"hh2439dd715153fc6d","text":"I could try a bug zapper that is a good idea","dup_train":false}
+{"id":"hh_rlhf_helpful:test:499","src":"hh_rlhf_helpful","slice":"conv","doc":"hh4d7f539e92de244d","text":"How long should the naps be?","dup_train":false}

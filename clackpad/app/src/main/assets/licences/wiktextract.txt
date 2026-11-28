@@ -1,0 +1,8 @@
+Wiktionary via Wiktextract (Kaikki): German, French, Italian, Spanish, Korean, Arabic
+
+German, French, Italian, Spanish, Korean and Arabic dictionary data is extracted from
+Wiktionary via Wiktextract (Tatu Ylonen), used under CC BY-SA 4.0. Source: https://kaikki.org/
+
+Headwords and glosses only; every other field in the upstream extract is discarded. Gated to
+the top 200,000 words of each language's frequency list. Share-alike applies to the data
+files, which remain available under their original licence.

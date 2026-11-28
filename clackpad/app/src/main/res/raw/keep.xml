@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Resource shrinking (isShrinkResources) must never delete what the code looks up BY NAME with
+     resources.getIdentifier(...): SettingsActivity, DictionaryActivity, ReviewActivity, AboutSection, SuiteViews and
+     SuiteActivity resolve drawables (keycap_*, tile_theme_*, joy_style_*, ic_*, empty_*, clackpad_logo ...) and the
+     launcher foreground mipmap that way, so a strict shrink would remove exactly those. Kept as whole families rather
+     than a name list so a new getIdentifier prefix cannot be forgotten silently (ProguardRulesTest checks that every
+     getIdentifier call site names the drawable or mipmap type this file keeps). -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:shrinkMode="safe"
+    tools:keep="@drawable/*,@mipmap/*" />

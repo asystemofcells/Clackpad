@@ -1,0 +1,100 @@
+name: Deploy Studio to GitHub Pages
+
+# item10-l — publishes web-config's Studio/Classic-list-view configurator as
+# a GitHub Pages PROJECT page for this repo. This does NOT publish the whole
+# repo — scripts/build_studio.mjs assembles a small, self-contained `dist/`
+# (see that script's own header comment for why) and only `dist/` is
+# uploaded as the Pages artifact.
+#
+# DOMAIN: a project Pages site is served at `<pages-host>/<repo-name>` by
+# default (e.g. https://mbaliga.github.io/Clackpad/studio/studio.html), and
+# additionally at `<custom-domain>/<repo-name>` if — and only if — the
+# account's USER Pages site (the `<user>.github.io` repo) already has a
+# custom apex domain configured via ITS OWN CNAME/Pages settings. That
+# custom-domain routing is NOT something this workflow can set up: it lives
+# entirely in the OTHER repo's Pages configuration. This workflow enables
+# Pages here and publishes the artifact; whether it also answers at
+# asystemofcells.com/Clackpad (vs. asystemofcells.dev/Clackpad, vs. only the
+# github.io URL) depends on that other repo's settings, which nothing in
+# this repo can see or confirm. See STUDIO.md's "Publishing to Pages"
+# section for the open question this leaves.
+#
+# item10-k — pages-deploy-branch-policy fix: a `claude/**` push CANNOT
+# actually deploy to Pages. GitHub creates the `github-pages` environment
+# with a deployment-branch protection rule restricted to the repo's default
+# branch, so a `deploy` job run from any `claude/*` ref fails with "Branch is
+# not allowed to deploy to github-pages due to environment protection
+# rules" — turning the Actions tab red without publishing anything — and
+# relaxing that rule to allow it would instead let whichever claude branch
+# pushed last silently overwrite the LIVE public site with no review gate.
+# Production deploy therefore stays on `main` only (`deploy` below is
+# `if: github.ref == 'refs/heads/main'`). Branch pushes (and
+# `workflow_dispatch` on a non-main ref) still build `dist/` on every push
+# this trigger matches, but upload it as a plain, downloadable
+# `actions/upload-artifact` build artifact instead — checkable from the run
+# without any environment and without touching the published site at all.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - 'claude/**'
+    paths:
+      - 'web-config/**'
+      - 'clackpad/extensions-sdk/**'
+      - 'clackpad/app/src/main/assets/keyboard.html'
+      - 'scripts/build_studio.mjs'
+      - '.github/workflows/deploy-studio.yml'
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    runs-on: [self-hosted, linux, x64]
+    steps:
+      - uses: actions/checkout@v4
+      # The self-hosted runner has no Node on PATH (hosted runners did), so install it like ci.yml does.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Build dist/
+        run: node scripts/build_studio.mjs
+      # Production Pages artifact — only meaningful (and only allowed to
+      # deploy, see the `deploy` job's own `if`) on `main`.
+      - name: Configure Pages
+        if: github.ref == 'refs/heads/main'
+        uses: actions/configure-pages@v5
+      - name: Upload Pages artifact (main only)
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      # Branch preview — a plain workflow artifact, downloadable from the
+      # run itself, that never touches the `github-pages` environment or the
+      # published site. This is how a `claude/*` push (or a manual
+      # workflow_dispatch on one) gets checked before merging.
+      - name: Upload branch preview artifact
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-dist-preview
+          path: dist
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, x64]
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

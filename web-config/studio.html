@@ -69,6 +69,7 @@ input[type=file]{display:none}
   background:var(--panel); border:1px solid var(--line); border-radius:14px;
   margin:14px 0; overflow:hidden;
 }
+.studio-wrap.tab-layers .section{overflow:clip} /* clip, not hidden: the Layers key picker sticks to the viewport bottom on phones */
 .section-head{
   padding:13px 16px; display:flex; align-items:center; justify-content:space-between;
 }
@@ -126,6 +127,7 @@ input[type=range]::-moz-range-thumb{
   background:var(--panel2);border:1px solid var(--line);color:var(--text);
   padding:10px 18px;border-radius:10px;font-size:13px;font-weight:600;
   box-shadow:0 8px 30px var(--shadow); opacity:0; pointer-events:none; transition:.25s; z-index:100;
+  max-width:calc(100vw - 32px);width:max-content;
 }
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 .toast.err{border-color:var(--bad);color:var(--bad)}
@@ -133,24 +135,55 @@ input[type=range]::-moz-range-thumb{
 
 /* ── Studio-specific layout (new, not from index.html) ───────────────── */
 .studio-wrap{display:grid;grid-template-columns:minmax(300px,380px) 1fr;gap:18px;align-items:start}
-@media (max-width:900px){ .studio-wrap{grid-template-columns:1fr} }
 
 .preview-pane{
   position:sticky; top:78px;
   background:var(--panel); border:1px solid var(--line); border-radius:16px;
   padding:14px; display:flex; flex-direction:column; gap:10px; align-items:center;
 }
+.preview-det{display:flex;flex-direction:column;gap:10px;align-items:center;width:100%}
+.preview-det>summary{display:none}
 .preview-frame-shell{
   width:100%; max-width:360px; aspect-ratio:9/16.4; border-radius:14px; overflow:hidden;
   border:1px solid var(--line); background:#000; position:relative;
 }
 #kbPreview{ width:100%; height:100%; border:0; display:block; background:#000; }
 .preview-hint{font-size:11.5px;color:var(--sub);text-align:center;line-height:1.5}
+
+/* item10-k — the honesty banner. Amber, not red/error-colored: this is a
+   documented fact about what's being previewed, not something broken. */
+.engine-banner{
+  width:100%; box-sizing:border-box; text-align:left; font-size:11.5px; line-height:1.55;
+  background:rgba(255,164,61,.10); border:1px solid rgba(255,164,61,.38); border-radius:11px;
+  padding:10px 12px; color:var(--text);
+}
+.engine-banner strong.eb-head{ color:#ffb35e; font-size:12px; }
+.engine-banner .eb-gaps{ margin-top:6px; color:var(--sub); }
+.badge-native-gap{
+  display:inline-block; font-size:10px; font-weight:700; letter-spacing:.2px;
+  background:rgba(255,107,122,.16); color:#ff8b96; border:1px solid rgba(255,107,122,.4);
+  border-radius:5px; padding:1px 5px; margin:0 2px; white-space:nowrap;
+}
 .preview-loading{
   position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
   color:var(--sub); font-size:12.5px; background:#000; transition:opacity .2s;
 }
 .preview-loading.hide{opacity:0; pointer-events:none}
+
+/* item16-gap8 — a badge burned directly onto the preview frame itself, not
+   just the paragraph banner below it (which a user can easily scroll past
+   without reading). Placed LAST in preview-frame-shell's markup so it always
+   sits above both #kbPreview and #previewLoading regardless of the loading
+   fade — the caveat is visible from the very first rendered frame, not only
+   once the legacy engine finishes booting. aria-hidden because the same
+   disclosure already reaches assistive tech via #kbPreview's own title
+   attribute below; this tag is a purely visual reinforcement of it. */
+.engine-tag{
+  position:absolute; top:8px; right:8px; z-index:2; pointer-events:none;
+  background:rgba(255,164,61,.94); color:#241800; font-weight:800; font-size:9.5px;
+  letter-spacing:.4px; padding:3px 7px; border-radius:999px;
+  box-shadow:0 1px 3px rgba(0,0,0,.4);
+}
 
 .tabbar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px}
 .tabbtn{
@@ -162,6 +195,24 @@ input[type=range]::-moz-range-thumb{
 .tabbtn.on{color:#fff;border-color:transparent;background:linear-gradient(135deg,var(--accent),var(--accent2))}
 .tabpanel{display:none}
 .tabpanel.on{display:block}
+.tabbtn:focus-visible{outline:2px solid #fff;outline-offset:2px}
+@media (max-width:900px){
+  .studio-wrap{grid-template-columns:1fr}
+  .preview-pane{position:static}
+  .studio-right{min-width:0}
+  .studio-wrap.tab-layers .studio-right{order:-1}
+  .preview-det>summary{display:flex;align-items:center;min-height:44px;font-size:12.5px;font-weight:700;color:var(--sub);cursor:pointer}
+  .preview-det[open]>summary{margin-bottom:6px}
+  .preview-det .preview-frame-shell{max-height:200px;margin:0 auto}
+  .preview-det .preview-hint,.preview-det .engine-banner{display:none} /* the LEGACY ENGINE tag stays on the frame */
+  .studio-wrap.tab-layers .preview-pane{display:none}
+  .tabbar{flex-wrap:wrap;padding:5px} /* wrap: every tab visible, none behind a swipe */
+  .tabbtn{flex:1 1 auto;min-height:44px}
+}
+@media (prefers-reduced-motion: reduce){
+  *{transition-duration:.01ms!important;animation-duration:.01ms!important}
+  .toast{transform:translateX(-50%)!important}
+}
 
 /* visual picker: cards, not <select> dropdowns */
 .pickrow{display:flex;flex-wrap:wrap;gap:8px}
@@ -275,7 +326,7 @@ input[type=range]::-moz-range-thumb{
 
 <header class="top">
   <div class="top-inner">
-    <div class="brand"><span class="dot"></span>Clackpad<small>Studio</small><a class="swap" href="index.html">Classic list view</a></div>
+    <div class="brand"><span class="dot"></span>Clackpad<small>Studio</small><a class="swap" href="index.html">Classic list view</a><a class="swap" href="extension-studio.html">Extension Studio</a></div>
     <div class="toolrow" style="flex:1;justify-content:flex-end">
       <label class="btn" for="fileImport">Import file&hellip;</label>
       <input type="file" id="fileImport" accept="application/json,.json">
@@ -289,12 +340,79 @@ input[type=range]::-moz-range-thumb{
 
   <div class="studio-wrap">
     <div class="preview-pane">
+     <details class="preview-det" open>
+      <summary>Live preview</summary>
       <div class="preview-frame-shell">
-        <iframe id="kbPreview" title="Live Clackpad preview"></iframe>
+        <iframe id="kbPreview" title="Live Clackpad preview — runs keyboard.html, Clackpad's legacy WebView engine. Most installs run a separate native Canvas engine instead, which this preview cannot show."></iframe>
         <div class="preview-loading" id="previewLoading">Loading live keyboard&hellip;</div>
+        <div class="engine-tag" aria-hidden="true">LEGACY ENGINE</div>
       </div>
-      <p class="preview-hint">This is the real Clackpad keyboard (<code>keyboard.html</code>), rendered live and driven by <code>applyConfig()</code> &mdash; every change on the right updates it instantly.</p>
+      <p class="preview-hint">Left pane driven live by <code>applyConfig()</code> &mdash; every change on the right updates it instantly.</p>
+      <!-- item10-k — Studio's honesty banner. keyboard.html is Clackpad's
+           LEGACY WebView renderer, kept only as a one-release fallback
+           (native_keyboard defaults to true, KbConfig.kt:17) — since Wave F
+           the installed app renders with a SEPARATE native (WebView-free)
+           engine by default, and this preview cannot show that engine (it
+           has no DOM/CSS to drive; see STUDIO.md's "Native-engine parity"
+           section for the real fix, a shared Kotlin/JS geometry module
+           drawn on a <canvas>). Every layout/skin/effects pref on the right
+           DOES drive both engines identically (same SharedPreferences keys,
+           read by the same Kotlin code that resolves the native painters) —
+           except the ONE exception named below.
+
+           studio-banner-stale-exceptions — this list must be RE-DERIVED
+           against the current tree, not restated from memory: grep the
+           native engine's call sites for the pref key before claiming it
+           has no effect. "Auto-close brackets" (auto_pair) used to be
+           listed here too; it is fully wired now (NativeTypingEngine.kt
+           reads auto_pair, calls AutoPair.autoPairHandle, reached from
+           NativeKeyboardView's onAutoPairKey via HorizKeebService) and was
+           removed from this banner as soon as that landed — an unverified
+           restatement of this list is worse than no banner at all, since
+           its whole purpose is honesty.
+
+           item16-gap8 re-verification (this round): a migration-completeness
+           audit flagged this banner as possibly stale, naming "Custom Grid
+           Geometry" and "glyph effects" as examples of WYSIWYG features that
+           preview as working but might be silent native no-ops. Re-derived
+           against the current tree per the rule above — BOTH are fully wired
+           natively as of this pass:
+             - layout_geometry=="custom": NativeKeyboardView.kt sets
+               customGridRows from KbConfig.customGridRows(p) whenever
+               layoutGeometryName=="custom", and PortraitKeyPlan.plan()'s
+               customRows branch lays the saved grid out for real.
+             - primary_effect/alt_effect/key_light_effect: NativeKeyboardView.kt
+               reads all three via KbConfig and feeds them into KeycapPainter /
+               KeyLightFx (see NativeKeyboardView.kt's own item16-g6 comment).
+           Neither belongs in the exceptions list below — added here instead of
+           there, since that's what actually happened (nothing to add) — and
+           the same swipe_across/"Wipe to delete" case that was ALREADY the
+           sole listed exception was re-checked too: NativeKeyboardView.kt's
+           `glideEnabled = (...swipe_across...) == "glide"` is still the only
+           branch the portrait board's touch path reads, so it's still real.
+           Also added since this round: an always-on `.engine-tag` badge burned
+           directly onto the preview frame (not just this paragraph, which is
+           easy to scroll past) plus the same disclosure in #kbPreview's own
+           `title` for assistive tech. See tests/studio-preview-honesty.test.js
+           for the regression guard tying this comment's claims to the actual
+           Kotlin source, so a future silent fix/regression on either side
+           gets caught instead of this banner quietly going stale again. -->
+      <div class="engine-banner" role="note">
+        <strong class="eb-head">Heads up &mdash; this previews the legacy engine, not the one most users run.</strong>
+        This live pane boots <code>keyboard.html</code>, Clackpad's WebView-based renderer. Since Wave&nbsp;F the installed
+        app draws with a separate <strong>native</strong> (WebView-free) engine by default
+        (<code>native_keyboard</code> defaults to <code>true</code>) &mdash; this iframe can't show that engine, because it
+        has no DOM for the preview to drive.
+        <div class="eb-gaps">
+          Every layout, skin, keycap/legend, lighting, chin and cursor setting on the right applies to the native engine
+          too, from the same saved preference. One value is not yet applied there: on
+          <span class="badge-native-gap">Horizontal Swipe</span>, the native engine only ever captures the
+          <strong>Glide-type</strong> option &mdash; setting it to <strong>Wipe to delete</strong> has no effect on a
+          device running the native engine (Glide-type itself works, and Off works by simply not gliding).
+        </div>
+      </div>
       <div id="activeProfileLabel" style="font-size:12.5px;font-weight:700;color:var(--sub)"></div>
+     </details>
     </div>
 
     <div class="studio-right">
@@ -304,17 +422,22 @@ input[type=range]::-moz-range-thumb{
   </div>
 </div>
 
-<div class="toast" id="toast"></div>
+<p class="house-line" style="max-width:1080px;margin:18px auto 28px;padding:0 18px;color:var(--sub);font-size:12.5px">Clackpad is a daily cell by <a href="https://asystemofcells.com/clackpad" rel="noopener" style="color:var(--text)">asystemofcells</a>: small, quiet apps, on your device.</p>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="shared/profiles.js"></script>
 <script src="shared/field-map.js"></script>
+<script src="shared/keymap.js"></script>
+<script src="shared/keymap-advice.js"></script>
+<script src="shared/layers-panel.js"></script>
 <script>
 /* ---------- the classic settings catalog, duplicated verbatim from
    index.html (see Phase 1 spec §1.4: SETTINGS/NON_PORTABLE_PREFS stay
    page-local so buildExportJson() here produces the exact same
    {clackpad_config:1, prefs:{key:{t,v}}} shape as index.html — a profile
    exported from either page must import cleanly into the other). ---------- */
-const SETTINGS = [{"key":"reduced_motion","kind":"bool","label":"Reduce motion","def":false,"section":"Accessibility"},{"key":"auto_battery_reduced_motion","kind":"bool","label":"Auto-reduce motion in Battery Saver","def":true,"section":"Accessibility"},{"key":"caps_on_keys","kind":"bool","label":"Uppercase keycaps","def":true,"section":"Accessibility"},{"key":"float_mode","kind":"bool","label":"Floating keyboard","def":false,"section":"Floating keyboard"},{"key":"ambient_glyph","kind":"bool","label":"Ambient-light brightness","def":false,"section":"Colour-Blind Preview"},{"key":"icon_glow","kind":"bool","label":"Icons glow on tap","def":true,"section":"Colour-Blind Preview"},{"key":"mod_tint","kind":"bool","label":"Tint modifier keys","def":false,"section":"Board Lighting"},{"key":"sugg_row","kind":"bool","label":"Suggestion row","def":true,"section":"App Profiles"},{"key":"caps_bar","kind":"bool","label":"Show CAPS indicator","def":true,"section":"CAPS-lock Light"},{"key":"chin_on","kind":"bool","label":"Show bottom chin","def":false,"section":"Bottom Chin"},{"key":"chin_hints","kind":"bool","label":"Chin discovery tips","def":true,"section":"Bottom Chin"},{"key":"holo_tpad_discreet","kind":"bool","label":"Discreet holo trackpad","def":false,"section":"Cursor Control"},{"key":"pad_select_gestures","kind":"bool","label":"Select gestures","def":true,"section":"Cursor Feel"},{"key":"edit_icon","kind":"bool","label":"Edit-mode badge","def":true,"section":"Cursor Feel"},{"key":"trackball_lively","kind":"bool","label":"Lively trackball colour","def":false,"section":"Joystick Style"},{"key":"autocap_on","kind":"bool","label":"Auto-capitalize sentences","def":true,"section":"Three-finger Swipes"},{"key":"dblspace_on","kind":"bool","label":"Double-space inserts period","def":true,"section":"Three-finger Swipes"},{"key":"autocorrect_on","kind":"bool","label":"Auto-replace spelling mistakes","def":true,"section":"Three-finger Swipes"},{"key":"auto_pair","kind":"bool","label":"Auto-close brackets","def":true,"section":"Three-finger Swipes"},{"key":"list_continue","kind":"bool","label":"Continue lists","def":true,"section":"Three-finger Swipes"},{"key":"auto_indent","kind":"bool","label":"Auto-indent","def":true,"section":"Three-finger Swipes"},{"key":"smart_paste","kind":"bool","label":"Smart paste cleanup","def":true,"section":"Three-finger Swipes"},{"key":"inline_calc","kind":"bool","label":"Inline calculator","def":true,"section":"Three-finger Swipes"},{"key":"smart_chips","kind":"bool","label":"Smart action chips","def":true,"section":"Spoken Feedback"},{"key":"dict_tech","kind":"bool","label":"Tech & coding terms","def":false,"section":"Extra Dictionaries"},{"key":"dict_slang","kind":"bool","label":"Internet slang","def":false,"section":"Extra Dictionaries"},{"key":"dict_names","kind":"bool","label":"Common names","def":false,"section":"Extra Dictionaries"},{"key":"vernacular_on","kind":"bool","label":"Learn my vernacular","def":true,"section":"Your Vernacular"},{"key":"vernacular_pairs_on","kind":"bool","label":"Learn my phrasing","def":true,"section":"Your Vernacular"},{"key":"state_glyphs","kind":"bool","label":"Etched spacebar glyphs","def":false,"section":"Your Vernacular"},{"key":"proofread_on","kind":"bool","label":"Local proofreading","def":true,"section":"Typing Intelligence"},{"key":"touch_cal_on","kind":"bool","label":"Adaptive touch calibration","def":true,"section":"Typing Intelligence"},{"key":"popup_on","kind":"bool","label":"Key press popup","def":true,"section":"Snippets"},{"key":"vibrate_on","kind":"bool","label":"Vibrate on keypress","def":true,"section":"Snippets"},{"key":"vibrate_autocorrect","kind":"bool","label":"Vibrate on autocorrect","def":false,"section":"Per-Action Haptics"},{"key":"gif_online_enabled","kind":"bool","label":"Search GIFs online","def":false,"section":"Search GIFs Online"},{"key":"ai_predict","kind":"bool","label":"AI next-word predictions","def":true,"section":"Search GIFs Online"},{"key":"ai_complete","kind":"bool","label":"Smart sentence complete","def":false,"section":"Search GIFs Online"},{"key":"byo_enabled","kind":"bool","label":"Use my own AI endpoint","def":false,"section":"Bring Your Own AI"},{"key":"localmodel_enabled","kind":"bool","label":"Use my downloaded model","def":false,"section":"Downloadable On-device Model"},{"key":"perpetual_on","kind":"bool","label":"Keep keyboard open","def":false,"section":"GIFs"},{"key":"preview_collapsed","kind":"bool","label":"Collapse keyboard preview","def":false,"section":"GIFs"},{"key":"preview_autohide","kind":"bool","label":"Auto-hide preview while scrolling","def":false,"section":"GIFs"},{"key":"preview_enabled","kind":"bool","label":"Show live preview","def":true,"section":"GIFs"},{"key":"force_fallback_keyboard","kind":"bool","label":"Use simple keyboard","def":false,"section":"Troubleshooting"},{"key":"multi_gestures","kind":"bool","label":"Multi-finger gestures","def":true,"section":"Gestures"},{"key":"one_hand_gesture","kind":"bool","label":"Swipe trackpad row to toggle","def":false,"section":"One-handed"},{"key":"key_h","kind":"float","label":"Key Height","min":0.8,"max":1.5,"step":0.05,"def":1.2,"section":"Get set up"},{"key":"land_split","kind":"float","label":"Console width","min":0.7,"max":1.3,"step":0.05,"def":1,"section":"Landscape Layout"},{"key":"cap_size","kind":"float","label":"Keycap size","min":0.75,"max":1.15,"step":0.05,"def":1,"section":"Keycap Shape"},{"key":"glide_len","kind":"float","label":"Trail length","min":0.4,"max":2,"step":0.1,"def":1,"section":"Glide Trail"},{"key":"glyph_bright","kind":"float","label":"Glyph brightness","min":0.3,"max":1,"step":0.05,"def":1,"section":"Glyph Colour"},{"key":"sugg_size","kind":"float","label":"Suggestion size","min":0.8,"max":1.6,"step":0.05,"def":1,"section":"App Profiles"},{"key":"pad_sens","kind":"float","label":"Sensitivity","min":0.4,"max":2.2,"step":0.1,"def":1,"section":"Cursor Feel"},{"key":"pad_accel","kind":"float","label":"Acceleration","min":0,"max":1,"step":0.1,"def":0.5,"section":"Cursor Feel"},{"key":"layout","kind":"select","label":"Keyboard Layout","opts":[{"value":"qwerty","label":"QWERTY"},{"value":"qwertz","label":"QWERTZ"},{"value":"azerty","label":"AZERTY"},{"value":"dvorak","label":"Dvorak"},{"value":"colemak","label":"Colemak"}],"def":"qwerty","section":"Accessibility"},{"key":"layout_geometry","kind":"select","label":"Grid Geometry","def":"staggered","section":"Layout","opts":[{"value":"staggered","label":"Staggered"},{"value":"ortho","label":"Ortholinear"}]},{"key":"enter_action","kind":"select","label":"Action / Enter Key","opts":[{"value":"auto","label":"Auto"},{"value":"search","label":"Search"},{"value":"go","label":"Go"},{"value":"send","label":"Send"},{"value":"return","label":"Return"}],"def":"auto","section":"Accessibility"},{"key":"rail_shape","kind":"select","label":"Rail Edges","opts":[{"value":"round","label":"Rounded"},{"value":"flat","label":"Flat"}],"def":"round","section":"Extra Rows & Rails"},{"key":"alt_gesture","kind":"select","label":"Trigger","opts":[{"value":"doubletap","label":"Double Tap"},{"value":"swipe","label":"Swipe / Flick"},{"value":"hold","label":"Long Press"},{"value":"off","label":"Off"}],"def":"hold","section":"Alt Symbol Gesture"},{"key":"land_layout","kind":"select","label":"Layout style","opts":[{"value":"console","label":"Centre Console"},{"value":"linear","label":"Linear"}],"def":"console","section":"Landscape Layout"},{"key":"one_hand_side","kind":"select","label":"Rail side","opts":[{"value":"left","label":"Rail on Left"},{"value":"right","label":"Rail on Right"}],"def":"right","section":"One-handed"},{"key":"float_preset","kind":"select","label":"Size preset","opts":[{"value":"0","label":"Small"},{"value":"1","label":"Medium"},{"value":"2","label":"Large"}],"def":"2","section":"Floating keyboard"},{"key":"mod_symbols_s","kind":"select","label":"Symbol style","opts":[{"value":"text","label":"ctrl / alt"},{"value":"mac","label":"⌃ / ⌥"}],"def":"text","section":"Modifier Labels"},{"key":"legend_style","kind":"select","label":"Keycap Legend","opts":[{"value":"printed","label":"Printed"},{"value":"blank","label":"Blank"},{"value":"braille","label":"Braille"},{"value":"stealth","label":"Stealth"}],"def":"printed","section":"Keycap Shape"},{"key":"space_anim","kind":"select","label":"Space Bar Animation","opts":[{"value":"none","label":"Off"},{"value":"glow","label":"Glow"},{"value":"pulse","label":"Pulse"},{"value":"fire","label":"Fire"},{"value":"burst","label":"Burst"},{"value":"scene","label":"Scene"}],"def":"none","section":"Keycap Shape"},{"key":"colorway","kind":"select","label":"Case colourway","opts":[{"value":"black","label":"Full Black"},{"value":"silver","label":"Silver"},{"value":"violet","label":"Violet"},{"value":"forest","label":"Forest"},{"value":"red","label":"Red"},{"value":"grey","label":"Grey"}],"def":"black","section":"Keys & Case Colour"},{"key":"swipe_across","kind":"select","label":"Horizontal Swipe","opts":[{"value":"glide","label":"Glide-type"},{"value":"delete","label":"Wipe to delete"},{"value":"off","label":"Off"}],"def":"glide","section":"Keys & Case Colour"},{"key":"glide_color","kind":"color","label":"Trail colour","opts":[{"value":"","label":"Match glow"},{"value":"#FF5CA2","label":"Pink"},{"value":"#3DA5FF","label":"Blue"},{"value":"#43A047","label":"Green"},{"value":"#F9A825","label":"Gold"}],"def":"","section":"Glide Trail"},{"key":"fret_colorway","kind":"select","label":"Fret colourway","opts":[{"value":"silver","label":"Silver"},{"value":"black","label":"Black"},{"value":"violet","label":"Violet"},{"value":"forest","label":"Forest"},{"value":"gold","label":"Gold"}],"def":"silver","section":"Fret Colour"},{"key":"quick_pull_fx","kind":"select","label":"Reveal effect","opts":[{"value":"fog","label":"Fog"},{"value":"glow","label":"Glow"},{"value":"smoke","label":"Smoke"},{"value":"material","label":"Material"}],"def":"smoke","section":"Quick-pull Reveal"},{"key":"primary_color","kind":"color","label":"Glyph colour","opts":[{"value":"#f2f2f2","label":"White"},{"value":"#E9E4FF","label":"Soft Lilac"},{"value":"#CFE8FF","label":"Ice Blue"},{"value":"#FFE6B0","label":"Warm Amber"},{"value":"#BFF3C8","label":"Mint"}],"def":"#f2f2f2","section":"Glyph Colour"},{"key":"color_blind_sim","kind":"select","label":"Simulate colour blindness","opts":[{"value":"none","label":"Off"},{"value":"deuteranopia","label":"Deuteranopia"},{"value":"protanopia","label":"Protanopia"},{"value":"tritanopia","label":"Tritanopia"}],"def":"none","section":"Colour-Blind Preview"},{"key":"primary_effect","kind":"select","label":"Glyph effect","opts":[{"value":"none","label":"None"},{"value":"glow","label":"Glow"},{"value":"gradient","label":"Gradient"},{"value":"shimmer","label":"Shimmer"},{"value":"shift","label":"Colour Shift"}],"def":"none","section":"Colour-Blind Preview"},{"key":"key_light_effect","kind":"select","label":"Light effect","opts":[{"value":"none","label":"Off"},{"value":"breathing","label":"Breathing"},{"value":"splash","label":"Splash"},{"value":"gradient","label":"Gradient"},{"value":"swirl","label":"Swirl"}],"def":"none","section":"Board Lighting"},{"key":"key_light_color","kind":"color","label":"Light colour","opts":[{"value":"","label":"Follow Glow"},{"value":"#f2f2f2","label":"White"},{"value":"#FFA43D","label":"Amber"},{"value":"#36C58F","label":"Green"},{"value":"#FF7AB6","label":"Pink"}],"def":"","section":"Board Lighting"},{"key":"alt_color","kind":"color","label":"Glyph colour","opts":[{"value":"","label":"Follow Glow"},{"value":"#f2f2f2","label":"White"},{"value":"#FFA43D","label":"Amber"},{"value":"#36C58F","label":"Green"},{"value":"#FF7AB6","label":"Pink"}],"def":"","section":"Alt Symbol Glyphs"},{"key":"alt_effect","kind":"select","label":"Alt glyph effect","opts":[{"value":"none","label":"None"},{"value":"glow","label":"Glow"},{"value":"gradient","label":"Gradient"},{"value":"shimmer","label":"Shimmer"},{"value":"shift","label":"Colour Shift"}],"def":"none","section":"Alt Symbol Glyphs"},{"key":"glow_color","kind":"color","label":"Accent colour","opts":[{"value":"#8E7BFF","label":"Violet"},{"value":"#5AA0FF","label":"Blue"},{"value":"#36C58F","label":"Green"},{"value":"#FF7AB6","label":"Pink"},{"value":"#FFA43D","label":"Amber"}],"def":"#8E7BFF","section":"Glow / Accent Colour"},{"key":"caps_mode","kind":"select","label":"Light shows","opts":[{"value":"caps","label":"Caps lock"},{"value":"battery","label":"Battery"}],"def":"battery","section":"CAPS-lock Light"},{"key":"batt_high_color","kind":"color","label":"Healthy colour","opts":[{"value":"#54E0B0","label":"Green"},{"value":"#9BE07B","label":"Lime"},{"value":"#2EC2B0","label":"Teal"}],"def":"#54E0B0","section":"CAPS-lock Light"},{"key":"batt_mid_color","kind":"color","label":"Middling colour","opts":[{"value":"#FFA43D","label":"Amber"},{"value":"#F0B85A","label":"Gold"},{"value":"#F5D45A","label":"Yellow"}],"def":"#FFA43D","section":"CAPS-lock Light"},{"key":"batt_low_color","kind":"color","label":"Low colour","opts":[{"value":"#FF5C5C","label":"Red"},{"value":"#FF6B7A","label":"Coral"},{"value":"#E0576A","label":"Crimson"}],"def":"#FF5C5C","section":"CAPS-lock Light"},{"key":"caps_color","kind":"color","label":"Light colour","opts":[{"value":"#3DA5FF","label":"Blue"},{"value":"#54E0B0","label":"Green"},{"value":"#FF6B7A","label":"Red"},{"value":"#FFFFFF","label":"White"}],"def":"#3DA5FF","section":"CAPS-lock Light"},{"key":"chin_bg","kind":"select","label":"Chin skin","opts":[{"value":"","label":"Match board"},{"value":"leather","label":"Leather"},{"value":"carbon","label":"Carbon"},{"value":"marble","label":"Marble"},{"value":"wood","label":"Wood"},{"value":"metal","label":"Metal"},{"value":"glass","label":"Glass"},{"value":"fret","label":"Fret-match"}],"def":"","section":"Bottom Chin"},{"key":"chin_mode","kind":"select","label":"Chin Display","opts":[{"value":"off","label":"Off"},{"value":"text","label":"Text"},{"value":"marquee","label":"Marquee"},{"value":"clock","label":"Clock"},{"value":"word","label":"Word"},{"value":"meter","label":"Meter"},{"value":"eq","label":"EQ"}],"def":"off","section":"Bottom Chin"},{"key":"port_cursor","kind":"select","label":"Cursor style","opts":[{"value":"pad","label":"Optical Pad"},{"value":"orb","label":"Trackball Orb"},{"value":"joystick","label":"Joystick"},{"value":"off","label":"Off"}],"def":"pad","section":"Cursor Control"},{"key":"pad_bloom","kind":"select","label":"Bloom area","opts":[{"value":"keyboard","label":"Whole Keyboard"},{"value":"pad","label":"Gridlined Pad"}],"def":"keyboard","section":"Precision Bloom"},{"key":"tp_click_mode","kind":"select","label":"Click behaviour","opts":[{"value":"","label":"Ask when needed"},{"value":"mouse","label":"Mouse clicks"},{"value":"shortcuts","label":"Copy / Paste"}],"def":"","section":"Click Buttons"},{"key":"ac_strength","kind":"select","label":"Correction strength","opts":[{"value":"gentle","label":"Gentle"},{"value":"balanced","label":"Balanced"},{"value":"aggressive","label":"Aggressive"}],"def":"balanced","section":"Three-finger Swipes"},{"key":"speech_echo","kind":"select","label":"Echo mode","opts":[{"value":"off","label":"Off"},{"value":"char","label":"Character"},{"value":"word","label":"Word"}],"def":"off","section":"Spoken Feedback"},{"key":"voice_hold_mode","kind":"bool","label":"Voice Input","def":false,"section":"Voice, Stickers & Sign"},{"key":"nav_label_mode","kind":"select","label":"Label style","opts":[{"value":"both","label":"Icon + Text"},{"value":"icon","label":"Icon Only"},{"value":"text","label":"Text Only"}],"def":"both","section":"Tools Panel Nav"},{"key":"nav_bar_layout","kind":"select","label":"Bar layout","opts":[{"value":"hscroll","label":"Horizontal Scroll"},{"value":"vscroll","label":"Vertical Scroll"},{"value":"hfixed","label":"Horizontal Fixed"}],"def":"hfixed","section":"Tools Panel Nav"},{"key":"auto_translate","kind":"select","label":"Translate","opts":[{"value":"off","label":"Off"},{"value":"sentence","label":"Each sentence"},{"value":"paragraph","label":"Each paragraph"}],"def":"off","section":"Translate As You Type"},{"key":"clip_expiry","kind":"select","label":"Clipboard","opts":[{"value":"off","label":"Off"},{"value":"1h","label":"1 Hour"},{"value":"24h","label":"24 Hours"},{"value":"7d","label":"7 Days"}],"def":"24h","section":"Downloadable On-device Model"},{"key":"recovery_window","kind":"select","label":"Text recovery","opts":[{"value":"off","label":"Off"},{"value":"60s","label":"1 Minute"},{"value":"5m","label":"5 Minutes"}],"def":"off","section":"Downloadable On-device Model"},{"key":"app_lang","kind":"select","label":"Language","opts":[{"value":"","label":"System"},{"value":"en","label":"English"},{"value":"hi","label":"Hindi"},{"value":"es","label":"Spanish"},{"value":"de","label":"German"}],"def":"","section":"Interface Language"}];
+const SETTINGS = [{"key":"reduced_motion","kind":"bool","label":"Reduce motion","def":false,"section":"Accessibility"},{"key":"auto_battery_reduced_motion","kind":"bool","label":"Auto-reduce motion in Battery Saver","def":true,"section":"Accessibility"},{"key":"caps_on_keys","kind":"bool","label":"Uppercase keycaps","def":true,"section":"Accessibility"},{"key":"float_mode","kind":"bool","label":"Floating keyboard","def":false,"section":"Floating keyboard"},{"key":"ambient_glyph","kind":"bool","label":"Ambient-light brightness","def":false,"section":"Colour-Blind Preview"},{"key":"icon_glow","kind":"bool","label":"Icons glow on tap","def":true,"section":"Colour-Blind Preview"},{"key":"mod_tint","kind":"bool","label":"Tint modifier keys","def":false,"section":"Board Lighting"},{"key":"sugg_row","kind":"bool","label":"Suggestion row","def":true,"section":"App Profiles"},{"key":"caps_bar","kind":"bool","label":"Show CAPS indicator","def":true,"section":"CAPS-lock Light"},{"key":"chin_on","kind":"bool","label":"Show bottom chin","def":false,"section":"Bottom Chin"},{"key":"chin_hints","kind":"bool","label":"Chin discovery tips","def":true,"section":"Bottom Chin"},{"key":"holo_tpad_discreet","kind":"bool","label":"Discreet holo trackpad","def":false,"section":"Cursor Control"},{"key":"pad_select_gestures","kind":"bool","label":"Select gestures","def":true,"section":"Cursor Feel"},{"key":"trackball_lively","kind":"bool","label":"Lively trackball colour","def":false,"section":"Joystick Style"},{"key":"autocap_on","kind":"bool","label":"Auto-capitalize sentences","def":true,"section":"Three-finger Swipes"},{"key":"dblspace_on","kind":"bool","label":"Double-space inserts period","def":true,"section":"Three-finger Swipes"},{"key":"autocorrect_on","kind":"bool","label":"Auto-replace spelling mistakes","def":true,"section":"Three-finger Swipes"},{"key":"auto_pair","kind":"bool","label":"Auto-close brackets","def":true,"section":"Three-finger Swipes"},{"key":"list_continue","kind":"bool","label":"Continue lists","def":true,"section":"Three-finger Swipes"},{"key":"auto_indent","kind":"bool","label":"Auto-indent","def":true,"section":"Three-finger Swipes"},{"key":"smart_paste","kind":"bool","label":"Smart paste cleanup","def":true,"section":"Three-finger Swipes"},{"key":"inline_calc","kind":"bool","label":"Inline calculator","def":true,"section":"Three-finger Swipes"},{"key":"smart_chips","kind":"bool","label":"Smart action chips","def":true,"section":"Spoken Feedback"},{"key":"dict_tech","kind":"bool","label":"Tech & coding terms","def":false,"section":"Extra Dictionaries"},{"key":"dict_slang","kind":"bool","label":"Internet slang","def":false,"section":"Extra Dictionaries"},{"key":"dict_names","kind":"bool","label":"Common names","def":false,"section":"Extra Dictionaries"},{"key":"vernacular_on","kind":"bool","label":"Learn my vernacular","def":true,"section":"Your Vernacular"},{"key":"vernacular_pairs_on","kind":"bool","label":"Learn my phrasing","def":true,"section":"Your Vernacular"},{"key":"state_glyphs","kind":"bool","label":"Etched spacebar glyphs","def":false,"section":"Your Vernacular"},{"key":"proofread_on","kind":"bool","label":"Local proofreading","def":true,"section":"Typing Intelligence"},{"key":"touch_cal_on","kind":"bool","label":"Adaptive touch calibration","def":true,"section":"Typing Intelligence"},{"key":"popup_on","kind":"bool","label":"Key press popup","def":true,"section":"Snippets"},{"key":"vibrate_on","kind":"bool","label":"Vibrate on keypress","def":true,"section":"Snippets"},{"key":"vibrate_autocorrect","kind":"bool","label":"Vibrate on autocorrect","def":false,"section":"Per-Action Haptics"},{"key":"gif_online_enabled","kind":"bool","label":"Search GIFs online","def":false,"section":"Search GIFs Online"},{"key":"ai_predict","kind":"bool","label":"AI next-word predictions","def":true,"section":"Search GIFs Online"},{"key":"ai_complete","kind":"bool","label":"Smart sentence complete","def":false,"section":"Search GIFs Online"},{"key":"byo_enabled","kind":"bool","label":"Use my own AI endpoint","def":false,"section":"Bring Your Own AI"},{"key":"localmodel_enabled","kind":"bool","label":"Use my downloaded model","def":false,"section":"Downloadable On-device Model"},{"key":"perpetual_on","kind":"bool","label":"Keep keyboard open","def":false,"section":"GIFs"},{"key":"preview_collapsed","kind":"bool","label":"Collapse keyboard preview","def":false,"section":"GIFs"},{"key":"preview_autohide","kind":"bool","label":"Auto-hide preview while scrolling","def":false,"section":"GIFs"},{"key":"preview_enabled","kind":"bool","label":"Show live preview","def":true,"section":"GIFs"},{"key":"force_fallback_keyboard","kind":"bool","label":"Use simple keyboard","def":false,"section":"Troubleshooting"},{"key":"multi_gestures","kind":"bool","label":"Multi-finger gestures","def":true,"section":"Gestures"},{"key":"one_hand_gesture","kind":"bool","label":"Swipe trackpad row to toggle","def":false,"section":"One-handed"},{"key":"key_h","kind":"float","label":"Key Height","min":0.8,"max":1.5,"step":0.05,"def":1.2,"section":"Get set up"},{"key":"land_split","kind":"float","label":"Console width","min":0.7,"max":1.3,"step":0.05,"def":1,"section":"Landscape Layout"},{"key":"cap_size","kind":"float","label":"Keycap size","min":0.75,"max":1.15,"step":0.05,"def":1,"section":"Keycap Shape"},{"key":"glide_len","kind":"float","label":"Trail length","min":0.4,"max":2,"step":0.1,"def":1,"section":"Glide Trail"},{"key":"glyph_bright","kind":"float","label":"Glyph brightness","min":0.3,"max":1,"step":0.05,"def":1,"section":"Glyph Colour"},{"key":"sugg_size","kind":"float","label":"Suggestion size","min":0.8,"max":1.6,"step":0.05,"def":1,"section":"App Profiles"},{"key":"pad_sens","kind":"float","label":"Sensitivity","min":0.4,"max":2.2,"step":0.1,"def":1,"section":"Cursor Feel"},{"key":"pad_accel","kind":"float","label":"Acceleration","min":0,"max":1,"step":0.1,"def":0.5,"section":"Cursor Feel"},{"key":"layout","kind":"select","label":"Keyboard Layout","opts":[{"value":"qwerty","label":"QWERTY"},{"value":"qwertz","label":"QWERTZ"},{"value":"azerty","label":"AZERTY"},{"value":"dvorak","label":"Dvorak"},{"value":"colemak","label":"Colemak"}],"def":"qwerty","section":"Accessibility"},{"key":"layout_geometry","kind":"select","label":"Grid Geometry","def":"staggered","section":"Layout","opts":[{"value":"staggered","label":"Staggered"},{"value":"ortho","label":"Ortholinear"},{"value":"custom","label":"Custom"}]},{"key":"enter_action","kind":"select","label":"Action / Enter Key","opts":[{"value":"auto","label":"Auto"},{"value":"search","label":"Search"},{"value":"go","label":"Go"},{"value":"send","label":"Send"},{"value":"return","label":"Return"}],"def":"auto","section":"Accessibility"},{"key":"rail_shape","kind":"select","label":"Rail Edges","opts":[{"value":"round","label":"Rounded"},{"value":"flat","label":"Flat"}],"def":"round","section":"Extra Rows & Rails"},{"key":"alt_gesture","kind":"select","label":"Trigger","opts":[{"value":"doubletap","label":"Double Tap"},{"value":"swipe","label":"Swipe / Flick"},{"value":"hold","label":"Long Press"},{"value":"off","label":"Off"}],"def":"hold","section":"Alt Symbol Gesture"},{"key":"land_layout","kind":"select","label":"Layout style","opts":[{"value":"console","label":"Centre Console"},{"value":"linear","label":"Linear"}],"def":"console","section":"Landscape Layout"},{"key":"one_hand_side","kind":"select","label":"Rail side","opts":[{"value":"left","label":"Rail on Left"},{"value":"right","label":"Rail on Right"}],"def":"right","section":"One-handed"},{"key":"float_preset","kind":"select","label":"Size preset","opts":[{"value":"0","label":"Small"},{"value":"1","label":"Medium"},{"value":"2","label":"Large"}],"def":"2","section":"Floating keyboard"},{"key":"mod_symbols","kind":"bool","label":"Mac-style symbol legends (⌃ / ⌥)","def":false,"section":"Modifier Labels"},{"key":"legend_style","kind":"select","label":"Keycap Legend","opts":[{"value":"printed","label":"Printed"},{"value":"blank","label":"Blank"},{"value":"braille","label":"Braille"},{"value":"stealth","label":"Stealth"}],"def":"printed","section":"Keycap Shape"},{"key":"space_anim","kind":"select","label":"Space Bar Animation","opts":[{"value":"none","label":"Off"},{"value":"glow","label":"Glow"},{"value":"pulse","label":"Pulse"},{"value":"fire","label":"Fire"},{"value":"burst","label":"Burst"},{"value":"scene","label":"Scene"}],"def":"none","section":"Keycap Shape"},{"key":"colorway","kind":"select","label":"Case colourway","opts":[{"value":"black","label":"Full Black"},{"value":"silver","label":"Silver"},{"value":"violet","label":"Violet"},{"value":"forest","label":"Forest"},{"value":"red","label":"Red"},{"value":"grey","label":"Grey"}],"def":"black","section":"Keys & Case Colour"},{"key":"swipe_across","kind":"select","label":"Horizontal Swipe","opts":[{"value":"glide","label":"Glide-type"},{"value":"delete","label":"Wipe to delete"},{"value":"off","label":"Off"}],"def":"glide","section":"Keys & Case Colour"},{"key":"glide_color","kind":"color","label":"Trail colour","opts":[{"value":"","label":"Match glow"},{"value":"#FF5CA2","label":"Pink"},{"value":"#3DA5FF","label":"Blue"},{"value":"#43A047","label":"Green"},{"value":"#F9A825","label":"Gold"}],"def":"","section":"Glide Trail"},{"key":"fret_colorway","kind":"select","label":"Fret colourway","opts":[{"value":"silver","label":"Silver"},{"value":"black","label":"Black"},{"value":"violet","label":"Violet"},{"value":"forest","label":"Forest"},{"value":"gold","label":"Gold"}],"def":"silver","section":"Fret Colour"},{"key":"quick_pull_fx","kind":"select","label":"Reveal effect","opts":[{"value":"fog","label":"Fog"},{"value":"glow","label":"Glow"},{"value":"smoke","label":"Smoke"},{"value":"material","label":"Material"}],"def":"smoke","section":"Quick-pull Reveal"},{"key":"primary_color","kind":"color","label":"Glyph colour","opts":[{"value":"#f2f2f2","label":"White"},{"value":"#E9E4FF","label":"Soft Lilac"},{"value":"#CFE8FF","label":"Ice Blue"},{"value":"#FFE6B0","label":"Warm Amber"},{"value":"#BFF3C8","label":"Mint"}],"def":"#f2f2f2","section":"Glyph Colour"},{"key":"color_blind_sim","kind":"select","label":"Simulate colour blindness","opts":[{"value":"none","label":"Off"},{"value":"deuteranopia","label":"Deuteranopia"},{"value":"protanopia","label":"Protanopia"},{"value":"tritanopia","label":"Tritanopia"}],"def":"none","section":"Colour-Blind Preview"},{"key":"primary_effect","kind":"select","label":"Glyph effect","opts":[{"value":"none","label":"None"},{"value":"glow","label":"Glow"},{"value":"gradient","label":"Gradient"},{"value":"shimmer","label":"Shimmer"},{"value":"shift","label":"Colour Shift"}],"def":"none","section":"Colour-Blind Preview"},{"key":"key_light_effect","kind":"select","label":"Light effect","opts":[{"value":"none","label":"Off"},{"value":"breathing","label":"Breathing"},{"value":"splash","label":"Splash"},{"value":"gradient","label":"Gradient"},{"value":"swirl","label":"Swirl"}],"def":"none","section":"Board Lighting"},{"key":"key_light_color","kind":"color","label":"Light colour","opts":[{"value":"","label":"Follow Glow"},{"value":"#f2f2f2","label":"White"},{"value":"#FFA43D","label":"Amber"},{"value":"#36C58F","label":"Green"},{"value":"#FF7AB6","label":"Pink"}],"def":"","section":"Board Lighting"},{"key":"alt_color","kind":"color","label":"Glyph colour","opts":[{"value":"","label":"Follow Glow"},{"value":"#f2f2f2","label":"White"},{"value":"#FFA43D","label":"Amber"},{"value":"#36C58F","label":"Green"},{"value":"#FF7AB6","label":"Pink"}],"def":"","section":"Alt Symbol Glyphs"},{"key":"alt_effect","kind":"select","label":"Alt glyph effect","opts":[{"value":"none","label":"None"},{"value":"glow","label":"Glow"},{"value":"gradient","label":"Gradient"},{"value":"shimmer","label":"Shimmer"},{"value":"shift","label":"Colour Shift"}],"def":"none","section":"Alt Symbol Glyphs"},{"key":"glow_color","kind":"color","label":"Accent colour","opts":[{"value":"#8E7BFF","label":"Violet"},{"value":"#5AA0FF","label":"Blue"},{"value":"#36C58F","label":"Green"},{"value":"#FF7AB6","label":"Pink"},{"value":"#FFA43D","label":"Amber"}],"def":"#8E7BFF","section":"Glow / Accent Colour"},{"key":"caps_mode","kind":"select","label":"Light shows","opts":[{"value":"caps","label":"Caps lock"},{"value":"battery","label":"Battery"}],"def":"battery","section":"CAPS-lock Light"},{"key":"batt_high_color","kind":"color","label":"Healthy colour","opts":[{"value":"#54E0B0","label":"Green"},{"value":"#9BE07B","label":"Lime"},{"value":"#2EC2B0","label":"Teal"}],"def":"#54E0B0","section":"CAPS-lock Light"},{"key":"batt_mid_color","kind":"color","label":"Middling colour","opts":[{"value":"#FFA43D","label":"Amber"},{"value":"#F0B85A","label":"Gold"},{"value":"#F5D45A","label":"Yellow"}],"def":"#FFA43D","section":"CAPS-lock Light"},{"key":"batt_low_color","kind":"color","label":"Low colour","opts":[{"value":"#FF5C5C","label":"Red"},{"value":"#FF6B7A","label":"Coral"},{"value":"#E0576A","label":"Crimson"}],"def":"#FF5C5C","section":"CAPS-lock Light"},{"key":"caps_color","kind":"color","label":"Light colour","opts":[{"value":"#3DA5FF","label":"Blue"},{"value":"#54E0B0","label":"Green"},{"value":"#FF6B7A","label":"Red"},{"value":"#FFFFFF","label":"White"}],"def":"#3DA5FF","section":"CAPS-lock Light"},{"key":"chin_bg","kind":"select","label":"Chin skin","opts":[{"value":"","label":"Match board"},{"value":"leather","label":"Leather"},{"value":"carbon","label":"Carbon"},{"value":"marble","label":"Marble"},{"value":"wood","label":"Wood"},{"value":"metal","label":"Metal"},{"value":"glass","label":"Glass"},{"value":"fret","label":"Fret-match"}],"def":"","section":"Bottom Chin"},{"key":"chin_mode","kind":"select","label":"Chin Display","opts":[{"value":"off","label":"Off"},{"value":"text","label":"Text"},{"value":"marquee","label":"Marquee"},{"value":"clock","label":"Clock"},{"value":"word","label":"Word"},{"value":"meter","label":"Meter"},{"value":"eq","label":"EQ"}],"def":"off","section":"Bottom Chin"},{"key":"port_cursor","kind":"select","label":"Cursor style","opts":[{"value":"pad","label":"Optical Pad"},{"value":"orb","label":"Trackball Orb"},{"value":"joystick","label":"Joystick"},{"value":"off","label":"Off"}],"def":"pad","section":"Cursor Control"},{"key":"pad_bloom","kind":"select","label":"Bloom area","opts":[{"value":"keyboard","label":"Whole Keyboard"},{"value":"pad","label":"Gridlined Pad"}],"def":"keyboard","section":"Precision Bloom"},{"key":"tp_click_mode","kind":"select","label":"Click behaviour","opts":[{"value":"","label":"Ask when needed"},{"value":"mouse","label":"Mouse clicks"},{"value":"shortcuts","label":"Copy / Paste"}],"def":"","section":"Click Buttons"},{"key":"ac_strength","kind":"select","label":"Correction strength","opts":[{"value":"gentle","label":"Gentle"},{"value":"balanced","label":"Balanced"},{"value":"aggressive","label":"Aggressive"}],"def":"balanced","section":"Three-finger Swipes"},{"key":"speech_echo","kind":"select","label":"Echo mode","opts":[{"value":"off","label":"Off"},{"value":"char","label":"Character"},{"value":"word","label":"Word"}],"def":"off","section":"Spoken Feedback"},{"key":"voice_hold_mode","kind":"bool","label":"Voice Input","def":false,"section":"Voice, Stickers & Sign"},{"key":"nav_label_mode","kind":"select","label":"Label style","opts":[{"value":"both","label":"Icon + Text"},{"value":"icon","label":"Icon Only"},{"value":"text","label":"Text Only"}],"def":"both","section":"Tools Panel Nav"},{"key":"nav_bar_layout","kind":"select","label":"Bar layout","opts":[{"value":"hscroll","label":"Horizontal Scroll"},{"value":"vscroll","label":"Vertical Scroll"},{"value":"hfixed","label":"Horizontal Fixed"}],"def":"hfixed","section":"Tools Panel Nav"},{"key":"auto_translate","kind":"select","label":"Translate","opts":[{"value":"off","label":"Off"},{"value":"sentence","label":"Each sentence"},{"value":"paragraph","label":"Each paragraph"}],"def":"off","section":"Translate As You Type"},{"key":"clip_expiry","kind":"select","label":"Clipboard","opts":[{"value":"off","label":"Off"},{"value":"1h","label":"1 Hour"},{"value":"24h","label":"24 Hours"},{"value":"7d","label":"7 Days"}],"def":"24h","section":"Downloadable On-device Model"},{"key":"recovery_window","kind":"select","label":"Text recovery","opts":[{"value":"off","label":"Off"},{"value":"60s","label":"1 Minute"},{"value":"5m","label":"5 Minutes"}],"def":"off","section":"Downloadable On-device Model"},{"key":"app_lang","kind":"select","label":"Language","opts":[{"value":"","label":"System"},{"value":"en","label":"English"},{"value":"hi","label":"Hindi"},{"value":"es","label":"Spanish"},{"value":"de","label":"German"}],"def":"","section":"Interface Language"}];
 const NON_PORTABLE_PREFS = ["pro_unlocked"];
 
 const $ = (s,el=document)=>el.querySelector(s);
@@ -470,6 +593,7 @@ const TABS = [
   {id:'chin', label:'Chin & Stickers'},
   {id:'toollayers', label:'Tool Layers'},
   {id:'ctrlmaps', label:'Ctrl Maps'},
+  {id:'layers', label:'Layers'},
   {id:'snippets', label:'Snippets'},
   {id:'appprofiles', label:'App Profiles'},
   {id:'profiles', label:'Profiles'}
@@ -1303,6 +1427,7 @@ function buildPanel(id){
   if(id==='chin') return buildChinPanel();
   if(id==='toollayers') return buildToolLayersPanel();
   if(id==='ctrlmaps') return buildCtrlMapsPanel();
+  if(id==='layers') return ClackpadLayersPanel.build({el, section, val, setVal, showToast, scope: String((activeProfile()||{}).id||'')});
   if(id==='snippets') return buildSnippetsPanel();
   if(id==='appprofiles') return buildAppProfilesPanel();
   if(id==='profiles') return buildProfilesPanel();
@@ -1311,18 +1436,28 @@ function buildPanel(id){
 
 function renderTabs(){
   const bar = $('#tabbar');
+  const hadFocus = bar.contains(document.activeElement);
   bar.innerHTML='';
+  bar.setAttribute('role','tablist'); bar.setAttribute('aria-label','Studio sections');
+  let activeBtn=null;
   TABS.forEach(t=>{
     const b = el('button','tabbtn'+(t.id===activeTab?' on':''), t.label);
     b.type='button';
+    b.setAttribute('role','tab'); b.setAttribute('aria-selected', t.id===activeTab?'true':'false');
+    if(t.id===activeTab) activeBtn=b;
     b.addEventListener('click', ()=>{ activeTab=t.id; renderTabs(); renderActivePanel(); });
     bar.appendChild(b);
   });
+  if(activeBtn){
+    bar.scrollLeft = Math.max(0, activeBtn.offsetLeft - bar.offsetLeft - 16);
+    if(hadFocus) activeBtn.focus({preventScroll:true});
+  }
 }
 
 function renderActivePanel(){
   const host = $('#tabpanels');
   host.innerHTML='';
+  const sw=document.querySelector('.studio-wrap'); if(sw) sw.classList.toggle('tab-layers', activeTab==='layers');
   const panel = el('div','tabpanel on');
   buildPanel(activeTab).forEach(sec=>panel.appendChild(sec));
   host.appendChild(panel);
@@ -1357,6 +1492,13 @@ function buildExportJson(){
     const v = p.values[s.key];
     if(s.kind==='bool') prefs[s.key]={t:'b', v:!!v};
     else if(s.kind==='float') prefs[s.key]={t:'f', v:Number(v)};
+    /* FIX-CRASHES F4c — there was no 'int' branch, so a future kind:'int' row
+       would have fallen through to {t:'s'} and exported an integer setting as a
+       STRING. An importer that trusts the declared type then writes a String
+       where the keyboard reads an Int, and SharedPreferences.getInt throws on
+       every subsequent keyboard build — permanently, since the value persists.
+       Cheap to add now, unfixable-in-the-field later. */
+    else if(s.kind==='int') prefs[s.key]={t:'i', v:Math.round(Number(v))||0};
     else prefs[s.key]={t:'s', v:String(v)};
   }
   // Superset pass: every ClackpadFieldMap.PAIRS row not already exported
@@ -1453,7 +1595,7 @@ let toastTimer=null;
 function showToast(msg, cls){
   const elx=$('#toast'); elx.textContent=msg; elx.className='toast show'+(cls?' '+cls:'');
   clearTimeout(toastTimer);
-  toastTimer=setTimeout(()=>elx.classList.remove('show'), 2600);
+  toastTimer=setTimeout(()=>elx.classList.remove('show'), Math.max(4000, String(msg).length*60));
 }
 
 /* ---------- init ---------- */

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- item2-x2: the Dictionary launcher's own adaptive-icon foreground - an
+     open-book mark in the same line weight as ic_launcher_monochrome.xml,
+     drawn in ACCENT (#8E7BFF) so it reads as the same family while being
+     visually distinct from the Config keyboard-key mark. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+  <path android:strokeColor="#8E7BFF" android:strokeWidth="6"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:fillColor="#00000000"
+        android:pathData="M54 42 C 44 37, 30 38, 23 43 L23 76 C 30 71, 44 70, 54 75"/>
+  <path android:strokeColor="#8E7BFF" android:strokeWidth="6"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:fillColor="#00000000"
+        android:pathData="M54 42 C 64 37, 78 38, 85 43 L85 76 C 78 71, 64 70, 54 75"/>
+  <path android:strokeColor="#8E7BFF" android:strokeWidth="6"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:fillColor="#00000000"
+        android:pathData="M54 42 L54 75"/>
+</vector>

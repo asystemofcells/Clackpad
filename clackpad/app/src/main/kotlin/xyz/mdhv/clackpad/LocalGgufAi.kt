@@ -65,11 +65,18 @@ object LocalGgufAi {
         else        -> "Rephrase the message to read better while keeping meaning and tone."
     }
 
+    /** The system prompt of a rewrite. With the "use my frequent words" switch off (the default) it is exactly the text it always was;
+     *  with it on, [AnalyticsBoost.vocabularyHint] adds one sentence naming the user's own words. On-device only: see [RemoteAi]. */
+    internal fun rewritePrompt(tone: String): String = "${systemFor(tone)} Reply with ONLY the rewritten text." + AnalyticsBoost.vocabularyHint()
+
+    internal fun completePrompt(): String =
+        "Continue the following text naturally with a SHORT continuation (a few words to one sentence). Reply with ONLY the continuation." + AnalyticsBoost.vocabularyHint()
+
     fun rewrite(ctx: Context, text: String, tone: String, onResult: (String) -> Unit, onError: (String) -> Unit) =
-        run(ctx, "${systemFor(tone)} Reply with ONLY the rewritten text.", text, onResult, onError)
+        run(ctx, rewritePrompt(tone), text, onResult, onError)
 
     fun complete(ctx: Context, context: String, onResult: (String) -> Unit, onError: (String) -> Unit) =
-        run(ctx, "Continue the following text naturally with a SHORT continuation (a few words to one sentence). Reply with ONLY the continuation.", context, onResult, onError)
+        run(ctx, completePrompt(), context, onResult, onError)
 
     private fun run(ctx: Context, systemPrompt: String, userPrompt: String, onResult: (String) -> Unit, onError: (String) -> Unit) {
         val f = modelFile(ctx)

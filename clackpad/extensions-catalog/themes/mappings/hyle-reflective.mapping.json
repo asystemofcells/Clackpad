@@ -1,0 +1,29 @@
+{
+  "meta": {
+    "id": "hyle-reflective",
+    "name": "Hyle Reflective",
+    "author": "Clackpad, from Hyle tokens (Apache-2.0)",
+    "version": "1",
+    "description": "Hyle's reflective finish: inert until touched, specular only, no emission. Square caps, silver frets."
+  },
+  "map": {
+    "palette.background": "color.palette.field.near",
+    "palette.surface": "control.surface-raised",
+    "palette.ink": "control.screen-ink",
+    "palette.accent": "color.palette.accent.violet-bright",
+    "palette.accent-ink": "color.action.on-primary",
+    "palette.danger": "color.palette.signal.danger",
+    "palette.success": "color.palette.signal.success",
+    "palette.warning": "color.palette.signal.warning",
+    "palette.hairline": "control.rim",
+    "keys.style.radius": "radius.none",
+    "keys.style.depth": "shadow.sm",
+    "type.family": "font.family.mono"
+  },
+  "set": {
+    "keys.style.form": "flat",
+    "keys.colorway": "black",
+    "keys.fret": "silver",
+    "motion.finish": "reflective"
+  }
+}

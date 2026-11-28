@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Every request this app makes is HTTPS (extension catalog/packages, Tenor, the user's own AI endpoint, model downloads):
+     cleartext is refused outright and only the system trust store is used (no user-installed CAs, no pinned overrides).
+     This is what targetSdk >= 28 already defaults to; stating it here makes it an invariant that ManifestSecurityTest
+     checks rather than a default that a future manifest edit could silently flip. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

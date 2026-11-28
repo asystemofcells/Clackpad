@@ -161,7 +161,7 @@ const aiGuardBlock = slice(
 );
 const deterministicProofreadBlock = slice(
   'deterministicProofread (repeated-word collapse + layer-2 exception)',
-  'function deterministicProofread(text,isAttestedPair){',
+  'function deterministicProofread(text,isAttestedPair',   // prefix: the signature grew a 3rd parameter in round 22
   '\n\nfunction doDeterministicProofread(){'
 );
 
@@ -349,13 +349,13 @@ function _resetVernState() {
 module.exports = {
   CFG, TYPO, KEY_ADJ, DICT_PACKS, CODE_SYMS, CODE_VARS, WORDS, PAIRS, CLOSERS,
   editDistCap, bestCorrection, applyDict, wordRank, wordSet, isAdjSub,
-  fatFingerFix, correctionFor, autoPairHandle, resamplePoly, decodeGlide,
+  fatFingerFix, correctionFor, contractionCtxFix, wordCtxBefore, autoPairHandle, resamplePoly, decodeGlide,
   parseRecoveryPayload, recoveryCardState, recoveryEmptyText, recoveryEnabled,
   VERN_PROMOTE, PAIR_PROMOTE, PAIR_MAX, PAIR_APP_MAX,
   vernObserve, vernObservePair, vernPromoted, vernPairPromoted, vernAttested,
   vernBucket, pairBucket, vernFlush, vernRebind, vernLoad, vernLang, vernAppOff,
   setFieldSensitive, setFieldApp,
-  deterministicProofread, aiVernacularGuard, _diffWords,
+  deterministicProofread, proofreadWouldChange, proofProbe, proofBehindChipFlags, PROOF_READ, PROOF_PROBE_TAIL, aiVernacularGuard, _diffWords,
   _setActiveWords, _setKeyWidth, _resetAutoPairState, _getBridge, _setGlidePath,
   _resetVernState,
   get VERN_STORE() { return VERN_STORE; },
