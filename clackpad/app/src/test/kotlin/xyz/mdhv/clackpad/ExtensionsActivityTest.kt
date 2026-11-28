@@ -341,7 +341,9 @@ class ExtensionsActivityTest {
         assertFalse(asked.any { it.contains("tracker.example.net") })
         assertEquals(2, byTag(a, ExtensionsActivity.TAG_ROW).size)
         assertTrue(texts(a).containsAll(listOf("E", "B")))                       // the first-letter placeholders
-        assertTrue(views(a.window.decorView).filterIsInstance<android.widget.ImageView>().none { it.visibility == View.VISIBLE })
+        assertTrue(views(a.window.decorView).filterIsInstance<android.widget.ImageView>().none { iv ->
+            iv.visibility == View.VISIBLE && generateSequence(iv.parent) { it.parent }.filterIsInstance<View>().none { it.tag == "section-tabs" }   // the section tab icons are not catalogue icons
+        })
     }
 
     @Test fun `back from detail returns to the list`() {

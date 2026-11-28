@@ -398,11 +398,103 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
          *  kind under every other key style). */
         internal fun usesCustomLandportCap(keyStyle: String, kind: LandportKey.Kind): Boolean =
             (keyStyle == "candy" || keyStyle == "jelly") &&
-                (kind == LandportKey.Kind.LETTER || kind == LandportKey.Kind.SPACE)
+                (kind == LandportKey.Kind.LETTER || kind == LandportKey.Kind.SPACE || kind == LandportKey.Kind.PUNC)
     }
 
     // ── live state ──────────────────────────────────────────────────────
     private var keys: List<LandportKey> = emptyList()
+
+    // ── LAYERS (KeymapModel, docs/KEYMAP.md; the logic lives in LandportLayers / LandportKeymapPlan) ────────────────────
+    // null = off (the default): none of this runs and the board is today's board.
+    private var layers: LandportLayers? = null
+    /** True only for the rebuild a layer change causes, so [rebuildKeys] carries the fingers that are down (see [LandportLayers]). */
+    private var layerChangeRebuild = false
+    /** True while the keys on screen are a non-home layer: glide typing is off there (its letters are not a word's path). */
+    private var altLayerActive = false
+    /** TEST-ONLY: the last layer announcement text (set whether or not a screen reader is on). */
+    internal var lastLayerAnnouncementForTest: String? = null; private set
+    internal val activeLayerForTest: Int get() = layers?.activeLayer() ?: 0
+    internal fun keyRectForTest(match: (LandportKey) -> Boolean): RectF? = keys.firstOrNull(match)?.let { keyRectPx(it) }
+    internal fun keyLitForTest(match: (LandportKey) -> Boolean): Boolean = keys.firstOrNull(match)?.let { keyLit(it) } == true
+
+    private fun relayoutForLayer() {
+        layerChangeRebuild = true
+        try { relayout() } finally { layerChangeRebuild = false }
+        val name = layers?.announcementIfChanged() ?: return
+        val text = context.getString(R.string.keymap_a11y_layer_active, name)
+        lastLayerAnnouncementForTest = text
+        val am = context.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager
+        if (am?.isEnabled == true) announceForAccessibility(text)
+    }
+
+    /** Back to the home layer; true if anything was on another layer. Callers that need the board redrawn call [relayout]. */
+    private fun resetLayers(): Boolean = layers?.reset() == true
+
+    /** A latched `tg:`/`to:` key, an armed `osl:` key, a held `mo:` key, and an armed shift/ctrl/alt key are drawn in the pressed look. */
+    private fun keyLit(k: LandportKey): Boolean {
+        val l = layers ?: return false
+        if (k.kind != LandportKey.Kind.ACTION) return false
+        return when (k.action) {
+            "shift" -> shiftState != SHIFT_OFF
+            "ctrl" -> ctrlOn
+            "alt" -> altOn
+            else -> l.isLit(k)
+        }
+    }
+
+    /** `mo:` lands: the layer comes on after the touch event (so the key list is not swapped under it). */
+    private fun beginHeldLayer(k: LandportKey, pointerId: Int) {
+        val l = layers ?: return
+        val idx = l.beginHold(k.action, pointerId)
+        if (idx >= 0) post { if (l.state.commitHold(pointerId, idx)) relayoutForLayer() }
+    }
+
+    private fun endHeldLayer() {
+        if (layers?.state?.endHold() == true) relayoutForLayer()
+    }
+
+    /** After a typing key ran: a one-shot layer was for that key only. */
+    private fun afterKeyFired(k: LandportKey) {
+        if (layers?.afterKey(k) == true) relayoutForLayer()
+    }
+
+    /** A tapped [LandportKey.Kind.ACTION] key (`mo:` already acted on touch-down). */
+    private fun fireActionKey(action: String) {
+        when (action) {
+            "" -> {}
+            "shift" -> tapShift()
+            "ctrl" -> onCtrlTap()
+            "alt" -> onAltTap()
+            "tools" -> listener?.onToken("tools")
+            else -> if (layers?.fire(action) == true) relayoutForLayer()
+        }
+    }
+
+    /** TalkBack's name for a keymap [LandportKey.Kind.ACTION] key: what a click on it does. */
+    private fun keymapA11yLabel(k: LandportKey): String {
+        val a = k.action
+        return when {
+            a.isEmpty() -> context.getString(R.string.keymap_a11y_inert)
+            a == "shift" -> "Shift"
+            a == "tools" -> "Tools"
+            a == "ctrl" -> context.getString(R.string.keymap_a11y_ctrl)
+            a == "alt" -> context.getString(R.string.keymap_a11y_alt)
+            else -> when (a.substringBefore(':')) {
+                "mo" -> context.getString(R.string.keymap_a11y_layer_mo, k.label)
+                "tg" -> context.getString(R.string.keymap_a11y_layer_tg, k.label)
+                "to" -> context.getString(R.string.keymap_a11y_layer_to, k.label)
+                "osl" -> context.getString(R.string.keymap_a11y_layer_osl, k.label)
+                else -> k.label.ifEmpty { context.getString(R.string.keymap_a11y_inert) }
+            }
+        }
+    }
+
+    /** A screen-reader click: a `mo:` key cannot be held by a click, so it acts as a one-shot layer for the next key. */
+    private fun performVirtualKeyClick(k: LandportKey) {
+        if (k.kind == LandportKey.Kind.ACTION && k.action.startsWith("mo:")) { fireActionKey("osl:" + k.action.substring(3)); return }
+        fireKey(k)
+        afterKeyFired(k)
+    }
     private var shiftState = SHIFT_OFF
     private var suggestions: List<String> = emptyList()
     // ── `frets` suggestion surface (FretSurface / FretSuggestionModel): null config = off, nothing below runs.
@@ -1092,6 +1184,8 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         // `24*scale` caption size once [scale] is known.
         trackpad.padChrome = PadChrome.LANDPORT
         trackpad.applyPrefs(p, glowOverride)
+        // Layers: off unless the user turned them on and the stored keymap validates; a re-read starts from the home layer.
+        layers = if (Containment.isDisabled(Containment.Feature.KEYMAP)) null else KbConfig.keymap(p)?.let { LandportLayers(it) }
         relayout()
     }
 
@@ -1200,6 +1294,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         glidePointerId = -1
         glideVisited.clear(); glidePath.clear(); setGlideTrail(null)
         listener?.onPrefixChanged("")
+        resetLayers()
         relayout()
     }
 
@@ -1961,6 +2056,17 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     }
 
     private fun rebuildKeys() {
+        // Layers: a layer change keeps the fingers that are down on the key they PRESSED; any other rebuild abandons the gesture.
+        val kmc = layers
+        if (kmc != null) {
+            if (layerChangeRebuild) {
+                for (i in 0 until pointerKeys.size()) {
+                    val id = pointerKeys.keyAt(i)
+                    val slot = keys.getOrNull(pointerKeys.valueAt(i)) ?: continue
+                    if (kmc.carryable(slot, consumedPointers.get(id, false), delRepeated)) kmc.carry(id, slot)
+                }
+            } else kmc.clearCarried()
+        }
         cancelAllHolds()
         pointerKeys.clear()
         pressedSugg = -1
@@ -1971,7 +2077,12 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         // with the diamond lattice, same "one keyStyle owns the whole plan"
         // precedent [NativeKeyboardView]'s own katli branch already set for
         // portrait (see [LandportKatli.diamondKeys]'s own doc).
-        keys = if (theme.keyStyle == "katli") LandportKatli.diamondKeys(geometry) else geometry.keys
+        // Layers: a layer with explicit rows is laid out by [LandportKeymapPlan]; a home layer that is the live board, a layer past
+        // the landscape limits and the katli lattice keep the board below untouched.
+        val kmPlan = if (kmc != null && theme.keyStyle != "katli")
+            Containment.guard<List<LandportKey>?>(Containment.Feature.KEYMAP, null) { kmc.plan(geometry) } else null
+        altLayerActive = kmPlan != null && kmc?.activeLayer() != 0
+        keys = kmPlan ?: if (theme.keyStyle == "katli") LandportKatli.diamondKeys(geometry) else geometry.keys
         fretSurface.layoutStale = true
         updateSuggestionLayout()
         updatePendingChoiceLayout()
@@ -2307,6 +2418,9 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         LandportKey.Kind.BKSP -> CapKind.BKSP
         LandportKey.Kind.ENTER -> CapKind.ENTER
         LandportKey.Kind.SPACE -> CapKind.SPACE
+        // Keymap keys only (see [LandportKeymapPlan]): a literal looks like a letter key, an action key like a function key.
+        LandportKey.Kind.PUNC -> CapKind.LETTER
+        LandportKey.Kind.ACTION -> CapKind.FN
     }
 
     // ── candy/jelly deck-fill + widget-colour tokens ────────────────────────
@@ -2478,7 +2592,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         drawChrome(canvas, g, caseTokens)
         canvas.restore()
 
-        for (k in keys) drawKey(canvas, k, isKeyPressed(k))
+        for (k in keys) drawKey(canvas, k, isKeyPressed(k) || keyLit(k))
         // Landscape typing parity — same z-order as NativeKeyboardView's own:
         // over the keys, under the board-lighting overlay drawn next.
         drawGlideTrail(canvas)
@@ -2620,7 +2734,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             val iconRes = if (k.kind == LandportKey.Kind.ENTER) ENTER_ICONS[enterLabel] else null
             keycapPainter.draw(canvas, r, kind, k.col ?: 9, k.right, pressed, null, null, iconRes, shiftState != SHIFT_OFF)
         }
-        if (k.kind == LandportKey.Kind.LETTER) drawLetterGlyph(canvas, k)
+        if (k.kind == LandportKey.Kind.LETTER || k.kind == LandportKey.Kind.PUNC || k.kind == LandportKey.Kind.ACTION) drawLetterGlyph(canvas, k)
         if (k.kind == LandportKey.Kind.SPACE && stateGlyphsOn) drawSpaceStatusGlyphs(canvas, r)
     }
 
@@ -2757,10 +2871,16 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      * save/scale/restore block since it runs OUTSIDE any painter call).
      */
     private fun drawLetterGlyph(canvas: Canvas, k: LandportKey) {
-        val legend = displayChar(k)
+        val legend = if (k.kind == LandportKey.Kind.LETTER) displayChar(k) else k.label
         if (legend.isEmpty()) return
         canvas.save()
         canvas.scale(scale, scale)
+        if (k.kind != LandportKey.Kind.LETTER) {
+            // A keymap key's text (a layer name, "ctrl") can be wider than the cap: shrink it about the key's centre to fit.
+            glyphPaint.typeface = keycapPainter.glyphTypeface(); glyphPaint.textSize = 46f
+            val tw = glyphPaint.measureText(legend)
+            if (tw > k.w - 16f && tw > 0f) { val f = (k.w - 16f) / tw; canvas.scale(f, f, k.x + k.w / 2f, k.y + k.h / 2f) }
+        }
         when (theme.keyStyle) {
             "candy" -> drawCandyLandportGlyph(canvas, k, legend)
             "jelly" -> drawJellyLandportGlyph(canvas, k, legend)
@@ -3707,6 +3827,8 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 val pi = event.actionIndex
                 val id = event.getPointerId(pi)
                 val uxd = toDesignX(event.getX(pi)); val uyd = toDesignY(event.getY(pi))
+                // The finger that held a `mo:` key lifted: the layer goes, whatever else this release does.
+                if (layers?.state?.holdPointer == id) endHeldLayer()
                 // round-9/item1 — same "this pointer belongs to query mode"
                 // early-out as the ACTION_MOVE branch above.
                 if (id == searchPointerId) { onSearchUp(uxd, uyd); return true }
@@ -3772,7 +3894,12 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 // the whole gesture (see the ACTION_MOVE guard), so ki is the space key here.
                 val wasSpacePull = id == spacePointerId
                 if (wasSpacePull) spacePointerId = -1
-                if (ki >= 0 && ki < keys.size) {
+                // A layer change replaced the key list under this finger: it fires the key it PRESSED, once.
+                val carried = layers?.take(id)
+                if (carried != null && ki < 0) {
+                    cancelHolds(id)
+                    if (!(glideFired || hadRealGlide || altGestureFired || fretFlick)) { fireKey(carried); afterKeyFired(carried) }
+                } else if (ki >= 0 && ki < keys.size) {
                     val k = keys[ki]
                     val consumed = glideFired || hadRealGlide || altGestureFired || fretFlick || consumedPointers.get(id, false) ||
                         (k.kind == LandportKey.Kind.BKSP && delRepeated)
@@ -3789,6 +3916,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                                 PullOutcome.Tap -> fireKey(k)
                             }
                         } else fireKey(k)
+                        afterKeyFired(k)
                     }
                 } else if (altGestureFired) {
                     cancelHolds(id)
@@ -3813,6 +3941,8 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 modeTogPointerId = -1
                 modeTogPendingDir = null
                 pointerKeys.clear()
+                layers?.clearCarried()
+                endHeldLayer()
                 pressedSugg = -1
                 pressedPendingChoice = -1
                 pressedGlideAlt = -1
@@ -4238,6 +4368,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             else -> listener?.onFeedback("key")
         }
         armHolds(k, pointerId)
+        if (k.kind == LandportKey.Kind.ACTION) beginHeldLayer(k, pointerId)
         // item16-g6 twin — capture THIS key's true touch-down point/identity for the
         // "swipe"/"doubletap" alt-gesture release check ([tryFireAltGesture]): once per real
         // touch-down, never re-armed by [armHolds]' own re-target on a slide (keyboard.html's
@@ -4260,7 +4391,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         // only ever commit a decoded WORD into the field, which a query
         // capture has no use for — refusing to ARM (not merely to fire)
         // also keeps no trail painting across the keys mid-search.
-        if (glideEnabled && k.kind == LandportKey.Kind.LETTER && pointerKeys.size() == 1 && !searchActive) {
+        if (glideEnabled && k.kind == LandportKey.Kind.LETTER && pointerKeys.size() == 1 && !searchActive && !altLayerActive) {
             glidePointerId = pointerId
             val label = k.label.lowercase()
             glideVisited.clear(); glideVisited.add(label)
@@ -4561,6 +4692,8 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 // hook.
                 LandportKey.Kind.SPACE -> searchAppend(" ")
                 LandportKey.Kind.LETTER -> commit(outputChar(k), breaksWord = false, digit = false)
+                LandportKey.Kind.PUNC -> searchAppend(k.label)
+                LandportKey.Kind.ACTION -> {}
             }
             invalidate()
             return
@@ -4618,6 +4751,12 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                     listener?.onPlainSpaceCommitted(tail)
                 }
             }
+            // Keymap keys only: a literal / punctuation key types its label; an action key runs its action.
+            LandportKey.Kind.PUNC -> {
+                val ch = k.label
+                if (ch.isNotEmpty()) { commit(ch, breaksWord = !ch[0].isLetterOrDigit(), digit = ch[0].isDigit()); invalidate() }
+            }
+            LandportKey.Kind.ACTION -> fireActionKey(k.action)
             LandportKey.Kind.LETTER -> {
                 // R8-10 (katli) — the lattice's one genuinely new action:
                 // [LandportKatli.diamondKeys] keeps "⌘" as an ordinary
@@ -4800,11 +4939,19 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         }
     }
 
+    /** Layers never outlive the keyboard being shown: hidden means home (the board is rebuilt when it is next shown). */
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility != View.VISIBLE && resetLayers()) relayout()
+    }
+
     override fun onDetachedFromWindow() {
         boundPrefs?.unregisterOnSharedPreferenceChangeListener(quickPrefsListener)
         resetQuickTouch()
         cancelAllHolds()
         pointerKeys.clear()
+        // Layers never outlive the board being on screen (a rotation swaps the view): back to home.
+        if (resetLayers()) relayout()
         // A finger can't still be on the chip once the view is gone; a stuck [shiftHeld] would
         // freeze a one-shot ON forever.
         shiftHeld = false
@@ -4865,6 +5012,8 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         k.kind == LandportKey.Kind.LETTER -> outputChar(k)
         k.kind == LandportKey.Kind.BKSP -> "Backspace"
         k.kind == LandportKey.Kind.ENTER -> enterLabel.replaceFirstChar { it.uppercase() }
+        k.kind == LandportKey.Kind.PUNC -> k.label
+        k.kind == LandportKey.Kind.ACTION -> keymapA11yLabel(k)
         else -> "Space"
     }
 
@@ -5140,7 +5289,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 return true
             }
             val k = keys.getOrNull(virtualViewId) ?: return false
-            fireKey(k)
+            performVirtualKeyClick(k)
             return true
         }
     }

@@ -207,3 +207,9 @@ build, not just to fill in assets.
 - Privacy-policy target **`asystemofcells.com/privacy`** (the house policy; `docs/privacy.md` is the app-specific text).
 - Release signing reads env vars (`CLACKPAD_KEYSTORE_*`): never commit release secrets. (The committed `clackpad-debug.keystore` is debug-only.)
 - Own design language: do **not** migrate to Hyle.
+
+## Licence
+
+Source-available, free for noncommercial use under the [PolyForm Noncommercial License 1.0.0](LICENSE). If you make money with it, you need a commercial licence: see [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md).
+
+The app itself is freemium: free to install and use, with optional paid extras. The store listing covers the app; this licence covers the source.

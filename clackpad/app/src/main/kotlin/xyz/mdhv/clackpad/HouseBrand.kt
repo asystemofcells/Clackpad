@@ -30,6 +30,7 @@ object HouseBrand {
     const val CLACKPAD_URL = "$SITE/clackpad"
     const val ABOUT_URL = "$SITE/about"
     const val PRIVACY_URL = "$SITE/privacy"
+    const val TERMS_URL = "$SITE/clackpad/terms"
     const val CONTACT_URL = "$SITE/contact"
     const val TIP_JAR_URL = "https://ko-fi.com/asystemofcells"
 

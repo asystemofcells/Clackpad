@@ -174,7 +174,9 @@ class NativeNumpadKeypad(context: Context) : View(context) {
                 FloatArray(r.pos.size) { r.pos[it] / last }, Shader.TileMode.CLAMP)
         }
         p.shader = stageShader
-        c.drawRect(originX, originY, originX + side, originY + side, p)
+        // The plastic runs edge to edge (CLAMP carries the vignette's outer colour sideways), so a view wider than the square
+        // panel has no black bars either side; the keys stay in the centred square.
+        c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), p)
         p.shader = null
         val rb = recessBmp ?: return
         val cb = capBmp ?: return
@@ -190,7 +192,7 @@ class NativeNumpadKeypad(context: Context) : View(context) {
         }
         // film grain over panel, keys and digits alike
         grainPaint.shader = grainShader(originX, originY)
-        c.drawRect(originX, originY, originX + side, originY + side, grainPaint)
+        c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), grainPaint)
     }
 
     private fun drawClassicFace(c: Canvas, i: Int, cx: Float, cy: Float) {

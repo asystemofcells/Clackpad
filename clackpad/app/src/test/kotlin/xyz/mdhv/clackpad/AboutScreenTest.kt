@@ -70,6 +70,8 @@ class AboutScreenTest {
         assertEquals("mailto:${HouseBrand.SUPPORT_EMAIL}", shadowOf(a).nextStartedActivity.data.toString())
         byDesc(root, "Open the privacy policy").performClick()
         assertEquals(HouseBrand.PRIVACY_URL, shadowOf(a).nextStartedActivity.data.toString())
+        byDesc(root, "Open the Clackpad terms of service").performClick()
+        assertEquals(HouseBrand.TERMS_URL, shadowOf(a).nextStartedActivity.data.toString())
         byDesc(root, "Open the Clackpad page").performClick()
         assertEquals(HouseBrand.CLACKPAD_URL, shadowOf(a).nextStartedActivity.data.toString())
         byDesc(root, "Open the ${HouseBrand.NAME} contact page").performClick()
@@ -93,7 +95,7 @@ class AboutScreenTest {
         val min = 48 * a.resources.displayMetrics.density
         val mine = listOf("Email ", "Open ", "Tip Jar", "The whole house", "Licences and attribution")
         val houseControls = views(root).filter { v -> v.isClickable && mine.any { v.contentDescription?.toString()?.startsWith(it) == true } }
-        assertEquals(9, houseControls.size)
+        assertEquals(10, houseControls.size)   // the Terms of service row is the tenth
         for (c in houseControls) assertTrue("${c.contentDescription}: ${c.minimumHeight}px", c.minimumHeight >= min)
     }
 }

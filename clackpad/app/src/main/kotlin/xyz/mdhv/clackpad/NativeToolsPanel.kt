@@ -185,6 +185,8 @@ class NativeToolsPanel(
         /** Jotpad: "save as note" capture. Eligible on every layout (like Emoji it is NOT in [DEFAULT_FIXED_TABS],
          *  so nobody's `hfixed` bar changes), and hidden from the nav when the Trackpad Row has its own "jot" icon. */
         private val JOT_TAB = NavTabSpec("jot", "Jot", iconRes = R.drawable.ic_fn_jot)
+        /** Fn keys (F1 to F12, Esc, Tab, Home, End, PgUp, PgDn). Optional: it is NOT in the nav lists; it opens from an "Fn" chip added to the Trackpad Row (Settings, Trackpad Row, Edit). */
+        private val FN_TAB = NavTabSpec("fn", "Fn", textIcon = "Fn")
         private val RECOVER_TAB = NavTabSpec("recover", "Recovery", textIcon = "Rec")
         private val FLOAT_TAB = NavTabSpec("float", "Float", textIcon = "Flt")
         /** item5-x4 — the ONE deliberate departure from this catalogue's
@@ -199,7 +201,7 @@ class NativeToolsPanel(
         /** Every tab this panel has a nav entry for, whatever the layout, the Trackpad Row or the
          *  capabilities currently hide it from the nav — [specFor]'s lookup table. */
         private val ALL_SPECS: List<NavTabSpec> =
-            BASE_TABS + AI_TAB + MID_TABS + JOT_TAB + RECOVER_TAB + FLOAT_TAB + VERNACULAR_TAB
+            BASE_TABS + AI_TAB + MID_TABS + JOT_TAB + FN_TAB + RECOVER_TAB + FLOAT_TAB + VERNACULAR_TAB
 
         private fun specFor(id: String): NavTabSpec? = ALL_SPECS.firstOrNull { it.id == id } ?: extSpecs().firstOrNull { it.id == id }
 

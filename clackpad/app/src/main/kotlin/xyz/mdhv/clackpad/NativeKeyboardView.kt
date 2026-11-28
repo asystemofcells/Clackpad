@@ -93,6 +93,10 @@ interface NativeKeyboardListener {
     fun onChar(ch: String)
     /** Backspace. Called once per delete, including once per auto-repeat tick. */
     fun onBackspace()
+    /** The Fn row chip sent [keyCode] (an Android `KeyEvent.KEYCODE_*`, e.g. F5) as a real key event, not as text. */
+    fun onFnKey(keyCode: Int) {}
+    /** The user moved a chip along the function row (long press, then slide): [items] is the new `row_items` order. */
+    fun onRowOrderChanged(items: List<String>) {}
     /**
      * item2/item15 — [NativeKeyboardView.fixLoneI]'s own correction: replace
      * the just-typed lone "i" with "I" as ONE atomic host edit. Deliberately
@@ -1788,6 +1792,32 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  [NativeQuickPullOverlay.setState]'s own same-named params. */
     private var quickPullWide = false
 
+    /** The "row_quick_gestures" option: flick up inserts a chip's last-used item, a pull down steps through its last few. */
+    private var quickRowGestures = false
+
+    /** The last few things used through [token], newest first. Clipboard and Emoji keep their own histories; the rest use [QuickRecents]. */
+    private fun recentsFor(token: String): List<String> = when (token) {
+        "clip" -> (listener?.onEditClips() ?: emptyList()).take(QuickRecents.MAX).map { it.text }
+        "emoji" -> EmojiCatalog.recentEmoji(context).take(QuickRecents.MAX)
+        else -> QuickRecents.list(context, token)
+    }
+
+    /** Insert [item] for [token] the way a pull commit does, and remember it as the chip's newest. */
+    private fun commitQuickItem(token: String, item: String) {
+        when (token) {
+            "clip", "emoji", "sym", "punct" -> {
+                listener?.onEditPasteClip(item)
+                if (token == "sym" || token == "punct") QuickRecents.record(context, token, item)
+                listener?.onFeedback("action")
+            }
+            "fn" -> FnKeys.KEYS.firstOrNull { it.label == item }?.let {
+                listener?.onFnKey(it.keyCode)
+                QuickRecents.record(context, "fn", it.label)
+                listener?.onFeedback("action")
+            }
+        }
+    }
+
     // R10-11 — floating P/W/M/T/S app-launch chips for a selected phone
     // number (see [NativeAppSuggestOverlay]'s own class doc). Unlike
     // [editOverlay]/[quickPullOverlay], which cover the BOARD's own centred
@@ -2004,6 +2034,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         }.getOrDefault(setOf('a', 'c', 'v', 'x', 'z', 'y'))
 
         functionRow.applyPrefs(p)
+        quickRowGestures = p.getBoolean("row_quick_gestures", false)
         trackpad.applyPrefs(p, glowOverride)
         // item9 — port_cursor=="joystick" swaps the function row's 'pad' slot
         // to the analog stick instead of the optical pad/trackball; "off"/
@@ -7495,7 +7526,17 @@ class NativeKeyboardView @JvmOverloads constructor(
                     quickPullEmptyText = QP_DEFAULT_EMPTY_TEXT; quickPullEmptyHint = QP_DEFAULT_EMPTY_HINT
                     quickPullHint = QP_HAND_HINT
                 }
+                "fn" -> {
+                    quickPullItems = FnKeys.KEYS.map { it.label }
+                    quickPullEmptyText = QP_DEFAULT_EMPTY_TEXT; quickPullEmptyHint = QP_DEFAULT_EMPTY_HINT
+                    quickPullHint = QP_DEFAULT_HINT
+                }
                 else -> return emptyList()
+            }
+            // Quick gestures: a pull steps through the last few used, not the whole list (when there are any).
+            if (quickRowGestures && token in NativeFunctionRow.QUICK_RECENT_TOKENS) {
+                val recent = recentsFor(token)
+                if (recent.isNotEmpty()) quickPullItems = recent
             }
             quickPullWide = token in NativeFunctionRow.QUICK_PULL_WIDE_TOKENS
             showQuickPull()
@@ -7524,11 +7565,8 @@ class NativeKeyboardView @JvmOverloads constructor(
                 // P8.1 foreign text, never onChar/authored. keyboard.html routes
                 // clips/emoji/sym/punct through this ONE shared `qpInsert`, so
                 // all four share this one branch here too.
-                "clip", "emoji", "sym", "punct" -> {
-                    quickPullItems.getOrNull(index)?.let {
-                        listener?.onEditPasteClip(it)
-                        listener?.onFeedback("action")
-                    }
+                "clip", "emoji", "sym", "punct", "fn" -> {
+                    quickPullItems.getOrNull(index)?.let { commitQuickItem(token, it) }
                 }
                 // QP_SPECS.hand's own commit: `v=>setOneHand(v,CFG.oneHandSide)`
                 // — [applyOneHand] is that same call natively (persists via
@@ -7546,6 +7584,15 @@ class NativeKeyboardView @JvmOverloads constructor(
         override fun onTokenPullCancel(token: String) {
             hideQuickPull()
         }
+
+        override fun onTokenFlickUp(token: String) {
+            val last = RowGestureMath.flickItem(recentsFor(token)) ?: run { listener?.onFeedback("suggest"); return }
+            commitQuickItem(token, last)
+        }
+
+        override fun onTokenMoveStart(token: String) { listener?.onFeedback("action") }
+
+        override fun onRowOrderChanged(items: List<String>) { listener?.onRowOrderChanged(items) }
     }
 
     override fun onAttachedToWindow() {

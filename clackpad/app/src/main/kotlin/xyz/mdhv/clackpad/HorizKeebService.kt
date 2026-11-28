@@ -1244,6 +1244,13 @@ class HorizKeebService : InputMethodService() {
         ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_UP, code, 0, meta))
     }
 
+    /** Send [code] (e.g. F5) to the focused field as a real key event: the Fn tab and the row's Fn chip. */
+    private fun hostSendKeyCode(code: Int) {
+        val ic = currentInputConnection ?: return
+        lastSelfEditMs = System.currentTimeMillis()
+        sendKey(ic, code)
+    }
+
     private fun hostHideKeyboard() {
         userCollapsedKeyboard = true
         requestHideSelf(0)
@@ -4101,6 +4108,8 @@ class HorizKeebService : InputMethodService() {
     // ─────────────────────────────────────────────────────────────────────
     private val toolsHost = object : ToolsHost {
 
+        override fun sendKeyCode(keyCode: Int) { post("toolsSendKeyCode") { hostSendKeyCode(keyCode) } }
+
         override fun commitText(text: String) {
             lastSelfEditMs = System.currentTimeMillis()
             // measureLatency=false — see doCommitText's own doc: InputLatencyProbe's
@@ -5734,6 +5743,8 @@ class HorizKeebService : InputMethodService() {
         }
         override fun onToken(token: String) = handleNativeToolsToken(token)
         override fun onTokenLongPress(token: String) = handleNativeToolsTokenLongPress(token)
+        override fun onFnKey(keyCode: Int) = hostSendKeyCode(keyCode)
+        override fun onRowOrderChanged(items: List<String>) { prefs().edit().putString("row_items", items.joinToString(",")).apply() }
         override fun onCtrlCombo(letter: String) = hostKeyCombo(letter)
         override fun onGesture(action: String) = performGestureAction(action)
         override fun onGestureContinuous(action: String, dir: Int) {
