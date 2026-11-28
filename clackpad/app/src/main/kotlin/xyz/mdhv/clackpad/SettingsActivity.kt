@@ -4369,6 +4369,10 @@ class SettingsActivity : Activity() {
         // sortable table (showNeverCorrectScreen) that actually lets you tell
         // deliberate adds from accidental ones.
         add(neverCorrectSummaryRow(d))
+        add((linkAction(getString(R.string.uc_link), d) { startActivity(UserCorrectionsActivity.intent(this)) } as TextView).apply {
+            minHeight = (48*d).toInt(); gravity = Gravity.CENTER_VERTICAL
+            contentDescription = getString(R.string.uc_title)
+        })
 
         // "Learn from my typing" (personalize_on) + "Clear learned words" are
         // deliberately NOT here. They drove PR#7's PersonalDict, which was the

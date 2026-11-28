@@ -210,6 +210,8 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
     var dictPacks: String = ""; private set
     var userWords: String = ""; private set
     var noCorrect: String = ""; private set
+    /** The raw `user_corrections` pref last parsed into [Autocorrect.userRules] (parsed again only when it changes). */
+    private var userCorrectionsRaw: String? = null
     var autocap: Boolean = true; private set
     /** What the focused field asks to auto-capitalise ([FieldCaps.requestFor], pushed at every field
      *  start); only the glide commit reads it, to leave a search / URL / e-mail box's first word
@@ -459,6 +461,12 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         acStrength = p.getString("ac_strength", "balanced") ?: "balanced"
         userWords = p.getString("user_words", "") ?: ""
         noCorrect = p.getString("no_correct", "") ?: ""
+        // "My corrections": one small JSON read per field start, parsed only when it changed; the suggest thread reads the map.
+        val rawRules = p.getString(UserCorrections.KEY, "") ?: ""
+        if (rawRules != userCorrectionsRaw) {
+            userCorrectionsRaw = rawRules
+            autocorrect.userRules = UserCorrections.parse(rawRules)
+        }
         dictPacks = KbConfig.dictPacks(p)
         autocap = p.getBoolean("autocap_on", true)
         dblSpaceOn = p.getBoolean("dblspace_on", true)

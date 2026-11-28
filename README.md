@@ -20,6 +20,8 @@ The Android IME app lives in [`clackpad/`](clackpad/), see its
   device-only verification step, with exact `adb` commands.
 - [`docs/widgets.md`](docs/widgets.md) — the five home-screen widgets: sizes,
   data, refresh, taps, privacy, and what only a device can verify.
+- [`docs/PORTING_PLAN.md`](docs/PORTING_PLAN.md) — multi-platform porting plan
+  (a plan only, nothing built): iOS keyboard extension, desktop, Ubuntu Touch, macOS, Windows.
 
 ## Extensions
 

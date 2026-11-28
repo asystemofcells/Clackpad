@@ -21,6 +21,7 @@ import kotlin.math.ln
  *  2. apostrophes: [ContractionPolicy] (context-aware: `dont` always, `ill` unless the word before it announces
  *     the adjective, `lets`, `id` ... only after trigger words, `its` after a handful, `were`, `well`, `hell` never;
  *     an ALL-CAPS token gets the unambiguous forms only).
+ *  2b. the user's own rules ([userRules], "My corrections"): consulted right after the shields, ahead of everything below.
  *  3. the explicit typo maps ([TYPO] plus the curated `typo_map_en.txt` asset passed in as
  *     [extraTypos]): exact matches, at every strength. A key shorter than [MAP_MIN_SHAPED] letters is skipped
  *     for a word typed in ALL CAPS or capitalised in mid-sentence (`CNA`, `NAD`, `Nad` are not `cna`, `nad`).
@@ -99,6 +100,13 @@ class Autocorrect(
 
     /** WORDS2_SET: words valid in the active second language (CFG.lang2). */
     var secondLanguageWords: Set<String> = emptySet()
+
+    /**
+     * The user's own rules ([UserCorrections], Settings > My corrections): lower-case typo -> fix, consulted before every
+     * built-in map and the noisy channel, at every strength. Set by the engine from its prefs snapshot (never read per
+     * keystroke); written from the main thread and read on the suggest thread, hence the copy-on-write map and @Volatile.
+     */
+    @Volatile var userRules: Map<String, String> = emptyMap()
 
     /** Curated typo -> fix pairs from assets/typo_map_en.txt (the engine loads them), consulted after [TYPO]. */
     var extraTypos: Map<String, String> = emptyMap()
@@ -499,6 +507,10 @@ class Autocorrect(
     fun fixFor(w: String, ctx: WordCtx = WordCtx.NONE, allowEdit: Boolean = true): String? {
         if (isProtected(w)) return null
         if (ctx.joined || ctx.shape == WordCtx.MIXED) return null
+        // The user's own rule wins over everything below, the names-and-acronyms table included: they wrote it for this
+        // exact word, and it is typed lower-case but also fixes `Teh` and `TEH` (the engine re-cases the fix). The
+        // never-correct list, a fix reverted this session and the glued-token / mixed-case shields were checked above.
+        userRules[w]?.let { return it }
         contractionOf(w, ctx)?.let { return it }
         // Names and acronyms: a capitalised word in the middle of a sentence, or ALL CAPS, is not a typo. The exact maps obey
         // that too, for the short keys they hold (CNA, NAD, Nad, NTO are an acronym and names before they are `cna`, `nad`,

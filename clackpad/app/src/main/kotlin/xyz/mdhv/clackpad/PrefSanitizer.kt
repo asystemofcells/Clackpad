@@ -11,6 +11,7 @@ import android.content.SharedPreferences
  *  - the layers keymap (`keymap_v1`) is dropped if it does not validate and rewritten canonical if it does ([KeymapModel.parse]).
  *  - the Numpad section's two string settings are repaired to values the keypad knows: `numpad_options` becomes its canonical
  *    JSON (known keys, known values, see [NumpadOptions.sanitize]) and an unknown `numpad_scope` is dropped (default: payment apps).
+ *  - `user_corrections` (the My corrections rules) is repaired to the valid typo -> fix pairs ([UserCorrections.sanitize]) and removed when none is left.
  *  - a slider-backed number outside its slider's own bounds is clamped into them (a chin height of Int.MIN_VALUE used to
  *    lay the keyboard out 16 million pixels tall).
  * Runs once per process start from [ClackpadApp.onCreate], so it covers the IME and Settings alike, and after a
@@ -32,6 +33,11 @@ object PrefSanitizer {
             if (!matches(allowed, v)) { ed().remove(k); n++; continue }
             if (k == NumpadOptions.KEY_OPTIONS && v is String && !NumpadOptions.isCanonical(v)) { ed().putString(k, NumpadOptions.sanitize(v)); n++; continue }
             if (k == NumpadOptions.KEY_SCOPE && v is String && v !in NumpadOptions.SCOPES) { ed().remove(k); n++; continue }
+            if (k == UserCorrections.KEY && v is String && !UserCorrections.isCanonical(v)) {
+                val clean = UserCorrections.parse(v)
+                if (clean.isEmpty()) ed().remove(k) else ed().putString(k, UserCorrections.toJson(clean))
+                n++; continue
+            }
             // The layers keymap: a text that does not validate is dropped (the board then keeps its live layout), a valid one is
             // rewritten to its canonical form (cells repaired). See [KeymapModel].
             if (k == KeymapModel.PREF_KEY && v is String) {
