@@ -1,0 +1,50 @@
+name: ClackpadNative
+options:
+  deploymentTarget:
+    iOS: "15.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1,2"
+packages:
+  ClackpadCore:
+    path: ..
+targets:
+  Clackpad:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - path: ../../NOTICE.md
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.clackpad.ios
+        INFOPLIST_FILE: Configuration/App.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    dependencies:
+      - target: ClackpadKeyboard
+        embed: true
+  ClackpadKeyboard:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Keyboard
+      - path: ../Resources
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.clackpad.ios.keyboard
+        INFOPLIST_FILE: Configuration/Keyboard.plist
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+    dependencies:
+      - package: ClackpadCore
+        product: ClackpadCore
+schemes:
+  Clackpad:
+    build:
+      targets:
+        Clackpad: all
