@@ -42,7 +42,12 @@ class ManifestSecurityTest {
         assertEquals(
             setOf(
                 ".SettingsActivity", ".DictionaryLauncher", ".NoteOpenActivity",
-                ".ClackpadWidgetProvider", ".HorizKeebService", "rikka.shizuku.ShizukuProvider",
+                // The five home-screen widgets: an AppWidgetProvider has to be exported for the launcher host to update it.
+                // Each declares only APPWIDGET_UPDATE (the first also DATE_CHANGED) and reads no extras from the intent;
+                // the boundary-alarm receiver (WidgetRefreshReceiver) stays not exported.
+                ".ClackpadWidgetProvider", ".WordOfDayWidgetProvider", ".DueDeckWidgetProvider",
+                ".LeitnerBoxesWidgetProvider", ".LookupPadWidgetProvider",
+                ".HorizKeebService", "rikka.shizuku.ShizukuProvider",
             ),
             exported,
         )

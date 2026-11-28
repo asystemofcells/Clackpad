@@ -349,6 +349,14 @@ object Wordbook {
     fun loadEntries(context: Context): List<Entry> =
         readEntries(context, null, null, "added_at DESC", null)
 
+    /** The home-screen widgets' read of the whole deck (they were written against the old JSON store, where a broken
+     *  value could be told apart from an empty deck). SQLite recovers or recreates itself, so this is [loadEntries]. */
+    fun loadEntriesStrict(context: Context): List<Entry> = loadEntries(context)
+
+    /** Rough days between reviews for a display [box] (1 to 5): the lower edge of that box's stability range, for the Boxes widget's row labels. */
+    fun intervalDays(box: Int): Int = BOX_DAYS[box.coerceIn(1, BOX_COUNT) - 1]
+    private val BOX_DAYS = intArrayOf(1, 2, 7, 21, 60)
+
     fun size(context: Context): Int = runCatching {
         db(context).rawQuery("SELECT COUNT(*) FROM $TABLE", null).use { c ->
             if (c.moveToFirst()) c.getInt(0) else 0

@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Text and surface styles shared by every home-screen widget layout. Clackpad's
+     own look: monospace, letter-spaced, upper-case labels in the accent violet
+     (the Dictionary screen's header idiom), bold headwords, quiet meta text.
+     Sizes stay at or above 12sp for secondary text and 14sp for body text, and
+     every text view ellipsizes so a 1.3-2x font scale clips cleanly. -->
+<resources>
+    <style name="ClackpadWidget" />
+
+    <!-- API 31+ adds clipToOutline (values-v31/widget_styles.xml). -->
+    <style name="ClackpadWidget.Root">
+        <item name="android:background">@drawable/widget_background</item>
+        <item name="android:paddingStart">@dimen/widget_padding_h</item>
+        <item name="android:paddingEnd">@dimen/widget_padding_h</item>
+        <item name="android:paddingTop">@dimen/widget_padding_v</item>
+        <item name="android:paddingBottom">@dimen/widget_padding_v</item>
+    </style>
+
+    <style name="ClackpadWidget.Label">
+        <item name="android:textSize">12sp</item>
+        <item name="android:textColor">@color/widget_accent</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:letterSpacing">0.08</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <style name="ClackpadWidget.Meta">
+        <item name="android:textSize">12sp</item>
+        <item name="android:textColor">@color/widget_sub</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <style name="ClackpadWidget.Headword">
+        <item name="android:textSize">22sp</item>
+        <item name="android:textColor">@color/widget_fg</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <style name="ClackpadWidget.Value">
+        <item name="android:textSize">28sp</item>
+        <item name="android:textColor">@color/widget_fg</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <style name="ClackpadWidget.Body">
+        <item name="android:textSize">14sp</item>
+        <item name="android:textColor">@color/widget_body</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <style name="ClackpadWidget.Row">
+        <item name="android:textSize">14sp</item>
+        <item name="android:textColor">@color/widget_fg</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <!-- The due/upcoming shape (filled or hollow dot) in front of a list row; its
+         content description carries the same word for TalkBack. -->
+    <style name="ClackpadWidget.Mark">
+        <item name="android:textSize">12sp</item>
+        <item name="android:textColor">@color/widget_accent</item>
+        <item name="android:singleLine">true</item>
+    </style>
+
+    <style name="ClackpadWidget.Pad">
+        <item name="android:background">@drawable/widget_pad_background</item>
+        <item name="android:minHeight">@dimen/widget_touch</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:textColor">@color/widget_fg</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:drawableTint">@color/widget_accent</item>
+        <item name="android:drawablePadding">2dp</item>
+        <item name="android:paddingStart">2dp</item>
+        <item name="android:paddingEnd">2dp</item>
+        <item name="android:paddingTop">6dp</item>
+        <item name="android:paddingBottom">6dp</item>
+    </style>
+
+    <style name="ClackpadWidget.Bar" parent="@android:style/Widget.ProgressBar.Horizontal">
+        <item name="android:progressDrawable">@drawable/widget_progress</item>
+        <item name="android:minHeight">6dp</item>
+        <item name="android:maxHeight">6dp</item>
+        <item name="android:indeterminate">false</item>
+    </style>
+</resources>

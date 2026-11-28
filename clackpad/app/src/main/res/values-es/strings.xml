@@ -911,4 +911,96 @@
     <string name="keymap_a11y_layer_osl">Capa %1$s para la siguiente tecla</string>
     <string name="keymap_a11y_layer_active">Capa %1$s</string>
     <string name="s_row_quick_gestures">Gestos de la fila</string>
+    <!-- Home-screen widgets -->
+    <string name="widget_wotd_name">Clackpad: Palabra del día</string>
+    <string name="widget_wotd_description">La palabra de hoy del diccionario del dispositivo, con sus significados y palabras relacionadas. Una palabra nueva a medianoche.</string>
+    <string name="widget_deck_name">Clackpad: Tarjetas pendientes</string>
+    <string name="widget_deck_description">Qué tarjetas del Wordbook toca repasar y cuándo llegan las siguientes.</string>
+    <string name="widget_boxes_name">Clackpad: Cajas de Leitner</string>
+    <string name="widget_boxes_description">Cómo se reparten las palabras de tu Wordbook entre las cinco cajas de repaso.</string>
+    <string name="widget_pads_name">Clackpad: Buscar</string>
+    <string name="widget_pads_description">Busca una palabra o salta directo a Repaso, Wordbook, el grafo de palabras, la prueba de escritura, el juego Culture o los ajustes del teclado.</string>
+    <string name="widget_loading">Cargando…</string>
+    <string name="widget_label_review">Repaso</string>
+    <string name="widget_label_wotd">Palabra del día</string>
+    <string name="widget_label_deck">Tarjetas pendientes</string>
+    <string name="widget_label_boxes">Cajas de Leitner</string>
+    <string name="widget_as_of">a las %1$s</string>
+    <string name="widget_wordbook_error">No se pudo leer tu Wordbook. Toca para abrir el diccionario.</string>
+    <plurals name="widget_due_count">
+        <item quantity="one">%d pendiente</item>
+        <item quantity="other">%d pendientes</item>
+    </plurals>
+    <string name="widget_words_hidden">Las palabras están ocultas en la pantalla de inicio. Cámbialo en Ajustes › Privacidad.</string>
+    <plurals name="widget_withheld">
+        <item quantity="one">%d palabra oculta</item>
+        <item quantity="other">%d palabras ocultas</item>
+    </plurals>
+    <string name="widget_review_prompt">Toca para recordarla en Repaso</string>
+    <string name="widget_review_withheld">Hay una tarjeta pendiente</string>
+    <string name="widget_review_box">Caja %1$d de %2$d</string>
+    <string name="widget_wotd_error_title">Diccionario</string>
+    <string name="widget_wotd_error_short">No cargado</string>
+    <string name="widget_wotd_error_body">No se pudo cargar la palabra de hoy. Toca para abrir el diccionario.</string>
+    <string name="widget_pos_noun">sustantivo</string>
+    <string name="widget_pos_verb">verbo</string>
+    <string name="widget_pos_adj">adjetivo</string>
+    <string name="widget_pos_adv">adverbio</string>
+    <string name="widget_also">también: %1$s</string>
+    <string name="widget_opposite">opuesto: %1$s</string>
+    <string name="widget_action_look_up">Buscar</string>
+    <string name="widget_action_graph">Grafo de palabras</string>
+    <string name="widget_action_graph_short">Grafo</string>
+    <string name="widget_action_review">Repaso</string>
+    <string name="widget_action_wordbook">Wordbook</string>
+    <string name="widget_action_typing">Escritura</string>
+    <string name="widget_action_culture">Culture</string>
+    <string name="widget_action_keyboard">Teclado</string>
+    <string name="widget_search_hint">Buscar una palabra…</string>
+    <string name="widget_cd_search">Abrir el diccionario para buscar una palabra</string>
+    <string name="widget_cd_look_up_word">Buscar %1$s en el diccionario</string>
+    <string name="widget_cd_graph_word">Abrir el grafo de palabras de %1$s</string>
+    <string name="widget_cd_graph">Abrir el grafo de palabras</string>
+    <string name="widget_cd_review">Abrir Repaso</string>
+    <string name="widget_cd_wordbook">Abrir el Wordbook</string>
+    <string name="widget_cd_typing">Abrir la prueba de velocidad de escritura</string>
+    <string name="widget_cd_culture">Abrir el juego Clackpad Culture</string>
+    <string name="widget_cd_keyboard">Abrir los ajustes del teclado</string>
+    <string name="widget_deck_due_now">pendientes ahora</string>
+    <string name="widget_deck_cards">tarjetas</string>
+    <string name="widget_deck_tap_review">Toca para repasar</string>
+    <string name="widget_deck_next">Siguiente: %1$s</string>
+    <string name="widget_deck_nothing_due">Nada pendiente</string>
+    <string name="widget_deck_empty_title">Aún no hay tarjetas</string>
+    <string name="widget_deck_empty_body">Busca una palabra en el diccionario y se añade a tu mazo.</string>
+    <string name="widget_deck_state_due">pendiente</string>
+    <string name="widget_deck_state_later">próximamente</string>
+    <string name="widget_deck_tomorrow">mañana</string>
+    <plurals name="widget_deck_in_wordbook">
+        <item quantity="one">%d tarjeta en tu Wordbook</item>
+        <item quantity="other">%d tarjetas en tu Wordbook</item>
+    </plurals>
+    <plurals name="widget_boxes_words">
+        <item quantity="one">%d palabra</item>
+        <item quantity="other">%d palabras</item>
+    </plurals>
+    <string name="widget_boxes_value">%1$d de %2$d</string>
+    <string name="widget_boxes_in_box">en la caja %1$d</string>
+    <string name="widget_boxes_top">%1$d de %2$d en la caja %3$d</string>
+    <string name="widget_box_n">Caja %1$d</string>
+    <string name="widget_box_daily">a diario</string>
+    <plurals name="widget_box_every_days">
+        <item quantity="one">cada %d día</item>
+        <item quantity="other">cada %d días</item>
+    </plurals>
+    <string name="widget_boxes_empty_title">Aún no hay palabras</string>
+    <string name="widget_boxes_empty_body">Busca una palabra en el diccionario para empezar tu primera caja.</string>
+    <plurals name="widget_boxes_due">
+        <item quantity="one">%d pendiente ahora</item>
+        <item quantity="other">%d pendientes ahora</item>
+    </plurals>
+    <plurals name="widget_cd_box">
+        <item quantity="one">Caja %1$d: %2$d de %3$d palabra</item>
+        <item quantity="other">Caja %1$d: %2$d de %3$d palabras</item>
+    </plurals>
 </resources>

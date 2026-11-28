@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- pads template, large (about 4x3 and up): the look-up bar over six pads,
+     adding the typing speed test, the Culture game and the keyboard settings.
+     Pad rows grow with the font scale, as in widget_pads_medium.xml. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@android:id/background"
+    style="@style/ClackpadWidget.Root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:paddingTop="10dp"
+    android:paddingBottom="10dp">
+
+    <LinearLayout
+        android:id="@+id/pad_search"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/widget_touch"
+        android:background="@drawable/widget_pad_background"
+        android:contentDescription="@string/widget_cd_search"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp">
+
+        <ImageView
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_search"
+            android:tint="@color/widget_sub"
+            tools:ignore="UseAppTint" />
+
+        <TextView
+            style="@style/ClackpadWidget.Row"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
+            android:importantForAccessibility="no"
+            android:text="@string/widget_search_hint"
+            android:textColor="@color/widget_sub" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:baselineAligned="false"
+        android:minHeight="@dimen/widget_pad_height"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/pad_review"
+            style="@style/ClackpadWidget.Pad"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:minHeight="@dimen/widget_pad_height"
+            android:contentDescription="@string/widget_cd_review"
+            android:drawableTop="@drawable/ic_tap"
+            android:text="@string/widget_action_review" />
+
+        <TextView
+            android:id="@+id/pad_wordbook"
+            style="@style/ClackpadWidget.Pad"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:minHeight="@dimen/widget_pad_height"
+            android:layout_marginStart="6dp"
+            android:contentDescription="@string/widget_cd_wordbook"
+            android:drawableTop="@drawable/ic_setup"
+            android:text="@string/widget_action_wordbook" />
+
+        <TextView
+            android:id="@+id/pad_graph"
+            style="@style/ClackpadWidget.Pad"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:minHeight="@dimen/widget_pad_height"
+            android:layout_marginStart="6dp"
+            android:contentDescription="@string/widget_cd_graph"
+            android:drawableTop="@drawable/ic_ribbon"
+            android:text="@string/widget_action_graph_short" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:baselineAligned="false"
+        android:minHeight="@dimen/widget_pad_height"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/pad_typing"
+            style="@style/ClackpadWidget.Pad"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:minHeight="@dimen/widget_pad_height"
+            android:contentDescription="@string/widget_cd_typing"
+            android:drawableTop="@drawable/ic_typing"
+            android:text="@string/widget_action_typing" />
+
+        <TextView
+            android:id="@+id/pad_culture"
+            style="@style/ClackpadWidget.Pad"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:minHeight="@dimen/widget_pad_height"
+            android:layout_marginStart="6dp"
+            android:contentDescription="@string/widget_cd_culture"
+            android:drawableTop="@drawable/ic_joystick"
+            android:text="@string/widget_action_culture" />
+
+        <TextView
+            android:id="@+id/pad_keyboard"
+            style="@style/ClackpadWidget.Pad"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:minHeight="@dimen/widget_pad_height"
+            android:layout_marginStart="6dp"
+            android:contentDescription="@string/widget_cd_keyboard"
+            android:drawableTop="@drawable/ic_keys"
+            android:text="@string/widget_action_keyboard" />
+    </LinearLayout>
+</LinearLayout>

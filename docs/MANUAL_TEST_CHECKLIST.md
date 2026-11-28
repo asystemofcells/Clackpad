@@ -2581,6 +2581,35 @@ checks) and what that leaves open.
         Llama 3 entry) renders legibly and doesn't visually overflow the
         tile at any device font-scale setting.
 
+## Home-screen widgets (2026-11-04)
+
+The five widgets, their sizes, data, refresh and taps are described in
+[`docs/widgets.md`](widgets.md); its **Owner-verify** list is the full
+device checklist. Nothing there has been run by the agent. Steps that
+`adb` can help with (debug build, package `xyz.mdhv.clackpad.debug`):
+
+1. [ ] Place each of the five widgets from the launcher's widget picker
+       and work through `docs/widgets.md` §Owner-verify items 1-11.
+2. [ ] Confirm the widgets are bound and see their sizes:
+       ```bash
+       adb shell dumpsys appwidget | grep -A8 xyz.mdhv.clackpad
+       ```
+3. [ ] Confirm exactly one pending boundary alarm (midnight or the next
+       card due, with a 10-minute window) and that it is gone after the
+       last Clackpad widget is removed:
+       ```bash
+       adb shell dumpsys alarm | grep -B2 -A6 'xyz.mdhv.clackpad'
+       ```
+4. [ ] Time and time zone: in Settings → System → Date & time, turn off
+       automatic time zone and pick another zone, then change the time
+       manually past a card's due time. Every placed widget redraws (day
+       names, "as of" times, due vs coming up). Switch the phone's
+       language and confirm the day names follow.
+5. [ ] Settings › Privacy › "Widgets: counts only": On hides every word on
+       Due Cards and the Review & Word of the Day widget at once; Off
+       brings them back.
+6. [ ] Look Up bar: the Dictionary opens with the keyboard up; dismiss it,
+       open a word's graph and come back: the keyboard stays down.
 ## 16. Custom Grid editor — every key visible (round 20, item D)
 
 Robolectric covers the logic and layout (`CustomGridModelTest`,

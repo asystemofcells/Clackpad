@@ -841,6 +841,7 @@ class SettingsActivity : Activity() {
         SearchEntry("advanced", "View crash history", "Troubleshooting", "crash report history crash log bug error diagnostics email send mail"),
         SearchEntry("advanced", "Backup and restore", "Backup & Restore", "export import settings save transfer config json"),
         SearchEntry("advanced", "Clackpad Pro", "Clackpad Pro", "purchase unlock premium buy upgrade billing"),
+        SearchEntry("privacy", "Widgets: counts only", null, "home screen widget launcher words hide hidden counts wordbook due cards"),
         SearchEntry("privacy", "Clipboard history", "Clipboard history", "clipboard retention expiry delete paste history keep clear"),
         SearchEntry("privacy", "Text recovery", "Text recovery", "restore deleted typed lost text undo history memory"),
         SearchEntry("privacy", "Per-app privacy rules", "Per-app rules", "incognito never learn private apps password manager block clipboard"),
@@ -5929,6 +5930,14 @@ class SettingsActivity : Activity() {
 
         buildAnalyticsPrivacy(d)
 
+        // Home-screen widgets (docs/widgets.md). Off by default, like everything
+        // else on this screen: the Due Cards widget and the original Review &
+        // Word of the Day widget show Wordbook words (dictionary lookups, never
+        // typed text). On = counts only. Redraws placed widgets right away.
+        add(boolCar("Widgets: counts only", ClackpadWidgets.PREF_WORDS_HIDDEN, false, d) {
+            ClackpadWidgets.refreshAll(this)
+        })
+
         add(sectionHeader(getString(R.string.s_curated_presets), d))
         add(actionButton(getString(R.string.s_check_for_known_sensitive_apps), d) { checkCuratedPresets() })
 
@@ -9783,6 +9792,8 @@ class SettingsActivity : Activity() {
                 return
             }
             if (!applyConfigJsonText(text)) { toast("Not a Clackpad config."); return }
+            // A config carries the Wordbook too; redraw the home-screen widgets.
+            ClackpadWidgetProvider.refreshAllAsync(this)
             toast("Settings restored.")
             recreate()
         } catch (e: Exception) { toast("Couldn't read that config file.") }
@@ -9915,7 +9926,10 @@ class SettingsActivity : Activity() {
             .setTitle("Restore this version?")
             .setMessage("Replaces ALL current settings with how they were ${relTime(ts)}. This can't be undone beyond the next checkpoint.")
             .setPositiveButton("Restore") { _, _ ->
-                if (applyConfigJsonText(json)) { toast("Settings restored."); recreate() }
+                if (applyConfigJsonText(json)) {
+                    ClackpadWidgetProvider.refreshAllAsync(this)   // Wordbook may have changed
+                    toast("Settings restored."); recreate()
+                }
                 else toast("Couldn't read that version.")
             }
             .setNegativeButton("Cancel", null)
@@ -9929,6 +9943,7 @@ class SettingsActivity : Activity() {
             .setPositiveButton("Restore Defaults") { _, _ ->
                 maybeSnapshotHistory()
                 prefs.edit().clear().apply()
+                ClackpadWidgetProvider.refreshAllAsync(this)   // clears the Wordbook too
                 toast("Settings restored to defaults.")
                 recreate()
             }

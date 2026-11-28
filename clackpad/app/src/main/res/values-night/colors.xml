@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home-screen widgets, night colours: DictionaryActivity/ReviewActivity's
+         own card palette, so a widget reads as part of the app. -->
+    <color name="widget_bg">#101018</color>
+    <color name="widget_stroke">#23202F</color>
+    <color name="widget_pad">#15131D</color>
+    <color name="widget_fg">#F2F2F2</color>
+    <color name="widget_body">#C9C8D6</color>
+    <color name="widget_sub">#8B8BA0</color>
+    <color name="widget_accent">#8E7BFF</color>
+    <color name="widget_track">#23202F</color>
+</resources>

@@ -911,4 +911,96 @@
   <string name="keymap_a11y_layer_osl">अगली कुंजी के लिए %1$s लेयर</string>
   <string name="keymap_a11y_layer_active">%1$s लेयर</string>
     <string name="s_row_quick_gestures">पंक्ति के इशारे</string>
+    <!-- Home-screen widgets -->
+    <string name="widget_wotd_name">Clackpad: आज का शब्द</string>
+    <string name="widget_wotd_description">डिवाइस के शब्दकोश से आज का शब्द, उसके अर्थों और संबंधित शब्दों के साथ। हर आधी रात को नया शब्द।</string>
+    <string name="widget_deck_name">Clackpad: देय कार्ड</string>
+    <string name="widget_deck_description">वर्डबुक के कौन-से कार्ड दोहराने हैं और अगले कब आएँगे।</string>
+    <string name="widget_boxes_name">Clackpad: लाइटनर बॉक्स</string>
+    <string name="widget_boxes_description">आपकी वर्डबुक के शब्द पाँच दोहराव बॉक्स में कैसे बँटे हैं।</string>
+    <string name="widget_pads_name">Clackpad: शब्द खोजें</string>
+    <string name="widget_pads_description">कोई शब्द खोजें, या सीधे रिव्यू, वर्डबुक, वर्ड ग्राफ़, टाइपिंग टेस्ट, कल्चर गेम या कीबोर्ड सेटिंग्स पर जाएँ।</string>
+    <string name="widget_loading">लोड हो रहा है…</string>
+    <string name="widget_label_review">रिव्यू</string>
+    <string name="widget_label_wotd">आज का शब्द</string>
+    <string name="widget_label_deck">देय कार्ड</string>
+    <string name="widget_label_boxes">लाइटनर बॉक्स</string>
+    <string name="widget_as_of">%1$s तक</string>
+    <string name="widget_wordbook_error">आपकी वर्डबुक पढ़ी नहीं जा सकी। शब्दकोश खोलने के लिए टैप करें।</string>
+    <plurals name="widget_due_count">
+        <item quantity="one">%d देय</item>
+        <item quantity="other">%d देय</item>
+    </plurals>
+    <string name="widget_words_hidden">होम स्क्रीन पर शब्द छिपे हैं। सेटिंग्स › गोपनीयता में बदलें।</string>
+    <plurals name="widget_withheld">
+        <item quantity="one">%d शब्द नहीं दिखाया गया</item>
+        <item quantity="other">%d शब्द नहीं दिखाए गए</item>
+    </plurals>
+    <string name="widget_review_prompt">रिव्यू में याद करने के लिए टैप करें</string>
+    <string name="widget_review_withheld">एक कार्ड देय है</string>
+    <string name="widget_review_box">बॉक्स %1$d / %2$d</string>
+    <string name="widget_wotd_error_title">शब्दकोश</string>
+    <string name="widget_wotd_error_short">लोड नहीं हुआ</string>
+    <string name="widget_wotd_error_body">आज का शब्द लोड नहीं हो सका। शब्दकोश खोलने के लिए टैप करें।</string>
+    <string name="widget_pos_noun">संज्ञा</string>
+    <string name="widget_pos_verb">क्रिया</string>
+    <string name="widget_pos_adj">विशेषण</string>
+    <string name="widget_pos_adv">क्रिया-विशेषण</string>
+    <string name="widget_also">यह भी: %1$s</string>
+    <string name="widget_opposite">विलोम: %1$s</string>
+    <string name="widget_action_look_up">खोजें</string>
+    <string name="widget_action_graph">वर्ड ग्राफ़</string>
+    <string name="widget_action_graph_short">ग्राफ़</string>
+    <string name="widget_action_review">रिव्यू</string>
+    <string name="widget_action_wordbook">वर्डबुक</string>
+    <string name="widget_action_typing">टाइपिंग</string>
+    <string name="widget_action_culture">कल्चर</string>
+    <string name="widget_action_keyboard">कीबोर्ड</string>
+    <string name="widget_search_hint">शब्द खोजें…</string>
+    <string name="widget_cd_search">शब्द खोजने के लिए शब्दकोश खोलें</string>
+    <string name="widget_cd_look_up_word">शब्दकोश में %1$s खोजें</string>
+    <string name="widget_cd_graph_word">%1$s का वर्ड ग्राफ़ खोलें</string>
+    <string name="widget_cd_graph">वर्ड ग्राफ़ खोलें</string>
+    <string name="widget_cd_review">रिव्यू खोलें</string>
+    <string name="widget_cd_wordbook">वर्डबुक खोलें</string>
+    <string name="widget_cd_typing">टाइपिंग स्पीड टेस्ट खोलें</string>
+    <string name="widget_cd_culture">Clackpad कल्चर गेम खोलें</string>
+    <string name="widget_cd_keyboard">कीबोर्ड सेटिंग्स खोलें</string>
+    <string name="widget_deck_due_now">अभी देय</string>
+    <string name="widget_deck_cards">कार्ड</string>
+    <string name="widget_deck_tap_review">दोहराने के लिए टैप करें</string>
+    <string name="widget_deck_next">अगला: %1$s</string>
+    <string name="widget_deck_nothing_due">कुछ देय नहीं</string>
+    <string name="widget_deck_empty_title">अभी कोई कार्ड नहीं</string>
+    <string name="widget_deck_empty_body">शब्दकोश में कोई शब्द खोजें और वह आपके डेक में जुड़ जाएगा।</string>
+    <string name="widget_deck_state_due">देय</string>
+    <string name="widget_deck_state_later">जल्द आ रहा</string>
+    <string name="widget_deck_tomorrow">कल</string>
+    <plurals name="widget_deck_in_wordbook">
+        <item quantity="one">आपकी वर्डबुक में %d कार्ड</item>
+        <item quantity="other">आपकी वर्डबुक में %d कार्ड</item>
+    </plurals>
+    <plurals name="widget_boxes_words">
+        <item quantity="one">%d शब्द</item>
+        <item quantity="other">%d शब्द</item>
+    </plurals>
+    <string name="widget_boxes_value">%2$d में से %1$d</string>
+    <string name="widget_boxes_in_box">बॉक्स %1$d में</string>
+    <string name="widget_boxes_top">%2$d में से %1$d बॉक्स %3$d में</string>
+    <string name="widget_box_n">बॉक्स %1$d</string>
+    <string name="widget_box_daily">रोज़</string>
+    <plurals name="widget_box_every_days">
+        <item quantity="one">हर %d दिन</item>
+        <item quantity="other">हर %d दिन</item>
+    </plurals>
+    <string name="widget_boxes_empty_title">अभी कोई शब्द नहीं</string>
+    <string name="widget_boxes_empty_body">अपना पहला बॉक्स शुरू करने के लिए शब्दकोश में कोई शब्द खोजें।</string>
+    <plurals name="widget_boxes_due">
+        <item quantity="one">%d अभी देय</item>
+        <item quantity="other">%d अभी देय</item>
+    </plurals>
+    <plurals name="widget_cd_box">
+        <item quantity="one">बॉक्स %1$d: %3$d में से %2$d शब्द</item>
+        <item quantity="other">बॉक्स %1$d: %3$d में से %2$d शब्द</item>
+    </plurals>
 </resources>

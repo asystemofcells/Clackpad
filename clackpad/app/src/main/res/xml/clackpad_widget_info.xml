@@ -1,18 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  updatePeriodMillis is floored to 30 min by the platform regardless of the
-  value here; ClackpadWidgetProvider also refreshes on ACTION_DATE_CHANGED
-  and right after a Wordbook write, so the 30-minute floor only bounds how
-  stale the widget can get with the app untouched, not the common case.
+  Review &amp; Word of the Day (card): the original Clackpad widget. The file name,
+  the provider class and the default size are unchanged so widgets already on
+  someone's home screen keep working; it now also resizes down to one row and
+  up to a large card.
+  Sizes: small / medium / large layouts, chosen by the launcher on API 31+
+  (RemoteViews size map) and by the provider from the reported size below
+  that (WidgetSizing in WidgetModels.kt holds the breakpoints).
+  updatePeriodMillis is 0: the widgets are pushed, not polled. Every Wordbook
+  write refreshes them, and one inexact alarm (no exact-alarm permission)
+  redraws them at the next boundary: local midnight or the next card falling
+  due. See docs/widgets.md.
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="180dp"
     android:minHeight="90dp"
+    android:targetCellWidth="3"
+    android:targetCellHeight="2"
     android:minResizeWidth="110dp"
-    android:minResizeHeight="60dp"
-    android:updatePeriodMillis="1800000"
-    android:initialLayout="@layout/widget_clackpad"
-    android:previewImage="@drawable/clackpad_logo"
+    android:minResizeHeight="40dp"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/widget_loading"
+    android:previewLayout="@layout/widget_preview_review"
+    android:previewImage="@drawable/widget_preview_card"
     android:description="@string/widget_description" />

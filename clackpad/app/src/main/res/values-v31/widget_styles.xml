@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- API 31+: same widget root as values/widget_styles.xml, plus clipToOutline so
+     the content clips to the launcher's corner radius. -->
+<resources>
+    <style name="ClackpadWidget.Root">
+        <item name="android:background">@drawable/widget_background</item>
+        <item name="android:clipToOutline">true</item>
+        <item name="android:paddingStart">@dimen/widget_padding_h</item>
+        <item name="android:paddingEnd">@dimen/widget_padding_h</item>
+        <item name="android:paddingTop">@dimen/widget_padding_v</item>
+        <item name="android:paddingBottom">@dimen/widget_padding_v</item>
+    </style>
+</resources>

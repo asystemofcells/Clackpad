@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Look Up (pads). Static buttons; the only data it reads is today's word, so
+  the Graph pad opens the word graph on it.
+  Sizes: small / medium / large layouts, chosen by the launcher on API 31+
+  (RemoteViews size map) and by the provider from the reported size below
+  that (WidgetSizing in WidgetModels.kt holds the breakpoints).
+  updatePeriodMillis is 0: the widgets are pushed, not polled. Every Wordbook
+  write refreshes them, and one inexact alarm (no exact-alarm permission)
+  redraws them at the next boundary: local midnight or the next card falling
+  due. See docs/widgets.md.
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="250dp"
+    android:minHeight="110dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="40dp"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/widget_loading"
+    android:previewLayout="@layout/widget_pads_medium"
+    android:previewImage="@drawable/widget_preview_pads"
+    android:description="@string/widget_pads_description" />

@@ -1,4 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="splash_bg">#0E0E12</color>
+
+    <!-- Home-screen widgets, day colours (night ones in values-night/). Clackpad's
+         own palette, not Hyle: the night set is the Dictionary/Review card colours
+         (CARD, BORDER, FG, SUB, ACCENT); the day set is the same roles on a light
+         ground, each text colour at least 4.5:1 against both the card and a pad.
+         No colour here carries a state on its own: due/upcoming is a shape and a
+         word, boxes are numbers. -->
+    <color name="widget_bg">#F6F5FA</color>
+    <color name="widget_stroke">#DCD8EA</color>
+    <color name="widget_pad">#ECEAF5</color>
+    <color name="widget_fg">#15131D</color>
+    <color name="widget_body">#2E2B3D</color>
+    <color name="widget_sub">#57546B</color>
+    <color name="widget_accent">#5B45D6</color>
+    <color name="widget_track">#DCD8EA</color>
 </resources>

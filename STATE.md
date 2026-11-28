@@ -6,6 +6,7 @@ Short, accurate index. For anything deeper follow the pointers; this file does n
 
 - Native Android keyboard (IME). App version **4.1.0** (`versionCode` in `clackpad/app/build.gradle.kts`), application id and package `xyz.mdhv.clackpad` (an identifier, deliberately unchanged: see `docs/BRANDING.md`).
 - The keyboard is drawn by **native views** (`NativeKeyboardView` portrait, `NativeLandscapeKeyboardView` landscape) driven by `HorizKeebService`. There is **no WebView inside the keyboard**; WebViews exist only on the extension pages screen. The old `keyboard.html` engine is a legacy fallback, not the shipping path.
+- **Home-screen widgets** (`docs/widgets.md`): five App Widgets (Review & Word of the Day, Word of the Day, Due Cards, Leitner Boxes, Look Up), real Wordbook/WordNet data only, hidden by Settings > Privacy > "Widgets: counts only". Pure logic is JVM-tested (`WidgetModelsTest`); **not yet seen on a device**.
 - Everything runs on the device. No telemetry, no accounts. New network calls need a reviewed entry in `scripts/audit_network_calls.sh`.
 
 ## Where to read next

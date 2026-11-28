@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Widget corner radii. API 31+ takes the launcher's own radii instead
+         (values-v31/dimens.xml) so a Clackpad widget matches its neighbours. -->
+    <dimen name="widget_radius">18dp</dimen>
+    <dimen name="widget_inner_radius">10dp</dimen>
+    <dimen name="widget_padding_h">14dp</dimen>
+    <dimen name="widget_padding_v">12dp</dimen>
+    <!-- Every tappable control on a widget is at least this tall. -->
+    <dimen name="widget_touch">48dp</dimen>
+    <!-- A Look Up pad (icon over label) at 1x; rows grow past it at larger
+         font scales. -->
+    <dimen name="widget_pad_height">56dp</dimen>
+</resources>
