@@ -266,7 +266,7 @@ dependencies {
     // HEALTH-RECOVERY H3 — the shared crash-recovery screen. Zero-dependency, plain
     // android.widget (no Compose, no Material), so it adds no UI stack of its own —
     // that independence is why an app forbidden from depending on Hyle can take it.
-    // Taken as a subproject rather than the `dev.aarso:crash-recovery:1.4.0`
+    // Taken as a subproject rather than the `com.asystemofcells:crash-recovery:1.4.0`
     // composite-build coordinate; see clackpad/settings.gradle.kts for why the
     // composite is unusable here (AGP lockstep).
     implementation(project(":crash-recovery"))

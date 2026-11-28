@@ -1,8 +1,8 @@
 package xyz.mdhv.clackpad
 
 import android.content.Context
-import dev.aarso.crashrecovery.CrashRecovery
-import dev.aarso.crashrecovery.CrashReport
+import com.asystemofcells.crashrecovery.CrashRecovery
+import com.asystemofcells.crashrecovery.CrashReport
 
 /**
  * ROUND 30 (crash recovery) — the crash-LOOP guard.

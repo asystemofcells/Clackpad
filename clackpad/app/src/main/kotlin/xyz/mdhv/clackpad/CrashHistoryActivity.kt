@@ -18,8 +18,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import dev.aarso.crashrecovery.CrashRecovery
-import dev.aarso.crashrecovery.CrashReport
+import com.asystemofcells.crashrecovery.CrashRecovery
+import com.asystemofcells.crashrecovery.CrashReport
 
 /**
  * Crash reports & history — reachable from Settings → About/Advanced, next to
@@ -181,7 +181,7 @@ class CrashHistoryActivity : Activity() {
      * into the full report text plus this row's own actions. Collapsed by
      * default so a long history reads as a scannable list rather than a wall
      * of stack traces — the same "tap to expand" shape as the full-report
-     * pane on [dev.aarso.crashrecovery.CrashRecoveryActivity] itself, just
+     * pane on [com.asystemofcells.crashrecovery.CrashRecoveryActivity] itself, just
      * inline per row instead of a second pane.
      */
     private fun historyRow(entry: CrashReport.Decoded, d: Float): View {

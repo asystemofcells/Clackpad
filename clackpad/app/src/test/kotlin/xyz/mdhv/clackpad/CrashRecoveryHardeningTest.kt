@@ -12,9 +12,9 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-import dev.aarso.crashrecovery.CrashRecovery
-import dev.aarso.crashrecovery.CrashRecoveryActivity
-import dev.aarso.crashrecovery.CrashReport
+import com.asystemofcells.crashrecovery.CrashRecovery
+import com.asystemofcells.crashrecovery.CrashRecoveryActivity
+import com.asystemofcells.crashrecovery.CrashReport
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -397,7 +397,7 @@ class CrashRecoveryHardeningTest {
     @Test fun `a hostile style extra and missing everything still builds the screen`() {
         crash(IllegalStateException("style boom"))
         val settings = Robolectric.buildActivity(SettingsActivity::class.java).create().get()
-        val intent = Intent(shadowOf(settings).nextStartedActivity).putExtra("dev.aarso.crashrecovery.STYLE", "not a style")
+        val intent = Intent(shadowOf(settings).nextStartedActivity).putExtra("com.asystemofcells.crashrecovery.STYLE", "not a style")
         val rec = Robolectric.buildActivity(CrashRecoveryActivity::class.java, intent).setup().get()
         assertFalse(rec.isFinishing)
     }

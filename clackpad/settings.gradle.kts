@@ -38,7 +38,7 @@ include(":app")
 // than :app's own build script.
 include(":llama-native")
 
-// HEALTH-RECOVERY H3 — the shared crash-recovery screen (dev.aarso:crash-recovery),
+// HEALTH-RECOVERY H3 — the shared crash-recovery screen (com.asystemofcells:crash-recovery),
 // installed by ClackpadApp and shown by SettingsActivity.onCreate. Until now this
 // module existed in the repo and was in NO build at all, which is precisely why the
 // owner opened Clackpad after an IME death and was offered nothing.
