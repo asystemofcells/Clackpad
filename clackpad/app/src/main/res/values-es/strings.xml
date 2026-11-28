@@ -879,4 +879,5 @@
     <string name="keymap_a11y_layer_to">Cambiar a la capa %1$s</string>
     <string name="keymap_a11y_layer_osl">Capa %1$s para la siguiente tecla</string>
     <string name="keymap_a11y_layer_active">Capa %1$s</string>
+    <string name="s_row_quick_gestures">Gestos de la fila</string>
 </resources>

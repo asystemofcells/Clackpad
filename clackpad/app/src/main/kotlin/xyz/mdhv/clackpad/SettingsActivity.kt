@@ -2715,6 +2715,7 @@ class SettingsActivity : Activity() {
 
         add(sectionHeader(getString(R.string.s_trackpad_row), d, "Hold and drag a tile to reorder it; drag it up into the tray to remove it. Up to 4 tiles fit on each side of the trackpad."))
         addOpt(rowEditor(d))
+        add(boolCar(getString(R.string.s_row_quick_gestures), "row_quick_gestures", false, d))
 
         add(sectionHeader(getString(R.string.s_alt_symbol_glyphs), d))
         add(carSelect(null, "alt_color", "", listOf(
@@ -7035,16 +7036,16 @@ class SettingsActivity : Activity() {
         "shift" to "⇧", "sym" to "?123", "emoji" to "☺", "tools" to "⋯",
         "hand" to "✋", "punct" to ".,?", "ctrl" to "ctrl", "alt" to "alt", "collapse" to "⌄",
         "gif" to "GIF", "ai" to "✦", "xform" to "Tt", "macro" to "●",
-        "sticker" to "STK", "voice" to "MIC", "sign" to "SIGN", "pwgen" to "ID", "define" to "DEF", "jot" to "✎")
+        "sticker" to "STK", "voice" to "MIC", "sign" to "SIGN", "pwgen" to "ID", "define" to "DEF", "jot" to "✎", "fn" to "Fn")
     private val ROW_NAME = NativeFunctionRow.NAME
     private val ROW_ALL = listOf(
         "shift", "sym", "emoji", "tools", "clip", "hand", "punct", "ctrl", "alt", "collapse",
-        "gif", "ai", "xform", "macro", "sticker", "voice", "sign", "pwgen", "define", "jot",
+        "gif", "ai", "xform", "macro", "sticker", "voice", "sign", "pwgen", "define", "jot", "fn",
         "pad", "blank")
     // Tokens whose ROW_GLYPH is a short word/abbreviation rather than one symbol
     // — rendered smaller so it fits the tile (see glyphView's else branch).
     private val ROW_WORDLIKE_GLYPHS = setOf(
-        "sym", "punct", "ctrl", "alt", "gif", "xform", "sticker", "voice", "sign", "pwgen", "define")
+        "sym", "punct", "ctrl", "alt", "gif", "xform", "sticker", "voice", "sign", "pwgen", "define", "fn")
     // Not persisted: purely which face of this ONE section is showing right now.
     private var rowEditorEditing = false
     // The candy/jelly-only "Keycap size" slider row; keyShapeCards toggles its

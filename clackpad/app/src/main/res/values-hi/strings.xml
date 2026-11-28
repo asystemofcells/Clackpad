@@ -879,4 +879,5 @@
   <string name="keymap_a11y_layer_to">%1$s लेयर पर जाएँ</string>
   <string name="keymap_a11y_layer_osl">अगली कुंजी के लिए %1$s लेयर</string>
   <string name="keymap_a11y_layer_active">%1$s लेयर</string>
+    <string name="s_row_quick_gestures">पंक्ति के इशारे</string>
 </resources>

@@ -879,4 +879,5 @@
     <string name="keymap_a11y_layer_to">Zu Ebene %1$s wechseln</string>
     <string name="keymap_a11y_layer_osl">Ebene %1$s für die nächste Taste</string>
     <string name="keymap_a11y_layer_active">Ebene %1$s</string>
+    <string name="s_row_quick_gestures">Leistengesten</string>
 </resources>

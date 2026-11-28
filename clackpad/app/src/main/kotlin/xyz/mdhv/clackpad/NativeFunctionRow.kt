@@ -90,6 +90,17 @@ fun interface NativeFunctionRowListener {
     /** The pull ended with nothing committed — slid into the cancel zone,
      *  released before reaching an item, or a pointercancel. */
     fun onTokenPullCancel(token: String) {}
+
+    // ── Quick gestures (the "row_quick_gestures" option; all default-bodied) ──
+
+    /** A quick flick UP from [token]: the host inserts that chip's last-used item. */
+    fun onTokenFlickUp(token: String) {}
+
+    /** A long press armed move mode on [token] (the chip now follows the finger along the row). */
+    fun onTokenMoveStart(token: String) {}
+
+    /** Move mode ended: [items] is the whole row in its new order (the host saves it as the `row_items` pref). */
+    fun onRowOrderChanged(items: List<String>) {}
 }
 
 /**
@@ -188,6 +199,12 @@ class NativeFunctionRow(
          *  "row_items" and the legacy "strip_order" are unset. */
         const val ROW_DEFAULT = "shift,sym,emoji,tools,pad,clip,punct,ctrl,alt"
 
+        /** Chips whose flick up and pull down use "the last few used" when the quick-gestures option is on. */
+        val QUICK_RECENT_TOKENS = setOf("clip", "emoji", "sym", "punct", "fn")
+
+        /** Chips a long press never moves: modifiers are HELD while another finger types, and the trackpad/blank are fixed. */
+        val MOVE_EXCLUDED = setOf("shift", "ctrl", "alt", "pad", "blank")
+
         /** item4 — tokens that answer to a hold-and-pull-down gesture instead
          *  of (or in addition to) a plain tap; see [NativeFunctionRowListener]'s
          *  `onTokenPull*` methods and [QuickPullMath]. keyboard.html wires FIVE
@@ -196,7 +213,7 @@ class NativeFunctionRow(
          *  ~11299) — all five now have a real spec wired natively (see
          *  [NativeKeyboardView]'s `functionRowListener`). Every other token's
          *  plain tap/long-press is completely unaffected. */
-        val QUICK_PULL_TOKENS = setOf("clip", "emoji", "sym", "punct", "hand")
+        val QUICK_PULL_TOKENS = setOf("clip", "emoji", "sym", "punct", "hand", "fn")
 
         /** item4 — the subset of [QUICK_PULL_TOKENS] whose spec is `wide:true`
          *  in keyboard.html's own QP_SPECS (~11306-11308: emoji/sym/punct step
@@ -220,7 +237,7 @@ class NativeFunctionRow(
             "hand" to "✋", "punct" to ".,?", "ctrl" to "ctrl", "alt" to "alt",
             "collapse" to "⌄", "clip" to "CLIP", "gif" to "GIF", "ai" to "✦",
             "xform" to "Tt", "macro" to "●", "sticker" to "STK", "voice" to "MIC",
-            "sign" to "SIGN", "pwgen" to "ID", "define" to "DEF", "jot" to "✎"
+            "sign" to "SIGN", "pwgen" to "ID", "define" to "DEF", "jot" to "✎", "fn" to "Fn"
         )
         /** The name of every token, as the Settings ▸ Trackpad Row editor shows it and a screen
          *  reader speaks it (the landscape quick-access strip labels its buttons from this;
@@ -238,7 +255,7 @@ class NativeFunctionRow(
             "clip" to "Clipboard",
             "gif" to "GIFs", "ai" to "AI", "xform" to "Transform", "macro" to "Macros",
             "sticker" to "Stickers", "voice" to "Voice", "sign" to "Sign",
-            "pwgen" to "Generator", "define" to "Dictionary", "jot" to "Jot (save as note)"
+            "pwgen" to "Generator", "define" to "Dictionary", "jot" to "Jot (save as note)", "fn" to "Fn keys"
         )
 
         /**
@@ -406,6 +423,13 @@ class NativeFunctionRow(
     private var pullIdx = QuickPullMath.IDX_EMPTY
     private var pullEngagedAtMs = 0L
 
+    // ── quick gestures (option): flick up, pull down for recents, long-press to move ──
+    /** The "row_quick_gestures" pref. Off, the row behaves exactly as before. */
+    private var quickGestures = false
+    private var downEventTime = 0L
+    private var moveToken: String? = null
+    private var moveOriginal: List<String>? = null
+
     // ── long press (Wave F — e.g. holding 'tools' opens the Float tab
     //    directly, mirroring keyboard.html's addLongPress(clipBtn,
     //    showFloatTab)) — same timing pref/handler pattern NativeKeyboardView
@@ -417,7 +441,15 @@ class NativeFunctionRow(
         val idx = downTile
         if (idx in tiles.indices) {
             longPressFired = true
-            listener?.onTokenLongPress(tiles[idx].token)
+            val tok = tiles[idx].token
+            if (quickGestures && tok !in MOVE_EXCLUDED) {
+                // Quick gestures: a hold picks the chip up so it can be slid along the row.
+                moveToken = tok
+                moveOriginal = tokens
+                pressedTile = idx
+                listener?.onTokenMoveStart(tok)
+                invalidate()
+            } else listener?.onTokenLongPress(tok)
         }
     }
 
@@ -439,6 +471,7 @@ class NativeFunctionRow(
         val portCursor = p.getString("port_cursor", "pad") ?: "pad"
         if (portCursor == "off") tokens = tokens.filter { it != "pad" }
         longPressMs = KbConfig.longPressMs(p)
+        quickGestures = p.getBoolean("row_quick_gestures", false)
         requestLayout()
         invalidate()
     }
@@ -828,6 +861,8 @@ class NativeFunctionRow(
             MotionEvent.ACTION_DOWN -> {
                 trackingPointerId = event.getPointerId(0)
                 downX = event.x; downY = event.y
+                downEventTime = event.eventTime
+                moveToken = null; moveOriginal = null
                 downTile = tileAt(downX, downY)
                 pressedTile = downTile
                 longPressFired = false
@@ -849,6 +884,7 @@ class NativeFunctionRow(
                 val dx = x - downX; val dy = y - downY
                 val moved = abs(dx) > dp(16f) || abs(dy) > dp(16f)
                 if (moved) handler.removeCallbacks(longPressRunnable)
+                if (moveToken != null) { dragMovedChip(x); return true }
                 val newPressed = if (moved || pullEngaged) -1 else downTile
                 if (newPressed != pressedTile) { pressedTile = newPressed; invalidate() }
 
@@ -872,7 +908,7 @@ class NativeFunctionRow(
                 // pull must never retroactively override an already-open
                 // long-press action).
                 val tile = downTile.takeIf { it in tiles.indices }?.let { tiles[it] }
-                if (tile != null && tile.token in QUICK_PULL_TOKENS && !longPressFired &&
+                if (tile != null && tile.token in QUICK_PULL_TOKENS && (tile.token != "fn" || quickGestures) && !longPressFired &&
                     QuickPullMath.shouldEngage(dy, dx, QuickPullMath.engagePx(kbhPx))
                 ) {
                     pullToken = tile.token
@@ -902,6 +938,15 @@ class NativeFunctionRow(
                 // tile, dragged past the slop, or turned into a row swipe or a pull is NOT a
                 // deliberate tap, and must not release a caps lock — so it is reported as a
                 // CANCEL (which defaults to [onTokenUp] for every listener that does not care).
+                if (moveToken != null) {
+                    // Move mode ends: the host saves the new order. Nothing else (no tap, no cancel callback storm).
+                    downTile.takeIf { it in tiles.indices }?.let { listener?.onTokenCancel(tiles[it].token) }
+                    val changed = tokens != moveOriginal
+                    moveToken = null; moveOriginal = null
+                    if (changed) listener?.onRowOrderChanged(tokens)
+                    reset()
+                    return true
+                }
                 val upIdx = if (trackingPointerId >= 0) event.findPointerIndex(trackingPointerId) else -1
                 var cleanRelease = false
                 if (!pullEngaged && upIdx >= 0) {
@@ -933,6 +978,11 @@ class NativeFunctionRow(
                     // The hold already reported onTokenLongPress — the matching
                     // tap must not ALSO fire, exactly like a letter key's own
                     // long-press-vs-tap split (NativeKeyboardView.consumedPointers).
+                } else if (quickGestures && downTile in tiles.indices && tiles[downTile].token in QUICK_RECENT_TOKENS &&
+                    RowGestureMath.isFlickUp(dx, dy, event.eventTime - downEventTime, RowGestureMath.flickPx(d))
+                ) {
+                    // A quick flick up from a chip inserts that chip's last-used item.
+                    listener?.onTokenFlickUp(tiles[downTile].token)
                 } else if (abs(dx) > dp(40f) && abs(dx) > abs(dy) * 1.5f) {
                     onRowSwipe?.invoke(if (dx > 0) "right" else "left")
                 } else if (abs(dx) < slop && abs(dy) < slop) {
@@ -951,6 +1001,8 @@ class NativeFunctionRow(
                 // shift latched on forever.
                 downTile.takeIf { it in tiles.indices }?.let { listener?.onTokenCancel(tiles[it].token) }
                 if (pullEngaged) pullToken?.let { listener?.onTokenPullCancel(it) }
+                moveOriginal?.let { tokens = it; if (width > 0) computeGeometry(width) }   // a cancelled move puts the row back
+                moveToken = null; moveOriginal = null
                 reset()
             }
         }
@@ -963,6 +1015,22 @@ class NativeFunctionRow(
         super.onDetachedFromWindow()
     }
 
+    /** Move mode: slide the held chip to the slot nearest [x], re-laying the row live under the finger. */
+    private fun dragMovedChip(x: Float) {
+        val tok = moveToken ?: return
+        val centres = tiles.map { it.rect.centerX() }
+        val target = RowGestureMath.moveTarget(centres, x)
+        if (target < 0) return
+        val from = tokens.indexOf(tok)
+        val to = tokens.indexOf(tiles[target].token)
+        if (from < 0 || to < 0 || from == to) return
+        tokens = RowGestureMath.move(tokens, from, to)
+        if (width > 0) computeGeometry(width)
+        pressedTile = tiles.indexOfFirst { it.token == tok }
+        downTile = pressedTile
+        invalidate()
+    }
+
     private fun reset() {
         handler.removeCallbacks(longPressRunnable)
         trackingPointerId = -1
@@ -972,6 +1040,7 @@ class NativeFunctionRow(
         pullToken = null
         pullEngaged = false
         pullIdx = QuickPullMath.IDX_EMPTY
+        moveToken = null
         invalidate()
     }
 
