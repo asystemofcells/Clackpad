@@ -1,0 +1,10 @@
+{
+  "name": "clackpad-host-contract",
+  "private": true,
+  "type": "module",
+  "description": "Host contract for Clackpad's keyboard.html: the JS-callable bridge surface, cross-checked against the Kotlin bridges and docs/BRIDGE.md. Node only; not a build artifact.",
+  "scripts": {
+    "inventory": "node inventory.mjs",
+    "test": "node --test test/*.test.js"
+  }
+}

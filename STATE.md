@@ -21,6 +21,7 @@ Short, accurate index. For anything deeper follow the pointers; this file does n
 | What a human must check on a phone | `docs/MANUAL_TEST_CHECKLIST.md` |
 | Privacy and Play data safety | `docs/privacy.md`, `docs/data-safety.md` |
 | Original product brief | `SCOPE.md` (historical) |
+| Multi-platform porting plan (a plan only, nothing built) | `docs/PORTING_PLAN.md` |
 
 ## Tests
 

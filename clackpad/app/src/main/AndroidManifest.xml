@@ -40,6 +40,10 @@
          enters their own endpoint + key. No network traffic otherwise. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Keyboard-and-mouse devices (desktop-mode windows, Chromebook-class) have no
+         touchscreen; without this Play filters the app off them. Phones unaffected. -->
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
     <!-- Phase 2: Shizuku pointer injection needs this -->
     <!-- <uses-permission android:name="android.permission.INJECT_EVENTS" /> -->
 
@@ -50,6 +54,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Theme.HorizKeeb"
         android:supportsRtl="false"
+        android:resizeableActivity="true"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:localeConfig="@xml/locales_config"
@@ -77,6 +82,11 @@
                 <data android:scheme="content" android:mimeType="application/json" />
                 <data android:scheme="file" android:mimeType="application/json" />
             </intent-filter>
+            <layout
+                android:defaultWidth="640dp"
+                android:defaultHeight="720dp"
+                android:minWidth="360dp"
+                android:minHeight="480dp" />
         </activity>
 
         <!-- FAREWELL-FLOW — shown on the launch after the user turns the keyboard
@@ -113,7 +123,13 @@
             android:label="Clackpad Dictionary"
             android:exported="false"
             android:taskAffinity="${applicationId}.dictionary"
-            android:theme="@style/Theme.HorizKeeb.Config" />
+            android:theme="@style/Theme.HorizKeeb.Config">
+            <layout
+                android:defaultWidth="640dp"
+                android:defaultHeight="720dp"
+                android:minWidth="360dp"
+                android:minHeight="480dp" />
+        </activity>
 
         <!-- Second launcher icon for the same activity, in its OWN task (item2-b)
              and with its OWN adaptive-icon art (item2-x2) so the two launcher
@@ -143,7 +159,13 @@
             android:name=".GraphActivity"
             android:label="Word Graph"
             android:exported="false"
-            android:theme="@style/Theme.HorizKeeb.Config" />
+            android:theme="@style/Theme.HorizKeeb.Config">
+            <layout
+                android:defaultWidth="640dp"
+                android:defaultHeight="720dp"
+                android:minWidth="360dp"
+                android:minHeight="480dp" />
+        </activity>
 
         <!-- JOTPAD (docs/JOTPAD.md): notes saved from the keyboard's Jot tab, the editor or an opened
              file. Notes (list + graph toggle), the minimal editor and the graph host are internal screens
@@ -249,7 +271,13 @@
             android:name=".ReviewActivity"
             android:label="Review"
             android:exported="false"
-            android:theme="@style/Theme.HorizKeeb.Config" />
+            android:theme="@style/Theme.HorizKeeb.Config">
+            <layout
+                android:defaultWidth="640dp"
+                android:defaultHeight="720dp"
+                android:minWidth="360dp"
+                android:minHeight="480dp" />
+        </activity>
 
         <!-- Crash reports & history — reachable from Settings → About/Advanced,
              next to the keyboard-health card. Not exported, same convention as
@@ -288,7 +316,13 @@
             android:name=".TypingGameActivity"
             android:label="Typing Speed Test"
             android:exported="false"
-            android:theme="@style/Theme.HorizKeeb.Typing" />
+            android:theme="@style/Theme.HorizKeeb.Typing">
+            <layout
+                android:defaultWidth="640dp"
+                android:defaultHeight="720dp"
+                android:minWidth="360dp"
+                android:minHeight="480dp" />
+        </activity>
 
         <activity
             android:name=".GameActivity"
