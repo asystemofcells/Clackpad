@@ -1,15 +1,25 @@
 import SwiftUI
 
 struct DictionaryScreen: View {
+    @EnvironmentObject private var wordbook: Wordbook
+    @FocusState private var searchFocused: Bool
+    private let focusSearch: Bool
     @State private var query = ""
     @State private var submitted = ""
     @State private var entry: DictionaryEntry?
     @State private var isLoading = false
 
+    init(initialWord: String = "", focusSearch: Bool = false) {
+        self.focusSearch = focusSearch
+        _query = State(initialValue: initialWord)
+        _submitted = State(initialValue: initialWord)
+    }
+
     var body: some View {
         List {
             Section {
                 TextField("Look up a word", text: $query)
+                    .focused($searchFocused)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .submitLabel(.search)
@@ -22,6 +32,9 @@ struct DictionaryScreen: View {
                 ProgressView()
             } else if let entry {
                 Section(entry.headword) {
+                    NavigationLink(destination: DictionaryGraphScreen(initialWord: entry.headword)) {
+                        Label("Word Graph", systemImage: "point.3.connected.trianglepath.dotted")
+                    }
                     ForEach(Array(entry.senses.enumerated()), id: \.offset) { _, sense in
                         VStack(alignment: .leading, spacing: 6) {
                             Text(sense.partOfSpeech).font(.caption).foregroundStyle(.secondary)
@@ -41,10 +54,14 @@ struct DictionaryScreen: View {
             }
 
             Section {
+                NavigationLink(destination: WordbookScreen()) {
+                    Label("Wordbook", systemImage: "text.book.closed")
+                }
                 Text("WordNet 3.0").font(.footnote).foregroundStyle(.secondary)
             }
         }
         .navigationTitle("Dictionary & Thesaurus")
+        .task { if focusSearch { searchFocused = true } }
         .task(id: submitted) {
             guard !submitted.isEmpty, let resource = Bundle.main.resourceURL else { return }
             let word = submitted
@@ -54,6 +71,7 @@ struct DictionaryScreen: View {
             }.value
             guard !Task.isCancelled else { return }
             entry = value
+            if let value { wordbook.record(value.headword) }
             isLoading = false
         }
     }

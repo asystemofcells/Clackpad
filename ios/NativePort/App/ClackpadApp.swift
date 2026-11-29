@@ -3,10 +3,50 @@ import UIKit
 
 @main
 struct ClackpadApp: App {
+    @StateObject private var wordbook = Wordbook()
+    @State private var widgetRoute: WidgetRoute?
+
     var body: some Scene {
         WindowGroup {
             SetupView()
+                .onOpenURL { widgetRoute = WidgetRoute($0) }
+                .sheet(item: $widgetRoute) { route in
+                    NavigationView {
+                        Group {
+                            switch route.target {
+                            case .dictionary: DictionaryScreen(initialWord: route.word ?? "", focusSearch: route.word == nil)
+                            case .wordbook: WordbookScreen()
+                            case .review: ReviewScreen()
+                            case .graph: DictionaryGraphScreen(initialWord: route.word ?? "word")
+                            case .culture: CultureScreen()
+                            case .studio: StudioScreen()
+                            }
+                        }
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) { Button("Close") { widgetRoute = nil } }
+                        }
+                    }
+                    .navigationViewStyle(.stack)
+                }
+                .environmentObject(wordbook)
+                .tint(Color(red: 0.56, green: 0.48, blue: 1))
+                .preferredColorScheme(.dark)
         }
+    }
+}
+
+private struct WidgetRoute: Identifiable {
+    enum Target: String { case dictionary, wordbook, review, graph, culture, studio }
+    let id = UUID()
+    let target: Target
+    let word: String?
+
+    init?(_ url: URL) {
+        guard url.scheme == "clackpad-ios", let host = url.host, let target = Target(rawValue: host) else { return nil }
+        self.target = target
+        let value = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "word" })?.value
+        word = value.flatMap { $0.count <= 80 ? $0 : nil }
     }
 }
 
@@ -19,7 +59,7 @@ private struct SetupView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     Label("Clackpad", systemImage: "keyboard")
-                        .font(.largeTitle.bold())
+                        .font(.system(.largeTitle, design: .monospaced).bold())
 
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Enable the keyboard").font(.headline)
@@ -57,6 +97,21 @@ private struct SetupView: View {
                         }
                         NavigationLink(destination: CultureScreen()) {
                             Label("Clackpad Culture", systemImage: "gamecontroller")
+                        }
+                        NavigationLink(destination: JotpadScreen()) {
+                            Label("Jotpad", systemImage: "note.text")
+                        }
+                        NavigationLink(destination: ClipboardScreen()) {
+                            Label("Clipboard", systemImage: "list.clipboard")
+                        }
+                        NavigationLink(destination: TypingTestScreen()) {
+                            Label("Typing Speed Test", systemImage: "timer")
+                        }
+                        NavigationLink(destination: WritingToolsScreen()) {
+                            Label("Writing Tools", systemImage: "text.badge.checkmark")
+                        }
+                        NavigationLink(destination: ExtensionStudioScreen()) {
+                            Label("Extension Studio", systemImage: "puzzlepiece.extension")
                         }
                         NavigationLink(destination: NoticesView()) {
                             Label("Licences and attribution", systemImage: "info.circle")

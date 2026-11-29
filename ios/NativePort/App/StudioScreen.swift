@@ -70,13 +70,38 @@ struct CultureScreen: View {
     }
 }
 
+struct ExtensionStudioScreen: View {
+    @State private var export: StudioExport?
+    @State private var error: String?
+
+    var body: some View {
+        BundledClackpadPage(page: .extensionStudio, onExport: { export = StudioExport(url: $0) },
+                            onApply: {}, onError: { error = $0 })
+            .navigationTitle("Extension Studio")
+            .navigationBarTitleDisplayMode(.inline)
+            .sheet(item: $export) { ProfileShareSheet(url: $0.url) }
+            .alert("Extension Studio", isPresented: Binding(
+                get: { error != nil }, set: { if !$0 { error = nil } }
+            )) {
+                Button("OK", role: .cancel) { error = nil }
+            } message: { Text(error ?? "") }
+    }
+}
+
 private struct BundledClackpadPage: UIViewRepresentable {
     enum Page {
         case studio
         case culture
+        case extensionStudio
 
-        var filename: String { self == .studio ? "studio" : "game" }
-        var subdirectory: String? { self == .studio ? "web-config" : nil }
+        var filename: String {
+            switch self {
+            case .studio: return "studio"
+            case .culture: return "game"
+            case .extensionStudio: return "extension-studio"
+            }
+        }
+        var subdirectory: String? { self == .culture ? nil : "web-config" }
     }
 
     let page: Page
@@ -90,7 +115,7 @@ private struct BundledClackpadPage: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
-        if page == .culture { configuration.websiteDataStore = .nonPersistent() }
+        if page != .studio { configuration.websiteDataStore = .nonPersistent() }
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = context.coordinator
         context.coordinator.load(into: view)
@@ -141,15 +166,22 @@ private struct BundledClackpadPage: UIViewRepresentable {
         func load(into view: WKWebView) {
             guard let resources = Bundle.main.resourceURL,
                   let pageURL = Bundle.main.url(forResource: page.filename, withExtension: "html",
-                                                 subdirectory: page.subdirectory),
-                  let keyboard = Bundle.main.url(forResource: "keyboard", withExtension: "html"),
-                  var source = try? String(contentsOf: keyboard, encoding: .utf8),
-                  let head = source.range(of: "<head>") else {
+                                                 subdirectory: page.subdirectory) else {
                 onError("The bundled resources could not be opened.")
                 return
             }
             self.pageURL = pageURL.resolvingSymlinksInPath()
             resourceRoot = resources.resolvingSymlinksInPath()
+            if page == .extensionStudio {
+                loadExtensionStudio(into: view, pageURL: pageURL, resources: resources)
+                return
+            }
+            guard let keyboard = Bundle.main.url(forResource: "keyboard", withExtension: "html"),
+                  var source = try? String(contentsOf: keyboard, encoding: .utf8),
+                  let head = source.range(of: "<head>") else {
+                onError("The bundled resources could not be opened.")
+                return
+            }
             source.insert(contentsOf: Self.previewStorage, at: head.upperBound)
             guard let json = try? JSONEncoder().encode(source),
                   let body = String(data: json, encoding: .utf8) else {
@@ -161,6 +193,8 @@ private struct BundledClackpadPage: UIViewRepresentable {
             // also works when WebKit prevents fetch() from reading file URLs.
             let script: String
             switch page {
+            case .extensionStudio:
+                return
             case .culture:
                 script = """
                   window.GameBridge = {
@@ -212,7 +246,9 @@ private struct BundledClackpadPage: UIViewRepresentable {
                     const supported = ['layout', 'primary_color', 'glow_color', 'port_cursor',
                       'pad_sens', 'sugg_row', 'autocap_on', 'autocorrect_on', 'ac_strength',
                       'dblspace_on', 'auto_pair', 'layout_geometry', 'custom_grid', 'keymap_on',
-                      'punc_row', 'sym_row'];
+                      'punc_row', 'sym_row', 'colorway', 'key_style', 'lang2',
+                      'user_words', 'no_correct', 'dict_tech', 'dict_slang', 'dict_names',
+                      'inline_calc', 'list_continue', 'auto_indent'];
                     const keymap = window.ClackpadKeymap?.parse(values.keymap_v1 || '');
                     const profile = Object.fromEntries(supported.filter(key =>
                       Object.prototype.hasOwnProperty.call(values, key)).map(key => [key, values[key]]));
@@ -222,6 +258,64 @@ private struct BundledClackpadPage: UIViewRepresentable {
                   exportButton.before(apply);
                 })();
                 """, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+            withOfflineRules(view) {
+                $0.loadFileURL(pageURL, allowingReadAccessTo: resources)
+            }
+        }
+
+        private func loadExtensionStudio(into view: WKWebView, pageURL: URL, resources: URL) {
+            let sdk = resources.appendingPathComponent("extensions-sdk", isDirectory: true)
+            guard var html = try? String(contentsOf: pageURL, encoding: .utf8) else {
+                onError("The bundled extension editor could not be opened.")
+                return
+            }
+            for filename in ["validate-core.mjs", "zip-core.mjs"] {
+                guard let data = try? Data(contentsOf: sdk.appendingPathComponent(filename)) else {
+                    onError("The extension validation modules could not be opened.")
+                    return
+                }
+                html = html.replacingOccurrences(of: "import(SDK + '\(filename)')",
+                                                 with: "import('data:application/javascript;base64,\(data.base64EncodedString())')")
+            }
+            let manager = FileManager.default
+            var templates: [String: String] = [:]
+            let directory = sdk.appendingPathComponent("templates", isDirectory: true)
+            if let files = manager.enumerator(at: directory, includingPropertiesForKeys: [.isRegularFileKey]) {
+                for case let item as URL in files {
+                    if (try? item.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+                       let data = try? Data(contentsOf: item) {
+                        templates[String(item.path.dropFirst(sdk.path.count + 1))] = data.base64EncodedString()
+                    }
+                }
+            }
+            guard let data = try? JSONEncoder().encode(templates),
+                  let values = String(data: data, encoding: .utf8) else {
+                onError("The bundled extension templates could not be opened.")
+                return
+            }
+            let loader = """
+                (() => {
+                  const templates = \(values);
+                  window.fetch = (url) => {
+                    const key = String(url).replace(/^.*\\/templates\\//, 'templates/');
+                    if (!Object.prototype.hasOwnProperty.call(templates, key)) {
+                      return Promise.resolve(new Response('', {status: 404}));
+                    }
+                    const buffer = Uint8Array.from(atob(templates[key]), character => character.charCodeAt(0));
+                    return Promise.resolve(new Response(buffer));
+                  };
+                })();
+                """
+            view.configuration.userContentController.addUserScript(WKUserScript(
+                source: loader, injectionTime: .atDocumentStart, forMainFrameOnly: true
+            ))
+            withOfflineRules(view) { web in
+                web.accessibilityIdentifier = "ExtensionStudio"
+                web.loadHTMLString(html, baseURL: pageURL.deletingLastPathComponent())
+            }
+        }
+
+        private func withOfflineRules(_ webView: WKWebView, load: @escaping (WKWebView) -> Void) {
             let rules = """
                 [
                   {"trigger":{"url-filter":"^http"},"action":{"type":"block"}},
@@ -231,15 +325,15 @@ private struct BundledClackpadPage: UIViewRepresentable {
                 """
             WKContentRuleListStore.default().compileContentRuleList(
                 forIdentifier: "ClackpadStudioOffline", encodedContentRuleList: rules
-            ) { [weak view, weak self] list, _ in
+            ) { [weak webView, weak self] list, _ in
                 DispatchQueue.main.async {
-                    guard let view, let self else { return }
+                    guard let webView, let self else { return }
                     guard let list else {
                         self.onError("The offline resource rules could not be loaded.")
                         return
                     }
-                    view.configuration.userContentController.add(list)
-                    view.loadFileURL(pageURL, allowingReadAccessTo: resources)
+                    webView.configuration.userContentController.add(list)
+                    load(webView)
                 }
             }
         }
@@ -289,7 +383,10 @@ private struct BundledClackpadPage: UIViewRepresentable {
         func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
                       suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
             let filename = (suggestedFilename as NSString).lastPathComponent
-            guard filename.hasSuffix(".clackpad.json") else {
+            let permitted = page == .extensionStudio
+                ? filename.hasSuffix(".cpx") || filename == "extension.json"
+                : filename.hasSuffix(".clackpad.json")
+            guard permitted else {
                 completionHandler(nil)
                 return
             }

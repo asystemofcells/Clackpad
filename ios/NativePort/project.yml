@@ -23,9 +23,15 @@ targets:
       - path: ../../web-config
         type: folder
         buildPhase: resources
+      - path: ../../clackpad/extensions-sdk
+        type: folder
+        buildPhase: resources
       - path: ../../clackpad/app/src/main/assets/keyboard.html
         buildPhase: resources
       - path: ../../clackpad/app/src/main/assets/game.html
+        buildPhase: resources
+      - path: ../../clackpad/app/src/main/assets/default_gifs
+        type: folder
         buildPhase: resources
       - path: ../../clackpad/app/src/main/assets/defs
         type: folder
@@ -34,29 +40,70 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.clackpad.ios
         INFOPLIST_FILE: Configuration/App.plist
-        CODE_SIGN_ENTITLEMENTS: Configuration/KeyboardProfile.entitlements
+        CODE_SIGN_ENTITLEMENTS: Configuration/AppGroups.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     dependencies:
       - target: ClackpadKeyboard
+        embed: true
+      - target: ClackpadWidgets
+        embed: true
+      - target: JotpadShare
         embed: true
   ClackpadKeyboard:
     type: app-extension
     platform: iOS
     sources:
       - Keyboard
-      - Shared
+      - Shared/StudioKeyboardProfile.swift
+      - Shared/ClipboardShelf.swift
       - path: ../Resources
+        buildPhase: resources
+      - path: ../../clackpad/app/src/main/assets/dicts
+        type: folder
         buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.clackpad.ios.keyboard
         INFOPLIST_FILE: Configuration/Keyboard.plist
+        SWIFT_OBJC_BRIDGING_HEADER: Configuration/KeyboardBridge.h
         CODE_SIGN_ENTITLEMENTS: Configuration/KeyboardProfile.entitlements
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
     dependencies:
       - package: ClackpadCore
         product: ClackpadCore
+  ClackpadWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widgets
+      - App/DictionaryEntry.swift
+      - Shared/WidgetDeckSnapshot.swift
+      - path: ../../clackpad/app/src/main/assets/dict_full_en.txt
+        buildPhase: resources
+      - path: ../../clackpad/app/src/main/assets/defs
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.clackpad.ios.widgets
+        INFOPLIST_FILE: Configuration/Widgets.plist
+        CODE_SIGN_ENTITLEMENTS: Configuration/KeyboardProfile.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+  JotpadShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Share
+      - Shared/JotpadInbox.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.clackpad.ios.jotpad-share
+        INFOPLIST_FILE: Configuration/Share.plist
+        CODE_SIGN_ENTITLEMENTS: Configuration/JotpadShare.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
   ClackpadSimulatorTests:
     type: bundle.ui-testing
     platform: iOS

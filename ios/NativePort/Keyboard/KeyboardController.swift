@@ -4,7 +4,11 @@ import UIKit
 final class KeyboardController: UIInputViewController {
     private let surface = KeyboardSurface()
     private let glideQueue = DispatchQueue(label: "clackpad.glide", qos: .userInitiated)
+    private let lexiconQueue = DispatchQueue(label: "clackpad.lexicon", qos: .userInitiated)
     private var engine: TypingEngine?
+    private var lexicon: KeyboardLexicon?
+    private var protectedWords: Set<String> = []
+    private var prioritySuggestions: Suggest?
     private var context: KeyboardContext?
     private var candidates: [String] = []
     private var updatingDocument = false
@@ -36,36 +40,53 @@ final class KeyboardController: UIInputViewController {
         surface.onSuggestion = { [weak self] in self?.chooseSuggestion($0) }
         surface.onCursorMove = { [weak self] in self?.moveCursor(by: $0) }
         surface.onGlide = { [weak self] in self?.decodeGlide(path: $0, centers: $1) }
-
-        let bundle = Bundle(for: KeyboardController.self)
-        let dictionary = bundle.url(forResource: "dict_full_en", withExtension: "txt")
-        let casing = bundle.url(forResource: "casing_en", withExtension: "txt")
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let words = dictionary.flatMap { try? Suggest.loadWords(from: $0) } ?? []
-            let casingText = casing.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
-            let autocorrect = Autocorrect()
-            autocorrect.setDictionary(baseWords: words)
-            let casingRules = CasingRules(table: CasingRules.parseTable(casingText))
-            var engine = TypingEngine(autocorrect: autocorrect, casing: casingRules, suggest: Suggest(words: words))
-            engine.autocapEnabled = false
-            let loadedEngine = engine
-            DispatchQueue.main.async {
-                self?.engine = loadedEngine
-                self?.configureEngine()
-                self?.refreshSuggestions()
-            }
+        surface.onPaste = { [weak self] in self?.paste($0) }
+        surface.onLanguage = { [weak self] language in
+            UserDefaults.standard.set(language.rawValue, forKey: "secondLanguage")
+            self?.loadLexicon(language)
         }
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        studioProfile = StudioKeyboardProfile.load()
+        let profile = StudioKeyboardProfile.load()
+        if let choice = profile?.secondLanguage, choice != studioProfile?.secondLanguage,
+           let language = KeyboardLexicon.Language(rawValue: choice) {
+            UserDefaults.standard.set(language.rawValue, forKey: "secondLanguage")
+        }
+        studioProfile = profile
         surface.applyStudioProfile(studioProfile)
+        let language = UserDefaults.standard.string(forKey: "secondLanguage")
+            .flatMap(KeyboardLexicon.Language.init(rawValue:)) ?? .off
+        loadLexicon(language)
         configureEngine()
         context = nil
         syncContext()
         updateSurface()
         refreshSuggestions()
+    }
+
+    private func loadLexicon(_ language: KeyboardLexicon.Language) {
+        surface.setLanguage(language)
+        let requested = KeyboardLexicon(profile: studioProfile, language: language)
+        guard lexicon != requested else { return }
+        lexicon = requested
+        clearTyping()
+        engine = nil
+        protectedWords = []
+        prioritySuggestions = nil
+        let bundle = Bundle(for: KeyboardController.self)
+        lexiconQueue.async { [weak self] in
+            let loaded = requested.load(from: bundle)
+            DispatchQueue.main.async {
+                guard let self, self.lexicon == requested else { return }
+                self.engine = loaded.engine
+                self.protectedWords = loaded.protectedWords
+                self.prioritySuggestions = loaded.priority
+                self.configureEngine()
+                self.refreshSuggestions()
+            }
+        }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -97,13 +118,14 @@ final class KeyboardController: UIInputViewController {
         refreshSuggestions()
     }
 
-    private func readContext() -> KeyboardContext {
+    private func readContext() -> KeyboardContext? {
         let proxy = textDocumentProxy
+        guard let document = ClackpadDocumentIdentifier(proxy) else { return nil }
         guard proxy.isSecureTextEntry != true else {
-            return KeyboardContext(document: proxy.documentIdentifier, before: nil, after: nil, hasSelection: false)
+            return KeyboardContext(document: document, before: nil, after: nil, hasSelection: false)
         }
         return KeyboardContext(
-            document: proxy.documentIdentifier,
+            document: document,
             before: proxy.documentContextBeforeInput.map { String($0.suffix(48)) },
             after: proxy.documentContextAfterInput.map { String($0.prefix(24)) },
             hasSelection: !(proxy.selectedText?.isEmpty ?? true)
@@ -113,7 +135,7 @@ final class KeyboardController: UIInputViewController {
     private func syncContext() {
         let current = readContext()
         guard context != current else { return }
-        if context?.document != current.document {
+        if context?.document != current?.document {
             capsLocked = false
             surface.resetLayers()
         }
@@ -211,6 +233,7 @@ final class KeyboardController: UIInputViewController {
 
     private func press(_ key: KeyboardKey) {
         syncContext()
+        guard context != nil else { return }
         glideGeneration += 1
         if case .shift = key {
             toggleShift()
@@ -291,6 +314,11 @@ final class KeyboardController: UIInputViewController {
     }
 
     private func typeBoundary(_ boundary: Character) {
+        if let edit = editorAction(for: boundary) {
+            clearTyping()
+            replaceTrailing(edit.delete, with: edit.insert)
+            return
+        }
         if allowsAutoPair, let context, let edit = AutoPair.edit(for: boundary, in: context) {
             clearTyping()
             editDocument { proxy in
@@ -323,7 +351,8 @@ final class KeyboardController: UIInputViewController {
         }
         self.engine = engine
         let matchingText = expected == " " ? context.before?.last == " " : context.endsWithWholeWord(expected)
-        if case .replace(let count, let text) = edit, count == expected.count, matchingText {
+        if case .replace(let count, let text) = edit, count == expected.count, matchingText,
+           !protectedWords.contains(expected.lowercased()) {
             replaceTrailing(count, with: text)
         } else {
             editDocument { $0.insertText(fallback) }
@@ -331,10 +360,24 @@ final class KeyboardController: UIInputViewController {
         shiftOverride = nil
     }
 
+    private func editorAction(for boundary: Character) -> EditorActions.Edit? {
+        guard boundary == "\n" || boundary == "=", numberLayout == .off,
+              context?.hasSelection == false, textDocumentProxy.isSecureTextEntry != true,
+              let before = textDocumentProxy.documentContextBeforeInput, !before.isEmpty else { return nil }
+        if boundary == "=" {
+            guard studioProfile?.inlineCalculator != false else { return nil }
+            return EditorActions.calculate(before: String(before.suffix(41)))
+        }
+        guard textDocumentProxy.returnKeyType == .default || textDocumentProxy.returnKeyType == nil else { return nil }
+        return EditorActions.enter(before: String(before.suffix(221)),
+                                   continueList: studioProfile?.continueLists != false,
+                                   indent: studioProfile?.autoIndent != false)
+    }
+
     private func replaceTrailing(_ count: Int, with text: String) {
         editDocument { proxy in
             for _ in 0..<count { proxy.deleteBackward() }
-            proxy.insertText(text)
+            if !text.isEmpty { proxy.insertText(text) }
         }
     }
 
@@ -342,7 +385,12 @@ final class KeyboardController: UIInputViewController {
         if allowsLanguageTools, let context, context.atWordEnd,
            let engine, !engine.currentWord.isEmpty,
            context.endsWithWholeWord(engine.currentWord) {
-            let words = engine.candidates(max: 3)
+            var words = prioritySuggestions?.suggest(prefix: engine.currentWord, max: 3) ?? []
+            for candidate in engine.candidates(max: 3) where words.count < 3 {
+                if !words.contains(where: { $0.caseInsensitiveCompare(candidate) == .orderedSame }) {
+                    words.append(candidate)
+                }
+            }
             candidates = capsLocked || textDocumentProxy.autocapitalizationType == .allCharacters
                 ? words.map { $0.uppercased() } : words
         } else {
@@ -364,6 +412,13 @@ final class KeyboardController: UIInputViewController {
     private func moveCursor(by offset: Int) {
         clearTyping()
         editDocument { $0.adjustTextPosition(byCharacterOffset: offset) }
+        updateSurface()
+    }
+
+    private func paste(_ text: String) {
+        guard textDocumentProxy.isSecureTextEntry != true else { return }
+        clearTyping()
+        editDocument { $0.insertText(text) }
         updateSurface()
     }
 

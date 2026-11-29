@@ -4,6 +4,8 @@ struct StudioKeyboardProfile: Codable, Equatable {
     let layout: String?
     let primaryColor: String?
     let accentColor: String?
+    let caseColor: String?
+    let keyStyle: String?
     let cursorStyle: String?
     let cursorSensitivity: Double?
     let suggestions: Bool?
@@ -18,6 +20,15 @@ struct StudioKeyboardProfile: Codable, Equatable {
     let customGrid: String?
     let layersEnabled: Bool?
     let layerMap: String?
+    let secondLanguage: String?
+    let personalWords: String?
+    let protectedWords: String?
+    let technicalWords: Bool?
+    let slangWords: Bool?
+    let names: Bool?
+    let inlineCalculator: Bool?
+    let continueLists: Bool?
+    let autoIndent: Bool?
 
     private static let groupIdentifier = "group.xyz.mdhv.clackpad.ios"
 
@@ -25,6 +36,8 @@ struct StudioKeyboardProfile: Codable, Equatable {
         case layout
         case primaryColor = "primary_color"
         case accentColor = "glow_color"
+        case caseColor = "colorway"
+        case keyStyle = "key_style"
         case cursorStyle = "port_cursor"
         case cursorSensitivity = "pad_sens"
         case suggestions = "sugg_row"
@@ -39,6 +52,15 @@ struct StudioKeyboardProfile: Codable, Equatable {
         case customGrid = "custom_grid"
         case layersEnabled = "keymap_on"
         case layerMap = "keymap_v1"
+        case secondLanguage = "lang2"
+        case personalWords = "user_words"
+        case protectedWords = "no_correct"
+        case technicalWords = "dict_tech"
+        case slangWords = "dict_slang"
+        case names = "dict_names"
+        case inlineCalculator = "inline_calc"
+        case continueLists = "list_continue"
+        case autoIndent = "auto_indent"
     }
 
     private struct ProfileUnavailable: Error {}

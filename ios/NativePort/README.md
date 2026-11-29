@@ -17,9 +17,9 @@ open ClackpadNative.xcodeproj
 ```
 
 Run the **Clackpad** scheme on an iPhone or iPad simulator. For hardware, select
-a development team for both targets. Provision their bundle identifiers and
-register the App Group in Configuration/KeyboardProfile.entitlements to enable
-Studio profile transfer.
+a development team for the app and its three extensions. Provision their
+bundle identifiers and register the App Groups in
+Configuration/AppGroups.entitlements for profiles, widgets, and the Jotpad share inbox.
 After installation, go to **Settings › General › Keyboard › Keyboards › Add
 New Keyboard** and select **Clackpad**. The containing app includes a practice
 field. Use the globe key to switch keyboards.
@@ -36,39 +36,64 @@ xcodebuild -project ClackpadNative.xcodeproj -scheme Clackpad \
 
 Clackpad has two symbol pages, number and decimal layouts, shift and caps lock,
 hold-to-delete, English completions, autocorrect, contraction and casing fixes,
-double-space punctuation, Android-style bracket and quote pairing, and glide
-typing. The tools row opens emoji categories, moves the caret, and selects a
-layout or color. Drag horizontally on the optical trackpad or space bar to move
-the text cursor. At landscape widths, the main rows split around a compact
-editing console.
+double-space punctuation, bracket and quote pairing, glide typing, inline
+calculation and unit conversion, list continuation, and auto-indent. The tools
+row opens emoji and the clipboard shelf, moves the caret, and offers layouts,
+colors, and eleven bundled second-language lists. Hold a letter for accented
+variants. Drag horizontally on the optical trackpad or space bar to move the
+text cursor. At landscape widths, the rows split around a compact editing console.
 
 ## Companion tools
 
 - **Studio** runs the bundled configurator and keyboard preview offline. Import
   and export Clackpad JSON profiles. Apply to iOS Keyboard sends the supported
   settings through the containing app's App Group. The keyboard reads layouts,
-  custom grids, Layers keymaps, glyph and accent colors, trackpad settings,
-  optional portrait number and punctuation rows,
+  aligned and custom grids, Layers keymaps, case colorways, key styles, glyph
+  and accent colors, trackpad settings, optional portrait number and punctuation rows,
   suggestion visibility, capitalization, correction strength, double-space
-  punctuation and auto-pair. Layers support toggle, switch, one-shot and hold
-  actions. Android Ctrl and Alt cells remain inert on iOS.
+  punctuation, auto-pair, manual words, protected words, and vocabulary packs.
+  Layers support toggle, switch, one-shot and hold actions.
 - **Dictionary & Thesaurus** looks up the bundled English WordNet shards
   offline, including definitions, examples, synonyms, antonyms and related words.
+  **Word Graph** lets you follow those relationships from one word to another.
 - **Culture** runs the bundled Android typing game with its original keyboard
   preview as the controller.
+- **Wordbook and Review** save successful lookups and schedule cards with the
+  Android FSRS-6 rules. Reveal a definition, then grade the card.
+- **Jotpad** stores Markdown with search, tags, links and backlinks, a movable
+  card canvas, single-file import and export, and delete with undo. Use the
+  iOS share sheet to queue text for Jotpad.
+- **Clipboard** saves text explicitly in the companion app with optional
+  pins and expiration. Open the keyboard clipboard to insert a saved clip.
+  **GIFs and Stickers** provides bundled GIFs, local imports, search, favorites,
+  and copying for apps that accept image paste.
+- **Widgets** include Review & Word of the Day, Word of the Day, Due Cards,
+  Review Progress, and Look Up. Due words are hidden by default.
+- **Typing Speed Test** scores Android's prompts offline. An opt-in saves
+  finished scores on the device. **Writing Tools** offers proofreading,
+  rewriting, summarizing, completion, and translation on devices with an
+  available Apple Intelligence on-device model.
+- **Extension Studio** uses the bundled Android SDK for editing, validating,
+  importing, and exporting extension packages.
 
-Android parity work remains for layout styling, multilingual typing
-and personalization, clipboard and rich-content tools, Jotpad, review, widgets,
-analytics, extensions and on-device model actions. iOS supplies its own keyboard
-for secure and certain phone fields. Dictation and system-wide pointer features
-need iOS-specific workflows.
+## Remaining differences
+
+The native keyboard uses the Android material palette with iOS rendering.
+Remaining parity includes exact keycap geometry, extended layout and gesture
+settings, automatic Vernacular learning, multilingual definition corpora,
+keyboard-side clipboard capture and notes, direct rich-content insertion,
+Jotpad's whole-notebook graph and bulk vault transfer, the full Analytics dashboard, and an
+extension runtime. Writing Tools runs in the companion app. Ctrl and Alt grid
+actions, the Android floating overlay, dictation, and system-wide pointer
+injection require different iOS workflows. iOS supplies its own keyboard for
+secure and certain phone fields.
 
 ## Simulator tests
 
 Run the Clackpad scheme tests on an iPhone simulator in English. The smoke suite
-checks the bundled Dictionary, Studio preview and profile transfer, Culture
-controller, and system keyboard typing, cursor edits, symbols, auto-pair and
-emoji insertion.
+checks Dictionary, Wordbook review, Jotpad, the Typing Speed Test, Studio and
+Extension Studio, Culture, widget routes, the app-to-keyboard clipboard, and the
+system keyboard's text editing and emoji.
 
 ## Device checks
 
