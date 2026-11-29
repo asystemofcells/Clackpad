@@ -29,27 +29,27 @@ final class ClackpadSimulatorTests: XCTestCase {
         XCTAssertTrue(app.buttons["Optical trackpad"].exists)
 
         for letter in ["h", "e", "l", "l", "o"] { tap(letter, in: app) }
-        XCTAssertEqual((field.value as? String)?.lowercased(), "hello")
+        assertText("hello", in: field)
 
         app.buttons["Move cursor left"].tap()
         tap("a", in: app)
-        XCTAssertEqual((field.value as? String)?.lowercased(), "hellao")
+        assertText("hellao", in: field)
         app.buttons["Move cursor right"].tap()
 
         symbols.tap()
         tap("1", in: app)
-        XCTAssertEqual((field.value as? String)?.lowercased(), "hellao1")
+        assertText("hellao1", in: field)
         app.buttons["Delete"].tap()
-        XCTAssertEqual((field.value as? String)?.lowercased(), "hellao")
+        assertText("hellao", in: field)
 
         tap("(", in: app)
-        XCTAssertEqual((field.value as? String)?.lowercased(), "hellao()")
+        assertText("hellao()", in: field)
         app.buttons["Delete"].tap()
-        XCTAssertEqual((field.value as? String)?.lowercased(), "hellao")
+        assertText("hellao", in: field)
 
         app.buttons["Emoji keyboard"].tap()
         tap("😀", in: app)
-        XCTAssertEqual((field.value as? String)?.lowercased(), "hellao😀")
+        assertText("hellao😀", in: field)
 
         let proof = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         proof.name = "Clackpad editing and emoji insertion"
@@ -128,5 +128,15 @@ final class ClackpadSimulatorTests: XCTestCase {
         let button = app.buttons.matching(NSPredicate(format: "label ==[c] %@", label)).firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 8), "Missing key: \(label)")
         button.tap()
+    }
+
+    private func assertText(_ expected: String, in field: XCUIElement,
+                            file: StaticString = #filePath, line: UInt = #line) {
+        // The keyboard and host run in separate processes. A tap can finish
+        // before the host publishes its accessibility value.
+        let updated = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value ==[c] %@", expected),
+                                                object: field)
+        guard XCTWaiter.wait(for: [updated], timeout: 8) != .completed else { return }
+        XCTAssertEqual((field.value as? String)?.lowercased(), expected, file: file, line: line)
     }
 }
