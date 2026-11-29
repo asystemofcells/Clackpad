@@ -221,7 +221,7 @@ final class ClackpadSimulatorTests: XCTestCase {
         XCTAssertTrue(app.buttons["sea"].firstMatch.waitForExistence(timeout: 10))
     }
 
-    func testWritingToolsChecksOnDeviceAvailability() {
+    func testWritingToolsReportsTheProofreadingOutcome() {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
@@ -229,9 +229,23 @@ final class ClackpadSimulatorTests: XCTestCase {
         if !tool.isHittable { app.swipeUp() }
         tool.tap()
         let status = app.staticTexts["On-device model status"]
-        if !status.waitForExistence(timeout: 3) {
-            XCTAssertTrue(app.textViews["Source text"].waitForExistence(timeout: 10))
+        if status.waitForExistence(timeout: 3) { return }
+        let editor = app.textViews["Source text"].firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 10))
+        editor.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.24)).tap()
+        switchToSystemKeyboard(in: app)
+        editor.typeText("I has a dog.")
+        app.buttons["writing.generate"].tap()
+        let outcome = app.staticTexts.matching(NSPredicate(format: "identifier IN %@",
+            ["writing.output", "writing.error"])).firstMatch
+        XCTAssertTrue(outcome.waitForExistence(timeout: 40))
+        if outcome.identifier == "writing.error" {
+            XCTAssertTrue(outcome.label.contains("on-device model") || outcome.label.contains("Apple Intelligence"))
+            return
         }
+        let output = app.staticTexts["writing.output"]
+        XCTAssertTrue(output.label.lowercased().contains("dog"))
+        XCTAssertNotEqual(output.label, "I has a dog.")
     }
 
     func testTypingSpeedTestScoresAnExactPrompt() {

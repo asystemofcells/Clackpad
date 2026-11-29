@@ -34,6 +34,7 @@ struct WritingToolsScreen: View {
                         .accessibilityLabel("Source text")
                     if request == nil {
                         Button(action.rawValue, action: generate)
+                            .accessibilityIdentifier("writing.generate")
                             .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                       || input.count > LocalWritingAction.maxLength)
                     } else {
@@ -43,10 +44,12 @@ struct WritingToolsScreen: View {
                 } footer: {
                     Text("Text is processed on this device. Enter up to 2,000 characters.")
                 }
-                if let error { Text(error).foregroundStyle(.secondary) }
+                if let error {
+                    Text(error).foregroundStyle(.secondary).accessibilityIdentifier("writing.error")
+                }
                 if !result.isEmpty {
                     Section("Result") {
-                        Text(result).textSelection(.enabled)
+                        Text(result).textSelection(.enabled).accessibilityIdentifier("writing.output")
                         Button("Copy result") {
                             UIPasteboard.general.setItems([[UTType.plainText.identifier: result]], options: [.localOnly: true])
                         }
@@ -77,7 +80,8 @@ struct WritingToolsScreen: View {
                 result = generated
             } catch {
                 guard !Task.isCancelled else { return }
-                self.error = error.localizedDescription
+                self.error = LocalWritingAction.unavailable
+                    ?? "The on-device model couldn’t finish this request. Try again when Apple Intelligence is ready."
             }
             request = nil
         }
