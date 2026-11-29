@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import UIKit
 
 struct JotpadScreen: View {
     private enum Mode: String, CaseIterable { case list = "List", canvas = "Canvas", graph = "Graph" }
@@ -15,6 +16,11 @@ struct JotpadScreen: View {
     @State private var draft: Draft?
     @State private var deleted: JotpadNote?
     @State private var importing = false
+    @State private var importingVault = false
+    @State private var exporting = false
+    @State private var vault: VaultDocument?
+    @State private var transferInProgress = false
+    @State private var importedCount: Int?
     @FocusState private var searching: Bool
 
     private var filtered: [JotpadNote] {
@@ -52,6 +58,12 @@ struct JotpadScreen: View {
                     if let note { open(note) } else { draft = Draft(note: nil, text: "# " + title + "\n") }
                 }
             }
+            if transferInProgress {
+                ProgressView("Preparing vault").padding()
+            } else if let importedCount {
+                Text(importedCount == 0 ? "No new notes" : "Imported \(importedCount) notes")
+                    .font(.footnote).padding()
+            }
             if let deleted {
                 HStack {
                     Text("Note moved to Trash")
@@ -75,12 +87,25 @@ struct JotpadScreen: View {
                 }
                 .accessibilityLabel("New note")
                 Menu {
-                    Button("Open file", systemImage: "folder") { importing = true }
+                    Button("Open file", systemImage: "doc") {
+                        importingVault = false
+                        importing = true
+                    }
+                    Button("Import vault", systemImage: "folder") {
+                        importingVault = true
+                        importing = true
+                    }
+                    Menu("Export notes", systemImage: "square.and.arrow.up") {
+                        ForEach(JotpadVault.Format.allCases, id: \.self) { format in
+                            Button(format.rawValue) { exportVault(as: format) }
+                        }
+                    }.disabled(store.notes.isEmpty)
                     if mode == .canvas {
                         Button("Show all notes", systemImage: "rectangle.stack") { store.showAllCards() }
                     }
                 } label: { Image(systemName: "ellipsis.circle") }
                 .accessibilityLabel("Notes options")
+                .disabled(transferInProgress)
             }
         }
         .task { store.load() }
@@ -89,11 +114,25 @@ struct JotpadScreen: View {
                 store.save($0, editing: draft.note)
             }
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.plainText, UTType(filenameExtension: "md") ?? .text]) {
+        .fileImporter(isPresented: $importing, allowedContentTypes: importingVault
+                      ? [.zip, .folder] : [.plainText, UTType(filenameExtension: "md") ?? .text]) {
             switch $0 {
-            case .success(let url): store.importFile(url)
+            case .success(let url):
+                if importingVault {
+                    transferInProgress = true
+                    Task {
+                        importedCount = await store.importVault(url)
+                        transferInProgress = false
+                    }
+                } else {
+                    store.importFile(url)
+                }
             case .failure(let error): store.error = error.localizedDescription
             }
+        }
+        .fileExporter(isPresented: $exporting, document: vault, contentType: .zip, defaultFilename: "Clackpad Notes") { result in
+            vault = nil
+            if case .failure(let error) = result { store.error = error.localizedDescription }
         }
         .alert("Jotpad", isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) {
             Button("OK") { store.error = nil }
@@ -143,6 +182,40 @@ struct JotpadScreen: View {
     private func open(_ note: JotpadNote) {
         draft = Draft(note: note, text: note.markdown)
     }
+
+    private func exportVault(as format: JotpadVault.Format) {
+        transferInProgress = true
+        let notes = store.notes
+        let placements = store.placements
+        Task {
+            defer { transferInProgress = false }
+            do {
+                let bytes = try await Task.detached(priority: .userInitiated) {
+                    try JotpadVault.export(notes, placements: placements, as: format)
+                }.value
+                vault = VaultDocument(bytes: bytes)
+                exporting = true
+            } catch {
+                store.error = error.localizedDescription
+            }
+        }
+    }
+}
+
+private struct VaultDocument: FileDocument {
+    static let readableContentTypes: [UTType] = [.zip]
+    let bytes: Data
+
+    init(bytes: Data) { self.bytes = bytes }
+
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
+        bytes = data
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: bytes)
+    }
 }
 
 private struct JotpadEditor: View {
@@ -153,6 +226,7 @@ private struct JotpadEditor: View {
     @FocusState private var editorFocused: Bool
     @State private var text: String
     @State private var sharing = false
+    @State private var shareMarkdown = false
     @State private var oversized = false
 
     init(title: String, markdown: String, shareID: String?, save: @escaping (String) -> Bool) {
@@ -180,8 +254,15 @@ private struct JotpadEditor: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItemGroup(placement: .confirmationAction) {
-                    Button { sharing = true } label: { Image(systemName: "square.and.arrow.up") }
-                        .accessibilityLabel("Export Markdown")
+                    Menu {
+                        Button("Share Markdown") {
+                            editorFocused = false
+                            shareMarkdown = true
+                        }
+                        Button("Export Markdown") { sharing = true }
+                    } label: { Image(systemName: "square.and.arrow.up") }
+                    .accessibilityLabel("Note export options")
+                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     Button("Save") {
                         if save(text) { dismiss() } else { oversized = true }
                     }
@@ -190,10 +271,21 @@ private struct JotpadEditor: View {
             }
             .fileExporter(isPresented: $sharing, document: MarkdownNoteDocument(text: text),
                           contentType: MarkdownNoteDocument.markdownType, defaultFilename: shareID ?? "Note") { _ in }
+            .sheet(isPresented: $shareMarkdown) { MarkdownShareSheet(text: text) }
         }
         .navigationViewStyle(.stack)
         .task { if text.isEmpty { editorFocused = true } }
     }
+}
+
+private struct MarkdownShareSheet: UIViewControllerRepresentable {
+    let text: String
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [text], applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
 private struct MarkdownNoteDocument: FileDocument {
@@ -221,10 +313,14 @@ private struct JotpadGraph: View {
     let open: (String, JotpadNote?) -> Void
     @State private var focus: String?
     @State private var expandedTag: String?
+    @State private var showingOverview = false
 
     var body: some View {
         let graph = JotpadConnections(notes)
         List {
+            Button("All Notes Graph", systemImage: "point.3.connected.trianglepath.dotted") {
+                showingOverview = true
+            }
             if let note = notes.first(where: { $0.id == focus }) {
                 Section {
                     let neighbors = relationships(for: note, using: graph)
@@ -275,6 +371,9 @@ private struct JotpadGraph: View {
             }
         }
         .accessibilityIdentifier("Jotpad link graph")
+        .sheet(isPresented: $showingOverview) {
+            JotpadOverview(notes: notes) { note in focus = note.id }
+        }
     }
 
     private func relationships(for note: JotpadNote, using graph: JotpadConnections) -> [GraphNeighbor] {

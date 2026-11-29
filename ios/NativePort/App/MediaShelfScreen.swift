@@ -68,7 +68,8 @@ struct MediaShelfScreen: View {
             if visible.isEmpty { Text("No matching GIFs or stickers.").foregroundStyle(.secondary) }
         }
         .navigationTitle("GIFs and Stickers")
-        .searchable(text: $query, prompt: "Search GIFs and stickers")
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
+                    prompt: "Search GIFs and stickers")
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button { importing = true } label: { Image(systemName: "plus") }
@@ -116,6 +117,22 @@ struct MediaShelfScreen: View {
             current += starters.filter { !hiddenFiles.contains($0.file) }.map {
                 Item(id: $0.file, title: $0.title, searchText: ([$0.title] + $0.keywords).joined(separator: " ").lowercased(),
                      url: assets.appendingPathComponent($0.file), type: .gif, bundled: true)
+            }
+        }
+        if let stickers = Bundle.main.resourceURL?.appendingPathComponent("default_stickers"),
+           let paths = FileManager.default.enumerator(at: stickers, includingPropertiesForKeys: nil,
+                                                       options: [.skipsHiddenFiles]) {
+            let ordered = paths.compactMap { $0 as? URL }.filter { $0.pathExtension == "png" }
+                .sorted { $0.path < $1.path }
+            for file in ordered {
+                let id = String(file.path.dropFirst(stickers.path.count + 1))
+                guard !hiddenFiles.contains(id) else { continue }
+                let stem = file.deletingPathExtension().lastPathComponent
+                let unnumbered = stem.replacingOccurrences(of: #"^\d+-"#, with: "", options: .regularExpression)
+                let title = unnumbered.replacingOccurrences(of: "-", with: " ").capitalized
+                let pack = id.split(separator: "/").first.map(String.init) ?? ""
+                current.append(Item(id: id, title: title, searchText: (title + " " + pack).lowercased(),
+                                    url: file, type: .png, bundled: true))
             }
         }
         items = current

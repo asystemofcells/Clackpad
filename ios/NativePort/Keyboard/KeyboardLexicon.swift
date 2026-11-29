@@ -39,7 +39,7 @@ struct KeyboardLexicon: Equatable {
         ].compactMap { $0 }
     }
 
-    func load(from bundle: Bundle) -> (engine: TypingEngine, protectedWords: Set<String>, priority: Suggest) {
+    func load(from bundle: Bundle) -> (engine: TypingEngine, protectedWords: Set<String>, priority: Suggest, dictionary: Set<String>) {
         let url = bundle.url(forResource: "dict_full_en", withExtension: "txt")
         let base = url.flatMap { try? Suggest.loadWords(from: $0) } ?? []
         let casingURL = bundle.url(forResource: "casing_en", withExtension: "txt")
@@ -53,7 +53,8 @@ struct KeyboardLexicon: Equatable {
                                   casing: CasingRules(table: CasingRules.parseTable(casing)),
                                   suggest: Suggest(words: autocorrect.words()))
         engine.autocapEnabled = false
-        return (engine, noCorrection.union(languageWords).union(userWords), Suggest(words: languageWords + userWords))
+        return (engine, noCorrection.union(languageWords).union(userWords), Suggest(words: languageWords + userWords),
+                autocorrect.wordSet())
     }
 
     private static func words(_ text: String?) -> [String] {

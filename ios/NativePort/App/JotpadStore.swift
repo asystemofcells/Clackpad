@@ -4,6 +4,7 @@ import Foundation
 struct JotpadNote: Identifiable {
     let id: String
     let created: Date
+    let modified: Date
     let markdown: String
     let importedTitle: String?
 
@@ -187,15 +188,47 @@ final class JotpadStore: ObservableObject {
             defer { try? file.close() }
             let data = try file.read(upToCount: Self.limit + 1) ?? Data()
             guard data.count <= Self.limit else { throw NoteError.tooLarge }
-            let hasWideBOM = data.starts(with: [0xff, 0xfe]) || data.starts(with: [0xfe, 0xff])
-            let decoded = String(data: data, encoding: hasWideBOM ? .utf16 : .utf8)
-            guard let decoded, !decoded.contains("\0") else { throw NoteError.invalidText }
-            let body = String(decoded.drop(while: { $0 == "\u{feff}" }))
-                .replacingOccurrences(of: "\r\n", with: "\n")
+            guard let body = JotpadVault.decodeText(data) else { throw NoteError.invalidText }
             _ = save(body, editing: nil, importedTitle: url.lastPathComponent)
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    func importVault(_ url: URL) async -> Int? {
+        do {
+            let incoming = try await Task.detached(priority: .userInitiated) {
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                return try JotpadVault.read(url)
+            }.value
+            var seen = Set(notes.map { VaultIdentity(title: JotpadText.key($0.title),
+                                                     body: $0.markdown.trimmingCharacters(in: .newlines)) })
+            var inserted = 0
+            defer { refresh() }
+            for note in incoming {
+                let identity = VaultIdentity(title: JotpadText.key(note.title), body: note.body)
+                guard seen.insert(identity).inserted else { continue }
+                let data = Data(note.body.utf8)
+                guard data.count <= Self.limit else { throw NoteError.tooLarge }
+                let id = newID(for: note.title, created: note.created ?? Date())
+                let file = noteURL(id)
+                try data.write(to: file, options: .atomic)
+                if let modified = note.modified {
+                    try files.setAttributes([.modificationDate: modified], ofItemAtPath: file.path)
+                }
+                inserted += 1
+            }
+            return inserted
+        } catch {
+            self.error = error.localizedDescription
+            return nil
+        }
+    }
+
+    private struct VaultIdentity: Hashable {
+        let title: String
+        let body: String
     }
 
     func updatePlacement(_ placement: JotpadPlacement, for note: JotpadNote) {
@@ -242,10 +275,10 @@ final class JotpadStore: ObservableObject {
         }
     }
 
-    private func newID(for title: String) -> String {
+    private func newID(for title: String, created: Date = Date()) -> String {
         let words = title.lowercased().split { !$0.isLetter && !$0.isNumber }
         let slug = String(words.joined(separator: "-").prefix(40))
-        let base = stamp.string(from: Date()) + "-" + (slug.isEmpty ? "untitled" : slug)
+        let base = stamp.string(from: created) + "-" + (slug.isEmpty ? "untitled" : slug)
         var id = base
         var suffix = 2
         while files.fileExists(atPath: noteURL(id).path) || files.fileExists(atPath: trash.appendingPathComponent(id + ".md").path) {
@@ -261,13 +294,14 @@ final class JotpadStore: ObservableObject {
             let id = url.deletingPathExtension().lastPathComponent
             guard let date = stamp.date(from: String(id.prefix(15))),
                   let contents = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+            let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? date
             let header = contents.components(separatedBy: "\n")
             if header.count >= 4, header[0] == "---", header[1].hasPrefix("title: "),
                header[2] == "---", header[3].isEmpty {
-                return JotpadNote(id: id, created: date, markdown: header.dropFirst(4).joined(separator: "\n"),
+                return JotpadNote(id: id, created: date, modified: modified, markdown: header.dropFirst(4).joined(separator: "\n"),
                                   importedTitle: String(header[1].dropFirst(7)))
             }
-            return JotpadNote(id: id, created: date, markdown: contents, importedTitle: nil)
+            return JotpadNote(id: id, created: date, modified: modified, markdown: contents, importedTitle: nil)
         }.sorted { ($0.created, $0.id) > ($1.created, $1.id) }
     }
 

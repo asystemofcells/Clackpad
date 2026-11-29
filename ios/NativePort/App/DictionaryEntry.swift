@@ -8,10 +8,32 @@ struct DictionaryEntry {
         let antonyms: [String]
         let examples: [String]
         let related: [String]
+        let reading: String?
+
+        init(partOfSpeech: String, definition: String, synonyms: [String], antonyms: [String],
+             examples: [String], related: [String], reading: String? = nil) {
+            self.partOfSpeech = partOfSpeech
+            self.definition = definition
+            self.synonyms = synonyms
+            self.antonyms = antonyms
+            self.examples = examples
+            self.related = related
+            self.reading = reading
+        }
     }
 
     let headword: String
     let senses: [Sense]
+
+    static func partOfSpeech(_ code: String) -> String {
+        switch code {
+        case "n": return "Noun"
+        case "v": return "Verb"
+        case "a", "adj", "s": return "Adjective"
+        case "r", "adv": return "Adverb"
+        default: return code
+        }
+    }
 
     static func lookup(_ query: String, at directory: URL) -> Self? {
         let word = query.lowercased().replacingOccurrences(of: "’", with: "'")
@@ -42,8 +64,6 @@ struct DictionaryEntry {
     }
 
     private static func entry(_ word: String, payloads: [String]) -> Self? {
-        let partsOfSpeech = ["n": "Noun", "v": "Verb", "a": "Adjective",
-                             "adj": "Adjective", "s": "Adjective", "r": "Adverb", "adv": "Adverb"]
         let senses = payloads.flatMap { $0.split(separator: "\u{001e}") }.compactMap { record -> Sense? in
             let fields = record.split(separator: "\u{001f}", omittingEmptySubsequences: false)
             guard fields.count >= 2, !fields[1].isEmpty else { return nil }
@@ -52,7 +72,7 @@ struct DictionaryEntry {
                 return fields[index].split(separator: separator).map(String.init)
             }
             let part = String(fields[0])
-            return Sense(partOfSpeech: partsOfSpeech[part] ?? part, definition: String(fields[1]),
+            return Sense(partOfSpeech: partOfSpeech(part), definition: String(fields[1]),
                          synonyms: list(2), antonyms: list(3), examples: list(4, separator: "\u{0002}"),
                          related: list(5))
         }

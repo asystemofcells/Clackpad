@@ -11,6 +11,7 @@ without Full Access, works offline, and keeps its composition in memory.
 From the repository root, with Xcode and XcodeGen installed:
 
 ```sh
+git submodule update --init shared-libraries
 cd ios/NativePort
 xcodegen generate
 open ClackpadNative.xcodeproj
@@ -43,6 +44,12 @@ colors, and eleven bundled second-language lists. Hold a letter for accented
 variants. Drag horizontally on the optical trackpad or space bar to move the
 text cursor. At landscape widths, the rows split around a compact editing console.
 
+Keyboard tools offers opt-in typing activity and Vernacular learning. An
+unknown word that survives three space boundaries enters the suggestion list
+and is protected from autocorrection. The keyboard stores word counts by
+second language and saves activity counts in its own sandbox. The activity
+panel shows the last seven days and can clear either store independently.
+
 ## Companion tools
 
 - **Studio** runs the bundled configurator and keyboard preview offline. Import
@@ -55,18 +62,23 @@ text cursor. At landscape widths, the rows split around a compact editing consol
   Layers support toggle, switch, one-shot and hold actions.
 - **Dictionary & Thesaurus** looks up the bundled English WordNet shards
   offline, including definitions, examples, synonyms, antonyms and related words.
+  The shared Android assets also provide German, French, Italian, Spanish,
+  Japanese, Korean, Chinese and Arabic definitions with readings where available,
+  plus animated KanjiVG stroke diagrams for covered Japanese and Chinese characters.
   **Word Graph** lets you follow those relationships from one word to another.
 - **Culture** runs the bundled Android typing game with its original keyboard
   preview as the controller.
 - **Wordbook and Review** save successful lookups and schedule cards with the
   Android FSRS-6 rules. Reveal a definition, then grade the card.
 - **Jotpad** stores Markdown with search, tags, links and backlinks, a movable
-  card canvas, single-file import and export, and delete with undo. Use the
-  iOS share sheet to queue text for Jotpad.
+  card canvas, a whole-notebook link graph, and delete with undo. Import a
+  Markdown file, ZIP archive, or folder. Export Plain Markdown, Obsidian
+  (including JSON Canvas), or Logseq as a ZIP. Use Clackpad in the iOS share
+  sheet to send selected text to Jotpad.
 - **Clipboard** saves text explicitly in the companion app with optional
   pins and expiration. Open the keyboard clipboard to insert a saved clip.
-  **GIFs and Stickers** provides bundled GIFs, local imports, search, favorites,
-  and copying for apps that accept image paste.
+  **GIFs and Stickers** provides bundled GIFs and Android sticker packs, local
+  imports, search, favorites, and copying for apps that accept image paste.
 - **Widgets** include Review & Word of the Day, Word of the Day, Due Cards,
   Review Progress, and Look Up. Due words are hidden by default.
 - **Typing Speed Test** scores Android's prompts offline. An opt-in saves
@@ -74,16 +86,18 @@ text cursor. At landscape widths, the rows split around a compact editing consol
   rewriting, summarizing, completion, and translation on devices with an
   available Apple Intelligence on-device model.
 - **Extension Studio** uses the bundled Android SDK for editing, validating,
-  importing, and exporting extension packages.
+  importing, and exporting extension packages. **Installed Extensions** lets
+  you add permissionless text actions from a `.cpx` file and run them from
+  Keyboard tools. Text options, date, and time can be used in those actions.
 
 ## Remaining differences
 
 The native keyboard uses the Android material palette with iOS rendering.
 Remaining parity includes exact keycap geometry, extended layout and gesture
-settings, automatic Vernacular learning, multilingual definition corpora,
+settings, Vernacular phrase and per-app behavior,
 keyboard-side clipboard capture and notes, direct rich-content insertion,
-Jotpad's whole-notebook graph and bulk vault transfer, the full Analytics dashboard, and an
-extension runtime. Writing Tools runs in the companion app. Ctrl and Alt grid
+the full Analytics dashboard, and extension capabilities beyond local text
+insertion. Writing Tools runs in the companion app. Ctrl and Alt grid
 actions, the Android floating overlay, dictation, and system-wide pointer
 injection require different iOS workflows. iOS supplies its own keyboard for
 secure and certain phone fields.
@@ -93,7 +107,10 @@ secure and certain phone fields.
 Run the Clackpad scheme tests on an iPhone simulator in English. The smoke suite
 checks Dictionary, Wordbook review, Jotpad, the Typing Speed Test, Studio and
 Extension Studio, Culture, widget routes, the app-to-keyboard clipboard, and the
-system keyboard's text editing and emoji.
+system keyboard's text editing and emoji. System integration checks add the
+Clackpad widget to the simulator Home Screen and send a draft through the
+iOS share sheet. The parity checks exercise vault formats, learning thresholds,
+typing activity, and package validation.
 
 ## Device checks
 

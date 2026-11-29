@@ -98,6 +98,49 @@ final class ClackpadSimulatorTests: XCTestCase {
         assertText("4 \n- task\n- ", in: field)
     }
 
+    func testKeyboardLearnsAnUnknownWordAndShowsLocalActivity() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let field = useClackpad(in: app)
+        func openPersonalization() {
+            if !app.buttons["Learn words"].exists { app.buttons["Keyboard tools"].tap() }
+        }
+        func configure(_ name: String, enabled: Bool) {
+            openPersonalization()
+            let option = app.buttons[name].firstMatch
+            XCTAssertTrue(option.waitForExistence(timeout: 8))
+            if option.isSelected != enabled { option.tap() }
+        }
+        configure("Learn words", enabled: true)
+        configure("Measure typing activity", enabled: true)
+        app.buttons["Letters"].tap()
+
+        let suffix = String(UUID().uuidString.lowercased().prefix(3)).compactMap { character -> Character? in
+            guard let digit = character.hexDigitValue else { return nil }
+            return Array("abcdefghijklmnop")[digit]
+        }
+        let word = "qzjb" + String(suffix)
+        for _ in 0..<3 {
+            for character in word { tap(String(character), in: app) }
+            app.buttons["Space"].tap()
+        }
+        assertText(String(repeating: word + " ", count: 3), in: field)
+        for character in word.dropLast() { tap(String(character), in: app) }
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label ==[c] %@", word))
+            .firstMatch.waitForExistence(timeout: 10))
+
+        openPersonalization()
+        app.buttons["View typing activity"].tap()
+        let today = app.staticTexts["keyboard.activity.0"]
+        XCTAssertTrue(today.waitForExistence(timeout: 10))
+        XCTAssertTrue(today.label.contains("characters"))
+        XCTAssertFalse(today.label.hasPrefix("Today: 0 characters"))
+        app.buttons["Letters"].tap()
+        configure("Learn words", enabled: false)
+        configure("Measure typing activity", enabled: false)
+    }
+
     func testBundledDictionaryFindsOcean() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -136,6 +179,77 @@ final class ClackpadSimulatorTests: XCTestCase {
         XCTAssertTrue(version.exists)
     }
 
+    func testInstalledExtensionInsertsItsTextAction() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let extensions = app.buttons["Installed Extensions"]
+        if !extensions.isHittable { app.swipeUp() }
+        extensions.tap()
+        let sample = app.buttons["Install Hello sample"]
+        if sample.waitForExistence(timeout: 5) {
+            sample.tap()
+            app.alerts.buttons["Install"].tap()
+        }
+        let enabled = app.switches["Enable text actions"].firstMatch
+        XCTAssertTrue(enabled.waitForExistence(timeout: 8))
+        if enabled.value as? String != "1" {
+            enabled.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.5)).tap()
+            let state = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1"), object: enabled)
+            XCTAssertEqual(XCTWaiter.wait(for: [state], timeout: 8), .completed)
+        }
+
+        app.launch()
+        let field = useClackpad(in: app)
+        app.buttons["Keyboard tools"].tap()
+        let action = app.buttons["Hello: Say hello"].firstMatch
+        XCTAssertTrue(action.waitForExistence(timeout: 10), app.debugDescription)
+        action.tap()
+        let inserted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value BEGINSWITH %@", "Hello, world!"),
+                                                 object: field)
+        XCTAssertEqual(XCTWaiter.wait(for: [inserted], timeout: 10), .completed)
+    }
+
+    func testBundledAndroidStickerCanBeFoundAndCopied() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let clipboard = app.buttons["Clipboard"]
+        if !clipboard.isHittable { app.swipeUp() }
+        clipboard.tap()
+        let media = app.buttons["GIFs and Stickers"]
+        if !media.isHittable { app.swipeUp() }
+        media.tap()
+        let query = app.searchFields.firstMatch
+        XCTAssertTrue(query.waitForExistence(timeout: 10))
+        query.tap()
+        switchToSystemKeyboard(in: app)
+        query.typeText("toolz laptop")
+        let copy = app.buttons["Copy Laptop Code"]
+        XCTAssertTrue(copy.waitForExistence(timeout: 10))
+        copy.tap()
+        XCTAssertTrue(app.staticTexts["Copied Laptop Code. Paste it in an app that accepts images."]
+            .waitForExistence(timeout: 10))
+    }
+
+    func testBundledGermanDictionaryFindsHaus() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Dictionary & Thesaurus"].tap()
+        let language = app.buttons["dictionary.language"]
+        XCTAssertTrue(language.waitForExistence(timeout: 10))
+        language.tap()
+        app.buttons["Deutsch"].tap()
+        let field = app.textFields["Look up a word"]
+        field.tap()
+        switchToSystemKeyboard(in: app)
+        field.typeText("Haus")
+        app.buttons["Look up"].tap()
+        let definition = app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] %@", "house, building"))
+        XCTAssertTrue(definition.firstMatch.waitForExistence(timeout: 15))
+    }
+
     func testJotpadSavesSearchesAndRestoresMarkdown() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -167,6 +281,13 @@ final class ClackpadSimulatorTests: XCTestCase {
         note.tap()
         XCTAssertTrue(editor.waitForExistence(timeout: 8))
         XCTAssertTrue((editor.value as? String)?.contains("[[Related idea]] #simulator") == true)
+        app.buttons["Save"].tap()
+        app.buttons["Graph"].tap()
+        app.buttons["All Notes Graph"].tap()
+        let close = app.buttons["Done"]
+        XCTAssertTrue(close.waitForExistence(timeout: 8))
+        close.tap()
+        app.buttons["List"].tap()
     }
 
     func testStudioLoadsBundledKeyboardPreview() {

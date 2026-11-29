@@ -81,6 +81,7 @@ struct RelationshipGraphView: View {
 
 struct DictionaryGraphScreen: View {
     let initialWord: String
+    var language = DictionaryLanguage.english
     @State private var current = ""
     @State private var entry: DictionaryEntry?
 
@@ -103,6 +104,7 @@ struct DictionaryGraphScreen: View {
                         }
                     }
                 }
+                Text(language.credit).font(.footnote).foregroundStyle(.secondary)
             } else {
                 Text("No relationships found.").foregroundStyle(.secondary)
             }
@@ -110,10 +112,11 @@ struct DictionaryGraphScreen: View {
         .navigationTitle("Word Graph")
         .task { if current.isEmpty { current = initialWord } }
         .task(id: current) {
-            guard !current.isEmpty, let directory = Bundle.main.resourceURL?.appendingPathComponent("defs") else { return }
+            guard !current.isEmpty, let directory = Bundle.main.resourceURL else { return }
             let word = current
+            let selected = language
             let related = await Task.detached(priority: .userInitiated) {
-                DictionaryEntry.lookup(word, at: directory)
+                selected.lookup(word, at: directory)
             }.value
             guard !Task.isCancelled else { return }
             entry = related

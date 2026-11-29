@@ -18,9 +18,17 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
     var onGlide: (([GlidePoint], [Character: GlidePoint]) -> Void)?
     var onLanguage: ((KeyboardLexicon.Language) -> Void)?
     var onPaste: ((String) -> Void)?
+    var onLearnWords: ((Bool) -> Void)?
+    var onMeasureActivity: ((Bool) -> Void)?
+    var onClearLearnedWords: (() -> Void)?
+    var onClearActivity: (() -> Void)?
+    var activitySummary: (() -> [KeyboardActivity.Day])?
     weak var inputModeTarget: UIInputViewController?
 
-    private enum Page { case letters, symbols, moreSymbols, numbers, emoji, clipboard }
+    private enum Page { case letters, symbols, moreSymbols, numbers, emoji, clipboard, activity, toolsPanel }
+    private var learnsWords = false
+    private var resetChoice: String?
+    private var measuresActivity = false
 
     private let stack = UIStackView()
     private let suggestionStrip = UIStackView()
@@ -185,6 +193,13 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
         if !keypad.arrangedSubviews.isEmpty { buildRows() }
     }
 
+    func configurePersonalization(learnsWords: Bool, measuresActivity: Bool) {
+        guard self.learnsWords != learnsWords || self.measuresActivity != measuresActivity else { return }
+        self.learnsWords = learnsWords
+        self.measuresActivity = measuresActivity
+        if !keypad.arrangedSubviews.isEmpty { buildRows() }
+    }
+
     private static func color(_ hex: String?) -> UIColor? {
         guard let hex, hex.count == 7, hex.first == "#",
               let value = UInt32(hex.dropFirst(), radix: 16) else { return nil }
@@ -245,7 +260,7 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
             button.configuration?.baseForegroundColor = skin.roleInk
         }
         keypad.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        keypad.distribution = page == .clipboard ? .fill : .fillEqually
+        keypad.distribution = page == .clipboard || page == .toolsPanel ? .fill : .fillEqually
         letterButtons = [:]
         momentaryKeys = []
         tools.arrangedSubviews.forEach { $0.removeFromSuperview() }
@@ -335,6 +350,10 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
             addRow([.letters] + globeKey + [.space, .delete, .enter])
         case .clipboard:
             buildClipboard()
+        case .toolsPanel:
+            buildToolsPanel()
+        case .activity:
+            buildActivity()
         case .numbers:
             for layout in KeyboardLayout.numericRows.prefix(3) {
                 addRow(characterKeys(layout))
@@ -344,7 +363,7 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
             addRow(globeKey + decimal + [.character("0"), .delete, .enter])
         }
 
-        suggestionStrip.isHidden = page == .numbers || page == .emoji || page == .clipboard
+        suggestionStrip.isHidden = page == .numbers || page == .emoji || page == .clipboard || page == .activity || page == .toolsPanel
             || studioProfile?.suggestions == false
         updateShift()
     }
@@ -434,6 +453,11 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
         let clipboard = makeTool("▤", label: "Clipboard", selected: page == .clipboard) { $0.toggleClipboard() }
         clipboard.accessibilityIdentifier = "keyboard.clipboard"
         tools.addArrangedSubview(clipboard)
+        tools.addArrangedSubview(makeTool("⌘", label: "Keyboard tools", selected: page == .toolsPanel) {
+            $0.resetChoice = nil
+            $0.page = $0.page == .toolsPanel ? .letters : .toolsPanel
+            $0.buildRows()
+        })
         let settings = makeButton(title: "⋯", special: true)
         settings.accessibilityLabel = "Keyboard layouts and colors"
         settings.showsMenuAsPrimaryAction = true
@@ -466,26 +490,102 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
         tools.addArrangedSubview(settings)
     }
 
+    private func buildToolsPanel() {
+        let content = addScrollablePage()
+        func row(_ title: String, label: String? = nil, selected: Bool = false,
+                 action: @escaping (KeyboardSurface) -> Void) {
+            let button = makeTool(title, label: label ?? title, selected: selected, action: action)
+            button.heightAnchor.constraint(equalToConstant: 35).isActive = true
+            content.addArrangedSubview(button)
+        }
+
+        row(learnsWords ? "Learn words · On" : "Learn words · Off", label: "Learn words", selected: learnsWords) {
+            $0.onLearnWords?(!$0.learnsWords)
+        }
+        row(measuresActivity ? "Measure typing activity · On" : "Measure typing activity · Off",
+            label: "Measure typing activity", selected: measuresActivity) { $0.onMeasureActivity?(!$0.measuresActivity) }
+        row("View typing activity") {
+            $0.page = .activity
+            $0.resetChoice = nil
+            $0.buildRows()
+        }
+        for item in KeyboardExtension.load() where item.enabled {
+            for action in item.actions {
+                row(action.label, label: item.name + ": " + action.label) {
+                    if let text = action.render(values: item.values) {
+                        $0.onPaste?(text)
+                        $0.page = .letters
+                        $0.buildRows()
+                    }
+                }
+            }
+        }
+        row(resetChoice == "words" ? "Confirm clear learned words" : "Clear learned words") {
+            if $0.resetChoice == "words" { $0.onClearLearnedWords?(); $0.resetChoice = nil }
+            else { $0.resetChoice = "words" }
+            $0.buildRows()
+        }
+        row(resetChoice == "activity" ? "Confirm clear typing activity" : "Clear typing activity") {
+            if $0.resetChoice == "activity" { $0.onClearActivity?(); $0.resetChoice = nil }
+            else { $0.resetChoice = "activity" }
+            $0.buildRows()
+        }
+        addPageFooter([])
+    }
+
+    private func addScrollablePage() -> UIStackView {
+        let scroll = UIScrollView()
+        scroll.alwaysBounceVertical = true
+        let content = UIStackView()
+        content.axis = .vertical
+        content.spacing = 5
+        content.translatesAutoresizingMaskIntoConstraints = false
+        scroll.addSubview(content)
+        NSLayoutConstraint.activate([
+            content.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
+            content.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
+            content.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
+            content.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor),
+        ])
+        keypad.addArrangedSubview(scroll)
+        return content
+    }
+
+    private func addPageFooter(_ more: [KeyboardKey]) {
+        addRow([.letters] + globeKey + more)
+        keypad.arrangedSubviews.last?.heightAnchor.constraint(equalToConstant: 34).isActive = true
+    }
+
+    private func buildActivity() {
+        let days = activitySummary?() ?? []
+        let today = days.first ?? KeyboardActivity.Day()
+        let week = days.reduce(into: 0) { $0 += $1.words }
+        let rows = [
+            "Today: \(today.characters) characters · \(today.words) words",
+            "Past 7 days: \(week) words",
+            today.wordsPerMinute.map { "\($0) WPM today" } ?? "WPM needs more typing",
+        ]
+        for (index, text) in rows.enumerated() {
+            let label = UILabel()
+            label.text = text
+            label.textColor = skin.roleInk
+            label.textAlignment = .center
+            label.font = .monospacedSystemFont(ofSize: 14, weight: .medium)
+            label.adjustsFontSizeToFitWidth = true
+            label.accessibilityIdentifier = "keyboard.activity.\(index)"
+            keypad.addArrangedSubview(label)
+        }
+        addRow([.letters] + globeKey)
+    }
+
     private func toggleClipboard() {
         page = page == .clipboard ? .letters : .clipboard
         buildRows()
     }
 
     private func buildClipboard() {
-        let scroll = UIScrollView()
-        scroll.alwaysBounceVertical = true
-        let clips = UIStackView()
-        clips.axis = .vertical
-        clips.spacing = 5
-        clips.translatesAutoresizingMaskIntoConstraints = false
-        scroll.addSubview(clips)
-        NSLayoutConstraint.activate([
-            clips.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
-            clips.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
-            clips.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
-            clips.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
-            clips.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor),
-        ])
+        let clips = addScrollablePage()
         let shelf = ClipboardShelf.load()
         if shelf.clips.isEmpty {
             let empty = UILabel()
@@ -505,9 +605,7 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
             button.heightAnchor.constraint(equalToConstant: 37).isActive = true
             clips.addArrangedSubview(button)
         }
-        keypad.addArrangedSubview(scroll)
-        addRow([.letters] + globeKey + [.delete, .enter])
-        keypad.arrangedSubviews.last?.heightAnchor.constraint(equalToConstant: 34).isActive = true
+        addPageFooter([.delete, .enter])
     }
 
     private func makeEmojiSwitcher() -> UIButton {

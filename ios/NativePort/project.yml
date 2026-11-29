@@ -36,6 +36,14 @@ targets:
       - path: ../../clackpad/app/src/main/assets/defs
         type: folder
         buildPhase: resources
+      - path: ../../shared-libraries/multilang-dict/assets/mldict
+        type: folder
+        buildPhase: resources
+        optional: true
+      - path: ../../shared-libraries/stickers/android-assets/default_stickers
+        type: folder
+        buildPhase: resources
+        optional: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.clackpad.ios
@@ -43,6 +51,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Configuration/AppGroups.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     dependencies:
+      - sdk: libz.tbd
       - target: ClackpadKeyboard
         embed: true
       - target: ClackpadWidgets
@@ -56,6 +65,7 @@ targets:
       - Keyboard
       - Shared/StudioKeyboardProfile.swift
       - Shared/ClipboardShelf.swift
+      - Shared/KeyboardExtensions.swift
       - path: ../Resources
         buildPhase: resources
       - path: ../../clackpad/app/src/main/assets/dicts
@@ -117,6 +127,25 @@ targets:
         TEST_TARGET_NAME: Clackpad
     dependencies:
       - target: Clackpad
+  ClackpadParityTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Tests
+      - App/ExtensionInstaller.swift
+      - App/JotpadStore.swift
+      - App/JotpadVault.swift
+      - App/VaultArchive.swift
+      - Keyboard/KeyboardActivity.swift
+      - Keyboard/Vernacular.swift
+      - Shared/JotpadInbox.swift
+      - Shared/KeyboardExtensions.swift
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.clackpad.ios.paritytests
+    dependencies:
+      - sdk: libz.tbd
 schemes:
   Clackpad:
     build:
@@ -125,3 +154,4 @@ schemes:
     test:
       targets:
         - ClackpadSimulatorTests
+        - ClackpadParityTests

@@ -113,6 +113,9 @@ private struct SetupView: View {
                         NavigationLink(destination: ExtensionStudioScreen()) {
                             Label("Extension Studio", systemImage: "puzzlepiece.extension")
                         }
+                        NavigationLink(destination: InstalledExtensionsScreen()) {
+                            Label("Installed Extensions", systemImage: "puzzlepiece")
+                        }
                         NavigationLink(destination: NoticesView()) {
                             Label("Licences and attribution", systemImage: "info.circle")
                         }

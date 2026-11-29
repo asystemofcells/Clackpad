@@ -6,7 +6,16 @@ struct WordbookCard: Codable, Identifiable {
     let word: String
     let added: Date
     var schedule: ReviewSchedule
-    var id: String { word }
+    private var dictionaryLanguage: DictionaryLanguage?
+    var language: DictionaryLanguage { dictionaryLanguage ?? .english }
+    var id: String { language == .english ? word : language.rawValue + ":" + word }
+
+    init(word: String, added: Date, schedule: ReviewSchedule, language: DictionaryLanguage = .english) {
+        self.word = word
+        self.added = added
+        self.schedule = schedule
+        dictionaryLanguage = language
+    }
 }
 
 @MainActor
@@ -46,10 +55,11 @@ final class Wordbook: ObservableObject {
         }
     }
 
-    func record(_ word: String, at date: Date = Date()) {
+    func record(_ word: String, language: DictionaryLanguage = .english, at date: Date = Date()) {
         load()
-        guard opened, !cards.contains(where: { $0.word == word }), cards.count < 20_000 else { return }
-        write(WordbookCard(word: word, added: date, schedule: ReviewSchedule(due: date)))
+        guard opened, !cards.contains(where: { $0.word == word && $0.language == language }),
+              cards.count < 20_000 else { return }
+        write(WordbookCard(word: word, added: date, schedule: ReviewSchedule(due: date), language: language))
     }
 
     func grade(_ card: WordbookCard, as grade: ReviewGrade, at date: Date) -> WordbookCard? {
@@ -60,8 +70,8 @@ final class Wordbook: ObservableObject {
 
     func remove(_ card: WordbookCard) {
         do {
-            try FileManager.default.removeItem(at: url(card.word))
-            cards.removeAll { $0.word == card.word }
+            try FileManager.default.removeItem(at: url(card.id))
+            cards.removeAll { $0.id == card.id }
             publishWidgets()
         } catch {
             failed = true
@@ -90,8 +100,8 @@ final class Wordbook: ObservableObject {
     @discardableResult
     private func write(_ card: WordbookCard) -> Bool {
         do {
-            try JSONEncoder().encode(card).write(to: url(card.word), options: .atomic)
-            if let index = cards.firstIndex(where: { $0.word == card.word }) {
+            try JSONEncoder().encode(card).write(to: url(card.id), options: .atomic)
+            if let index = cards.firstIndex(where: { $0.id == card.id }) {
                 cards[index] = card
             } else {
                 cards.insert(card, at: 0)
@@ -142,9 +152,12 @@ struct WordbookScreen: View {
             Section("Lookup history") {
                 if wordbook.cards.isEmpty { Text("Look up a word to add it to your Wordbook.") }
                 ForEach(wordbook.cards.filter { query.isEmpty || $0.word.localizedCaseInsensitiveContains(query) }) { card in
-                    NavigationLink(destination: DictionaryScreen(initialWord: card.word)) {
+                    NavigationLink(destination: DictionaryScreen(initialWord: card.word, language: card.language)) {
                         HStack {
                             Text(card.word)
+                            if card.language != .english {
+                                Text(card.language.title).font(.caption).foregroundStyle(.secondary)
+                            }
                             Spacer()
                             Text(card.schedule.lastReview == nil ? "New" : card.schedule.due.formatted(date: .abbreviated, time: .omitted))
                                 .font(.caption).foregroundStyle(.secondary)
@@ -187,6 +200,9 @@ struct ReviewScreen: View {
                                 if let example = sense.examples.first { Text(example).italic() }
                             }
                         }
+                        if definition != nil {
+                            Text(card.language.credit).font(.footnote).foregroundStyle(.secondary)
+                        }
                         if definition == nil { Text("No definition available.").foregroundStyle(.secondary) }
                         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())]) {
                             ForEach(ReviewGrade.allCases, id: \.rawValue) { grade in
@@ -226,8 +242,8 @@ struct ReviewScreen: View {
             started = true
         }
         .task(id: queue.first?.id) {
-            guard let word = queue.first?.word, let directory = Bundle.main.resourceURL?.appendingPathComponent("defs") else { return }
-            let found = await Task.detached { DictionaryEntry.lookup(word, at: directory) }.value
+            guard let card = queue.first, let directory = Bundle.main.resourceURL else { return }
+            let found = await Task.detached { card.language.lookup(card.word, at: directory) }.value
             guard !Task.isCancelled else { return }
             definition = found
         }
