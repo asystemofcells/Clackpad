@@ -18,15 +18,24 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
     var onGlide: (([GlidePoint], [Character: GlidePoint]) -> Void)?
     var onLanguage: ((KeyboardLexicon.Language) -> Void)?
     var onPaste: ((String) -> Void)?
+    var onShortcut: ((String) -> Void)?
     var onLearnWords: ((Bool) -> Void)?
     var onMeasureActivity: ((Bool) -> Void)?
     var onClearLearnedWords: (() -> Void)?
     var onClearActivity: (() -> Void)?
+    var onSpacePull: ((SpacePull) -> Void)?
+    var onPhrases: ((Bool) -> Void)?
+    var onLearningScope: ((LearningScope) -> Void)?
+    var onPauseLearning: (() -> Void)?
+    var onMoveWord: ((Int) -> Void)?
     var activitySummary: (() -> [KeyboardActivity.Day])?
     weak var inputModeTarget: UIInputViewController?
 
-    private enum Page { case letters, symbols, moreSymbols, numbers, emoji, clipboard, activity, toolsPanel }
+    private enum Page { case letters, symbols, moreSymbols, numbers, emoji, clipboard, activity, toolsPanel, learning }
     private var learnsWords = false
+    private var learnsPhrases = false
+    private var learningScope = LearningScope.general
+    private var learningPaused = false
     private var resetChoice: String?
     private var measuresActivity = false
 
@@ -48,6 +57,14 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
         "l": "ł", "n": "ñńň", "o": "òóôõöøōőœ",
         "r": "ř", "s": "ßśšş", "t": "ťț", "u": "ùúûüūůű", "y": "ýÿ", "z": "źżž"
     ]
+    private static let cornerRows = ["1234567890", "@#$_&-+()/", "*\"'!:;?"]
+    private static let androidSymbols = ["@#$&-+=()/", "*\"'!?:;%~", "^|[]{}\\"]
+    private static let symbolAlternates: [Character: Character] = [
+        "-": "_", "/": "\\", "\\": "/", "(": "[", ")": "]", "[": "(", "]": ")",
+        "{": "<", "}": ">", "\"": "`", "'": "`", "$": "€", "@": "&", "+": "±",
+        "=": "≈", "%": "‰", "^": "°", "*": "×", "~": "¬", "|": "¦", "!": "¡",
+        "?": "¿", ":": "÷", ";": "…", "#": "№"
+    ]
     private var emojiGroup = 0
     private var language = KeyboardLexicon.Language.off
     private var studioProfile: StudioKeyboardProfile?
@@ -57,6 +74,7 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
     private var momentaryKeys: [(UIButton, StudioKeymap.LayerCommand)] = []
     private var pendingHold: StudioKeymap.LayerCommand?
     private lazy var holdRecognizer = UILongPressGestureRecognizer(target: self, action: #selector(holdLayer(_:)))
+    private lazy var multiFinger = MultiFingerRecognizer(target: self, action: #selector(trackMultiFinger(_:)))
     private var accentColor: UIColor { Self.color(studioProfile?.accentColor) ?? appearances.accent }
     private var skin: KeyboardSkin { KeyboardSkin(caseColor: studioProfile?.caseColor, style: studioProfile?.keyStyle) }
     private var letterLayout = UserDefaults.standard.string(forKey: "layout")
@@ -75,6 +93,7 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
     private var locked = false
     private var returnLabel = "Return"
     private var glidePath: [GlidePoint] = []
+    private let glideTrail = CAShapeLayer()
     private var cursorTranslation: CGFloat = 0
     private var deleteTimer: Timer?
 
@@ -85,9 +104,9 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
             switch self {
             case .qwerty: return ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
             case .qwertz: return ["qwertzuiop", "asdfghjkl", "yxcvbnm"]
-            case .azerty: return ["azertyuiop", "qsdfghjklm", "wxcvbn"]
-            case .dvorak: return ["',.pyfgcrl", "aoeuidhtns", ";qjkxbmwvz"]
-            case .colemak: return ["qwfpgjluy;", "arstdhneio", "zxcvbkm"]
+            case .azerty: return ["azertyuiop", "qsdfghjkl", "wxcvbnm"]
+            case .dvorak: return ["pyfgcrlwvz", "aoeuidhtn", "qjkxbms"]
+            case .colemak: return ["qwfpgjluyo", "arstdhnei", "zxcvbkm"]
             }
         }
     }
@@ -162,9 +181,17 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
         glide.maximumNumberOfTouches = 1
         glide.delegate = self
         keypad.addGestureRecognizer(glide)
+        glideTrail.fillColor = nil
+        glideTrail.lineWidth = 4
+        glideTrail.lineCap = .round
+        glideTrail.lineJoin = .round
+        glideTrail.zPosition = 1
+        keypad.layer.addSublayer(glideTrail)
         holdRecognizer.minimumPressDuration = 0.15
         holdRecognizer.delegate = self
         keypad.addGestureRecognizer(holdRecognizer)
+        multiFinger.delegate = self
+        keypad.addGestureRecognizer(multiFinger)
     }
 
     required init?(coder: NSCoder) { nil }
@@ -219,7 +246,7 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
         self.returnLabel = returnLabel
         if needsRows { buildRows() }
         for button in returnButtons {
-            button.setTitle(returnLabel, for: .normal)
+            button.setTitle(returnGlyph, for: .normal)
             button.accessibilityLabel = returnLabel
         }
     }
@@ -239,6 +266,14 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
             button.isAccessibilityElement = word != nil
             button.alpha = word == nil ? 0 : 1
         }
+    }
+
+    func configurePhrases(enabled: Bool, scope: LearningScope, paused: Bool) {
+        guard enabled != learnsPhrases || scope != learningScope || paused != learningPaused else { return }
+        learnsPhrases = enabled
+        learningScope = scope
+        learningPaused = paused
+        if page == .toolsPanel || page == .learning { buildRows() }
     }
 
     func resetLayers() {
@@ -263,11 +298,11 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
         keypad.distribution = page == .clipboard || page == .toolsPanel ? .fill : .fillEqually
         letterButtons = [:]
         momentaryKeys = []
+        shiftButtons = []
+        returnButtons = []
         tools.arrangedSubviews.forEach { $0.removeFromSuperview() }
         tools.isHidden = numberLayout != .off || split
         if !tools.isHidden { buildTools() }
-        shiftButtons = []
-        returnButtons = []
 
         switch page {
         case .letters:
@@ -287,19 +322,10 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
                 if !cells.contains(.space) { bottom.append(.space) }
                 bottom.append(.character("."))
                 if !cells.contains(.enter) { bottom.append(.enter) }
-            } else if !split, studioProfile?.geometry == "ortho" {
-                let layouts = letterLayout.rows.map { Array($0).map(KeyboardKey.character) }
-                let width = max(10, layouts[1].count + 1, layouts[2].count + 2)
-                let rows = [
-                    layouts[0],
-                    layouts[1] + [.delete],
-                    layouts[2] + [.shift, .enter],
-                ]
-                for (index, keys) in rows.enumerated() {
-                    let gaps = Array(repeating: KeyboardKey.inert(""), count: width - keys.count)
-                    addGridRow(Array(keys.dropLast(index)) + gaps + Array(keys.suffix(index)), index: index)
-                }
-                bottom += [.space, .character(".")]
+            } else if !split {
+                addPortraitRows(letterLayout.rows, key: KeyboardKey.character)
+                if studioProfile?.punctuationRow == true { addRow(",.?!':;-@#".map(KeyboardKey.literal)) }
+                break
             } else {
                 for (index, layout) in letterLayout.rows.enumerated() {
                     let keys = layout.map(KeyboardKey.character)
@@ -324,6 +350,12 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
             addRow(bottom, splitAt: bottom.count / 2, console: split ? makeEmojiSwitcher() : nil)
 
         case .symbols, .moreSymbols:
+            if page == .symbols, !split {
+                addRow("1234567890".map(KeyboardKey.literal))
+                addPortraitRows(Self.androidSymbols, key: KeyboardKey.literal)
+                if studioProfile?.punctuationRow == true { addRow(",.?!':;-@#".map(KeyboardKey.literal)) }
+                break
+            }
             let rows = page == .symbols ? KeyboardLayout.symbolsRows1 : KeyboardLayout.symbolsRows2
             addRow(characterKeys(rows[0]))
             addRow(characterKeys(rows[1]))
@@ -352,6 +384,8 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
             buildClipboard()
         case .toolsPanel:
             buildToolsPanel()
+        case .learning:
+            buildLearningPage()
         case .activity:
             buildActivity()
         case .numbers:
@@ -364,6 +398,7 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
         }
 
         suggestionStrip.isHidden = page == .numbers || page == .emoji || page == .clipboard || page == .activity || page == .toolsPanel
+            || page == .learning
             || studioProfile?.suggestions == false
         updateShift()
     }
@@ -445,7 +480,25 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
         }
     }
 
+    private func addPortraitRows(_ rows: [String], key: (Character) -> KeyboardKey) {
+        addGridRow(rows[0].map(key), index: 0)
+        addGridRow(rows[1].map(key) + [.delete], index: 1)
+        let tail = rows[2].map(key)
+        let space: [KeyboardKey] = [.space, .space]
+        let third = studioProfile?.geometry == "ortho"
+            ? tail + space : Array(tail.prefix(4)) + space + Array(tail.dropFirst(4))
+        addGridRow(third + [.enter], index: 2)
+    }
+
     private func buildTools() {
+        if page == .letters, displayGrid() == nil {
+            for key in [.shift, .symbols] + globeKey {
+                tools.addArrangedSubview(makeKey(key))
+            }
+        }
+        if page == .symbols {
+            for key in [.letters, .moreSymbols] + globeKey { tools.addArrangedSubview(makeKey(key)) }
+        }
         tools.addArrangedSubview(makeEmojiSwitcher())
         tools.addArrangedSubview(makeTool("‹", label: "Move cursor left") { $0.onCursorMove?(-1) })
         tools.addArrangedSubview(makeCursorPad())
@@ -504,15 +557,25 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
         }
         row(measuresActivity ? "Measure typing activity · On" : "Measure typing activity · Off",
             label: "Measure typing activity", selected: measuresActivity) { $0.onMeasureActivity?(!$0.measuresActivity) }
-        row("View typing activity") {
+        let views = UIStackView()
+        views.distribution = .fillEqually
+        views.spacing = 4
+        views.addArrangedSubview(makeTool("Typing activity", label: "View typing activity") {
             $0.page = .activity
             $0.resetChoice = nil
             $0.buildRows()
-        }
+        })
+        views.addArrangedSubview(makeTool("Phrase learning", label: "Phrase learning and profiles") {
+            $0.page = .learning
+            $0.buildRows()
+        })
+        views.heightAnchor.constraint(equalToConstant: 35).isActive = true
+        content.addArrangedSubview(views)
         for item in KeyboardExtension.load() where item.enabled {
             for action in item.actions {
                 row(action.label, label: item.name + ": " + action.label) {
                     if let text = action.render(values: item.values) {
+                        $0.onShortcut?(item.name + ": " + action.label)
                         $0.onPaste?(text)
                         $0.page = .letters
                         $0.buildRows()
@@ -533,8 +596,27 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
         addPageFooter([])
     }
 
+    private func buildLearningPage() {
+        keypad.addArrangedSubview(makeTool(learnsPhrases ? "Learn phrases · On" : "Learn phrases · Off",
+                                          label: "Learn phrases", selected: learnsPhrases) {
+            $0.onPhrases?(!$0.learnsPhrases)
+        })
+        let profiles = UIStackView()
+        profiles.distribution = .fillEqually
+        profiles.spacing = 4
+        for scope in LearningScope.allCases {
+            profiles.addArrangedSubview(makeTool(scope.rawValue, label: "Learning profile: " + scope.rawValue,
+                                                 selected: learningScope == scope) { $0.onLearningScope?(scope) })
+        }
+        keypad.addArrangedSubview(profiles)
+        let pause = learningPaused ? "Resume learning in this field" : "Pause learning in this field"
+        keypad.addArrangedSubview(makeTool(pause, label: pause) { $0.onPauseLearning?() })
+        addRow([.letters] + globeKey)
+    }
+
     private func addScrollablePage() -> UIStackView {
         let scroll = UIScrollView()
+        scroll.accessibilityIdentifier = "keyboard.panel.scroll"
         scroll.alwaysBounceVertical = true
         let content = UIStackView()
         content.axis = .vertical
@@ -701,14 +783,20 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
             button = makeButton(title: String(character), special: false)
             if page == .letters, character.isLetter {
                 letterButtons[character] = button
-                if let variants = accents[character] {
-                    button.menu = UIMenu(children: variants.map { variant in
-                        UIAction(title: String(variant)) { [weak self] _ in self?.press(.character(variant)) }
-                    })
+                var variants: [(Character, KeyboardKey)] = []
+                if let corner = cornerSymbol(for: character) {
+                    variants.append((corner, .literal(corner)))
+                    decorateCorner(corner, on: button)
                 }
+                variants += (accents[character] ?? "").map { ($0, .character($0)) }
+                installAlternates(variants, on: button)
             }
         case .literal(let character):
             button = makeButton(title: String(character), special: false)
+            if page == .symbols, let alternate = Self.symbolAlternates[character] {
+                decorateCorner(alternate, on: button)
+                installAlternates([(alternate, .literal(alternate))], on: button)
+            }
         case .layer(let command):
             let target = studioKeymap?.layer(command.target).label ?? command.target
             button = makeButton(title: target, special: true)
@@ -741,10 +829,10 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
         case .space:
             button = makeButton(title: "space", special: true)
             button.accessibilityLabel = "Space"
-            button.accessibilityHint = "Drag horizontally to move the cursor"
-            let cursor = UIPanGestureRecognizer(target: self, action: #selector(trackCursor(_:)))
-            cursor.maximumNumberOfTouches = 1
-            button.addGestureRecognizer(cursor)
+            button.accessibilityHint = "Swipe left for period, right for comma, down to switch language, or up to pause learning. Use the trackpad to move the cursor."
+            let pull = UIPanGestureRecognizer(target: self, action: #selector(trackSpacePull(_:)))
+            pull.maximumNumberOfTouches = 1
+            button.addGestureRecognizer(pull)
             button.accessibilityCustomActions = [
                 UIAccessibilityCustomAction(name: "Move cursor left") { [weak self] _ in
                     self?.onCursorMove?(-1)
@@ -762,7 +850,7 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
             repeatDelete.minimumPressDuration = 0.38
             button.addGestureRecognizer(repeatDelete)
         case .enter:
-            button = makeButton(title: returnLabel, special: true)
+            button = makeButton(title: returnGlyph, special: true)
             button.accessibilityLabel = returnLabel
             returnButtons.append(button)
         case .globe:
@@ -776,6 +864,52 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
 
         button.addAction(UIAction { [weak self] _ in self?.press(key) }, for: .touchUpInside)
         return button
+    }
+
+    private var returnGlyph: String {
+        switch returnLabel {
+        case "Return": return "↵"
+        case "Search": return "⌕"
+        case "Next", "Continue": return "→"
+        case "Send": return "↑"
+        case "Done": return "✓"
+        default: return returnLabel
+        }
+    }
+
+    private func cornerSymbol(for character: Character) -> Character? {
+        for (row, letters) in letterLayout.rows.enumerated() {
+            if let index = Array(letters).firstIndex(of: character) { return Array(Self.cornerRows[row])[index] }
+        }
+        return nil
+    }
+
+    private func decorateCorner(_ alternate: Character, on button: UIButton) {
+        let label = UILabel()
+        label.text = String(alternate)
+        label.font = .monospacedSystemFont(ofSize: 9, weight: .medium)
+        label.textColor = skin.letterInk.withAlphaComponent(0.70)
+        label.isAccessibilityElement = false
+        label.isUserInteractionEnabled = false
+        label.translatesAutoresizingMaskIntoConstraints = false
+        button.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.topAnchor.constraint(equalTo: button.topAnchor, constant: 3),
+            label.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -4),
+        ])
+    }
+
+    private func installAlternates(_ variants: [(Character, KeyboardKey)], on button: UIButton) {
+        guard !variants.isEmpty else { return }
+        button.menu = UIMenu(children: variants.map { character, key in
+            UIAction(title: String(character)) { [weak self] _ in self?.press(key) }
+        })
+        button.accessibilityCustomActions = variants.map { character, key in
+            UIAccessibilityCustomAction(name: "Type " + String(character)) { [weak self] _ in
+                self?.press(key)
+                return true
+            }
+        }
     }
 
     private func makeButton(title: String, special: Bool) -> UIButton {
@@ -865,16 +999,50 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
         onCursorMove?(steps)
     }
 
+    @objc private func trackSpacePull(_ gesture: UIPanGestureRecognizer) {
+        guard gesture.state == .ended else { return }
+        let offset = gesture.translation(in: self)
+        switch SpacePull.release(x: offset.x, y: offset.y) {
+        case .tap: press(.space)
+        case .cancelled: break
+        case let action: onSpacePull?(action)
+        }
+    }
+
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard page == .letters else { return false }
+        if gestureRecognizer === multiFinger { return studioProfile?.multiGestures != false }
         let point = touch.location(in: keypad)
         if gestureRecognizer === holdRecognizer {
             pendingHold = momentaryKeys.first { $0.0.bounds.contains($0.0.convert(point, from: keypad)) }?.1
             return pendingHold != nil
         }
         if let studioKeymap, studioKeymap.layer(layers.active).id != studioKeymap.home.id { return false }
-        return letterButtons.values.contains {
-            $0.bounds.contains($0.convert(point, from: keypad))
+        let frames = letterButtons.values.map { $0.convert($0.bounds, to: keypad) }
+        return frames.contains {
+            $0.insetBy(dx: -2, dy: -3).contains(point)
+        }
+    }
+
+    @objc private func trackMultiFinger(_ input: MultiFingerRecognizer) {
+        guard input.state == .began, let gesture = input.gesture else { return }
+        let action: String?
+        switch gesture {
+        case .twoUp: action = studioProfile?.twoUp
+        case .twoDown: action = studioProfile?.twoDown
+        case .twoLeft: action = studioProfile?.twoLeft ?? "wordjump"
+        case .twoRight: action = studioProfile?.twoRight ?? "wordjump"
+        case .pinchIn: action = studioProfile?.pinchIn
+        case .pinchOut: action = studioProfile?.pinchOut
+        case .threeUp: action = studioProfile?.threeUp
+        case .threeDown: action = studioProfile?.threeDown
+        }
+        switch action {
+        case "wordjump": onMoveWord?(gesture.direction)
+        case "hidekb": inputModeTarget?.dismissKeyboard()
+        case "emoji": page = .emoji; buildRows()
+        case "tools": page = .toolsPanel; buildRows()
+        default: break
         }
     }
 
@@ -904,18 +1072,47 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
                 GlidePoint(x: Double(location.x - translation.x), y: Double(location.y - translation.y)),
                 point,
             ]
+            drawTrail()
         case .changed:
-            if glidePath.count < 256 { glidePath.append(point) }
+            if glidePath.count < 256 {
+                glidePath.append(point)
+                drawTrail()
+            }
         case .ended:
-            defer { glidePath.removeAll(keepingCapacity: true) }
-            guard hypot(translation.x, translation.y) >= 18 || glidePath.count >= 5 else { return }
+            defer { clearTrail() }
+            let path = glidePath + [point]
+            let visited = Set(path.compactMap { sample in
+                let location = CGPoint(x: sample.x, y: sample.y)
+                return letterButtons.first { _, button in
+                    button.bounds.contains(button.convert(location, from: keypad))
+                }?.key
+            })
+            let pitch = letterButtons.values.first?.bounds.width ?? 35
+            let length = zip(path, path.dropFirst()).reduce(0.0) { distance, pair in
+                distance + hypot(pair.1.x - pair.0.x, pair.1.y - pair.0.y)
+            }
+            guard visited.count >= 2, visited.count >= 3 || length >= pitch * 0.9 else { return }
             let centers = letterButtons.mapValues { button in
                 let center = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: keypad)
                 return GlidePoint(x: Double(center.x), y: Double(center.y))
             }
-            onGlide?(glidePath + [point], centers)
+            onGlide?(path, centers)
         default:
-            glidePath.removeAll(keepingCapacity: true)
+            clearTrail()
         }
+    }
+
+    private func drawTrail() {
+        guard let first = glidePath.first else { return }
+        let trace = UIBezierPath()
+        trace.move(to: CGPoint(x: first.x, y: first.y))
+        for point in glidePath.dropFirst() { trace.addLine(to: CGPoint(x: point.x, y: point.y)) }
+        glideTrail.strokeColor = accentColor.withAlphaComponent(0.8).cgColor
+        glideTrail.path = trace.cgPath
+    }
+
+    private func clearTrail() {
+        glidePath.removeAll(keepingCapacity: true)
+        glideTrail.path = nil
     }
 }

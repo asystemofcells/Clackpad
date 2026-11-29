@@ -127,6 +127,7 @@ private struct BundledClackpadPage: UIViewRepresentable {
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
         view.configuration.userContentController.removeScriptMessageHandler(forName: "clackpadPreviewReady")
         view.configuration.userContentController.removeScriptMessageHandler(forName: "clackpadApplyProfile")
+        view.configuration.userContentController.removeScriptMessageHandler(forName: "clackpadCultureRun")
         view.stopLoading()
     }
 
@@ -199,7 +200,9 @@ private struct BundledClackpadPage: UIViewRepresentable {
                 script = """
                   window.GameBridge = {
                     keyboardHtml: () => \(body),
-                    keyboardConfig: () => '{"vernacular":false,"vernacularPairs":false}'
+                    keyboardConfig: () => '{"vernacular":false,"vernacularPairs":false}',
+                    reportRun: (score, wpm, accuracy, seconds) =>
+                      window.webkit.messageHandlers.clackpadCultureRun.postMessage([score, wpm, accuracy, seconds])
                   };
                   (() => {
                     const ready = () => {
@@ -226,6 +229,7 @@ private struct BundledClackpadPage: UIViewRepresentable {
             ))
             view.configuration.userContentController.add(self, name: "clackpadPreviewReady")
             view.configuration.userContentController.add(self, name: "clackpadApplyProfile")
+            if page == .culture { view.configuration.userContentController.add(self, name: "clackpadCultureRun") }
             view.configuration.userContentController.addUserScript(WKUserScript(source: """
                 (() => {
                   const announce = () => {
@@ -345,6 +349,11 @@ private struct BundledClackpadPage: UIViewRepresentable {
                   origin.resolvingSymlinksInPath() == pageURL else { return }
             if message.name == "clackpadPreviewReady", message.body as? Bool == true {
                 message.webView?.accessibilityIdentifier = page == .studio ? "StudioPreviewReady" : "CultureKeyboardReady"
+            }
+            if page == .culture, message.name == "clackpadCultureRun", let values = message.body as? [Int],
+               values.count == 4, values.allSatisfy({ $0 >= 0 }), values[2] <= 100, values[3] <= 86_400 {
+                AnalyticsStorage.recordTest(.init(kind: "Culture", netWPM: Double(values[1]), accuracy: Double(values[2]),
+                                                  seconds: Double(values[3]), score: values[0]))
             }
             if page == .studio, message.name == "clackpadApplyProfile", let values = message.body as? [String: Any] {
                 do {

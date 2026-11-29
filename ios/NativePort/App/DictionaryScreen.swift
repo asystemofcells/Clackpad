@@ -88,7 +88,10 @@ struct DictionaryScreen: View {
             }.value
             guard !Task.isCancelled else { return }
             (entry, diagrams) = value
-            if let entry { wordbook.record(entry.headword, language: selected) }
+            if let entry {
+                wordbook.record(entry.headword, language: selected)
+                AnalyticsStorage.recordLookup(entry.headword)
+            }
             isLoading = false
         }
     }

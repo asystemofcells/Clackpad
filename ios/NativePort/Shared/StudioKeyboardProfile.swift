@@ -29,6 +29,15 @@ struct StudioKeyboardProfile: Codable, Equatable {
     let inlineCalculator: Bool?
     let continueLists: Bool?
     let autoIndent: Bool?
+    let multiGestures: Bool?
+    let twoUp: String?
+    let twoDown: String?
+    let twoLeft: String?
+    let twoRight: String?
+    let pinchIn: String?
+    let pinchOut: String?
+    let threeUp: String?
+    let threeDown: String?
 
     private static let groupIdentifier = "group.xyz.mdhv.clackpad.ios"
 
@@ -61,6 +70,15 @@ struct StudioKeyboardProfile: Codable, Equatable {
         case inlineCalculator = "inline_calc"
         case continueLists = "list_continue"
         case autoIndent = "auto_indent"
+        case multiGestures = "multi_gestures"
+        case twoUp = "gest_2up"
+        case twoDown = "gest_2down"
+        case twoLeft = "gest_2left"
+        case twoRight = "gest_2right"
+        case pinchIn = "gest_pinch_in"
+        case pinchOut = "gest_pinch_out"
+        case threeUp = "gest_3up"
+        case threeDown = "gest_3down"
     }
 
     private struct ProfileUnavailable: Error {}

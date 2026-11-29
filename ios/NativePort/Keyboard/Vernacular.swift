@@ -1,5 +1,50 @@
 import Foundation
 
+enum LearningScope: String, CaseIterable {
+    case general = "General", work = "Work", personal = "Personal"
+}
+
+struct LearnedPhrases {
+    private static let limit = 2_000
+    private(set) var counts: [String: Int]
+
+    init(counts: [String: Int] = [:]) {
+        self.counts = Self.bounded(counts.filter { entry in
+            let parts = entry.key.split(separator: " ")
+            return parts.count == 2 && parts.allSatisfy { Vernacular.accepts(String($0)) }
+                && (1...999).contains(entry.value)
+        })
+    }
+
+    mutating func observe(_ first: String, _ second: String) {
+        guard Vernacular.accepts(first), Vernacular.accepts(second) else { return }
+        let key = first + " " + second
+        counts[key] = min((counts[key] ?? 0) + 1, 999)
+        if counts.count > Self.limit { counts = Self.bounded(counts) }
+    }
+
+    func continuations(after first: String, prefix: String, fallback: Self, limit: Int) -> [String] {
+        let start = first + " "
+        let possible = Set(counts.keys).union(fallback.counts.keys)
+        return possible.compactMap { key -> (word: String, score: Int)? in
+            guard key.hasPrefix(start) else { return nil }
+            let tail = String(key.dropFirst(start.count))
+            let personal = counts[key] ?? 0
+            let general = fallback.counts[key] ?? 0
+            guard max(personal, general) >= 3, tail.hasPrefix(prefix), tail != prefix else { return nil }
+            return (tail, personal * 3 + general)
+        }.sorted { $0.score == $1.score ? $0.word < $1.word : $0.score > $1.score }
+            .prefix(limit).map(\.word)
+    }
+
+    private static func bounded(_ source: [String: Int]) -> [String: Int] {
+        guard source.count > limit else { return source }
+        return Dictionary(uniqueKeysWithValues: source.map { ($0.key, $0.value) }.sorted {
+            $0.1 == $1.1 ? $0.0 < $1.0 : $0.1 > $1.1
+        }.prefix(limit))
+    }
+}
+
 struct Vernacular {
     private static let threshold = 3
     private static let capacity = 1_200

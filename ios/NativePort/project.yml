@@ -66,6 +66,7 @@ targets:
       - Shared/StudioKeyboardProfile.swift
       - Shared/ClipboardShelf.swift
       - Shared/KeyboardExtensions.swift
+      - Shared/TypingAnalytics.swift
       - path: ../Resources
         buildPhase: resources
       - path: ../../clackpad/app/src/main/assets/dicts
@@ -132,12 +133,15 @@ targets:
     platform: iOS
     sources:
       - Tests
+      - App/AnalyticsDocument.swift
       - App/ExtensionInstaller.swift
       - App/JotpadStore.swift
       - App/JotpadVault.swift
       - App/VaultArchive.swift
       - Keyboard/KeyboardActivity.swift
       - Keyboard/Vernacular.swift
+      - Keyboard/SpacePull.swift
+      - Shared/TypingAnalytics.swift
       - Shared/JotpadInbox.swift
       - Shared/KeyboardExtensions.swift
     settings:

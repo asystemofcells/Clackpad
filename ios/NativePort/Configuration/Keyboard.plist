@@ -19,7 +19,7 @@
       <key>IsASCIICapable</key><true/>
       <key>PrimaryLanguage</key><string>en-US</string>
       <key>PrefersRightToLeft</key><false/>
-      <key>RequestsOpenAccess</key><false/>
+      <key>RequestsOpenAccess</key><true/>
     </dict>
   </dict>
 </dict>

@@ -2,6 +2,125 @@ import XCTest
 
 @MainActor
 final class ClackpadSimulatorTests: XCTestCase {
+    func testAndroidPortraitGridAndSpacePulls() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let field = useClackpad(in: app)
+        let keyA = app.buttons.matching(NSPredicate(format: "label ==[c] %@", "a")).firstMatch
+        let keyV = app.buttons.matching(NSPredicate(format: "label ==[c] %@", "v")).firstMatch
+        let keyB = app.buttons.matching(NSPredicate(format: "label ==[c] %@", "b")).firstMatch
+        let delete = app.buttons["Delete"]
+        let space = app.buttons["Space"]
+        let enter = app.buttons["Return"]
+        XCTAssertEqual(keyA.frame.midY, delete.frame.midY, accuracy: 2)
+        XCTAssertEqual(space.frame.midY, enter.frame.midY, accuracy: 2)
+        XCTAssertLessThan(keyV.frame.midX, space.frame.midX)
+        XCTAssertLessThan(space.frame.midX, keyB.frame.midX)
+        let proof = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        proof.name = "Clackpad Android portrait layout on iPhone"
+        proof.lifetime = .keepAlways
+        add(proof)
+
+        tap("a", in: app)
+        let center = space.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        center.press(forDuration: 0.05, thenDragTo: center.withOffset(CGVector(dx: 50, dy: 0)))
+        assertText("a,", in: field)
+        tap("b", in: app)
+        center.press(forDuration: 0.05, thenDragTo: center.withOffset(CGVector(dx: -50, dy: 0)))
+        assertText("a,b.", in: field)
+    }
+
+    func testPhrasesStayInTheSelectedLearningProfile() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let field = useClackpad(in: app)
+        func tools() {
+            app.buttons["Keyboard tools"].tap()
+            app.buttons["Phrase learning and profiles"].tap()
+        }
+        func select(_ label: String) {
+            let button = app.buttons[label].firstMatch
+            XCTAssertTrue(button.isHittable, app.debugDescription)
+            if !button.isSelected { button.tap() }
+        }
+        tools()
+        select("Learn phrases")
+        select("Learning profile: Work")
+        app.buttons["Letters"].tap()
+        func enter(_ word: String) {
+            for letter in word { tap(String(letter), in: app) }
+            app.buttons["Space"].tap()
+        }
+        for _ in 0..<3 {
+            enter("tea")
+            enter("mug")
+        }
+        enter("tea")
+        let continuation = app.buttons.matching(NSPredicate(format: "label ==[c] %@", "mug")).firstMatch
+        XCTAssertTrue(continuation.waitForExistence(timeout: 8))
+        let proof = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        proof.name = "Clackpad phrase suggestion on iPhone"
+        proof.lifetime = .keepAlways
+        add(proof)
+        continuation.tap()
+        assertText(String(repeating: "tea mug ", count: 4), in: field)
+        tools()
+        select("Learning profile: Personal")
+        app.buttons["Letters"].tap()
+        enter("tea")
+        XCTAssertFalse(continuation.exists)
+        tools()
+        let option = app.buttons["Learn phrases"].firstMatch
+        if option.isSelected { option.tap() }
+    }
+
+    func testAnalyticsShowsKeyboardActivityAndPeriodFilters() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        enableKeyboard(fullAccess: true)
+        app.activate()
+        openAnalytics(in: app)
+        let enable = app.buttons["Turn on analytics"]
+        if enable.exists { enable.tap() }
+        XCTAssertTrue(app.buttons["30 days"].waitForExistence(timeout: 10))
+        func wordCount() -> Int {
+            let chip = app.descendants(matching: .any)["analytics.kpi.Words"].firstMatch
+            return Int(chip.label.filter(\.isNumber)) ?? 0
+        }
+        let initialCount = wordCount()
+        app.navigationBars.buttons.firstMatch.tap()
+        app.launch()
+        let field = useClackpad(in: app)
+        for letter in "analytics" { tap(String(letter), in: app) }
+        app.buttons["Space"].tap()
+        assertText("analytics ", in: field)
+        app.buttons["Done"].tap()
+        openAnalytics(in: app)
+        let noActivity = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@",
+                                                                "To see keyboard activity here")).firstMatch
+        if noActivity.exists { app.swipeDown() }
+        let chip = app.descendants(matching: .any)["analytics.kpi.Words"].firstMatch
+        let increased = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label MATCHES %@",
+            NSRegularExpression.escapedPattern(for: (initialCount + 1).formatted()) + "[, ]+Words"), object: chip)
+        XCTAssertEqual(XCTWaiter.wait(for: [increased], timeout: 10), .completed, app.debugDescription)
+        app.buttons["30 days"].tap()
+        XCTAssertTrue(app.buttons["30 days"].isSelected)
+        let proof = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        proof.name = "Clackpad Analytics dashboard on iPhone"
+        proof.lifetime = .keepAlways
+        add(proof)
+    }
+
+    private func openAnalytics(in app: XCUIApplication) {
+        let dashboard = app.buttons["Analytics & Trends"]
+        for _ in 0..<4 where !dashboard.isHittable { app.swipeUp() }
+        XCTAssertTrue(dashboard.isHittable, app.debugDescription)
+        dashboard.tap()
+    }
+
     func testKeyboardEditsTextAndInsertsEmoji() {
         continueAfterFailure = false
         executionTimeAllowance = 420
@@ -410,7 +529,7 @@ final class ClackpadSimulatorTests: XCTestCase {
         return field
     }
 
-    private func enableKeyboard() {
+    private func enableKeyboard(fullAccess: Bool = false) {
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         settings.launch()
         let general = settings.buttons["com.apple.settings.general"]
@@ -437,6 +556,18 @@ final class ClackpadSimulatorTests: XCTestCase {
             let clackpad = settings.cells["xyz.mdhv.clackpad.ios"].firstMatch
             XCTAssertTrue(clackpad.waitForExistence(timeout: 12))
             clackpad.tap()
+        }
+        if fullAccess {
+            XCTAssertTrue(enabled.waitForExistence(timeout: 10), settings.debugDescription)
+            enabled.tap()
+            let access = settings.switches["Allow Full Access"].firstMatch
+            XCTAssertTrue(access.waitForExistence(timeout: 10), settings.debugDescription)
+            if access.value as? String != "1" {
+                access.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+                let allow = settings.alerts.buttons["Allow"]
+                XCTAssertTrue(allow.waitForExistence(timeout: 10), settings.debugDescription)
+                allow.tap()
+            }
         }
     }
 

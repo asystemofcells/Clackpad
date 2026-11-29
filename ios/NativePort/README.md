@@ -40,15 +40,24 @@ hold-to-delete, English completions, autocorrect, contraction and casing fixes,
 double-space punctuation, bracket and quote pairing, glide typing, inline
 calculation and unit conversion, list continuation, and auto-indent. The tools
 row opens emoji and the clipboard shelf, moves the caret, and offers layouts,
-colors, and eleven bundled second-language lists. Hold a letter for accented
-variants. Drag horizontally on the optical trackpad or space bar to move the
-text cursor. At landscape widths, the rows split around a compact editing console.
+colors, and eleven bundled second-language lists. The Android portrait grid
+puts Backspace beside the second letter row and Space and Return on the third.
+The symbol board uses the same grid plus a number strip. Hold a letter for its
+corner symbol or accented variants. Move the cursor with the optical trackpad.
+Swipe Space left for a period, right for a comma, down to switch the second
+language, or up to pause or resume learning and analytics in the current field.
+Two-finger horizontal swipes move by word. Compatible Studio multi-finger
+assignments can also open emoji or tools, or dismiss the keyboard. At landscape
+widths, the rows split around a compact editing console.
 
-Keyboard tools offers opt-in typing activity and Vernacular learning. An
-unknown word that survives three space boundaries enters the suggestion list
-and is protected from autocorrection. The keyboard stores word counts by
-second language and saves activity counts in its own sandbox. The activity
-panel shows the last seven days and can clear either store independently.
+Keyboard tools offers opt-in typing activity, Vernacular word learning, and
+phrase learning. An unknown word that survives three space boundaries enters
+the suggestion list and is protected from autocorrection. A two-word phrase
+typed three times can suggest its second word before you begin typing it.
+General, Work, and Personal learning profiles store separate histories by
+second language. Choose the profile in Keyboard tools for the current field.
+iOS's text proxy supplies a document identifier, so profile selection is manual.
+The local activity panel shows the last seven days with Full Access off.
 
 ## Companion tools
 
@@ -85,6 +94,14 @@ panel shows the last seven days and can clear either store independently.
   finished scores on the device. **Writing Tools** offers proofreading,
   rewriting, summarizing, completion, and translation on devices with an
   available Apple Intelligence on-device model.
+- **Analytics & Trends** is off by default. It summarizes typing speed, sessions,
+  corrections, lookups, languages, test and game results, learning profiles,
+  and timesaving actions over 7, 30, or 90 days. Optional word-level data powers
+  rankings, the word graph, and frequent-word suggestions. Export JSON or CSV
+  to Files, delete word-level data, or delete everything from the dashboard.
+  Live keyboard statistics use the local App Group and require **Allow Full
+  Access** for Clackpad in iOS Settings. The extension uses no network services.
+  The separate activity panel and keyboard learning work with Full Access off.
 - **Extension Studio** uses the bundled Android SDK for editing, validating,
   importing, and exporting extension packages. **Installed Extensions** lets
   you add permissionless text actions from a `.cpx` file and run them from
@@ -93,11 +110,11 @@ panel shows the last seven days and can clear either store independently.
 ## Remaining differences
 
 The native keyboard uses the Android material palette with iOS rendering.
-Remaining parity includes exact keycap geometry, extended layout and gesture
-settings, Vernacular phrase and per-app behavior,
+Remaining differences include exact keycap sizes and material details, some
+gesture actions, automatic app identification for learning and analytics,
 keyboard-side clipboard capture and notes, direct rich-content insertion,
-the full Analytics dashboard, and extension capabilities beyond local text
-insertion. Writing Tools runs in the companion app. Ctrl and Alt grid
+and extension capabilities beyond local text insertion. Analytics summarizes
+manual learning profiles. Writing Tools runs in the companion app. Ctrl and Alt grid
 actions, the Android floating overlay, dictation, and system-wide pointer
 injection require different iOS workflows. iOS supplies its own keyboard for
 secure and certain phone fields.

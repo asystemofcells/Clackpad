@@ -10,6 +10,9 @@ final class KeyboardController: UIInputViewController {
     private var protectedWords: Set<String> = []
     private var dictionary: Set<String> = []
     private let personalization = KeyboardPersonalization()
+    private let analytics = KeyboardAnalytics()
+    private var lastCorrection: (typed: String, inserted: String, word: String)?
+    private var revertedWord: String?
     private var prioritySuggestions: Suggest?
     private var context: KeyboardContext?
     private var candidates: [String] = []
@@ -41,8 +44,26 @@ final class KeyboardController: UIInputViewController {
         surface.onKey = { [weak self] in self?.press($0) }
         surface.onSuggestion = { [weak self] in self?.chooseSuggestion($0) }
         surface.onCursorMove = { [weak self] in self?.moveCursor(by: $0) }
+        surface.onMoveWord = { [weak self] in self?.moveByWord($0) }
         surface.onGlide = { [weak self] in self?.decodeGlide(path: $0, centers: $1) }
         surface.onPaste = { [weak self] in self?.paste($0) }
+        surface.onShortcut = { [weak self] title in
+            guard let self, self.canMeasure else { return }
+            self.analytics.shortcut(title)
+        }
+        surface.onSpacePull = { [weak self] in self?.performSpacePull($0) }
+        surface.onPhrases = { [weak self] enabled in
+            self?.personalization.learnsPhrases = enabled
+            self?.updatePersonalization()
+            self?.refreshSuggestions()
+        }
+        surface.onLearningScope = { [weak self] scope in
+            self?.personalization.changeScope(scope)
+            self?.analytics.setScope(scope)
+            self?.updatePersonalization()
+            self?.refreshSuggestions()
+        }
+        surface.onPauseLearning = { [weak self] in self?.togglePauseLearning() }
         surface.onLearnWords = { [weak self] enabled in
             self?.personalization.learnsWords = enabled
             self?.updatePersonalization()
@@ -61,16 +82,19 @@ final class KeyboardController: UIInputViewController {
         surface.activitySummary = { [weak self] in self?.personalization.activity.summary ?? [] }
         surface.onLanguage = { [weak self] language in
             UserDefaults.standard.set(language.rawValue, forKey: "secondLanguage")
+            if language != .off { UserDefaults.standard.set(language.rawValue, forKey: "lastSecondLanguage") }
             self?.loadLexicon(language)
         }
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        analytics.updateAccess(hasFullAccess, immediately: true)
         let profile = StudioKeyboardProfile.load()
         if let choice = profile?.secondLanguage, choice != studioProfile?.secondLanguage,
            let language = KeyboardLexicon.Language(rawValue: choice) {
             UserDefaults.standard.set(language.rawValue, forKey: "secondLanguage")
+            if language != .off { UserDefaults.standard.set(language.rawValue, forKey: "lastSecondLanguage") }
         }
         studioProfile = profile
         surface.applyStudioProfile(studioProfile)
@@ -114,6 +138,7 @@ final class KeyboardController: UIInputViewController {
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         personalization.endSession()
+        analytics.endSession()
         surface.stopRepeatingDelete()
         surface.resetLayers()
         clearTyping()
@@ -159,15 +184,24 @@ final class KeyboardController: UIInputViewController {
         let current = readContext()
         guard context != current else { return }
         if context?.document != current?.document {
+            analytics.updateAccess(hasFullAccess)
             capsLocked = false
             surface.resetLayers()
+            personalization.changeScope(.general)
+            personalization.paused = false
+            analytics.setScope(.general)
+            updatePersonalization()
         }
         personalization.endSession()
+        analytics.stopBurst()
         clearTyping()
         context = current
     }
 
     private func clearTyping() {
+        personalization.resetChain()
+        lastCorrection = nil
+        revertedWord = nil
         glideGeneration += 1
         engine?.reset(atSentenceStart: false)
         shiftOverride = nil
@@ -200,9 +234,40 @@ final class KeyboardController: UIInputViewController {
         allowsLanguageTools && (textDocumentProxy.textContentType?.rawValue ?? "").isEmpty
     }
 
+    private var canMeasure: Bool { allowsPersonalization && !personalization.paused }
+
     private func updatePersonalization() {
         surface.configurePersonalization(learnsWords: personalization.learnsWords,
                                         measuresActivity: personalization.measuresActivity)
+        surface.configurePhrases(enabled: personalization.learnsPhrases, scope: personalization.scope,
+                                 paused: personalization.paused)
+    }
+
+    private func togglePauseLearning() {
+        personalization.paused.toggle()
+        personalization.resetChain()
+        analytics.endSession()
+        updatePersonalization()
+        refreshSuggestions()
+    }
+
+    private func performSpacePull(_ action: SpacePull) {
+        switch action {
+        case .comma: press(.literal(","))
+        case .period: press(.literal("."))
+        case .learning: togglePauseLearning()
+        case .language:
+            let defaults = UserDefaults.standard
+            let current = defaults.string(forKey: "secondLanguage") ?? "off"
+            if current != "off" {
+                defaults.set(current, forKey: "lastSecondLanguage")
+                surface.onLanguage?(.off)
+            } else if let code = defaults.string(forKey: "lastSecondLanguage"),
+                      let language = KeyboardLexicon.Language(rawValue: code) {
+                surface.onLanguage?(language)
+            }
+        default: break
+        }
     }
 
     private func configureEngine() {
@@ -267,10 +332,22 @@ final class KeyboardController: UIInputViewController {
     private func press(_ key: KeyboardKey) {
         syncContext()
         guard context != nil else { return }
+        if key != .delete, key != .shift { lastCorrection = nil }
         if allowsPersonalization {
             switch key {
-            case .character, .literal, .space, .enter: personalization.key(1)
-            case .delete: personalization.key(-1)
+            case .character(let character), .literal(let character):
+                personalization.key(1)
+                if canMeasure {
+                    if character.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation || $0.value == 0xFE0F }) {
+                        analytics.emoji(String(character))
+                    } else { analytics.key(1) }
+                }
+            case .space, .enter:
+                personalization.key(1)
+                if canMeasure { analytics.key(1) }
+            case .delete:
+                personalization.key(-1)
+                if canMeasure, lastCorrection == nil { analytics.key(-1) }
             default: break
             }
         }
@@ -336,6 +413,17 @@ final class KeyboardController: UIInputViewController {
     }
 
     private func deleteKey() {
+        if let correction = lastCorrection, context?.before?.hasSuffix(correction.inserted) == true,
+           context?.atWordEnd == true {
+            clearTyping()
+            replaceTrailing(correction.inserted.count, with: correction.typed)
+            for character in correction.typed { _ = engine?.onCharacter(character) }
+            revertedWord = correction.typed.lowercased()
+            if canMeasure { analytics.correction(typed: correction.typed, final: correction.word, reversed: true) }
+            return
+        }
+        lastCorrection = nil
+        if context?.before?.last?.isWhitespace != false { personalization.resetChain() }
         if allowsAutoPair, let context, AutoPair.canDeleteEmptyPair(in: context) {
             clearTyping()
             editDocument { proxy in
@@ -395,17 +483,57 @@ final class KeyboardController: UIInputViewController {
         if matchingText, !word.isEmpty, word != " ", allowsPersonalization {
             personalization.recordWord()
         }
-        let vernacularProtected = allowsPersonalization && personalization.learnsWords && personalization.vernacular.protects(word)
+        let vernacularProtected = allowsPersonalization && !personalization.paused
+            && personalization.learnsWords && personalization.vernacular.protects(word)
+        var committed = word
+        let wasReverted = revertedWord == word
+        revertedWord = nil
         if case .replace(let count, let text) = edit, count == expected.count, matchingText,
-           !protectedWords.contains(word), !vernacularProtected {
+           !protectedWords.contains(word), !vernacularProtected, !wasReverted {
             replaceTrailing(count, with: text)
+            personalization.resetChain()
+            if expected != " ", let corrected = text.split(whereSeparator: { !$0.isLetter && $0 != "'" && $0 != "’" }).first {
+                committed = String(corrected)
+                if let original = TypingAnalytics.word(word), let replacement = TypingAnalytics.word(committed),
+                   original != replacement {
+                    lastCorrection = (expected, text, committed)
+                    if canMeasure { analytics.correction(typed: expected, final: committed) }
+                }
+            }
         } else {
             editDocument { $0.insertText(fallback) }
             if boundary == " ", matchingText, allowsPersonalization {
+                let learnedBefore = personalization.vernacular.protects(word)
                 personalization.observe(word, dictionary: dictionary)
+                if canMeasure, !learnedBefore, personalization.vernacular.protects(word) { analytics.learned(word) }
+                personalization.finishPhrase(word, continues: true)
+            } else {
+                personalization.resetChain()
             }
         }
+        if canMeasure, matchingText, !wasReverted {
+            analytics.word(committed, language: analyticsLanguage(committed))
+        }
         shiftOverride = nil
+    }
+
+    private func analyticsLanguage(_ word: String) -> String {
+        for scalar in word.unicodeScalars {
+            switch scalar.value {
+            case 0x0900...0x097F: return "Devanagari"
+            case 0x0600...0x06FF: return "Arabic script"
+            case 0x3040...0x30FF: return "Japanese"
+            case 0x4E00...0x9FFF: return "Han"
+            case 0xAC00...0xD7AF: return "Korean"
+            case 0x0400...0x052F: return "Cyrillic"
+            default: continue
+            }
+        }
+        if lexicon?.language != .off, let language = lexicon?.language,
+           let words = prioritySuggestions, words.suggest(prefix: word.lowercased(), max: 1).first == word.lowercased() {
+            return language.title
+        }
+        return dictionary.contains(word.lowercased()) ? "English" : "Unrecognised"
     }
 
     private func editorAction(for boundary: Character) -> EditorActions.Edit? {
@@ -434,18 +562,25 @@ final class KeyboardController: UIInputViewController {
            let engine, !engine.currentWord.isEmpty,
            context.endsWithWholeWord(engine.currentWord) {
             var words: [String] = []
-            if allowsPersonalization, personalization.learnsWords {
-                words = personalization.vernacular.completions(for: engine.currentWord, limit: 3)
+            if allowsPersonalization, !personalization.paused {
+                let phrases = personalization.continuations(prefix: engine.currentWord)
+                let learned = personalization.learnsWords
+                    ? personalization.vernacular.completions(for: engine.currentWord, limit: 3) : []
+                words = (phrases + learned.filter { !phrases.contains($0) }).prefix(3)
                     .map { Suggest.matchCase(typed: engine.currentWord, word: $0) }
             }
             let priority = prioritySuggestions?.suggest(prefix: engine.currentWord, max: 3) ?? []
-            for candidate in priority + engine.candidates(max: 3) where words.count < 3 {
+            let frequent = canMeasure ? analytics.suggestions(prefix: engine.currentWord) : []
+            for candidate in frequent + priority + engine.candidates(max: 3) where words.count < 3 {
                 if !words.contains(where: { $0.caseInsensitiveCompare(candidate) == .orderedSame }) {
                     words.append(candidate)
                 }
             }
             candidates = capsLocked || textDocumentProxy.autocapitalizationType == .allCharacters
                 ? words.map { $0.uppercased() } : words
+        } else if allowsPersonalization, let context, context.atWordEnd, context.before?.last == " " {
+            candidates = personalization.continuations(prefix: "")
+                .map { capsLocked ? $0.uppercased() : $0 }
         } else {
             candidates = []
         }
@@ -456,17 +591,35 @@ final class KeyboardController: UIInputViewController {
         syncContext()
         guard allowsLanguageTools, candidates.contains(word),
               let context, context.atWordEnd,
-              let prefix = engine?.currentWord, context.endsWithWholeWord(prefix) else { return }
+              let prefix = engine?.currentWord,
+              (prefix.isEmpty ? context.before?.last == " " : context.endsWithWholeWord(prefix)) else { return }
         clearTyping()
         replaceTrailing(prefix.count, with: word + " ")
+        if canMeasure { analytics.suggestion(word: word, prefixLength: prefix.count, language: analyticsLanguage(word)) }
+        if allowsPersonalization {
+            personalization.finishPhrase(word.lowercased(), continues: true, learn: false)
+        }
         updateSurface()
+        refreshSuggestions()
     }
 
     private func moveCursor(by offset: Int) {
         personalization.endSession()
+        analytics.stopBurst()
         clearTyping()
         editDocument { $0.adjustTextPosition(byCharacterOffset: offset) }
         updateSurface()
+    }
+
+    private func moveByWord(_ direction: Int) {
+        guard textDocumentProxy.isSecureTextEntry != true else { return }
+        let text: [Character]
+        if direction < 0 { text = Array((textDocumentProxy.documentContextBeforeInput ?? "").suffix(128).reversed()) }
+        else { text = Array((textDocumentProxy.documentContextAfterInput ?? "").prefix(128)) }
+        func isWord(_ character: Character) -> Bool { character.isLetter || character.isNumber || character == "'" }
+        let leading = text.prefix { !isWord($0) }.count
+        let word = text.dropFirst(leading).prefix(while: isWord).count
+        if leading + word > 0 { moveCursor(by: direction * (leading + word)) }
     }
 
     private func paste(_ text: String) {
@@ -495,6 +648,8 @@ final class KeyboardController: UIInputViewController {
                     : capitalize ? best.prefix(1).uppercased() + best.dropFirst() : best
                 self.clearTyping()
                 self.editDocument { $0.insertText(text + " ") }
+                if self.canMeasure { self.analytics.word(text, language: self.analyticsLanguage(text)) }
+                self.refreshSuggestions()
                 self.updateSurface()
             }
         }

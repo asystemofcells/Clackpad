@@ -74,7 +74,7 @@ private struct SetupView: View {
 
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Try it here").font(.headline)
-                        Text("Tap the practice field, then use the globe key to switch to Clackpad. Drag on the space bar to move the cursor.")
+                        Text("Tap the practice field, then use the globe key to switch to Clackpad. Drag on the optical trackpad to move the cursor.")
                         TextEditor(text: $practiceText)
                             .focused($practicing)
                             .frame(minHeight: 100)
@@ -115,6 +115,9 @@ private struct SetupView: View {
                         }
                         NavigationLink(destination: InstalledExtensionsScreen()) {
                             Label("Installed Extensions", systemImage: "puzzlepiece")
+                        }
+                        NavigationLink(destination: AnalyticsScreen()) {
+                            Label("Analytics & Trends", systemImage: "chart.bar.xaxis")
                         }
                         NavigationLink(destination: NoticesView()) {
                             Label("Licences and attribution", systemImage: "info.circle")

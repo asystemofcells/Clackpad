@@ -92,6 +92,8 @@ struct TypingTestScreen: View {
         let completed = TypingResult(prompt: prompt, typed: current, elapsed: now - start)
         result = completed
         typing = false
+        AnalyticsStorage.recordTest(.init(kind: "Speed test", netWPM: completed.net,
+                                          accuracy: completed.accuracy, seconds: completed.seconds, score: nil))
         if remember {
             history.insert(completed, at: 0)
             if history.count > 100 { history.removeLast() }
