@@ -17,12 +17,24 @@ targets:
     platform: iOS
     sources:
       - App
+      - Shared
       - path: ../../NOTICE.md
+        buildPhase: resources
+      - path: ../../web-config
+        type: folder
+        buildPhase: resources
+      - path: ../../clackpad/app/src/main/assets/keyboard.html
+        buildPhase: resources
+      - path: ../../clackpad/app/src/main/assets/game.html
+        buildPhase: resources
+      - path: ../../clackpad/app/src/main/assets/defs
+        type: folder
         buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.clackpad.ios
         INFOPLIST_FILE: Configuration/App.plist
+        CODE_SIGN_ENTITLEMENTS: Configuration/KeyboardProfile.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     dependencies:
       - target: ClackpadKeyboard
@@ -32,19 +44,37 @@ targets:
     platform: iOS
     sources:
       - Keyboard
+      - Shared
       - path: ../Resources
         buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.clackpad.ios.keyboard
         INFOPLIST_FILE: Configuration/Keyboard.plist
+        CODE_SIGN_ENTITLEMENTS: Configuration/KeyboardProfile.entitlements
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
     dependencies:
       - package: ClackpadCore
         product: ClackpadCore
+  ClackpadSimulatorTests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - UITests
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: xyz.mdhv.clackpad.ios.simulatortests
+        TEST_TARGET_NAME: Clackpad
+    dependencies:
+      - target: Clackpad
 schemes:
   Clackpad:
     build:
       targets:
         Clackpad: all
+    test:
+      targets:
+        - ClackpadSimulatorTests

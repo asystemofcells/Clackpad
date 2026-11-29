@@ -14,6 +14,7 @@ final class KeyboardController: UIInputViewController {
     private var capsLocked = false
     private var lastShiftTime: TimeInterval?
     private var numberLayout = NumberLayout.off
+    private var studioProfile: StudioKeyboardProfile?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -50,6 +51,7 @@ final class KeyboardController: UIInputViewController {
             let loadedEngine = engine
             DispatchQueue.main.async {
                 self?.engine = loadedEngine
+                self?.configureEngine()
                 self?.refreshSuggestions()
             }
         }
@@ -57,6 +59,9 @@ final class KeyboardController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        studioProfile = StudioKeyboardProfile.load()
+        surface.applyStudioProfile(studioProfile)
+        configureEngine()
         context = nil
         syncContext()
         updateSurface()
@@ -141,7 +146,15 @@ final class KeyboardController: UIInputViewController {
         }
     }
 
+    private func configureEngine() {
+        engine?.autocorrectEnabled = studioProfile?.autocorrection ?? true
+        engine?.doubleSpacePeriodEnabled = studioProfile?.doubleSpace ?? true
+        let strength = studioProfile?.correctionStrength ?? "balanced"
+        engine?.acStrength = ["gentle", "balanced", "aggressive"].contains(strength) ? strength : "balanced"
+    }
+
     private var automaticShift: Bool {
+        guard studioProfile?.autocapitalization != false else { return false }
         let proxy = textDocumentProxy
         guard numberLayout == .off, proxy.isSecureTextEntry != true else { return false }
         switch proxy.autocapitalizationType {
@@ -207,12 +220,7 @@ final class KeyboardController: UIInputViewController {
             case .enter:
                 typeBoundary("\n")
             case .delete:
-                if context?.hasSelection == true {
-                    clearTyping()
-                } else {
-                    engine?.onBackspaceWithinWord()
-                }
-                editDocument { $0.deleteBackward() }
+                deleteKey()
             default:
                 break
             }
@@ -254,7 +262,42 @@ final class KeyboardController: UIInputViewController {
         shiftOverride = nil
     }
 
+    private var allowsAutoPair: Bool {
+        studioProfile?.autoPair != false && numberLayout == .off && textDocumentProxy.isSecureTextEntry != true
+    }
+
+    private func deleteKey() {
+        if allowsAutoPair, let context, AutoPair.canDeleteEmptyPair(in: context) {
+            clearTyping()
+            editDocument { proxy in
+                proxy.adjustTextPosition(byCharacterOffset: 1)
+                proxy.deleteBackward()
+                proxy.deleteBackward()
+            }
+        } else {
+            if context?.hasSelection == true {
+                clearTyping()
+            } else {
+                engine?.onBackspaceWithinWord()
+            }
+            editDocument { $0.deleteBackward() }
+        }
+    }
+
     private func typeBoundary(_ boundary: Character) {
+        if allowsAutoPair, let context, let edit = AutoPair.edit(for: boundary, in: context) {
+            clearTyping()
+            editDocument { proxy in
+                switch edit {
+                case .insert(let pair):
+                    proxy.insertText(pair)
+                    proxy.adjustTextPosition(byCharacterOffset: -1)
+                case .stepOver:
+                    proxy.adjustTextPosition(byCharacterOffset: 1)
+                }
+            }
+            return
+        }
         let fallback = String(boundary)
         guard allowsLanguageTools, var engine, let context, context.atWordEnd else {
             clearTyping()

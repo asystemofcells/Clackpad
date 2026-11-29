@@ -2,8 +2,9 @@
 
 This project builds a native containing app and a system keyboard extension for
 iOS and iPadOS 15 or later. It uses the Swift typing core, English dictionary
-and casing rules from the parent iOS directory. The extension runs without
-Full Access, works offline, and keeps its in-progress composition in memory.
+and casing rules from the parent iOS directory, plus the same Studio, Culture
+game, keyboard preview and WordNet assets as Android. The extension runs
+without Full Access, works offline, and keeps its composition in memory.
 
 ## Build and install
 
@@ -16,7 +17,9 @@ open ClackpadNative.xcodeproj
 ```
 
 Run the **Clackpad** scheme on an iPhone or iPad simulator. For hardware, select
-a development team for both targets and provision their bundle identifiers.
+a development team for both targets. Provision their bundle identifiers and
+register the App Group in Configuration/KeyboardProfile.entitlements to enable
+Studio profile transfer.
 After installation, go to **Settings › General › Keyboard › Keyboards › Add
 New Keyboard** and select **Clackpad**. The containing app includes a practice
 field. Use the globe key to switch keyboards.
@@ -33,13 +36,36 @@ xcodebuild -project ClackpadNative.xcodeproj -scheme Clackpad \
 
 Clackpad has two symbol pages, number and decimal layouts, shift and caps lock,
 hold-to-delete, English completions, autocorrect, contraction and casing fixes,
-double-space punctuation, and glide typing. Drag horizontally on the space bar
-to move the text cursor. The letter rows split when there is enough width.
+double-space punctuation, Android-style bracket and quote pairing, and glide
+typing. The tools row opens emoji categories, moves the caret, and selects a
+layout or color. Drag horizontally on the optical trackpad or space bar to move
+the text cursor. At landscape widths, the main rows split around a compact
+editing console.
 
-The system supplies its own keyboard for secure and certain phone fields.
-Android features outside this port include Studio profiles, custom layers,
-clipboard history, dictation, pointer control, extensions, and Android's model
-integrations.
+## Companion tools
+
+- **Studio** runs the bundled configurator and keyboard preview offline. Import
+  and export Clackpad JSON profiles. Apply to iOS Keyboard sends the supported
+  settings through the containing app's App Group. The keyboard reads layout,
+  glyph and accent colors, trackpad style and sensitivity, suggestion visibility,
+  capitalization, correction strength, double-space punctuation and auto-pair.
+- **Dictionary & Thesaurus** looks up the bundled English WordNet shards
+  offline, including definitions, examples, synonyms, antonyms and related words.
+- **Culture** runs the bundled Android typing game with its original keyboard
+  preview as the controller.
+
+Android parity work remains for the custom grid and layers, multilingual typing
+and personalization, clipboard and rich-content tools, Jotpad, review, widgets,
+analytics, extensions and on-device model actions. iOS supplies its own keyboard
+for secure and certain phone fields. Dictation and system-wide pointer features
+need iOS-specific workflows.
+
+## Simulator tests
+
+Run the Clackpad scheme tests on an iPhone simulator in English. The smoke suite
+checks the bundled Dictionary, Studio preview and profile transfer, Culture
+controller, and system keyboard typing, cursor edits, symbols, auto-pair and
+emoji insertion.
 
 ## Device checks
 

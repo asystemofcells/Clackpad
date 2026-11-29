@@ -17,11 +17,27 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
     var onGlide: (([GlidePoint], [Character: GlidePoint]) -> Void)?
     weak var inputModeTarget: UIInputViewController?
 
-    private enum Page { case letters, symbols, moreSymbols, numbers }
+    private enum Page { case letters, symbols, moreSymbols, numbers, emoji }
 
     private let stack = UIStackView()
     private let suggestionStrip = UIStackView()
     private let keypad = UIStackView()
+    private let tools = UIStackView()
+    private let emojiGroups: [(label: String, symbols: String)] = [
+        ("Smileys", "😀😃😄😁😆😂🤣😊🥰😍🤩😘😎🤔😴😢😭😡"),
+        ("Hands", "👋🤚✋👌✌️🤞🤟🤘🤙👈👉👍👎👏🙌🫶🙏💪"),
+        ("Nature", "🐶🐱🐭🐹🐰🦊🐻🐼🐯🦁🐸🐵🌻🌷🌿🌵🌈⭐"),
+        ("Food", "🍎🍊🍋🍉🍇🍓🫐🥑🍔🍕🌮🍜🍣🍦🍪🎂☕🍵"),
+        ("Travel", "🚗🚕🚌🚆🚲✈️🚀🚢🗺️🏖️🏔️🏙️🌅🎡🏠⛺"),
+        ("Symbols", "❤️🧡💛💚💙💜🖤🤍💔✨🔥✅❌⚠️💯🎉🔔🎵"),
+    ]
+    private var emojiGroup = 0
+    private var studioProfile: StudioKeyboardProfile?
+    private var accentColor: UIColor { Self.color(studioProfile?.accentColor) ?? appearances.accent }
+    private var letterLayout = UserDefaults.standard.string(forKey: "layout")
+        .flatMap(LetterLayout.init(rawValue:)) ?? .qwerty
+    private var appearances = UserDefaults.standard.string(forKey: "keyAppearance")
+        .flatMap(KeyAppearance.init(rawValue:)) ?? .graphite
     private var suggestionButtons: [UIButton] = []
     private var letterButtons: [Character: UIButton] = [:]
     private var shiftButton: UIButton?
@@ -36,6 +52,42 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
     private var glidePath: [GlidePoint] = []
     private var cursorTranslation: CGFloat = 0
     private var deleteTimer: Timer?
+
+    private enum LetterLayout: String, CaseIterable {
+        case qwerty, qwertz, azerty, dvorak, colemak
+
+        var rows: [String] {
+            switch self {
+            case .qwerty: return ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
+            case .qwertz: return ["qwertzuiop", "asdfghjkl", "yxcvbnm"]
+            case .azerty: return ["azertyuiop", "qsdfghjklm", "wxcvbn"]
+            case .dvorak: return ["',.pyfgcrl", "aoeuidhtns", ";qjkxbmwvz"]
+            case .colemak: return ["qwfpgjluy;", "arstdhneio", "zxcvbkm"]
+            }
+        }
+    }
+
+    private enum KeyAppearance: String, CaseIterable {
+        case graphite = "Graphite"
+        case violet = "Violet"
+        case amber = "Amber"
+
+        var accent: UIColor {
+            switch self {
+            case .graphite: return UIColor(red: 0.56, green: 0.48, blue: 1, alpha: 1)
+            case .violet: return UIColor(red: 0.81, green: 0.62, blue: 1, alpha: 1)
+            case .amber: return UIColor(red: 1, green: 0.64, blue: 0.24, alpha: 1)
+            }
+        }
+
+        var metal: UIColor {
+            switch self {
+            case .graphite: return UIColor(white: 0.26, alpha: 1)
+            case .violet: return UIColor(red: 0.29, green: 0.24, blue: 0.38, alpha: 1)
+            case .amber: return UIColor(red: 0.36, green: 0.29, blue: 0.21, alpha: 1)
+            }
+        }
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -69,6 +121,14 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
         }
         showSuggestions([])
 
+        tools.axis = .horizontal
+        tools.spacing = 4
+        tools.distribution = .fillEqually
+        let toolsHeight = tools.heightAnchor.constraint(equalToConstant: 31)
+        toolsHeight.priority = UILayoutPriority(999)
+        toolsHeight.isActive = true
+        stack.addArrangedSubview(tools)
+
         keypad.axis = .vertical
         keypad.spacing = 4
         keypad.distribution = .fillEqually
@@ -83,6 +143,25 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
 
     deinit {
         deleteTimer?.invalidate()
+    }
+
+    func applyStudioProfile(_ profile: StudioKeyboardProfile?) {
+        guard studioProfile != profile else { return }
+        studioProfile = profile
+        if let layout = profile?.layout.flatMap(LetterLayout.init(rawValue:)) {
+            letterLayout = layout
+        }
+        if !keypad.arrangedSubviews.isEmpty {
+            buildRows()
+        }
+    }
+
+    private static func color(_ hex: String?) -> UIColor? {
+        guard let hex, hex.count == 7, hex.first == "#",
+              let value = UInt32(hex.dropFirst(), radix: 16) else { return nil }
+        return UIColor(red: CGFloat((value >> 16) & 255) / 255,
+                       green: CGFloat((value >> 8) & 255) / 255,
+                       blue: CGFloat(value & 255) / 255, alpha: 1)
     }
 
     func configure(numbers: NumberLayout, globe: Bool, wide: Bool, returnLabel: String) {
@@ -124,20 +203,32 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
         stopRepeatingDelete()
         keypad.arrangedSubviews.forEach { $0.removeFromSuperview() }
         letterButtons = [:]
+        tools.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        tools.isHidden = numberLayout != .off || split
+        if !tools.isHidden { buildTools() }
         shiftButton = nil
         returnButton = nil
 
         switch page {
         case .letters:
-            for (index, layout) in KeyboardLayout.lettersRows.enumerated() {
-                let keys = characterKeys(layout)
-                if index == 2 {
-                    addRow([.shift] + keys + [.delete], splitAt: 5)
+            for (index, layout) in letterLayout.rows.enumerated() {
+                let keys = layout.map(KeyboardKey.character)
+                let rowKeys = index == 2 ? [.shift] + keys + [.delete] : keys
+                let console: UIView?
+                if split {
+                    switch index {
+                    case 0: console = makeCursorPad()
+                    case 1: console = makeTool("‹", label: "Move cursor left") { $0.onCursorMove?(-1) }
+                    default: console = makeTool("›", label: "Move cursor right") { $0.onCursorMove?(1) }
+                    }
                 } else {
-                    addRow(keys, splitAt: 5)
+                    console = nil
                 }
+                addRow(rowKeys, splitAt: rowKeys.count / 2, console: console)
             }
-            addRow([.symbols] + globeKey + [.character(","), .space, .character("."), .enter])
+            let bottom = [.symbols] + globeKey + [.character(","), .space, .character("."), .enter]
+            addRow(bottom, splitAt: bottom.count / 2, console: split ? makeEmojiSwitcher() : nil)
+
         case .symbols, .moreSymbols:
             let rows = page == .symbols ? KeyboardLayout.symbolsRows1 : KeyboardLayout.symbolsRows2
             addRow(characterKeys(rows[0]))
@@ -145,6 +236,24 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
             let additional: [KeyboardKey] = page == .moreSymbols ? [.character("`")] : []
             addRow([.moreSymbols] + characterKeys(rows[2]) + additional + [.delete])
             addRow([.letters] + globeKey + [.space, .enter])
+        case .emoji:
+            let names = UIStackView()
+            names.distribution = .fillEqually
+            names.spacing = 4
+            keypad.addArrangedSubview(names)
+            for (index, group) in emojiGroups.enumerated() {
+                let title = String(group.symbols.prefix(1))
+                names.addArrangedSubview(makeTool(title, label: group.label,
+                                                  selected: index == emojiGroup) {
+                    $0.emojiGroup = index
+                    $0.buildRows()
+                })
+            }
+            let symbols = Array(emojiGroups[emojiGroup].symbols.prefix(18))
+            for start in stride(from: 0, to: symbols.count, by: 9) {
+                addRow(symbols[start..<min(start + 9, symbols.count)].map(KeyboardKey.character))
+            }
+            addRow([.letters] + globeKey + [.space, .delete, .enter])
         case .numbers:
             for layout in KeyboardLayout.numericRows.prefix(3) {
                 addRow(characterKeys(layout))
@@ -154,8 +263,92 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
             addRow(globeKey + decimal + [.character("0"), .delete, .enter])
         }
 
-        suggestionStrip.isHidden = page == .numbers
+        suggestionStrip.isHidden = page == .numbers || page == .emoji || studioProfile?.suggestions == false
         updateShift()
+    }
+
+    private func buildTools() {
+        tools.addArrangedSubview(makeEmojiSwitcher())
+        tools.addArrangedSubview(makeTool("‹", label: "Move cursor left") { $0.onCursorMove?(-1) })
+        tools.addArrangedSubview(makeCursorPad())
+        tools.addArrangedSubview(makeTool("›", label: "Move cursor right") { $0.onCursorMove?(1) })
+        let settings = makeButton(title: "⋯", special: true)
+        settings.accessibilityLabel = "Keyboard layouts and colors"
+        settings.showsMenuAsPrimaryAction = true
+        let layouts = LetterLayout.allCases.map { option in
+            UIAction(title: option.rawValue.uppercased(), state: option == letterLayout ? .on : .off) { [weak self] _ in
+                guard let self else { return }
+                self.letterLayout = option
+                UserDefaults.standard.set(option.rawValue, forKey: "layout")
+                self.page = .letters
+                self.buildRows()
+            }
+        }
+        let colors = KeyAppearance.allCases.map { option in
+            UIAction(title: option.rawValue, state: option == appearances ? .on : .off) { [weak self] _ in
+                self?.appearances = option
+                UserDefaults.standard.set(option.rawValue, forKey: "keyAppearance")
+                self?.buildRows()
+            }
+        }
+        settings.menu = UIMenu(children: [
+            UIMenu(title: "Layout", options: .displayInline, children: layouts),
+            UIMenu(title: "Color", options: .displayInline, children: colors),
+        ])
+        tools.addArrangedSubview(settings)
+    }
+
+    private func makeEmojiSwitcher() -> UIButton {
+        makeTool("☺", label: "Emoji keyboard", selected: page == .emoji) {
+            $0.page = $0.page == .emoji ? .letters : .emoji
+            $0.buildRows()
+        }
+    }
+
+    private func makeTool(_ title: String, label: String, selected: Bool = false,
+                          action: @escaping (KeyboardSurface) -> Void) -> UIButton {
+        let button = makeButton(title: title, special: true)
+        button.accessibilityLabel = label
+        if selected {
+            button.accessibilityTraits.insert(.selected)
+            button.configuration?.baseForegroundColor = accentColor
+        }
+        button.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            action(self)
+        }, for: .touchUpInside)
+        return button
+    }
+
+    private func makeCursorPad() -> UIButton {
+        let pad = makeButton(title: "⠿", special: true)
+        pad.configuration?.baseForegroundColor = accentColor
+        pad.configuration?.baseBackgroundColor = UIColor(white: 0.10, alpha: 1)
+        switch studioProfile?.cursorStyle {
+        case "off":
+            pad.alpha = 0
+            pad.isUserInteractionEnabled = false
+            pad.isAccessibilityElement = false
+        case "orb": pad.setTitle("◉", for: .normal)
+        case "joystick": pad.setTitle("✛", for: .normal)
+        default: break
+        }
+        pad.accessibilityLabel = "Optical trackpad"
+        pad.accessibilityHint = "Drag horizontally to move the text cursor"
+        let cursor = UIPanGestureRecognizer(target: self, action: #selector(trackCursor(_:)))
+        cursor.maximumNumberOfTouches = 1
+        pad.addGestureRecognizer(cursor)
+        pad.accessibilityCustomActions = [
+            UIAccessibilityCustomAction(name: "Move cursor left") { [weak self] _ in
+                self?.onCursorMove?(-1)
+                return true
+            },
+            UIAccessibilityCustomAction(name: "Move cursor right") { [weak self] _ in
+                self?.onCursorMove?(1)
+                return true
+            },
+        ]
+        return pad
     }
 
     private var globeKey: [KeyboardKey] { showsGlobe ? [.globe] : [] }
@@ -164,7 +357,7 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
         layout.compactMap { $0.label.first.map(KeyboardKey.character) }
     }
 
-    private func addRow(_ keys: [KeyboardKey], splitAt: Int? = nil) {
+    private func addRow(_ keys: [KeyboardKey], splitAt: Int? = nil, console: UIView? = nil) {
         let row = UIStackView()
         row.spacing = 4
         row.semanticContentAttribute = .forceLeftToRight
@@ -172,9 +365,9 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
         var unit: UIButton?
         for (index, key) in keys.enumerated() {
             if split, index == splitAt {
-                let spacer = UIView()
-                row.addArrangedSubview(spacer)
-                spacer.widthAnchor.constraint(equalTo: row.widthAnchor, multiplier: 0.08).isActive = true
+                let center = console ?? UIView()
+                row.addArrangedSubview(center)
+                center.widthAnchor.constraint(equalTo: row.widthAnchor, multiplier: 0.15).isActive = true
             }
             let button = makeKey(key)
             row.addArrangedSubview(button)
@@ -254,10 +447,11 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
         var configuration = UIButton.Configuration.filled()
         configuration.cornerStyle = .medium
         configuration.baseForegroundColor = special
-            ? UIColor(red: 0.89, green: 0.85, blue: 1, alpha: 1) : .white
+            ? UIColor(red: 0.89, green: 0.85, blue: 1, alpha: 1)
+            : Self.color(studioProfile?.primaryColor) ?? .white
         configuration.baseBackgroundColor = special
             ? UIColor(red: 0.18, green: 0.15, blue: 0.25, alpha: 1)
-            : UIColor(red: 0.29, green: 0.30, blue: 0.35, alpha: 1)
+            : appearances.metal
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 1, bottom: 0, trailing: 1)
         configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var adjusted = attributes
@@ -315,9 +509,11 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
         if gesture.state == .began { cursorTranslation = 0 }
         guard gesture.state == .began || gesture.state == .changed || gesture.state == .ended else { return }
         let distance = gesture.translation(in: self).x - cursorTranslation
-        let steps = Int(distance / 13)
+        let sensitivity = CGFloat(max(0.4, min(studioProfile?.cursorSensitivity ?? 1, 2.2)))
+        let pointsPerStep = 13 / sensitivity
+        let steps = Int(distance / pointsPerStep)
         guard steps != 0 else { return }
-        cursorTranslation += CGFloat(steps) * 13
+        cursorTranslation += CGFloat(steps) * pointsPerStep
         onCursorMove?(steps)
     }
 

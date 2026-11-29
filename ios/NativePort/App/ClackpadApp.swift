@@ -48,7 +48,20 @@ private struct SetupView: View {
 
                     Text("Clackpad works on-device without Full Access.")
                         .foregroundStyle(.secondary)
-                    NavigationLink("Licences and attribution", destination: NoticesView())
+                    VStack(alignment: .leading, spacing: 14) {
+                        NavigationLink(destination: StudioScreen()) {
+                            Label("Clackpad Studio", systemImage: "slider.horizontal.3")
+                        }
+                        NavigationLink(destination: DictionaryScreen()) {
+                            Label("Dictionary & Thesaurus", systemImage: "book")
+                        }
+                        NavigationLink(destination: CultureScreen()) {
+                            Label("Clackpad Culture", systemImage: "gamecontroller")
+                        }
+                        NavigationLink(destination: NoticesView()) {
+                            Label("Licences and attribution", systemImage: "info.circle")
+                        }
+                    }
                 }
                 .frame(maxWidth: 480, alignment: .leading)
                 .padding(24)
