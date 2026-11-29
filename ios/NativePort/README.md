@@ -46,15 +46,18 @@ editing console.
 
 - **Studio** runs the bundled configurator and keyboard preview offline. Import
   and export Clackpad JSON profiles. Apply to iOS Keyboard sends the supported
-  settings through the containing app's App Group. The keyboard reads layout,
-  glyph and accent colors, trackpad style and sensitivity, suggestion visibility,
-  capitalization, correction strength, double-space punctuation and auto-pair.
+  settings through the containing app's App Group. The keyboard reads layouts,
+  custom grids, Layers keymaps, glyph and accent colors, trackpad settings,
+  optional portrait number and punctuation rows,
+  suggestion visibility, capitalization, correction strength, double-space
+  punctuation and auto-pair. Layers support toggle, switch, one-shot and hold
+  actions. Android Ctrl and Alt cells remain inert on iOS.
 - **Dictionary & Thesaurus** looks up the bundled English WordNet shards
   offline, including definitions, examples, synonyms, antonyms and related words.
 - **Culture** runs the bundled Android typing game with its original keyboard
   preview as the controller.
 
-Android parity work remains for the custom grid and layers, multilingual typing
+Android parity work remains for layout styling, multilingual typing
 and personalization, clipboard and rich-content tools, Jotpad, review, widgets,
 analytics, extensions and on-device model actions. iOS supplies its own keyboard
 for secure and certain phone fields. Dictation and system-wide pointer features

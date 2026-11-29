@@ -4,15 +4,22 @@ import XCTest
 final class ClackpadSimulatorTests: XCTestCase {
     func testKeyboardEditsTextAndInsertsEmoji() {
         continueAfterFailure = false
-        enableKeyboard()
+        executionTimeAllowance = 420
         let app = XCUIApplication()
         app.launch()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 25))
         let field = app.textViews["Practice text"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 20))
         field.tap()
 
         let symbols = app.buttons["Numbers and symbols"]
         let globe = app.buttons.matching(NSPredicate(format: "label ==[c] %@", "Next keyboard")).firstMatch
+        if !symbols.waitForExistence(timeout: 4), !globe.exists {
+            enableKeyboard()
+            app.activate()
+            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 25))
+            field.tap()
+        }
         for _ in 0..<4 {
             if symbols.waitForExistence(timeout: 5) { break }
             XCTAssertTrue(globe.waitForExistence(timeout: 4), "Enable Clackpad in the simulator's keyboard settings")
@@ -102,7 +109,9 @@ final class ClackpadSimulatorTests: XCTestCase {
         )).firstMatch
         XCTAssertTrue(list.waitForExistence(timeout: 12))
         list.tap()
-        let enabled = settings.buttons.matching(NSPredicate(format: "label ==[c] %@", "Clackpad")).firstMatch
+        let enabled = settings.descendants(matching: .any).matching(NSPredicate(
+            format: "label ==[c] %@ OR identifier == %@", "Clackpad", "xyz.mdhv.clackpad.ios.keyboard"
+        )).firstMatch
         if !enabled.exists {
             let add = settings.buttons.matching(NSPredicate(
                 format: "identifier == %@ OR label BEGINSWITH %@", "AddNewKeyboard", "Add New Keyboard"

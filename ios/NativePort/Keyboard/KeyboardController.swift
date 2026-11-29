@@ -71,6 +71,7 @@ final class KeyboardController: UIInputViewController {
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         surface.stopRepeatingDelete()
+        surface.resetLayers()
         clearTyping()
         context = nil
         capsLocked = false
@@ -112,7 +113,10 @@ final class KeyboardController: UIInputViewController {
     private func syncContext() {
         let current = readContext()
         guard context != current else { return }
-        if context?.document != current.document { capsLocked = false }
+        if context?.document != current.document {
+            capsLocked = false
+            surface.resetLayers()
+        }
         clearTyping()
         context = current
     }
@@ -215,6 +219,8 @@ final class KeyboardController: UIInputViewController {
             switch key {
             case .character(let character):
                 typeCharacter(character)
+            case .literal(let character):
+                typeCharacter(character, followsShift: false)
             case .space:
                 typeBoundary(" ")
             case .enter:
@@ -245,13 +251,13 @@ final class KeyboardController: UIInputViewController {
         }
     }
 
-    private func typeCharacter(_ character: Character) {
+    private func typeCharacter(_ character: Character, followsShift: Bool = true) {
         guard character.isLetter || character == "'" else {
             typeBoundary(character)
             return
         }
 
-        let text = character.isLetter && uppercase ? character.uppercased() : String(character)
+        let text = followsShift && character.isLetter && uppercase ? character.uppercased() : String(character)
         if context?.hasSelection == true { clearTyping() }
         if allowsLanguageTools, let typed = text.first {
             _ = engine?.onCharacter(typed)

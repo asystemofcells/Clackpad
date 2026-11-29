@@ -211,9 +211,12 @@ private struct BundledClackpadPage: UIViewRepresentable {
                     const values = activeProfile().values;
                     const supported = ['layout', 'primary_color', 'glow_color', 'port_cursor',
                       'pad_sens', 'sugg_row', 'autocap_on', 'autocorrect_on', 'ac_strength',
-                      'dblspace_on', 'auto_pair'];
+                      'dblspace_on', 'auto_pair', 'layout_geometry', 'custom_grid', 'keymap_on',
+                      'punc_row', 'sym_row'];
+                    const keymap = window.ClackpadKeymap?.parse(values.keymap_v1 || '');
                     const profile = Object.fromEntries(supported.filter(key =>
                       Object.prototype.hasOwnProperty.call(values, key)).map(key => [key, values[key]]));
+                    if (keymap?.ok) profile.keymap_v1 = keymap.canonical;
                     window.webkit.messageHandlers.clackpadApplyProfile.postMessage(profile);
                   });
                   exportButton.before(apply);

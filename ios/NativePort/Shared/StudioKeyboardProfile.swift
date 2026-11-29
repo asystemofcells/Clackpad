@@ -12,6 +12,12 @@ struct StudioKeyboardProfile: Codable, Equatable {
     let correctionStrength: String?
     let doubleSpace: Bool?
     let autoPair: Bool?
+    let geometry: String?
+    let punctuationRow: Bool?
+    let numberRow: Bool?
+    let customGrid: String?
+    let layersEnabled: Bool?
+    let layerMap: String?
 
     private static let groupIdentifier = "group.xyz.mdhv.clackpad.ios"
 
@@ -27,6 +33,12 @@ struct StudioKeyboardProfile: Codable, Equatable {
         case correctionStrength = "ac_strength"
         case doubleSpace = "dblspace_on"
         case autoPair = "auto_pair"
+        case geometry = "layout_geometry"
+        case punctuationRow = "punc_row"
+        case numberRow = "sym_row"
+        case customGrid = "custom_grid"
+        case layersEnabled = "keymap_on"
+        case layerMap = "keymap_v1"
     }
 
     private struct ProfileUnavailable: Error {}

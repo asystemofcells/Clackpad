@@ -1,9 +1,10 @@
 import ClackpadCore
 import UIKit
 
-enum KeyboardKey {
+enum KeyboardKey: Equatable {
     case character(Character), shift, symbols, moreSymbols, letters
-    case space, delete, enter, globe
+    case space, delete, enter, globe, emojiPage
+    case literal(Character), layer(StudioKeymap.LayerCommand), inert(String)
 }
 
 enum NumberLayout: Equatable {
@@ -33,6 +34,12 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
     ]
     private var emojiGroup = 0
     private var studioProfile: StudioKeyboardProfile?
+    private var studioKeymap: StudioKeymap?
+    private var customGrid: [[String]]?
+    private var layers = StudioLayerState()
+    private var momentaryKeys: [(UIButton, StudioKeymap.LayerCommand)] = []
+    private var pendingHold: StudioKeymap.LayerCommand?
+    private lazy var holdRecognizer = UILongPressGestureRecognizer(target: self, action: #selector(holdLayer(_:)))
     private var accentColor: UIColor { Self.color(studioProfile?.accentColor) ?? appearances.accent }
     private var letterLayout = UserDefaults.standard.string(forKey: "layout")
         .flatMap(LetterLayout.init(rawValue:)) ?? .qwerty
@@ -40,8 +47,8 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
         .flatMap(KeyAppearance.init(rawValue:)) ?? .graphite
     private var suggestionButtons: [UIButton] = []
     private var letterButtons: [Character: UIButton] = [:]
-    private var shiftButton: UIButton?
-    private var returnButton: UIButton?
+    private var shiftButtons: [UIButton] = []
+    private var returnButtons: [UIButton] = []
     private var page = Page.letters
     private var numberLayout = NumberLayout.off
     private var showsGlobe = false
@@ -137,6 +144,9 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
         glide.maximumNumberOfTouches = 1
         glide.delegate = self
         keypad.addGestureRecognizer(glide)
+        holdRecognizer.minimumPressDuration = 0.15
+        holdRecognizer.delegate = self
+        keypad.addGestureRecognizer(holdRecognizer)
     }
 
     required init?(coder: NSCoder) { nil }
@@ -148,6 +158,9 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
     func applyStudioProfile(_ profile: StudioKeyboardProfile?) {
         guard studioProfile != profile else { return }
         studioProfile = profile
+        customGrid = profile?.geometry == "custom" ? StudioKeymap.customRows(profile?.customGrid) : nil
+        studioKeymap = profile?.layersEnabled == true ? StudioKeymap(profile?.layerMap) : nil
+        layers = StudioLayerState()
         if let layout = profile?.layout.flatMap(LetterLayout.init(rawValue:)) {
             letterLayout = layout
         }
@@ -168,13 +181,16 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
         let needsRows = keypad.arrangedSubviews.isEmpty || numbers != numberLayout
             || globe != showsGlobe || wide != split
         if numbers != numberLayout { page = numbers == .off ? .letters : .numbers }
+        if numbers != numberLayout || wide != split { layers = StudioLayerState() }
         numberLayout = numbers
         showsGlobe = globe
         split = wide
         self.returnLabel = returnLabel
         if needsRows { buildRows() }
-        returnButton?.setTitle(returnLabel, for: .normal)
-        returnButton?.accessibilityLabel = returnLabel
+        for button in returnButtons {
+            button.setTitle(returnLabel, for: .normal)
+            button.accessibilityLabel = returnLabel
+        }
     }
 
     func setShift(uppercase: Bool, locked: Bool) {
@@ -194,6 +210,12 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
         }
     }
 
+    func resetLayers() {
+        guard layers.active != nil else { return }
+        layers = StudioLayerState()
+        buildRows()
+    }
+
     func stopRepeatingDelete() {
         deleteTimer?.invalidate()
         deleteTimer = nil
@@ -203,30 +225,52 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
         stopRepeatingDelete()
         keypad.arrangedSubviews.forEach { $0.removeFromSuperview() }
         letterButtons = [:]
+        momentaryKeys = []
         tools.arrangedSubviews.forEach { $0.removeFromSuperview() }
         tools.isHidden = numberLayout != .off || split
         if !tools.isHidden { buildTools() }
-        shiftButton = nil
-        returnButton = nil
+        shiftButtons = []
+        returnButtons = []
 
         switch page {
         case .letters:
-            for (index, layout) in letterLayout.rows.enumerated() {
-                let keys = layout.map(KeyboardKey.character)
-                let rowKeys = index == 2 ? [.shift] + keys + [.delete] : keys
-                let console: UIView?
-                if split {
-                    switch index {
-                    case 0: console = makeCursorPad()
-                    case 1: console = makeTool("‹", label: "Move cursor left") { $0.onCursorMove?(-1) }
-                    default: console = makeTool("›", label: "Move cursor right") { $0.onCursorMove?(1) }
-                    }
-                } else {
-                    console = nil
-                }
-                addRow(rowKeys, splitAt: rowKeys.count / 2, console: console)
+            if !split, studioProfile?.numberRow == true {
+                addRow("1234567890".map(KeyboardKey.literal))
             }
-            let bottom = [.symbols] + globeKey + [.character(","), .space, .character("."), .enter]
+            var bottom = [.symbols] + globeKey + [.character(",")]
+            if let grid = displayGrid() {
+                for (index, row) in grid.enumerated() {
+                    addGridRow(row, index: index)
+                }
+                let cells = grid.flatMap { $0 }
+                if layers.active == nil || layers.active == studioKeymap?.home.id {
+                    if !cells.contains(.shift) { bottom.append(.shift) }
+                    if !cells.contains(.delete) { bottom.append(.delete) }
+                }
+                if !cells.contains(.space) { bottom.append(.space) }
+                bottom.append(.character("."))
+                if !cells.contains(.enter) { bottom.append(.enter) }
+            } else {
+                for (index, layout) in letterLayout.rows.enumerated() {
+                    let keys = layout.map(KeyboardKey.character)
+                    let rowKeys = index == 2 ? [.shift] + keys + [.delete] : keys
+                    let console: UIView?
+                    if split {
+                        switch index {
+                        case 0: console = makeCursorPad()
+                        case 1: console = makeTool("‹", label: "Move cursor left") { $0.onCursorMove?(-1) }
+                        default: console = makeTool("›", label: "Move cursor right") { $0.onCursorMove?(1) }
+                        }
+                    } else {
+                        console = nil
+                    }
+                    addRow(rowKeys, splitAt: rowKeys.count / 2, console: console)
+                }
+                bottom += [.space, .character("."), .enter]
+            }
+            if !split, studioProfile?.punctuationRow == true {
+                addRow(",.?!':;-@#".map(KeyboardKey.literal))
+            }
             addRow(bottom, splitAt: bottom.count / 2, console: split ? makeEmojiSwitcher() : nil)
 
         case .symbols, .moreSymbols:
@@ -265,6 +309,83 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
 
         suggestionStrip.isHidden = page == .numbers || page == .emoji || studioProfile?.suggestions == false
         updateShift()
+    }
+
+    private func displayGrid() -> [[KeyboardKey]]? {
+        let layer = studioKeymap?.layer(layers.active)
+        let customRows = split ? customGrid.map(StudioKeymap.landscapeCustomRows) : customGrid
+        let rows = layer.flatMap { studioKeymap?.resolvedRows(for: $0) } ?? customRows
+        guard let rows, !split || rows.count <= 4,
+              let columns = rows.map(\.count).max() else { return nil }
+        return rows.map { row in
+            row.map(keyForCell) + Array(repeating: .inert(""), count: columns - row.count)
+        }
+    }
+
+    private func keyForCell(_ cell: String) -> KeyboardKey {
+        switch cell {
+        case "space": return .space
+        case "bksp": return .delete
+        case "enter": return .enter
+        case "shift": return .shift
+        case "sym": return .symbols
+        case "tools": return .emojiPage
+        case "": return .inert("")
+        case "none": return .inert("·")
+        case "ctrl": return .inert("Ctrl")
+        case "alt": return .inert("Alt")
+        default: break
+        }
+        if let character = StudioKeymap.punctuation[cell] { return .literal(character) }
+        if let command = StudioKeymap.LayerCommand(cell), let studioKeymap {
+            let destination = studioKeymap.layer(command.target)
+            if destination.id == command.target, !split || (destination.rows?.count ?? 0) <= 4 {
+                return .layer(command)
+            }
+            return .inert("")
+        }
+        guard cell.unicodeScalars.count == 1, let scalar = cell.unicodeScalars.first,
+              let character = cell.first, !character.isWhitespace,
+              !CharacterSet.controlCharacters.contains(scalar) else { return .inert("") }
+        if StudioKeymap.isLetter(cell), let lower = character.lowercased().first {
+            return .character(lower)
+        }
+        return .literal(character)
+    }
+
+    private func addGridRow(_ cells: [KeyboardKey], index: Int) {
+        let row = UIStackView()
+        row.spacing = 4
+        row.semanticContentAttribute = .forceLeftToRight
+        keypad.addArrangedSubview(row)
+        let midpoint = split ? (cells.count + 1) / 2 : cells.count
+        var column = 0
+        var basis: (view: UIView, span: Int)?
+        while column < cells.count {
+            if split, column == midpoint {
+                let console = index == 0 ? makeCursorPad() : makeEmojiSwitcher()
+                row.addArrangedSubview(console)
+                console.widthAnchor.constraint(equalTo: row.widthAnchor, multiplier: 0.15).isActive = true
+            }
+            let key = cells[column]
+            var span = 1
+            if case .space = key {
+                let limit = column < midpoint ? midpoint : cells.count
+                while column + span < limit {
+                    guard case .space = cells[column + span] else { break }
+                    span += 1
+                }
+            }
+            let button = makeKey(key)
+            row.addArrangedSubview(button)
+            if let basis {
+                button.widthAnchor.constraint(equalTo: basis.view.widthAnchor,
+                                              multiplier: CGFloat(span) / CGFloat(basis.span)).isActive = true
+            } else {
+                basis = (button, span)
+            }
+            column += span
+        }
     }
 
     private func buildTools() {
@@ -390,10 +511,28 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
         case .character(let character):
             button = makeButton(title: String(character), special: false)
             if page == .letters, character.isLetter { letterButtons[character] = button }
+        case .literal(let character):
+            button = makeButton(title: String(character), special: false)
+        case .layer(let command):
+            let target = studioKeymap?.layer(command.target).label ?? command.target
+            button = makeButton(title: target, special: true)
+            button.accessibilityLabel = "Layer: " + target
+            if command.operation == .momentary {
+                momentaryKeys.append((button, command))
+                button.accessibilityHint = "Hold to use this layer or tap to use it for one key"
+            }
+        case .inert(let title):
+            button = makeButton(title: title, special: true)
+            button.isEnabled = false
+            button.isAccessibilityElement = false
+            if title.isEmpty { button.alpha = 0 }
+        case .emojiPage:
+            button = makeEmojiSwitcher()
+            return button
         case .shift:
             button = makeButton(title: "⇧", special: true)
             button.accessibilityLabel = "Shift"
-            shiftButton = button
+            shiftButtons.append(button)
         case .symbols:
             button = makeButton(title: "123", special: true)
             button.accessibilityLabel = "Numbers and symbols"
@@ -429,7 +568,7 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
         case .enter:
             button = makeButton(title: returnLabel, special: true)
             button.accessibilityLabel = returnLabel
-            returnButton = button
+            returnButtons.append(button)
         case .globe:
             button = makeButton(title: "", special: true)
             button.setImage(UIImage(systemName: "globe"), for: .normal)
@@ -470,8 +609,10 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
         for (character, button) in letterButtons {
             button.setTitle(uppercase ? character.uppercased() : String(character), for: .normal)
         }
-        shiftButton?.setTitle(locked ? "⇪" : uppercase ? "⬆" : "⇧", for: .normal)
-        shiftButton?.accessibilityValue = locked ? "Caps lock" : uppercase ? "On" : "Off"
+        for button in shiftButtons {
+            button.setTitle(locked ? "⇪" : uppercase ? "⬆" : "⇧", for: .normal)
+            button.accessibilityValue = locked ? "Caps lock" : uppercase ? "On" : "Off"
+        }
     }
 
     private func press(_ key: KeyboardKey) {
@@ -482,10 +623,16 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
             page = page == .symbols ? .moreSymbols : .symbols
         case .letters:
             page = .letters
+        case .layer(let command):
+            layers.select(command)
+            buildRows()
+            return
         default:
             onKey?(key)
+            if layers.consumeOneShot() { buildRows() }
             return
         }
+        _ = layers.consumeOneShot()
         buildRows()
     }
 
@@ -520,8 +667,29 @@ final class KeyboardSurface: UIView, UIGestureRecognizerDelegate {
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard page == .letters else { return false }
         let point = touch.location(in: keypad)
+        if gestureRecognizer === holdRecognizer {
+            pendingHold = momentaryKeys.first { $0.0.bounds.contains($0.0.convert(point, from: keypad)) }?.1
+            return pendingHold != nil
+        }
+        if let studioKeymap, studioKeymap.layer(layers.active).id != studioKeymap.home.id { return false }
         return letterButtons.values.contains {
             $0.bounds.contains($0.convert(point, from: keypad))
+        }
+    }
+
+    @objc private func holdLayer(_ gesture: UILongPressGestureRecognizer) {
+        switch gesture.state {
+        case .began:
+            guard let pendingHold else { return }
+            layers.select(pendingHold, held: true)
+            buildRows()
+        case .ended, .cancelled, .failed:
+            pendingHold = nil
+            let previous = layers.active
+            layers.release()
+            if previous != layers.active { buildRows() }
+        default:
+            break
         }
     }
 
