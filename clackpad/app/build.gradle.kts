@@ -85,6 +85,14 @@ android {
     // about the files' size (~9 MB). DefaultGifs.kt seeds them into filesDir/gifs; see
     // docs/DEFAULT_GIFS.md (including the licensing note for these third-party clips).
 
+    // The Toolz sticker pack was withdrawn (DefaultStickers.REMOVED_PACKS) but its 28 PNGs still sit in the shared-libraries
+    // submodule this build pins. aapt2 matches ignore patterns against file and folder NAMES, so "!toolz" drops the
+    // default_stickers/toolz/ folder from the APK. The value is AGP's default pattern plus that entry (setting it replaces
+    // the default). No other asset folder is named "toolz".
+    androidResources {
+        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:!toolz"
+    }
+
     buildFeatures {
         aidl = true          // Shizuku user-service interface
         buildConfig = true   // CLACKPAD_DEBUG_METRICS flag (P0.2)
