@@ -182,10 +182,41 @@ class DefaultStickersTest {
     }
 
     @Test
-    fun `plan at version 3 (current SEED_VERSION) is a no-op even with v2 destNames present`() {
-        val result = DefaultStickers.plan(samplePaths, allDestNames, 3)
+    fun `plan at the current SEED_VERSION is a no-op even with the pack destNames present`() {
+        val result = DefaultStickers.plan(samplePaths, allDestNames, DefaultStickers.SEED_VERSION)
         assertTrue(result.deletes.isEmpty())
         assertTrue(result.copies.isEmpty())
+    }
+
+    // ── plan: v4 -> v5 withdrawal of the Toolz pack ─────────────────────
+    private val toolzPaths = listOf("toolz/01-smile.png", "toolz/28-sunset.png")
+    private val toolzDestNames = toolzPaths.map { DefaultStickers.destName(it) }.toSet()
+
+    @Test
+    fun `plan at version 4 deletes the seeded Toolz files and nothing else`() {
+        val userFiles = setOf("sticker_1738000300000.png", "my_toolz_collection.png")
+        val result = DefaultStickers.plan(samplePaths, allDestNames + toolzDestNames + userFiles, 4)
+
+        assertEquals(toolzDestNames, result.deletes.toSet())
+        assertTrue(userFiles.none { it in result.deletes })
+        // the Bao and Fauna files are already present, so nothing is copied
+        assertTrue(result.copies.isEmpty())
+    }
+
+    @Test
+    fun `plan never copies a Toolz asset even when the build still ships the folder`() {
+        val result = DefaultStickers.plan(samplePaths + toolzPaths, emptySet(), 0)
+
+        assertTrue(result.copies.none { it.destName in toolzDestNames })
+        assertEquals(allDestNames, result.copies.map { it.destName }.toSet())
+    }
+
+    @Test
+    fun `plan at version 1 deletes Toolz files only once`() {
+        val result = DefaultStickers.plan(samplePaths, DefaultStickers.LEGACY_NAMES + toolzDestNames, 1)
+
+        assertEquals(result.deletes.size, result.deletes.toSet().size)
+        assertTrue(toolzDestNames.all { it in result.deletes })
     }
 
     @Test

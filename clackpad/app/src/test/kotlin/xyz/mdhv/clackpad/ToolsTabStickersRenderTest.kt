@@ -353,11 +353,6 @@ class ToolsTabStickersRenderTest {
      * future re-cut that reintroduces either defect fails the *normal* unit
      * test run, not just an opt-in visual-parity pass.
      */
-    private val DETACHED_ACCENTS = setOf(
-        "toolz/03-laughing.png", "toolz/04-pointing.png", "toolz/10-question.png",
-        "toolz/13-piano.png", "toolz/22-fountain-pen.png", "toolz/27-sunbathing.png",
-    )
-
     @Test
     fun `every bundled sticker PNG is 512x512, unified-scale, and free of neighbour fragments`() {
         val context = RuntimeEnvironment.getApplication()
@@ -381,13 +376,9 @@ class ToolsTabStickersRenderTest {
             )
 
             val strayPx = biggestDisjointComponentPx(pixels, bmp.width, bmp.height, threshold = 16)
-            // Toolz stickers whose artwork deliberately carries a detached accent (motion lines, a sparkle, a question
-            // bubble, music notes, a pen's sparks, sun rays): they are the sticker's own drawing, not a neighbour's
-            // fragment, so they may be larger than the 300 px stray limit, but never a second sticker (< 20,000 px).
-            val strayLimit = if (path in DETACHED_ACCENTS) 20_000 else 300
             assertTrue(
                 "$path: has a $strayPx px fragment disjoint from the main artwork (item4-a regression)",
-                strayPx < strayLimit,
+                strayPx < 300,
             )
         }
     }

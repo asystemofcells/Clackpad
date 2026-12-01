@@ -5,7 +5,7 @@ import android.content.SharedPreferences
 import java.io.File
 
 /**
- * Versioned default-sticker seeding — the bundled "Bao", "Fauna" and "Toolz" die-cut
+ * Versioned default-sticker seeding — the bundled "Bao" and "Fauna" die-cut
  * sticker packs (stickers/android-assets/default_stickers/, wired in via the
  * assets.srcDir line in build.gradle.kts) replace the old flat 25-file
  * default_stickers/ pack that v1's seedDefaultStickersIfNeeded() copied.
@@ -29,8 +29,22 @@ import java.io.File
  */
 object DefaultStickers {
 
-    /** Bump this whenever the bundled default-sticker pack changes shape. v4 added the Toolz pack: an install at v3 only copies the new files (the v1/v2 refresh deletes do not apply). */
-    const val SEED_VERSION = 4
+    /**
+     * Bump this whenever the bundled default-sticker pack changes shape. v4 added the Toolz pack; v5 removed it again
+     * (an install seeded at v4 still holds the 28 `default_toolz_*` files, so v5 deletes them; see [REMOVED_PACKS]).
+     */
+    const val SEED_VERSION = 5
+
+    /**
+     * Packs that shipped once and were withdrawn, as the asset folder name under default_stickers/. The shared-libraries
+     * submodule still carries their artwork and manifest entries, so [plan] never copies from these folders (the build
+     * also leaves them out of the APK, see `ignoreAssetsPattern` in build.gradle.kts) and a pre-[REMOVED_IN] install has
+     * their seeded `default_<pack>_` files deleted. A user's own stickers never match that prefix.
+     */
+    val REMOVED_PACKS: Set<String> = setOf("toolz")
+
+    /** The seed version that withdrew [REMOVED_PACKS]. */
+    private const val REMOVED_IN = 5
 
     /** Int pref: the seed version last completed. 0/absent = never seeded, or only [LEGACY_PREF] is set. */
     const val PREF_VERSION = "default_stickers_seed_version"
@@ -102,12 +116,18 @@ object DefaultStickers {
         } else {
             emptyList()
         }
-        val deletes = legacyDeletes + refreshDeletes
+        val removedPackDeletes = if (storedVersion < REMOVED_IN) {
+            existingNames.filter { n -> REMOVED_PACKS.any { n.startsWith("default_${it}_") } }
+        } else {
+            emptyList()
+        }
+        val deletes = (legacyDeletes + refreshDeletes + removedPackDeletes).distinct()
         val namesAfterDeletes = existingNames - deletes.toSet()
 
         val copies = mutableListOf<Copy>()
         assetPaths.forEachIndexed { index, path ->
             if (!path.endsWith(".png")) return@forEachIndexed
+            if (REMOVED_PACKS.any { path.startsWith("$it/") }) return@forEachIndexed
             val dest = destName(path)
             if (dest in namesAfterDeletes) return@forEachIndexed
             copies += Copy(path, dest, index)
