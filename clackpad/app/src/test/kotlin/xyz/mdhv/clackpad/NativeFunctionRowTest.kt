@@ -72,7 +72,7 @@ class NativeFunctionRowTest {
         val (left, right, hasPad) = NativeFunctionRow.placeZones(items)
         assertTrue(hasPad)
         assertEquals(listOf("shift", "sym", "emoji", "tools"), left)
-        assertEquals(listOf("clip", "punct", "ctrl", "alt"), right)
+        assertEquals(listOf("clip", "fn", "ctrl", "alt"), right)
     }
 
     @Test

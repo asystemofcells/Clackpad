@@ -81,7 +81,7 @@ class HorizKeebServiceMoreOptionsTest {
     }
 
     /** The default Trackpad Row: Emoji, More options and Clipboard are all on it. */
-    private val DEFAULT_ROW = "shift,sym,emoji,tools,pad,clip,punct,ctrl,alt"
+    private val DEFAULT_ROW = "shift,sym,emoji,tools,pad,clip,fn,ctrl,alt"
 
     /** The invariant, for whatever just opened: a nav-less row-mode tab, or a tab the nav lists. */
     private fun assertNeverStranded(why: String, f: Fixture) {

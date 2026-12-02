@@ -197,7 +197,10 @@ class NativeFunctionRow(
         /** keyboard.html's own ultimate fallback when rowItems is empty — the
          *  same string [KbConfig.rowItems] already produces when both
          *  "row_items" and the legacy "strip_order" are unset. */
-        const val ROW_DEFAULT = "shift,sym,emoji,tools,pad,clip,punct,ctrl,alt"
+        const val ROW_DEFAULT = "shift,sym,emoji,tools,pad,clip,fn,ctrl,alt"
+
+        /** The default row before the Fn chip replaced Punctuation. A saved row that is exactly this was never customised, so it moves to the new default. */
+        const val ROW_DEFAULT_V1 = "shift,sym,emoji,tools,pad,clip,punct,ctrl,alt"
 
         /** Chips whose flick up and pull down use "the last few used" when the quick-gestures option is on. */
         val QUICK_RECENT_TOKENS = setOf("clip", "emoji", "sym", "punct", "fn")

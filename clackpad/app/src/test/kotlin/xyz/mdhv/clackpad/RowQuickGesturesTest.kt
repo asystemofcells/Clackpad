@@ -155,6 +155,18 @@ class RowQuickGesturesTest {
         assertTrue(l.moveStarts.isEmpty())
     }
 
+    @Test fun `an untouched old default row gets the Fn chip, a customised row is left alone`() {
+        val c = RuntimeEnvironment.getApplication()
+        val p = c.getSharedPreferences("clackpad_prefs_default_row_test", Context.MODE_PRIVATE)
+        p.edit().clear().putString("row_items", NativeFunctionRow.ROW_DEFAULT_V1).apply()
+        assertEquals(NativeFunctionRow.ROW_DEFAULT, KbConfig.rowItems(p))
+        assertTrue(NativeFunctionRow.ROW_DEFAULT.split(",").let { "fn" in it && "punct" !in it })
+        p.edit().putString("row_items", "shift,sym,pad,punct,alt").apply()
+        assertEquals("shift,sym,pad,punct,alt", KbConfig.rowItems(p))
+        p.edit().clear().apply()
+        assertTrue("a fresh install lands on the new default", KbConfig.rowItems(p).split(",").contains("fn"))
+    }
+
     @Test fun `the fn chip has a name, a glyph and a tools tab`() {
         assertEquals("Fn keys", NativeFunctionRow.NAME["fn"]); assertEquals("Fn", NativeFunctionRow.GLYPH["fn"])
         assertEquals(ToolsTabFn.ID, ToolsTabs.tabForToken("fn"))

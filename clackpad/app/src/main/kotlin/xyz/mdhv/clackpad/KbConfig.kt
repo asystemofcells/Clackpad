@@ -499,10 +499,10 @@ object KbConfig {
      */
     fun rowItems(p: SharedPreferences): String {
         val ri = p.getString("row_items", "") ?: ""
-        if (ri.isNotBlank()) return ri
-        val so = (p.getString("strip_order", "shift,sym,emoji,tools,clip,punct")
-            ?: "shift,sym,emoji,tools,clip,punct").split(",").map { it.trim() }.filter { it.isNotEmpty() }
-        val s = if (so.size == 6) so else listOf("shift", "sym", "emoji", "tools", "clip", "punct")
+        if (ri.isNotBlank()) return if (ri.trim() == NativeFunctionRow.ROW_DEFAULT_V1) NativeFunctionRow.ROW_DEFAULT else ri   // an untouched old default gets the Fn chip
+        val so = (p.getString("strip_order", "shift,sym,emoji,tools,clip,fn")
+            ?: "shift,sym,emoji,tools,clip,fn").split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val s = if (so.size == 6) so else listOf("shift", "sym", "emoji", "tools", "clip", "fn")
         return (s.subList(0, 4) + listOf("pad") + s.subList(4, 6) + listOf("ctrl", "alt")).joinToString(",")
     }
 
