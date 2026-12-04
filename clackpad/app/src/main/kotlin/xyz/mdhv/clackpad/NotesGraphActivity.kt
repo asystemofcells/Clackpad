@@ -45,8 +45,8 @@ class NotesGraphActivity : Activity() {
     }
 
     private lateinit var web: WebView
-    private lateinit var graph: NoteGraph
-    private lateinit var host: NotesGraphHost
+    @Volatile private lateinit var graph: NoteGraph
+    @Volatile private lateinit var host: NotesGraphHost
     private lateinit var pageHtml: String
     private var resumedOnce = false
     private var shownStamp = Long.MIN_VALUE

@@ -226,6 +226,8 @@ class NoteEditorActivity : Activity() {
             if (made == null) { toast("This note is too large to save."); return }
             noteId = made.id
             lastSaved = text
+            // Now this editor holds a real note: give it the per-note data URI so a link to it reorders to front.
+            setIntent(NoteEditorActivity.intent(this, made.id))
         } else {
             val updated = store.update(id, text)
             if (updated == null) {
@@ -248,7 +250,10 @@ class NoteEditorActivity : Activity() {
         // Back from a linked note (or any other editor): pick up edits made there, but never clobber unsaved typing.
         val id = noteId
         val stored = id?.let { store.get(it) }
-        if (stored != null && stored.body != lastSaved && edit.text.toString() == lastSaved) {
+        // parse() strips a leading BOM that the editor text may still carry: compare without it so it can't loop.
+        val storedBare = stored?.body?.removePrefix("\uFEFF")
+        val savedBare = lastSaved?.removePrefix("\uFEFF")
+        if (stored != null && storedBare != savedBare && edit.text.toString() == lastSaved) {
             loading = true
             val sel = edit.selectionStart.coerceIn(0, stored.body.length)
             edit.setText(stored.body)
