@@ -316,4 +316,30 @@ class NativeKeyboardViewGlideCaptureTest {
 
         assertEquals("show", decode(rec).firstOrNull())
     }
+
+    /**
+     * A touch-down in the gap directly beside the BACKSPACE slot belongs to
+     * backspace, so it must not latch the neighbouring letter and arm a glide;
+     * the same kind of gap beside a letter still does.
+     */
+    @Test
+    fun `a gap-down beside backspace does not arm a glide but one beside a letter does`() {
+        val (view, _) = buildView()
+        val b = view.keyRectForTest { it.kind == PortraitKeyPlan.Kind.BKSP }!!
+        val left = ('a'..'z').mapNotNull { view.letterKeyRectForTest(it) }
+            .filter { Math.abs(it.centerY() - b.centerY()) < 1f && it.right <= b.left }
+            .maxByOrNull { it.right }!!
+        // Biased towards backspace so it is strictly nearer that slot than the letter's.
+        val bx = b.left - (b.left - left.right) * 0.25f
+        view.dispatchTouchEvent(MotionEvent.obtain(1000L, 1000L, MotionEvent.ACTION_DOWN, bx, b.centerY(), 0))
+        assertEquals("a gap-down beside backspace must not start a glide", 0, view.glidePathSizeForTest())
+        view.dispatchTouchEvent(MotionEvent.obtain(1000L, 1010L, MotionEvent.ACTION_UP, bx, b.centerY(), 0))
+
+        val q = view.letterKeyRectForTest('q')!!
+        val w = view.letterKeyRectForTest('w')!!
+        val gx = (q.right + w.left) / 2f
+        view.dispatchTouchEvent(MotionEvent.obtain(2000L, 2000L, MotionEvent.ACTION_DOWN, gx, q.centerY(), 0))
+        assertEquals("a gap-down beside a letter still arms the glide", 1, view.glidePathSizeForTest())
+        view.dispatchTouchEvent(MotionEvent.obtain(2000L, 2010L, MotionEvent.ACTION_UP, gx, q.centerY(), 0))
+    }
 }

@@ -123,10 +123,12 @@ class NativeLandscapeKeyboardViewBackspaceScrubTest {
     }
 
     @Test
-    fun `off mode - no scrub and no stray character`() {
+    fun `off mode - no scrub deletes`() {
+        // With scrub off nothing pins the pointer, so the OLD slide-off re-target applies (the letter
+        // under the finger may type on release); only the scrub itself must be absent.
         val rec = swipeAndCount("off", 3f)
         assertEquals(0, rec.backspaces)
-        assertTrue(rec.chars.isEmpty())
+        assertEquals(0, rec.glides)
     }
 
     @Test
