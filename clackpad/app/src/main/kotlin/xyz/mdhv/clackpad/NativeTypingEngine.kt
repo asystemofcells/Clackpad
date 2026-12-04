@@ -1215,6 +1215,27 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
             // backspace goes on to do anything else.
             clearPendingChoice(notify = true)
         }
+        // A glide just committed and nothing has edited since: one press takes the whole word and its auto-space
+        // back and brings the alternatives row up for a different pick (otherwise it falls through unchanged).
+        val gu = glideUndo
+        if (gu != null && gu.epoch == epoch && lastGlideTrail == " " && lastGlideOut == gu.word) {
+            val len = gu.word.length + 1
+            if (host.textBeforeCursor(len) == "${gu.word} ") {
+                host.apply(listOf(EditOp.Replace(len, "", lossBefore = len)))
+                host.feedback("del")
+                host.setWordState("", host.textBeforeCursor(POST_EDIT_TAIL_READ))
+                dblSpaceMark = null
+                glideUndo = null
+                epoch++
+                glideDeletedEpoch = epoch
+                val alts = glideAlternatives
+                if (alts != null) {
+                    glideDeleted = true
+                    host.setGlideAlternatives(alts)
+                }
+                return true
+            }
+        }
         // item A — keyboard.html:9291-9301: an auto-paired bracket/quote with
         // nothing typed between its two halves backspaces as ONE unit. Checked
         // SECOND (after the acChoice fast path, before the lastAc/vernMaybeRevert
@@ -1789,6 +1810,24 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
      *  swapping in a different candidate. */
     private var lastGlideOut: String = ""
 
+    /** The auto-space [commitGlide] put after [lastGlideOut] ("" when whitespace or a closer already followed). */
+    private var lastGlideTrail: String = " "
+
+    /** [epoch] range in which only glide commits have happened: [glideChainStart] is the epoch the first glide of
+     *  the run was committed at, [glideChainEnd] the epoch right after the latest one. */
+    private var glideChainStart: Int = 0
+    private var glideChainEnd: Int = -1
+
+    /** The word the latest glide committed with its auto-space, and the [epoch] right after; [onBackspaceIntercept]
+     *  uses it to take the whole word back in one press. Null once anything else edits the field. */
+    private class GlideUndo(val word: String, val epoch: Int)
+    private var glideUndo: GlideUndo? = null
+
+    /** True while the glided word has been taken back by backspace and its alternatives row is still up: a tap then
+     *  types the chosen word instead of swapping it. */
+    private var glideDeleted: Boolean = false
+    private var glideDeletedEpoch: Int = 0
+
     /**
      * A glide stroke finished (the view has already applied its own
      * deliberateness gate — visited.size>=2 and length/key-width checks —
@@ -1878,34 +1917,50 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
      *  once into `glideChoice` and commitGlideWord reusing that same closure
      *  value on either call site. */
     private fun commitGlide(myEpoch: Int, word: String, capsOn: Boolean, allCands: List<String> = listOf(word), capsLocked: Boolean = false) {
-        if (myEpoch != epoch) return
+        // Glide commits must not invalidate each other: a decode captured before an earlier glide landed is still good
+        // while nothing BUT glide commits has touched the field since (epoch == glideChainEnd). Any other edit has
+        // bumped epoch past it, so only a result captured at the current epoch survives.
+        val chained = epoch == glideChainEnd && myEpoch >= glideChainStart && myEpoch <= glideChainEnd
+        if (myEpoch != epoch && !chained) return
+        if (epoch != glideChainEnd) glideChainStart = epoch
         val before = host.textBeforeCursor(POST_EDIT_TAIL_READ)
+        // The user's own "My corrections" rules apply to a glided word like a typed one; the raw decode stays a chip.
+        val cands = GlideCommitText.withUserRule(allCands, autocorrect.userRules) { autocorrect.isProtected(it) }
+        val best = cands.firstOrNull() ?: word
         val cap = capsOn || FieldCaps.wants(autocap, fieldCapsRequest, before)
         // Round 22 — a CAP_CHARACTERS field wants EVERY letter a capital (the keys re-arm the one-shot mid-word,
         // [FieldCaps.rearmsMidWord], so typing "hello" there gives "HELLO"); a glided word used to come out "Hello". So does
         // a caps LOCK (round 22 fix-up): the keys type "HELLO" under it, a one-shot shift only the "H".
         val allCaps = capsLocked || FieldCaps.capitalisesEveryLetter(autocap, fieldCapsRequest)
-        val out = FieldCaps.glideCase(word, cap, allCaps)
+        val out = FieldCaps.glideCase(best, cap, allCaps)
+        // A half-typed word (or a previous word with no space) before the caret gets a space first; the auto-space
+        // after is left out when whitespace or a closing mark already follows the caret.
+        val lead = if (GlideCommitText.needsLeadSpace(before)) " " else ""
+        val trail = if (GlideCommitText.needsTrailSpace(host.textAfterCursor(1))) " " else ""
         // glide-wipes-recovery-ledger — a glide-typed word is
         // keyboard-authored; see EditOp.Commit's own doc.
-        host.apply(listOf(EditOp.Commit("$out ", authored = "$out ")))
+        host.apply(listOf(EditOp.Commit("$lead$out$trail", authored = "$lead$out$trail")))
         analyticsWord(out.lowercase())
         // keyboard.html's own distinct 'swipe' haptic (commitGlideWord,
         // :14647) — this used to fire 'suggest', which feels like a
         // suggestion-strip tap rather than a completed glide.
         host.feedback("swipe")
-        host.setWordState("", "$out ")
+        host.setWordState("", "$out$trail")
         dblSpaceMark = null
         lastGlideOut = out
+        lastGlideTrail = trail
+        glideDeleted = false
         epoch++
+        glideChainEnd = epoch
+        glideUndo = if (trail.isNotEmpty()) GlideUndo(out, epoch) else null
         // typing-1/item G glide twin — a fresh glide always replaces
         // whatever alternatives row a PRIOR glide (or nothing) left showing;
         // an autocorrect pendingChoice, if one was somehow still up, is
         // cleared the same way (defensive — these two ribbon states are
         // meant to be mutually exclusive, see [GlideAlternatives]' own doc).
         clearPendingChoice(notify = true)
-        val alts = if (allCands.size > 1) {
-            NativeKeyboardView.GlideAlternatives(allCands.take(4), cap, allCaps)
+        val alts = if (cands.size > 1) {
+            NativeKeyboardView.GlideAlternatives(cands.take(4), cap, allCaps)
         } else {
             null
         }
@@ -1919,6 +1974,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         private set
 
     private fun clearGlideAlternatives(notify: Boolean) {
+        glideDeleted = false
         if (glideAlternatives == null) return
         glideAlternatives = null
         if (notify) host.setGlideAlternatives(null)
@@ -1942,22 +1998,37 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
      */
     fun onGlideAlternativeTap(word: String) {
         val alts = glideAlternatives ?: return
+        val wasDeleted = glideDeleted
+        val deletedEpoch = glideDeletedEpoch
         clearGlideAlternatives(notify = true)
+        if (wasDeleted) {
+            // The word was taken back by backspace: whatever is tapped is typed afresh, if nothing has edited since.
+            if (epoch != deletedEpoch) return
+            val typed = alts.cased(word)
+            host.apply(listOf(EditOp.Commit("$typed$lastGlideTrail", authored = "$typed$lastGlideTrail")))
+            host.feedback("swipe")
+            host.setWordState("", "$typed$lastGlideTrail")
+            dblSpaceMark = null
+            lastGlideOut = typed
+            epoch++
+            return
+        }
         if (word == alts.cands.firstOrNull()) {
             host.feedback("suggest")
             return
         }
         val out = lastGlideOut
         if (out.isEmpty()) return
-        val probe = host.textBeforeCursor(out.length + 1)
-        if (probe != "$out ") return   // text moved on since — no-op past closing the row
+        val trail = lastGlideTrail
+        val probe = host.textBeforeCursor(out.length + trail.length)
+        if (probe != "$out$trail") return   // text moved on since — no-op past closing the row
         val newOut = alts.cased(word)
         // glide-wipes-recovery-ledger — the previously-committed glide word
         // ("$out ") is a loss, the swapped-in candidate is the newly
         // keyboard-authored text; see EditOp.Replace's own doc.
-        host.apply(listOf(EditOp.Replace(out.length + 1, "$newOut ", authored = "$newOut ", lossBefore = out.length + 1)))
+        host.apply(listOf(EditOp.Replace(out.length + trail.length, "$newOut$trail", authored = "$newOut$trail", lossBefore = out.length + trail.length)))
         host.feedback("swipe")
-        host.setWordState("", "$newOut ")
+        host.setWordState("", "$newOut$trail")
         dblSpaceMark = null
         lastGlideOut = newOut
         epoch++

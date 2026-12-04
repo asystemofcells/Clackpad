@@ -365,8 +365,13 @@ class GlideDecoder(private val keyCenters: GlideKeyCenters) {
                     if (r == null || r >= SHORT3_MAX_RANK) return
                 }
             }
-            val f = w[0].toString()
-            val l = w[w.length - 1].toString()
+            // glide-contractions — apostrophes and hyphens have no key under the finger, so the geometry
+            // (first/last letter, coverage, ideal polyline) is read from the word WITHOUT them while the
+            // full word stays the output. `s === w` for every word without one, so scoring is unchanged.
+            val s = stripGlideMarks(w)
+            if (s.length < 2) return
+            val f = s[0].toString()
+            val l = s[s.length - 1].toString()
             if (f != start && !near(f, start)) return
             if (l != end && !near(l, end)) return
 
@@ -398,8 +403,8 @@ class GlideDecoder(private val keyCenters: GlideKeyCenters) {
             // repeated point there is harmless — it just makes the ideal path
             // linger at that key slightly longer, which is the correct shape
             // for however long the finger actually paused there).
-            val wCoverage = StringBuilder(w.length).apply {
-                for (c in w) if (isEmpty() || last() != c) append(c)
+            val wCoverage = StringBuilder(s.length).apply {
+                for (c in s) if (isEmpty() || last() != c) append(c)
             }.toString()
             var vi = 0
             var m = 0
@@ -415,11 +420,11 @@ class GlideDecoder(private val keyCenters: GlideKeyCenters) {
             // iteration, matching JS `for (const ch of w)`: a word carrying a
             // surrogate pair yields the whole pair as one lookup key, misses
             // `centers`, and drops the candidate — as it does in the browser.
-            val ideal = ArrayList<GlidePoint>(w.length)
+            val ideal = ArrayList<GlidePoint>(s.length)
             var ok = true
             var k = 0
-            while (k < w.length) {
-                val cp = w.codePointAt(k)
+            while (k < s.length) {
+                val cp = s.codePointAt(k)
                 val c = centers[String(Character.toChars(cp))]
                 if (c == null) { ok = false; break }
                 ideal.add(c)
@@ -517,6 +522,13 @@ class GlideDecoder(private val keyCenters: GlideKeyCenters) {
     }
 
     companion object {
+        /** [w] without apostrophes (straight or typographic) and hyphens, which no key carries; the same
+         *  instance when it has none. */
+        internal fun stripGlideMarks(w: String): String {
+            if (w.none { it == '\'' || it == '\u2019' || it == '-' }) return w
+            return w.filter { it != '\'' && it != '\u2019' && it != '-' }
+        }
+
         /** Resample resolution both the stroke and every ideal path are cut to. */
         const val N = 24
 

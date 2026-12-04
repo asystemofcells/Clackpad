@@ -2144,6 +2144,95 @@ class NativeTypingEngineTest {
         assertNull(host.glideAlternativesState)
     }
 
+    // ── glide pass — serialised commits, spacing, take-back, My corrections ────────────────────────────────────────────
+
+    @Test
+    fun `two glides decoded before either lands both commit in order`() {
+        val queue = ArrayList<() -> Unit>()
+        host.backgroundHook = { queue.add(it) }
+        glideOk()
+        glideOk()
+        assertEquals(2, queue.size)
+        queue.forEach { it() }
+        assertEquals(2, host.appliedOps.size)
+        assertEquals(2, host.field.toString().trim().split(" ").size)
+    }
+
+    @Test
+    fun `a typed key between two glides still drops the stale decode`() {
+        val queue = ArrayList<() -> Unit>()
+        host.backgroundHook = { queue.add(it) }
+        glideOk()
+        glideOk()
+        queue[0]()
+        engine.onCharTyped("x")
+        queue[1]()
+        assertEquals(1, host.appliedOps.size)
+    }
+
+    @Test
+    fun `a glide after a half-typed word puts a space first`() {
+        host.field.append("he")
+        glideOk()
+        assertTrue(host.field.toString(), host.field.toString().startsWith("he "))
+        assertTrue(host.field.toString().length > 4)
+    }
+
+    @Test
+    fun `a glide after a space adds no second space`() {
+        host.field.append("hi ")
+        glideOk()
+        assertTrue(host.field.toString(), host.field.toString().startsWith("hi ") && !host.field.toString().startsWith("hi  "))
+    }
+
+    @Test
+    fun `a glide before whitespace or a closer leaves out the trailing space`() {
+        host.afterCursor = " x"
+        host.field.append("hi ")
+        glideOk()
+        assertFalse(host.field.toString(), host.field.toString().endsWith(" "))
+        host.field.setLength(0)
+        host.afterCursor = "."
+        host.field.append("hi ")
+        glideOk()
+        assertFalse(host.field.toString(), host.field.toString().endsWith(" "))
+    }
+
+    @Test
+    fun `backspace right after a glide takes the word back and a tap types an alternative`() {
+        glideOk()
+        val out = host.field.toString().trim()
+        engine.primeGlideAlternativesForTest(NativeKeyboardView.GlideAlternatives(listOf(out, "book"), cap = false), out)
+        assertTrue(engine.onBackspaceIntercept())
+        assertEquals("", host.field.toString())
+        assertNotNull(host.glideAlternativesState)
+        engine.onGlideAlternativeTap("book")
+        assertEquals("book ", host.field.toString())
+    }
+
+    @Test
+    fun `backspace after another edit falls through unchanged`() {
+        glideOk()
+        val before = host.field.toString()
+        engine.onCharTyped("x")
+        host.field.append("x")
+        assertFalse(engine.onBackspaceIntercept())
+        assertEquals(before + "x", host.field.toString())
+    }
+
+    @Test
+    fun `a My corrections rule applies to a glided word and the raw word stays a chip`() {
+        glideOk()
+        val raw = host.field.toString().trim().lowercase()
+        host.field.setLength(0)
+        val p = RuntimeEnvironment.getApplication().getSharedPreferences("glide_uc", 0)
+        p.edit().putString(UserCorrections.KEY, UserCorrections.toJson(mapOf(raw to "zzfix"))).apply()
+        engine.applyPrefs(p)
+        glideOk()
+        assertEquals("zzfix", host.field.toString().trim().lowercase())
+        assertTrue(host.glideAlternativesState?.cands?.contains(raw) == true)
+    }
+
     // ── typing-4 — second-language (code-mixing) ────────────────────────────
     // item E's pure decision step (keyboard.html:7016-7022) — no prefs, no
     // dictionary I/O, so these run against the companion function directly.
