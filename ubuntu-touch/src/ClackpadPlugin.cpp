@@ -4,7 +4,9 @@
 #include <maliit/plugins/abstractinputmethodhost.h>
 
 #include <QQmlContext>
+#include <QQuickItem>
 #include <QQmlEngine>
+#include <maliit/namespace.h>
 #include <QUrl>
 
 #ifndef CLACKPAD_QML_DIR
@@ -14,8 +16,8 @@
 #define CLACKPAD_DATA_DIR "/usr/share/clackpad/data"
 #endif
 
-ClackpadInputMethod::ClackpadInputMethod(MAbstractInputMethodHost *host, QWindow *window)
-    : MAbstractInputMethod(host, window), m_host(host)
+ClackpadInputMethod::ClackpadInputMethod(MAbstractInputMethodHost *host)
+    : MAbstractInputMethod(host), m_host(host)
 {
 }
 
@@ -36,17 +38,39 @@ void ClackpadInputMethod::ensureViewCreated()
 
     m_view->setSource(QUrl::fromLocalFile(QStringLiteral(CLACKPAD_QML_DIR "/KeyboardView.qml")));
     m_view->setResizeMode(QQuickView::SizeRootObjectToView);
+    // Per maliit docs: register every plugin window BEFORE it is created/shown.
+    m_host->registerWindow(m_view.data(), Maliit::PositionCenterBottom);
+}
+
+void ClackpadInputMethod::publishArea()
+{
+    if (m_view.isNull()) return;
+    const QRegion r(QRect(QPoint(0, 0), m_view->size()));
+    m_host->setScreenRegion(r, m_view.data());
+    m_host->setInputMethodArea(r, m_view.data());
 }
 
 void ClackpadInputMethod::show()
 {
     ensureViewCreated();
     m_view->show();
+    publishArea();
 }
 
 void ClackpadInputMethod::hide()
 {
-    if (!m_view.isNull()) m_view->hide();
+    if (!m_view.isNull()) {
+        m_view->hide();
+        m_host->setScreenRegion(QRegion(), m_view.data());
+        m_host->setInputMethodArea(QRegion(), m_view.data());
+    }
+}
+
+void ClackpadInputMethod::handleClientChange()
+{
+    // The focused client changed: any in-progress word belongs to another field.
+    if (m_view.isNull() || !m_view->rootObject()) return;
+    QMetaObject::invokeMethod(m_view->rootObject(), "onHostContentChanged");
 }
 
 void ClackpadInputMethod::setState(const QSet<Maliit::HandlerState> &state)
@@ -60,13 +84,15 @@ void ClackpadInputMethod::setState(const QSet<Maliit::HandlerState> &state)
 
 void ClackpadInputMethod::update()
 {
-    if (m_view.isNull() || !m_host) return;
+    if (m_view.isNull() || !m_view->rootObject() || !m_host) return;
     // ContentType is the documented way maliit-server reports the focused
     // field's input type (Number/PhoneNumber/...) — see
     // <maliit/plugins/abstractinputmethodhost.h>. Mapped to the same
     // 0/1/2 convention KeyboardView.qml's applyKeyboardType() expects.
     int type = 0;
-    switch (m_host->contentType()) {
+    bool valid = false;
+    const int ct = m_host->contentType(valid);
+    switch (valid ? ct : Maliit::FreeTextContentType) {
     case Maliit::NumberContentType: type = 1; break;
     case Maliit::PhoneNumberContentType: type = 2; break;
     default: type = 0; break;
@@ -86,12 +112,12 @@ QString ClackpadPlugin::name() const
     return QStringLiteral("Clackpad");
 }
 
-QStringList ClackpadPlugin::languages() const
+MAbstractInputMethod *ClackpadPlugin::createInputMethod(MAbstractInputMethodHost *host)
 {
-    return { QStringLiteral("en_US") };
+    return new ClackpadInputMethod(host);
 }
 
-MAbstractInputMethod *ClackpadPlugin::createInputMethod(MAbstractInputMethodHost *host, QWindow *window)
+QSet<Maliit::HandlerState> ClackpadPlugin::supportedStates() const
 {
-    return new ClackpadInputMethod(host, window);
+    return { Maliit::OnScreen };
 }

@@ -1,0 +1,147 @@
+name: iOS
+
+# Clackpad for iOS: a native UIKit keyboard extension + container app, built from
+# ios/project.yml (XcodeGen) around the UIKit-free SPM core `ClackpadCore`.
+#
+# Owner directive 2026-11-17: Apple builds happen on GitHub Actions (macos-latest).
+# EVIDENCE CLASS: CI-LANE-WRITTEN. This file has never run. Statically checked only
+# (YAML parse; the `swift test` step's exact command was run on Linux Swift 6.0.3).
+#
+# Cost note: hosted macOS minutes are billed at a multiple on private repos, and
+# ci.yml records that hosted minutes were unavailable on this account. So the macOS
+# job does NOT run on every PR: only on tags, manual dispatch, and pushes to main
+# that touch ios/. The cheap Linux core job runs on PRs that touch ios/.
+#
+# NO signing happens here and no secret is read. The archive is unsigned. A signed
+# TestFlight upload needs an Apple Developer account, a distribution certificate and
+# profile in a GitHub *environment* with required reviewers; that is an owner step
+# (see ios/README.md "Owner steps") and is deliberately not scripted blind.
+
+on:
+  workflow_dispatch:
+    inputs:
+      archive:
+        description: "Also build the unsigned .xcarchive and upload it"
+        type: boolean
+        default: false
+  push:
+    tags:
+      - "v*"
+      - "ios-v*"
+    branches:
+      - main
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+  pull_request:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core-linux:
+    name: ClackpadCore tests (Linux, Swift 6.0.3)
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 15
+    container: swift:6.0.3-noble
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      # ResourceParityTests compares ios/Resources with clackpad/app/src/main/assets,
+      # so the whole checkout (not just ios/) is needed.
+      - name: swift test
+        working-directory: ios
+        run: swift test --disable-sandbox
+
+  xcode:
+    name: Xcode build (macOS, unsigned)
+    # Not on pull_request: macOS minutes are the expensive ones (see header).
+    if: github.event_name != 'pull_request'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Toolchain versions (for the log)
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: swift test (ClackpadCore, macOS)
+        working-directory: ios
+        run: swift test
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Clackpad.xcodeproj
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build container app + keyboard extension for the iOS Simulator
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project Clackpad.xcodeproj \
+            -scheme Clackpad \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            | tee build-sim.log
+
+      - name: Check the extension is embedded and requests no Full Access
+        working-directory: ios
+        run: |
+          set -eu
+          app=$(find "$(xcodebuild -project Clackpad.xcodeproj -scheme Clackpad -sdk iphonesimulator -configuration Debug -showBuildSettings | awk '/ BUILT_PRODUCTS_DIR /{print $3; exit}')" -maxdepth 1 -name 'Clackpad.app')
+          echo "app: $app"
+          appex=$(find "$app/PlugIns" -maxdepth 1 -name '*.appex')
+          echo "appex: $appex"
+          test -n "$appex"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionAttributes:RequestsOpenAccess' "$appex/Info.plist")" = "false"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$appex/Info.plist"
+          test -f "$app/PrivacyInfo.xcprivacy"
+          test -f "$appex/PrivacyInfo.xcprivacy"
+
+      - name: Unsigned device archive
+        if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.archive)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project Clackpad.xcodeproj \
+            -scheme Clackpad \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -configuration Release \
+            -archivePath build/Clackpad.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            | tee archive.log
+          cd build && ditto -c -k --keepParent Clackpad.xcarchive Clackpad-unsigned.xcarchive.zip
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ios-build-logs
+          path: ios/*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload unsigned archive
+        if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.archive)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: clackpad-ios-unsigned-xcarchive
+          path: ios/build/Clackpad-unsigned.xcarchive.zip
+          if-no-files-found: error
+          retention-days: 14

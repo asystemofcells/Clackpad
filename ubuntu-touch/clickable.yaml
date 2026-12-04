@@ -1,14 +1,9 @@
-# Build/deploy config for UBports' `clickable` tool (https://clickable-ut.dev).
-# `clickable` runs the build inside a container image that already has the
-# Ubuntu Touch SDK and Maliit dev headers — neither of which exist in the
-# environment this port was written in (see ubuntu-touch/README.md), so this
-# file has not been run end-to-end. Structure follows clickable's documented
-# cmake-template project layout.
+# Build config for UBports' `clickable` (https://clickable-ut.dev), schema validated
+# against clickable 8.10.0 (BUILT-HERE: it parses this file; the container build
+# itself needs docker and has NOT run). Targets the 20.04 SDK framework / Qt 5.
 clickable_minimum_required: 8.0.0
-template: cmake
-install_lib: true
-dependencies:
-  build:
-    - qtdeclarative5-dev
-    - qtquickcontrols2-5-dev
-    - maliit-framework-dev
+builder: cmake
+framework: ubuntu-sdk-20.04
+dependencies_target:
+  - qtdeclarative5-dev
+  - maliit-framework-dev

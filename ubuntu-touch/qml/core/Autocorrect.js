@@ -96,6 +96,22 @@ function splitCsv(s) {
     return s.split(",").map(function (t) { return t.trim(); }).filter(function (t) { return t.length > 0; });
 }
 
+/** Parse the typo_map_en.txt asset: `typo<TAB>fix`, `#` comments and blank lines
+ *  skipped. Same rules as Kotlin loadTypoMap / Swift parseTypoMap. */
+function parseTypoMap(text) {
+    var m = {};
+    (text || "").split("\n").forEach(function (raw) {
+        var line = raw.trim();
+        if (!line || line.charAt(0) === "#") return;
+        var tab = line.indexOf("\t");
+        if (tab <= 0) return;
+        var typo = line.substring(0, tab).trim();
+        var fix = line.substring(tab + 1).trim();
+        if (typo && fix && typo !== fix) m[typo] = fix;
+    });
+    return m;
+}
+
 /**
  * @param {object} [keyAdj] key-adjacency table, defaults to DEFAULT_KEY_ADJ.
  * @constructor
@@ -103,6 +119,9 @@ function splitCsv(s) {
 function Autocorrect(keyAdj) {
     this.keyAdj = keyAdj || DEFAULT_KEY_ADJ;
     this.acStrength = "balanced";
+    // Curated typo -> fix pairs from typo_map_en.txt (see parseTypoMap), consulted
+    // right after TYPO at every strength. Mirrors Kotlin Autocorrect.extraTypos.
+    this.extraTypos = {};
     this.noCorrectWords = {};
     this.sessionNoCorrect = {};
     this.secondLanguageWords = {};
@@ -230,7 +249,8 @@ Autocorrect.prototype.correctionFor = function (w) {
     if (this.noCorrectWords[w]) return null;
     if (this.sessionNoCorrect[w]) return null;
     if (this.secondLanguageWords[w]) return null;
-    if (TYPO[w]) return TYPO[w];
+    if (Object.prototype.hasOwnProperty.call(TYPO, w)) return TYPO[w];
+    if (Object.prototype.hasOwnProperty.call(this.extraTypos, w)) return this.extraTypos[w];
     var strength = this.acStrength || "balanced";
     if (strength === "gentle") return null;
     if (w.length < 4 || this._activeSet[w]) return null;

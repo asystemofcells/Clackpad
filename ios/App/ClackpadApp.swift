@@ -28,6 +28,11 @@ struct ContentView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal)
+            Text("Clackpad has no analytics, no tracking and no network access. The only crash data that can ever exist is what Apple itself collects for TestFlight / App Store builds if you opted in to share it with developers in iOS Settings; Clackpad adds no reporting of its own.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal)
         }
         .padding()
     }
