@@ -45,8 +45,11 @@ class NotesGraphActivity : Activity() {
     }
 
     private lateinit var web: WebView
-    private lateinit var graph: NoteGraph
-    private lateinit var host: NotesGraphHost
+    @Volatile private lateinit var graph: NoteGraph
+    @Volatile private lateinit var host: NotesGraphHost
+    private lateinit var pageHtml: String
+    private var resumedOnce = false
+    private var shownStamp = Long.MIN_VALUE
 
     @Suppress("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,6 +57,7 @@ class NotesGraphActivity : Activity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
         val store = NoteStore.forContext(this)
+        shownStamp = store.changeStamp
         val notes = store.list()
         graph = NoteGraph.build(notes)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.parseColor("#07060D")) }
@@ -82,6 +86,7 @@ class NotesGraphActivity : Activity() {
         // If a library update ever moves an anchor the patch refuses, serve the library's own page: the
         // ego-network still works by ?word=, only the Open-note button and whole-graph view are lost.
         val page = NotesGraphPage.patch(raw) ?: raw
+        pageHtml = page
         host = NotesGraphHost(NotesGraphData(graph), page) { name -> runCatching { assets.open(name) }.getOrNull() }
 
         web = WebView(this).apply {
@@ -100,12 +105,28 @@ class NotesGraphActivity : Activity() {
             setBackgroundColor(Color.parseColor("#07060D"))
             webViewClient = notesWebViewClient()
             addJavascriptInterface(Bridge(), "ClackpadNotes")
-            val focus = intent?.getStringExtra(EXTRA_FOCUS_NOTE)?.let { graph.nodeForNote(it)?.label }
-            loadUrl(NotesGraphHost.pageUrl(focus))
+            loadUrl(NotesGraphHost.pageUrl(focusLabel()))
         }
         root.addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
         applyInsets(root)
+    }
+
+    private fun focusLabel(): String? = intent?.getStringExtra(EXTRA_FOCUS_NOTE)?.let { graph.nodeForNote(it)?.label }
+
+    /** Back from the editor: notes may have been written, so rebuild the graph and reload the page (a stub that
+     *  has since been written must no longer read "not written yet"). */
+    override fun onResume() {
+        super.onResume()
+        if (!resumedOnce) { resumedOnce = true; return }
+        if (!::web.isInitialized || !::host.isInitialized) return
+        val store = NoteStore.forContext(this)
+        val stamp = store.changeStamp
+        if (stamp == shownStamp) return
+        shownStamp = stamp
+        graph = NoteGraph.build(store.list())
+        host = NotesGraphHost(NotesGraphData(graph), pageHtml) { name -> runCatching { assets.open(name) }.getOrNull() }
+        web.loadUrl(NotesGraphHost.pageUrl(focusLabel()))
     }
 
     private fun applyInsets(root: ViewGroup) {
@@ -134,7 +155,11 @@ class NotesGraphActivity : Activity() {
         when (node.kind) {
             NoteNodeKind.NOTE -> node.noteId?.let { startActivity(NoteEditorActivity.intent(this, it)) }
             NoteNodeKind.STUB -> {
-                val made = NoteStore.forContext(this).create("# ${node.label}\n\n")
+                val store = NoteStore.forContext(this)
+                // Written since the graph was built? Open that note rather than create a duplicate.
+                val existing = NoteIndex(store.list()).resolve(node.label)
+                if (existing != null) { startActivity(NoteEditorActivity.intent(this, existing.id)); return }
+                val made = store.create("# ${node.label}\n\n")
                 if (made != null) startActivity(NoteEditorActivity.intent(this, made.id))
             }
             NoteNodeKind.TAG -> Unit
