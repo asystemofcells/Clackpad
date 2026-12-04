@@ -131,6 +131,7 @@ class NotesActivity : Activity() {
     private var pendingAt: Pair<Float, Float>? = null
     private var canvasSeen = false
     private var loadedOnce = false
+    private val changeGate = ChangeGate()
     private var exportFormat = NoteExport.Format.OBSIDIAN
     private lateinit var search: EditText
     private lateinit var undoBar: LinearLayout
@@ -240,17 +241,25 @@ class NotesActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // Nothing written since the last build (a plain return from a screen that changed nothing): skip the rebuild.
+        if (loadedOnce && !changeGate.changed(store.changeStamp)) { syncSavedView(); return }
         reload()
     }
 
+    /** Returning from the graph screen: its switcher may have asked for List or Canvas. */
+    private fun syncSavedView() {
+        val saved = savedView(this)
+        if (saved != NotesView.GRAPH && saved != current) { current = saved; applyView() }
+    }
+
     private fun reload() {
+        changeGate.changed(store.changeStamp)
         all = store.list()
         loadedOnce = true
         // Returning from the graph screen: its switcher may have asked for List or Canvas.
-        val saved = savedView(this)
-        if (saved != NotesView.GRAPH && saved != current) { current = saved; applyView() }
+        syncSavedView()
         render()
-        reloadCanvas()
+        if (current == NotesView.CANVAS) reloadCanvas()
     }
 
     // ── view switching ──
@@ -576,7 +585,8 @@ class NotesActivity : Activity() {
             REQ_IMPORT_ZIP -> if (resultCode == RESULT_OK) data?.data?.let { importDone(NoteExportIo.importZip(this, it, store)) }
             REQ_IMPORT_TREE -> if (resultCode == RESULT_OK) data?.data?.let { importDone(NoteExportIo.importTree(this, it, store)) }
             REQ_EDIT -> data?.getStringExtra(NoteEditorActivity.RESULT_DELETED_ID)?.let { id ->
-                // The editor deleted it (into the trash); offer the same Undo the long-press does.
+                // The editor deleted it (into the trash); offer the same Undo the long-press does. (onResume
+                // follows and rebuilds on the changed stamp, but the Undo bar needs the list now.)
                 reload()
                 pendingUndo = store.peekTrash(id)
                 if (pendingUndo != null) {

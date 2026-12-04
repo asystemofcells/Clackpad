@@ -60,7 +60,14 @@ class NoteEditorActivity : Activity() {
             Intent(context, NoteEditorActivity::class.java).apply {
                 noteId?.let { putExtra(EXTRA_NOTE_ID, it) }
                 seedText?.let { putExtra(EXTRA_TEXT, it) }
+                // Intent equality ignores extras: a per-note data URI is what lets REORDER_TO_FRONT find the editor
+                // that already holds THIS note (and never mistake another note's editor for it).
+                noteId?.let { data = Uri.parse("clackpad-note://note/" + Uri.encode(it)) }
             }
+
+        /** Open [noteId] from a link: bring the editor already showing it to the front rather than stack a second. */
+        private fun linkIntent(context: Context, noteId: String): Intent =
+            intent(context, noteId).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
     }
 
     private val BG = Color.parseColor("#000000")
@@ -83,6 +90,11 @@ class NoteEditorActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private val saveRunnable = Runnable { flushSave() }
     private var loading = false
+    private var metaTitle: String? = null
+    private var lastChips: List<LinkChip>? = null
+    private var linksRequest = 0
+    private var resumedOnce = false
+    private val linksExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     private class MarkSpan(color: Int) : ForegroundColorSpan(color)
 
@@ -135,7 +147,8 @@ class NoteEditorActivity : Activity() {
         linksStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         linksScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
-            visibility = View.GONE
+            visibility = View.INVISIBLE      // height stays reserved, so typing never resizes the editor
+            minimumHeight = (60 * d).toInt()
             setPadding((12 * d).toInt(), (6 * d).toInt(), (12 * d).toInt(), (6 * d).toInt())
             addView(linksStrip)
         }
@@ -156,7 +169,7 @@ class NoteEditorActivity : Activity() {
             override fun afterTextChanged(s: Editable) {
                 if (loading) return
                 highlight(s)
-                refreshTitle()
+                refreshTitle()   // cheap: title cached, no file read
                 main.removeCallbacks(saveRunnable)
                 main.postDelayed(saveRunnable, SAVE_DEBOUNCE_MS)
             }
@@ -177,6 +190,7 @@ class NoteEditorActivity : Activity() {
         edit.setText(text)
         edit.setSelection(if (existing != null) 0 else text.length)
         lastSaved = existing?.body
+        metaTitle = existing?.title?.takeIf { existing.meta.containsKey(NoteFormat.KEY_TITLE) }
         loading = false
         highlight(edit.text)
         refreshTitle()
@@ -225,10 +239,37 @@ class NoteEditorActivity : Activity() {
 
     internal fun currentNoteId(): String? = noteId
     internal fun editTextForTest(): EditText = edit
+    /** TEST SEAM: wait for the background links build queued so far (the caller then idles the main looper). */
+    internal fun awaitLinksForTest() { runCatching { linksExecutor.submit {}.get(5, java.util.concurrent.TimeUnit.SECONDS) } }
+
+    override fun onResume() {
+        super.onResume()
+        if (!resumedOnce) { resumedOnce = true; return }   // onCreate already loaded and refreshed
+        // Back from a linked note (or any other editor): pick up edits made there, but never clobber unsaved typing.
+        val id = noteId
+        val stored = id?.let { store.get(it) }
+        if (stored != null && stored.body != lastSaved && edit.text.toString() == lastSaved) {
+            loading = true
+            val sel = edit.selectionStart.coerceIn(0, stored.body.length)
+            edit.setText(stored.body)
+            edit.setSelection(sel)
+            lastSaved = stored.body
+            loading = false
+            highlight(edit.text)
+        }
+        if (stored != null) metaTitle = stored.title.takeIf { stored.meta.containsKey(NoteFormat.KEY_TITLE) }
+        refreshTitle()
+        refreshLinks()
+    }
 
     override fun onPause() { flushSave(); super.onPause() }
     override fun onStop() { flushSave(); super.onStop() }
-    override fun onDestroy() { main.removeCallbacks(saveRunnable); flushSave(); super.onDestroy() }
+    override fun onDestroy() {
+        main.removeCallbacks(saveRunnable); flushSave()
+        linksRequest++                       // drop any in-flight links result
+        linksExecutor.shutdown()
+        super.onDestroy()
+    }
     override fun onSaveInstanceState(outState: Bundle) {
         flushSave()
         noteId?.let { outState.putString(EXTRA_NOTE_ID, it) }
@@ -238,9 +279,7 @@ class NoteEditorActivity : Activity() {
     // ── title, tinting, links strip ───────────────────────────────────
 
     private fun refreshTitle() {
-        val note = noteId?.let { store.get(it) }
-        val meta = note?.title?.takeIf { note.meta.containsKey(NoteFormat.KEY_TITLE) }
-        val t = meta ?: NoteText.title(edit.text.toString())
+        val t = metaTitle ?: NoteText.title(edit.text.toString())
         titleView.text = t.ifEmpty { "New note" }
     }
 
@@ -252,32 +291,47 @@ class NoteEditorActivity : Activity() {
         }
     }
 
+    /** Rebuild the chip data off the main thread (it reads every note); only a changed list touches the views. */
     private fun refreshLinks() {
         val id = noteId
+        val request = ++linksRequest
+        if (id == null) { applyChips(emptyList()); return }
+        try {
+            linksExecutor.execute {
+                val note = store.get(id)
+                val chips = if (note == null) emptyList() else LinkChips.build(NoteIndex(store.list()), note)
+                main.post { if (request == linksRequest) applyChips(chips) }
+            }
+        } catch (e: java.util.concurrent.RejectedExecutionException) {
+            // Shutting down: nothing to refresh.
+        }
+    }
+
+    private fun applyChips(chips: List<LinkChip>) {
+        if (chips == lastChips) return
+        lastChips = chips
+        val scrollX = linksScroll.scrollX
         linksStrip.removeAllViews()
-        val note = id?.let { store.get(it) }
-        if (note == null) { linksScroll.visibility = View.GONE; return }
-        val index = NoteIndex(store.list())
-        val out = index.outgoing(note)
-        val inn = index.incoming(note)
-        if (out.isEmpty() && inn.isEmpty()) { linksScroll.visibility = View.GONE; return }
-        linksScroll.visibility = View.VISIBLE
-        for (t in out) linksStrip.addView(linkChip("→ " + t.title, "Links to ${t.title}", stub = t.note == null) {
-            val target = t.note
-            if (target != null) open(target.id) else createStub(t.title)
+        for (c in chips) linksStrip.addView(linkChip(c.label, c.desc, stub = c.stub) {
+            val target = c.noteId
+            if (target != null) open(target) else c.stubTitle?.let { createStub(it) }
         })
-        for (n in inn) linksStrip.addView(linkChip("← " + n.displayTitle, "Linked from ${n.displayTitle}", stub = false) { open(n.id) })
+        linksScroll.visibility = if (chips.isEmpty()) View.INVISIBLE else View.VISIBLE
+        if (scrollX > 0) linksScroll.post { linksScroll.scrollTo(scrollX, 0) }
     }
 
     private fun open(id: String) {
         flushSave()
-        startActivity(intent(this, id))
+        startActivity(linkIntent(this, id))
     }
 
     private fun createStub(title: String) {
         flushSave()
+        // The title may have been written since the strip was built (or from another editor): open it, don't duplicate.
+        val existing = NoteIndex(store.list()).resolve(title)
+        if (existing != null) { startActivity(linkIntent(this, existing.id)); return }
         val made = store.create("# $title\n\n") ?: return
-        startActivity(intent(this, made.id))
+        startActivity(linkIntent(this, made.id))
     }
 
     // ── actions ────────────────────────────────────────────────────────

@@ -43,6 +43,8 @@ class NoteEditorActivityTest {
     private fun views(v: View, out: MutableList<View> = ArrayList()): List<View> {
         out += v; if (v is ViewGroup) for (i in 0 until v.childCount) views(v.getChildAt(i), out); return out
     }
+    /** The links strip is built off the main thread: let it finish and deliver. */
+    private fun settle(a: NoteEditorActivity) { a.awaitLinksForTest(); shadowOf(Looper.getMainLooper()).idle() }
     private fun root(a: Activity): View = a.findViewById<ViewGroup>(android.R.id.content)
     private fun open(id: String? = null, seed: String? = null) =
         Robolectric.buildActivity(NoteEditorActivity::class.java, NoteEditorActivity.intent(app, id, seed)).setup()
@@ -122,7 +124,7 @@ class NoteEditorActivityTest {
     @Test fun `the links strip shows what this note links to and is linked from and opens them`() {
         val target = store().create("# Target\nhi")!!
         val linker = store().create("# Linker\n[[Target]] and [[Missing One]]")!!
-        val a = open(linker.id).get()
+        val a = open(linker.id).get(); settle(a)
         val chips = views(root(a)).filterIsInstance<TextView>().filter { it.contentDescription?.toString()?.let { d -> d.startsWith("Links to") || d.startsWith("Linked from") } == true }
         assertEquals(listOf("→ Target", "→ Missing One"), chips.map { it.text.toString() })
         chips[0].performClick()
@@ -132,7 +134,7 @@ class NoteEditorActivityTest {
         val made = store().list().first { it.title == "Missing One" }
         assertEquals(made.id, shadowOf(a).nextStartedActivity.getStringExtra(NoteEditorActivity.EXTRA_NOTE_ID))
 
-        val b = open(target.id).get()
+        val b = open(target.id).get(); settle(b)
         val inbound = views(root(b)).filterIsInstance<TextView>().filter { it.contentDescription?.toString()?.startsWith("Linked from") == true }
         assertEquals(listOf("← Linker"), inbound.map { it.text.toString() })
     }

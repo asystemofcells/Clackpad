@@ -59,6 +59,12 @@ class NoteStore(val dir: File, private val clock: () -> Long = System::currentTi
     }
 
     private val lock = Any()
+
+    /** Bumped by every mutation of the notes (create/update/delete/restore). Screens compare it to skip
+     *  rebuilding when nothing changed. */
+    @Volatile var changeStamp: Long = 0L
+        private set
+    private fun touched() { changeStamp = changeStamp + 1 }
     private val trashDir get() = File(dir, TRASH)
 
     init { dir.mkdirs() }
@@ -125,6 +131,7 @@ class NoteStore(val dir: File, private val clock: () -> Long = System::currentTi
         dir.mkdirs()
         atomicWrite(file(id), text)
         modifiedAt?.let { file(id).setLastModified(it) }
+        touched()
         read(file(id))
     }
 
@@ -136,6 +143,7 @@ class NoteStore(val dir: File, private val clock: () -> Long = System::currentTi
         val text = NoteFormat.serialize(body, meta ?: current.meta)
         if (text.toByteArray(StandardCharsets.UTF_8).size > MAX_BYTES) return null
         atomicWrite(f, text)
+        touched()
         read(f)
     }
 
@@ -158,6 +166,7 @@ class NoteStore(val dir: File, private val clock: () -> Long = System::currentTi
         val dest = File(trashDir, f.name)
         Files.move(f.toPath(), dest.toPath(), StandardCopyOption.REPLACE_EXISTING)
         dest.setLastModified(clock())   // trash age is "time since deleted"
+        touched()
         note
     }
 
@@ -175,6 +184,7 @@ class NoteStore(val dir: File, private val clock: () -> Long = System::currentTi
             atomicWrite(dest, NoteFormat.serialize(note.body, note.meta))
             dest.setLastModified(note.modified)
         }
+        touched()
         read(dest)
     }
 
@@ -192,6 +202,7 @@ class NoteStore(val dir: File, private val clock: () -> Long = System::currentTi
         if (dest.exists()) return read(dest)
         if (!trashed.exists()) return null
         Files.move(trashed.toPath(), dest.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        touched()
         read(dest)
     }
 
