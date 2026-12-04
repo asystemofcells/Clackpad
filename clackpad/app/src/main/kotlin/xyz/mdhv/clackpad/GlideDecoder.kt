@@ -494,13 +494,11 @@ class GlideDecoder(private val keyCenters: GlideKeyCenters) {
                 if (idealLen > 0) Math.abs(StrictMath.log((glideLen + 1) / (idealLen + 1))) else 0.0
 
             // Operation order is the JS's, left-to-right — do not "simplify".
-            scored.add(
-                ScoredGlideWord(
-                    w,
-                    cost + freq * FREQ_WEIGHT - cover * COVER_WEIGHT + endsPenalty +
-                        lenMismatch * LEN_MISMATCH_WEIGHT,
-                ),
-            )
+            val base = cost + freq * FREQ_WEIGHT - cover * COVER_WEIGHT + endsPenalty +
+                lenMismatch * LEN_MISMATCH_WEIGHT
+            // A word with an apostrophe / hyphen scores like its stripped form, so it ties with a plain-letter word
+            // of the same letters (ill / i'll, were / we're): lose those near-ties. Plain words are untouched.
+            scored.add(ScoredGlideWord(w, if (s.length != w.length) base + MARK_WORD_PENALTY else base))
         }
 
         if (useIndex) {
@@ -598,6 +596,9 @@ class GlideDecoder(private val keyCenters: GlideKeyCenters) {
         const val FREQ_WEIGHT = 0.6
         const val COVER_WEIGHT = 0.55
         const val LEN_MISMATCH_WEIGHT = 0.35
+
+        /** Added to a word carrying an apostrophe or hyphen; small enough to only decide near-ties. */
+        const val MARK_WORD_PENALTY = 0.06
 
         /**
          * Frequency prior for glide ranking, verbatim from keyboard.html.

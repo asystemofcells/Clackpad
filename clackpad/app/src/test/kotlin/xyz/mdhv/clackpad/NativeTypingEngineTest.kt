@@ -2055,6 +2055,16 @@ class NativeTypingEngineTest {
         assertEquals("BOOK ", host.field.toString())
     }
 
+    @Test
+    fun `one backspace after a glide that added a lead space restores the exact pre-glide text`() {
+        host.field.append("he")
+        glideOk()
+        val glided = host.field.toString()
+        assertTrue("expected a lead space, got '$glided'", glided.startsWith("he ") && glided.endsWith(" "))
+        assertTrue(engine.onBackspaceIntercept())
+        assertEquals("he", host.field.toString())
+    }
+
     // ── typing-1/item G glide twin — glide-decode alternatives row ──────────
     // (renderPendingChoice's glide branch, keyboard.html:7237-7262). Primed
     // via [NativeTypingEngine.primeGlideAlternativesForTest] rather than a

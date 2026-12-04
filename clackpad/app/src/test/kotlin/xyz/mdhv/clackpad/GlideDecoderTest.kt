@@ -634,6 +634,13 @@ class GlideDecoderTest {
     }
 
     @Test
+    fun `a plain word beats its contraction on a geometric tie`() {
+        dec.activeWords = listOf("i'll", "ill")
+        val r = dec.decode(visited('i', 'l', 'l'), strokeThrough(listOf('i', 'l', 'l')))
+        assertEquals("ill", r.first())
+    }
+
+    @Test
     fun `a typographic apostrophe and a hyphen are skipped the same way`() {
         dec.activeWords = listOf("don\u2019t", "a-b")
         assertEquals("don\u2019t", dec.decode(visited('d', 'o', 'n', 't'), strokeThrough(listOf('d', 'o', 'n', 't'))).first())

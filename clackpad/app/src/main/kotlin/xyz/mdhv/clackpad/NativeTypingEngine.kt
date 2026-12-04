@@ -1219,8 +1219,8 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         // back and brings the alternatives row up for a different pick (otherwise it falls through unchanged).
         val gu = glideUndo
         if (gu != null && gu.epoch == epoch && lastGlideTrail == " " && lastGlideOut == gu.word) {
-            val len = gu.word.length + 1
-            if (host.textBeforeCursor(len) == "${gu.word} ") {
+            val len = gu.lead.length + gu.word.length + 1
+            if (host.textBeforeCursor(len) == "${gu.lead}${gu.word} ") {
                 host.apply(listOf(EditOp.Replace(len, "", lossBefore = len)))
                 host.feedback("del")
                 host.setWordState("", host.textBeforeCursor(POST_EDIT_TAIL_READ))
@@ -1820,7 +1820,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
 
     /** The word the latest glide committed with its auto-space, and the [epoch] right after; [onBackspaceIntercept]
      *  uses it to take the whole word back in one press. Null once anything else edits the field. */
-    private class GlideUndo(val word: String, val epoch: Int)
+    private class GlideUndo(val word: String, val lead: String, val epoch: Int)
     private var glideUndo: GlideUndo? = null
 
     /** True while the glided word has been taken back by backspace and its alternatives row is still up: a tap then
@@ -1925,7 +1925,12 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         if (epoch != glideChainEnd) glideChainStart = epoch
         val before = host.textBeforeCursor(POST_EDIT_TAIL_READ)
         // The user's own "My corrections" rules apply to a glided word like a typed one; the raw decode stays a chip.
-        val cands = GlideCommitText.withUserRule(allCands, autocorrect.userRules) { autocorrect.isProtected(it) }
+        // Gated exactly like a typed word's correction: autocorrect on and not a verbatim (code / raw text) field.
+        val cands = if (autocorrectOn && !verbatimField) {
+            GlideCommitText.withUserRule(allCands, autocorrect.userRules) { autocorrect.isProtected(it) }
+        } else {
+            allCands
+        }
         val best = cands.firstOrNull() ?: word
         val cap = capsOn || FieldCaps.wants(autocap, fieldCapsRequest, before)
         // Round 22 — a CAP_CHARACTERS field wants EVERY letter a capital (the keys re-arm the one-shot mid-word,
@@ -1952,7 +1957,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         glideDeleted = false
         epoch++
         glideChainEnd = epoch
-        glideUndo = if (trail.isNotEmpty()) GlideUndo(out, epoch) else null
+        glideUndo = if (trail.isNotEmpty()) GlideUndo(out, lead, epoch) else null
         // typing-1/item G glide twin — a fresh glide always replaces
         // whatever alternatives row a PRIOR glide (or nothing) left showing;
         // an autocorrect pendingChoice, if one was somehow still up, is
@@ -2005,7 +2010,9 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
             // The word was taken back by backspace: whatever is tapped is typed afresh, if nothing has edited since.
             if (epoch != deletedEpoch) return
             val typed = alts.cased(word)
-            host.apply(listOf(EditOp.Commit("$typed$lastGlideTrail", authored = "$typed$lastGlideTrail")))
+            // The undo also took the lead space back, so a word that still follows a letter gets it again.
+            val lead = if (GlideCommitText.needsLeadSpace(host.textBeforeCursor(POST_EDIT_TAIL_READ))) " " else ""
+            host.apply(listOf(EditOp.Commit("$lead$typed$lastGlideTrail", authored = "$lead$typed$lastGlideTrail")))
             host.feedback("swipe")
             host.setWordState("", "$typed$lastGlideTrail")
             dblSpaceMark = null
