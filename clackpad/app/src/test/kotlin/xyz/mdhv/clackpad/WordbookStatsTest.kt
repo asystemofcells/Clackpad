@@ -1,6 +1,7 @@
 package xyz.mdhv.clackpad
 
 import org.junit.Assert.assertEquals
+import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -19,6 +20,10 @@ import org.robolectric.annotation.Config
 class WordbookStatsTest {
 
     private val day = Fsrs.DAY_MS
+
+    @After fun clearWordbook() {
+        Wordbook.clear(RuntimeEnvironment.getApplication())
+    }
 
     @Test
     fun `learnedCount is 0 for a fresh lookup and becomes 1 once stability crosses 21 days`() {
