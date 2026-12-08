@@ -38,6 +38,13 @@ class ExtensionStoreTest {
 
     private fun snapshot(): JSONObject = JSONObject(File(root, "extensions/snapshot.json").readText())
 
+    @Test fun `install returns Failed instead of throwing when the registry cannot be saved`() {
+        File(root, "extensions").mkdirs()
+        File(root, "extensions/" + ExtensionStore.REGISTRY + ".tmp").mkdirs()   // a directory in the way makes the write throw IOException
+        assertTrue(installFull() is InstallOutcome.Failed)
+        assertFalse(File(root, "extensions/com.example.full").exists())
+    }
+
     @Test fun `installs disabled and unpacks the package`() {
         val o = installFull() as InstallOutcome.Installed
         assertEquals("com.example.full", o.id); assertFalse(o.keptEnabled)

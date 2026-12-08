@@ -42,6 +42,14 @@ class CatalogClientTest {
         assertEquals(0, (CatalogClient.parse(catalog(e), 100) as CatalogResult.Ok).entries.size)
     }
 
+    @Test fun `fetch skips entries that need a newer clackpad when hostVersion is supplied`() {
+        val url = ExtensionStore.DEFAULT_CATALOG_URL
+        val body = catalog(entry(), entry(id = "com.example.new").put("minClackpad", 999)).toByteArray()
+        val c = CatalogClient(FakeTransport(mapOf(url to TransportResult.Ok(body))), hostVersion = 100)
+        val r = c.fetch(url) as CatalogResult.Ok
+        assertEquals(listOf("com.example.min"), r.entries.map { it.id })
+    }
+
     @Test fun `not a catalog is unavailable not a crash`() {
         assertTrue(CatalogClient.parse("<html>404</html>") is CatalogResult.Unavailable)
         assertTrue(CatalogClient.parse("""{"schema":"clackpad-catalog/9","extensions":[]}""") is CatalogResult.Unavailable)

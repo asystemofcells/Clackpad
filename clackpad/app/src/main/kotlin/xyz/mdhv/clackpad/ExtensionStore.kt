@@ -267,7 +267,12 @@ class ExtensionStore(
             m.id, m.version, keep, source, status, pkg.sha256, clock(), 0,
             if (old != null && old.enabled && !keep) "update asks for new permissions" else null, m.permissions,
         )
-        persist(reg)
+        try {
+            persist(reg)
+        } catch (e: java.io.IOException) {   // e.g. a full disk: fail the install instead of crashing the caller
+            if (old == null) finalDir.deleteRecursively()
+            return InstallOutcome.Failed("could not save the extension registry")
+        }
         InstallOutcome.Installed(m.id, old?.version, keep)
     }
 
