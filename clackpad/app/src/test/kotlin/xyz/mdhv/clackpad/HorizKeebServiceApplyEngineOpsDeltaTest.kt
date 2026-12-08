@@ -173,6 +173,23 @@ class HorizKeebServiceApplyEngineOpsDeltaTest {
         assertEquals(3, lastSelfEditNetDeltaOf(service))
     }
 
+    @Test
+    fun `the first echo of two chained batches is still recognised as our own edit`() {
+        val service = newService()
+        attachField(service, "", selection = 0)
+
+        invokeApplyEngineOps(service, listOf(EditOp.Commit("hello ")))
+        invokeApplyEngineOps(service, listOf(EditOp.Commit("worlds ")))
+        assertEquals(7, lastSelfEditNetDeltaOf(service))
+
+        // the framework echoes the first batch alone: it matches the earlier delta, so the latest one stays pending
+        service.onUpdateSelection(0, 0, 6, 6, -1, -1)
+        assertEquals(7, lastSelfEditNetDeltaOf(service))
+        // then the second echo consumes it
+        service.onUpdateSelection(6, 6, 13, 13, -1, -1)
+        assertEquals(null, lastSelfEditNetDeltaOf(service))
+    }
+
     // ── the same formula, against a REAL correction this engine produced ──
 
     private fun nativeListenerOf(service: HorizKeebService): NativeKeyboardListener {

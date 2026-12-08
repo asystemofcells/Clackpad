@@ -629,6 +629,11 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     // the class doc), so [onKeyDown] itself only arms a glide when THIS
     // pointer is the sole pointer currently down (see its own call site). ──
     private var glideEnabled = false
+    /** Backspace scrub, the twin of [NativeKeyboardView]'s: on for swipe_across "glide" and "delete". */
+    private var scrubEnabled = true
+    private var scrubPointerId = -1
+    private var scrubMath: ScrubDeleteMath? = null
+    private var scrubSteps = 0
     private var glideColor = Color.parseColor("#8E7BFF")
     private var glidePointerId = -1
     private val glideVisited = mutableListOf<String>()
@@ -1130,6 +1135,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         // Landscape typing parity — same KbConfig.kt:399 pref, same default,
         // as [NativeKeyboardView.applyPrefs]'s own glideEnabled/glideColor read.
         glideEnabled = (p.getString("swipe_across", "glide") ?: "glide") == "glide"
+        scrubEnabled = (p.getString("swipe_across", "glide") ?: "glide") != "off"
         glideColor = parseColorOr(p.getString("glide_color", "#8E7BFF"), Color.parseColor("#8E7BFF"))
 
         // item5-e twin — see [NativeKeyboardView.applyPrefs]'s own doc; same
@@ -3620,6 +3626,11 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 val id = event.getPointerId(pi)
                 val xd = toDesignX(event.getX(pi)); val yd = toDesignY(event.getY(pi))
                 val g = geometry
+                // A second finger ends a backspace scrub; if it already deleted, its release must not delete once more.
+                if (scrubPointerId >= 0 && id != scrubPointerId) {
+                    if (scrubMath?.engaged == true) pointerKeys.delete(scrubPointerId)
+                    resetScrub()
+                }
                 // round-9/item1 — the two query-mode bands are checked
                 // before anything else, same top priority as
                 // [NativeKeyboardView]'s own `searchActive` gate: the query
@@ -3739,6 +3750,17 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 // samples, and a tolerance around each key instead of an exact
                 // rect test. See [NativeKeyboardView.glideSample] for the full
                 // reasoning; this is the same code against landport geometry.
+                // Backspace scrub runs BEFORE the glide block and owns its pointer outright.
+                if (scrubPointerId >= 0) {
+                    val bpi = event.findPointerIndex(scrubPointerId)
+                    if (bpi >= 0) {
+                        for (h in 0 until event.historySize) {
+                            scrubSample(toDesignX(event.getHistoricalX(bpi, h)), toDesignY(event.getHistoricalY(bpi, h)))
+                        }
+                        scrubSample(toDesignX(event.getX(bpi)), toDesignY(event.getY(bpi)))
+                        changed = true
+                    }
+                }
                 if (glidePointerId >= 0) {
                     val gpi = event.findPointerIndex(glidePointerId)
                     if (gpi >= 0) {
@@ -3782,7 +3804,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                     // must stay pinned to the space slot (see [NativeKeyboardView]'s own
                     // R5-12 note on the same guard) or its release would fire whichever
                     // neighbour the finger drifted onto instead of the pull.
-                    if (id == spacePointerId) continue
+                    if (id == spacePointerId || id == scrubPointerId) continue
                     if (ki != cur) {
                         cancelHolds(id)
                         if (ki >= 0) { pointerKeys.put(id, ki); armHolds(keys[ki], id) }
@@ -3885,6 +3907,8 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 // handling): ALWAYS resets glide state either way, so a
                 // short/failed swipe can't leak into the next stroke.
                 val glideFired = id == glidePointerId && tryFireGlide()
+                val scrubEngagedOnUp = id == scrubPointerId && scrubMath?.engaged == true
+                if (id == scrubPointerId) resetScrub()
                 // item16-g6 twin — alt_gesture "swipe"/"doubletap" resolve here, at release, whether
                 // or not the finger still sits on a key (a ~24 du swipe easily leaves a keycap).
                 val altGestureFired = !fretFlick && !hadRealGlide && !glideFired && tryFireAltGesture(id, uxd, uyd)
@@ -3902,7 +3926,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 } else if (ki >= 0 && ki < keys.size) {
                     val k = keys[ki]
                     val consumed = glideFired || hadRealGlide || altGestureFired || fretFlick || consumedPointers.get(id, false) ||
-                        (k.kind == LandportKey.Kind.BKSP && delRepeated)
+                        (k.kind == LandportKey.Kind.BKSP && delRepeated) || scrubEngagedOnUp
                     cancelHolds(id)
                     pointerKeys.delete(id)
                     if (!consumed) {
@@ -4368,6 +4392,12 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             else -> listener?.onFeedback("key")
         }
         armHolds(k, pointerId)
+        if (k.kind == LandportKey.Kind.BKSP && scrubEnabled && scrubPointerId < 0 && glidePointerId < 0 && pointerKeys.size() <= 1) {
+            scrubPointerId = pointerId
+            scrubSteps = 0
+            val keyW = keys.firstOrNull { it.kind == LandportKey.Kind.LETTER }?.w ?: k.w
+            scrubMath = ScrubDeleteMath(keyW, 10f * resources.displayMetrics.density / scale).also { it.begin(x, y) }
+        }
         if (k.kind == LandportKey.Kind.ACTION) beginHeldLayer(k, pointerId)
         // item16-g6 twin — capture THIS key's true touch-down point/identity for the
         // "swipe"/"doubletap" alt-gesture release check ([tryFireAltGesture]): once per real
@@ -4398,6 +4428,35 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             val gx = (k.x + k.w / 2).toDouble(); val gy = (k.y + k.h / 2).toDouble()
             glidePath.clear(); glidePath.add(GlidePoint(gx, gy))
             if (!reducedMotion) setGlideTrail(listOf(PointF(gx.toFloat(), gy.toFloat())))
+        }
+    }
+
+    /** Clears the backspace-scrub state (finger up, cancel, second finger, layer rebuild). */
+    private fun resetScrub() {
+        scrubPointerId = -1
+        scrubMath = null
+        scrubSteps = 0
+    }
+
+    /** Feeds one design-unit sample of the scrub pointer; deletes through the SAME path [fireKey]'s
+     *  BKSP uses. Once it has engaged the pointer is fully consumed (no repeat, no tap on release). */
+    private fun scrubSample(xd: Float, yd: Float) {
+        val m = scrubMath ?: return
+        val n = m.onSample(xd, yd)
+        if (!m.engaged) return
+        if (n > 0 && scrubPointerId >= 0) {
+            consumedPointers.put(scrubPointerId, true)
+            stopDelRepeat()
+        }
+        for (i in 0 until n) {
+            val wasSearch = searchActive
+            if (wasSearch) searchBackspace()
+            else if (listener?.onBackspaceIntercept() != true) {
+                listener?.onBackspace()
+                noteBackspace()
+            }
+            if (scrubSteps++ % 3 == 0) listener?.onFeedback("del")
+            if (wasSearch && !searchActive) { scrubMath = null; return }
         }
     }
 
@@ -4592,6 +4651,9 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         handler.removeCallbacks(longPressRunnable)
         longPressPointer = -1
         consumedPointers.clear()
+        // A scrub that already deleted must not also tap-delete when its finger lifts after a second finger landed.
+        if (scrubPointerId >= 0 && scrubMath?.engaged == true) pointerKeys.delete(scrubPointerId)
+        resetScrub()
         stopDelRepeat()
         handler.removeCallbacks(modeTogHoldRunnable)
         modeTogPointerId = -1

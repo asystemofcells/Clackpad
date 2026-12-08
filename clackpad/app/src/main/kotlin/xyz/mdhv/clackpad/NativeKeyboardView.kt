@@ -1147,6 +1147,12 @@ class NativeKeyboardView @JvmOverloads constructor(
     // touchend block, ~14780-14865). Gated on [glideEnabled] (swipe_across
     // == "glide"); only ever armed from a LETTER key's own ACTION_DOWN. ────
     private var glideEnabled = false
+    /** Backspace scrub (swipe left from the delete key deletes in proportion to travel): on for
+     *  swipe_across "glide" and "delete", off for "off". See [ScrubDeleteMath]. */
+    private var scrubEnabled = true
+    private var scrubPointerId = -1
+    private var scrubMath: ScrubDeleteMath? = null
+    private var scrubSteps = 0
     private var glideColor = Color.parseColor("#8E7BFF")
     private var glidePointerId = -1
     private val glideVisited = mutableListOf<String>()
@@ -1948,6 +1954,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         // (that variant is landscape-only, see attachLandSwipeDelete) — "glide"
         // is the only [swipe_across] value this board's key grid ever captures.
         glideEnabled = (p.getString("swipe_across", "glide") ?: "glide") == "glide"
+        scrubEnabled = (p.getString("swipe_across", "glide") ?: "glide") != "off"
         glideColor = parseColorOr(p.getString("glide_color", "#8E7BFF"), Color.parseColor("#8E7BFF"))
         longPressMs = KbConfig.longPressMs(p)
         dblTapMs = p.getInt("dbltap_ms", 300).coerceIn(120, 900)
@@ -5562,6 +5569,17 @@ class NativeKeyboardView @JvmOverloads constructor(
                 // a gap within its first few samples essentially always, which
                 // is why every stroke decoded from 2-3 keys and committed junk
                 // ("Yu hg hui fh"). See [glideSample].
+                // Backspace scrub runs BEFORE the glide block and owns its pointer outright.
+                if (scrubPointerId >= 0) {
+                    val bpi = event.findPointerIndex(scrubPointerId)
+                    if (bpi >= 0) {
+                        for (h in 0 until event.historySize) {
+                            scrubSample(toDesignX(event.getHistoricalX(bpi, h)), toDesignY(event.getHistoricalY(bpi, h)))
+                        }
+                        scrubSample(toDesignX(event.getX(bpi)), toDesignY(event.getY(bpi)))
+                        changed = true
+                    }
+                }
                 if (glidePointerId >= 0) {
                     val gpi = event.findPointerIndex(glidePointerId)
                     if (gpi >= 0) {
@@ -5604,7 +5622,7 @@ class NativeKeyboardView @JvmOverloads constructor(
                     // the space slot for the whole gesture loses nothing.
                     // Same for the pointer holding a grid SHIFT key: it must stay pinned so its
                     // release ([shiftUp]) always runs — retargeting it would leave shift "held".
-                    if (id != spacePointerId && id != shiftKeyPointerId && ki != cur) {
+                    if (id != spacePointerId && id != shiftKeyPointerId && id != scrubPointerId && ki != cur) {
                         // Slid off: cancel anything that key had armed, and adopt
                         // the new one so sliding between letters still types.
                         cancelHolds(id)
@@ -5720,6 +5738,8 @@ class NativeKeyboardView @JvmOverloads constructor(
                 // see [spacePointerId]'s own field doc.
                 if (id == spacePointerId) { spaceBarFx.onRelease(); spacePointerId = -1 }
                 stripDragging = false
+                val scrubEngagedOnUp = id == scrubPointerId && scrubMath?.engaged == true
+                if (id == scrubPointerId) resetScrub()
                 // glide-capture-robust — the RELEASE point is a real finger
                 // sample and the last one there is: Android does not guarantee
                 // an ACTION_MOVE at the position the finger lifted from, and on
@@ -5775,7 +5795,7 @@ class NativeKeyboardView @JvmOverloads constructor(
                     // character, and a held backspace already ran its repeat, so
                     // neither may fire once more on release.
                     val consumed = glideFired || hadRealGlide || altGestureFired || fretFlick || consumedPointers.get(id, false) ||
-                        (k.kind == PortraitKeyPlan.Kind.BKSP && delRepeated)
+                        (k.kind == PortraitKeyPlan.Kind.BKSP && delRepeated) || scrubEngagedOnUp
                     cancelHolds(id)
                     pointerKeys.delete(id)
                     if (id == shiftKeyPointerId) {
@@ -6208,6 +6228,12 @@ class NativeKeyboardView @JvmOverloads constructor(
         chinDotMatrix.keyPing()
         keyLightFx.onKeyDown(k.kind.name, RectF(k.x, k.y, k.x + k.w, k.y + k.h))
         armHolds(k, pointerId)
+        if (k.kind == PortraitKeyPlan.Kind.BKSP && scrubEnabled && !multiTouchActive && scrubPointerId < 0 &&
+            glidePointerId < 0 && pointerKeys.size() <= 1) {
+            scrubPointerId = pointerId
+            scrubSteps = 0
+            scrubMath = ScrubDeleteMath(geometry.keyW.toFloat(), 10f * resources.displayMetrics.density / scale).also { it.begin(x, y) }
+        }
         // item16-g6 — capture THIS key's true touch-down point/identity for
         // the "swipe"/"doubletap" alt-gesture release check
         // ([tryFireAltGesture]): must be set here, ONCE per real touch-down,
@@ -6264,13 +6290,65 @@ class NativeKeyboardView @JvmOverloads constructor(
     private fun armGlideFromGapDown(pointerId: Int, x: Float, y: Float) {
         // round-5/item1 — see the twin gate at the end of [onKeyDown].
         if (!glideEnabled || symLayer || altLayerActive || multiTouchActive || searchActive) return
-        if (glidePointerId >= 0) return
+        if (glidePointerId >= 0 || scrubPointerId >= 0) return
         if (y < geometry.caseTop) return
         val label = nearestGlideLetter(x, y) ?: return
+        // A gap beside backspace/enter/space/shift belongs to that key, not to the letter next to it.
+        if (!closerToLetterThanToEdgeKeys(label, x, y)) return
         glidePointerId = pointerId
         glideVisited.clear(); glideVisited.add(label)
         glidePath.clear(); glidePath.add(GlidePoint(x.toDouble(), y.toDouble()))
         if (!reducedMotion) setGlideTrail(listOf(PointF(x, y)))
+    }
+
+    /** True when ([x],[y]) is nearer the letter [label]'s slot than the slot of any
+     *  BKSP/ENTER/SPACE/SHIFT key, so a gap-down beside those keys never latches a letter. */
+    private fun closerToLetterThanToEdgeKeys(label: String, x: Float, y: Float): Boolean {
+        val letter = keys.firstOrNull { it.kind == PortraitKeyPlan.Kind.LETTER && baseChar(it) == label } ?: return true
+        val dl = slotDistance(letter, x, y)
+        for (k in keys) {
+            if (k.kind != PortraitKeyPlan.Kind.BKSP && k.kind != PortraitKeyPlan.Kind.ENTER &&
+                k.kind != PortraitKeyPlan.Kind.SPACE && k.kind != PortraitKeyPlan.Kind.SHIFT) continue
+            if (slotDistance(k, x, y) < dl) return false
+        }
+        return true
+    }
+
+    /** Distance from a point to the nearest edge of [k]'s slot (0 inside). */
+    private fun slotDistance(k: PortraitKeyPlan.KeySlot, x: Float, y: Float): Double {
+        val dx = maxOf(k.x - x, 0f, x - (k.x + k.w))
+        val dy = maxOf(k.y - y, 0f, y - (k.y + k.h))
+        return hypot(dx.toDouble(), dy.toDouble())
+    }
+
+    /** Clears the backspace-scrub state (finger up, cancel, second finger, layer rebuild). */
+    private fun resetScrub() {
+        scrubPointerId = -1
+        scrubMath = null
+        scrubSteps = 0
+    }
+
+    /** Feeds one design-unit sample of the scrub pointer; deletes through the SAME path [fireKey]'s
+     *  BKSP uses. Once it has engaged the pointer is fully consumed (no repeat, no tap on release). */
+    private fun scrubSample(xd: Float, yd: Float) {
+        val m = scrubMath ?: return
+        val n = m.onSample(xd, yd)
+        if (!m.engaged) return
+        if (n > 0 && scrubPointerId >= 0) {
+            consumedPointers.put(scrubPointerId, true)
+            stopDelRepeat()
+            popupKey = null
+        }
+        for (i in 0 until n) {
+            val wasSearch = searchActive
+            if (wasSearch) searchBackspace()
+            else if (listener?.onBackspaceIntercept() != true) {
+                listener?.onBackspace()
+                noteBackspace()
+            }
+            if (scrubSteps++ % 3 == 0) listener?.onFeedback("del")
+            if (wasSearch && !searchActive) { scrubMath = null; return }
+        }
     }
 
     /** Arm the per-key hold behaviours: the alt-character long press on
@@ -6407,6 +6485,9 @@ class NativeKeyboardView @JvmOverloads constructor(
         handler.removeCallbacks(longPressRunnable)
         longPressPointer = -1
         consumedPointers.clear()
+        // A scrub that already deleted must not also tap-delete when its finger lifts after a second finger landed.
+        if (scrubPointerId >= 0 && scrubMath?.engaged == true) pointerKeys.delete(scrubPointerId)
+        resetScrub()
         stopDelRepeat()
         spacePull.onCancel()
         if (spacePointerId >= 0) { spaceBarFx.onRelease(); spacePointerId = -1 }

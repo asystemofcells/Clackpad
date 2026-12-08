@@ -521,6 +521,10 @@ class HorizKeebService : InputMethodService() {
     // was never actually consumed — it still can't outlive the window
     // itself, since every use below is already gated on [lastSelfEditMs].
     @Volatile private var lastSelfEditNetDelta: Int? = null
+    // Chained engine batches (two quick glide commits): the earlier batch's still-unechoed predicted delta, kept so
+    // its framework echo (or a coalesced echo of both) is still recognised as our own. Only [applyEngineOps] sets it;
+    // [onUpdateSelection] consumes it.
+    @Volatile private var priorSelfEditNetDelta: Int? = null
     // moveCursor/moveCursorVert mark themselves as self-edits (see there) so a
     // trackpad drag doesn't fire onCursorContext on every single step — but that
     // means shift/autocap never got re-synced for wherever the cursor actually
@@ -5141,7 +5145,11 @@ class HorizKeebService : InputMethodService() {
     private fun applyEngineOps(ops: List<EditOp>) {
         if (ops.isEmpty()) return
         val ic = currentInputConnection ?: return
-        lastSelfEditMs = System.currentTimeMillis()
+        val nowMs = System.currentTimeMillis()
+        val unechoed = lastSelfEditNetDelta
+        priorSelfEditNetDelta =
+            if (unechoed != null && nowMs - lastSelfEditMs < 250) unechoed + (priorSelfEditNetDelta ?: 0) else null
+        lastSelfEditMs = nowMs
         // R10-1/5 — see [lastSelfEditNetDelta]'s own doc. Every op this
         // batch is about to apply shifts a collapsed caret by a knowable
         // amount (Replace: text.length-before chars deleted; Commit:
@@ -10140,9 +10148,14 @@ class HorizKeebService : InputMethodService() {
         // time-window behaviour, unchanged.
         val predictedSelfEditDelta = lastSelfEditNetDelta
         val withinSelfEditWindow = System.currentTimeMillis() - lastSelfEditMs < 250
-        val matchesPredictedSelfEdit = predictedSelfEditDelta != null &&
-            oldSelStart == oldSelEnd && newSelStart == newSelEnd &&
-            newSelStart - oldSelStart == predictedSelfEditDelta
+        val priorDelta = priorSelfEditNetDelta
+        val plainShift = oldSelStart == oldSelEnd && newSelStart == newSelEnd
+        val shift = newSelStart - oldSelStart
+        val matchesLatest = predictedSelfEditDelta != null && plainShift && shift == predictedSelfEditDelta
+        // A chained batch's first echo (just the earlier delta) or a coalesced echo of both is still our own edit.
+        val matchesPrior = !matchesLatest && predictedSelfEditDelta != null && priorDelta != null && plainShift &&
+            (shift == priorDelta || shift == priorDelta + predictedSelfEditDelta)
+        val matchesPredictedSelfEdit = matchesLatest || matchesPrior
         if (withinSelfEditWindow && (predictedSelfEditDelta == null || matchesPredictedSelfEdit)) {
             // caret-move-corruption — only CONSUME (null out) the slot when
             // it was actually the thing that matched. A predicted delta
@@ -10154,7 +10167,15 @@ class HorizKeebService : InputMethodService() {
             // swallowed that later call's own chance to match it too. It
             // can never outlive the window itself regardless, since
             // [withinSelfEditWindow] above already gates every use of it.
-            if (matchesPredictedSelfEdit) lastSelfEditNetDelta = null
+            if (matchesLatest) {
+                lastSelfEditNetDelta = null
+                priorSelfEditNetDelta = null
+            } else if (matchesPrior) {
+                if (shift == priorDelta) priorSelfEditNetDelta = null else {
+                    lastSelfEditNetDelta = null
+                    priorSelfEditNetDelta = null
+                }
+            }
             return   // our own edit
         }
         selAnchor = -1   // the user moved the caret themselves: drop any drag-select anchor

@@ -622,4 +622,35 @@ class GlideDecoderTest {
         val rare = scored.firstOrNull { it.word == "abce" }
         if (rare != null) assertTrue("the rare word must score worse", rare.score > common)
     }
+
+    // ── contractions and hyphens: no key carries them, the output keeps them ──
+
+    @Test
+    fun `an apostrophe word is decoded from its letters and returned whole`() {
+        dec.activeWords = listOf("don't", "it's", "i'm", "dot")
+        assertEquals(listOf("don't"), dec.decode(visited('d', 'o', 'n', 't'), strokeThrough(listOf('d', 'o', 'n', 't'))).take(1))
+        assertEquals("it's", dec.decode(visited('i', 't', 's'), strokeThrough(listOf('i', 't', 's'))).first())
+        assertEquals("i'm", dec.decode(visited('i', 'm'), strokeThrough(listOf('i', 'm'))).first())
+    }
+
+    @Test
+    fun `a plain word beats its contraction on a geometric tie`() {
+        dec.activeWords = listOf("i'll", "ill")
+        val r = dec.decode(visited('i', 'l', 'l'), strokeThrough(listOf('i', 'l', 'l')))
+        assertEquals("ill", r.first())
+    }
+
+    @Test
+    fun `a typographic apostrophe and a hyphen are skipped the same way`() {
+        dec.activeWords = listOf("don\u2019t", "a-b")
+        assertEquals("don\u2019t", dec.decode(visited('d', 'o', 'n', 't'), strokeThrough(listOf('d', 'o', 'n', 't'))).first())
+        assertEquals("a-b", dec.decode(visited('a', 'b'), strokeThrough(listOf('a', 'b'))).first())
+    }
+
+    @Test
+    fun `stripGlideMarks leaves a plain word as the same instance`() {
+        val w = "hello"
+        assertTrue(w === GlideDecoder.stripGlideMarks(w))
+        assertEquals("dont", GlideDecoder.stripGlideMarks("don't"))
+    }
 }
