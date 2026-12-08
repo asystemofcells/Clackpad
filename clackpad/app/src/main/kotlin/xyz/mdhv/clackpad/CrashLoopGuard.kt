@@ -102,7 +102,8 @@ object SafeMode {
 
         val store = ExtensionStore.forContext(app)
         val wasSafe = runCatching { store.safeMode }.getOrDefault(false)
-        val anyEnabled = runCatching { store.list().any { it.record.enabled } }.getOrDefault(false)
+        // If the registry cannot even be listed it may be the crash source, so assume something is enabled and switch it off.
+        val anyEnabled = runCatching { store.list().any { it.record.enabled } }.getOrDefault(true)
         val extOff = extensionsNeedSafeMode(wasSafe, anyEnabled)
         // Only when we turn it on do we record it (K_EXT_OFF), so undo() can turn it off again. Otherwise a loop
         // with no enabled extensions would leave the registry's safe mode on with no Undo.
