@@ -20,8 +20,8 @@ on:
     tags:
       - "v*"
       - "ut-v*"
-    branches:
-      - main
+    # No push-to-main trigger for now: the self-hosted runner has no Docker or sudo (qt-build needs sudo and click needs Docker),
+    # so a main push would only turn the branch red. Runs on PRs, tags and manual dispatch.
     paths:
       - "ubuntu-touch/**"
       - ".github/workflows/ubuntu-touch.yml"

@@ -28,8 +28,8 @@ on:
     tags:
       - "v*"
       - "ios-v*"
-    branches:
-      - main
+    # No push-to-main trigger for now: the self-hosted runner has no Docker or sudo (core-linux needs Docker),
+    # so a main push would only turn the branch red. Runs on PRs, tags and manual dispatch.
     paths:
       - "ios/**"
       - ".github/workflows/ios.yml"
