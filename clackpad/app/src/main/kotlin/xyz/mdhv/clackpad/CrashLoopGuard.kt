@@ -91,6 +91,9 @@ object SafeMode {
         return runCatching { apply(context, now) }.getOrNull() != null
     }
 
+    /** Whether apply() should turn the extension registry's safe mode on (and so record it for undo). */
+    internal fun extensionsNeedSafeMode(wasSafe: Boolean, anyEnabled: Boolean): Boolean = !wasSafe && anyEnabled
+
     /** Switch the optional startup code off, recording what changed. Safe to call twice: the second call changes nothing. */
     fun apply(context: Context, now: Long = System.currentTimeMillis()): Result {
         val app = context.applicationContext ?: context
@@ -100,8 +103,10 @@ object SafeMode {
         val store = ExtensionStore.forContext(app)
         val wasSafe = runCatching { store.safeMode }.getOrDefault(false)
         val anyEnabled = runCatching { store.list().any { it.record.enabled } }.getOrDefault(false)
-        val extOff = !wasSafe && anyEnabled
-        runCatching { store.setSafeMode(true) }
+        val extOff = extensionsNeedSafeMode(wasSafe, anyEnabled)
+        // Only when we turn it on do we record it (K_EXT_OFF), so undo() can turn it off again. Otherwise a loop
+        // with no enabled extensions would leave the registry's safe mode on with no Undo.
+        if (extOff) runCatching { store.setSafeMode(true) }
 
         val prefs = app.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
         val theme = prefs.getString(ThemeStore.ACTIVE_KEY, "").orEmpty()

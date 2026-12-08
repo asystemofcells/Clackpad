@@ -46,6 +46,12 @@ class CrashLoopGuardTest {
         assertTrue(CrashLoopGuard.isLoop(t, now))
     }
 
+    @Test fun `extension safe mode is turned on only when extensions are enabled and it was not already on`() {
+        assertFalse(SafeMode.extensionsNeedSafeMode(wasSafe = false, anyEnabled = false))
+        assertTrue(SafeMode.extensionsNeedSafeMode(wasSafe = false, anyEnabled = true))
+        assertFalse(SafeMode.extensionsNeedSafeMode(wasSafe = true, anyEnabled = true))
+    }
+
     // --- attribution (pure) ---
 
     private fun throwableWithFrames(vararg cls: String): Throwable =
