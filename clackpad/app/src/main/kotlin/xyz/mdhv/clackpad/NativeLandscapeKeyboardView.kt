@@ -3707,7 +3707,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                     if (fi >= 0) { fretSurface.pressed = fi; fretPointerId = id; invalidate(); return true }
                 }
                 val ki = keyAt(xd, yd)
-                if (ki < 0) return true
+                if (ki < 0) { armGlideFromGapDown(id, xd, yd); return true }
                 if (fretSurface.config?.flickEnabled == true && fretShown()) {
                     val fs = fretSurface.flickStart(xd, yd)
                     if (fs >= 0) { fretFlickId = id; fretFlickSeg = fs; fretFlickX = xd; fretFlickY = yd }
@@ -4396,6 +4396,39 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private fun spendOneShotModifiers() {
         if (ctrlPointerId >= 0 || altPointerId >= 0) return
         ctrlArmed = false; altArmed = false
+    }
+
+    /**
+     * glide-fix — landport twin of [NativeKeyboardView.armGlideFromGapDown]: a touch-down that landed on NO key
+     * (the kgap between two keys or the gap between rows) still arms a glide from the nearest letter, within the
+     * glide snap radius. Without it, a stroke that started a hair off a keycap was simply lost: on the glide
+     * benchmark's landscape board that was about one stroke in ten. Same gates as the [onKeyDown] arm; never
+     * steals a stroke in flight, never arms while another finger holds a key, and a gap beside
+     * backspace/enter/space belongs to that key. The pointer stays out of [pointerKeys], so a gap-down that
+     * never becomes a glide types nothing, exactly as before.
+     */
+    private fun armGlideFromGapDown(pointerId: Int, x: Float, y: Float) {
+        if (!glideEnabled || searchActive || altLayerActive) return
+        if (glidePointerId >= 0 || scrubPointerId >= 0 || pointerKeys.size() > 0) return
+        val label = nearestGlideLetter(x, y) ?: return
+        val letter = keys.firstOrNull { it.kind == LandportKey.Kind.LETTER && it.label.lowercase() == label } ?: return
+        val dl = gapSlotDistance(letter, x, y)
+        for (k in keys) {
+            if (k.kind != LandportKey.Kind.BKSP && k.kind != LandportKey.Kind.ENTER && k.kind != LandportKey.Kind.SPACE) continue
+            if (gapSlotDistance(k, x, y) < dl) return
+        }
+        glidePointerId = pointerId
+        glideVisited.clear(); glideVisited.add(label)
+        glidePath.clear(); glidePath.add(GlidePoint(x.toDouble(), y.toDouble()))
+        glideTimes.clear(); glideTimes.add(glideSampleTime)
+        if (!reducedMotion) setGlideTrail(listOf(PointF(x, y)))
+    }
+
+    /** Distance from a point to the nearest edge of [k]'s rect (0 inside), design units. */
+    private fun gapSlotDistance(k: LandportKey, x: Float, y: Float): Double {
+        val dx = maxOf(k.x - x, 0f, x - (k.x + k.w))
+        val dy = maxOf(k.y - y, 0f, y - (k.y + k.h))
+        return hypot(dx.toDouble(), dy.toDouble())
     }
 
     private fun onKeyDown(k: LandportKey, pointerId: Int, x: Float, y: Float) {

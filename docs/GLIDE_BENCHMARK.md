@@ -2,6 +2,8 @@
 
 This benchmark measures how accurately the keyboard turns a glide (swipe) stroke into the intended word. The traces are synthetic but realistic, they are played through the real portrait board, and they are decoded against the real dictionary. Everything is seeded, so a run is reproducible to the item, and two decoders can be compared on identical strokes.
 
+> **Read every number here as synthetic-only.** All the accuracy figures below come from strokes made by `GlideTraceSynth`, which was written alongside the decoder it tests, so the two share modelling assumptions (Gaussian key landing, Catmull-Rom corner cutting, dwell or loop on a doubled letter). The test and dev splits keep words, seeds and ambiguous pairs apart, but not those assumptions. **No real recorded traces have been evaluated yet**, so these numbers do not show "GBoard-level" accuracy. The trustworthy signal is the *paired difference* between two decoders on identical strokes; the absolute levels are indicative. The weak spots, even on the synth, are short words (2 letters 48% top-1, 3 letters 52%), dict-only words (40%), and the pooled set (78%). Before quoting an absolute level, evaluate a held-out set of real traces: a few hundred strokes recorded through the existing capture, or a licensed public swipe dataset (the glide-sota brief names "How we swipe", Leiva et al. 2021). That has not been done.
+
 - Code:
   - `clackpad/app/src/test/kotlin/xyz/mdhv/clackpad/GlideTraceSynth.kt` (trace model)
   - `GlideBench.kt` (sampler, capture driver, decoder interface, metrics)
@@ -352,7 +354,8 @@ Per-item files for B are in `scripts/glide_bench/beam/`.
 
 - Both boards (portrait, katli and landscape) call `NativeKeyboardListener.onGlideStroke` with a `GlideStroke`. It holds the path, one MotionEvent time per path point (history included, relative to the first sample), every letter key's size and a LETTER key's width. Before, portrait passed `geometry.keyW` even on a custom grid, and landscape passed the first key of any kind. The old `onGlide` methods still fire through the interface defaults.
 - The engine reads the text before the caret on the main thread, and turns it into n-gram context with `NgramModel.contextOf` on the suggestion thread.
-- `GlideLexicon.forList` caches the lexicon by dictionary identity. It is built at the end of a suggestion task, after that task's words are posted, so neither the strip nor the first glide waits for it.
+- `GlideLexicon.forList` caches the lexicon by dictionary identity. The build (118,708 words, about 266k trie nodes) runs on the lexicon's own low-priority daemon thread (`clackpad-glide-lexicon`), not on the `clackpad-suggest` executor. Each suggestion task only *starts* it (`GlideLexicon.prewarm`, about 0.1 ms) once its words are posted, so no keystroke's candidates wait for it. A glide that arrives before the build finishes waits for that build. It is the only work that waits; the legacy decoder would need its own whole-dictionary tables on the same thread, so falling back would not be faster.
+  - Build time, measured: 80-130 ms on the desktop JVM (`GlideWireTest`, cold 116-130 ms, warm 76-95 ms). It has **not** been measured on a device. At the brief's 3-5x phone factor, that is roughly 0.3-0.6 s on a mid-range phone. Before this fix that time ran on the suggestion thread, so the first keystrokes after a process start or a dictionary change waited for it. *(The step-3 text said "neither the strip nor the first glide waits for it". That held only for the one suggestion task that triggered the build, not for the keystrokes queued behind it.)*
 - `GlideDecodeRouter` falls back to the legacy `GlideDecoder` when the beam decoder throws or finds nothing.
 - The `glide_legacy_decoder` boolean pref (no Settings row) forces the legacy decoder.
 
@@ -366,11 +369,51 @@ Bench decoder `W` is that production path, end to end. Each item's stroke goes t
 
 The smoke test asserts the same thing on its 40 items: W's ranks equal B's, item by item, with no fallback.
 
+### Other geometries (glide-fix)
+
+The weights were tuned on one board only: portrait, default prefs, Key Height (`key_h`) 1.2, with a row pitch of 160 / 151 = 1.060 key widths. The decoder works in key widths, so a different row pitch mis-scales its y sigma and its segment and chord costs.
+
+- `key_h` (0.8-1.5) scales the row heights and not the key width: the row pitch is 0.768 kw at 0.8 and 1.278 kw at 1.5.
+- The landscape console board has a pitch of 0.943 kw.
+
+**Fix.** The decoder now takes the board's row pitch: the median gap between letter rows, `GlideStroke.rowPitch()`, passed in by `GlideDecodeRouter`. It scales y by `(1.060 / (rowPitch/keyWidth))^aspectGamma` (`aspectGamma` = 1, clamped to 0.5..2), so the rows land where the tuned board has them. On the tuned board the scale is exactly 1, and the portrait run is item-for-item identical to `beam/B-beam-noise1.0` (2000 of 2000 records equal).
+
+**Bench.** `GLIDE_BENCH_BOARD=portrait-kh0.8 | portrait-kh1.5 | landscape`. The items are always the default portrait board's, so every board decodes the same words, contexts and seeds; only the strokes differ, played through the real view with that geometry. Results are on the test split at 1.0x, top-1 / top-3 %. W (the wired engine path) equals B item for item on every board, with 0 legacy fallbacks.
+
+| board | row pitch | pooled | natural | stratified | ambiguous | double-letter | len 2 | len 3 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| portrait, key_h 1.2 (tuned) | 1.060 kw | 78.0 / 88.6 | 94.0 / 98.3 | 71.2 / 83.4 | 70.0 / 91.0 | 72.2 / 85.5 | 48.3 / 64.6 | 52.5 / 69.6 |
+| portrait, key_h 0.8, no correction | 0.768 kw | 76.0 / 88.4 | 94.3 / 99.3 | 68.3 / 82.3 | 67.0 / 92.0 | 69.8 / 82.7 | 47.5 / 65.4 | 52.5 / 68.3 |
+| portrait, key_h 0.8, **corrected** | | **78.1 / 89.1** | 94.2 / 98.8 | **71.3 / 83.8** | **71.0 / 92.0** | 71.8 / 85.9 | 48.3 / 66.3 | 54.2 / 69.6 |
+| portrait, key_h 1.5, no correction | 1.278 kw | 78.0 / 88.1 | 94.0 / 97.7 | 71.3 / 82.9 | 70.0 / 90.0 | 71.4 / 86.3 | 48.3 / 64.6 | 54.6 / 67.9 |
+| portrait, key_h 1.5, **corrected** | | 78.1 / 88.4 | 94.7 / 98.5 | 70.9 / 83.1 | 71.0 / 90.5 | 70.2 / 85.1 | 48.8 / 64.6 | 53.8 / 69.2 |
+| landscape, before the gap-down fix | 0.943 kw | 62.6 / 74.1 | 79.8 / 86.0 | 55.2 / 68.3 | 55.0 / 72.5 | 54.1 / 66.3 | 41.3 / 57.5 | 42.1 / 57.9 |
+| landscape, **gap-down arming + corrected** | | **69.9 / 82.8** | **87.8 / 94.3** | **62.0 / 76.8** | **63.0 / 84.0** | 60.8 / 74.9 | 44.6 / 62.9 | 46.7 / 64.2 |
+
+Paired differences (`compare.py`, word-bootstrapped 95% CI), pooled top-1:
+
+- Correction at key_h 0.8: **+2.1 (+1.2..+3.0)**. Stratified +2.9 (+1.8..+4.1), ambiguous +4.0 (+0.5..+7.5).
+- Correction at key_h 1.5: +0.1 (-0.5..+0.8), neutral on top-1. Top-4 is +0.7 (+0.1..+1.2).
+- Landscape: the correction alone was neutral (62.8 without it, 62.6 with it).
+
+The trace model draws y noise in key HEIGHTS (`sigmaY` in kh), so it assumes a finger's vertical spread scales with the row. The correction encodes that assumption too, which flatters it on this bench. Real touch spread is partly absolute (FFitts: sigma^2 = a + b W^2). `aspectGamma` = 0.5 is the hedge between the two models; it scored 77.8 at key_h 0.8 and 77.9 at key_h 1.5, close to gamma 1. Real traces at a non-default key_h should settle it.
+
+**Landscape capture fix.** Before this fix, landscape captured only 88.3% of the strokes (portrait 98.6%). Unlike portrait, landscape had no gap-down arming, so a stroke whose touch-down landed in a key gap fired nothing. `NativeLandscapeKeyboardView.armGlideFromGapDown` is the portrait twin, with the same gates. It brings capture to 98.7% and pooled top-1 up by **+7.3 (+6.1..+8.5)**, natural by +8.0.
+
+Landscape is still about 8 points below portrait. This holds within one half as well as across the console: 2-letter words are 44.6 vs 48.3. The weights were never tuned on this board, and raising `maxFrames` for the long console-crossing strokes made it worse (80 -> 200: 67.9). It is the next thing to tune, on a landscape DEV split.
+
+Per-item files are in `scripts/glide_bench/geometry/`.
+
+### Double-letter cue ablation
+
+The DWELL cue (held >= 60 ms) and the LOOP cue (returns within 0.2 kw) mirror what the synth injects for a doubled letter. `dblCue=0` turns both off. Double-letter words: 72.2 -> 71.4 top-1, 85.5 -> 85.1 top-3. Pooled: -0.1 (-0.3..+0.0). The decoder's double-letter accuracy therefore barely depends on those synth-specific behaviours, and the cues are worth about a point. File: `geometry/B-port-nocue-noise1.0.per_item.jsonl.gz`.
+
 ### How to run B and the tuner
 
 ```
 GLIDE_BENCH=1 GLIDE_BENCH_DECODERS=A,B <runner> xyz.mdhv.clackpad.GlideBenchTest   # B0 = B without context, W = the wired engine path
 #   GLIDE_BENCH_SPLIT=test|dev      (default test; tune on dev only)
+#   GLIDE_BENCH_BOARD=portrait|portrait-kh0.8|portrait-kh1.5|landscape   (default portrait)
 #   GLIDE_BEAM_PARAMS="wLm=1.1,sx=0.4"   override any GlideBeamDecoder.Params field
 GLIDE_TUNE=1 GLIDE_TUNE_SPEC="wLm:0.9|1.1;sx:0.32|0.4" <runner> xyz.mdhv.clackpad.GlideBenchTest
 #   GLIDE_TUNE_SCALE (0.5), GLIDE_TUNE_NOISE (1.0), GLIDE_TUNE_ROUNDS (1),

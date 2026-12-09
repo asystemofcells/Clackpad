@@ -46,13 +46,16 @@ class GlideBenchTest {
         val lexicon: GlideLexicon by lazy { GlideLexicon.build(dict, dict.size, model) }
     }
 
-    private fun setup(): Setup {
+    /** [boardName]: see [GlideBenchBoard.named]. The ITEMS (words, contexts, ambiguous pairs, seeds) always come
+     *  from the default portrait board, so every board decodes the same items; only the strokes differ. */
+    private fun setup(boardName: String = "portrait"): Setup {
         val ctx = RuntimeEnvironment.getApplication()
-        val board = GlideBenchBoard.portrait(ctx)
+        val portrait = GlideBenchBoard.portrait(ctx)
         val dict = NativeSuggest.words(ctx)
         val model = NativeSuggest.ngramModel(ctx)
         assertNotNull("the bundled n-gram model must load", model)
-        val corpus = GlideBenchCorpus(model!!, dict, board.centers, board.keyWidth)
+        val corpus = GlideBenchCorpus(model!!, dict, portrait.centers, portrait.keyWidth)
+        val board = if (boardName == "portrait") portrait else GlideBenchBoard.named(ctx, boardName)
         return Setup(board, corpus, GlideBenchRunner(board, corpus), LegacyGlideBenchDecoder(dict), dict, model)
     }
 
@@ -237,10 +240,12 @@ class GlideBenchTest {
     @Test
     fun bench() {
         assumeTrue("set -Dglide.bench=1 (or GLIDE_BENCH=1) to run the full glide benchmark", opt("glide.bench", "GLIDE_BENCH") == "1")
-        val s = setup()
+        // GLIDE_BENCH_BOARD: portrait (default) | portrait-kh0.8 | portrait-kh1.5 | landscape
+        val boardName = opt("glide.bench.board", "GLIDE_BENCH_BOARD") ?: "portrait"
+        val s = setup(boardName)
         val scale = opt("glide.bench.scale", "GLIDE_BENCH_SCALE")?.toDouble() ?: 1.0
         val noises = (opt("glide.bench.noise", "GLIDE_BENCH_NOISE") ?: "1.0,0.8,1.3").split(',').map { it.trim().toDouble() }
-        val out = File(opt("glide.bench.out", "GLIDE_BENCH_OUT") ?: "build/glide-bench")
+        val out = File(opt("glide.bench.out", "GLIDE_BENCH_OUT") ?: ("build/glide-bench" + if (boardName == "portrait") "" else "/$boardName"))
         val split = opt("glide.bench.split", "GLIDE_BENCH_SPLIT") ?: "test"
         val which = (opt("glide.bench.decoders", "GLIDE_BENCH_DECODERS") ?: "A,B").split(',').map { it.trim() }
 
@@ -252,8 +257,9 @@ class GlideBenchTest {
         println("glide-bench: first ambiguous pairs: " + pairs.take(25).joinToString(", ") { "${it.first}/${it.second}" })
         val bc = s.board.centers
         fun dist(a: Char, b: Char) = Math.hypot(bc.getValue(a).x - bc.getValue(b).x, bc.getValue(a).y - bc.getValue(b).y)
-        println(String.format(Locale.ROOT, "glide-bench: board keyW %.1f keyH %.1f (design units); centre distance q-w %.1f, q-a %.1f, a-s %.1f, s-z %.1f",
-            s.board.keyWidth, s.board.keyHeight, dist('q', 'w'), dist('q', 'a'), dist('a', 's'), dist('s', 'z')))
+        println(String.format(Locale.ROOT, "glide-bench: board %s keyW %.1f keyH %.1f (px); centre distance q-w %.1f, q-a %.1f, a-s %.1f, s-z %.1f; row pitch %.4f kw (tuned %.4f)",
+            s.board.name, s.board.keyWidth, s.board.keyHeight, dist('q', 'w'), dist('q', 'a'), dist('a', 's'), dist('s', 'z'),
+            GlideStroke.rowPitchOf(bc.values, s.board.keyWidth) / s.board.keyWidth, GlideBeamDecoder.REF_ROW_PITCH))
         for (fb in GlideBenchCorpus.FREQ_BANDS) println("glide-bench: pool sizes $fb: " +
             GlideBenchCorpus.LEN_BANDS.joinToString(" ") { "$it=${s.corpus.cellSize(fb, it)}" })
 

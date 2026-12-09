@@ -296,6 +296,115 @@ class GlideWireTest {
     }
 
     @Test
+    fun `an Error thrown inside the beam decoder falls back instead of escaping the suggestion thread`() {
+        val good = boardStroke("hello")
+        // a centres map that throws an Error (not an Exception) the moment the decoder touches it
+        val bad = object : AbstractMap<Char, GlidePoint>() {
+            override val entries: Set<Map.Entry<Char, GlidePoint>> get() = throw AssertionError("boom")
+        }
+        val stroke = GlideStroke(good.visited, good.path, good.times, bad, good.keyWidth)
+        val r = GlideDecodeRouter()
+        assertEquals(listOf("legacy-word"), r.decode(stroke, lexicon(), null, forceLegacy = false) { listOf("legacy-word") })
+        assertEquals("legacy", r.lastSource)
+    }
+
+    // ── glide-fix: geometry ───────────────────────────────────────────────────────────────────────
+
+    private fun portraitKh(kh: Float): Pair<NativeKeyboardView, Rec> {
+        val p = prefs()
+        p.edit().putFloat("key_h", kh).apply()
+        val view = NativeKeyboardView(app)
+        view.applyPrefs(p)
+        view.measure(View.MeasureSpec.makeMeasureSpec(1637, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        val rec = Rec()
+        view.listener = rec
+        return view to rec
+    }
+
+    private fun strokeOn(view: View, rec: Rec, word: String, centre: (Char) -> Pair<Float, Float>): GlideStroke {
+        play(view, route(word, 8, centre))
+        return rec.strokes.last()
+    }
+
+    @Test
+    fun `the row pitch the boards report, and the y scale the beam decoder derives from it`() {
+        val dec = GlideBeamDecoder(GlideLexicon.build(listOf("hello")))
+        fun report(name: String, s: GlideStroke): Double {
+            val rp = s.rowPitch()
+            val ys = dec.yScaleFor(rp, s.keyWidth)
+            val hs = s.keySizes.values.map { it.h }.sorted()
+            println(String.format(java.util.Locale.ROOT, "glide-fix geometry %-14s keyW %.2f keyH(median) %.2f rowPitch %.2f = %.4f kw -> yScale %.4f",
+                name, s.keyWidth, hs[hs.size / 2], rp, rp / s.keyWidth, ys))
+            return ys
+        }
+        // the tuned board: no correction at all, so its decodes are bit-identical to the benchmarked ones
+        val (pv, pr) = portrait()
+        val def = strokeOn(pv, pr, "hello") { c -> pv.letterKeyRectForTest(c)!!.let { it.centerX() to it.centerY() } }
+        assertEquals(GlideBeamDecoder.REF_ROW_PITCH, def.rowPitch() / def.keyWidth, 1e-3)
+        assertEquals(1.0, report("portrait", def), 0.0)
+        // Key Height changes the row pitch, not the key width
+        val ys = HashMap<Float, Double>()
+        for (kh in floatArrayOf(0.8f, 1.5f)) {
+            val (v, rec) = portraitKh(kh)
+            val s = strokeOn(v, rec, "hello") { c -> v.letterKeyRectForTest(c)!!.let { it.centerX() to it.centerY() } }
+            assertEquals(def.keyWidth, s.keyWidth, 1e-6)
+            ys[kh] = report("portrait-kh$kh", s)
+            assertEquals("hello", GlideDecodeRouter().decodeBeam(s, lexicon(), null).firstOrNull())
+        }
+        assertTrue("shorter rows are stretched (${ys[0.8f]})", ys.getValue(0.8f) > 1.1)
+        assertTrue("taller rows are squeezed (${ys[1.5f]})", ys.getValue(1.5f) < 0.95)
+        val (lv, lr) = landscape()
+        val ls = strokeOn(lv, lr, "great") { c -> lv.letterKeyCenterPxForTest(c)!!.let { it.x to it.y } }
+        report("landscape", ls)
+        val (kv, kr) = portrait("katli")
+        val ks = strokeOn(kv, kr, "show") { c -> kv.letterKeyRectForTest(c)!!.let { it.centerX() to it.centerY() } }
+        report("katli", ks)
+        assertEquals("show", GlideDecodeRouter().decodeBeam(ks, lexicon(), null).firstOrNull())
+        // no rows, no correction
+        assertTrue(GlideStroke.rowPitchOf(listOf(GlidePoint(0.0, 0.0), GlidePoint(10.0, 0.0)), 10.0).isNaN())
+        assertEquals(1.0, dec.yScaleFor(Double.NaN, 10.0), 0.0)
+    }
+
+    @Test
+    fun `landscape - a stroke that starts in the gap beside a key still glides`() {
+        val (view, rec) = landscape()
+        val g = view.letterKeyRectPxForTest('g')!!
+        val f = view.letterKeyRectPxForTest('f')!!
+        assertTrue("there is a gap between f and g", g.left - f.right > 1f)
+        val start = (f.right + g.left) / 2f to g.centerY()
+        val pts = listOf(start) + route("great", 8) { c -> view.letterKeyCenterPxForTest(c)!!.let { it.x to it.y } }.drop(1)
+        play(view, pts)
+        val s = rec.strokes.single()
+        assertEquals("the path starts at the touch-down in the gap", start.first / view.scaleForTest(), s.path[0].x.toFloat(), 1e-3f)
+        assertEquals("great", GlideDecodeRouter().decodeBeam(s, lexicon(), null).firstOrNull())
+    }
+
+    // ── glide-fix: the lexicon builds off the suggestion thread ──────────────────────────────────
+
+    @Test
+    fun `the lexicon builds on its own thread - prewarm never blocks, forList waits for that build`() {
+        val base = NativeSuggest.words(app)
+        val model = NativeSuggest.ngramModel(app)
+        // a NEW list identity, so neither call finds a cached lexicon
+        val words = ArrayList(base)
+        val t0 = System.nanoTime()
+        val f = GlideLexicon.prewarm(words, words.size, model)
+        val prewarmMs = (System.nanoTime() - t0) / 1e6
+        assertTrue("prewarm only schedules the build ($prewarmMs ms)", prewarmMs < 50.0)
+        assertTrue("a second prewarm joins the same build", GlideLexicon.prewarm(words, words.size, model) === f)
+        val lex = GlideLexicon.forList(words, words.size, model)
+        assertTrue(f.isDone)
+        assertTrue("forList returns the prewarmed build", lex === f.get())
+        assertTrue(GlideLexicon.readyFor(words, words.size, model) === lex)
+        println(String.format(java.util.Locale.ROOT, "glide-fix lexicon build (JVM, %d words, %d nodes): %d ms; prewarm call %.2f ms",
+            words.size, lex.nodeCount, GlideLexicon.lastBuildMs, prewarmMs))
+        // further builds, for a steadier JVM figure
+        val times = (0 until 3).map { val w = ArrayList(base); GlideLexicon.forList(w, w.size, model); GlideLexicon.lastBuildMs }
+        println("glide-fix lexicon rebuilds (JVM, warm): $times ms")
+    }
+
+    @Test
     fun `the time log lines up with the path or says nothing`() {
         val log = GlideTimeLog()
         for (t in 0 until 600) log.add(5_000L + t * 4)

@@ -26,7 +26,28 @@ class GlideStroke(
     /** [times] when it lines up with [path], else null. */
     fun alignedTimes(): LongArray? = times?.takeIf { it.size == path.size }
 
+    /** glide-fix — the distance between letter rows, design units: the median gap between successive rows of
+     *  [centers] (centres within 0.3 key widths of each other vertically count as one row). NaN when the board has
+     *  fewer than two rows. The Key Height pref and the landscape board change it relative to [keyWidth], and
+     *  [GlideBeamDecoder] rescales y by it. */
+    fun rowPitch(): Double = rowPitchOf(centers.values, keyWidth)
+
     companion object {
+        fun rowPitchOf(centers: Collection<GlidePoint>, keyWidth: Double): Double {
+            if (centers.size < 2 || !(keyWidth > 0.0)) return Double.NaN
+            val ys = centers.map { it.y }.filter { !it.isNaN() }.sorted()
+            val rows = ArrayList<Double>()
+            var sum = 0.0; var cnt = 0; var last = Double.NaN
+            for (y in ys) {
+                if (cnt > 0 && y - last > 0.3 * keyWidth) { rows.add(sum / cnt); sum = 0.0; cnt = 0 }
+                sum += y; cnt++; last = y
+            }
+            if (cnt > 0) rows.add(sum / cnt)
+            if (rows.size < 2) return Double.NaN
+            val gaps = (1 until rows.size).map { rows[it] - rows[it - 1] }.sorted()
+            return gaps[gaps.size / 2]
+        }
+
         /** The typical (median) letter-key width of [sizes], or [fallback] when there are none. */
         fun letterKeyWidth(sizes: Collection<GlideKeySize>, fallback: Double): Double {
             if (sizes.isEmpty()) return fallback
@@ -83,7 +104,7 @@ class GlideDecodeRouter {
             val n = stroke.path.size
             val xs = DoubleArray(n) { stroke.path[it].x }
             val ys = DoubleArray(n) { stroke.path[it].y }
-            d.decodeScored(xs, ys, stroke.alignedTimes(), n, stroke.centers, stroke.keyWidth, ctx, maxOut).map { it.word }
+            d.decodeScored(xs, ys, stroke.alignedTimes(), n, stroke.centers, stroke.keyWidth, ctx, maxOut, stroke.rowPitch()).map { it.word }
         }
 
     fun decode(
@@ -94,7 +115,9 @@ class GlideDecodeRouter {
         legacy: (GlideStroke) -> List<String>,
     ): List<String> {
         if (!forceLegacy && lexicon != null) {
-            val out = try { decodeBeam(stroke, lexicon, ctx) } catch (e: Exception) { emptyList() } catch (e: StackOverflowError) { emptyList() }
+            // every Throwable, like the legacy branch below: an Error escaping here would reach the suggestion
+            // executor's default handler and kill the IME process
+            val out = runCatching { decodeBeam(stroke, lexicon, ctx) }.getOrDefault(emptyList())
             if (out.isNotEmpty()) { lastSource = "beam"; return out }
         }
         val out = runCatching { legacy(stroke) }.getOrDefault(emptyList())

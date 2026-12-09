@@ -92,7 +92,7 @@ class BeamGlideBenchDecoder(
     private val dec = GlideBeamDecoder(lex, params)
     fun scored(input: GlideBenchInput, maxOut: Int): List<GlideBeamDecoder.Scored> =
         dec.decodeScored(input.xs, input.ys, input.times, input.xs.size, input.centers, input.keyWidth,
-            if (useContext) input.contextIds else null, maxOut)
+            if (useContext) input.contextIds else null, maxOut, GlideStroke.rowPitchOf(input.centers.values, input.keyWidth))
     override fun decode(input: GlideBenchInput): List<String> = scored(input, 4).map { it.word }
     override fun candidates(input: GlideBenchInput): List<String> = scored(input, 100_000).map { it.word }
 }
@@ -437,7 +437,12 @@ object GlideBenchItems {
 }
 
 /** The real portrait board and a recording listener, driven with real [MotionEvent]s. */
-class GlideBenchBoard private constructor(val view: NativeKeyboardView, private val rec: Rec) {
+/** A board the bench plays strokes into: the real portrait view (default prefs, or another Key Height) or the real
+ *  landscape view. [centers], [keyWidth], [keyHeight] and [synthBoard] are in the view's PIXELS (what MotionEvents
+ *  carry); the view hands the decoder DESIGN units, as in production. [name] labels the bench output. */
+class GlideBenchBoard private constructor(
+    val view: View, private val rec: Rec, val name: String, rect: (Char) -> android.graphics.RectF?,
+) {
 
     private class Rec : NativeKeyboardListener {
         var visited: List<String> = emptyList()
@@ -489,7 +494,7 @@ class GlideBenchBoard private constructor(val view: NativeKeyboardView, private 
         val c = LinkedHashMap<Char, GlidePoint>()
         var kw = 0.0; var kh = 0.0
         for (ch in 'a'..'z') {
-            val r = view.letterKeyRectForTest(ch) ?: continue
+            val r = rect(ch) ?: continue
             c[ch] = GlidePoint(r.centerX().toDouble(), r.centerY().toDouble())
             kw = r.width().toDouble(); kh = r.height().toDouble()
         }
@@ -540,10 +545,36 @@ class GlideBenchBoard private constructor(val view: NativeKeyboardView, private 
     }
 
     companion object {
-        /** The portrait board laid out at 1637 px (scale 1: screen px == design units), default prefs. */
-        fun portrait(context: Context): GlideBenchBoard {
+        /** A board by name: "portrait", "portrait-kh<value>" (Key Height pref, e.g. portrait-kh0.8) or "landscape". */
+        fun named(context: Context, name: String): GlideBenchBoard = when {
+            name == "portrait" -> portrait(context)
+            name.startsWith("portrait-kh") -> portrait(context, name.removePrefix("portrait-kh").toFloat())
+            name == "landscape" -> landscape(context)
+            else -> error("unknown bench board '$name' (portrait | portrait-kh<h> | landscape)")
+        }
+
+        /** The landscape board (console layout, default prefs) laid out at 1600 px wide, the size GlideWireTest uses. */
+        fun landscape(context: Context): GlideBenchBoard {
+            val prefs: SharedPreferences = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+            prefs.edit().clear().putString("land_layout", "console").apply()
+            val view = NativeLandscapeKeyboardView(context)
+            view.applyPrefs(prefs)
+            val rec = Rec()
+            view.listener = rec
+            view.measure(
+                View.MeasureSpec.makeMeasureSpec(1600, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            )
+            view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+            return GlideBenchBoard(view, rec, "landscape") { c -> view.letterKeyRectPxForTest(c) }
+        }
+
+        /** The portrait board laid out at 1637 px (scale 1: screen px == design units), default prefs, or the Key
+         *  Height pref at [keyH] when it is given. */
+        fun portrait(context: Context, keyH: Float? = null): GlideBenchBoard {
             val prefs: SharedPreferences = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
             prefs.edit().clear().apply()
+            if (keyH != null) prefs.edit().putFloat("key_h", keyH).apply()
             val view = NativeKeyboardView(context)
             view.applyPrefs(prefs)
             view.measure(
@@ -553,7 +584,7 @@ class GlideBenchBoard private constructor(val view: NativeKeyboardView, private 
             view.layout(0, 0, view.measuredWidth, view.measuredHeight)
             val rec = Rec()
             view.listener = rec
-            return GlideBenchBoard(view, rec)
+            return GlideBenchBoard(view, rec, if (keyH == null) "portrait" else "portrait-kh$keyH") { c -> view.letterKeyRectForTest(c) }
         }
     }
 }

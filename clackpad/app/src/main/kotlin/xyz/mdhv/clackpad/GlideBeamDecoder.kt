@@ -136,12 +136,65 @@ class GlideLexicon private constructor(
 
         @Volatile private var cached: GlideLexicon? = null
 
+        /** The build in flight (or the last one), with the inputs it was started for. */
+        private class Pending(val words: List<String>, val baseCount: Int, val model: NgramModel?, val task: java.util.concurrent.FutureTask<GlideLexicon>) {
+            fun isFor(w: List<String>, b: Int, m: NgramModel?) = words === w && baseCount == b && model === m
+        }
+        @Volatile private var pending: Pending? = null
+        private val lock = Any()
+
+        /** The ONE thread lexicon builds run on: a daemon at minimum priority, separate from the suggestion
+         *  executor, so the next keystroke's candidates never queue behind a build (glide-fix, finding 1).
+         *  Created on first use. */
+        private val builder: java.util.concurrent.ExecutorService by lazy {
+            java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+                Thread(r, "clackpad-glide-lexicon").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
+            }
+        }
+
+        /** How long the last build took, ms (diagnostics and the build-time test); -1 before the first. */
+        @Volatile var lastBuildMs: Long = -1L
+            private set
+
+        private fun isCached(c: GlideLexicon?, words: List<String>, baseCount: Int, model: NgramModel?) =
+            c != null && c.words === words && c.baseCount == baseCount && c.model === model
+
+        /** The lexicon for [words] if it is already built, else null. Never blocks and never starts a build. */
+        fun readyFor(words: List<String>, baseCount: Int, model: NgramModel?): GlideLexicon? =
+            cached?.takeIf { isCached(it, words, baseCount, model) }
+
+        /** Starts building the lexicon for [words] on the lexicon thread unless it is built or being built, and
+         *  returns at once. The future completes with the lexicon (or the build's failure; a failed build is not
+         *  kept, so the next call starts a new one). Safe from any thread. */
+        fun prewarm(words: List<String>, baseCount: Int, model: NgramModel?): java.util.concurrent.Future<GlideLexicon> {
+            readyFor(words, baseCount, model)?.let { return java.util.concurrent.CompletableFuture.completedFuture(it) }
+            synchronized(lock) {
+                readyFor(words, baseCount, model)?.let { return java.util.concurrent.CompletableFuture.completedFuture(it) }
+                val p = pending
+                if (p != null && p.isFor(words, baseCount, model)) {
+                    // a finished build that FAILED is dropped and retried; a running one is shared
+                    if (!p.task.isDone || runCatching { p.task.get() }.isSuccess) return p.task
+                }
+                val task = java.util.concurrent.FutureTask {
+                    val t0 = System.nanoTime()
+                    build(words, baseCount, model).also {
+                        lastBuildMs = (System.nanoTime() - t0) / 1_000_000
+                        cached = it
+                    }
+                }
+                pending = Pending(words, baseCount, model, task)
+                try { builder.execute(task) } catch (t: Throwable) { task.run() }
+                return task
+            }
+        }
+
         /** The lexicon for [words], rebuilt only when the list's IDENTITY (not its contents), the base count or
-         *  the model changes. Building it walks the whole list (tens of ms), so call it off the main thread. */
+         *  the model changes. BLOCKS until it is built (on the lexicon thread, see [prewarm]); the build walks the
+         *  whole list, so never call this on the main thread. Throws the build's failure. */
         fun forList(words: List<String>, baseCount: Int, model: NgramModel?): GlideLexicon {
-            val c = cached
-            if (c != null && c.words === words && c.baseCount == baseCount && c.model === model) return c
-            return build(words, baseCount, model).also { cached = it }
+            readyFor(words, baseCount, model)?.let { return it }
+            return try { prewarm(words, baseCount, model).get() }
+            catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e }
         }
     }
 }
@@ -239,6 +292,13 @@ class GlideBeamDecoder(val lex: GlideLexicon, val params: Params = Params()) {
         /** Same word as the previous one. */
         var repeatPen: Double = 3.0,
         var maxOut: Int = 8,
+        /** ROW-PITCH correction (glide-fix). Every weight above was tuned on the default portrait board, whose
+         *  letter rows are [refRowPitch] key widths apart. The Key Height pref and the landscape board change that
+         *  ratio, so when the caller passes the board's row pitch, y is scaled by
+         *  (refRowPitch / (rowPitch / keyWidth))^[aspectGamma] (clamped to 0.5..2): the rows land where the tuned
+         *  board has them, and the y sigmas, the segment and the chord costs keep their tuned meaning. 0 = off. */
+        var refRowPitch: Double = REF_ROW_PITCH,
+        var aspectGamma: Double = 1.0,
     ) {
         /** Set one field by name (for tuning harnesses); false when there is no such field. */
         fun set(name: String, v: Double): Boolean {
@@ -274,6 +334,7 @@ class GlideBeamDecoder(val lex: GlideLexicon, val params: Params = Params()) {
     // ── keyboard (rebuilt when the centres map changes identity) ─────────────────────────────────────
     private var keysFor: Map<Char, GlidePoint>? = null
     private var keysKw = 0.0
+    private var keysYs = 1.0
     private var nk = 0
     private var kx = DoubleArray(0)
     private var ky = DoubleArray(0)
@@ -282,8 +343,8 @@ class GlideBeamDecoder(val lex: GlideLexicon, val params: Params = Params()) {
 
     private fun keyIndex(c: Char): Int = if (c.code < 128) keyOf[c.code] else keyOfExtra[c] ?: -1
 
-    private fun setKeys(centers: Map<Char, GlidePoint>, kw: Double) {
-        if (keysFor === centers && keysKw == kw) return
+    private fun setKeys(centers: Map<Char, GlidePoint>, kw: Double, ys: Double) {
+        if (keysFor === centers && keysKw == kw && keysYs == ys) return
         java.util.Arrays.fill(keyOf, -1); keyOfExtra.clear()
         val n = centers.size
         kx = DoubleArray(n); ky = DoubleArray(n)
@@ -291,12 +352,12 @@ class GlideBeamDecoder(val lex: GlideLexicon, val params: Params = Params()) {
         for ((c, p) in centers) {
             val lc = c.lowercaseChar()
             if (keyIndex(lc) >= 0) continue
-            kx[i] = p.x / kw; ky[i] = p.y / kw
+            kx[i] = p.x / kw; ky[i] = p.y / kw * ys
             if (lc.code < 128) keyOf[lc.code] = i else keyOfExtra[lc] = i
             i++
         }
         nk = i
-        keysFor = centers; keysKw = kw
+        keysFor = centers; keysKw = kw; keysYs = ys
         pairStamp = IntArray(nk * nk); pairGen = 0
     }
 
@@ -356,15 +417,18 @@ class GlideBeamDecoder(val lex: GlideLexicon, val params: Params = Params()) {
     private val letters = CharArray(64)
 
     /** The full ranked list ([Params.maxOut] at most), best first. [times] (ms, one per point) may be null.
-     *  [ctx] is the n-gram context ([NgramModel.contextOf]) or null. */
+     *  [ctx] is the n-gram context ([NgramModel.contextOf]) or null. [rowPitch] is the distance between letter
+     *  rows in the same units as [keyWidth] ([GlideStroke.rowPitch]), or NaN for no row-pitch correction. */
     fun decodeScored(
         xs: DoubleArray, ys: DoubleArray, times: LongArray?, n: Int,
         centers: Map<Char, GlidePoint>, keyWidth: Double, ctx: IntArray?,
         maxOut: Int = params.maxOut,
+        rowPitch: Double = Double.NaN,
     ): List<Scored> {
         if (n < 2 || keyWidth <= 0.0 || centers.isEmpty()) return emptyList()
-        setKeys(centers, keyWidth)
-        if (!preprocess(xs, ys, times, n, keyWidth)) return emptyList()
+        val yScale = yScaleFor(rowPitch, keyWidth)
+        setKeys(centers, keyWidth, yScale)
+        if (!preprocess(xs, ys, times, n, keyWidth, yScale)) return emptyList()
         buildEmission()
         search()
         return rescore(ctx, maxOut)
@@ -383,13 +447,21 @@ class GlideBeamDecoder(val lex: GlideLexicon, val params: Params = Params()) {
         return decode(xs, ys, times?.takeIf { it.size == path.size }, centers, keyWidth, ctx)
     }
 
+    /** The y scale [Params.refRowPitch] / [Params.aspectGamma] ask for; exactly 1.0 on the tuned geometry. */
+    internal fun yScaleFor(rowPitch: Double, keyWidth: Double): Double {
+        val g = params.aspectGamma
+        if (g == 0.0 || !(rowPitch > 0.0) || rowPitch.isInfinite() || !(keyWidth > 0.0)) return 1.0
+        val s = Math.pow(params.refRowPitch / (rowPitch / keyWidth), g).coerceIn(0.5, 2.0)
+        return if (abs(s - 1.0) < 1e-3) 1.0 else s
+    }
+
     // ── 1. preprocess ─────────────────────────────────────────────────────────────────────────────
 
-    private fun preprocess(xs: DoubleArray, ys: DoubleArray, times: LongArray?, n: Int, kw: Double): Boolean {
+    private fun preprocess(xs: DoubleArray, ys: DoubleArray, times: LongArray?, n: Int, kw: Double, yScale: Double): Boolean {
         if (rawX.size < n) { rawX = DoubleArray(n); rawY = DoubleArray(n); rawT = DoubleArray(n); rawE = DoubleArray(n); rawS = DoubleArray(n) }
         var m = 0
         for (i in 0 until n) {
-            val x = xs[i] / kw; val y = ys[i] / kw
+            val x = xs[i] / kw; val y = ys[i] / kw * yScale
             if (x.isNaN() || y.isNaN()) continue
             if (m > 0) {
                 val d = hypot2(x - rawX[m - 1], y - rawY[m - 1])
@@ -914,6 +986,9 @@ class GlideBeamDecoder(val lex: GlideLexicon, val params: Params = Params()) {
         private const val CORNER_SPAN_KW = 0.5
         /** Key widths: a shape smaller than this is not blown up (a tap-sized wiggle is not a shape). */
         const val SHAPE_MIN_SIDE = 1.0
+        /** Letter-row pitch over letter-key width on the board the weights were tuned on: portrait, default
+         *  prefs (key_h 1.2), 160 / 151 design units ([GlideStroke.rowPitch]). */
+        const val REF_ROW_PITCH = 160.0 / 151.0
 
         private fun hypot2(dx: Double, dy: Double): Double = sqrt(dx * dx + dy * dy)
 

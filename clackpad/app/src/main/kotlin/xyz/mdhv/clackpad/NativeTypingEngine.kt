@@ -1898,21 +1898,25 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
      * glide-wire — background thread only. The [GlideLexicon] for the current [Autocorrect.activeWords] (base
      * dictionary first, then user words, vernacular and packs, which the lexicon treats as personal) and the
      * shipped n-gram model. [GlideLexicon.forList] caches it by the list's identity, so this is a field read
-     * on every stroke after the first; [warmGlideLexicon] builds it at the end of a suggestion task after each
-     * dictionary change, so the first glide does not pay for it either.
+     * on every stroke after the first. When it is not built yet, this waits for the build, which runs on the
+     * lexicon's OWN low-priority thread ([GlideLexicon.prewarm]); only a glide ever waits here, never a
+     * keystroke's suggestion task.
      */
     private fun glideLexicon(): GlideLexicon {
         val active = autocorrect.activeWords()
         return GlideLexicon.forList(active, autocorrect.baseWords.size.coerceAtMost(active.size), NativeSuggest.ngramModel(ctx))
     }
 
-    /** glide-wire — background thread. Builds the glide lexicon ahead of the first glide: called at the end of a
-     *  suggestion task, AFTER its words were posted, so the build (once per dictionary change; a field read
-     *  otherwise) never holds up the strip, and the first glide after a dictionary change does not pay for it.
-     *  Glide only. */
+    /** glide-fix — background thread. KICKS OFF the glide lexicon build ahead of the first glide and returns at
+     *  once: the build itself runs on [GlideLexicon]'s own low-priority thread, not on the suggestion executor,
+     *  so neither this suggestion task nor the keystrokes queued behind it wait for it (a field read once it is
+     *  built). Called at the end of each suggestion task, after its words were posted. Glide only. */
     private fun warmGlideLexicon() {
         if (swipeAcross != "glide" || glideLegacyDecoder) return
-        runCatching { glideLexicon() }
+        runCatching {
+            val active = autocorrect.activeWords()
+            GlideLexicon.prewarm(active, autocorrect.baseWords.size.coerceAtMost(active.size), NativeSuggest.ngramModel(ctx))
+        }
     }
 
     /** glide-candidate-hygiene — the two whole-dictionary tables
