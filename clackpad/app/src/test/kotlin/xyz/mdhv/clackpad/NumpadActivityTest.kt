@@ -35,8 +35,60 @@ class NumpadActivityTest {
         val all = views(root(a))
         assertNotNull(all.firstOrNull { it.tag == NumpadActivity.TAG_PREVIEW } as? NativeNumpadKeypad)
         val titles = all.filterIsInstance<TextView>().map { it.text.toString() }
-        for (t in listOf("Numpad", "Use for", "Style", "Digits typeface", "Period glyph", "Delete glyph", "Haptics")) assertTrue("$t in $titles", t in titles)
+        assertTrue("Numpad" in titles)
+        // group headers are the Settings ones: upper case
+        for (t in listOf("Use for", "Style", "Digits typeface", "Period glyph", "Delete glyph", "Haptics")) assertTrue("$t in $titles", t.uppercase() in titles)
         for (k in listOf("scope", "style", "digits", "period", "del", "haptic")) assertTrue(k, all.any { it.tag == "numpad-group:$k" })
+        // the glow colour only belongs to Holo
+        assertFalse(all.any { it.tag == "numpad-group:glow" })
+    }
+
+    @Test fun `the screen is built from the Settings look - car bars, shared palette, a docked preview above the scroll`() {
+        prefs.edit().clear().commit()
+        val a = open()
+        val all = views(root(a))
+        val dock = all.first { it.tag == NumpadActivity.TAG_DOCK } as ViewGroup
+        val pv = all.first { it.tag == NumpadActivity.TAG_PREVIEW }
+        assertTrue("preview sits in the dock", views(dock).contains(pv))
+        assertTrue("dock is not inside the scroll", generateSequence(dock.parent) { it.parent }.none { it is android.widget.ScrollView })
+        // the preview spans the full window width, like the keyboard's own numpad
+        val content = root(a)
+        val full = content.width - content.paddingLeft - content.paddingRight
+        assertTrue("preview ${pv.width} of $full", pv.width > 0 && Math.abs(full - pv.width) <= full / 20)
+        // section headers are the Settings header style
+        val header = all.filterIsInstance<TextView>().first { it.text.toString() == "STYLE" }
+        assertEquals(SettingsUi.FG, header.currentTextColor)
+        // the selected car segment's label is FG, the others SUB
+        val on = chip(a, "style", "classic") as ViewGroup; val off = chip(a, "style", "holo") as ViewGroup
+        assertEquals(SettingsUi.FG, (on.getChildAt(0) as TextView).currentTextColor)
+        assertEquals(SettingsUi.SUB, (off.getChildAt(0) as TextView).currentTextColor)
+    }
+
+    @Test fun `Holo shows the glow colours and every pick redraws the preview at once`() {
+        prefs.edit().clear().commit()
+        val a = open()
+        chip(a, "style", "holo").performClick()
+        val pv = views(root(a)).first { it.tag == NumpadActivity.TAG_PREVIEW } as NativeNumpadKeypad
+        assertTrue(views(root(a)).any { it.tag == "numpad-group:glow" })
+        assertTrue(chip(a, "glow", "cyan").isSelected)
+        assertEquals(NumpadOptions.glowColor("cyan", null), pv.glowColor)
+        chip(a, "glow", "magenta").performClick()
+        assertEquals("magenta", NumpadOptions.valueOf(prefs.getString(NumpadOptions.KEY_OPTIONS, null), "glow"))
+        assertEquals(NumpadOptions.glowColor("magenta", null), pv.glowColor)
+        assertTrue(chip(a, "glow", "magenta").isSelected); assertFalse(chip(a, "glow", "cyan").isSelected)
+        prefs.edit().putString("glow_color", "#FF7AB6").commit()
+        chip(a, "glow", "accent").performClick()
+        assertEquals(0xFFFF7AB6.toInt(), pv.glowColor)
+        // custom colours stay a Pro perk: without Pro the dropper changes nothing
+        chip(a, "glow", NumpadActivity.CUSTOM).performClick()
+        assertEquals("accent", NumpadOptions.valueOf(prefs.getString(NumpadOptions.KEY_OPTIONS, null), "glow"))
+        // a stored custom colour shows as the custom chip
+        prefs.edit().putString(NumpadOptions.KEY_OPTIONS, NumpadOptions.with(prefs.getString(NumpadOptions.KEY_OPTIONS, null), "glow", "#12AB9F")).commit()
+        val b = open()
+        assertTrue(chip(b, "glow", NumpadActivity.CUSTOM).isSelected)
+        // back to Classic: the glow row goes away
+        chip(b, "style", "classic").performClick()
+        assertFalse(views(root(b)).any { it.tag == "numpad-group:glow" })
     }
 
     @Test fun `defaults are payment apps only, classic, arimo, period, outline, click`() {
@@ -56,7 +108,7 @@ class NumpadActivityTest {
         chip(a, "haptic", "thock").performClick()
         chip(a, "scope", "all").performClick()
         val json = prefs.getString(NumpadOptions.KEY_OPTIONS, null)
-        assertEquals("""{"style":"holo","digits":"sora","period":"middot","del":"arrow","haptic":"thock"}""", json)
+        assertEquals("""{"style":"holo","digits":"sora","period":"middot","del":"arrow","haptic":"thock","glow":"cyan"}""", json)
         assertEquals("all", prefs.getString(NumpadOptions.KEY_SCOPE, null))
         assertTrue(chip(a, "style", "holo").isSelected); assertFalse(chip(a, "style", "classic").isSelected)
         val pv = views(root(a)).first { it.tag == NumpadActivity.TAG_PREVIEW } as NativeNumpadKeypad

@@ -45,9 +45,11 @@ fun interface NumpadKeyListener {
  * Two styles, one view. CLASSIC is the round-key keypad on a flat 600u square panel of grained, vignetted dark plastic:
  * a 3 x 4 grid of round keys sunk into dark recesses (every length is in u, one 600th of the panel side, so the pad
  * scales as one piece). The gradients are the reference page's own ([NumpadArt], generated from its CSS); the recess and
- * the cap are painted once per size into two small bitmaps and stamped per key. HOLO is a smoked-glass card: four
- * full-width rows divided by hairline highlight rules, short tick marks between the columns, thin silver numerals; a
- * pressed row cell glows softly.
+ * the cap are painted once per size into two small bitmaps and stamped per key. HOLO is a near-black glass card on a
+ * pitch-black ground: four full-width rows divided by hairline rules, short glow-tinted ticks between the columns, and
+ * legends (numerals, period, delete glyph) that GLOW in the chosen colour ("glow" option): a blurred halo pass under a
+ * crisp bright core. A pressed cell washes with the glow colour and its legend glows brighter. Card shaders and paints
+ * are cached per size and colour, so a frame allocates nothing.
  *
  * Typeface, period glyph, delete glyph and haptics come from the options. Digits are centred by their ink box (measured
  * per glyph) exactly like the reference page's optical centring. Hold Backspace: it repeats every 70 ms after 420 ms,
@@ -68,6 +70,9 @@ class NativeNumpadKeypad(context: Context) : View(context) {
     private var period = "period"
     private var del = "outline"
     private var haptic = "click"
+    /** The stored "glow" value (preset name, "accent" or #RRGGBB) and the opaque colour it resolves to. */
+    var glow = NumpadOptions.default("glow"); private set
+    var glowColor = NumpadOptions.glowColor(glow, null); private set
 
     private val density = resources.displayMetrics.density
     private val main = Handler(Looper.getMainLooper())
@@ -97,6 +102,21 @@ class NativeNumpadKeypad(context: Context) : View(context) {
     private val grainPaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.OVERLAY) }
     private val metricCache = HashMap<String, FloatArray>()
     private val tmpRect = Rect()
+
+    // ── holo caches: rebuilt only when the size, style or glow colour changes ──
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private var glowCore = mix(glowColor, Color.WHITE, .72f)
+    private var glowCoreDown = mix(glowColor, Color.WHITE, .9f)
+    private var holoDirty = true
+    private val holoCardRect = RectF()
+    private val holoEdgeRect = RectF()
+    private val holoClip = Path()
+    private var holoGlass: Shader? = null
+    private var holoSheen: Shader? = null
+    private var holoEdge: Shader? = null
+    private val holoTicks = arrayOfNulls<Shader>(12)
+    private val holoWash = arrayOfNulls<Shader>(12)
+    private val holoHalo = arrayOfNulls<Shader>(12)
     private val failureGuard = Containment.Feature.NUMPAD
 
     init {
@@ -113,9 +133,25 @@ class NativeNumpadKeypad(context: Context) : View(context) {
         val heightChanges = newStyle != style
         style = newStyle; digits = o.optString("digits"); period = o.optString("period")
         del = o.optString("del"); haptic = o.optString("haptic")
+        glow = o.optString("glow")
+        setGlow(NumpadOptions.glowColor(glow, if (glow == "accent") accentHex() else null))
         keys = NumpadGeometry.keysFor(style)
         if (heightChanges) { requestLayout(); rebuildRects(); onHeightChanged?.invoke() }
         invalidate()
+    }
+
+    /** The keyboard's own glow / accent colour (theme pack applied), read only when the glow follows the accent. */
+    private fun accentHex(): String? = runCatching {
+        val p = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        ThemeApply.overlay(context, p).getString("glow_color", NumpadOptions.ACCENT_FALLBACK)
+    }.getOrNull()
+
+    private fun setGlow(c: Int) {
+        if (c == glowColor) return
+        glowColor = c
+        glowCore = mix(c, Color.WHITE, .72f)
+        glowCoreDown = mix(c, Color.WHITE, .9f)
+        holoDirty = true
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -147,6 +183,7 @@ class NativeNumpadKeypad(context: Context) : View(context) {
             }
         }
         rects = out.toTypedArray()
+        holoDirty = true
     }
 
     // ── drawing ──────────────────────────────────────────────────────────────
@@ -339,52 +376,70 @@ class NativeNumpadKeypad(context: Context) : View(context) {
         return LinearGradient(cx - dx * len / 2, cy - dy * len / 2, cx + dx * len / 2, cy + dy * len / 2, colors, pos, Shader.TileMode.CLAMP)
     }
 
-    private fun drawHolo(c: Canvas) {
+    /** Builds the Holo card's clip, shaders, ticks, washes and halos for the current size and glow colour (not per frame). */
+    private fun ensureHolo() {
+        if (!holoDirty || rects.size != 12) return
+        holoDirty = false
         val u = unit
         val (cw, ch) = NumpadGeometry.holoCard(width, height, density)
-        val card = RectF(originX, originY, originX + cw, originY + ch)
-        val radius = 26f * u
-        val clip = Path().apply { addRoundRect(card, radius, radius, Path.Direction.CW) }
-        c.save(); c.clipPath(clip)
-        p.style = Paint.Style.FILL
-        p.shader = null; p.color = 0xFF151821.toInt(); c.drawRect(card, p)
-        p.shader = cssLinear(card, 145f, intArrayOf(argb(.34f, 120, 140, 178), argb(.78f, 44, 52, 70), argb(.30f, 86, 104, 140)), floatArrayOf(0f, .46f, 1f))
-        c.drawRect(card, p)
-        p.shader = cssLinear(card, 118f, intArrayOf(argb(0f, 255, 255, 255), argb(.11f, 205, 222, 255), argb(0f, 255, 255, 255)), floatArrayOf(.28f, .40f, .54f))
-        c.drawRect(card, p)
-        p.shader = null
+        val card = holoCardRect.apply { set(originX, originY, originX + cw, originY + ch) }
+        val radius = HOLO_RADIUS * u
+        holoClip.reset(); holoClip.addRoundRect(card, radius, radius, Path.Direction.CW)
+        // very dark smoked glass: barely-there cool gradient and a faint diagonal sheen over a near-black fill
+        holoGlass = cssLinear(card, 145f, intArrayOf(argb(.10f, 120, 140, 178), argb(.02f, 44, 52, 70), argb(.07f, 86, 104, 140)), floatArrayOf(0f, .46f, 1f))
+        holoSheen = cssLinear(card, 118f, intArrayOf(argb(0f, 255, 255, 255), argb(.05f, 205, 222, 255), argb(0f, 255, 255, 255)), floatArrayOf(.28f, .40f, .54f))
         val px = density
-        // pressed cell wash first, so rules and numerals stay crisp over it
-        for (i in 0 until 12) if (pressed[i]) {
+        holoEdgeRect.set(card); holoEdgeRect.inset(px / 2, px / 2)
+        holoEdge = LinearGradient(0f, card.top, 0f, card.bottom, intArrayOf(argb(.34f, 255, 255, 255), argb(.16f, 196, 212, 244), argb(.12f, 196, 212, 244)),
+            floatArrayOf(0f, .12f, 1f), Shader.TileMode.CLAMP)
+        val g = glowColor
+        for (i in 0 until 12) {
             val r = rects[i]
             val cx = r.centerX(); val cy = r.centerY()
-            val rg = RadialGradient(cx, cy, r.width() / 2f, intArrayOf(argb(.34f, 176, 204, 255), argb(.14f, 176, 204, 255), argb(.05f, 176, 204, 255)),
-                floatArrayOf(0f, .62f, 1f), Shader.TileMode.CLAMP)
-            rg.setLocalMatrix(Matrix().apply { setScale(1f, r.height() / r.width(), cx, cy) })
-            p.shader = rg; c.drawRect(r, p); p.shader = null
+            val h = TICK_H * u
+            holoTicks[i] = LinearGradient(0f, cy - h / 2, 0f, cy + h / 2, withAlpha(g, .62f), withAlpha(g, .18f), Shader.TileMode.CLAMP)
+            // pressed cell wash in the glow colour, an ellipse filling the cell
+            holoWash[i] = RadialGradient(cx, cy, r.width() / 2f, intArrayOf(withAlpha(g, .30f), withAlpha(g, .11f), withAlpha(g, .02f)),
+                floatArrayOf(0f, .62f, 1f), Shader.TileMode.CLAMP).apply { setLocalMatrix(Matrix().apply { setScale(1f, r.height() / r.width(), cx, cy) }) }
+            holoHalo[i] = RadialGradient(cx, cy, HALO_R * u, withAlpha(g, .34f), withAlpha(g, 0f), Shader.TileMode.CLAMP)
         }
-        // hairline rules (a bright line with a dark one under it) at the top of every row and under the last
+    }
+
+    private fun drawHolo(c: Canvas) {
+        ensureHolo()
+        val card = holoCardRect
+        val ch = card.height()
+        val radius = HOLO_RADIUS * unit
+        c.save(); c.clipPath(holoClip)
+        p.style = Paint.Style.FILL
+        p.shader = null; p.color = HOLO_CARD; c.drawRect(card, p)
+        p.shader = holoGlass; c.drawRect(card, p)
+        p.shader = holoSheen; c.drawRect(card, p)
+        p.shader = null
+        val px = density
+        // pressed cell wash first, so rules and legends stay crisp over it
+        for (i in 0 until 12) if (pressed[i]) { p.shader = holoWash[i]; c.drawRect(rects[i], p); p.shader = null }
+        // hairline rules (a faint bright line with a dark one under it) at the top of every row and under the last
         for (row in 0..3) {
             val y = card.top + row * ch / 4f
-            p.color = argb(.62f, 232, 240, 255); c.drawRect(card.left, y, card.right, y + px, p)
-            p.color = argb(.28f, 0, 0, 0); c.drawRect(card.left, y + px, card.right, y + 2 * px, p)
+            p.color = HAIRLINE; c.drawRect(card.left, y, card.right, y + px, p)
+            p.color = HAIRLINE_SHADOW; c.drawRect(card.left, y + px, card.right, y + 2 * px, p)
         }
-        p.color = argb(.5f, 232, 240, 255); c.drawRect(card.left, card.bottom - px, card.right, card.bottom, p)
-        // short ticks between the columns at mid-height
+        p.color = HAIRLINE_BOTTOM; c.drawRect(card.left, card.bottom - px, card.right, card.bottom, p)
+        // short glow-tinted ticks between the columns at mid-height
+        val h = TICK_H * unit
         for (i in 0 until 12) if (i % 3 != 2) {
             val r = rects[i]
-            val h = 15f * u
-            p.shader = LinearGradient(0f, r.centerY() - h / 2, 0f, r.centerY() + h / 2, argb(.75f, 226, 236, 255), argb(.45f, 150, 170, 205), Shader.TileMode.CLAMP)
+            p.shader = holoTicks[i]
             c.drawRect(r.right - px, r.centerY() - h / 2, r.right, r.centerY() + h / 2, p)
             p.shader = null
         }
         for (i in 0 until 12) drawHoloFace(c, i, rects[i].centerX(), rects[i].centerY())
         c.restore()
-        // outline with a brighter top edge
+        // hairline outline with a brighter top edge
         p.style = Paint.Style.STROKE; p.strokeWidth = px
-        p.shader = LinearGradient(0f, card.top, 0f, card.bottom, intArrayOf(argb(.55f, 255, 255, 255), argb(.34f, 196, 212, 244), argb(.30f, 196, 212, 244)),
-            floatArrayOf(0f, .12f, 1f), Shader.TileMode.CLAMP)
-        c.drawRoundRect(RectF(card).apply { inset(px / 2, px / 2) }, radius, radius, p)
+        p.shader = holoEdge
+        c.drawRoundRect(holoEdgeRect, radius, radius, p)
         p.shader = null; p.style = Paint.Style.FILL
     }
 
@@ -397,41 +452,54 @@ class NativeNumpadKeypad(context: Context) : View(context) {
         val y = cy + (DYC + f.adj) * u
         val tf = f.holo
         if (key == "Backspace") {
-            val ink = if (down) Color.WHITE else 0xFFD6DEEE.toInt()
-            if (del == "text") { holoText(c, "Del", tf, fs * .5f, cx, y, down); return }
-            drawDelete(c, cx, cy, 1.15f, ink, 0xFF232837.toInt(), 2.2f, 0f, tf, 0f)
+            if (del == "text") { holoText(c, i, "Del", tf, fs * .5f, cx, y, down); return }
+            if (down) drawHalo(c, i)
+            // glow pass: the glyph in the glow colour casting a blurred halo of itself, then the crisp bright core
+            p.setShadowLayer(glowRadius(down), 0f, 0f, withAlpha(glowColor, if (down) 1f else .85f))
+            drawDelete(c, cx, cy, 1.15f, glowColor, glowColor, 2.2f, 0f, tf, 0f)
+            p.clearShadowLayer()
+            drawDelete(c, cx, cy, 1.15f, if (down) glowCoreDown else glowCore, HOLO_CARD, 1.6f, 0f, tf, 0f)
             return
         }
         val text = if (key == ".") periodChar() else key
         val low = key == "." && (period == "period" || period == "comma")
         // a period or comma sits on the baseline, like the reference: drop it by half a numeral's ink height
         val drop = if (low) numeralInk() * HS / 2f * u else 0f
-        holoText(c, text, tf, fs, cx, y + drop, down)
+        holoText(c, i, text, tf, fs, cx, y + drop, down)
+    }
+
+    /** The blur radius (px) of a legend's glow; a pressed key glows wider. */
+    private fun glowRadius(down: Boolean): Float = GLOW_R * unit * (if (down) 1.45f else 1f)
+
+    /** The soft disc of glow behind a pressed key's legend. */
+    private fun drawHalo(c: Canvas, i: Int) {
+        val r = rects[i]
+        p.shader = holoHalo[i]; c.drawCircle(r.centerX(), r.centerY(), HALO_R * unit, p); p.shader = null
     }
 
     private fun numeralInk(): Float = inkHeight100(fonts.of("arimo").classic) * 40f / 100f
 
-    private fun holoText(c: Canvas, text: String, tf: Typeface, fs: Float, cx: Float, cy: Float, down: Boolean) {
-        val u = unit
+    /**
+     * A glowing legend: [text] in the glow colour casting a wide blurred halo of itself, a tighter bloom over that, then a
+     * crisp near-white core tinted by the glow. The glow passes use their own paint, so the shared [glyph] paint never
+     * carries a shadow layer into the classic style or into [metrics].
+     */
+    private fun holoText(c: Canvas, i: Int, text: String, tf: Typeface, fs: Float, cx: Float, cy: Float, down: Boolean) {
         val m = metrics(tf, text)
-        val px = fs * u
-        glyph.typeface = tf; glyph.textSize = px; glyph.style = Paint.Style.FILL
+        val px = fs * unit
         val x = cx - m[0] * px / 100f
         val base = cy - m[1] * px / 100f
-        if (down) {
-            p.shader = RadialGradient(cx, cy, 34f * u, argb(.38f, 196, 220, 255), argb(0f, 196, 220, 255), Shader.TileMode.CLAMP)
-            c.drawCircle(cx, cy, 34f * u, p); p.shader = null
-        }
-        glyph.shader = null
-        glyph.color = argb(.55f, 0, 0, 0); c.drawText(text, x, base + 2f * u, glyph)
-        glyph.color = argb(.22f, 255, 255, 255); c.drawText(text, x, base + 1f * u, glyph)
-        val inkH = m[2] * px / 100f
-        val top = cy - inkH / 2f
-        val cols = if (down) intArrayOf(Color.WHITE, 0xFFF4F8FF.toInt(), 0xFFC4D0E8.toInt()) else intArrayOf(Color.WHITE, 0xFFD3DBEA.toInt(), 0xFF8D99B2.toInt())
-        glyph.color = Color.WHITE
-        glyph.shader = LinearGradient(0f, top, 0f, top + inkH, cols, floatArrayOf(0f, .42f, 1f), Shader.TileMode.CLAMP)
+        if (down) drawHalo(c, i)
+        val r = glowRadius(down)
+        glowPaint.typeface = tf; glowPaint.textSize = px; glowPaint.color = glowColor
+        glowPaint.setShadowLayer(r, 0f, 0f, withAlpha(glowColor, if (down) 1f else .85f))
+        c.drawText(text, x, base, glowPaint)
+        glowPaint.setShadowLayer(r * .35f, 0f, 0f, withAlpha(glowColor, if (down) 1f else .9f))
+        c.drawText(text, x, base, glowPaint)
+        glowPaint.clearShadowLayer()
+        glyph.typeface = tf; glyph.textSize = px; glyph.style = Paint.Style.FILL; glyph.shader = null
+        glyph.color = if (down) glowCoreDown else glowCore
         c.drawText(text, x, base, glyph)
-        glyph.shader = null
     }
 
     // ── touch + haptics ──────────────────────────────────────────────────────
@@ -555,7 +623,15 @@ class NativeNumpadKeypad(context: Context) : View(context) {
 
     internal companion object {
         const val GROUND = 0xFF1C1C1C.toInt()
-        const val HOLO_GROUND = 0xFF12141B.toInt()
+        const val HOLO_GROUND = 0xFF000000.toInt()      // pitch black
+        const val HOLO_CARD = 0xFF040507.toInt()        // the glass card: a breath above black
+        val HAIRLINE = argb(.30f, 232, 240, 255)
+        val HAIRLINE_SHADOW = argb(.50f, 0, 0, 0)
+        val HAIRLINE_BOTTOM = argb(.24f, 232, 240, 255)
+        const val HOLO_RADIUS = 26f    // u
+        const val TICK_H = 15f         // u
+        const val HALO_R = 34f         // u, pressed-legend halo
+        const val GLOW_R = 9f          // u, legend glow blur radius
         const val KEY = 100f; const val COL_GAP = 19.5f; const val ROW_GAP = 9.67f
         // the grid (339u x 429.01u) is centred in the 600u panel, then nudged down 2.2u
         const val CL_LEFT = (600f - (3 * KEY + 2 * COL_GAP)) / 2f
@@ -568,6 +644,15 @@ class NativeNumpadKeypad(context: Context) : View(context) {
         var grainTile: Bitmap? = null
 
         fun argb(a: Float, r: Int, g: Int, b: Int): Int = Color.argb((a * 255f + .5f).toInt(), r, g, b)
+
+        /** [c] with alpha [a] (0..1). */
+        fun withAlpha(c: Int, a: Float): Int = ((a * 255f + .5f).toInt().coerceIn(0, 255) shl 24) or (c and 0xFFFFFF)
+
+        /** Opaque mix of [a] toward [b] by [t] (0 = a, 1 = b). */
+        fun mix(a: Int, b: Int, t: Float): Int = Color.rgb(
+            (Color.red(a) + (Color.red(b) - Color.red(a)) * t).toInt(),
+            (Color.green(a) + (Color.green(b) - Color.green(a)) * t).toInt(),
+            (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t).toInt())
 
         val BOX: Path = PathParser.createPathFromPathData("M12.5 2.2H36.2a2.4 2.4 0 0 1 2.4 2.4v18.8a2.4 2.4 0 0 1-2.4 2.4H12.5L1.6 14z")
         val CROSS: Path = PathParser.createPathFromPathData("M20.5 9.2l10 9.6M30.5 9.2l-10 9.6")

@@ -119,6 +119,46 @@ class NativeNumpadKeypadTest {
         assertEquals(0, Containment.failureCount(Containment.Feature.NUMPAD))
     }
 
+    private fun render(v: NativeNumpadKeypad): android.graphics.Bitmap {
+        val bmp = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888)
+        v.draw(android.graphics.Canvas(bmp))
+        return bmp
+    }
+
+    /** Pixels inside [key]'s cell where channel [hot] beats [cold] by a clear margin (a glow of that hue). */
+    private fun tinted(v: NativeNumpadKeypad, bmp: android.graphics.Bitmap, key: String, hot: (Int) -> Int, cold: (Int) -> Int): Int {
+        val r = v.keyRectsForTest().getValue(key); var n = 0
+        for (y in r.top.toInt() until r.bottom.toInt() step 2) for (x in r.left.toInt() until r.right.toInt() step 2) {
+            val c = bmp.getPixel(x, y)
+            if (hot(c) - cold(c) > 60) n++
+        }
+        return n
+    }
+
+    @Test fun `holo is pitch black and its legends glow in the chosen colour, brighter when pressed`() {
+        Containment.resetForTest()
+        val green = view("""{"style":"holo","glow":"green"}""")
+        assertEquals(NumpadOptions.glowColor("green", null), green.glowColor)
+        val g = render(green)
+        assertEquals("pitch-black ground", 0xFF000000.toInt(), g.getPixel(1, 1))
+        val greenGlow = tinted(green, g, "5", { android.graphics.Color.green(it) }, { android.graphics.Color.red(it) })
+        assertTrue("green glow around the 5: $greenGlow", greenGlow > 20)
+        val magenta = view("""{"style":"holo","glow":"#FF00FF"}""")
+        val m = render(magenta)
+        assertTrue("custom magenta glow", tinted(magenta, m, "5", { android.graphics.Color.red(it) }, { android.graphics.Color.green(it) }) > 20)
+        assertEquals("no green in a magenta glow", 0, tinted(magenta, m, "5", { android.graphics.Color.green(it) }, { android.graphics.Color.red(it) }))
+        // the delete glyph glows too
+        assertTrue(tinted(magenta, m, "Backspace", { android.graphics.Color.red(it) }, { android.graphics.Color.green(it) }) > 20)
+        green.pressForTest("5")
+        val pressed = tinted(green, render(green), "5", { android.graphics.Color.green(it) }, { android.graphics.Color.red(it) })
+        assertTrue("pressed glows brighter: $pressed > $greenGlow", pressed > greenGlow)
+        green.releaseForTest("5")
+        // a glow change alone redraws in the new colour without a relayout
+        green.applyOptions("""{"style":"holo","glow":"amber"}""")
+        assertEquals(NumpadOptions.glowColor("amber", null), green.glowColor)
+        assertEquals(0, Containment.failureCount(Containment.Feature.NUMPAD))
+    }
+
     @Test fun `switching style changes the height and tells the host`() {
         val v = view(); var told = 0
         v.onHeightChanged = { told++ }

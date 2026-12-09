@@ -5791,9 +5791,10 @@ class HorizKeebService : InputMethodService() {
                 v.onFailure = { runCatching { (v.parent as? ViewGroup)?.removeView(v) }; nativeNumpadView = null; handler.post { runCatching { populateInputView() } } }
                 v.onHeightChanged = { handler.post { applyWindowGeometry() } }
                 nativeNumpadView = v
-                // Settings > Numpad changes reach an open keypad at once
+                // Settings > Numpad changes reach an open keypad at once (and a new keyboard accent, for the "accent" glow)
                 val l = SharedPreferences.OnSharedPreferenceChangeListener { sp, k ->
-                    if (k == NumpadOptions.KEY_OPTIONS) nativeNumpadView?.applyOptions(NumpadOptions.load(sp))
+                    if (k == NumpadOptions.KEY_OPTIONS || (k == "glow_color" && nativeNumpadView?.glow == "accent"))
+                        nativeNumpadView?.applyOptions(NumpadOptions.load(sp))
                 }
                 numpadPrefsListener = l
                 prefs().registerOnSharedPreferenceChangeListener(l)
