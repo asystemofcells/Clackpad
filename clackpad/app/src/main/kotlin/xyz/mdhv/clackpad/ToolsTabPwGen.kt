@@ -437,6 +437,19 @@ class PwGenTabView(
     internal fun columnHeights(n: Int, colH: Float, gap: Float): List<Float> =
         if (n <= 0) emptyList() else List(n) { (colH - (n - 1) * gap) / n }
 
+    /**
+     * The side buttons' (height, gap) once the 44 dp touch floor is applied: unchanged when [btnH] already reaches
+     * [minH]; otherwise the height is raised to [minH] if four buttons and three gaps fit in [avail] (the body height
+     * left for the column); if not, the gap is compressed first (down to 0), then the height takes what is left.
+     * Pure, for [recompute] and the tests.
+     */
+    internal fun sideButtonMetrics(btnH: Float, gap: Float, avail: Float, minH: Float): Pair<Float, Float> {
+        if (btnH >= minH) return btnH to gap
+        if (4 * minH + 3 * gap <= avail) return minH to gap
+        val g = ((avail - 4 * minH) / 3f).coerceIn(0f, gap)
+        return minOf(minH, (avail - 3 * g) / 4f) to g
+    }
+
     private fun recompute() {
         if (width <= 0 || height <= 0) return
         scale = minOf(env.scale, height / FIT_H)
@@ -444,8 +457,8 @@ class PwGenTabView(
         val sideW = max(SIDE_COL_W * scale, TOUCH_MIN_DP * density)
         val rightX = width - OUTER_PAD_H * scale - sideW
         val colTop = OUTER_PAD_TOP * scale
-        val btnH = SIDE_BTN_H * scale
-        val btnGap = SIDE_BTN_GAP * scale
+        val colAvail = height - colTop - OUTER_PAD_BOTTOM * scale
+        val (btnH, btnGap) = sideButtonMetrics(SIDE_BTN_H * scale, SIDE_BTN_GAP * scale, colAvail, TOUCH_MIN_DP * density)
         // both columns span the same height: four buttons and their three gaps
         val colH = 4 * btnH + 3 * btnGap
 
