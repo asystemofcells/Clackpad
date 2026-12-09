@@ -3331,8 +3331,10 @@ class NativeKeyboardView @JvmOverloads constructor(
         val band = searchResultsBand()
         if (kind == KeyboardSearchKind.JOT) {
             // Jot's Save / Undo / Done are real buttons ([JotStripMath]), not the generic pills
-            val lay = JotStripMath.layout(searchResults, band, jotDuPerDp()) { searchResultPaint.textSize = jotFontDu(); searchResultPaint.measureText(it) }
+            val lay = JotStripMath.layout(searchResults, band, jotDuPerDp()) { searchResultPaint.textSize = JotStripMath.FONT_DP * jotDuPerDp(); searchResultPaint.measureText(it) }
             searchResultRects.addAll(lay.rects)
+            jotFontUsed = lay.fontDu
+            jotPadUsed = lay.padDu
             searchTotalW = lay.totalWidth
             searchScrollX = SearchModeMath.clampScroll(searchScrollX, searchTotalW, band.width())
             return
@@ -3358,7 +3360,11 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     /** Design units per dp (the Jot buttons are sized in dp). */
     private fun jotDuPerDp(): Float = resources.displayMetrics.density / scale
-    private fun jotFontDu(): Float = JotStripMath.FONT_DP * jotDuPerDp()
+    /** Font / label padding the last Jot layout actually used (fit-to-width may shrink them); 0 = nominal. */
+    private var jotFontUsed = 0f
+    private var jotPadUsed = 0f
+    private fun jotFontDu(): Float = if (jotFontUsed > 0f) jotFontUsed else JotStripMath.FONT_DP * jotDuPerDp()
+    private fun jotPadDu(): Float = if (jotPadUsed > 0f) jotPadUsed else JotStripMath.PAD_DP * jotDuPerDp()
     internal fun jotDuPerDpForTest(): Float = jotDuPerDp()
 
     /** Which result box contains this point (scroll folded in), or -1. */
@@ -4743,7 +4749,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         searchResultPaint.textSize = jotFontDu()
         searchResultPaint.color = ink
         searchResultPaint.clearShadowLayer()
-        drawCenteredDesign(canvas, ellipsize(text, r.width() - 2f * JotStripMath.PAD_DP * jotDuPerDp() + 2f, searchResultPaint), r, searchResultPaint)
+        drawCenteredDesign(canvas, ellipsize(text, r.width() - 2f * jotPadDu() + 2f, searchResultPaint), r, searchResultPaint)
     }
 
     /** [ellipsize]'s twin for a live query: keeps the END of the string (what

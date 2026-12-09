@@ -73,6 +73,36 @@ class JotStripButtonsTest {
         assertEquals("an already tall button is not touched", tall, JotStripMath.hitBox(tall, d))
     }
 
+    @Test fun `a narrow band squeezes every button inside it`() {
+        for (bandW in listOf(420f, 380f, 320f)) {
+            val band = RectF(50f, 0f, 50f + bandW, 140f)
+            val lay = JotStripMath.layout(labels, band, 1f) { it.length * 8f }
+            for ((i, r) in lay.rects.withIndex()) {
+                assertTrue("${labels[i]} left in $bandW", r.left >= band.left - 0.01f)
+                assertTrue("${labels[i]} right ${r.right} in $bandW", r.right <= band.right + 0.01f)
+                assertTrue("${labels[i]} stays 44 dp wide", r.width() >= 44f - 0.01f)
+            }
+        }
+        val squeezed = JotStripMath.layout(labels, RectF(0f, 0f, 420f, 140f), 1f) { it.length * 8f }
+        assertEquals("a mild squeeze keeps the 14 dp type", 14f, squeezed.fontDu, 0.001f)
+        val tiny = JotStripMath.layout(labels, RectF(0f, 0f, 320f, 140f), 1f) { it.length * 8f }
+        assertTrue("only a very narrow band shrinks the type", tiny.fontDu < 14f && tiny.fontDu >= 14f * 0.7f - 0.001f)
+    }
+
+    @Test fun `a wide band is laid out exactly as before`() {
+        val d = 2f
+        val lay = JotStripMath.layout(labels, RectF(10f, 0f, 4000f, 140f), d) { it.length * 8f * d }
+        var x = 10f + 8f * d
+        for ((i, r) in lay.rects.withIndex()) {
+            val w = maxOf(72f * d, labels[i].length * 8f * d + 28f * d)
+            assertEquals(x, r.left, 0.001f)
+            assertEquals(x + w, r.right, 0.001f)
+            x += w + 10f * d
+        }
+        assertEquals(14f * d, lay.fontDu, 0.001f)
+        assertEquals(10f * d, lay.gapDu, 0.001f)
+    }
+
     @Test fun `only Save is the primary button`() {
         assertTrue(JotStripMath.isPrimary("Save ✓"))
         for (l in listOf("Discard ✕", "Keep typing", "Undo", "Done")) assertTrue(l, !JotStripMath.isPrimary(l))

@@ -12,10 +12,12 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 
@@ -37,6 +39,11 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class DictionaryLandingTest {
+
+    // Wordbook caches a process-wide DB; clear leftovers from other tests (e.g. WordbookStatsTest).
+    @Before fun clearWordbook() {
+        Wordbook.clear(RuntimeEnvironment.getApplication())
+    }
 
     private fun findAll(root: View): List<View> {
         val out = mutableListOf(root)

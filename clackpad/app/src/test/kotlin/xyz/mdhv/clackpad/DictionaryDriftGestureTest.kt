@@ -8,10 +8,12 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 
@@ -27,6 +29,11 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class DictionaryDriftGestureTest {
+
+    // Wordbook caches a process-wide DB; clear leftovers from other tests (e.g. WordbookStatsTest).
+    @Before fun clearWordbook() {
+        Wordbook.clear(RuntimeEnvironment.getApplication())
+    }
 
     @After fun restore() {
         ValueAnimator::class.java.getMethod("setDurationScale", Float::class.javaPrimitiveType).invoke(null, 1f)

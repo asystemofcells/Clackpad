@@ -390,7 +390,7 @@ class ExtensionsActivity : Activity() {
         browseQuery = ""; browseCategory = null; catalogDetailId = null
         render()
         val url = store.catalogUrl()
-        val client = CatalogClient(transport(), ::online)
+        val client = CatalogClient(transport(), ::online, hostVersion())
         MAIN_EXEC.execute {
             val r = client.fetch(url)
             runOnUiThread {
@@ -672,7 +672,7 @@ class ExtensionsActivity : Activity() {
     }
 
     private fun download(c: CatalogEntry, status: String) {
-        val client = CatalogClient(transport(), ::online)
+        val client = CatalogClient(transport(), ::online, hostVersion())
         Toast.makeText(this, getString(R.string.ext_downloading, c.name), Toast.LENGTH_SHORT).show()
         MAIN_EXEC.execute {
             val r = client.download(c)

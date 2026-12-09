@@ -1129,12 +1129,19 @@ class SettingsActivity : Activity() {
         }
     }
 
+    private fun openInputMethodSettings() {
+        runCatching { startActivity(Intent(AndroidSettings.ACTION_INPUT_METHOD_SETTINGS)) }
+    }
+
     private fun setupRows(d: Float): List<View> = listOf(
         checklistRow("Enable Clackpad", imeEnabled(), d) {
-            runCatching { startActivity(Intent(AndroidSettings.ACTION_INPUT_METHOD_SETTINGS)) }
+            openInputMethodSettings()
         },
         checklistRow("Switch to Clackpad", imeSelected(), d) {
-            (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.showInputMethodPicker()
+            // The picker only lists enabled IMEs: until Clackpad is enabled it
+            // would show a picker without us in it, so send the user to enable it.
+            if (!imeEnabled()) openInputMethodSettings()
+            else (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.showInputMethodPicker()
         },
         checklistRow("Allow display over other apps (optional)", AndroidSettings.canDrawOverlays(this), d) {
             runCatching { startActivity(Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }

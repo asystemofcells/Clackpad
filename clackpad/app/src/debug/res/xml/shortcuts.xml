@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher long-press shortcuts. Jotpad: jump straight into a blank note, or the Notes list.
+     (The Dictionary has a second launcher icon; these are shortcuts instead, which need no extra
+     adaptive-icon art and keep the app drawer to one Clackpad icon per feature that has art.) -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_note"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_note"
+        android:shortcutShortLabel="@string/shortcut_new_note_short"
+        android:shortcutLongLabel="@string/shortcut_new_note_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="xyz.mdhv.clackpad.debug"
+            android:targetClass="xyz.mdhv.clackpad.NoteEditorActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="notes"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_note"
+        android:shortcutShortLabel="@string/shortcut_notes_short"
+        android:shortcutLongLabel="@string/shortcut_notes_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="xyz.mdhv.clackpad.debug"
+            android:targetClass="xyz.mdhv.clackpad.NotesActivity" />
+    </shortcut>
+</shortcuts>

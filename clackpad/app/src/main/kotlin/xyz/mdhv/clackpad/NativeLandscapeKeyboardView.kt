@@ -1748,8 +1748,10 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         // same order of magnitude as [SEARCH_PILL_FONT]'s own row of pills,
         // then centred vertically in whatever extra height the band has.
         if (kind == KeyboardSearchKind.JOT) {
-            val lay = JotStripMath.layout(searchResults, band, jotDuPerDp()) { chipPaint.typeface = chipBoldFace; chipPaint.textSize = jotFontDu(); chipPaint.measureText(it) }
+            val lay = JotStripMath.layout(searchResults, band, jotDuPerDp()) { chipPaint.typeface = chipBoldFace; chipPaint.textSize = JotStripMath.FONT_DP * jotDuPerDp(); chipPaint.measureText(it) }
             searchResultRects.addAll(lay.rects)
+            jotFontUsed = lay.fontDu
+            jotPadUsed = lay.padDu
             searchTotalW = lay.totalWidth
             searchScrollX = SearchModeMath.clampScroll(searchScrollX, searchTotalW, band.width())
             return
@@ -1774,7 +1776,11 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     }
 
     private fun jotDuPerDp(): Float = resources.displayMetrics.density / scale
-    private fun jotFontDu(): Float = JotStripMath.FONT_DP * jotDuPerDp()
+    /** Font / label padding the last Jot layout actually used (fit-to-width may shrink them); 0 = nominal. */
+    private var jotFontUsed = 0f
+    private var jotPadUsed = 0f
+    private fun jotFontDu(): Float = if (jotFontUsed > 0f) jotFontUsed else JotStripMath.FONT_DP * jotDuPerDp()
+    private fun jotPadDu(): Float = if (jotPadUsed > 0f) jotPadUsed else JotStripMath.PAD_DP * jotDuPerDp()
     internal fun jotDuPerDpForTest(): Float = jotDuPerDp()
     internal fun searchResultRectsForTest(): List<RectF> = searchResultRects.map { RectF(it) }
 
@@ -1908,7 +1914,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         chipPaint.typeface = chipBoldFace
         chipPaint.textSize = jotFontDu()
         chipPaint.color = ink
-        drawCentered(canvas, headEllipsizeSearch(text, r.width() - 2f * JotStripMath.PAD_DP * jotDuPerDp() + 2f, chipPaint), r, chipPaint)
+        drawCentered(canvas, headEllipsizeSearch(text, r.width() - 2f * jotPadDu() + 2f, chipPaint), r, chipPaint)
     }
 
     /** The results row — landscape twin of

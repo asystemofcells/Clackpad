@@ -42,6 +42,20 @@ class ToolsTabPwGenIconsTest {
         assertEquals((618f - 14f) / 2f, v.columnHeights(2, 618f, 14f)[0], 0.001f)
     }
 
+    @Test fun `side button floor keeps 44dp then compresses the gap then shrinks`() {
+        val v = tab()
+        // already tall enough: untouched
+        assertEquals(60f to 10f, v.sideButtonMetrics(60f, 10f, 500f, 44f))
+        // short buttons but room: height raised, gap kept
+        assertEquals(44f to 10f, v.sideButtonMetrics(40f, 10f, 300f, 44f))
+        // 4*44 + 3*10 = 206 > 190: gap compressed, height stays 44
+        val (h, g) = v.sideButtonMetrics(40f, 10f, 190f, 44f)
+        assertEquals(44f, h, 0.001f); assertEquals(14f / 3f, g, 0.001f)
+        assertEquals(190f, 4 * h + 3 * g, 0.01f)
+        // not even 4*44 fits: gap 0, heights share the body
+        assertEquals(40f to 0f, v.sideButtonMetrics(30f, 10f, 160f, 44f))
+    }
+
     private fun assertFills(v: PwGenTabView, n: Int) {
         val left = v.leftButtonRectsForTest()
         val right = v.rightButtonRectsForTest()

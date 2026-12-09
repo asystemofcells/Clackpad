@@ -96,6 +96,13 @@ class CrashLoopSafeModeTest {
         assertEquals("my note", note.readText()); assertEquals("[\"alpha\"]", wordbook.readText())
     }
 
+    @Test fun `an installed but disabled extension does not turn extension safe mode on`() {
+        installExtension(enable = false)
+        val r = SafeMode.apply(app)
+        assertFalse(r.extensionsOff)
+        assertFalse(ExtensionStore.forContext(app).safeMode)
+    }
+
     @Test fun `two crashes are not a loop and change nothing`() {
         configureLoadedPhone()
         repeat(2) { crash(IllegalStateException("c$it")); Thread.sleep(3) }
@@ -142,6 +149,7 @@ class CrashLoopSafeModeTest {
 
     @Test fun `a phone with nothing to switch off reports nothing changed and shows no notice`() {
         val r = SafeMode.apply(app)
+        assertFalse("no enabled extension, so the registry's safe mode is not turned on (it could never be undone)", ExtensionStore.forContext(app).safeMode)
         assertFalse(r.any)
         assertFalse(SafeMode.noticeDue(app))
     }
