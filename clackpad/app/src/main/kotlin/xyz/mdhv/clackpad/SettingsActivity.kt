@@ -64,19 +64,20 @@ class SettingsActivity : Activity() {
     // Nothing is ever sent to it without an explicit tap — the share paths are all Intent
     // hand-offs to the user's own mail/share app.
     private val SUPPORT_EMAIL = HouseBrand.SUPPORT_EMAIL
-    private val BG     = Color.parseColor("#000000")
-    private val CARD   = Color.parseColor("#101018")
-    private val SEG    = Color.parseColor("#15131D")
-    private val SEGSEL = Color.parseColor("#241F37")
-    private val FG     = Color.parseColor("#F2F2F2")
-    private val SUB    = Color.parseColor("#8b8ba0")
-    private val ACCENT = Color.parseColor("#8E7BFF")
-    private val HINT   = Color.parseColor("#8E7BFF")
-    private val RED    = Color.parseColor("#E5484D")
+    // The palette lives in SettingsUi so the other section screens (Numpad) share it, not a copy.
+    private val BG     = SettingsUi.BG
+    private val CARD   = SettingsUi.CARD
+    private val SEG    = SettingsUi.SEG
+    private val SEGSEL = SettingsUi.SEGSEL
+    private val FG     = SettingsUi.FG
+    private val SUB    = SettingsUi.SUB
+    private val ACCENT = SettingsUi.ACCENT
+    private val HINT   = SettingsUi.ACCENT
+    private val RED    = SettingsUi.RED
     // Same amber already used for the "Amber" colorway swatch (§carSelect) —
     // reused here for the model coverflow's "tight fit" verdict so it reads
     // as this app's one warning colour, not a second unrelated one.
-    private val AMBER  = Color.parseColor("#FFA43D")
+    private val AMBER  = SettingsUi.AMBER
 
     private var preview: WebView? = null
     private var previewReady = false
@@ -6832,12 +6833,7 @@ class SettingsActivity : Activity() {
         // as seated in the seam.
         val lineT = (2.5f*d).toInt().coerceAtLeast(2)
         val pillW = (8f*d).toInt().coerceAtLeast(7)
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.parseColor("#212124"), Color.parseColor("#161618"))).apply { cornerRadius = 16*d }
-            clipToOutline = true
-        }
+        val container = SettingsUi.carBar(this, d)
         val pillColors = fretPillColors(prefs.getString("fret_colorway", "silver") ?: "silver")
         // Colour choices render as REAL keyboard crops (the rows & rails tile idiom):
         // exact renders for fixed options, a base render + live-tinted overlay for
@@ -7866,13 +7862,7 @@ class SettingsActivity : Activity() {
 
     /** Vertical metallic gradient for the car-button divider pills, matching the
      *  keyboard's fret colourways (silver / black / violet / forest / gold). */
-    private fun fretPillColors(fretCw: String): IntArray = when (fretCw) {
-        "black"  -> intArrayOf(0xFF3a3a3a.toInt(), 0xFF2a2a2a.toInt(), 0xFF151515.toInt())
-        "violet" -> intArrayOf(0xFF8e80f0.toInt(), 0xFF6a5bd0.toInt(), 0xFF3a2d80.toInt())
-        "forest" -> intArrayOf(0xFF6cba6e.toInt(), 0xFF4a8a4c.toInt(), 0xFF244a26.toInt())
-        "gold"   -> intArrayOf(0xFFfbe89a.toInt(), 0xFFd4ad48.toInt(), 0xFF8a6b22.toInt())
-        else     -> intArrayOf(0xFFe2e2e2.toInt(), 0xFFb0b0b0.toInt(), 0xFF6e6e6e.toInt()) // silver
-    }
+    private fun fretPillColors(fretCw: String): IntArray = SettingsUi.fretPillColors(fretCw)
 
     private fun swatchBg(color: Int, selected: Boolean, d: Float) = GradientDrawable().apply {
         shape = GradientDrawable.OVAL; setColor(color)
@@ -7905,14 +7895,8 @@ class SettingsActivity : Activity() {
         g.cornerRadius = 0f
         return g
     }
-    private fun lighten(c: Int, f: Float): Int = Color.rgb(
-        (Color.red(c)   + (255 - Color.red(c))   * f).toInt().coerceIn(0,255),
-        (Color.green(c) + (255 - Color.green(c)) * f).toInt().coerceIn(0,255),
-        (Color.blue(c)  + (255 - Color.blue(c))  * f).toInt().coerceIn(0,255))
-    private fun darken(c: Int, f: Float): Int = Color.rgb(
-        (Color.red(c)   * (1 - f)).toInt().coerceIn(0,255),
-        (Color.green(c) * (1 - f)).toInt().coerceIn(0,255),
-        (Color.blue(c)  * (1 - f)).toInt().coerceIn(0,255))
+    private fun lighten(c: Int, f: Float): Int = SettingsUi.lighten(c, f)
+    private fun darken(c: Int, f: Float): Int = SettingsUi.darken(c, f)
 
     /**
      * Trackball-colour selector presented like a material library in a 3D tool:
@@ -8783,12 +8767,7 @@ class SettingsActivity : Activity() {
         return wrap
     }
 
-    private fun sectionHeaderText(title: String, d: Float): TextView =
-        TextView(this).apply {
-            text = title.uppercase(); textSize = 13f; setTextColor(FG)
-            setTypeface(null, Typeface.BOLD); letterSpacing = 0.10f
-            setPadding(0, (18*d).toInt(), 0, (2*d).toInt())
-        }
+    private fun sectionHeaderText(title: String, d: Float): TextView = SettingsUi.sectionHeaderText(this, title, d)
 
     /** Bare title (unchanged: still a plain TextView so search-navigation's
      *  flash-to-section keeps finding it directly). */

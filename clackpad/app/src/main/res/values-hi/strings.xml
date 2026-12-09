@@ -870,6 +870,17 @@
     <string name="numpad_haptic_click">क्लिक</string>
     <string name="numpad_haptic_thock">थॉक</string>
     <string name="numpad_preview_desc">कीपैड का पूर्वावलोकन। हैप्टिक आज़माने के लिए कोई कुंजी दबाएँ।</string>
+    <string name="numpad_glow">चमक का रंग</string>
+    <string name="numpad_glow_cyan">सियान</string>
+    <string name="numpad_glow_accent">एक्सेंट</string>
+    <string name="numpad_glow_violet">बैंगनी</string>
+    <string name="numpad_glow_magenta">मैजेंटा</string>
+    <string name="numpad_glow_amber">एम्बर</string>
+    <string name="numpad_glow_green">हरा</string>
+    <string name="numpad_glow_white">सफ़ेद</string>
+    <string name="numpad_glow_custom">अपना रंग</string>
+    <string name="numpad_live_preview">लाइव पूर्वावलोकन</string>
+    <string name="numpad_custom_pro">अपने रंग Clackpad Pro का हिस्सा हैं</string>
 
     <!-- My corrections (UserCorrectionsActivity) -->
     <string name="uc_title">मेरे सुधार</string>

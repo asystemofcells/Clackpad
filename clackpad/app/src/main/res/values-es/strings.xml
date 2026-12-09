@@ -870,6 +870,17 @@
     <string name="numpad_haptic_click">Clic</string>
     <string name="numpad_haptic_thock">Thock</string>
     <string name="numpad_preview_desc">Vista previa del teclado. Toca una tecla para probar la vibración.</string>
+    <string name="numpad_glow">Color del brillo</string>
+    <string name="numpad_glow_cyan">Cian</string>
+    <string name="numpad_glow_accent">Acento</string>
+    <string name="numpad_glow_violet">Violeta</string>
+    <string name="numpad_glow_magenta">Magenta</string>
+    <string name="numpad_glow_amber">Ámbar</string>
+    <string name="numpad_glow_green">Verde</string>
+    <string name="numpad_glow_white">Blanco</string>
+    <string name="numpad_glow_custom">Color personalizado</string>
+    <string name="numpad_live_preview">Vista previa en vivo</string>
+    <string name="numpad_custom_pro">Los colores personalizados son parte de Clackpad Pro</string>
 
     <!-- My corrections (UserCorrectionsActivity) -->
     <string name="uc_title">Mis correcciones</string>

@@ -870,6 +870,17 @@
     <string name="numpad_haptic_click">Klick</string>
     <string name="numpad_haptic_thock">Thock</string>
     <string name="numpad_preview_desc">Vorschau der Tastatur. Tippe auf eine Taste, um die Haptik zu testen.</string>
+    <string name="numpad_glow">Leuchtfarbe</string>
+    <string name="numpad_glow_cyan">Cyan</string>
+    <string name="numpad_glow_accent">Akzent</string>
+    <string name="numpad_glow_violet">Violett</string>
+    <string name="numpad_glow_magenta">Magenta</string>
+    <string name="numpad_glow_amber">Bernstein</string>
+    <string name="numpad_glow_green">Grün</string>
+    <string name="numpad_glow_white">Weiß</string>
+    <string name="numpad_glow_custom">Eigene Farbe</string>
+    <string name="numpad_live_preview">Live-Vorschau</string>
+    <string name="numpad_custom_pro">Eigene Farben gehören zu Clackpad Pro</string>
 
     <!-- My corrections (UserCorrectionsActivity) -->
     <string name="uc_title">Meine Korrekturen</string>

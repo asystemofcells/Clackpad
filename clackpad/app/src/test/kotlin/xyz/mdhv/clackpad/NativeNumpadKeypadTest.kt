@@ -119,6 +119,76 @@ class NativeNumpadKeypadTest {
         assertEquals(0, Containment.failureCount(Containment.Feature.NUMPAD))
     }
 
+    private fun render(v: NativeNumpadKeypad): android.graphics.Bitmap {
+        val bmp = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888)
+        v.draw(android.graphics.Canvas(bmp))
+        return bmp
+    }
+
+    /** Pixels inside [key]'s cell where channel [hot] beats [cold] by a clear margin (a glow of that hue). */
+    private fun tinted(v: NativeNumpadKeypad, bmp: android.graphics.Bitmap, key: String, hot: (Int) -> Int, cold: (Int) -> Int): Int {
+        val r = v.keyRectsForTest().getValue(key); var n = 0
+        for (y in r.top.toInt() until r.bottom.toInt() step 2) for (x in r.left.toInt() until r.right.toInt() step 2) {
+            val c = bmp.getPixel(x, y)
+            if (hot(c) - cold(c) > 60) n++
+        }
+        return n
+    }
+
+    @Test fun `holo is pitch black and its legends glow in the chosen colour, brighter when pressed`() {
+        Containment.resetForTest()
+        val green = view("""{"style":"holo","glow":"green"}""")
+        assertEquals(NumpadOptions.glowColor("green", null), green.glowColor)
+        val g = render(green)
+        assertEquals("pitch-black ground", 0xFF000000.toInt(), g.getPixel(1, 1))
+        val greenGlow = tinted(green, g, "5", { android.graphics.Color.green(it) }, { android.graphics.Color.red(it) })
+        assertTrue("green glow around the 5: $greenGlow", greenGlow > 20)
+        val magenta = view("""{"style":"holo","glow":"#FF00FF"}""")
+        val m = render(magenta)
+        assertTrue("custom magenta glow", tinted(magenta, m, "5", { android.graphics.Color.red(it) }, { android.graphics.Color.green(it) }) > 20)
+        assertEquals("no green in a magenta glow", 0, tinted(magenta, m, "5", { android.graphics.Color.green(it) }, { android.graphics.Color.red(it) }))
+        // the delete glyph glows too
+        assertTrue(tinted(magenta, m, "Backspace", { android.graphics.Color.red(it) }, { android.graphics.Color.green(it) }) > 20)
+        green.pressForTest("5")
+        val pressed = tinted(green, render(green), "5", { android.graphics.Color.green(it) }, { android.graphics.Color.red(it) })
+        assertTrue("pressed glows brighter: $pressed > $greenGlow", pressed > greenGlow)
+        green.releaseForTest("5")
+        // a glow change alone redraws in the new colour without a relayout
+        green.applyOptions("""{"style":"holo","glow":"amber"}""")
+        assertEquals(NumpadOptions.glowColor("amber", null), green.glowColor)
+        assertEquals(0, Containment.failureCount(Containment.Feature.NUMPAD))
+    }
+
+    /** How far (px, mean of four sides) [key]'s magenta glow reaches past its near-white core. */
+    private fun glowReach(v: NativeNumpadKeypad, bmp: android.graphics.Bitmap, key: String): Float {
+        val r = v.keyRectsForTest().getValue(key)
+        val core = android.graphics.RectF(Float.MAX_VALUE, Float.MAX_VALUE, -1f, -1f)
+        val glow = android.graphics.RectF(Float.MAX_VALUE, Float.MAX_VALUE, -1f, -1f)
+        fun grow(b: android.graphics.RectF, x: Float, y: Float) {
+            b.left = minOf(b.left, x); b.top = minOf(b.top, y); b.right = maxOf(b.right, x); b.bottom = maxOf(b.bottom, y)
+        }
+        for (y in r.top.toInt() until r.bottom.toInt()) for (x in r.left.toInt() until r.right.toInt()) {
+            val c = bmp.getPixel(x, y)
+            val red = android.graphics.Color.red(c); val green = android.graphics.Color.green(c)
+            if (green > 150) grow(core, x.toFloat(), y.toFloat())
+            if (red > 40 && red - green > 25) grow(glow, x.toFloat(), y.toFloat())
+        }
+        assertTrue("$key has a core", core.right >= 0f)
+        assertTrue("$key has a glow", glow.right >= 0f)
+        return ((core.left - glow.left) + (glow.right - core.right) + (core.top - glow.top) + (glow.bottom - core.bottom)) / 4f
+    }
+
+    @Test fun `the delete glyph's glow reaches as far as a numeral's`() {
+        for (q in listOf("w405dp-h900dp-xxhdpi", "w800dp-h1280dp-xhdpi")) {
+            org.robolectric.RuntimeEnvironment.setQualifiers(q)
+            val v = view("""{"style":"holo","glow":"#FF00FF"}""")
+            val bmp = render(v)
+            val five = glowReach(v, bmp, "5"); val del = glowReach(v, bmp, "Backspace")
+            val ratio = del / five
+            assertTrue("$q: delete glow $del px vs 5 glow $five px (ratio $ratio)", ratio in 0.6f..1.6f)
+        }
+    }
+
     @Test fun `switching style changes the height and tells the host`() {
         val v = view(); var told = 0
         v.onHeightChanged = { told++ }
