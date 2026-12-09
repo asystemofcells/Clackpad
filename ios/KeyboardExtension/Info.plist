@@ -28,13 +28,14 @@
 			<false/>
 			<key>PrimaryLanguage</key>
 			<string>en-US</string>
-			<!-- Core typing needs no network and no access to the rest of the
-			     device, so "Full Access" is deliberately never requested here
-			     (see ios/README.md's note on iOS keyboard-extension limits:
-			     most users refuse it anyway, and App Store review scrutinises
-			     it). Re-enable only if a future feature genuinely needs it. -->
+			<!-- Full Access is REQUESTED but never required. Typing, autocorrect, glide,
+			     suggestions, the trackpad, symbols, emoji, transforms and the generator all work
+			     without it. Turning it on adds only what iOS gates behind it: the App Group
+			     (settings and notes shared with the app, learned words), the pasteboard
+			     (clipboard history, GIFs, stickers), haptics, custom sounds, and the user's own
+			     AI key. The container app lists exactly this. No telemetry either way. -->
 			<key>RequestsOpenAccess</key>
-			<false/>
+			<true/>
 			<key>PrefersRightToLeft</key>
 			<false/>
 		</dict>

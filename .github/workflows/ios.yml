@@ -4,13 +4,9 @@ name: iOS
 # ios/project.yml (XcodeGen) around the UIKit-free SPM core `ClackpadCore`.
 #
 # Owner directive 2026-11-17: Apple builds happen on GitHub Actions (macos-latest).
-# EVIDENCE CLASS: CI-LANE-WRITTEN. This file has never run. Statically checked only
-# (YAML parse; the `swift test` step's exact command was run on Linux Swift 6.0.3).
-#
-# Cost note: hosted macOS minutes are billed at a multiple on private repos, and
-# ci.yml records that hosted minutes were unavailable on this account. So the macOS
-# job does NOT run on every PR: only on tags, manual dispatch, and pushes to main
-# that touch ios/. The cheap Linux core job runs on PRs that touch ios/.
+# The repository is public (2026-12-09), so hosted Linux and macOS minutes are free: both
+# jobs run on every PR that touches ios/ or the shared assets, on pushes to main, on tags
+# and on manual dispatch.
 #
 # NO signing happens here and no secret is read. The archive is unsigned. A signed
 # TestFlight upload needs an Apple Developer account, a distribution certificate and
@@ -25,17 +21,19 @@ on:
         type: boolean
         default: false
   push:
+    branches:
+      - main
     tags:
       - "v*"
       - "ios-v*"
-    # No push-to-main trigger for now: the self-hosted runner has no Docker or sudo (core-linux needs Docker),
-    # so a main push would only turn the branch red. Runs on PRs, tags and manual dispatch.
     paths:
       - "ios/**"
+      - "clackpad/app/src/main/assets/**"
       - ".github/workflows/ios.yml"
   pull_request:
     paths:
       - "ios/**"
+      - "clackpad/app/src/main/assets/**"
       - ".github/workflows/ios.yml"
 
 permissions:
@@ -48,21 +46,22 @@ concurrency:
 jobs:
   core-linux:
     name: ClackpadCore tests (Linux, Swift 6.0.3)
-    runs-on: [self-hosted, linux, x64]
-    timeout-minutes: 15
+    # Hosted runner: the repository is public, so hosted minutes are free. (The self-hosted
+    # runner has no Docker, which a `container:` job needs.)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     container: swift:6.0.3-noble
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      # ResourceParityTests compares ios/Resources with clackpad/app/src/main/assets,
-      # so the whole checkout (not just ios/) is needed.
       - name: swift test
         working-directory: ios
+        # The Swift tests read the shared Android assets (clackpad/app/src/main/assets),
+        # so the whole checkout (not just ios/) is needed.
         run: swift test --disable-sandbox
 
   xcode:
     name: Xcode build (macOS, unsigned)
-    # Not on pull_request: macOS minutes are the expensive ones (see header).
-    if: github.event_name != 'pull_request'
+    # The repository is public, so hosted macOS minutes are free: build on every PR too.
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -97,20 +96,27 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             | tee build-sim.log
 
-      - name: Check the extension is embedded and requests no Full Access
+      - name: Check both extensions are embedded with the expected keys
         working-directory: ios
         run: |
           set -eu
           app=$(find "$(xcodebuild -project Clackpad.xcodeproj -scheme Clackpad -sdk iphonesimulator -configuration Debug -showBuildSettings | awk '/ BUILT_PRODUCTS_DIR /{print $3; exit}')" -maxdepth 1 -name 'Clackpad.app')
           echo "app: $app"
-          appex=$(find "$app/PlugIns" -maxdepth 1 -name '*.appex')
-          echo "appex: $appex"
-          test -n "$appex"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionAttributes:RequestsOpenAccess' "$appex/Info.plist")" = "false"
+          kb="$app/PlugIns/ClackpadKeyboard.appex"
+          widgets="$app/PlugIns/ClackpadWidgets.appex"
+          test -d "$kb"
+          test -d "$widgets"
+          # Full Access is requested (optional for the user; typing works without it).
+          test "$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionAttributes:RequestsOpenAccess' "$kb/Info.plist")" = "true"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$widgets/Info.plist")" = "com.apple.widgetkit-extension"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist"
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$appex/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$kb/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$widgets/Info.plist"
           test -f "$app/PrivacyInfo.xcprivacy"
-          test -f "$appex/PrivacyInfo.xcprivacy"
+          test -f "$kb/PrivacyInfo.xcprivacy"
+          # The shared Android assets are bundled in place.
+          for f in dict_full_en.txt ngram_en.bin defs/a.txt dicts/lang_es.json; do test -f "$kb/$f"; test -f "$app/$f"; done
+          test -f "$app/game.html"
 
       - name: Unsigned device archive
         if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.archive)

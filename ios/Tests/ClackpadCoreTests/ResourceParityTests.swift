@@ -1,36 +1,24 @@
 import XCTest
 @testable import ClackpadCore
 
-/// Guards against the iOS bundled data drifting from the Android assets it is
-/// copied from (the iOS port originally forked at an older snapshot; casing
-/// policy and the curated typo map moved afterwards).
+/// The iOS targets bundle the Android assets in place (ios/project.yml), so there is
+/// nothing to drift; these tests check the shared data still drives the Swift core.
 final class ResourceParityTests: XCTestCase {
-    private var iosResources: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Resources")
-    }
-    private var androidAssets: URL {
-        iosResources.deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("clackpad/app/src/main/assets")
+    private func read(_ name: String) throws -> String {
+        let r = Resources.forTests()
+        guard let t = r.text(name) else { throw XCTSkip("Android assets not present (split checkout)") }
+        return t
     }
 
-    private func read(_ dir: URL, _ name: String) throws -> String {
-        try String(contentsOf: dir.appendingPathComponent(name), encoding: .utf8)
-    }
-
-    func testBundledDataIsByteIdenticalToAndroidAssets() throws {
-        for name in ["dict_full_en.txt", "casing_en.txt", "typo_map_en.txt"] {
-            let android = androidAssets.appendingPathComponent(name)
-            try XCTSkipUnless(FileManager.default.fileExists(atPath: android.path),
-                              "Android assets not present next to ios/ (split checkout)")
-            XCTAssertEqual(try read(iosResources, name), try read(androidAssets, name),
-                           "\(name) drifted from Android assets; re-copy it")
+    func testBundledAssetsResolve() throws {
+        let r = Resources.forTests()
+        for name in ["dict_full_en.txt", "casing_en.txt", "typo_map_en.txt", "ngram_en.bin", "defs/a.txt", "dicts/lang_es.json"] {
+            XCTAssertTrue(r.exists(name), name)
         }
     }
 
     func testChatInitialismsAreNotRecasedByCurrentPolicy() throws {
-        let rules = CasingRules(table: CasingRules.parseTable(try read(iosResources, "casing_en.txt")))
+        let rules = CasingRules(table: CasingRules.parseTable(try read("casing_en.txt")))
         for w in ["lol", "omg", "brb", "tbh", "imo", "imho", "wtf"] {
             XCTAssertNil(rules.casingFix(for: w, prevWordSignal: true), w)
             XCTAssertFalse(rules.isCasingEntry(w), w)
@@ -38,7 +26,7 @@ final class ResourceParityTests: XCTestCase {
     }
 
     func testCuratedTypoMapParsesAndDrivesCorrection() throws {
-        let map = Autocorrect.parseTypoMap(try read(iosResources, "typo_map_en.txt"))
+        let map = Autocorrect.parseTypoMap(try read("typo_map_en.txt"))
         XCTAssertGreaterThan(map.count, 50)
         XCTAssertEqual(map["actaully"], "actually")
         let ac = Autocorrect()

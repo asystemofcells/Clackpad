@@ -214,6 +214,6 @@ build, not just to fill in assets.
 
 ## Licence
 
-Source-available, free for noncommercial use under the [PolyForm Noncommercial License 1.0.0](LICENSE). If you make money with it, you need a commercial licence: see [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md).
+Source-available, view only: see [LICENSE](LICENSE). You may read the code and propose changes through pull requests. You may not copy, build, run, modify or reuse any part of it, for commercial or non-commercial purposes, without written permission: see [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md). Third-party components keep their own licences (`NOTICE.md`), and the example extensions under `extensions/` are MIT licensed.
 
 The app itself is freemium: free to install and use, with optional paid extras. The store listing covers the app; this licence covers the source.
