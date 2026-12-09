@@ -155,10 +155,91 @@ class NumpadActivityTest {
         for (t in views(root(a)).filterIsInstance<TextView>()) assertTrue("no sentences: '${t.text}'", t.text.length <= 40 && t.text.split(" ").count { it.isNotBlank() } <= 5)
     }
 
+    @Test fun `the custom-glow Pro gate reuses the open Settings instead of stacking a second one`() {
+        prefs.edit().clear().putBoolean("pro_unlocked", false).commit()
+        val a = open()
+        chip(a, "style", "holo").performClick()
+        chip(a, "glow", NumpadActivity.CUSTOM).performClick()
+        val next = org.robolectric.Shadows.shadowOf(a).nextStartedActivity
+        assertEquals(SettingsActivity::class.java.name, next.component?.className)
+        val want = android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
+        assertEquals("the Customization tab's flags", want, next.flags and want)
+        assertEquals(SectionTabs.Section.CUSTOMIZATION.intent(a).flags, next.flags)
+        assertEquals("advanced", next.getStringExtra("section"))
+        assertEquals("Clackpad Pro", next.getStringExtra("anchor"))
+    }
+
     @Test fun `the back arrow closes the screen`() {
         val a = open()
         val back = views(root(a)).first { it.contentDescription == a.getString(R.string.s_back) }
+        val dp = app.resources.displayMetrics.density
+        assertTrue("back chevron is a 48x48dp target: ${back.width / dp}x${back.height / dp}", back.width >= 48 * dp - 1 && back.height >= 48 * dp - 1)
         back.performClick()
         assertTrue(a.isFinishing)
     }
 }
+
+/** In a short window (landscape phone, small split screen) the preview gives way, so the options stay usable. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w800dp-h360dp-land-xxhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class NumpadActivityShortWindowTest {
+    private val app get() = RuntimeEnvironment.getApplication()
+    private val prefs get() = app.getSharedPreferences("clackpad_prefs", android.content.Context.MODE_PRIVATE)
+
+    private fun check(style: String) {
+        prefs.edit().clear().putString(NumpadOptions.KEY_OPTIONS, """{"style":"$style"}""").commit()
+        val a = Robolectric.buildActivity(NumpadActivity::class.java).setup().visible().get()
+        val content = a.findViewById<ViewGroup>(android.R.id.content)
+        val all = numpadViews(content)
+        val dock = all.first { it.tag == NumpadActivity.TAG_DOCK }
+        val pv = all.first { it.tag == NumpadActivity.TAG_PREVIEW } as NativeNumpadKeypad
+        val scroll = all.filterIsInstance<android.widget.ScrollView>().single()
+        val dp = app.resources.displayMetrics.density
+        val avail = content.height
+        assertTrue("laid out", avail > 0 && scroll.height > 0)
+        // the options scroll keeps most of what the tabs and title leave
+        assertTrue("options ${scroll.height / dp}dp of ${avail / dp}dp", scroll.height >= 180 * dp && scroll.height >= avail / 2)
+        // the preview scrolls with the options, at the keyboard's own size (WYSIWYG), above the first group
+        assertTrue("preview scrolls with the options", generateSequence(dock.parent) { it.parent }.any { it === scroll })
+        assertEquals(1f, a.previewScaleForTest(), 0f)
+        assertTrue("keypad ${pv.height / dp}dp", pv.height >= (NumpadGeometry.MIN_HEIGHT_DP * dp).toInt() - 1)
+        val firstGroup = all.first { (it.tag as? String)?.startsWith("numpad-group:") == true }
+        val loc = IntArray(2); val gl = IntArray(2)
+        dock.getLocationInWindow(loc); firstGroup.getLocationInWindow(gl)
+        assertTrue("preview above the options", loc[1] < gl[1])
+    }
+
+    @Test fun `classic - the options scroll keeps a usable height`() = check("classic")
+    @Test fun `holo - the options scroll keeps a usable height`() = check("holo")
+}
+
+/** A medium window (a split screen around 600dp tall): the preview stays docked but never takes more than its share. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w400dp-h560dp-xxhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class NumpadActivityMediumWindowTest {
+    private val app get() = RuntimeEnvironment.getApplication()
+    private val prefs get() = app.getSharedPreferences("clackpad_prefs", android.content.Context.MODE_PRIVATE)
+
+    @Test fun `the docked preview is scaled down to its share, keeping its proportions, and the options keep the rest`() {
+        prefs.edit().clear().putString(NumpadOptions.KEY_OPTIONS, """{"style":"classic"}""").commit()
+        val a = Robolectric.buildActivity(NumpadActivity::class.java).setup().visible().get()
+        val content = a.findViewById<ViewGroup>(android.R.id.content)
+        val all = numpadViews(content)
+        val dock = all.first { it.tag == NumpadActivity.TAG_DOCK }
+        val pv = all.first { it.tag == NumpadActivity.TAG_PREVIEW } as NativeNumpadKeypad
+        val scroll = all.filterIsInstance<android.widget.ScrollView>().single()
+        val dp = app.resources.displayMetrics.density
+        val avail = content.height
+        assertTrue("docked", generateSequence(dock.parent) { it.parent }.none { it is android.widget.ScrollView })
+        assertTrue("dock ${dock.height / dp}dp of ${avail / dp}dp", dock.height <= avail * NumpadActivity.MAX_DOCK_FRACTION + 1)
+        assertTrue("preview drawn scaled down (${a.previewScaleForTest()})", a.previewScaleForTest() < 1f)
+        assertEquals("same proportions", pv.scaleX, pv.scaleY, 0.0001f)
+        assertTrue("drawn ${pv.top} + ${pv.height} x ${pv.scaleY} in a ${dock.height} dock", pv.top + pv.height * pv.scaleY <= dock.height + 1)
+        assertTrue("options ${scroll.height / dp}dp of ${avail / dp}dp", scroll.height >= 160 * dp)
+    }
+}
+
+private fun numpadViews(v: View): List<View> =
+    listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { numpadViews(g.getChildAt(it)) } } ?: emptyList())

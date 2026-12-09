@@ -9,7 +9,7 @@ import kotlin.math.sqrt
 /**
  * glide-beam: the lexicon side of [GlideBeamDecoder]. It is a prefix trie over the glide forms of a word list
  * (the spelling without apostrophes and hyphens, [GlideDecoder.stripGlideMarks]), where each terminal holds the
- * surface words that share that form ("its" and "it's"). Build it ONCE per word-list identity (see [forList])
+ * surface words that share that form ("its" and "it's"). Build it ONCE per word-list identity (see [awaitFor])
  * and share it between strokes: it is read-only after construction, so any number of decoders and threads may
  * use it.
  *
@@ -143,12 +143,39 @@ class GlideLexicon private constructor(
         @Volatile private var pending: Pending? = null
         private val lock = Any()
 
+        /** The last FAILED build's inputs, how many builds for those inputs failed in a row, and when the last
+         *  one failed ([clockMs]). [prewarm] does not start another build for the same inputs until
+         *  [retryDelayMs] has passed, so a list that cannot be built is not rebuilt on every keystroke. */
+        private class Failure(val words: List<String>, val baseCount: Int, val model: NgramModel?, val count: Int, val atMs: Long) {
+            fun isFor(w: List<String>, b: Int, m: NgramModel?) = words === w && baseCount == b && model === m
+        }
+        @Volatile private var failure: Failure? = null
+
+        /** First retry delay after a failed build, ms; doubles per consecutive failure up to [MAX_RETRY_MS]. */
+        const val BASE_RETRY_MS = 2_000L
+        const val MAX_RETRY_MS = 5 * 60_000L
+
+        internal fun retryDelayMs(failures: Int): Long =
+            if (failures <= 0) 0L else min(MAX_RETRY_MS, BASE_RETRY_MS shl (failures - 1).coerceAtMost(16))
+
+        /** Monotonic ms clock for the retry back-off. Tests swap it. */
+        @Volatile internal var clockMs: () -> Long = { System.nanoTime() / 1_000_000 }
+
+        /** Tests only: replaces [build] on the lexicon thread (to make a build slow or fail). */
+        @Volatile internal var buildOverrideForTest: ((List<String>, Int, NgramModel?) -> GlideLexicon)? = null
+
+        /** The lexicon thread, once created (for the priority boost in [awaitFor]). */
+        @Volatile private var builderThread: Thread? = null
+        private var boostWaiters = 0
+        private val boostLock = Any()
+
         /** The ONE thread lexicon builds run on: a daemon at minimum priority, separate from the suggestion
          *  executor, so the next keystroke's candidates never queue behind a build (glide-fix, finding 1).
-         *  Created on first use. */
+         *  Created on first use. While a glide waits for a build ([awaitFor]) it runs at normal priority. */
         private val builder: java.util.concurrent.ExecutorService by lazy {
             java.util.concurrent.Executors.newSingleThreadExecutor { r ->
                 Thread(r, "clackpad-glide-lexicon").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
+                    .also { builderThread = it }
             }
         }
 
@@ -164,22 +191,33 @@ class GlideLexicon private constructor(
             cached?.takeIf { isCached(it, words, baseCount, model) }
 
         /** Starts building the lexicon for [words] on the lexicon thread unless it is built or being built, and
-         *  returns at once. The future completes with the lexicon (or the build's failure; a failed build is not
-         *  kept, so the next call starts a new one). Safe from any thread. */
+         *  returns at once. The future completes with the lexicon (or the build's failure). A failed build is
+         *  not kept: a later call starts a new one, but only once [retryDelayMs] has passed since the last
+         *  failure for the same inputs (until then it returns that failed future). Safe from any thread. */
         fun prewarm(words: List<String>, baseCount: Int, model: NgramModel?): java.util.concurrent.Future<GlideLexicon> {
             readyFor(words, baseCount, model)?.let { return java.util.concurrent.CompletableFuture.completedFuture(it) }
             synchronized(lock) {
                 readyFor(words, baseCount, model)?.let { return java.util.concurrent.CompletableFuture.completedFuture(it) }
                 val p = pending
                 if (p != null && p.isFor(words, baseCount, model)) {
-                    // a finished build that FAILED is dropped and retried; a running one is shared
+                    // a running build is shared; a finished one that FAILED is retried only after the back-off
                     if (!p.task.isDone || runCatching { p.task.get() }.isSuccess) return p.task
+                    val f = failure
+                    if (f != null && f.isFor(words, baseCount, model) && clockMs() - f.atMs < retryDelayMs(f.count)) return p.task
                 }
                 val task = java.util.concurrent.FutureTask {
                     val t0 = System.nanoTime()
-                    build(words, baseCount, model).also {
-                        lastBuildMs = (System.nanoTime() - t0) / 1_000_000
-                        cached = it
+                    try {
+                        (buildOverrideForTest?.invoke(words, baseCount, model) ?: build(words, baseCount, model)).also {
+                            lastBuildMs = (System.nanoTime() - t0) / 1_000_000
+                            cached = it
+                            failure = null
+                        }
+                    } catch (t: Throwable) {
+                        val f = failure
+                        val n = if (f != null && f.isFor(words, baseCount, model)) f.count + 1 else 1
+                        failure = Failure(words, baseCount, model, n, clockMs())
+                        throw t
                     }
                 }
                 pending = Pending(words, baseCount, model, task)
@@ -188,9 +226,46 @@ class GlideLexicon private constructor(
             }
         }
 
+        /**
+         * The lexicon for [words] if it is ready within [timeoutMs], else null; never waits longer. Starts the
+         * build if needed ([prewarm], back-off included) and, while this call waits, raises the lexicon thread
+         * to normal priority so the build is not starved by the keystrokes it races. This is what a glide on
+         * the suggestion executor uses: a null answer means "decode this stroke another way" (the legacy
+         * decoder), so neither the glide nor the keystroke tasks queued behind it stall on a cold build.
+         */
+        fun awaitFor(words: List<String>, baseCount: Int, model: NgramModel?, timeoutMs: Long): GlideLexicon? {
+            readyFor(words, baseCount, model)?.let { return it }
+            val f = prewarm(words, baseCount, model)
+            if (f.isDone) return runCatching { f.get() }.getOrNull()
+            if (timeoutMs <= 0) return null
+            boost(true)
+            return try {
+                f.get(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt(); null
+            } catch (e: Exception) {
+                null // TimeoutException: not built yet; ExecutionException: the build failed
+            } finally {
+                boost(false)
+            }
+        }
+
+        private fun boost(on: Boolean) = synchronized(boostLock) {
+            boostWaiters = (boostWaiters + if (on) 1 else -1).coerceAtLeast(0)
+            val t = builderThread ?: return@synchronized
+            runCatching { t.priority = if (boostWaiters > 0) Thread.NORM_PRIORITY else Thread.MIN_PRIORITY }
+        }
+
+        /** Tests only: forgets the cached lexicon, the pending build and the failure record. */
+        internal fun resetForTest() = synchronized(lock) { cached = null; pending = null; failure = null }
+
+        /** The lexicon thread's priority right now, or -1 before it exists. Tests only. */
+        internal fun builderPriorityForTest(): Int = builderThread?.priority ?: -1
+
         /** The lexicon for [words], rebuilt only when the list's IDENTITY (not its contents), the base count or
-         *  the model changes. BLOCKS until it is built (on the lexicon thread, see [prewarm]); the build walks the
-         *  whole list, so never call this on the main thread. Throws the build's failure. */
+         *  the model changes. BLOCKS, with no bound, until it is built (on the lexicon thread, see [prewarm]),
+         *  so it is for tests and tools only: production code never calls it, and must not call it on the main
+         *  thread or the suggestion executor (use [awaitFor]). Throws the build's failure. */
         fun forList(words: List<String>, baseCount: Int, model: NgramModel?): GlideLexicon {
             readyFor(words, baseCount, model)?.let { return it }
             return try { prewarm(words, baseCount, model).get() }

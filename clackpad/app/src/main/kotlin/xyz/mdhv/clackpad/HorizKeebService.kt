@@ -5794,10 +5794,14 @@ class HorizKeebService : InputMethodService() {
                 v.onFailure = { runCatching { (v.parent as? ViewGroup)?.removeView(v) }; nativeNumpadView = null; handler.post { runCatching { populateInputView() } } }
                 v.onHeightChanged = { handler.post { applyWindowGeometry() } }
                 nativeNumpadView = v
-                // Settings > Numpad changes reach an open keypad at once (and a new keyboard accent, for the "accent" glow)
+                // Settings > Numpad changes reach an open keypad at once; a new keyboard accent, theme pack or App Profiles
+                // colour repaints an "accent" glow, only when its colour actually changes
                 val l = SharedPreferences.OnSharedPreferenceChangeListener { sp, k ->
-                    if (k == NumpadOptions.KEY_OPTIONS || (k == "glow_color" && nativeNumpadView?.glow == "accent"))
-                        nativeNumpadView?.applyOptions(NumpadOptions.load(sp))
+                    val nv = nativeNumpadView ?: return@OnSharedPreferenceChangeListener
+                    when (k) {
+                        NumpadOptions.KEY_OPTIONS -> nv.applyOptions(NumpadOptions.load(sp), resolveGlowOverride())
+                        "glow_color", ThemeStore.ACTIVE_KEY, "app_profiles" -> nv.refreshAccent(resolveGlowOverride())
+                    }
                 }
                 numpadPrefsListener = l
                 prefs().registerOnSharedPreferenceChangeListener(l)
@@ -7053,7 +7057,7 @@ class HorizKeebService : InputMethodService() {
             usingPaymentKeypad = true
             nativeNumpadView!!.also {
                 (it.parent as? ViewGroup)?.removeView(it)
-                it.applyOptions(NumpadOptions.load(prefs()))
+                it.applyOptions(NumpadOptions.load(prefs()), resolveGlowOverride())
                 c.addView(it, FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             }
@@ -9895,7 +9899,7 @@ class HorizKeebService : InputMethodService() {
                         // it has none of that machinery at all).
                         is NativeNumericKeypad -> { nv.applyPrefs(prefs(), glowOverride); nv.enterLabel = fieldActionName(info) }
                         // the payment keypad has no field state either; let go of any key a finger still holds from the last field
-                        is NativeNumpadKeypad -> { nv.releaseAll(); nv.applyOptions(NumpadOptions.load(prefs())) }
+                        is NativeNumpadKeypad -> { nv.releaseAll(); nv.applyOptions(NumpadOptions.load(prefs()), glowOverride) }
                     }
                 }.onFailure {
                     android.util.Log.e("Clackpad", "native keyboard re-apply failed", it)

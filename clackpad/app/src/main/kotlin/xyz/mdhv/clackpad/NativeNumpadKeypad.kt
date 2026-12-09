@@ -126,18 +126,46 @@ class NativeNumpadKeypad(context: Context) : View(context) {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
     }
 
-    /** Applies the validated options JSON ([NumpadOptions.sanitize] again here, so nothing unknown gets in). */
-    fun applyOptions(json: String?) {
+    /**
+     * Applies the validated options JSON ([NumpadOptions.sanitize] again here, so nothing unknown gets in).
+     * [accentOverride] is the focused app's App Profiles colour (the service's `resolveGlowOverride()`): when set,
+     * the "accent" glow follows it, as the keyboard's own glow does in that app; null means the keyboard accent.
+     */
+    fun applyOptions(json: String?, accentOverride: Int? = null) {
         val o = JSONObject(NumpadOptions.sanitize(json))
         val newStyle = o.optString("style")
         val heightChanges = newStyle != style
         style = newStyle; digits = o.optString("digits"); period = o.optString("period")
         del = o.optString("del"); haptic = o.optString("haptic")
         glow = o.optString("glow")
-        setGlow(NumpadOptions.glowColor(glow, if (glow == "accent") accentHex() else null))
+        this.accentOverride = accentOverride
+        setGlow(currentGlow())
         keys = NumpadGeometry.keysFor(style)
         if (heightChanges) { requestLayout(); rebuildRects(); onHeightChanged?.invoke() }
         invalidate()
+    }
+
+    /** The App Profiles colour the "accent" glow follows instead of the keyboard accent, or null. */
+    var accentOverride: Int? = null
+        private set
+
+    private fun currentGlow(): Int =
+        if (glow == "accent") accentOverride?.let { (0xFF shl 24) or (it and 0xFFFFFF) } ?: NumpadOptions.glowColor(glow, accentHex())
+        else NumpadOptions.glowColor(glow, null)
+
+    /**
+     * Re-reads the accent (the keyboard's glow colour with the theme pack applied, or [accentOverride]) for an
+     * "accent" glow, and repaints only when the colour actually changed. Returns whether it did. For the service's
+     * prefs listener (a new keyboard accent or theme pack while the keypad is up).
+     */
+    fun refreshAccent(accentOverride: Int?): Boolean {
+        this.accentOverride = accentOverride
+        if (glow != "accent") return false
+        val c = currentGlow()
+        if (c == glowColor) return false
+        setGlow(c)
+        invalidate()
+        return true
     }
 
     /** The keyboard's own glow / accent colour (theme pack applied), read only when the glow follows the accent. */

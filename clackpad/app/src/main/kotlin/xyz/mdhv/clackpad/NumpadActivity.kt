@@ -27,7 +27,8 @@ import androidx.core.view.WindowInsetsCompat
  * Settings section pages ([SettingsUi]: palette, monospace title beside the back chevron, upper-case group headers,
  * car-button bars with seated metallic dividers and the chosen name beneath, colour swatch chips with a custom-colour
  * dropper), so it reads as one more Settings page. WYSIWYG: the real [NativeNumpadKeypad] sits docked at the top at the
- * keyboard's own width (so the same size as the real numpad) and redraws on every change. Every control is at least
+ * keyboard's own width (so the same size as the real numpad; drawn scaled down as a whole in a short window, see
+ * [DockLayout]) and redraws on every change. Every control is at least
  * 48 dp and labelled for TalkBack; no explanatory prose. Choices are written to `clackpad_prefs` ([NumpadOptions]); the
  * keyboard picks them up live.
  */
@@ -40,6 +41,12 @@ class NumpadActivity : Activity() {
         const val TAG_DOCK = "numpad-dock"
         const val TAG_CHIP = "numpad-chip:"
         const val CUSTOM = "custom"
+        /** The most of the window's content height the docked preview (label included) may take. */
+        const val MAX_DOCK_FRACTION = 0.40f
+        /** A window shorter than this (dp) puts the preview at the top of the scrolling options instead of docking it. */
+        const val SHORT_WINDOW_DP = 480
+        /** The docked keypad is never drawn shorter than this, however short the window. */
+        const val MIN_PREVIEW_DP = 72
         fun intent(context: Context) = Intent(context, NumpadActivity::class.java)
     }
 
@@ -49,6 +56,8 @@ class NumpadActivity : Activity() {
     private lateinit var content: LinearLayout
     private lateinit var scroll: ScrollView
     private var preview: NativeNumpadKeypad? = null
+    /** The root's height for its content, px, from its last measure (0 before the first). */
+    private var availableHeight = 0
     private val refreshers = ArrayList<() -> Unit>()
 
     private fun dp(v: Float) = (v * density).toInt()
@@ -58,7 +67,14 @@ class NumpadActivity : Activity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         density = resources.displayMetrics.density
         prefs = getSharedPreferences("clackpad_prefs", MODE_PRIVATE)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(ui.BG) }
+        val root = object : LinearLayout(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                // what the dock may take is a share of THIS height (the window minus the system bars)
+                if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED)
+                    availableHeight = MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+        }.apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(ui.BG) }
 
         // the Settings section bar: back chevron + monospace title
         val bar = LinearLayout(this).apply {
@@ -72,8 +88,13 @@ class NumpadActivity : Activity() {
         // The section tabs are always the first thing under the status bar, the same on all six screens.
         root.addView(SectionTabs.build(this, SectionTabs.Section.NUMPAD, ui.FG, ui.ACCENT, ui.SUB), 0)
 
-        // the live preview, docked: the real keypad at the full window width, exactly as the keyboard shows it
-        val dock = LinearLayout(this).apply {
+        // the live preview, docked: the real keypad at the full window width, exactly as the keyboard shows it, scaled
+        // down as a whole (same proportions) when it would take more than its share of the window. In a SHORT window
+        // (landscape phone, small split screen) the tabs and title already take much of the height, so there the
+        // preview scrolls with the options, at full size, rather than squeezing them into a sliver.
+        val short = resources.configuration.screenHeightDp in 1 until SHORT_WINDOW_DP
+        val dock = DockLayout(this).apply {
+            capped = !short
             orientation = LinearLayout.VERTICAL; tag = TAG_DOCK
             background = ui.dockBackground(density)
             setPadding(0, dp(8f), 0, dp(4f))
@@ -89,8 +110,9 @@ class NumpadActivity : Activity() {
             onHeightChanged = { post { requestLayout() } }
         }
         preview = pv
+        dock.preview = pv
         dock.addView(pv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        root.addView(dock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        if (!short) root.addView(dock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -99,7 +121,14 @@ class NumpadActivity : Activity() {
         }
         scroll = ScrollView(this).apply { isFillViewport = false }
         val maxW = minOf(resources.displayMetrics.widthPixels, dp(MAX_COLUMN_DP.toFloat()))
-        scroll.addView(content, FrameLayout.LayoutParams(maxW, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
+        if (short) {
+            val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            column.addView(dock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            column.addView(content, LinearLayout.LayoutParams(maxW, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL })
+            scroll.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        } else {
+            scroll.addView(content, FrameLayout.LayoutParams(maxW, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
+        }
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
@@ -111,8 +140,8 @@ class NumpadActivity : Activity() {
     }
 
     /**
-     * Back from Settings (the Pro-gate jump keeps this screen on the stack), the keyboard accent, the theme pack or Pro
-     * may have changed: re-read them so the "accent" glow, the Accent chip and the dropper match what the keyboard shows.
+     * Back from Settings (when the Pro-gate jump did not clear this screen: Settings was not below it), the keyboard
+     * accent, the theme pack or Pro may have changed: re-read them so the "accent" glow, the Accent chip and the dropper match what the keyboard shows.
      */
     override fun onResume() {
         super.onResume()
@@ -343,11 +372,52 @@ class NumpadActivity : Activity() {
         content.addView(wrap, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
+    /**
+     * The preview dock. Docked, it never takes more than [MAX_DOCK_FRACTION] of the window's content height, so in a
+     * split screen or any shorter window the options below keep most of the screen (below [SHORT_WINDOW_DP] it is not
+     * docked at all but scrolls with the options). When the keypad (with the label)
+     * would be taller, the keypad is laid out at its real size and drawn scaled down about its top centre: the same
+     * picture, smaller, so the preview stays WYSIWYG.
+     */
+    private inner class DockLayout(context: Context) : LinearLayout(context) {
+        var preview: View? = null
+        /** False when the dock scrolls with the options (a short window): then it is never scaled. */
+        var capped = true
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            val pv = preview ?: return
+            if (!capped) { pv.scaleX = 1f; pv.scaleY = 1f; return }
+            val ph = pv.measuredHeight
+            // everything but the keypad (label, padding); worked out from the children, since super may have clamped
+            // measuredHeight to the room the parent offered
+            var other = paddingTop + paddingBottom
+            for (i in 0 until childCount) {
+                val c = getChildAt(i)
+                if (c === pv || c.visibility == GONE) continue
+                val lp = c.layoutParams as? MarginLayoutParams
+                other += c.measuredHeight + (lp?.topMargin ?: 0) + (lp?.bottomMargin ?: 0)
+            }
+            val cap = (availableHeight * MAX_DOCK_FRACTION).toInt()
+            if (availableHeight <= 0 || ph <= 0 || other + ph <= cap) { pv.scaleX = 1f; pv.scaleY = 1f; return }
+            val shown = (cap - other).coerceIn(minOf(ph, dp(MIN_PREVIEW_DP.toFloat())), ph)
+            val k = shown.toFloat() / ph
+            pv.pivotX = pv.measuredWidth / 2f; pv.pivotY = 0f
+            pv.scaleX = k; pv.scaleY = k
+            setMeasuredDimension(measuredWidth, other + shown)
+        }
+    }
+
+    /** How much the docked preview is scaled down (1 = full size). Tests only. */
+    internal fun previewScaleForTest(): Float = preview?.scaleY ?: 1f
+
     /** The dropper: the Settings colour picker, behind the same Pro gate Settings puts on custom colours. */
     private fun pickCustomGlow() {
         if (!prefs.getBoolean("pro_unlocked", false)) {
             Toast.makeText(this, getString(R.string.numpad_custom_pro), Toast.LENGTH_SHORT).show()
-            startActivity(Intent(this, SettingsActivity::class.java)
+            // the same intent the Customization tab sends (CLEAR_TOP | SINGLE_TOP): an open Settings is brought back and
+            // deep-linked through onNewIntent rather than a second copy stacked on top of this screen
+            startActivity(SectionTabs.Section.CUSTOMIZATION.intent(this)
                 .putExtra("section", "advanced").putExtra("anchor", "Clackpad Pro"))
             return
         }

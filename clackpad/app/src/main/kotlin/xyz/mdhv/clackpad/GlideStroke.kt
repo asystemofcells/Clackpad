@@ -88,7 +88,9 @@ class GlideTimeLog {
  * forces it, when there is no lexicon yet, or when the beam decoder throws or finds nothing.
  *
  * One instance per engine. The beam decoder's scratch tables are not thread-safe, so decodes are
- * serialised on this object; the lexicon itself is shared and read-only.
+ * serialised on this object; the lexicon itself is shared and read-only. The cached beam decoder is dropped
+ * whenever a stroke arrives with a different lexicon or none (dictionary changed, lexicon not built yet,
+ * legacy forced), so this object never keeps a superseded lexicon (a whole-dictionary trie) alive.
  */
 class GlideDecodeRouter {
     private var beam: GlideBeamDecoder? = null
@@ -100,7 +102,7 @@ class GlideDecodeRouter {
     /** The beam decoder's raw result for the stroke: up to [maxOut] words, best first. Throws what it throws. */
     fun decodeBeam(stroke: GlideStroke, lexicon: GlideLexicon, ctx: IntArray?, maxOut: Int = MAX_OUT): List<String> =
         synchronized(this) {
-            val d = beam?.takeIf { it.lex === lexicon } ?: GlideBeamDecoder(lexicon).also { beam = it }
+            val d = beam?.takeIf { it.lex === lexicon } ?: run { beam = null; GlideBeamDecoder(lexicon).also { beam = it } }
             val n = stroke.path.size
             val xs = DoubleArray(n) { stroke.path[it].x }
             val ys = DoubleArray(n) { stroke.path[it].y }
@@ -114,6 +116,7 @@ class GlideDecodeRouter {
         forceLegacy: Boolean,
         legacy: (GlideStroke) -> List<String>,
     ): List<String> {
+        if (forceLegacy || lexicon == null) synchronized(this) { beam = null }
         if (!forceLegacy && lexicon != null) {
             // every Throwable, like the legacy branch below: an Error escaping here would reach the suggestion
             // executor's default handler and kill the IME process
@@ -124,6 +127,9 @@ class GlideDecodeRouter {
         lastSource = if (out.isEmpty()) "none" else "legacy"
         return out
     }
+
+    /** The lexicon the cached beam decoder holds, or null. Tests only. */
+    internal fun heldLexiconForTest(): GlideLexicon? = synchronized(this) { beam?.lex }
 
     companion object {
         /** As many as the alternatives ribbon can use. */

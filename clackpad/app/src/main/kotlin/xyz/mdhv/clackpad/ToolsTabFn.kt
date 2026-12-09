@@ -161,8 +161,13 @@ class FnHoloGrid(
     }
     private val legendGlowDown = Paint(legendGlow).apply { maskFilter = BlurMaskFilter(7f * density, BlurMaskFilter.Blur.NORMAL) }
     private val legend = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = face; textAlign = Paint.Align.CENTER; textSize = legendGlow.textSize }
-    /** Baseline offset from a key's centre, so a legend sits optically centred. */
-    private val baselineDy = legend.fontMetrics.let { -(it.ascent + it.descent) / 2f }
+    /** The legend size the user's font scale asks for, px. The keys do not grow with it (fixed dp cells). */
+    private val legendBase = legendGlow.textSize
+    /** Per key: the legend size actually drawn, px ([legendBase] or smaller, so the legend fits its key; see [fitLegends]),
+     *  and its baseline offset from the key's centre, so it sits optically centred. Worked out in [onSizeChanged]. */
+    private val legendSize = FloatArray(keys.size) { legendBase }
+    private val baselineDy = FloatArray(keys.size)
+    private val measurePaint = Paint(legend)
 
     private val a11y = DrawnControlsA11y(this, controls = ::a11yControls, onClick = { i -> keys.getOrNull(i)?.let(onKey) },
         // the framework scrolled a focused TextView into view; do the same for a drawn key
@@ -204,6 +209,31 @@ class FnHoloGrid(
         for (i in keys.indices) {
             val c = cells[i]
             a11yBounds[i].set(floor(c.left).toInt(), floor(c.top).toInt(), ceil(c.right).toInt(), ceil(c.bottom).toInt())
+        }
+        fitLegends()
+    }
+
+    /**
+     * Legends follow the font scale but the keys are fixed, so at a large scale (up to 2x) a long legend would run past
+     * its key and be clipped by its neighbours. Each legend keeps the size the font scale asks for when it fits, and is
+     * otherwise drawn just small enough to fit inside the key with a little side room (width) and within the key's
+     * height. Measured once per size change, so [onDraw] only sets the size.
+     */
+    private fun fitLegends() {
+        val side = LEGEND_SIDE_DP * density
+        measurePaint.textSize = legendBase
+        val fm = measurePaint.fontMetrics
+        val lineH = fm.descent - fm.ascent
+        for (i in keys.indices) {
+            val k = keyRects[i]
+            val maxW = (k.width() - 2f * side).coerceAtLeast(1f)
+            val maxH = (k.height() * LEGEND_MAX_HEIGHT).coerceAtLeast(1f)
+            val w = measurePaint.measureText(keys[i].label)
+            var f = 1f
+            if (w > maxW) f = minOf(f, maxW / w)
+            if (lineH > maxH) f = minOf(f, maxH / lineH)
+            legendSize[i] = legendBase * f
+            baselineDy[i] = -(fm.ascent + fm.descent) / 2f * f
         }
     }
 
@@ -271,8 +301,10 @@ class FnHoloGrid(
             // glowing legend: blurred accent pass, then the crisp core
             val label = keys[i].label
             val cx = r.centerX()
-            val by = r.centerY() + baselineDy
+            val by = r.centerY() + baselineDy[i]
             val g = if (down) legendGlowDown else legendGlow
+            g.textSize = legendSize[i]
+            legend.textSize = legendSize[i]
             g.color = withAlpha(ac, if (down) 1f else .85f)
             canvas.drawText(label, cx, by, g)
             legend.color = if (down) Color.WHITE else mix(ac, Color.WHITE, .72f)
@@ -322,9 +354,17 @@ class FnHoloGrid(
     internal fun pressedForTest(): Int = pressed
     internal fun a11yForTest(): DrawnControlsA11y = a11y
     internal fun a11yVisibleForTest(): List<Boolean> = a11yControls().map { it.visibleToUser }
+    /** The legend size drawn for key [i], px, and the width of its legend at that size. */
+    internal fun legendSizeForTest(i: Int): Float = legendSize[i]
+    internal fun legendBaseForTest(): Float = legendBase
+    internal fun legendWidthForTest(i: Int): Float = Paint(measurePaint).apply { textSize = legendSize[i] }.measureText(keys[i].label)
 
     private companion object {
         const val BASE_GLASS = 0xFF0B0D13.toInt()
+        /** Room kept clear on each side of a legend inside its key. */
+        const val LEGEND_SIDE_DP = 4f
+        /** The most of a key's height a legend line may take. */
+        const val LEGEND_MAX_HEIGHT = .72f
         fun argb(a: Float, r: Int, g: Int, b: Int): Int = Color.argb((a * 255f + .5f).toInt(), r, g, b)
         fun withAlpha(c: Int, a: Float): Int = (c and 0x00FFFFFF) or ((a * 255f + .5f).toInt().coerceIn(0, 255) shl 24)
         fun mix(a: Int, b: Int, t: Float): Int {

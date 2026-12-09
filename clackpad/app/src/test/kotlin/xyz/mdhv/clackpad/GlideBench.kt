@@ -142,6 +142,7 @@ class WiredGlideBenchDecoder(context: Context) : GlideBenchDecoder {
 
     override fun decode(input: GlideBenchInput): List<String> {
         val st = input.stroke ?: return emptyList()
+        if (decodes == 0) engine.awaitGlideLexiconForTest() // measure the warm path, not the cold-start fallback
         host.field.setLength(0)
         host.field.append(input.contextText)
         val start = host.field.length

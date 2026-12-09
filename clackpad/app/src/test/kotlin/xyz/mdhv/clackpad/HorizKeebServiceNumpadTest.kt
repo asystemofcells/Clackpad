@@ -118,6 +118,49 @@ class HorizKeebServiceNumpadTest {
         assertTrue(docked(s).any { it is NativeNumericKeypad })
     }
 
+    @Test fun `the accent glow follows the focused app's App Profiles colour, on first dock and on reuse`() {
+        val p = RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        p.edit().putString(NumpadOptions.KEY_OPTIONS, """{"style":"holo","glow":"accent"}""")
+            .putString("glow_color", "#FF0000").putString("app_profiles", "paisa=#11AA22").commit()
+        val s = newService()
+        start(s, numberField(gpay))
+        val nv = field<NativeNumpadKeypad>(s, "nativeNumpadView")
+        assertEquals(0xFF11AA22.toInt(), nv.glowColor)
+        // the same keypad reused for a payment app with no profile: back to the keyboard accent
+        start(s, numberField("com.phonepe.app"), restarting = false)
+        assertSame(nv, field<Any?>(s, "nativeNumpadView")); assertTrue(docked(s).contains(nv))
+        assertEquals(0xFFFF0000.toInt(), nv.glowColor)
+        // and the reuse path (same-field restart) for the profiled app picks the profile up again
+        start(s, numberField(gpay))
+        start(s, numberField(gpay), restarting = true)
+        assertSame(nv, field<Any?>(s, "nativeNumpadView"))
+        assertEquals(0xFF11AA22.toInt(), nv.glowColor)
+        // a theme pack switch while it is up keeps the profile colour (and repaints nothing: the colour is unchanged)
+        p.edit().putString(ThemeStore.ACTIVE_KEY, "").commit()
+        assertEquals(0xFF11AA22.toInt(), nv.glowColor)
+        assertFalse(nv.refreshAccent(0x11AA22))
+        // a new profile colour repaints it live
+        p.edit().putString("app_profiles", "paisa=#2233CC").commit()
+        assertEquals(0xFF2233CC.toInt(), nv.glowColor)
+    }
+
+    @Test fun `a theme pack or accent change repaints an accent glow only when its colour changes`() {
+        val p = RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        p.edit().putString(NumpadOptions.KEY_OPTIONS, """{"style":"holo","glow":"accent"}""").putString("glow_color", "#FF0000").commit()
+        val s = newService()
+        start(s, numberField(gpay))
+        val nv = field<NativeNumpadKeypad>(s, "nativeNumpadView")
+        assertEquals(0xFFFF0000.toInt(), nv.glowColor)
+        assertFalse("same colour, no repaint", nv.refreshAccent(null))
+        p.edit().putString("glow_color", "#00FF00").commit()
+        assertEquals(0xFF00FF00.toInt(), nv.glowColor)
+        // a non-accent glow ignores the accent entirely
+        p.edit().putString(NumpadOptions.KEY_OPTIONS, """{"style":"holo","glow":"cyan"}""").commit()
+        assertEquals(NumpadOptions.glowColor("cyan", null), nv.glowColor)
+        assertFalse(nv.refreshAccent(0x123456))
+        assertEquals(NumpadOptions.glowColor("cyan", null), nv.glowColor)
+    }
+
     @Test fun `landscape never gets it`() {
         assertFalse(NumpadPolicy.wantsPaymentKeypad(NumpadOptions.SCOPE_ALL, InputType.TYPE_CLASS_NUMBER, gpay, null, null, landscape = true))
     }

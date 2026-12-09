@@ -77,7 +77,7 @@ internal object SettingsUi {
     fun backChevron(ctx: Context, d: Float, description: String, onBack: () -> Unit): TextView = TextView(ctx).apply {
         text = "‹"; textSize = 30f; setTextColor(FG); gravity = Gravity.CENTER_VERTICAL
         setPadding(0, 0, (18 * d).toInt(), 0)
-        minWidth = (44 * d).toInt(); minHeight = (48 * d).toInt()
+        minWidth = (48 * d).toInt(); minHeight = (48 * d).toInt()
         isClickable = true; isFocusable = true; contentDescription = description
         setOnClickListener { onBack() }
     }

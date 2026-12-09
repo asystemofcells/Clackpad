@@ -6,6 +6,7 @@ import android.view.MotionEvent
 import android.view.View
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -228,6 +229,7 @@ class GlideWireTest {
         val host = FakeHost()
         val engine = NativeTypingEngine(app, host)
         engine.applyPrefs(prefs())
+        engine.awaitGlideLexiconForTest()
         engine.onGlideStroke(stroke)
         assertEquals("Please ", host.field.toString())
         assertEquals("beam", engine.lastGlideSourceForTest())
@@ -247,6 +249,7 @@ class GlideWireTest {
         // and back
         p.edit().putBoolean("glide_legacy_decoder", false).apply()
         engine.applyPrefs(p)
+        engine.awaitGlideLexiconForTest()
         host.field.setLength(0)
         engine.onGlideStroke(stroke)
         assertEquals("beam", engine.lastGlideSourceForTest())
@@ -267,6 +270,7 @@ class GlideWireTest {
             val host = FakeHost()
             val engine = NativeTypingEngine(app, host)
             engine.applyPrefs(prefs())
+            engine.awaitGlideLexiconForTest()
             host.field.append(text)
             engine.onGlideStroke(stroke)
             assertEquals("beam", engine.lastGlideSourceForTest())
@@ -383,7 +387,7 @@ class GlideWireTest {
     // ── glide-fix: the lexicon builds off the suggestion thread ──────────────────────────────────
 
     @Test
-    fun `the lexicon builds on its own thread - prewarm never blocks, forList waits for that build`() {
+    fun `the lexicon builds on its own thread - prewarm never blocks, forList (tests only) waits for that build`() {
         val base = NativeSuggest.words(app)
         val model = NativeSuggest.ngramModel(app)
         // a NEW list identity, so neither call finds a cached lexicon
@@ -402,6 +406,127 @@ class GlideWireTest {
         // further builds, for a steadier JVM figure
         val times = (0 until 3).map { val w = ArrayList(base); GlideLexicon.forList(w, w.size, model); GlideLexicon.lastBuildMs }
         println("glide-fix lexicon rebuilds (JVM, warm): $times ms")
+    }
+
+    // ── round-fixes: a glide never waits without a bound for the lexicon ─────────────────────────
+
+    /** A build that does not finish until the test lets it. */
+    private fun gatedBuild(gate: java.util.concurrent.CountDownLatch) {
+        GlideLexicon.buildOverrideForTest = { w, b, m -> gate.await(30, java.util.concurrent.TimeUnit.SECONDS); GlideLexicon.build(w, b, m) }
+    }
+
+    @Test
+    fun `a glide whose lexicon is not built yet decodes with the legacy decoder within the bound`() {
+        val stroke = boardStroke("please")
+        val gate = java.util.concurrent.CountDownLatch(1)
+        GlideLexicon.resetForTest()
+        gatedBuild(gate)
+        try {
+            val host = FakeHost()
+            val engine = NativeTypingEngine(app, host)
+            engine.applyPrefs(prefs())
+            engine.glideLexiconWaitMs = 100L
+            val t0 = System.nanoTime()
+            engine.onGlideStroke(stroke)
+            val ms = (System.nanoTime() - t0) / 1_000_000
+            assertEquals("legacy", engine.lastGlideSourceForTest())
+            assertEquals("Please ", host.field.toString())
+            assertTrue("the glide waited $ms ms for a build that never finished", ms < 2_000)
+            assertEquals("the lexicon thread is back at minimum priority", Thread.MIN_PRIORITY, GlideLexicon.builderPriorityForTest())
+            // once the build lands the next glide uses the beam decoder
+            gate.countDown()
+            GlideLexicon.buildOverrideForTest = null
+            engine.awaitGlideLexiconForTest()
+            host.field.setLength(0)
+            engine.onGlideStroke(stroke)
+            assertEquals("beam", engine.lastGlideSourceForTest())
+        } finally {
+            gate.countDown()
+            GlideLexicon.buildOverrideForTest = null
+        }
+    }
+
+    @Test
+    fun `awaitFor never waits past its timeout and boosts the build thread only while it waits`() {
+        val words = ArrayList(NativeSuggest.words(app)).subList(0, 2000).toList()
+        val gate = java.util.concurrent.CountDownLatch(1)
+        gatedBuild(gate)
+        try {
+            val t0 = System.nanoTime()
+            assertNull(GlideLexicon.awaitFor(words, words.size, null, 80L))
+            val ms = (System.nanoTime() - t0) / 1_000_000
+            assertTrue("waited $ms ms", ms in 60..1_500)
+            assertEquals(Thread.MIN_PRIORITY, GlideLexicon.builderPriorityForTest())
+            // a waiter in flight raises the build thread
+            val waiter = Thread { GlideLexicon.awaitFor(words, words.size, null, 5_000L) }.apply { start() }
+            var seen = -1
+            for (i in 0 until 200) { seen = GlideLexicon.builderPriorityForTest(); if (seen == Thread.NORM_PRIORITY) break; Thread.sleep(5) }
+            assertEquals(Thread.NORM_PRIORITY, seen)
+            gate.countDown()
+            waiter.join(10_000)
+            assertNotNull(GlideLexicon.readyFor(words, words.size, null))
+            assertEquals(Thread.MIN_PRIORITY, GlideLexicon.builderPriorityForTest())
+            assertEquals("a zero timeout answers from the cache", GlideLexicon.readyFor(words, words.size, null), GlideLexicon.awaitFor(words, words.size, null, 0L))
+        } finally {
+            gate.countDown()
+            GlideLexicon.buildOverrideForTest = null
+        }
+    }
+
+    @Test
+    fun `a failed lexicon build is not retried on every call - it backs off`() {
+        val words = listOf("alpha", "beta", "gamma")
+        var builds = 0
+        var now = 1_000_000L
+        val clock = GlideLexicon.clockMs
+        GlideLexicon.clockMs = { now }
+        GlideLexicon.buildOverrideForTest = { _, _, _ -> builds++; error("boom") }
+        try {
+            val f1 = GlideLexicon.prewarm(words, words.size, null)
+            runCatching { f1.get(5, java.util.concurrent.TimeUnit.SECONDS) }
+            assertEquals(1, builds)
+            // keystrokes keep asking: same failed future, no new build
+            repeat(20) { assertNull(GlideLexicon.awaitFor(words, words.size, null, 50L)) }
+            assertTrue(GlideLexicon.prewarm(words, words.size, null) === f1)
+            assertEquals(1, builds)
+            // after the back-off, one retry
+            now += GlideLexicon.retryDelayMs(1)
+            val f2 = GlideLexicon.prewarm(words, words.size, null)
+            assertTrue(f2 !== f1)
+            runCatching { f2.get(5, java.util.concurrent.TimeUnit.SECONDS) }
+            assertEquals(2, builds)
+            // the second failure doubles the delay
+            now += GlideLexicon.retryDelayMs(1)
+            assertTrue(GlideLexicon.prewarm(words, words.size, null) === f2)
+            assertEquals(2, builds)
+            assertEquals(2 * GlideLexicon.retryDelayMs(1), GlideLexicon.retryDelayMs(2))
+            assertEquals(GlideLexicon.MAX_RETRY_MS, GlideLexicon.retryDelayMs(40))
+            // a working build after the back-off clears the record
+            GlideLexicon.buildOverrideForTest = null
+            now += GlideLexicon.retryDelayMs(2)
+            assertNotNull(GlideLexicon.prewarm(words, words.size, null).get(5, java.util.concurrent.TimeUnit.SECONDS))
+        } finally {
+            GlideLexicon.clockMs = clock
+            GlideLexicon.buildOverrideForTest = null
+        }
+    }
+
+    @Test
+    fun `the router drops its decoder when the lexicon changes, so it never pins an old lexicon`() {
+        val stroke = boardStroke("hello")
+        val r = GlideDecodeRouter()
+        val lex = lexicon()
+        r.decode(stroke, lex, null, forceLegacy = false) { listOf("legacy-word") }
+        assertTrue(r.heldLexiconForTest() === lex)
+        r.decode(stroke, null, null, forceLegacy = false) { listOf("legacy-word") }
+        assertNull("no lexicon this stroke: the old one is let go", r.heldLexiconForTest())
+        r.decode(stroke, lex, null, forceLegacy = false) { listOf("legacy-word") }
+        r.decode(stroke, lex, null, forceLegacy = true) { listOf("legacy-word") }
+        assertNull(r.heldLexiconForTest())
+        val other = GlideLexicon.build(listOf("hello", "help"))
+        r.decode(stroke, lex, null, forceLegacy = false) { listOf("legacy-word") }
+        r.decode(stroke, other, null, forceLegacy = false) { listOf("legacy-word") }
+        assertTrue(r.heldLexiconForTest() === other)
     }
 
     @Test

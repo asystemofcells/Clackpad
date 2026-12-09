@@ -53,6 +53,8 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         /** round 19 — how much of the field is read at a word boundary to see how the word was typed
          *  (case), whether it opens a sentence and what precedes it. One word plus a few words of context. */
         private const val CTX_WINDOW = 64
+        /** glide-wire — default bound on a glide's wait for a cold lexicon build ([glideLexiconWaitMs]). */
+        const val GLIDE_LEXICON_WAIT_MS = 150L
         /** item H/I — every real breaker this codebase ever commits (space,
          *  one punctuation mark, or "\n" for Enter) is exactly one character;
          *  the revert paths below deliberately hard-code "+1" rather than a
@@ -1857,8 +1859,9 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
      * glide-wire — main thread. The production decode: [GlideBeamDecoder] over the shared [GlideLexicon] (built
      * once per dictionary identity, off the main thread, see [glideLexicon]) with the n-gram context of the text
      * before the caret, read here on the main thread like [candidates] does. The legacy [GlideDecoder] runs
-     * instead when `glide_legacy_decoder` is set, and as the fallback when the beam decoder throws or finds
-     * nothing ([GlideDecodeRouter]).
+     * instead when `glide_legacy_decoder` is set, when the lexicon is not ready within [glideLexiconWaitMs]
+     * (cold start or a dictionary change), and as the fallback when the beam decoder throws or finds nothing
+     * ([GlideDecodeRouter]).
      */
     fun onGlideStroke(stroke: GlideStroke, capsOn: Boolean = false, capsLocked: Boolean = false) {
         val myEpoch = epoch
@@ -1897,12 +1900,28 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
     /**
      * glide-wire — background thread only. The [GlideLexicon] for the current [Autocorrect.activeWords] (base
      * dictionary first, then user words, vernacular and packs, which the lexicon treats as personal) and the
-     * shipped n-gram model. [GlideLexicon.forList] caches it by the list's identity, so this is a field read
-     * on every stroke after the first. When it is not built yet, this waits for the build, which runs on the
-     * lexicon's OWN low-priority thread ([GlideLexicon.prewarm]); only a glide ever waits here, never a
-     * keystroke's suggestion task.
+     * shipped n-gram model, or null when it is not ready. [GlideLexicon] caches it by the list's identity, so
+     * this is a field read on every stroke after the first. When it is not built yet (cold start, or right
+     * after the dictionary changed), this waits AT MOST [glideLexiconWaitMs] for the build, which runs on the
+     * lexicon's own thread, raised to normal priority while we wait ([GlideLexicon.awaitFor]). It never waits
+     * longer: this runs on the single suggestion executor, so every keystroke's suggestion task queued behind
+     * the glide would wait too. A null answer makes [GlideDecodeRouter] decode this stroke with the legacy
+     * decoder.
      */
-    private fun glideLexicon(): GlideLexicon {
+    private fun glideLexicon(): GlideLexicon? {
+        val active = autocorrect.activeWords()
+        return GlideLexicon.awaitFor(active, autocorrect.baseWords.size.coerceAtMost(active.size), NativeSuggest.ngramModel(ctx), glideLexiconWaitMs)
+    }
+
+    /** glide-wire — the longest a glide waits on the suggestion executor for a lexicon still being built, ms.
+     *  Tests may change it. */
+    @Volatile internal var glideLexiconWaitMs: Long = GLIDE_LEXICON_WAIT_MS
+
+    /** glide-wire — tests and the bench only: blocks (no bound) until the glide lexicon for the current
+     *  dictionary is built, so a test's first stroke decodes with the beam decoder rather than the cold-start
+     *  legacy fallback. Never call this on the suggestion executor. */
+    internal fun awaitGlideLexiconForTest(): GlideLexicon {
+        ensureEngine()
         val active = autocorrect.activeWords()
         return GlideLexicon.forList(active, autocorrect.baseWords.size.coerceAtMost(active.size), NativeSuggest.ngramModel(ctx))
     }

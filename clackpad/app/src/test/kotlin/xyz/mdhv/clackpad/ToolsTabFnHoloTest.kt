@@ -222,6 +222,35 @@ class ToolsTabFnHoloTest {
         assertTrue(provider.createAccessibilityNodeInfo(last)!!.isVisibleToUser)
     }
 
+    @Test fun legendsShrinkToFitTheirKeysAtLargeFontScale() {
+        // at the default scale on a phone-width panel every legend keeps the size the font scale asks for
+        open(KeyHost()).gridsForTest().last().let { g ->
+            FnKeys.KEYS.indices.forEach { i -> assertEquals("key $i at 1x", g.legendBaseForTest(), g.legendSizeForTest(i), 0.01f) }
+        }
+        RuntimeEnvironment.setFontScale(2f)
+        try {
+            for (w in listOf(1215, 700)) {
+                val grid = open(KeyHost(), w = w).gridsForTest().last()
+                assertTrue("2x asks for a bigger legend", grid.legendBaseForTest() >= 29f * density)
+                var shrunk = 0
+                FnKeys.KEYS.forEachIndexed { i, k ->
+                    val key = grid.keyRectForTest(i)
+                    val lw = grid.legendWidthForTest(i)
+                    assertTrue("${k.label} at ${w}px: legend $lw px in a ${key.width()} px key", lw <= key.width() - 2 * 4f * density + 0.5f)
+                    assertTrue(grid.legendSizeForTest(i) <= grid.legendBaseForTest() + 0.01f)
+                    assertTrue("${k.label} still legible", grid.legendSizeForTest(i) >= 6f * density)
+                    if (grid.legendSizeForTest(i) < grid.legendBaseForTest() - 0.01f) shrunk++
+                }
+                if (w == 700) assertTrue("a narrow panel at 2x shrinks some legends", shrunk > 0)
+                // and it still draws
+                val bmp = Bitmap.createBitmap(grid.width, grid.height, Bitmap.Config.ARGB_8888)
+                grid.draw(Canvas(bmp))
+            }
+        } finally {
+            RuntimeEnvironment.setFontScale(1f)
+        }
+    }
+
     private fun assertEquals(expected: Int, actual: Int, tol: Float) =
         assertTrue("expected $expected±$tol, was $actual", kotlin.math.abs(expected - actual) <= tol)
 }
