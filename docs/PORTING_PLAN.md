@@ -76,7 +76,7 @@ Platform-bound APIs that matter:
 | WebView, `AndroidBridge` with synchronous returns, `shouldInterceptRequest` virtual hosts | `makeKeyboardWebView`, `keyboard.html` | Every other web host (WKWebView message handlers, Qt WebChannel, WebView2, WebKitGTK/Tauri) is asynchronous, and some cannot intercept an arbitrary `https://` host. Hence K0 |
 | Overlay windows, insets, floating mode, Shizuku with hidden `injectInputEvent` | `HorizKeebService.kt`, `ShizukuMouseController.kt` | No analogue. A desktop keyboard is an ordinary always-on-top window and gets pointer injection natively; iOS keyboards cannot float or inject a pointer; a confined Ubuntu Touch click is denied both |
 | Haptics, speech, sensors, widget; ML Kit, MediaPipe, llama JNI; `HttpURLConnection` and `DownloadManager` (the only code-level egress) | `Haptics.kt`, the service, AI classes, `RemoteAi.kt` | Remapped or hidden by capability on every port in v1 (§3 do-not-build, §6); the egress guard is Kotlin-only (K0.8) |
-| Play Billing, `pro_unlocked`, `mdhv.xyz` watermark; SharedPreferences, SAF, VIEW intent for `.clackpad.json` | `BillingManager.kt`, `KbConfig.kt` | Billing is Play-only (StoreKit 2 on Apple; nothing elsewhere, §8 Q7). Config is easy to replace: `.clackpad.json` with `field-map.js` is the portable form; `pro_unlocked` is NON_PORTABLE |
+| Play Billing, `pro_unlocked`, chin watermark; SharedPreferences, SAF, VIEW intent for `.clackpad.json` | `BillingManager.kt`, `KbConfig.kt` | Billing is Play-only (StoreKit 2 on Apple; nothing elsewhere, §8 Q7). Config is easy to replace: `.clackpad.json` with `field-map.js` is the portable form; `pro_unlocked` is NON_PORTABLE |
 | Clipboard history, `commitContent` (GIF, sticker) | `HorizKeebService.kt` | Desktop clipboards are fine, but Wayland clipboard watching needs a protocol or focus; rich commit is Android-only; iOS keyboards write the pasteboard only with Full Access |
 
 ## 3. Binding rules this port must not break
@@ -92,7 +92,7 @@ Platform-bound APIs that matter:
   ever. A port needs an equivalent guard for its host language (K0.8); v1 of every port has no egress path.
 - **Own design language; never Hyle** (README "Do not touch"; PT:D-L). This plan proposes no Hyle dependency, token
   file, `Tokens.qml` or F1 consumption, and none may be added.
-- **Do-not-touch** (README.md): signed-release and Play Billing config; the privacy URL `mdhv.xyz/clackpad/privacy`;
+- **Do-not-touch** (README.md): signed-release and Play Billing config; the privacy URL `asystemofcells.com/privacy`;
   signing only through `CLACKPAD_KEYSTORE*` environment variables; no committed secrets. No port job holds a key (R5, R6).
 - **Legal hygiene** (SCOPE.md; NOTICE.md): never decompile or extract assets from any third-party keyboard, on any
   OS; the removed flick-up prediction concept stays removed; no third-party brand or hardware-model names in

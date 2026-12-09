@@ -53,14 +53,17 @@ class ScrubDeleteMath(
         var fired = 0
         if (!engaged) {
             val left = downX - x
-            if (left < engageDist || left < abs(y - downY)) return 0
+            if (left < engageDist * (1f - EPSILON) || left < abs(y - downY)) return 0
             engaged = true
             refX = downX - engageDist
             deleted = 1
             fired = 1
         }
         if (x >= refX) { refX = x; return fired }
-        val n = ((refX - x) / stepDist).toInt().coerceAtMost(maxDeletes - deleted)
+        // EPSILON: keyWidth * STEP_KEYS is not exact in float (100f * 0.30f is 30.000002), so a
+        // travel of exactly one step would floor to 0 and the scrub would need slightly more than
+        // a step to fire; a thousandth-of-a-step tolerance makes "one step of travel" mean one step.
+        val n = ((refX - x) / stepDist + EPSILON).toInt().coerceAtMost(maxDeletes - deleted)
         if (n <= 0) return fired
         refX -= n * stepDist
         deleted += n
@@ -71,5 +74,7 @@ class ScrubDeleteMath(
         const val ENGAGE_KEYS = 0.35f
         const val STEP_KEYS = 0.30f
         const val MAX_DELETES = 400
+        /** Fraction of a step (or of the engage distance) forgiven for float rounding. */
+        private const val EPSILON = 1e-3f
     }
 }

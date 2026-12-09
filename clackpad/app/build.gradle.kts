@@ -263,6 +263,11 @@ android {
                 // sandboxes from accumulating for the whole run.
                 it.maxHeapSize = "2560m"
                 it.setForkEvery(150L)
+                // Robolectric's FileDescriptor interceptor reflects into java.io.FileDescriptor.fd when a
+                // ParcelFileDescriptor is closed (ContentResolver.openInputStream on our FileProvider, as in
+                // DefaultGifsFirstRunTest's GIF insert). On JDK 17 that throws InaccessibleObjectException
+                // unless java.io is opened to the test classpath, and the read silently comes back empty.
+                it.jvmArgs("--add-opens=java.base/java.io=ALL-UNNAMED")
             }
         }
     }

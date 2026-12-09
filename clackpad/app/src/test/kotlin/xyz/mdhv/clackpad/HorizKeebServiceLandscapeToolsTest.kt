@@ -334,14 +334,22 @@ class HorizKeebServiceLandscapeToolsTest {
 
     @Test
     fun `every tab the Trackpad Row can open is reachable from the landscape board`() {
-        // the tokens the strip leaves out must not strand a tab: the only one that names a tab at all
-        // is "hand", whose tab the panel's own nav never lists (one-handed mode is portrait-only)
+        // the tokens the strip leaves out must not strand a tab. "hand" is the one tab that is meant to
+        // be unreachable here (one-handed mode is portrait-only, and the panel's nav never lists it);
+        // "fn" has no strip button (the default row would no longer fit the strip whole), so its tab
+        // must be in the panel's landscape column — one tap from Tools — although portrait's nav omits it.
+        val f = build { it.putString("row_items", "shift,sym,emoji,tools,clip,hand,punct,ctrl,alt,collapse,gif,ai,xform,macro,sticker,voice,sign,pwgen,define,pad,blank,fn") }
+        f.tapButton("tools")
+        val column = f.panel.navTabIds()
         for (t in LandportQuickRow.EXCLUDED) {
-            val tab = ToolsTabs.tabForToken(t)
-            if (tab != null) assertEquals("only hand maps to a tab among the excluded", "hand", t)
+            val tab = ToolsTabs.tabForToken(t) ?: continue
+            if (t == "hand") continue
+            assertTrue("excluded token $t's tab $tab is in the landscape column $column", tab in column)
         }
+        assertTrue("the Fn tab is reachable on the landscape board", ToolsTabFn.ID in column)
+        f.touch(f.backCentre().first, f.backCentre().second)
+        assertFalse(f.panel.isOpen)
         // and every other tab token has a button when it is on the row
-        val f = build { it.putString("row_items", "shift,sym,emoji,tools,clip,hand,punct,ctrl,alt,collapse,gif,ai,xform,macro,sticker,voice,sign,pwgen,define,pad,blank") }
         val shown = f.view.quickTokensForTest
         for (t in listOf("emoji", "clip", "gif", "ai", "xform", "macro", "sticker", "voice", "sign", "pwgen", "define")) {
             assertTrue("$t has a button", t in shown)
