@@ -334,6 +334,9 @@ class SettingsActivity : Activity() {
             isFillViewport = true; addView(contentHolder)
         }
         val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        // The section tabs are the first thing under the status bar, outside the scrolling, padded column, exactly where every
+        // other section screen puts them. Shown on the home only (showHome / showSection toggle it).
+        sectionStrip = homeSectionTiles(d).also { outer.addView(it) }
         outer.addView(scroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         // The ONE real scroll listener on this view — everything that wants to
@@ -492,6 +495,7 @@ class SettingsActivity : Activity() {
     }
 
     private var rootFrame: android.widget.FrameLayout? = null
+    private var sectionStrip: View? = null
     private var billing: BillingManager? = null
     private var backInvokedCallback: android.window.OnBackInvokedCallback? = null
 
@@ -579,17 +583,19 @@ class SettingsActivity : Activity() {
      * (each section's back arrow returns here); the sections carry no tab pill of their own. The others open their own
      * Activities with the same plain Intents the list rows below use. It deliberately is NOT a new launcher Activity: the
      * launcher, the deep links (`section`/`anchor` extras), the keyboard's Settings buttons, the shortcuts and the file-manager
-     * import all still land on [SettingsActivity] exactly as before. Every tab is 48 dp tall; each icon tab is 44 dp wide and
-     * OWNS the slash drawn before it (so the slashes cost no extra width and the target stays 44 dp), and the strip bleeds 18 dp into
-     * the column padding so all six fit on a 360 dp phone with the selected name whole (it shrinks a little on narrower screens).
+     * import all still land on [SettingsActivity] exactly as before. Every tab is 48 dp tall and all six share the width
+     * equally (see [SectionTabs]); the strip sits above the scrolling column, not inside its padding, so it lines up with the
+     * strip on the other five screens. Leaving opens the other section without a window animation and keeps this screen.
      */
+    @Suppress("UNUSED_PARAMETER")
     private fun homeSectionTiles(d: Float): View =
-        SectionTabs.build(this, SectionTabs.Section.CUSTOMIZATION, FG, ACCENT, SUB) { s -> startActivity(s.intent(this)) }
+        SectionTabs.build(this, SectionTabs.Section.CUSTOMIZATION, FG, ACCENT, SUB) { s -> SectionTabs.go(this, s, finish = false) }
 
     // ── navigation ───────────────────────────────────────────────────────────
     private fun showHome() {
         currentSection = null
         val d = density
+        sectionStrip?.visibility = View.VISIBLE
         contentHolder.removeAllViews()
         contentHolder.scrollToTop()
 
@@ -600,7 +606,6 @@ class SettingsActivity : Activity() {
             letterSpacing = 0.08f; gravity = Gravity.CENTER
             setPadding(0, (10*d).toInt(), 0, (18*d).toInt())
         })
-        contentHolder.addView(homeSectionTiles(d))
         // HEALTH-RECOVERY H4b — first thing under the title, and ONLY when the
         // keyboard actually degraded in the last 48 hours. Null on every ordinary
         // launch, so a happy user's home screen is byte-for-byte what it was.
@@ -935,6 +940,7 @@ class SettingsActivity : Activity() {
     /** Show a section; when [anchor] names a group header, scroll to it and flash it. */
     private fun showSection(id: String, anchor: String?) {
         currentSection = id
+        sectionStrip?.visibility = View.GONE
         val d = density
         val sv = contentHolder.parent as? ScrollView
         val savedY = if (keepScrollOnce) sv?.scrollY ?: 0 else 0
@@ -4066,7 +4072,8 @@ class SettingsActivity : Activity() {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; isClickable = true
                 background = GradientDrawable().apply {
                     cornerRadius = 16*d; setColor(if (sel) SEGSEL else SEG)
-                    setStroke(((if (sel) 1.8f else 1f)*d).toInt().coerceAtLeast(1),
+                    // Same stroke width and typeface selected or not; only colours change, so the tiles never shift.
+                    setStroke((1.5f*d).toInt().coerceAtLeast(1),
                         if (sel) ACCENT else Color.parseColor("#2A2738"))
                 }
                 setPadding((18*d).toInt(), (16*d).toInt(), (18*d).toInt(), (16*d).toInt())
@@ -4076,7 +4083,7 @@ class SettingsActivity : Activity() {
             }
             col.addView(TextView(this).apply {
                 text = label; textSize = 14f; gravity = Gravity.CENTER
-                setTypeface(typeface, if (sel) Typeface.BOLD else Typeface.NORMAL)
+                setTypeface(typeface, Typeface.NORMAL)
                 setTextColor(if (sel) FG else Color.parseColor("#C9C4E6"))
             })
             col.setOnClickListener {

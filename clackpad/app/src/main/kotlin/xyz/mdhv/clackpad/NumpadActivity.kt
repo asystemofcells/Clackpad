@@ -69,6 +69,8 @@ class NumpadActivity : Activity() {
         bar.addView(ui.sectionTitle(this, getString(R.string.numpad_title)).apply { maxLines = 1 },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // The section tabs are always the first thing under the status bar, the same on all six screens.
+        root.addView(SectionTabs.build(this, SectionTabs.Section.NUMPAD, ui.FG, ui.ACCENT, ui.SUB), 0)
 
         // the live preview, docked: the real keypad at the full window width, exactly as the keyboard shows it
         val dock = LinearLayout(this).apply {
@@ -142,7 +144,6 @@ class NumpadActivity : Activity() {
     private fun render() {
         content.removeAllViews()
         refreshers.clear()
-        content.addView(SectionTabs.build(this, SectionTabs.Section.NUMPAD, ui.FG, ui.ACCENT, ui.SUB, onSelectedClick = { scroll.smoothScrollTo(0, 0) }))
 
         carGroup(getString(R.string.numpad_use_for), "scope", 3, listOf(
             Seg(NumpadOptions.SCOPE_PAYMENT, getString(R.string.numpad_scope_payment)),

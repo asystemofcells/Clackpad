@@ -126,7 +126,8 @@ class AnalyticsActivity : Activity() {
         exportButton = textButton(getString(R.string.s_export), getString(R.string.an_export_desc)) { showExportDialog() }.apply { tag = TAG_EXPORT }
         header.addView(exportButton)
         root.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        root.addView(SectionTabs.build(this, SectionTabs.Section.ANALYTICS, FG))
+        // The section tabs are always the first thing under the status bar, the same on all six screens.
+        root.addView(SectionTabs.build(this, SectionTabs.Section.ANALYTICS, FG), 0)
 
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16f), dp(6f), dp(16f), dp(28f)) }
         scroll = ScrollView(this).apply { isFillViewport = false }

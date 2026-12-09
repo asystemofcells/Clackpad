@@ -162,7 +162,8 @@ class NotesActivity : Activity() {
         header.addView(configButton, LinearLayout.LayoutParams((48 * d).toInt(), (48 * d).toInt()))
         header.addView(iconButton(Icon.MORE, getString(R.string.s_more_options)) { showMoreMenu() }, LinearLayout.LayoutParams((48 * d).toInt(), (48 * d).toInt()))
         root.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        root.addView(SectionTabs.build(this, SectionTabs.Section.NOTES, FG))
+        // The section tabs are always the first thing under the status bar, the same on all six screens.
+        root.addView(SectionTabs.build(this, SectionTabs.Section.NOTES, FG), 0)
 
         // ── the one view switcher (rebuilt when the view changes, so the selected segment follows) ──
         switcherSlot = FrameLayout(this).apply { setPadding((14 * d).toInt(), 0, (14 * d).toInt(), (4 * d).toInt()) }
@@ -232,7 +233,7 @@ class NotesActivity : Activity() {
         applyView()
         if (savedInstanceState == null && savedView(this) == NotesView.GRAPH) openGraph()
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
             insets
