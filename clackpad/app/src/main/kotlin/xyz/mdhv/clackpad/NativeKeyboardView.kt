@@ -439,6 +439,12 @@ interface NativeKeyboardListener {
     fun onGlide(visited: List<String>, path: List<GlidePoint>, centers: Map<Char, GlidePoint>, keyWidth: Double, capsOn: Boolean, capsLocked: Boolean) =
         onGlide(visited, path, centers, keyWidth, capsOn)
 
+    /** glide-wire — what both boards call: the whole [GlideStroke] (sample times and letter-key sizes beside the
+     *  path), for [GlideBeamDecoder]. The default hands the six-argument form on, so a listener that only knows
+     *  [onGlide] keeps working. */
+    fun onGlideStroke(stroke: GlideStroke, capsOn: Boolean, capsLocked: Boolean) =
+        onGlide(stroke.visited, stroke.path, stroke.centers, stroke.keyWidth, capsOn, capsLocked)
+
     /** typing-1/item G glide twin of [onPendingChoiceTap] — a chip in the
      *  up-to-4-candidate glide-alternatives row was tapped; [word] is the
      *  candidate the view showed on that chip (already resolved through
@@ -1157,6 +1163,10 @@ class NativeKeyboardView @JvmOverloads constructor(
     private var glidePointerId = -1
     private val glideVisited = mutableListOf<String>()
     private val glidePath = mutableListOf<GlidePoint>()
+    /** glide-wire — the event time (ms) of each [glidePath] point, in step with it; [glideSampleTime] is the time of
+     *  the sample being handled (set from the MotionEvent before each [glideSample] / arm). */
+    private val glideTimes = GlideTimeLog()
+    private var glideSampleTime = 0L
     /** The live comet trail, DESIGN units — null clears it. Public per the
      *  interfaces spec so a render test can drive it directly without
      *  simulating real touch events. */
@@ -2228,7 +2238,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         spacePull.onCancel()
         if (spacePointerId >= 0) { spaceBarFx.onRelease(); spacePointerId = -1 }
         glidePointerId = -1
-        glideVisited.clear(); glidePath.clear(); setGlideTrail(null)
+        glideVisited.clear(); glidePath.clear(); glideTimes.clear(); setGlideTrail(null)
         // round-5/item1 — a query belongs to the field it was opened over: the
         // emoji it would insert, or the word it would define, is about that
         // field's text. A new field invalidates it outright, exactly like the
@@ -3124,7 +3134,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         // finger lifts inside a search — same reset ACTION_CANCEL does.
         glidePointerId = -1
         glideVisited.clear()
-        glidePath.clear()
+        glidePath.clear(); glideTimes.clear()
         setGlideTrail(null)
         searchKind = kind
         searchPlaceholder = placeholder
@@ -5279,7 +5289,7 @@ class NativeKeyboardView @JvmOverloads constructor(
      */
     private fun glideSample(xd: Float, yd: Float) {
         val prev = glidePath.lastOrNull()
-        if (glidePath.size < GLIDE_MAX_SAMPLES) glidePath.add(GlidePoint(xd.toDouble(), yd.toDouble()))
+        if (glidePath.size < GLIDE_MAX_SAMPLES) { glidePath.add(GlidePoint(xd.toDouble(), yd.toDouble())); glideTimes.add(glideSampleTime) }
         if (prev == null) { noteGlideVisit(xd, yd); return }
         val dx = xd - prev.x.toFloat()
         val dy = yd - prev.y.toFloat()
@@ -5484,6 +5494,7 @@ class NativeKeyboardView @JvmOverloads constructor(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        glideSampleTime = event.eventTime
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val pi = event.actionIndex
@@ -5596,11 +5607,13 @@ class NativeKeyboardView @JvmOverloads constructor(
                         // most of a fast stroke on the floor — on a 120 Hz
                         // digitiser feeding a 60 Hz view, half of it.
                         for (h in 0 until event.historySize) {
+                            glideSampleTime = event.getHistoricalEventTime(h)
                             glideSample(
                                 toDesignX(event.getHistoricalX(gpi, h)),
                                 toDesignY(event.getHistoricalY(gpi, h)),
                             )
                         }
+                        glideSampleTime = event.eventTime
                         glideSample(toDesignX(event.getX(gpi)), toDesignY(event.getY(gpi)))
                         // round-10/item9 — was `setGlideTrail(glidePath.map {
                         // PointF(...) })`; see [refreshGlideTrailFromPath]'s doc.
@@ -5756,7 +5769,7 @@ class NativeKeyboardView @JvmOverloads constructor(
                 // A flick up from the key under a fret word inserts that word instead of typing the letter.
                 val fretFlick = id == fretFlickId && fretFlickFired(uxd, uyd)
                 if (fretFlick && id == glidePointerId) {
-                    setGlideTrail(null); glidePointerId = -1; glideVisited.clear(); glidePath.clear()
+                    setGlideTrail(null); glidePointerId = -1; glideVisited.clear(); glidePath.clear(); glideTimes.clear()
                 }
                 if (id == glidePointerId) glideSample(uxd, uyd)
                 // item3c — captured BEFORE tryFireGlide() (which unconditionally
@@ -5839,7 +5852,7 @@ class NativeKeyboardView @JvmOverloads constructor(
                 // the NEXT glide's data.
                 glidePointerId = -1
                 glideVisited.clear()
-                glidePath.clear()
+                glidePath.clear(); glideTimes.clear()
                 setGlideTrail(null)
                 pressedSugg = -1
                 pressedPrimaryChip = false
@@ -6280,6 +6293,7 @@ class NativeKeyboardView @JvmOverloads constructor(
             glidePointerId = pointerId
             glideVisited.clear(); glideVisited.add(baseChar(k))
             glidePath.clear(); glidePath.add(GlidePoint(x.toDouble(), y.toDouble()))
+            glideTimes.clear(); glideTimes.add(glideSampleTime)
             if (!reducedMotion) setGlideTrail(listOf(PointF(x, y)))
         }
     }
@@ -6304,6 +6318,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         glidePointerId = pointerId
         glideVisited.clear(); glideVisited.add(label)
         glidePath.clear(); glidePath.add(GlidePoint(x.toDouble(), y.toDouble()))
+        glideTimes.clear(); glideTimes.add(glideSampleTime)
         if (!reducedMotion) setGlideTrail(listOf(PointF(x, y)))
     }
 
@@ -6763,10 +6778,11 @@ class NativeKeyboardView @JvmOverloads constructor(
     private fun tryFireGlide(): Boolean {
         val visited = glideVisited.toList()
         val path = glidePath.toList()
+        val times = glideTimes.relative(path.size)
         setGlideTrail(null)
         glidePointerId = -1
         glideVisited.clear()
-        glidePath.clear()
+        glidePath.clear(); glideTimes.clear()
         // round-5/item1 — belt-and-braces with the arm-site gate in
         // [onKeyDown]/[armGlideFromGapDown]: a glide has exactly one outcome
         // (commit a decoded word into the FIELD) and that is forbidden while
@@ -6778,14 +6794,17 @@ class NativeKeyboardView @JvmOverloads constructor(
         if (visited.size < 2 || path.size < 2) return false
         var len = 0.0
         for (i in 1 until path.size) len += hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y)
-        val keyW = geometry.keyW.toDouble()
+        // glide-wire — the width of a LETTER key on this layout: geometry.keyW on the standard rows, but a custom
+        // grid's column width or the lattice's own pitch otherwise (keyW alone mis-scaled the decoder there).
+        val sizes = letterKeySizes()
+        val keyW = GlideStroke.letterKeyWidth(sizes.values, geometry.keyW.toDouble())
         if (!(len >= keyW * 0.9 || visited.size >= 3)) return false
         // glide-commit-cap-and-feedback — keyboard.html:14856's cap decision
         // is `shiftOn||capsLock||...`; SHIFT_ON and SHIFT_LOCKED are this
         // view's equivalents of those two, so this is the live half of that
         // OR the engine has no shift state of its own to read.
         val capsOn = shiftState != SHIFT_OFF
-        listener?.onGlide(visited, path, letterKeyCenters(), keyW, capsOn, shiftState == SHIFT_LOCKED)
+        listener?.onGlideStroke(GlideStroke(visited, path, times, letterKeyCenters(), keyW, sizes), capsOn, shiftState == SHIFT_LOCKED)
         // A one-shot shift is spent by a glide commit exactly like any other
         // character commit (see [commit]'s own "A one-shot shift is spent by
         // ANY character this produces" note, just above its own identical
@@ -6806,6 +6825,17 @@ class NativeKeyboardView @JvmOverloads constructor(
             if (k.kind != PortraitKeyPlan.Kind.LETTER) continue
             val c = baseChar(k).firstOrNull() ?: continue
             if (!m.containsKey(c)) m[c] = GlidePoint((k.x + k.w / 2).toDouble(), (k.y + k.h / 2).toDouble())
+        }
+        return m
+    }
+
+    /** glide-wire — the size of every key [letterKeyCenters] lists, same keys, same order, DESIGN units. */
+    private fun letterKeySizes(): Map<Char, GlideKeySize> {
+        val m = LinkedHashMap<Char, GlideKeySize>()
+        for (k in keys) {
+            if (k.kind != PortraitKeyPlan.Kind.LETTER) continue
+            val c = baseChar(k).firstOrNull() ?: continue
+            if (!m.containsKey(c)) m[c] = GlideKeySize(k.w.toDouble(), k.h.toDouble())
         }
         return m
     }

@@ -5545,6 +5545,9 @@ class HorizKeebService : InputMethodService() {
         override fun onGlide(visited: List<String>, path: List<GlidePoint>, centers: Map<Char, GlidePoint>, keyWidth: Double, capsOn: Boolean, capsLocked: Boolean) {
             engine().onGlide(visited, path, centers, keyWidth, capsOn, capsLocked)
         }
+        override fun onGlideStroke(stroke: GlideStroke, capsOn: Boolean, capsLocked: Boolean) {
+            engine().onGlideStroke(stroke, capsOn, capsLocked)
+        }
         // typing-1/item G glide twin of onPendingChoiceTap.
         override fun onGlideAlternativeTap(word: String) {
             engine().onGlideAlternativeTap(word)

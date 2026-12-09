@@ -346,10 +346,30 @@ Per-item files for B are in `scripts/glide_bench/beam/`.
 - **Endpoint slips at high noise.** me -> new, is -> i'd, in -> i'm. The first or last letter landed a full key away. The alternatives the user wanted are usually in the top 3.
 - **Dict-only and junk short words.** These are capped by the hygiene gate and the LM prior, by design.
 
+### Production wiring: (W) the wired path
+
+`NativeTypingEngine.onGlideStroke` decodes with `GlideBeamDecoder` by default:
+
+- Both boards (portrait, katli and landscape) call `NativeKeyboardListener.onGlideStroke` with a `GlideStroke`. It holds the path, one MotionEvent time per path point (history included, relative to the first sample), every letter key's size and a LETTER key's width. Before, portrait passed `geometry.keyW` even on a custom grid, and landscape passed the first key of any kind. The old `onGlide` methods still fire through the interface defaults.
+- The engine reads the text before the caret on the main thread, and turns it into n-gram context with `NgramModel.contextOf` on the suggestion thread.
+- `GlideLexicon.forList` caches the lexicon by dictionary identity. It is built at the end of a suggestion task, after that task's words are posted, so neither the strip nor the first glide waits for it.
+- `GlideDecodeRouter` falls back to the legacy `GlideDecoder` when the beam decoder throws or finds nothing.
+- The `glide_legacy_decoder` boolean pref (no Settings row) forces the legacy decoder.
+
+Bench decoder `W` is that production path, end to end. Each item's stroke goes through the real view capture. The view's own `GlideStroke`, with its event times, goes into a real `NativeTypingEngine` whose field holds the item's context text. The ranked list is the committed word followed by the alternatives ribbon. On the test split at 1.0x:
+
+- W gives the same top-1, top-3, top-4 and MRR as B on all 2000 items: pooled 78.0 / 88.6 / 90.1, natural 94.0 / 98.3.
+- B itself matches the step-2 record (`scripts/glide_bench/beam/B-beam-noise1.0.per_item.jsonl.gz`) on all 2000 items.
+- The engine never fell back to the legacy decoder (0 of 2240 decodes, warm-up included).
+- Only the recall column differs, because the engine keeps just the four words it shows.
+- Latency through the engine: p50 1.03 ms, p95 2.28 ms.
+
+The smoke test asserts the same thing on its 40 items: W's ranks equal B's, item by item, with no fallback.
+
 ### How to run B and the tuner
 
 ```
-GLIDE_BENCH=1 GLIDE_BENCH_DECODERS=A,B <runner> xyz.mdhv.clackpad.GlideBenchTest   # B0 = B without context
+GLIDE_BENCH=1 GLIDE_BENCH_DECODERS=A,B <runner> xyz.mdhv.clackpad.GlideBenchTest   # B0 = B without context, W = the wired engine path
 #   GLIDE_BENCH_SPLIT=test|dev      (default test; tune on dev only)
 #   GLIDE_BEAM_PARAMS="wLm=1.1,sx=0.4"   override any GlideBeamDecoder.Params field
 GLIDE_TUNE=1 GLIDE_TUNE_SPEC="wLm:0.9|1.1;sx:0.32|0.4" <runner> xyz.mdhv.clackpad.GlideBenchTest

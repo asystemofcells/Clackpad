@@ -42,6 +42,9 @@ class GlideBenchInput(
     val keyWidth: Double,
     val contextText: String,
     val contextIds: IntArray?,
+    /** What the view handed [NativeKeyboardListener.onGlideStroke] (its own event times and key sizes), for the
+     *  wired decoder; null in inputs built by hand. */
+    val stroke: GlideStroke? = null,
 )
 
 /** The decoder under test. [decode] is what would be committed and shown (ranked, best first);
@@ -92,6 +95,64 @@ class BeamGlideBenchDecoder(
             if (useContext) input.contextIds else null, maxOut)
     override fun decode(input: GlideBenchInput): List<String> = scored(input, 4).map { it.word }
     override fun candidates(input: GlideBenchInput): List<String> = scored(input, 100_000).map { it.word }
+}
+
+/**
+ * (W): the WIRED production path. The stroke the view handed [NativeKeyboardListener.onGlideStroke] (the view's own
+ * MotionEvent times and letter-key sizes) goes into a real [NativeTypingEngine.onGlideStroke] whose field holds the
+ * item's context text; the engine reads the context, decodes through [GlideDecodeRouter] and commits. The ranked list
+ * is the committed word followed by the rest of the alternatives ribbon it armed. It should match (B) item for item,
+ * except where the beam finds nothing and the engine falls back to the legacy decoder ([fallbacks]). [candidates]
+ * is the same four (the engine keeps no longer list), so the recall column is not comparable with (B)'s.
+ */
+class WiredGlideBenchDecoder(context: Context) : GlideBenchDecoder {
+    override val name = "W-wired"
+    private class Host : EngineHost {
+        val field = StringBuilder()
+        override fun textBeforeCursor(n: Int): String = field.toString().takeLast(n)
+        override fun textAfterCursor(n: Int): String = ""
+        override fun apply(ops: List<EditOp>) {
+            for (op in ops) when (op) {
+                is EditOp.Replace -> {
+                    if (op.before > 0) field.setLength((field.length - op.before).coerceAtLeast(0))
+                    field.append(op.text)
+                }
+                is EditOp.Commit -> field.append(op.text)
+                is EditOp.DeleteAround -> field.setLength((field.length - op.before).coerceAtLeast(0))
+                is EditOp.MoveCursor -> {}
+            }
+        }
+        override fun setPendingChoice(c: NativeKeyboardView.PendingChoice?) {}
+        override fun setGlideAlternatives(g: NativeKeyboardView.GlideAlternatives?) {}
+        override fun setWordState(prefix: String, tail: String) {}
+        override fun setSuggestions(words: List<String>) {}
+        override fun flash(msg: String) {}
+        override fun feedback(type: String) {}
+        override fun speak(text: String) {}
+        override fun addNeverCorrectWord(w: String) {}
+        override fun background(block: () -> Unit) = block()
+        override fun main(block: () -> Unit) = block()
+    }
+    private val host = Host()
+    private val engine = NativeTypingEngine(context, host)
+    var fallbacks = 0
+        private set
+    var decodes = 0
+        private set
+
+    override fun decode(input: GlideBenchInput): List<String> {
+        val st = input.stroke ?: return emptyList()
+        host.field.setLength(0)
+        host.field.append(input.contextText)
+        val start = host.field.length
+        engine.onGlideStroke(st)
+        decodes++
+        if (engine.lastGlideSourceForTest() == "legacy") fallbacks++
+        val committed = host.field.substring(start).trim().lowercase()
+        if (committed.isEmpty()) return emptyList()
+        val alts = engine.glideAlternatives?.cands?.map { it.lowercase() }
+        return if (alts != null && alts.firstOrNull() == committed) alts else listOf(committed)
+    }
 }
 
 /** One benchmark item: a target word with its LM context and the seeds that make its trace. */
@@ -383,7 +444,12 @@ class GlideBenchBoard private constructor(val view: NativeKeyboardView, private 
         var path: List<GlidePoint> = emptyList()
         var centers: Map<Char, GlidePoint> = emptyMap()
         var keyWidth = 0.0
+        var stroke: GlideStroke? = null
         var glides = 0
+        override fun onGlideStroke(stroke: GlideStroke, capsOn: Boolean, capsLocked: Boolean) {
+            this.stroke = stroke
+            super.onGlideStroke(stroke, capsOn, capsLocked)
+        }
         override fun onChar(ch: String) {}
         override fun onBackspace() {}
         override fun onEnter() {}
@@ -435,13 +501,17 @@ class GlideBenchBoard private constructor(val view: NativeKeyboardView, private 
     }
 
     /** What the view handed onGlide for one stroke, or null when no glide fired. */
-    class Captured(val visited: List<String>, val path: List<GlidePoint>, val times: LongArray, val centers: Map<Char, GlidePoint>, val keyWidth: Double)
+    class Captured(
+        val visited: List<String>, val path: List<GlidePoint>, val times: LongArray, val centers: Map<Char, GlidePoint>, val keyWidth: Double,
+        val stroke: GlideStroke? = null,
+    )
 
     /** Play [t] into the view: ACTION_DOWN at the first sample, the middle samples batched into one
      *  ACTION_MOVE per 60 Hz frame (earlier samples of a frame as HISTORY, which is how Android
      *  delivers a fast digitiser), and ACTION_UP at the last sample. */
     fun capture(t: GlideTraceSynth.Trace): Captured? {
         rec.glides = 0
+        rec.stroke = null
         val down = clock
         clock += t.durationMs + 1000
         val n = t.size
@@ -466,7 +536,7 @@ class GlideBenchBoard private constructor(val view: NativeKeyboardView, private 
         if (rec.glides != 1) return null
         val path = rec.path
         val times = if (path.size == n) t.t.copyOf() else LongArray(path.size) { (t.durationMs * it / max(1, path.size - 1)) }
-        return Captured(rec.visited, path, times, rec.centers, rec.keyWidth)
+        return Captured(rec.visited, path, times, rec.centers, rec.keyWidth, rec.stroke)
     }
 
     companion object {
@@ -506,7 +576,7 @@ class GlideBenchRunner(private val board: GlideBenchBoard, private val corpus: G
         ys = DoubleArray(cap.path.size) { cap.path[it].y },
         times = cap.times,
         visited = cap.visited, path = cap.path, centers = cap.centers, keyWidth = cap.keyWidth,
-        contextText = item.contextText, contextIds = corpus.contextIds(item.contextText),
+        contextText = item.contextText, contextIds = corpus.contextIds(item.contextText), stroke = cap.stroke,
     )
 
     /** One item's stroke, synthesised and captured once, so several decoders (or tuning configurations) can be

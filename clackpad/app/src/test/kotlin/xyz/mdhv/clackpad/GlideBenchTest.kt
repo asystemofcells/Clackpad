@@ -27,6 +27,8 @@ import java.util.Locale
  *      - `glide.bench.noise` / `GLIDE_BENCH_NOISE`: comma list, default "1.0,0.8,1.3"
  *      - `glide.bench.out` / `GLIDE_BENCH_OUT`: output directory, default build/glide-bench
  *      - `glide.bench.scale` / `GLIDE_BENCH_SCALE`: multiplies the set sizes, default 1.0
+ *      - `glide.bench.decoders` / `GLIDE_BENCH_DECODERS`: comma list of A (legacy), B (beam), B0 (beam without
+ *        context), W (the wired production path through [NativeTypingEngine.onGlideStroke]), default "A,B"
  *    For example, from the app module: `JAVA_TOOL_OPTIONS=-Dglide.bench=1 <JUnit runner> GlideBenchTest`.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -96,11 +98,20 @@ class GlideBenchTest {
         // the beam decoder on the same strokes: a floor well above the legacy one
         val beam = BeamGlideBenchDecoder(s.lexicon)
         val bClean = GlideBenchReport.agg(s.runner.run(items, beam, 0.0))
-        val b = GlideBenchReport.agg(s.runner.run(items, beam, 1.0))
+        val bRs = s.runner.run(items, beam, 1.0)
+        val b = GlideBenchReport.agg(bRs)
         println(String.format(Locale.ROOT, "glide-bench smoke, beam: clean top-1 %.3f, noisy top-1 %.3f top-4 %.3f", bClean.top1, b.top1, b.top4))
         assertTrue("beam clean-stroke top-1 floor (${bClean.top1})", bClean.top1 >= 0.9)
         assertTrue("beam noisy top-1 floor (${b.top1})", b.top1 >= 0.75)
         assertTrue("beam beats legacy on noisy top-1 (${b.top1} vs ${a.top1})", b.top1 > a.top1)
+
+        // glide-wire: the same strokes through the production path (view stroke with its own event times ->
+        // NativeTypingEngine.onGlideStroke -> commit) rank exactly what the beam decoder ranks
+        val wired = WiredGlideBenchDecoder(RuntimeEnvironment.getApplication())
+        val wRs = s.runner.run(items, wired, 1.0)
+        assertEquals("the wired path never fell back to the legacy decoder here", 0, wired.fallbacks)
+        assertEquals("wired top-1 equals the beam decoder's, item by item", bRs.map { it.top1 }, wRs.map { it.top1 })
+        assertEquals("wired ranks equal the beam decoder's, item by item", bRs.map { it.rank }, wRs.map { it.rank })
     }
 
     /** The bench item list of a split at a scale. The DEV split also takes the NEXT 100 ambiguous pairs
@@ -272,7 +283,8 @@ class GlideBenchTest {
                 "A" -> s.legacy
                 "B" -> BeamGlideBenchDecoder(s.lexicon, beamParams())
                 "B0" -> BeamGlideBenchDecoder(s.lexicon, beamParams(), useContext = false, name = "B-beam-noctx")
-                else -> error("unknown decoder '$w' (A | B | B0)")
+                "W" -> WiredGlideBenchDecoder(RuntimeEnvironment.getApplication())
+                else -> error("unknown decoder '$w' (A | B | B0 | W)")
             }
         }
         println("glide-bench: split $split, decoders " + decoders.joinToString { it.name })
@@ -284,6 +296,7 @@ class GlideBenchTest {
             GlideBenchReport.write(out, d.name, noise, rs, md)
             println(md)
             println(String.format(Locale.ROOT, "glide-bench: %s @ %.1f took %.1f s", d.name, noise, (System.nanoTime() - t1) / 1e9))
+            if (d is WiredGlideBenchDecoder) println("glide-bench: wired path: ${d.fallbacks} legacy fallbacks in ${d.decodes} decodes so far")
             // a few misses, for eyeballing
             println("glide-bench: sample top-1 misses: " + rs.filter { it.captured && it.rank != 1 }.take(30)
                 .joinToString(", ") { "${it.item.word}->${it.top1}" })

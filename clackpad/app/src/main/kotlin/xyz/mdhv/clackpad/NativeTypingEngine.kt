@@ -206,6 +206,8 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
 
     // ── config mirror (KbConfig-backed prefs read by [applyPrefs]) ─────────
     var autocorrectOn: Boolean = true; private set
+    /** glide-wire — `glide_legacy_decoder`: decode glides with the legacy [GlideDecoder] instead of [GlideBeamDecoder]. */
+    var glideLegacyDecoder: Boolean = false; private set
     var acStrength: String = "balanced"; private set
     var dictPacks: String = ""; private set
     var userWords: String = ""; private set
@@ -473,6 +475,8 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         autoPairOn = p.getBoolean("auto_pair", true)
         speechEcho = p.getString("speech_echo", "off") ?: "off"
         swipeAcross = p.getString("swipe_across", "glide") ?: "glide"
+        // glide-wire — a hidden escape hatch back to the keyboard.html-parity decoder (no Settings row).
+        glideLegacyDecoder = p.getBoolean("glide_legacy_decoder", false)
         lang2 = p.getString("lang2", "off") ?: "off"
         // typing-2/item D — CFG.vernacular/CFG.vernPairs (KbConfig.kt:426,430).
         vern.enabled = p.getBoolean("vernacular_on", true)
@@ -1603,6 +1607,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
             // RemoteAi) must never hold up or replace the strip the user is
             // already looking at; see EngineHost.aiPredict's own doc.
             host.main { onResult(cased) }
+            warmGlideLexicon()
             if (!aiOn) return@background
             // EngineHost.textBeforeCursor's own "main thread only" IPC
             // contract applies here too — [EngineHost.aiPredict] typically
@@ -1846,22 +1851,68 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
     fun onGlide(
         visited: List<String>, path: List<GlidePoint>, centers: Map<Char, GlidePoint>, keyWidth: Double, capsOn: Boolean = false,
         capsLocked: Boolean = false,
-    ) {
+    ) = onGlideStroke(GlideStroke(visited, path, null, centers, keyWidth), capsOn, capsLocked)
+
+    /**
+     * glide-wire — main thread. The production decode: [GlideBeamDecoder] over the shared [GlideLexicon] (built
+     * once per dictionary identity, off the main thread, see [glideLexicon]) with the n-gram context of the text
+     * before the caret, read here on the main thread like [candidates] does. The legacy [GlideDecoder] runs
+     * instead when `glide_legacy_decoder` is set, and as the fallback when the beam decoder throws or finds
+     * nothing ([GlideDecodeRouter]).
+     */
+    fun onGlideStroke(stroke: GlideStroke, capsOn: Boolean = false, capsLocked: Boolean = false) {
         val myEpoch = epoch
+        val legacyOnly = glideLegacyDecoder
+        val before = if (legacyOnly) "" else host.textBeforeCursor(CONTEXT_READ)
+        val atFieldStart = before.length < CONTEXT_READ
         host.background {
             ensureEngine()
             val active = autocorrect.activeWords()
-            val tables = glideTablesFor(active)
-            val decoder = GlideDecoder(GlideKeyCenters { centers })
-            decoder.keyWidth = keyWidth
-            decoder.activeWords = active
-            decoder.baseWords = active
-            decoder.wordIndex = tables.index
-            decoder.wordRank = tables.rank
-            val cands = runCatching { decoder.decode(visited, path) }.getOrDefault(emptyList())
+            val lexicon = if (legacyOnly) null else runCatching { glideLexicon() }.getOrNull()
+            val ctxIds = lexicon?.model?.let { m -> runCatching { m.contextOf(before, atFieldStart) }.getOrNull() }
+            val cands = glideRouter.decode(stroke, lexicon, ctxIds, legacyOnly) { st -> legacyGlideDecode(st, active) }
             val best = cands.firstOrNull() ?: return@background
             host.main { commitGlide(myEpoch, best, capsOn, cands, capsLocked) }
         }
+    }
+
+    /** The legacy [GlideDecoder], configured as it always was (fresh per stroke, cached tables, no context). */
+    private fun legacyGlideDecode(stroke: GlideStroke, active: List<String>): List<String> {
+        val tables = glideTablesFor(active)
+        val centers = stroke.centers
+        val decoder = GlideDecoder(GlideKeyCenters { centers })
+        decoder.keyWidth = stroke.keyWidth
+        decoder.activeWords = active
+        decoder.baseWords = active
+        decoder.wordIndex = tables.index
+        decoder.wordRank = tables.rank
+        return decoder.decode(stroke.visited, stroke.path)
+    }
+
+    private val glideRouter = GlideDecodeRouter()
+
+    /** glide-wire — which decoder produced the last glide's words ("beam", "legacy" or "none"). Tests only. */
+    internal fun lastGlideSourceForTest(): String = glideRouter.lastSource
+
+    /**
+     * glide-wire — background thread only. The [GlideLexicon] for the current [Autocorrect.activeWords] (base
+     * dictionary first, then user words, vernacular and packs, which the lexicon treats as personal) and the
+     * shipped n-gram model. [GlideLexicon.forList] caches it by the list's identity, so this is a field read
+     * on every stroke after the first; [warmGlideLexicon] builds it at the end of a suggestion task after each
+     * dictionary change, so the first glide does not pay for it either.
+     */
+    private fun glideLexicon(): GlideLexicon {
+        val active = autocorrect.activeWords()
+        return GlideLexicon.forList(active, autocorrect.baseWords.size.coerceAtMost(active.size), NativeSuggest.ngramModel(ctx))
+    }
+
+    /** glide-wire — background thread. Builds the glide lexicon ahead of the first glide: called at the end of a
+     *  suggestion task, AFTER its words were posted, so the build (once per dictionary change; a field read
+     *  otherwise) never holds up the strip, and the first glide after a dictionary change does not pay for it.
+     *  Glide only. */
+    private fun warmGlideLexicon() {
+        if (swipeAcross != "glide" || glideLegacyDecoder) return
+        runCatching { glideLexicon() }
     }
 
     /** glide-candidate-hygiene — the two whole-dictionary tables
