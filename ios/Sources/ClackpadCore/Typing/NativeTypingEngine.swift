@@ -1037,6 +1037,9 @@ public final class NativeTypingEngine {
         analyticsSuggestionPicked(word, typedPrefixLen: before)
     }
 
+    /// The name the controller calls (typing-api.md): same as `paste(_:)`.
+    public func smartPaste(_ text: String) { paste(text) }
+
     /// Paste through smart-paste clean-up (pref `smart_paste`, Ctrl+V / the clipboard tab).
     public func paste(_ text: String) {
         let t = SmartPasteText.clean(text, enabled: smartPasteOn)

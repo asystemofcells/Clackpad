@@ -462,4 +462,16 @@ enum DataText {
         return ns.length <= n ? s : ns.substring(to: n)
     }
     static func len(_ s: String) -> Int { (s as NSString).length }
+    /// Kotlin `CharSequence.split(Regex)`: every piece, empty ones included.
+    static func split(_ re: NSRegularExpression, _ s: String) -> [String] {
+        let ns = s as NSString
+        var out: [String] = []
+        var last = 0
+        for m in all(re, s) where m.range.length > 0 {
+            out.append(ns.substring(with: NSRange(location: last, length: m.range.location - last)))
+            last = m.range.location + m.range.length
+        }
+        out.append(ns.substring(from: last))
+        return out
+    }
 }

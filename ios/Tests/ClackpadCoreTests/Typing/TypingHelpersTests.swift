@@ -193,3 +193,52 @@ final class WordPrefixRulesTests: XCTestCase {
         XCTAssertEqual(WordPrefixRules.rightWordOf("lo there"), "lo")
     }
 }
+
+/// The inline calculator's evaluator (`SafeMathEval`, NativeTypingEngine.kt).
+final class SafeMathEvalTests: XCTestCase {
+    func testArithmetic() {
+        XCTAssertEqual(SafeMathEval.eval("2+2"), 4)
+        XCTAssertEqual(SafeMathEval.eval("2+3*4"), 14)
+        XCTAssertEqual(SafeMathEval.eval("(2+3)*4"), 20)
+        XCTAssertEqual(SafeMathEval.eval("10/4"), 2.5)
+        XCTAssertEqual(SafeMathEval.eval("-3+5"), 2)
+    }
+    func testRejectsJunk() {
+        XCTAssertNil(SafeMathEval.eval("2+"))
+        XCTAssertNil(SafeMathEval.eval("abc"))
+        XCTAssertNil(SafeMathEval.eval("(1+2"))
+    }
+}
+
+/// Swift-only: the board hands the engine raw touch points (the iOS board owns no decoder).
+final class BoardGlideEntryTests: TypingTestCase {
+    func testARawStrokeOverRealKeysCommitsAWord() {
+        let host = FakeHost()
+        let engine = NativeTypingEngine(resources: TypingTestCase.res, host: host)
+        engine.schedule = { _, _ in }
+        engine.onFieldStart(pkg: "", neverLearn: false, priv: false)
+        var centers: [String: BoardPoint] = [:]
+        for (r, (row, off)) in [("qwertyuiop", 0.0), ("asdfghjkl", 0.5), ("zxcvbnm", 1.5)].enumerated() {
+            for (i, ch) in row.enumerated() { centers[String(ch)] = BoardPoint((Double(i) + off) * 100 + 50, Double(r) * 140 + 70) }
+        }
+        var pts: [BoardPoint] = []
+        let route = "the".map { centers[String($0)]! }
+        for i in 0..<(route.count - 1) {
+            for s in 0..<12 {
+                let f = Double(s) / 12
+                pts.append(BoardPoint(route[i].x + (route[i + 1].x - route[i].x) * f, route[i].y + (route[i + 1].y - route[i].y) * f))
+            }
+        }
+        pts.append(route.last!)
+        XCTAssertTrue(engine.onGlide(points: pts, keyCenters: centers, keyWidth: 100))
+        XCTAssertEqual(host.field.lowercased(), "the ")
+        XCTAssertEqual(host.feedbacks.last, "swipe")
+    }
+    func testATapSizedStrokeIsNotAGlide() {
+        let host = FakeHost()
+        let engine = NativeTypingEngine(resources: TypingTestCase.res, host: host)
+        let centers = ["a": BoardPoint(50, 70), "s": BoardPoint(150, 70)]
+        XCTAssertFalse(engine.onGlide(points: [BoardPoint(50, 70), BoardPoint(55, 71)], keyCenters: centers, keyWidth: 100))
+        XCTAssertEqual(host.field, "")
+    }
+}
