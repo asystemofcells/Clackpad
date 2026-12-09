@@ -78,6 +78,22 @@ class LegacyGlideBenchDecoder(
         runCatching { make(input).scoreCandidates(input.visited, input.path).map { it.word } }.getOrDefault(emptyList())
 }
 
+/** (B): the new [GlideBeamDecoder] over the same word list, with the n-gram context unless [useContext] is
+ *  false. [decode] returns the four a ribbon shows; [candidates] every rescored final. */
+class BeamGlideBenchDecoder(
+    lex: GlideLexicon,
+    val params: GlideBeamDecoder.Params = GlideBeamDecoder.Params(),
+    private val useContext: Boolean = true,
+    override val name: String = "B-beam",
+) : GlideBenchDecoder {
+    private val dec = GlideBeamDecoder(lex, params)
+    fun scored(input: GlideBenchInput, maxOut: Int): List<GlideBeamDecoder.Scored> =
+        dec.decodeScored(input.xs, input.ys, input.times, input.xs.size, input.centers, input.keyWidth,
+            if (useContext) input.contextIds else null, maxOut)
+    override fun decode(input: GlideBenchInput): List<String> = scored(input, 4).map { it.word }
+    override fun candidates(input: GlideBenchInput): List<String> = scored(input, 100_000).map { it.word }
+}
+
 /** One benchmark item: a target word with its LM context and the seeds that make its trace. */
 class GlideBenchItem(
     val set: String,
@@ -307,42 +323,53 @@ class GlideBenchCorpus(
 object GlideBenchItems {
     const val USERS = 20
 
-    private fun item(c: GlideBenchCorpus, set: String, idx: Int, word: String, ctx: String, inCtx: Boolean) =
+    private fun item(c: GlideBenchCorpus, set: String, idx: Int, word: String, ctx: String, inCtx: Boolean, salt: Long) =
         GlideBenchItem(set, idx, word, c.freqBand(word), GlideBenchCorpus.lenBand(word), ctx, inCtx,
-            user = idx % USERS, traceSeed = GlideTraceSynth.seedOf(set.hashCode().toLong(), idx.toLong(), 77L))
+            user = idx % USERS, traceSeed = seed(salt, set.hashCode().toLong(), idx.toLong(), 77L))
+
+    /** Seed salt of a SPLIT: "test" (0: the seeds every committed number uses) or "dev" (disjoint draws from
+     *  the same distributions, for tuning; nothing is tuned on test). */
+    fun salt(split: String): Long = when (split) {
+        "test" -> 0L
+        "dev" -> 0xDE7L
+        else -> error("unknown split '$split' (test | dev)")
+    }
+
+    private fun seed(salt: Long, vararg parts: Long): Long =
+        if (salt == 0L) GlideTraceSynth.seedOf(*parts) else GlideTraceSynth.seedOf(*parts, salt)
 
     /** NATURAL: token-weighted by unigram probability over the model words; half the items are a
      *  follower of their own context ("in context"), half a context-free unigram draw. */
-    fun natural(c: GlideBenchCorpus, n: Int): List<GlideBenchItem> = (0 until n).map { i ->
-        val r = GlideTraceSynth.Rng(GlideTraceSynth.seedOf(1L, i.toLong()))
+    fun natural(c: GlideBenchCorpus, n: Int, salt: Long = 0L): List<GlideBenchItem> = (0 until n).map { i ->
+        val r = GlideTraceSynth.Rng(seed(salt, 1L, i.toLong()))
         val ctx = c.context(r)
         val f = if (r.chance(0.5)) c.follower(r, ctx) else null
-        item(c, "natural", i, f ?: c.drawNatural(r), ctx, f != null)
+        item(c, "natural", i, f ?: c.drawNatural(r), ctx, f != null, salt)
     }
 
     /** STRATIFIED: [perCell] items in each frequency band x length band cell (weighted by
      *  frequency within the cell), with a sampled context. */
-    fun stratified(c: GlideBenchCorpus, perCell: Int): List<GlideBenchItem> {
+    fun stratified(c: GlideBenchCorpus, perCell: Int, salt: Long = 0L): List<GlideBenchItem> {
         val out = ArrayList<GlideBenchItem>()
         var idx = 0
         for ((fi, fb) in GlideBenchCorpus.FREQ_BANDS.withIndex()) for ((li, lb) in GlideBenchCorpus.LEN_BANDS.withIndex()) {
             for (k in 0 until perCell) {
-                val r = GlideTraceSynth.Rng(GlideTraceSynth.seedOf(2L, fi.toLong(), li.toLong(), k.toLong()))
+                val r = GlideTraceSynth.Rng(seed(salt, 2L, fi.toLong(), li.toLong(), k.toLong()))
                 val ctx = c.context(r)
                 val w = c.drawCell(r, fb, lb) ?: continue
-                out.add(item(c, "stratified", idx++, w, ctx, false))
+                out.add(item(c, "stratified", idx++, w, ctx, false, salt))
             }
         }
         return out
     }
 
     /** AMBIGUOUS: both members of each mined pair, each with its own context. */
-    fun ambiguous(c: GlideBenchCorpus, pairs: List<Pair<String, String>>): List<GlideBenchItem> {
+    fun ambiguous(c: GlideBenchCorpus, pairs: List<Pair<String, String>>, salt: Long = 0L): List<GlideBenchItem> {
         val out = ArrayList<GlideBenchItem>()
         for ((pi, p) in pairs.withIndex()) for ((wi, w) in listOf(p.first, p.second).withIndex()) {
             val idx = pi * 2 + wi
-            val r = GlideTraceSynth.Rng(GlideTraceSynth.seedOf(3L, idx.toLong()))
-            out.add(item(c, "ambiguous", idx, w, c.context(r), false))
+            val r = GlideTraceSynth.Rng(seed(salt, 3L, idx.toLong()))
+            out.add(item(c, "ambiguous", idx, w, c.context(r), false, salt))
         }
         return out
     }
@@ -481,6 +508,35 @@ class GlideBenchRunner(private val board: GlideBenchBoard, private val corpus: G
         visited = cap.visited, path = cap.path, centers = cap.centers, keyWidth = cap.keyWidth,
         contextText = item.contextText, contextIds = corpus.contextIds(item.contextText),
     )
+
+    /** One item's stroke, synthesised and captured once, so several decoders (or tuning configurations) can be
+     *  scored on the identical input. [input] is null when the capture rejected the stroke. */
+    class Prepared(val item: GlideBenchItem, val trace: GlideTraceSynth.Trace, val input: GlideBenchInput?, val endsOk: Boolean)
+
+    fun prepare(items: List<GlideBenchItem>, noise: Double): List<Prepared> = items.map { item ->
+        val tr = GlideTraceSynth.synth(item.word, board.synthBoard, GlideTraceSynth.profile(item.user), item.traceSeed, noise)
+        val cap = board.capture(tr)
+        if (cap == null) Prepared(item, tr, null, false) else {
+            val s = item.stripped
+            Prepared(item, tr, input(cap, tr, item),
+                cap.visited.firstOrNull() == s.first().toString() && cap.visited.lastOrNull() == s.last().toString())
+        }
+    }
+
+    /** Decode prepared strokes; [withCandidates] false skips the full-list recall pass. */
+    fun score(prepared: List<Prepared>, decoder: GlideBenchDecoder, withCandidates: Boolean = true): List<GlideBenchResult> = prepared.map { p ->
+        val item = p.item
+        val tr = p.trace
+        val inp = p.input
+        if (inp == null) GlideBenchResult(item, false, false, 0, false, -1, null, tr.overshoot, tr.thinned, tr.doubleModes) else {
+            val t0 = System.nanoTime()
+            val out = decoder.decode(inp)
+            val ns = System.nanoTime() - t0
+            val rank = out.indexOfFirst { it.equals(item.word, ignoreCase = true) } + 1
+            val inCands = rank > 0 || (withCandidates && decoder.candidates(inp).any { it.equals(item.word, ignoreCase = true) })
+            GlideBenchResult(item, true, p.endsOk, rank, inCands, ns, out.firstOrNull(), tr.overshoot, tr.thinned, tr.doubleModes)
+        }
+    }
 
     fun runOne(item: GlideBenchItem, decoder: GlideBenchDecoder, noise: Double): GlideBenchResult {
         val tr = GlideTraceSynth.synth(item.word, board.synthBoard, GlideTraceSynth.profile(item.user), item.traceSeed, noise)

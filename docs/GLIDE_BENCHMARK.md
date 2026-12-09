@@ -6,7 +6,8 @@ This benchmark measures how accurately the keyboard turns a glide (swipe) stroke
   - `clackpad/app/src/test/kotlin/xyz/mdhv/clackpad/GlideTraceSynth.kt` (trace model)
   - `GlideBench.kt` (sampler, capture driver, decoder interface, metrics)
   - `GlideBenchTest.kt` (the runs)
-- Baseline per-item results: `scripts/glide_bench/baseline/`
+- The new decoder: `clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/GlideBeamDecoder.kt` (see "New decoder" below)
+- Baseline per-item results: `scripts/glide_bench/baseline/`; the new decoder's: `scripts/glide_bench/beam/`
 - Paired comparison: `scripts/glide_bench/compare.py`
 - Design background: the glide-sota brief, section 3.
 
@@ -211,3 +212,147 @@ The dict-only 2- and 3-letter cells are low by design. Those cells are mostly ju
 - The trace model follows the brief's parameters. Its absolute difficulty is a guess until the realism check against real swipe data is done. Treat comparisons between decoders on identical traces as the reliable signal, and absolute levels as indicative.
 - Only the portrait QWERTY board is measured. Landscape and Katli boards would reuse the same synthesiser through their own views.
 - Latency is measured on the JVM, not on a phone.
+
+## New decoder: (B) `GlideBeamDecoder`
+
+`clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/GlideBeamDecoder.kt` is a new, pure-JVM decoder beside `GlideDecoder`. `GlideDecoder` stays as the byte-for-byte keyboard.html port that `GlideDecoderTest` and `tests/glide-decode.test.js` pin, and neither file changed. Step 2 does not wire B into `NativeTypingEngine.onGlide`; that plumbing (timestamps, context ids, a pref switch) is step 3. Unit tests: `GlideBeamDecoderTest`.
+
+### How it works
+
+It follows section 2 of the glide-sota brief. Analytic Gaussian key likelihoods stand in for Gboard's LSTM frame posteriors, and the search is a lexicon-constrained token-passing beam with LM fusion, as in Gboard.
+
+1. **Preprocess.** The raw points are converted to key-width units and duplicates are dropped, keeping how long a finger was held. The path is resampled by arc length to T frames, about one per 0.25 kw, with 16 <= T <= 80. The decoder ignores `visited`: the start/end gate that capped (A) at its ends-ok rate is gone.
+   - With timestamps, a frame where the finger was held for at least 60 ms (and for more than 3x the stroke's pace) gets a DWELL cue.
+   - A small closed loop (the path comes back within 0.2 kw after 0.5-1.6 kw of arc) gets a LOOP cue.
+   - Both cues only cheapen a doubled letter. Timestamps are optional.
+2. **Tables.**
+   - EMISSION: `((dx/sx)^2 + (dy/sy)^2)/2` per frame and key.
+   - SEGMENT: the squared distance of each frame from the straight segment between two key centres, stored as prefix sums per key pair and built lazily for the pairs the search touches. The frames between two aligned letters therefore cost O(1).
+   - CHORD: the squared distance of the in-between frames from the line through the two aligned frames, O(1) from moment prefix sums. Unlike SEGMENT, a user's systematic offset costs nothing here. It measures the turns the word does not explain.
+3. **Search.** A prefix trie over the glide forms of the word list (apostrophes and hyphens stripped; each terminal lists its surface words, so its/it's share a node). `GlideLexicon` builds it once per word-list identity (`GlideLexicon.forList`).
+   - A token is (node, frame of its last letter, cost). Extending it aligns the next letter to the best two local minima of segment + chord + emission cost within a window that grows with the key distance.
+   - A doubled letter may also take the same frame, for `dblCost`, minus `dblCue` times the dwell or loop cue there.
+   - Each depth keeps the best 600 tokens, ranked by cost plus the subtree's best unigram prior (LM look-ahead). Duplicate (node, frame) tokens merge, and ideal-length bounds prune as the trie descends.
+   - A terminal token becomes a FINAL. The frames after its last letter are charged as distance to that key, capped per frame, so an overshoot or hook is not evidence against the word.
+4. **Rescore** the best 80 finals per surface word:
+   `cost = spatial + 1.5 * shape(SHARK2, 32 points, normalised) + 3.5 * |ln length ratio| + 0.6 * |trace corners - ideal corners| + 1.0 * LM`
+   - LM is `NgramModel.cost(ctx, id) / 12`, the new public accessor that mirrors `rank`'s backoff exactly. `scripts/prediction_bench/ngram_runtime.py` gained the same `cost` / `unigram_cost`, and `GlideBeamDecoderTest` pins three vectors from it.
+   - A dictionary word the model lacks costs the rarest model word's cost + 1.5 + ln(1 + lines past 50k / 1000).
+   - A personal word (index >= `baseCount`, i.e. user words, vernacular and packs, which `Autocorrect.applyDict` appends) never costs more than the model word of rank 3000. This fixes the old rank >= 118,708 saturation for this decoder path.
+   - Hygiene is carried over from (A): a two-letter word must be in `SHORT_WORDS_2` or be a model word, and a three-letter word the model lacks must sit in the first 20,000 dictionary lines. Personal words always pass.
+
+All per-stroke tables are scratch arrays owned by the decoder, reused across strokes; a stroke allocates only its result list. A decoder is single-threaded, and the lexicon is shared and read-only.
+
+### Tuning protocol
+
+The weights were tuned only on a **DEV split**: `GlideBenchTest.tune()` with `GLIDE_TUNE=1`.
+
+- The dev split salts every item seed, so it draws different words, contexts and traces from the same distributions.
+- It uses ambiguous pairs 101-200 instead of 1-100.
+- Its strokes are synthesised and captured once, then every configuration decodes the identical inputs.
+- The objective is the mean over the three sets of top-1 + 0.25 x top-3, at 1.0x.
+
+The tuning was coordinate search, with ablations of configurations. It took about 15 rounds, and a failure dump after each round (every miss with its cost parts and an unpruned "forced" decode of the target) separated search errors from model errors. The fixes that came from it:
+
+| change | why (from the failure dump) | dev objective |
+|---|---|---:|
+| first working version | | 0.974 |
+| beam keeps top-B only (relative threshold 14 -> 40 nats), emission prune 6 -> 10, look-ahead 0.5 -> 1.0 | long words (something, especially, management) were pruned early: a stalled junk prefix looks cheaper than a correct one that has explained more frames | 0.998 |
+| model two-letter words allowed (penalty tuned to 0) | the two-letter band's recall was 42% | 1.011 |
+| corner-count channel, LM weight 1.0, length weight 3 | pass-through letters (or/our, for/four) and words that skip corners | 1.028 (scale 0.5) |
+| key-segment sigma 0.45 -> 0.6 plus a chord channel, then a second coordinate round | a consistent user offset was charged once per frame along whole segments (in -> sp 41) | 1.013 -> 1.027 (scale 1.0) |
+| tested and rejected | corner-cutting-aware emission (CLC pull toward the chord), separate end-letter emission scale, chord instead of the key segment | no gain |
+
+Final dev numbers at 1.0x (scale 1.0, 2000 items): natural 90.2 / 96.0 (top-1 / top-3), stratified 71.2 / 83.6, ambiguous 78.0 / 96.0.
+
+### Results on the TEST split
+
+These are the same seeds and items as the baseline tables above, so A and B decode identical strokes.
+
+| noise | slice | A top-1 | **B top-1** | A top-3 | **B top-3** | A top-4 | B top-4 | A recall | B recall |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0.8x | natural | 77.2 | **96.5** | 80.5 | **99.7** | 80.7 | 99.7 | 80.8 | 99.8 |
+| 0.8x | stratified (macro) | 48.8 | **75.2** | 54.2 | **86.9** | 54.4 | 87.8 | 55.2 | 89.8 |
+| 0.8x | ambiguous pairs | 62.0 | **79.0** | 71.0 | **96.5** | 71.0 | 97.5 | 71.0 | 99.5 |
+| 0.8x | pooled | 58.6 | **82.0** | 63.7 | **91.7** | 63.9 | 92.4 | 64.5 | 93.8 |
+| **1.0x** | **natural** | 61.0 | **94.0** | 64.8 | **98.3** | 65.0 | 98.5 | 65.3 | 99.3 |
+| **1.0x** | natural, in-context targets | 64.4 | **96.5** | 67.6 | **99.0** | 67.9 | 99.4 | 67.9 | 99.7 |
+| **1.0x** | **stratified (macro)** | 36.8 | **71.2** | 41.4 | **83.4** | 41.6 | 85.1 | 42.3 | 89.0 |
+| **1.0x** | **ambiguous pairs** | 44.5 | **70.0** | 52.0 | **91.0** | 52.5 | 94.5 | 52.5 | 99.0 |
+| **1.0x** | **pooled** | 44.9 | **78.0** | 49.5 | **88.6** | 49.7 | 90.1 | 50.2 | 93.1 |
+| 1.3x | natural | 41.7 | **88.2** | 44.2 | **94.8** | 44.2 | 95.8 | 44.3 | 98.5 |
+| 1.3x | stratified (macro) | 23.4 | **61.2** | 26.1 | **75.2** | 26.1 | 77.3 | 26.8 | 85.6 |
+| 1.3x | ambiguous pairs | 25.5 | **60.5** | 32.0 | **79.0** | 32.5 | 81.5 | 33.0 | 96.0 |
+| 1.3x | pooled | 29.1 | **69.2** | 32.1 | **81.5** | 32.2 | 83.3 | 32.7 | 90.5 |
+| 0.0x (clean) | natural | 93.8 | **97.8** | 97.8 | **100.0** | 97.8 | 100.0 | 97.8 | 100.0 |
+| 0.0x (clean) | stratified (macro) | 72.2 | **80.1** | 77.3 | **88.6** | 77.7 | 89.3 | 78.1 | 89.9 |
+| 0.0x (clean) | ambiguous pairs | 87.0 | **91.0** | 96.5 | **100.0** | 96.5 | 100.0 | 96.5 | 100.0 |
+
+Per band at 1.0x (stratified set; top-1 / top-3, %):
+
+| band | A top-1 | **B top-1** | A top-3 | **B top-3** | B recall |
+|---|---:|---:|---:|---:|---:|
+| freq 1-1k | 51.0 | **91.7** | 53.0 | **97.0** | 99.0 |
+| freq 1k-10k | 44.7 | **82.0** | 50.3 | **94.7** | 100.0 |
+| freq 10k-50k | 28.3 | **71.7** | 34.7 | **89.7** | 97.3 |
+| freq dict-only | 23.3 | **39.7** | 27.7 | **52.3** | 59.7 |
+| len 2 | 29.2 | **48.3** | 32.1 | **64.6** | 72.1 |
+| len 3 | 37.1 | **52.5** | 40.8 | **69.6** | 75.4 |
+| len 4-5 | 45.0 | **72.9** | 54.2 | **88.3** | 98.8 |
+| len 6-8 | 40.8 | **86.3** | 45.0 | **95.4** | 99.6 |
+| len 9+ | 32.1 | **96.3** | 35.0 | **99.2** | 99.2 |
+| double-letter words (all sets) | 39.6 | **72.2** | 47.1 | **85.5** | 93.7 |
+| apostrophe/hyphen words (all sets) | 39.5 | **60.5** | 60.5 | **76.3** | 81.6 |
+| traces with overshoot | 43.8 | **77.5** | 46.3 | **87.9** | 94.3 |
+| thinned traces | 42.2 | **76.6** | 47.4 | **88.2** | 93.4 |
+
+Stratified top-1 % at 1.0x for B (top-4 % in brackets):
+
+| freq \ len | 2 | 3 | 4-5 | 6-8 | 9+ |
+|---|---:|---:|---:|---:|---:|
+| 1-1k | 78.3 (90.0) | 90.0 (100.0) | 95.0 (98.3) | 98.3 (100.0) | 96.7 (100.0) |
+| 1k-10k | 63.3 (93.3) | 61.7 (95.0) | 91.7 (98.3) | 95.0 (98.3) | 98.3 (100.0) |
+| 10k-50k | 51.7 (83.3) | 56.7 (91.7) | 66.7 (90.0) | 88.3 (96.7) | 95.0 (98.3) |
+| dict-only | 0.0 (0.0) | 1.7 (5.0) | 38.3 (73.3) | 63.3 (91.7) | 95.0 (98.3) |
+
+Paired differences B - A (`compare.py`, word-bootstrapped 95% CI), all 2000 items:
+
+| noise | d top-1 | d top-3 | d top-4 | d recall |
+|---|---|---|---|---|
+| 0.8x | +23.4 (+20.8..+26.1) | +28.0 (+25.6..+30.5) | +28.4 (+26.1..+31.0) | +29.3 (+27.0..+31.8) |
+| 1.0x | +33.1 (+30.4..+36.0) | +39.1 (+36.6..+42.0) | +40.4 (+38.0..+43.1) | +42.9 (+40.4..+45.7) |
+| 1.3x | +40.1 (+37.3..+42.9) | +49.4 (+46.8..+52.0) | +51.1 (+48.5..+53.8) | +57.8 (+55.3..+60.5) |
+
+At 1.0x every frequency band, length band, set and slice improves, with confidence intervals clear of zero (`compare.py` groups `freq:*`, `len:*`, `double`, `mark`). The one cell that does not improve is dict-only x 3 letters (6.7 -> 1.7). Those are junk three-letter entries ("rcc", "nsx", "cwc") that the hygiene gate refuses, and that is intended.
+
+**Latency** (JVM, after warm-up, 1.0x): p50 0.98 ms, p95 2.26 ms, p99 2.87 ms, max 8.3 ms. The budget was p95 < 30 ms. Even at the brief's 3-5x phone factor, p95 stays under about 12 ms.
+
+**Context ablation** (`GLIDE_BENCH_DECODERS=B0`: the same decoder with no context): the pooled result does not change (78.2 vs 78.0 top-1, paired d = -0.2, CI -1.1..+0.6). In-context natural targets gain about 1.6 points with context (94.9 -> 96.5), and the items whose context is unrelated to the word lose about the same. This is a property of the bench: every stratified and ambiguous item, and half of the natural ones, draws its context independently of its word. In real text the target always follows its context, so the bench understates what the LM context is worth.
+
+Per-item files for B are in `scripts/glide_bench/beam/`.
+
+### Against the targets
+
+| target (1.0x) | result |
+|---|---|
+| clearly beat A on top-1 and top-3 overall and on every band | yes, see above |
+| top-1 >= 90% | natural 94.0% (in-context 96.5%); pooled 78.0%, because the stratified and ambiguous sets are deliberately hard |
+| top-3 >= 97% | natural 98.3%; ambiguous 91.0%; stratified 83.4% |
+| p95 latency < 30 ms on the JVM | 2.3 ms |
+
+### What is left (the failure dump at 1.0x)
+
+- **Pass-through letters.** for/four, or/our, to/too, there/the, hangs/hands. A straight stroke over a letter is genuinely ambiguous in the trace model, which has no per-letter slowdown. Only the LM (and a dwell, for doubles) can decide.
+- **Endpoint slips at high noise.** me -> new, is -> i'd, in -> i'm. The first or last letter landed a full key away. The alternatives the user wanted are usually in the top 3.
+- **Dict-only and junk short words.** These are capped by the hygiene gate and the LM prior, by design.
+
+### How to run B and the tuner
+
+```
+GLIDE_BENCH=1 GLIDE_BENCH_DECODERS=A,B <runner> xyz.mdhv.clackpad.GlideBenchTest   # B0 = B without context
+#   GLIDE_BENCH_SPLIT=test|dev      (default test; tune on dev only)
+#   GLIDE_BEAM_PARAMS="wLm=1.1,sx=0.4"   override any GlideBeamDecoder.Params field
+GLIDE_TUNE=1 GLIDE_TUNE_SPEC="wLm:0.9|1.1;sx:0.32|0.4" <runner> xyz.mdhv.clackpad.GlideBenchTest
+#   GLIDE_TUNE_SCALE (0.5), GLIDE_TUNE_NOISE (1.0), GLIDE_TUNE_ROUNDS (1),
+#   GLIDE_TUNE_CONFIGS="a=1,b=2;..." (whole configurations), GLIDE_TUNE_SHOW / GLIDE_TUNE_FILTER (failure dump)
+```
