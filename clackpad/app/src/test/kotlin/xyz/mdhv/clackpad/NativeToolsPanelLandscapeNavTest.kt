@@ -157,7 +157,9 @@ class NativeToolsPanelLandscapeNavTest {
 
     private val everyTab = listOf(
         "Clipboard", "Emoji", "GIFs", "Symbols", "AI", "Transform", "Macros", "Stickers", "Voice", "Sign",
-        "Generator", "Dictionary", "Jot", "Recovery", "Float", "Vernacular",
+        // Fn is left out of portrait's nav (the Trackpad Row's chip opens it) but the landscape strip
+        // has no Fn button, so the column is its way in there
+        "Generator", "Dictionary", "Jot", "Fn", "Recovery", "Float", "Vernacular",
     )
 
     @Test
@@ -192,7 +194,7 @@ class NativeToolsPanelLandscapeNavTest {
         p.setLandscape(true)
         p.open("clip")
         assertEquals("the first tab needs no scroll", 0f, p.navScrollOffsetForTest(), 0f)
-        for ((i, id) in listOf("clip", "emoji", "gif", "sym", "ai", "xform", "macro", "sticker", "voice", "sign", "pwgen", "define", "recover", "float", "vernacular").withIndex()) {
+        for ((i, id) in listOf("clip", "emoji", "gif", "sym", "ai", "xform", "macro", "sticker", "voice", "sign", "pwgen", "define", "jot", "fn", "recover", "float", "vernacular").withIndex()) {
             p.open(id)
             val offset = p.navScrollOffsetForTest()
             val top = i * ToolsNavLayout.VSCROLL_TAB_H - offset

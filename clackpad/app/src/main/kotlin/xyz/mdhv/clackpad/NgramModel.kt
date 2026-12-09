@@ -363,6 +363,61 @@ class NgramModel private constructor(
         return if (no == maxOut) out else out.copyOf(no)
     }
 
+    /**
+     * glide-beam: the unigram cost of model word [id], -ln p in units of 1/[UNIT] nat (the stored byte).
+     * Read-only; [rank] is unchanged.
+     */
+    fun unigramCost(id: Int): Int = q1(id)
+
+    /** The largest unigram cost any model word has (the rarest model word), in 1/[UNIT] nat. */
+    val maxUnigramCost: Int by lazy { var mx = 0; for (id in 0 until m) mx = maxOf(mx, q1(id)); mx }
+
+    /**
+     * glide-beam: the cost (-score, units of 1/[UNIT] nat, LOWER is better) of model word [id] after context
+     * [ctx], by exactly the backoff recursion [rank] scores with (the bigram floor guard included), so a word's
+     * cost here orders words the same way [rank] does. Thread-safe; see [costs] for many words at once.
+     */
+    fun cost(ctx: IntArray, id: Int): Int {
+        val out = IntArray(1)
+        costs(ctx, intArrayOf(id), 1, out)
+        return out[0]
+    }
+
+    /** [cost] for the first [n] ids of [ids], into [out]; ids outside the model get [Int.MAX_VALUE]. One pass
+     *  over the context's stored followers, then O(1) per word. */
+    @Synchronized
+    fun costs(ctx: IntArray, ids: IntArray, n: Int, out: IntArray) {
+        if (++gen == 0x7FFFFF) {
+            java.util.Arrays.fill(poolStamp, 0); java.util.Arrays.fill(slot2, 0)
+            java.util.Arrays.fill(slot3, 0); java.util.Arrays.fill(slot4, 0)
+            gen = 1
+        }
+        val g = gen
+        val len = ctx.size
+        val o2 = orders[2]; val o3 = orders[3]; val o4 = orders[4]
+        val i2 = if (len >= 1 && o2 != null) find(o2, ctx[len - 1].toLong()) else -1
+        val i3 = if (len >= 2 && o3 != null) find(o3, (ctx[len - 2].toLong() shl 16) or ctx[len - 1].toLong()) else -1
+        val i4 = if (len >= 3 && o4 != null)
+            find(o4, (ctx[len - 3].toLong() shl 32) or (ctx[len - 2].toLong() shl 16) or ctx[len - 1].toLong()) else -1
+        fun load(o: Order, i: Int, slot: IntArray) {
+            for (e in o.off[i] until o.off[i + 1]) slot[u16(o.wsOff + 2 * e)] = (g shl 8) or u8(o.qOff + e)
+        }
+        if (i4 >= 0) load(o4!!, i4, slot4)
+        if (i3 >= 0) load(o3!!, i3, slot3)
+        if (i2 >= 0) load(o2!!, i2, slot2)
+        var floor2 = Int.MAX_VALUE
+        if (i2 >= 0 && o2!!.off[i2 + 1] - o2.off[i2] >= RICH_MIN) floor2 = -u8(o2.qOff + o2.off[i2 + 1] - 1) - 1
+        for (k in 0 until n) {
+            val w = ids[k]
+            if (w < 0 || w >= m) { out[k] = Int.MAX_VALUE; continue }
+            var s = -q1(w)
+            if (i2 >= 0) { val v = slot2[w]; s = if ((v ushr 8) == g) -(v and 0xFF) else minOf(bow(o2!!, i2) + s, floor2) }
+            if (i3 >= 0) { val v = slot3[w]; s = if ((v ushr 8) == g) -(v and 0xFF) else bow(o3!!, i3) + s }
+            if (i4 >= 0) { val v = slot4[w]; s = if ((v ushr 8) == g) -(v and 0xFF) else bow(o4!!, i4) + s }
+            out[k] = -s
+        }
+    }
+
     private fun bow(o: Order, i: Int): Int = buf[o.bowOff + i].toInt()   // signed byte
 
     private fun matches(w: Int, pb: ByteArray, pn: Int): Boolean {
@@ -410,6 +465,8 @@ class NgramModel private constructor(
     }
 
     companion object {
+        /** Score units per nat: every stored score is -ln p * UNIT (scripts/build_ngrams.py). */
+        const val UNIT = 12
         /** Strongest bigram followers scored when nothing is typed (the rest only matter once a prefix is). */
         private const val REST_BIGRAM = 64
         /** Top unigram words always scored when nothing is typed. */

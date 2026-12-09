@@ -180,6 +180,40 @@ class NgramModel:
     # "bye bye" (q 15), "ha ha", "hey hey" yes; "the the" (q 70, typos in the web text), "no no", "very very" no.
     repeat_max_q = 60
 
+    # ---- single-word costs (NgramModel.kt unigramCost / cost / costs, used by the glide beam decoder) ------
+    def unigram_cost(self, w):
+        """-ln p(w) in 1/unit nats, the stored unigram byte (NgramModel.unigramCost)."""
+        return int(self.q1[w])
+
+    def cost(self, ctx, w):
+        """The cost (-score, 1/unit nats, lower is better) of model id w after ctx: the same backoff recursion and
+        rich-head floor rank_ids() scores with (NgramModel.cost)."""
+        if w < 0 or w >= self.M:
+            return 2 ** 31 - 1
+        ents = []
+        L = len(ctx)
+        if L >= 1:
+            ents.append((2, self.context(2, ctx[-1])))
+        if L >= 2:
+            ents.append((3, self.context(3, (ctx[-2] << 16) | ctx[-1])))
+        if L >= 3:
+            ents.append((4, self.context(4, (ctx[-3] << 32) | (ctx[-2] << 16) | ctx[-1])))
+        e2_ = ents[0][1] if ents and ents[0][0] == 2 else None
+        rich = e2_ is not None and len(e2_[2]) >= self.rich_min
+        floor2 = -(e2_[1][e2_[2][-1]]) - 1 if rich else 0
+        s = -int(self.q1[w])
+        for _n, e in ents:
+            if e is None:
+                continue
+            v = e[1].get(w)
+            if v is not None:
+                s = -v
+            else:
+                s = e[0] + s
+                if _n == 2 and rich:
+                    s = min(s, floor2)
+        return -s
+
     def rank_ids(self, ctx, prefix, max_out, exclude_repeat=True, recent=None):
         """Like rank() but model words are returned as ids (ints) and dictionary-tail words as strings."""
         ents = []

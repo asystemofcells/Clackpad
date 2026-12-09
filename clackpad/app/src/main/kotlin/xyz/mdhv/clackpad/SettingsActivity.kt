@@ -64,19 +64,20 @@ class SettingsActivity : Activity() {
     // Nothing is ever sent to it without an explicit tap — the share paths are all Intent
     // hand-offs to the user's own mail/share app.
     private val SUPPORT_EMAIL = HouseBrand.SUPPORT_EMAIL
-    private val BG     = Color.parseColor("#000000")
-    private val CARD   = Color.parseColor("#101018")
-    private val SEG    = Color.parseColor("#15131D")
-    private val SEGSEL = Color.parseColor("#241F37")
-    private val FG     = Color.parseColor("#F2F2F2")
-    private val SUB    = Color.parseColor("#8b8ba0")
-    private val ACCENT = Color.parseColor("#8E7BFF")
-    private val HINT   = Color.parseColor("#8E7BFF")
-    private val RED    = Color.parseColor("#E5484D")
+    // The palette lives in SettingsUi so the other section screens (Numpad) share it, not a copy.
+    private val BG     = SettingsUi.BG
+    private val CARD   = SettingsUi.CARD
+    private val SEG    = SettingsUi.SEG
+    private val SEGSEL = SettingsUi.SEGSEL
+    private val FG     = SettingsUi.FG
+    private val SUB    = SettingsUi.SUB
+    private val ACCENT = SettingsUi.ACCENT
+    private val HINT   = SettingsUi.ACCENT
+    private val RED    = SettingsUi.RED
     // Same amber already used for the "Amber" colorway swatch (§carSelect) —
     // reused here for the model coverflow's "tight fit" verdict so it reads
     // as this app's one warning colour, not a second unrelated one.
-    private val AMBER  = Color.parseColor("#FFA43D")
+    private val AMBER  = SettingsUi.AMBER
 
     private var preview: WebView? = null
     private var previewReady = false
@@ -333,6 +334,9 @@ class SettingsActivity : Activity() {
             isFillViewport = true; addView(contentHolder)
         }
         val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        // The section tabs are the first thing under the status bar, outside the scrolling, padded column, exactly where every
+        // other section screen puts them. Shown on the home only (showHome / showSection toggle it).
+        sectionStrip = homeSectionTiles(d).also { outer.addView(it) }
         outer.addView(scroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         // The ONE real scroll listener on this view — everything that wants to
@@ -491,6 +495,7 @@ class SettingsActivity : Activity() {
     }
 
     private var rootFrame: android.widget.FrameLayout? = null
+    private var sectionStrip: View? = null
     private var billing: BillingManager? = null
     private var backInvokedCallback: android.window.OnBackInvokedCallback? = null
 
@@ -578,17 +583,19 @@ class SettingsActivity : Activity() {
      * (each section's back arrow returns here); the sections carry no tab pill of their own. The others open their own
      * Activities with the same plain Intents the list rows below use. It deliberately is NOT a new launcher Activity: the
      * launcher, the deep links (`section`/`anchor` extras), the keyboard's Settings buttons, the shortcuts and the file-manager
-     * import all still land on [SettingsActivity] exactly as before. Every tab is 48 dp tall; each icon tab is 44 dp wide and
-     * OWNS the slash drawn before it (so the slashes cost no extra width and the target stays 44 dp), and the strip bleeds 18 dp into
-     * the column padding so all six fit on a 360 dp phone with the selected name whole (it shrinks a little on narrower screens).
+     * import all still land on [SettingsActivity] exactly as before. Every tab is 48 dp tall and all six share the width
+     * equally (see [SectionTabs]); the strip sits above the scrolling column, not inside its padding, so it lines up with the
+     * strip on the other five screens. Leaving opens the other section without a window animation and keeps this screen.
      */
+    @Suppress("UNUSED_PARAMETER")
     private fun homeSectionTiles(d: Float): View =
-        SectionTabs.build(this, SectionTabs.Section.CUSTOMIZATION, FG, ACCENT, SUB) { s -> startActivity(s.intent(this)) }
+        SectionTabs.build(this, SectionTabs.Section.CUSTOMIZATION, FG, ACCENT, SUB) { s -> SectionTabs.go(this, s, finish = false) }
 
     // ── navigation ───────────────────────────────────────────────────────────
     private fun showHome() {
         currentSection = null
         val d = density
+        sectionStrip?.visibility = View.VISIBLE
         contentHolder.removeAllViews()
         contentHolder.scrollToTop()
 
@@ -599,7 +606,6 @@ class SettingsActivity : Activity() {
             letterSpacing = 0.08f; gravity = Gravity.CENTER
             setPadding(0, (10*d).toInt(), 0, (18*d).toInt())
         })
-        contentHolder.addView(homeSectionTiles(d))
         // HEALTH-RECOVERY H4b — first thing under the title, and ONLY when the
         // keyboard actually degraded in the last 48 hours. Null on every ordinary
         // launch, so a happy user's home screen is byte-for-byte what it was.
@@ -934,6 +940,7 @@ class SettingsActivity : Activity() {
     /** Show a section; when [anchor] names a group header, scroll to it and flash it. */
     private fun showSection(id: String, anchor: String?) {
         currentSection = id
+        sectionStrip?.visibility = View.GONE
         val d = density
         val sv = contentHolder.parent as? ScrollView
         val savedY = if (keepScrollOnce) sv?.scrollY ?: 0 else 0
@@ -4065,7 +4072,8 @@ class SettingsActivity : Activity() {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; isClickable = true
                 background = GradientDrawable().apply {
                     cornerRadius = 16*d; setColor(if (sel) SEGSEL else SEG)
-                    setStroke(((if (sel) 1.8f else 1f)*d).toInt().coerceAtLeast(1),
+                    // Same stroke width and typeface selected or not; only colours change, so the tiles never shift.
+                    setStroke((1.5f*d).toInt().coerceAtLeast(1),
                         if (sel) ACCENT else Color.parseColor("#2A2738"))
                 }
                 setPadding((18*d).toInt(), (16*d).toInt(), (18*d).toInt(), (16*d).toInt())
@@ -4075,7 +4083,7 @@ class SettingsActivity : Activity() {
             }
             col.addView(TextView(this).apply {
                 text = label; textSize = 14f; gravity = Gravity.CENTER
-                setTypeface(typeface, if (sel) Typeface.BOLD else Typeface.NORMAL)
+                setTypeface(typeface, Typeface.NORMAL)
                 setTextColor(if (sel) FG else Color.parseColor("#C9C4E6"))
             })
             col.setOnClickListener {
@@ -6832,12 +6840,7 @@ class SettingsActivity : Activity() {
         // as seated in the seam.
         val lineT = (2.5f*d).toInt().coerceAtLeast(2)
         val pillW = (8f*d).toInt().coerceAtLeast(7)
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.parseColor("#212124"), Color.parseColor("#161618"))).apply { cornerRadius = 16*d }
-            clipToOutline = true
-        }
+        val container = SettingsUi.carBar(this, d)
         val pillColors = fretPillColors(prefs.getString("fret_colorway", "silver") ?: "silver")
         // Colour choices render as REAL keyboard crops (the rows & rails tile idiom):
         // exact renders for fixed options, a base render + live-tinted overlay for
@@ -7866,13 +7869,7 @@ class SettingsActivity : Activity() {
 
     /** Vertical metallic gradient for the car-button divider pills, matching the
      *  keyboard's fret colourways (silver / black / violet / forest / gold). */
-    private fun fretPillColors(fretCw: String): IntArray = when (fretCw) {
-        "black"  -> intArrayOf(0xFF3a3a3a.toInt(), 0xFF2a2a2a.toInt(), 0xFF151515.toInt())
-        "violet" -> intArrayOf(0xFF8e80f0.toInt(), 0xFF6a5bd0.toInt(), 0xFF3a2d80.toInt())
-        "forest" -> intArrayOf(0xFF6cba6e.toInt(), 0xFF4a8a4c.toInt(), 0xFF244a26.toInt())
-        "gold"   -> intArrayOf(0xFFfbe89a.toInt(), 0xFFd4ad48.toInt(), 0xFF8a6b22.toInt())
-        else     -> intArrayOf(0xFFe2e2e2.toInt(), 0xFFb0b0b0.toInt(), 0xFF6e6e6e.toInt()) // silver
-    }
+    private fun fretPillColors(fretCw: String): IntArray = SettingsUi.fretPillColors(fretCw)
 
     private fun swatchBg(color: Int, selected: Boolean, d: Float) = GradientDrawable().apply {
         shape = GradientDrawable.OVAL; setColor(color)
@@ -7905,14 +7902,8 @@ class SettingsActivity : Activity() {
         g.cornerRadius = 0f
         return g
     }
-    private fun lighten(c: Int, f: Float): Int = Color.rgb(
-        (Color.red(c)   + (255 - Color.red(c))   * f).toInt().coerceIn(0,255),
-        (Color.green(c) + (255 - Color.green(c)) * f).toInt().coerceIn(0,255),
-        (Color.blue(c)  + (255 - Color.blue(c))  * f).toInt().coerceIn(0,255))
-    private fun darken(c: Int, f: Float): Int = Color.rgb(
-        (Color.red(c)   * (1 - f)).toInt().coerceIn(0,255),
-        (Color.green(c) * (1 - f)).toInt().coerceIn(0,255),
-        (Color.blue(c)  * (1 - f)).toInt().coerceIn(0,255))
+    private fun lighten(c: Int, f: Float): Int = SettingsUi.lighten(c, f)
+    private fun darken(c: Int, f: Float): Int = SettingsUi.darken(c, f)
 
     /**
      * Trackball-colour selector presented like a material library in a 3D tool:
@@ -8783,12 +8774,7 @@ class SettingsActivity : Activity() {
         return wrap
     }
 
-    private fun sectionHeaderText(title: String, d: Float): TextView =
-        TextView(this).apply {
-            text = title.uppercase(); textSize = 13f; setTextColor(FG)
-            setTypeface(null, Typeface.BOLD); letterSpacing = 0.10f
-            setPadding(0, (18*d).toInt(), 0, (2*d).toInt())
-        }
+    private fun sectionHeaderText(title: String, d: Float): TextView = SettingsUi.sectionHeaderText(this, title, d)
 
     /** Bare title (unchanged: still a plain TextView so search-navigation's
      *  flash-to-section keeps finding it directly). */

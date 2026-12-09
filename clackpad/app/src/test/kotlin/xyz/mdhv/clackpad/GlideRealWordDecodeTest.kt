@@ -329,6 +329,8 @@ class GlideRealWordDecodeTest {
         val b = board()
         val host = FakeHost()
         val engine = NativeTypingEngine(RuntimeEnvironment.getApplication(), host)
+        // the beam decoder is under test: wait for the lexicon a cold first glide would otherwise skip
+        engine.awaitGlideLexiconForTest()
         engine.onGlide(visitedFor(word), cleanPath(b, word), b.centers, b.keyWidth)
         return host.field.toString()
     }

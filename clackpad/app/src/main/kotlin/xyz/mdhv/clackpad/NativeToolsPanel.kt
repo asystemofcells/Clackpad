@@ -185,7 +185,9 @@ class NativeToolsPanel(
         /** Jotpad: "save as note" capture. Eligible on every layout (like Emoji it is NOT in [DEFAULT_FIXED_TABS],
          *  so nobody's `hfixed` bar changes), and hidden from the nav when the Trackpad Row has its own "jot" icon. */
         private val JOT_TAB = NavTabSpec("jot", "Jot", iconRes = R.drawable.ic_fn_jot)
-        /** Fn keys (F1 to F12, Esc, Tab, Home, End, PgUp, PgDn). Optional: it is NOT in the nav lists; it opens from an "Fn" chip added to the Trackpad Row (Settings, Trackpad Row, Edit). */
+        /** Fn keys (F1 to F12, Esc, Tab, Home, End, PgUp, PgDn). Optional in portrait: it is NOT in the portrait nav lists; it
+         *  opens from the Trackpad Row's "Fn" chip. The landscape board has no Fn button (its strip keeps its three-button
+         *  default, [LandportQuickRow.NOT_ON_THIS_BOARD]), so its column lists the tab instead ([allTabs]). */
         private val FN_TAB = NavTabSpec("fn", "Fn", textIcon = "Fn")
         private val RECOVER_TAB = NavTabSpec("recover", "Recovery", textIcon = "Rec")
         private val FLOAT_TAB = NavTabSpec("float", "Float", textIcon = "Flt")
@@ -576,6 +578,8 @@ class NativeToolsPanel(
         if (!caps.privateMode) out += AI_TAB   // P2.1 — AI dropped entirely in Private Mode
         out += MID_TABS
         out += JOT_TAB
+        // The landscape strip has no Fn button, so without this the Fn tab could not be reached on that board at all.
+        if (landscape) out += FN_TAB
         if (caps.canRecover) out += RECOVER_TAB
         if (caps.canFloat) out += FLOAT_TAB
         // One-handed is deliberately not offered here (reported: "one-handed

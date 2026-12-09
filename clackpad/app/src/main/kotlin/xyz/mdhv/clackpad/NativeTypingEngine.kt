@@ -53,6 +53,8 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         /** round 19 — how much of the field is read at a word boundary to see how the word was typed
          *  (case), whether it opens a sentence and what precedes it. One word plus a few words of context. */
         private const val CTX_WINDOW = 64
+        /** glide-wire — default bound on a glide's wait for a cold lexicon build ([glideLexiconWaitMs]). */
+        const val GLIDE_LEXICON_WAIT_MS = 150L
         /** item H/I — every real breaker this codebase ever commits (space,
          *  one punctuation mark, or "\n" for Enter) is exactly one character;
          *  the revert paths below deliberately hard-code "+1" rather than a
@@ -206,6 +208,8 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
 
     // ── config mirror (KbConfig-backed prefs read by [applyPrefs]) ─────────
     var autocorrectOn: Boolean = true; private set
+    /** glide-wire — `glide_legacy_decoder`: decode glides with the legacy [GlideDecoder] instead of [GlideBeamDecoder]. */
+    var glideLegacyDecoder: Boolean = false; private set
     var acStrength: String = "balanced"; private set
     var dictPacks: String = ""; private set
     var userWords: String = ""; private set
@@ -473,6 +477,8 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         autoPairOn = p.getBoolean("auto_pair", true)
         speechEcho = p.getString("speech_echo", "off") ?: "off"
         swipeAcross = p.getString("swipe_across", "glide") ?: "glide"
+        // glide-wire — a hidden escape hatch back to the keyboard.html-parity decoder (no Settings row).
+        glideLegacyDecoder = p.getBoolean("glide_legacy_decoder", false)
         lang2 = p.getString("lang2", "off") ?: "off"
         // typing-2/item D — CFG.vernacular/CFG.vernPairs (KbConfig.kt:426,430).
         vern.enabled = p.getBoolean("vernacular_on", true)
@@ -1603,6 +1609,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
             // RemoteAi) must never hold up or replace the strip the user is
             // already looking at; see EngineHost.aiPredict's own doc.
             host.main { onResult(cased) }
+            warmGlideLexicon()
             if (!aiOn) return@background
             // EngineHost.textBeforeCursor's own "main thread only" IPC
             // contract applies here too — [EngineHost.aiPredict] typically
@@ -1846,21 +1853,88 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
     fun onGlide(
         visited: List<String>, path: List<GlidePoint>, centers: Map<Char, GlidePoint>, keyWidth: Double, capsOn: Boolean = false,
         capsLocked: Boolean = false,
-    ) {
+    ) = onGlideStroke(GlideStroke(visited, path, null, centers, keyWidth), capsOn, capsLocked)
+
+    /**
+     * glide-wire — main thread. The production decode: [GlideBeamDecoder] over the shared [GlideLexicon] (built
+     * once per dictionary identity, off the main thread, see [glideLexicon]) with the n-gram context of the text
+     * before the caret, read here on the main thread like [candidates] does. The legacy [GlideDecoder] runs
+     * instead when `glide_legacy_decoder` is set, when the lexicon is not ready within [glideLexiconWaitMs]
+     * (cold start or a dictionary change), and as the fallback when the beam decoder throws or finds nothing
+     * ([GlideDecodeRouter]).
+     */
+    fun onGlideStroke(stroke: GlideStroke, capsOn: Boolean = false, capsLocked: Boolean = false) {
         val myEpoch = epoch
+        val legacyOnly = glideLegacyDecoder
+        val before = if (legacyOnly) "" else host.textBeforeCursor(CONTEXT_READ)
+        val atFieldStart = before.length < CONTEXT_READ
         host.background {
             ensureEngine()
             val active = autocorrect.activeWords()
-            val tables = glideTablesFor(active)
-            val decoder = GlideDecoder(GlideKeyCenters { centers })
-            decoder.keyWidth = keyWidth
-            decoder.activeWords = active
-            decoder.baseWords = active
-            decoder.wordIndex = tables.index
-            decoder.wordRank = tables.rank
-            val cands = runCatching { decoder.decode(visited, path) }.getOrDefault(emptyList())
+            val lexicon = if (legacyOnly) null else runCatching { glideLexicon() }.getOrNull()
+            val ctxIds = lexicon?.model?.let { m -> runCatching { m.contextOf(before, atFieldStart) }.getOrNull() }
+            val cands = glideRouter.decode(stroke, lexicon, ctxIds, legacyOnly) { st -> legacyGlideDecode(st, active) }
             val best = cands.firstOrNull() ?: return@background
             host.main { commitGlide(myEpoch, best, capsOn, cands, capsLocked) }
+        }
+    }
+
+    /** The legacy [GlideDecoder], configured as it always was (fresh per stroke, cached tables, no context). */
+    private fun legacyGlideDecode(stroke: GlideStroke, active: List<String>): List<String> {
+        val tables = glideTablesFor(active)
+        val centers = stroke.centers
+        val decoder = GlideDecoder(GlideKeyCenters { centers })
+        decoder.keyWidth = stroke.keyWidth
+        decoder.activeWords = active
+        decoder.baseWords = active
+        decoder.wordIndex = tables.index
+        decoder.wordRank = tables.rank
+        return decoder.decode(stroke.visited, stroke.path)
+    }
+
+    private val glideRouter = GlideDecodeRouter()
+
+    /** glide-wire — which decoder produced the last glide's words ("beam", "legacy" or "none"). Tests only. */
+    internal fun lastGlideSourceForTest(): String = glideRouter.lastSource
+
+    /**
+     * glide-wire — background thread only. The [GlideLexicon] for the current [Autocorrect.activeWords] (base
+     * dictionary first, then user words, vernacular and packs, which the lexicon treats as personal) and the
+     * shipped n-gram model, or null when it is not ready. [GlideLexicon] caches it by the list's identity, so
+     * this is a field read on every stroke after the first. When it is not built yet (cold start, or right
+     * after the dictionary changed), this waits AT MOST [glideLexiconWaitMs] for the build, which runs on the
+     * lexicon's own thread, raised to normal priority while we wait ([GlideLexicon.awaitFor]). It never waits
+     * longer: this runs on the single suggestion executor, so every keystroke's suggestion task queued behind
+     * the glide would wait too. A null answer makes [GlideDecodeRouter] decode this stroke with the legacy
+     * decoder.
+     */
+    private fun glideLexicon(): GlideLexicon? {
+        val active = autocorrect.activeWords()
+        return GlideLexicon.awaitFor(active, autocorrect.baseWords.size.coerceAtMost(active.size), NativeSuggest.ngramModel(ctx), glideLexiconWaitMs)
+    }
+
+    /** glide-wire — the longest a glide waits on the suggestion executor for a lexicon still being built, ms.
+     *  Tests may change it. */
+    @Volatile internal var glideLexiconWaitMs: Long = GLIDE_LEXICON_WAIT_MS
+
+    /** glide-wire — tests and the bench only: blocks (no bound) until the glide lexicon for the current
+     *  dictionary is built, so a test's first stroke decodes with the beam decoder rather than the cold-start
+     *  legacy fallback. Never call this on the suggestion executor. */
+    internal fun awaitGlideLexiconForTest(): GlideLexicon {
+        ensureEngine()
+        val active = autocorrect.activeWords()
+        return GlideLexicon.forList(active, autocorrect.baseWords.size.coerceAtMost(active.size), NativeSuggest.ngramModel(ctx))
+    }
+
+    /** glide-fix — background thread. KICKS OFF the glide lexicon build ahead of the first glide and returns at
+     *  once: the build itself runs on [GlideLexicon]'s own low-priority thread, not on the suggestion executor,
+     *  so neither this suggestion task nor the keystrokes queued behind it wait for it (a field read once it is
+     *  built). Called at the end of each suggestion task, after its words were posted. Glide only. */
+    private fun warmGlideLexicon() {
+        if (swipeAcross != "glide" || glideLegacyDecoder) return
+        runCatching {
+            val active = autocorrect.activeWords()
+            GlideLexicon.prewarm(active, autocorrect.baseWords.size.coerceAtMost(active.size), NativeSuggest.ngramModel(ctx))
         }
     }
 

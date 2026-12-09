@@ -1020,6 +1020,17 @@
     <string name="numpad_haptic_click">Click</string>
     <string name="numpad_haptic_thock">Thock</string>
     <string name="numpad_preview_desc">Keypad preview. Tap a key to try the haptics.</string>
+    <string name="numpad_glow">Glow colour</string>
+    <string name="numpad_glow_cyan">Cyan</string>
+    <string name="numpad_glow_accent">Accent</string>
+    <string name="numpad_glow_violet">Violet</string>
+    <string name="numpad_glow_magenta">Magenta</string>
+    <string name="numpad_glow_amber">Amber</string>
+    <string name="numpad_glow_green">Green</string>
+    <string name="numpad_glow_white">White</string>
+    <string name="numpad_glow_custom">Custom colour</string>
+    <string name="numpad_live_preview">Live preview</string>
+    <string name="numpad_custom_pro">Custom colours are part of Clackpad Pro</string>
 
     <!-- My corrections (UserCorrectionsActivity) -->
     <string name="uc_title">My corrections</string>
