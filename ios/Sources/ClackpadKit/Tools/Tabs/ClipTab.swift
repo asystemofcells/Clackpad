@@ -251,7 +251,9 @@ final class CoverflowView: UIView, UIGestureRecognizerDelegate {
 
     // MARK: gestures
 
-    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { setLen > 0 }
+    override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        g is UIPanGestureRecognizer ? setLen > 0 : super.gestureRecognizerShouldBegin(g)
+    }
 
     @objc private func onPan(_ g: UIPanGestureRecognizer) {
         let t = g.translation(in: self)
