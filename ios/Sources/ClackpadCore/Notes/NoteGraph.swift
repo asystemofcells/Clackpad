@@ -47,7 +47,11 @@ public final class NoteIndex {
     public func note(_ id: String) -> Note? { byId[id] }
     public func resolve(_ title: String) -> Note? { byKey[NoteText.titleKey(title)] }
 
-    public struct Target: Equatable { public let title: String; public let note: Note? }
+    public struct Target: Equatable {
+        public let title: String
+        public let note: Note?
+        public init(title: String, note: Note?) { self.title = title; self.note = note }
+    }
 
     public func outgoing(_ note: Note) -> [Target] {
         var out: [Target] = []
