@@ -91,6 +91,26 @@ class NumpadActivityTest {
         assertFalse(views(root(b)).any { it.tag == "numpad-group:glow" })
     }
 
+    @Test fun `coming back from Settings with a new accent repaints the accent glow and its chip`() {
+        prefs.edit().clear().commit()
+        prefs.edit().putString("glow_color", "#FF7AB6").commit()
+        val ctl = Robolectric.buildActivity(NumpadActivity::class.java).setup()
+        val a = ctl.get()
+        chip(a, "style", "holo").performClick()
+        chip(a, "glow", "accent").performClick()
+        val pv = views(root(a)).first { it.tag == NumpadActivity.TAG_PREVIEW } as NativeNumpadKeypad
+        assertEquals(0xFFFF7AB6.toInt(), pv.glowColor)
+        // off to Settings, the accent changes, then back
+        ctl.pause().stop()
+        prefs.edit().putString("glow_color", "#33DD66").commit()
+        ctl.restart().start().resume()
+        assertEquals(0xFF33DD66.toInt(), pv.glowColor)
+        val chipBg = (chip(a, "glow", "accent") as ViewGroup).getChildAt(0).background
+        val swatch = android.graphics.Bitmap.createBitmap(40, 40, android.graphics.Bitmap.Config.ARGB_8888)
+        chipBg.setBounds(0, 0, 40, 40); chipBg.draw(android.graphics.Canvas(swatch))
+        assertEquals(0xFF33DD66.toInt(), swatch.getPixel(20, 20))
+    }
+
     @Test fun `defaults are payment apps only, classic, arimo, period, outline, click`() {
         prefs.edit().clear().commit()
         val a = open()

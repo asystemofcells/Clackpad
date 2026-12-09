@@ -159,6 +159,36 @@ class NativeNumpadKeypadTest {
         assertEquals(0, Containment.failureCount(Containment.Feature.NUMPAD))
     }
 
+    /** How far (px, mean of four sides) [key]'s magenta glow reaches past its near-white core. */
+    private fun glowReach(v: NativeNumpadKeypad, bmp: android.graphics.Bitmap, key: String): Float {
+        val r = v.keyRectsForTest().getValue(key)
+        val core = android.graphics.RectF(Float.MAX_VALUE, Float.MAX_VALUE, -1f, -1f)
+        val glow = android.graphics.RectF(Float.MAX_VALUE, Float.MAX_VALUE, -1f, -1f)
+        fun grow(b: android.graphics.RectF, x: Float, y: Float) {
+            b.left = minOf(b.left, x); b.top = minOf(b.top, y); b.right = maxOf(b.right, x); b.bottom = maxOf(b.bottom, y)
+        }
+        for (y in r.top.toInt() until r.bottom.toInt()) for (x in r.left.toInt() until r.right.toInt()) {
+            val c = bmp.getPixel(x, y)
+            val red = android.graphics.Color.red(c); val green = android.graphics.Color.green(c)
+            if (green > 150) grow(core, x.toFloat(), y.toFloat())
+            if (red > 40 && red - green > 25) grow(glow, x.toFloat(), y.toFloat())
+        }
+        assertTrue("$key has a core", core.right >= 0f)
+        assertTrue("$key has a glow", glow.right >= 0f)
+        return ((core.left - glow.left) + (glow.right - core.right) + (core.top - glow.top) + (glow.bottom - core.bottom)) / 4f
+    }
+
+    @Test fun `the delete glyph's glow reaches as far as a numeral's`() {
+        for (q in listOf("w405dp-h900dp-xxhdpi", "w800dp-h1280dp-xhdpi")) {
+            org.robolectric.RuntimeEnvironment.setQualifiers(q)
+            val v = view("""{"style":"holo","glow":"#FF00FF"}""")
+            val bmp = render(v)
+            val five = glowReach(v, bmp, "5"); val del = glowReach(v, bmp, "Backspace")
+            val ratio = del / five
+            assertTrue("$q: delete glow $del px vs 5 glow $five px (ratio $ratio)", ratio in 0.6f..1.6f)
+        }
+    }
+
     @Test fun `switching style changes the height and tells the host`() {
         val v = view(); var told = 0
         v.onHeightChanged = { told++ }

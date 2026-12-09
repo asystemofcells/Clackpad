@@ -271,10 +271,14 @@ class NativeNumpadKeypad(context: Context) : View(context) {
 
     private fun periodChar(): String = when (period) { "middot" -> "·"; "bullet" -> "•"; "comma" -> ","; else -> "." }
 
-    /** The delete glyph on a 40 x 28 box scaled by [scale] about the point ([cx], [cy]); "text" draws the word instead. */
+    /**
+     * The delete glyph on a 40 x 28 box scaled by [scale] about the point ([cx], [cy]); "text" draws the word instead.
+     * A [shadowR] > 0 (screen px) casts a [shadowColor] glow. A shadow's blur follows the canvas matrix, so it is set
+     * after the scale, in glyph units (px / (unit * scale)), to match a legend's glow drawn unscaled at the same radius.
+     */
     private fun drawDelete(
         c: Canvas, cx: Float, cy: Float, scale: Float, ink: Int, cutInk: Int, stroke: Float,
-        textFs: Float, tf: Typeface, adj: Float,
+        textFs: Float, tf: Typeface, adj: Float, shadowR: Float = 0f, shadowColor: Int = 0,
     ) {
         if (del == "text") {
             glyph.color = ink; glyph.style = Paint.Style.FILL
@@ -288,6 +292,7 @@ class NativeNumpadKeypad(context: Context) : View(context) {
         c.translate(-20f, -14f)
         p.style = Paint.Style.STROKE; p.strokeWidth = stroke; p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND
         p.color = ink
+        if (shadowR > 0f) p.setShadowLayer(shadowR / (unit * scale), 0f, 0f, shadowColor)
         if (del == "solid") { p.style = Paint.Style.FILL_AND_STROKE; c.drawPath(BOX, p) } else if (del == "outline") c.drawPath(BOX, p)
         p.style = Paint.Style.STROKE
         when (del) {
@@ -296,6 +301,7 @@ class NativeNumpadKeypad(context: Context) : View(context) {
             else -> c.drawPath(CROSS, p)
         }
         p.style = Paint.Style.FILL; p.strokeWidth = 0f
+        if (shadowR > 0f) p.clearShadowLayer()
         c.restore()
     }
 
@@ -455,9 +461,10 @@ class NativeNumpadKeypad(context: Context) : View(context) {
             if (del == "text") { holoText(c, i, "Del", tf, fs * .5f, cx, y, down); return }
             if (down) drawHalo(c, i)
             // glow pass: the glyph in the glow colour casting a blurred halo of itself, then the crisp bright core
-            p.setShadowLayer(glowRadius(down), 0f, 0f, withAlpha(glowColor, if (down) 1f else .85f))
-            drawDelete(c, cx, cy, 1.15f, glowColor, glowColor, 2.2f, 0f, tf, 0f)
-            p.clearShadowLayer()
+            // the same two passes as a numeral's (holoText): the wide halo, then the tighter bloom
+            val r = glowRadius(down)
+            drawDelete(c, cx, cy, 1.15f, glowColor, glowColor, 2.2f, 0f, tf, 0f, r, withAlpha(glowColor, if (down) 1f else .85f))
+            drawDelete(c, cx, cy, 1.15f, glowColor, glowColor, 2.2f, 0f, tf, 0f, r * .35f, withAlpha(glowColor, if (down) 1f else .9f))
             drawDelete(c, cx, cy, 1.15f, if (down) glowCoreDown else glowCore, HOLO_CARD, 1.6f, 0f, tf, 0f)
             return
         }

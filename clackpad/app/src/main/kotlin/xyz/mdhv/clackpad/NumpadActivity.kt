@@ -108,6 +108,18 @@ class NumpadActivity : Activity() {
         render()
     }
 
+    /**
+     * Back from Settings (the Pro-gate jump keeps this screen on the stack), the keyboard accent, the theme pack or Pro
+     * may have changed: re-read them so the "accent" glow, the Accent chip and the dropper match what the keyboard shows.
+     */
+    override fun onResume() {
+        super.onResume()
+        if (firstResume) { firstResume = false; return }
+        preview?.applyOptions(options())
+        refreshers.forEach { it() }
+    }
+    private var firstResume = true
+
     override fun onDestroy() {
         preview?.releaseAll()
         super.onDestroy()
