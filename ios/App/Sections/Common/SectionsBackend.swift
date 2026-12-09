@@ -412,15 +412,19 @@ extension SectionsData {
     /// Checks a .cpx package before the confirm sheet. Kotlin: ExtensionPackage.read + ExtensionsActivity.confirmInstall.
     static func checkPackage(_ data: Data, source: ExtSource = .sideload, status: String = "sideloaded") -> Result<PendingInstall, ExtensionInstallError> {
         switch ExtensionPackage.read([UInt8](data)) {
-        case .failure(let issues):
+        case .rejected(let issues):
             return .failure(.message(issues.first.map { "\($0.path): \($0.message)" } ?? "That is not a Clackpad extension."))
-        case .success(let pkg):
-            let m = pkg.manifest
-            return .success(PendingInstall(id: m.id, name: m.name, version: m.version, author: m.author, permissions: m.permissions,
-                                           sizeBytes: data.count, sha256: DataSHA256.hex([UInt8](data)), status: status,
-                                           sideloaded: source == .sideload, replacing: ext.get(m.id)?.record.version,
-                                           package: pkg, source: source))
+        case .ok(let pkg):
+            return .success(pending(pkg, source: source, status: status))
         }
+    }
+
+    private static func pending(_ pkg: ExtensionPackage, source: ExtSource, status: String) -> PendingInstall {
+        let m = pkg.manifest
+        return PendingInstall(id: m.id, name: m.name, version: m.version, author: m.author, permissions: m.permissions,
+                              sizeBytes: pkg.sizeBytes, sha256: pkg.sha256, status: status,
+                              sideloaded: source == .sideload, replacing: ext.get(m.id)?.record.version,
+                              package: pkg, source: source)
     }
 
     static func install(_ p: PendingInstall) -> Result<String, ExtensionInstallError> {
@@ -437,6 +441,7 @@ extension SectionsData {
         let installed = Dictionary(ext.list().map { ($0.record.id, $0.record.version) }, uniquingKeysWith: { a, _ in a })
         switch await CatalogClient.shared.fetch(ext.catalogUrl()) {
         case .ok(let entries, _):
+            lastCatalog = entries
             return .success(entries.map { e in
                 let have = installed[e.id]
                 return CatalogRow(id: e.id, name: e.name, version: e.version, author: e.author, description: e.description,
@@ -450,21 +455,28 @@ extension SectionsData {
     }
 
     /// Downloads a catalog package (sha-256 checked) or a pasted https link. Kotlin: CatalogClient.download / downloadLink.
+    /// Entries from the last successful catalog fetch; a catalog install downloads one of these.
+    nonisolated(unsafe) private static var lastCatalog: [CatalogEntry] = []
+
     static func download(catalog id: String) async -> Result<PendingInstall, ExtensionInstallError> {
-        await downloaded(CatalogClient.shared.download(id: id, catalogUrl: ext.catalogUrl()), source: .catalog)
+        guard let entry = lastCatalog.first(where: { $0.id == id }) else {
+            return .failure(.message("Refresh the catalog and try again."))
+        }
+        let status = CatalogClient.effectiveStatus(ext.catalogUrl(), entry.status)
+        return downloaded(await CatalogClient.shared.download(entry), source: .catalog, status: status)
     }
 
     static func download(link: String) async -> Result<PendingInstall, ExtensionInstallError> {
         guard let u = URL(string: link.trimmingCharacters(in: .whitespacesAndNewlines)), u.scheme == "https" else {
             return .failure(.message("Paste an https:// link to a .cpx file."))
         }
-        return await downloaded(CatalogClient.shared.downloadLink(u.absoluteString), source: .url)
+        return downloaded(await CatalogClient.shared.downloadLink(u.absoluteString), source: .url, status: "sideloaded")
     }
 
-    private static func downloaded(_ r: DownloadResult, source: ExtSource) -> Result<PendingInstall, ExtensionInstallError> {
+    private static func downloaded(_ r: DownloadResult, source: ExtSource, status: String) -> Result<PendingInstall, ExtensionInstallError> {
         switch r {
-        case .ok(let pkg, let bytes):
-            return checkPackage(Data(bytes), source: source, status: source == .catalog ? pkg.catalogStatus ?? "community" : "sideloaded")
+        case .ok(let pkg):
+            return .success(pending(pkg, source: source, status: status))
         case .hashMismatch: return .failure(.message("The download did not match the catalog's checksum."))
         case .entryMismatch: return .failure(.message("The package is not the one the catalog lists."))
         case .rejected(let issues): return .failure(.message(issues.first?.message ?? "That package was rejected."))
@@ -486,7 +498,7 @@ extension SectionsData {
                 currentConfig: { ext.config(id) },
                 setConfig: { k, v in ext.setConfig(id, key: k, value: v) },
                 fieldType: { k in x.manifest.field(k)?.type.wire },
-                runAction: { action, params in ExtensionActions.runFromPage(extId: id, actionId: action, params: params) },
+                runAction: { action, params in runPageAction(extId: id, actionId: action, params: params) },
                 createNote: { title, body in noteCreate(body.isEmpty ? "# \(title)\n" : "# \(title)\n\n\(body)") != nil },
                 clipboardRead: { UIPasteboard.general.string },
                 clipboardWrite: { s in UIPasteboard.general.string = s; return true },
@@ -498,4 +510,49 @@ extension SectionsData {
     }
 
     static func recordExtensionFailure(id: String, reason: String) { ext.recordFailure(id, reason: reason) }
+
+    /// An action run from an extension page: an explicit tap, but with no typed text or selection (a page never
+    /// sees the field). Returns nil on success, else the refusal text. Kotlin: ExtensionPageActivity runAction.
+    static func runPageAction(extId: String, actionId: String, params: [String: String]) -> String? {
+        ExtensionRegistry.refreshIfChanged()
+        guard let live = ExtensionRegistry.live(extId) else { return "This extension is off." }
+        switch ActionRunner(env: PageActionEnv.shared).run(live, actionId: actionId, params: params, gesture: .NONE) {
+        case .done: return nil
+        case .failed: return "That action did not work."
+        case .refused(let why):
+            switch why {
+            case .NO_PERMISSION: return "This extension does not have permission for that."
+            case .UNKNOWN_ACTION: return "This extension has no action called \(actionId)."
+            case .PRIVATE_FIELD, .NOTHING_TYPED: return "That action needs typed text, which a page cannot read."
+            case .NO_FOLDER: return "Pick a folder for this extension first."
+            case .BAD_URI: return "That link is not allowed."
+            case .TOO_LONG: return "That is too long."
+            }
+        }
+    }
+}
+
+
+/// Side effects for actions run from an extension page inside the app (not the keyboard: there is no field
+/// to insert into, so `insertText` copies instead).
+final class PageActionEnv: ExtActionEnv {
+    static let shared = PageActionEnv()
+    func clipboardText() -> String? { UIPasteboard.general.string }
+    func insertText(_ text: String) -> Bool { UIPasteboard.general.string = text; return true }
+    func openUri(_ uri: String) -> Bool {
+        guard let u = URL(string: uri) else { return false }
+        DispatchQueue.main.async { UIApplication.shared.open(u) }
+        return true
+    }
+    func saveToFolder(_ folderValue: String, fileName: String, content: String, append: Bool) -> Bool {
+        ExtensionFolderWriter.write(folderValue: folderValue, fileName: fileName, content: content, append: append)
+    }
+    func share(_ text: String, subject: String) -> Bool { UIPasteboard.general.string = text; return true }
+    func copy(_ text: String) -> Bool { UIPasteboard.general.string = text; return true }
+    func launchPage(extId: String, page: String) -> Bool {
+        // Opens the extension's detail screen, which lists its pages.
+        guard let u = URL(string: "clackpad://extensions?id=\(extId)") else { return false }
+        DispatchQueue.main.async { UIApplication.shared.open(u) }
+        return true
+    }
 }
