@@ -50,16 +50,52 @@ concurrency:
 jobs:
   core-linux:
     name: ClackpadCore tests (Linux, Swift 6.0.3)
+    # The self-hosted runner has no Docker and no sudo, so a `container:` job cannot start
+    # there (every earlier run failed with "docker: command not found"). Instead install the
+    # official Swift toolchain tarball into the runner's tool cache, no root needed, and cache it.
     runs-on: [self-hosted, linux, x64]
-    timeout-minutes: 15
-    container: swift:6.0.3-noble
+    timeout-minutes: 30
+    env:
+      SWIFT_VERSION: "6.0.3"
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      # The Swift tests read the shared Android assets (clackpad/app/src/main/assets),
-      # so the whole checkout (not just ios/) is needed.
+      - name: Pick the toolchain build for this runner's OS
+        id: swiftos
+        run: |
+          . /etc/os-release
+          case "$ID:$VERSION_ID" in
+            ubuntu:24.04) plat=ubuntu2404; name=ubuntu24.04 ;;
+            ubuntu:22.04) plat=ubuntu2204; name=ubuntu22.04 ;;
+            *)            plat=debian12;   name=debian12 ;;  # Debian 12+ and anything else Debian-like
+          esac
+          echo "plat=$plat" >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "dir=${RUNNER_TOOL_CACHE:-$HOME/.cache}/swift-$SWIFT_VERSION-$plat" >> "$GITHUB_OUTPUT"
+      - name: Cache the Swift toolchain
+        id: cache
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ${{ steps.swiftos.outputs.dir }}
+          key: swift-${{ env.SWIFT_VERSION }}-${{ steps.swiftos.outputs.plat }}
+      - name: Install Swift (no root)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          set -eu
+          dir='${{ steps.swiftos.outputs.dir }}'
+          if [ -x "$dir/usr/bin/swift" ]; then echo "already installed in $dir"; exit 0; fi
+          base="swift-$SWIFT_VERSION-RELEASE-${{ steps.swiftos.outputs.name }}"
+          url="https://download.swift.org/swift-$SWIFT_VERSION-release/${{ steps.swiftos.outputs.plat }}/swift-$SWIFT_VERSION-RELEASE/$base.tar.gz"
+          mkdir -p "$dir"
+          curl -fsSL --retry 3 "$url" | tar -xz -C "$dir" --strip-components=1
+          "$dir/usr/bin/swift" --version
       - name: swift test
         working-directory: ios
-        run: swift test --disable-sandbox
+        # The Swift tests read the shared Android assets (clackpad/app/src/main/assets),
+        # so the whole checkout (not just ios/) is needed.
+        run: |
+          export PATH='${{ steps.swiftos.outputs.dir }}/usr/bin':"$PATH"
+          swift --version
+          swift test --disable-sandbox
 
   xcode:
     name: Xcode build (macOS, unsigned)
