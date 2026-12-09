@@ -47,6 +47,7 @@ targets:
         excludes:
           - Info.plist
           - Clackpad.entitlements
+          - Clackpad.storekit
       - path: PrivacyInfo.xcprivacy
       - path: ../clackpad/app/src/main/assets/dict_full_en.txt
         buildPhase: resources
@@ -143,6 +144,18 @@ targets:
       - path: ../clackpad/app/src/main/assets/default_gifs
         type: folder
         buildPhase: resources
+      - path: ../clackpad/app/src/main/res/raw/snd_clack.wav
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/res/raw/snd_click.wav
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/res/raw/snd_soft.wav
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/res/raw/snd_thock.wav
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/res/raw/snd_tick.wav
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/res/raw/snd_type.wav
+        buildPhase: resources
     settings:
       base:
         INFOPLIST_FILE: KeyboardExtension/Info.plist
@@ -164,6 +177,8 @@ targets:
         excludes:
           - Info.plist
           - ClackpadWidgets.entitlements
+      - path: ../clackpad/app/src/main/assets/dict_full_en.txt
+        buildPhase: resources
       - path: ../clackpad/app/src/main/assets/defs
         type: folder
         buildPhase: resources
@@ -187,5 +202,7 @@ schemes:
         Clackpad: all
         ClackpadKeyboard: all
         ClackpadWidgets: all
+    run:
+      storeKitConfiguration: App/Clackpad.storekit
     test:
       targets: []
