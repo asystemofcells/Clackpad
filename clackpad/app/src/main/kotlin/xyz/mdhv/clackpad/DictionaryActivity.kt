@@ -133,6 +133,7 @@ class DictionaryActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         density = resources.displayMetrics.density
         val d = density
 
@@ -160,7 +161,8 @@ class DictionaryActivity : Activity() {
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         header.addView(reviewEntryPoint(d))
         root.addView(header)
-        root.addView(SectionTabs.build(this, SectionTabs.Section.DICTIONARY, FG))
+        // The section tabs are always the first thing under the status bar, the same on all six screens.
+        root.addView(SectionTabs.build(this, SectionTabs.Section.DICTIONARY, FG), 0)
 
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -209,8 +211,9 @@ class DictionaryActivity : Activity() {
         // inset so the last history row (or the search field, in landscape) never
         // sits flush under the system bar — same fix SettingsActivity applies.
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, bars.bottom)
+            // Same inset handling as every other section screen, so the section tabs sit in the same place on all six.
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
 

@@ -152,7 +152,8 @@ class ExtensionsActivity : Activity() {
         titleView = TextView(this).apply { textSize = 19f; setTextColor(FG); setTypeface(null, Typeface.BOLD); maxLines = 1; ellipsize = TextUtils.TruncateAt.END; isAccessibilityHeading = true }
         header.addView(titleView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        root.addView(SectionTabs.build(this, SectionTabs.Section.EXTENSIONS, FG))
+        // The section tabs are always the first thing under the status bar, the same on all six screens.
+        root.addView(SectionTabs.build(this, SectionTabs.Section.EXTENSIONS, FG), 0)
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16f), dp(6f), dp(16f), dp(28f)) }
         scroll = ScrollView(this)
         scroll.addView(content, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -472,8 +473,9 @@ class ExtensionsActivity : Activity() {
             val label = if (c == null) getString(R.string.ext_cat_all) else categoryLabel(c)
             row.addView(TextView(this).apply {
                 text = label; textSize = 13f; gravity = Gravity.CENTER; maxLines = 1
-                setTextColor(if (on) Color.WHITE else FG); setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
-                background = GradientDrawable().apply { cornerRadius = dp(20f).toFloat(); setColor(if (on) ACCENT else CARD2); if (!on) setStroke(dp(1f), BORDER) }
+                // Only the colours change on select: same typeface and same 1dp stroke either way, so no chip changes width and the row never shifts.
+                setTextColor(if (on) Color.WHITE else FG); setTypeface(null, Typeface.NORMAL)
+                background = GradientDrawable().apply { cornerRadius = dp(20f).toFloat(); setColor(if (on) ACCENT else CARD2); setStroke(dp(1f), if (on) ACCENT else BORDER) }
                 minHeight = dp(48f); minWidth = dp(56f); setPadding(dp(16f), 0, dp(16f), 0)
                 isClickable = true; isFocusable = true; isSelected = on; tag = TAG_CATEGORY
                 contentDescription = if (c == null) label else getString(R.string.ext_category_desc, label)
