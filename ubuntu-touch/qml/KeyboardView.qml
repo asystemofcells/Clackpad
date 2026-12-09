@@ -4,7 +4,7 @@ import "core/Autocorrect.js" as AutocorrectModule
 import "core/CasingRules.js" as CasingRulesModule
 import "core/Suggest.js" as SuggestModule
 import "core/TypingEngine.js" as TypingEngineModule
-import "core/KeyboardLayout.js" as Layout
+import "core/KeyboardLayout.js" as KeyLayout
 import "core/GlideDecoder.js" as GlideDecoderModule
 
 // The Clackpad keyboard surface for Ubuntu Touch — a fresh QML port of the
@@ -16,11 +16,12 @@ Rectangle {
     id: root
     color: "#1c1c1e"
 
-    /// Set by ClackpadPlugin.cpp: exposes sendCommitString(text),
-    /// sendPreeditString(text), and keyboardType (0=text, 1=number, 2=phone)
-    /// — the C++/QML boundary. See ubuntu-touch/README.md's "QML/C++
-    /// boundary" section for the full contract and its untested status.
-    property var inputContext: null
+    // `inputContext` and `clackpadDataDir` are QML *context properties* set by
+    // ClackpadPlugin.cpp before the source loads. Do NOT declare a root
+    // `property var inputContext` here: a same-named root property shadows the
+    // context property, stays null, and every key silently types nothing (found by
+    // tests/qml_smoke.cpp). Contract: inputContext exposes sendCommitString(text),
+    // deleteBackward(count), sendReturnKey().
 
     property bool isShifted: false
     property string activeLayer: "letters" // letters | symbols1 | symbols2 | numeric
@@ -67,6 +68,7 @@ Rectangle {
         var casingText = readFile(dataFileUrl("casing_en.txt"));
 
         var autocorrect = new AutocorrectModule.Autocorrect();
+        autocorrect.extraTypos = AutocorrectModule.parseTypoMap(readFile(dataFileUrl("typo_map_en.txt")));
         autocorrect.setDictionary(words, []);
         var casing = new CasingRulesModule.CasingRules(CasingRulesModule.parseTable(casingText));
         var suggest = new SuggestModule.Suggest(words);
@@ -294,11 +296,11 @@ Rectangle {
 
     function currentRows() {
         switch (activeLayer) {
-        case "letters": return Layout.LETTERS_ROWS;
-        case "symbols1": return Layout.SYMBOLS_ROWS_1;
-        case "symbols2": return Layout.SYMBOLS_ROWS_2;
-        case "numeric": return Layout.NUMERIC_ROWS;
-        default: return Layout.LETTERS_ROWS;
+        case "letters": return KeyLayout.LETTERS_ROWS;
+        case "symbols1": return KeyLayout.SYMBOLS_ROWS_1;
+        case "symbols2": return KeyLayout.SYMBOLS_ROWS_2;
+        case "numeric": return KeyLayout.NUMERIC_ROWS;
+        default: return KeyLayout.LETTERS_ROWS;
         }
     }
 

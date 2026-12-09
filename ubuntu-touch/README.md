@@ -6,53 +6,55 @@ Same scope decision as the iOS port (see `ios/README.md`): layout, autocorrect/
 suggestions, and glide/swipe typing — not Android Clackpad's floating
 overlays, visual customisation system, or on-device AI features.
 
-## Status: untested — no Ubuntu Touch SDK, no Maliit headers, no device
+## What this is, and what it is not
 
-This was written in a Linux container with **no Ubuntu Touch SDK, no
-`clickable` tool, no Maliit framework development packages, and no
-qmake/QtQuick runtime** installed — only `cmake` itself was available, so
-even `cmake --build` could not be attempted here, let alone a real
-`clickable build`/`clickable install` cycle on a device or the UBports
-emulator. Every C++ file that touches the Maliit API
-(`ClackpadPlugin.h/.cpp`, `InputContextBridge.h/.cpp`) is written from the
-documented, stable `MAbstractInputMethod`/`MAbstractInputMethodHost` plugin
-interface as best recalled, **not verified against real headers** — expect
-method-name or signature drift to need fixing on first real build. Each such
-spot has its own `NOTE (untested...)` comment pointing at the exact header to
-check.
+- IS: a native (C++/QML) Maliit input-method **plugin** plus a QML keyboard surface and a plain-JS
+  typing core, covering Clackpad's **core typing** only (QWERTY, two symbols pages, numeric pad,
+  autocorrect/casing/contractions/curated typo map, prefix suggestions, simple glide). A
+  from-scratch re-implementation that mirrors the Kotlin and Swift cores; it does not host
+  `keyboard.html`.
+- IS NOT: "the Android app on Ubuntu Touch". No overlays, themes, layers, Studio import, learned
+  words, next-word prediction.
+- IS NOT (yet) an installable keyboard. Whether Lomiri's `maliit-server` ever loads a plugin
+  that arrives inside a click is **unproven and probably false**; see `docs/ubuntu-touch/ROUTES.md`
+  for the three delivery routes and which are realistic. No device has run any of this.
 
-The QML/JS core logic (`qml/core/*.js`) is plain, Qt-version-agnostic
-JavaScript with no Maliit dependency at all, and can be sanity-checked with
-any JS engine (e.g. `node`) independent of the rest of this port — see
-"Testing the core logic without the Ubuntu Touch SDK" below.
+## Evidence (2026-11-17)
 
-To actually build and run this for real:
+BUILT-HERE (Ubuntu 24.04 container, Qt 5.15.13, maliit-framework-dev 2.3.0 from apt):
+- `cd ubuntu-touch && node --test tests/core.test.js`: 24 tests pass. Loads the shipped
+  `qml/core/*.js` unmodified through a `.import`/`.pragma` emulating loader. Includes byte-parity of
+  the bundled data with the Android assets and table parity with the Swift core.
+- `cmake -S . -B build -DCLACKPAD_BUILD_TESTS=ON && cmake --build build && ctest --test-dir build`
+  (with `QT_QPA_PLATFORM=offscreen`): the Maliit plugin **compiles and links against the real
+  Maliit 2.3.0 headers**, `QPluginLoader` loads it and sees `Maliit::Plugins::InputMethodPlugin`
+  (IID `org.maliit.plugins.InputMethodPlugin/1.1`); the real `KeyboardView.qml` loads and, driven
+  through its own handlers against a fake input context, produces `cant ` -> `can’t `,
+  `teh ` -> `the `, `actaully ` -> `actually `, leaves `hello ` alone, deletes, sends Return as a key
+  event, and switches to the numeric layer. 2/2 ctest tests pass.
+- `qmllint` (Qt 5.15) clean on all QML and JS.
+- `clickable` 8.10.0 parses `clickable.yaml` (it rejected the previous file's keys).
 
-```sh
-# On a machine with the clickable tool installed (https://clickable-ut.dev):
-cd ubuntu-touch
-clickable build      # builds inside clickable's UBports SDK container
-clickable install    # pushes the click package to a connected device/emulator
-```
+Bugs the real headers/runtime found in the earlier from-memory code (all fixed):
+1. Plugin API was wrong: the real interface is `Maliit::Plugins::InputMethodPlugin` with
+   `createInputMethod(host)`/`supportedStates()`; `MAbstractInputMethod` takes only a host;
+   `contentType(bool &valid)`; windows must be registered via `registerWindow`; the pkg-config
+   module is `maliit-plugins`, not `maliit-plugins-2`.
+2. `import "core/KeyboardLayout.js" as Layout` collided with the `Layout.*` attached properties:
+   `KeyboardView.qml` did not load at all.
+3. A root `property var inputContext` shadowed the context property of the same name, so every key
+   would have typed nothing.
+4. Data sync: casing table and curated typo map (`extraTypos`) were missing/stale; now synced.
 
-Expect the first real build to surface: the correct `maliit-plugins-2`
-pkg-config module name for the target UBports release (it has been renamed
-across Maliit versions — `CMakeLists.txt`'s own comment flags this), the
-correct plugin-discovery directory Maliit expects
-(`pkg-config --variable=plugindir maliit-plugins-2`), and possibly a
-different exact virtual-method signature on `MAbstractInputMethod` than
-written here.
+CODE-ONLY: installation/loading inside Lomiri, touch behaviour, sizing/insets, `registerWindow`
+position semantics, the `maliit` click hook in `manifest.json.in` (no evidence such a hook exists).
+CI-LANE-WRITTEN: `.github/workflows/ubuntu-touch.yml` (never run; the Clickable container build is
+the unproven step). NEEDS-DEVICE-VALIDATION: everything a user would feel. Owner steps:
+`docs/ubuntu-touch/OWNER_VERIFY.md`.
 
-### Testing the core logic without the Ubuntu Touch SDK
-
-The `qml/core/*.js` files are `.pragma library` scripts with no QML/Maliit
-imports, so their logic can be exercised with plain Node.js by stripping the
-`.pragma library` line and `.import` directives (which are QML-JS-engine
-syntax, not standard JS) — useful for a quick sanity check of the ported
-algorithm without the full Ubuntu Touch toolchain. A real regression suite
-should instead run through `qmltestrunner` once the SDK is available, mirroring
-the intent of Android Clackpad's own JUnit suite for the equivalent Kotlin
-(`AutocorrectTest`, `CasingRulesTest`, ...) and iOS's `ClackpadCoreTests`.
+Qt note: Qt 5.15 only warns on `XMLHttpRequest` GET of a `file://` URL (`KeyboardView.qml` reads its
+data that way); a later Qt disables it unless `QML_XHR_ALLOW_FILE_READ=1`. UT 20.04 is Qt 5.12/5.15
+so this should work, but it is the first thing to check on a Qt6 (24.04-2.x) image.
 
 ### Ported from the Android app's round-11 on-device feedback
 
@@ -105,7 +107,8 @@ each `.js` file's own header comment for which Kotlin file it mirrors).
 ## QML/C++ boundary
 
 `KeyboardView.qml` expects two things set on its root context before it
-loads (both done in `ClackpadPlugin.cpp::ensureViewCreated`):
+loads (both done in `ClackpadPlugin.cpp::ensureViewCreated`) as QML *context properties* (never declare a same-named
+root property in QML; it shadows them):
 
 - `inputContext` — an `InputContextBridge` instance exposing
   `sendCommitString(text)` and `deleteBackward(count)`, both forwarding to
@@ -115,7 +118,7 @@ loads (both done in `ClackpadPlugin.cpp::ensureViewCreated`):
   `file://` + `XMLHttpRequest`, the standard synchronous-read pattern for a
   bundled resource in QML).
 
-`ClackpadInputMethod::update()` calls the QML root object's
+`ClackpadInputMethod::update()` and `handleClientChange()` call the QML root object's
 `applyKeyboardType(type)` function (0/1/2 for text/number/phone) whenever
 Maliit reports the focused field's content type changed.
 
@@ -130,6 +133,9 @@ ubuntu-touch/
     ClackpadPlugin.h/.cpp       # MAbstractInputMethodPlugin + MAbstractInputMethod
     InputContextBridge.h/.cpp   # QML-facing wrapper over MAbstractInputMethodHost
     clackpad-maliit-plugin.json # Qt plugin metadata (Q_PLUGIN_METADATA FILE)
+  tests/
+    core.test.js, load-core.js  # node tests of qml/core (24)
+    qml_smoke.cpp, plugin_load.cpp  # Qt tests, built with -DCLACKPAD_BUILD_TESTS=ON
   qml/
     KeyboardView.qml            # the keyboard surface
     KeyButton.qml                # one key cap

@@ -6,31 +6,55 @@ customisation system, both of which are Android/Canvas-specific and don't
 translate to a Custom Keyboard Extension's sandbox. See "Scope" below for
 exactly what this does and doesn't include, and "Known limitations" for why.
 
-## Status: untested — no CI, no device run yet
+## Status (2026-11-17)
 
-This code was written without access to Xcode, macOS, or a Swift toolchain
-(the environment it was authored in is a Linux container with neither). It
-has **not been compiled, run, or tested on a simulator or device.** The
-`ClackpadCore` package's logic (Autocorrect/CasingRules/ContractionRules/
-Suggest/TypingEngine/GlideDecoder) was hand-traced against its own unit tests
-line by line, and is a close, careful port of the equivalent, already-shipped,
-already-tested Android Kotlin (`Autocorrect.kt`, `CasingRules.kt`,
-`NativeSuggest.kt`'s `ContractionRules`) — but "hand-traced" is not "compiled
-and passing." Before relying on this:
+| Part | Evidence |
+|---|---|
+| `ClackpadCore` logic: `cd ios && swift test --disable-sandbox` (Linux, Swift 6.0.3): 37 tests, 0 failures | BUILT-HERE |
+| `swiftc -parse` of `KeyboardExtension/*.swift` and `App/*.swift` (syntax only, UIKit/SwiftUI not resolved) | BUILT-HERE (syntax only) |
+| UIKit extension, SwiftUI container, `project.yml`, `PrivacyInfo.xcprivacy` | CODE-ONLY: never compiled with Xcode |
+| `.github/workflows/ios.yml` (Linux core tests; macOS: swift test, xcodegen, simulator build, plist checks, unsigned archive on tags/dispatch) | CI-LANE-WRITTEN: has never run |
+| Typing in a real host app, memory ceiling, globe key, haptics, iPad/iPhone layouts | NEEDS-DEVICE-VALIDATION (`docs/IOS_DEVICE_CHECKLIST.md`) |
 
-```sh
-cd ios
-swift test                       # exercises ClackpadCore's own logic, no Xcode needed
-brew install xcodegen            # only needed once
-xcodegen generate                # produces Clackpad.xcodeproj
-open Clackpad.xcodeproj          # build & run the "Clackpad" scheme on a simulator,
-                                  # then enable the keyboard under Settings and test it
-                                  # in a real text field
-```
+Expect the first Xcode build to need small fixes (the UIKit side was written without Xcode). Running
+`swift test` on Linux found and fixed one bug in the original test suite; the engine itself passed.
 
-Expect a first-pass build to need small fixes — API surface typos, a missed
-`import`, an Auto Layout constraint conflict — none of which could be caught
-without a Swift compiler in the loop.
+### Why a native Swift port and not keyboard.html in a WKWebView
+The plan (`docs/PORTING_PLAN.md`) first proposed hosting `keyboard.html` behind the K0 host contract.
+Since then the audit found the shipping Android keyboard is native Canvas views and keyboard.html is
+the legacy fallback/preview. The native line matches what ships and avoids a ~1 MB WebView in an
+extension with a small memory ceiling. The K0 shim (`host-contract/ios/`, generated into
+`apple/Shared/Resources/clackpad-ios-shim.js`) is tracked as an optional second track; it has no Swift
+host side yet and nothing in `ios/` uses it.
+
+### Parity with the current Android code
+Synced 2026-11-17: `dict_full_en.txt`, `casing_en.txt` (chat initialisms such as lol/omg are no longer
+recased), `typo_map_en.txt` (new: `Autocorrect.extraTypos`). `ResourceParityTests` fails if these drift
+from `clackpad/app/src/main/assets/`. NOT ported (Android moved on; the Swift `Autocorrect` is a ~320
+line subset of an ~820 line Kotlin one): the context-aware `ContractionPolicy`, `WordCtx` shape rules
+(ALL-CAPS / mid-sentence names), the weighted noisy-channel candidate search, the n-gram next-word
+model (`ngram_en.bin`), `NativeSuggest` ranking, the real `GlideDecoder` tables, Layers/keymap, config
+import, vernacular learning, themes, per-app rules. Port the Kotlin test vectors (`AutocorrectTest.kt`
+has 52) before extending the core.
+
+### Privacy
+No telemetry, no network, `RequestsOpenAccess=false` (CI checks it), `PrivacyInfo.xcprivacy` declares no
+tracking and no collected data. The one exception the owner approved: crash reports Apple itself collects
+for TestFlight / App Store builds (only if the user opted in to share with developers). Clackpad adds no
+reporting of its own; the container app says so on screen.
+
+### Bundle ids
+`com.asoc.clackpad` and `com.asoc.clackpad.keyboard`, set only in `project.yml` (`CLACKPAD_BUNDLE_ID`).
+
+### Owner steps
+1. Add the `clackpad` row to NAMES.md (plan rule R11) before any App Store Connect record uses the id.
+2. Apple Developer Program enrolment; a Mac or approve hosted macOS minutes (ci.yml says hosted minutes
+   were unavailable on this account; macOS is billed at a multiple on private repos).
+3. Run `ios.yml` by hand (Actions > iOS > Run workflow); paste the first red/green back so the lane can be fixed.
+4. For signed builds: create a GitHub environment (required reviewers) holding the certificate/profile
+   secrets; signing is not scripted and no signing material belongs in the repo.
+5. Work through `docs/IOS_DEVICE_CHECKLIST.md` on the iPhone 12 mini and iPad Pro.
+6. Add a LICENSE (none exists) and the privacy text before any store listing.
 
 ### Ported from the Android app's round-11 on-device feedback
 
@@ -128,5 +152,12 @@ ios/
   Resources/                     # Bundled into the extension target
     dict_full_en.txt
     casing_en.txt
+    typo_map_en.txt
   project.yml                    # XcodeGen spec — generates the .xcodeproj
 ```
+
+## Reviewer note (adversarial review, 2026-11-17)
+The Swift toolchain was not re-run in the review container (disk full); the 37-test result above is the implementer's
+run, reviewed by reading only. `ios/project.yml` was changed in review to reference the Info.plists via `INFOPLIST_FILE`
+(complete standard keys added) instead of XcodeGen's `info:` key, which can regenerate and overwrite hand-written plists.
+Both changes are CODE-ONLY until xcodegen/Xcode actually run.

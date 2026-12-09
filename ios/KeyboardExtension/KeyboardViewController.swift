@@ -108,7 +108,11 @@ final class KeyboardViewController: UIInputViewController {
             let casingText: String = (bundle.url(forResource: "casing_en", withExtension: "txt"))
                 .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
 
+            let typoText: String = (bundle.url(forResource: "typo_map_en", withExtension: "txt"))
+                .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+
             let autocorrect = Autocorrect()
+            autocorrect.extraTypos = Autocorrect.parseTypoMap(typoText)
             autocorrect.setDictionary(baseWords: words)
             let casing = CasingRules(table: CasingRules.parseTable(casingText))
             let suggest = Suggest(words: words)

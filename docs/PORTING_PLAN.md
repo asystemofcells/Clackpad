@@ -518,3 +518,32 @@ AICore / Gemini Nano). This reverses two lines above: "AI-free v1" for iOS, and 
 Kit are not planned" (now desktop-only). Scope and limits are IOS.7: optional, capability-gated, user-initiated, on-device,
 no new egress, never a hard dependency. The one thing no source settles is whether a custom keyboard extension may call the
 framework; IOS.7's device spike answers it before any AI work starts, and the owner decides the fallback if it cannot.
+
+
+## Status 2026-11-17: iOS (owner request overrides the proposed no-port line for scope)
+
+| Item | State | Evidence |
+|---|---|---|
+| Line chosen | Native Swift keyboard (UIKit extension + `ClackpadCore` SPM), NOT keyboard.html in a WKWebView. Reason: the shipping Android keyboard is native views and keyboard.html is only the legacy fallback/preview (STATE.md), so hosting it would port a non-shipping engine, and a 972 KB WebView is a worse fit for the iOS extension memory ceiling. The K0 WKWebView shim (`host-contract/ios/`, `apple/Shared/Resources/`) is kept as an optional second track for Studio/keyboard.html parity | decision |
+| `ClackpadCore` tests | 37 pass on Linux Swift 6.0.3 | BUILT-HERE |
+| Extension, container, `project.yml` | written, syntax-parsed only | CODE-ONLY |
+| `.github/workflows/ios.yml` | written, actionlint clean | CI-LANE-WRITTEN |
+| Bundle ids | `com.asoc.clackpad`, `com.asoc.clackpad.keyboard` (one variable in `ios/project.yml`); R11 NAMES.md row pending | owner follow-up |
+| Typing in a real app, memory, haptics, iPad | unknown | NEEDS-DEVICE-VALIDATION |
+
+Details, gaps and owner steps: `ios/README.md`, `docs/IOS_DEVICE_CHECKLIST.md`.
+
+
+## Status 2026-11-17: Ubuntu Touch (owner request overrides the proposed no-port line for scope)
+
+| Item | State | Evidence |
+|---|---|---|
+| Line chosen | Native Maliit plugin (C++/QML) with a plain-JS core, from the handoff-pr7 branch, corrected against real maliit-framework-dev 2.3.0 headers. It is a standalone keyboard, not the Android app and not a layout contribution | decision |
+| Delivery | Not a store click: system-dir plugin load via developer sideload on a writable rootfs (route A). Upstream layout (B) and Fcitx5 (C) not built. See `docs/ubuntu-touch/ROUTES.md` | investigated |
+| JS core tests | 24 pass on node | BUILT-HERE |
+| Plugin compile + load, QML smoke | pass (Qt 5.15.13, offscreen, fake input context); no Maliit server, no Lomiri | BUILT-HERE |
+| `.github/workflows/ubuntu-touch.yml` | written, YAML parsed | CI-LANE-WRITTEN |
+| `maliit` click hook, window area | written | CODE-ONLY |
+| Loading in maliit-server, typing, sizing | unknown | NEEDS-DEVICE-VALIDATION |
+
+Details and owner steps: `ubuntu-touch/README.md`, `docs/ubuntu-touch/OWNER_VERIFY.md`.

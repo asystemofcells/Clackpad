@@ -41,11 +41,8 @@ final class TypingEngineTests: XCTestCase {
         engine.reset(atSentenceStart: false)
         for ch in "hello" { _ = engine.onCharacter(ch) }
         _ = engine.onWordBoundary(breaker: ".")
-        XCTAssertNil(engine.onCharacter("w")) // "w" itself isn't capitalised by onCharacter's return...
-        // ...because autocap fires as an .insert edit — verify it actually does:
-        engine.reset(atSentenceStart: false)
-        for ch in "hello" { _ = engine.onCharacter(ch) }
-        _ = engine.onWordBoundary(breaker: ".")
+        // The "." boundary arms sentence-start, so the next lower-case letter
+        // is auto-capitalised via an .insert edit.
         let edit = engine.onCharacter("w")
         XCTAssertEqual(edit, .insert("W"))
     }

@@ -1,0 +1,124 @@
+name: Ubuntu Touch
+
+# Clackpad for Ubuntu Touch: a Maliit input-method plugin (C++) + QML keyboard surface
+# + a plain-JS typing core, in ubuntu-touch/.
+#
+# Owner directive 2026-11-17: builds happen on GitHub Actions.
+# EVIDENCE CLASS: CI-LANE-WRITTEN. This file has never run. What each job does was
+# first run by hand in the authoring container (Ubuntu 24.04, same apt packages):
+#   core + qt-build  : the exact commands passed there (24 node tests, 2 ctest tests).
+#   click            : clickable 8.10.0 parsed ubuntu-touch/clickable.yaml, then stopped at
+#                      "failed to connect to docker" (no daemon there). The container
+#                      build is therefore UNPROVEN until this job runs.
+#
+# No signing and no secret is read. The .click is unsigned. Publishing to OpenStore is
+# an owner step (docs/ubuntu-touch/OWNER_VERIFY.md) and is deliberately not scripted.
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+      - "ut-v*"
+    # No push-to-main trigger for now: the self-hosted runner has no Docker or sudo (qt-build needs sudo and click needs Docker),
+    # so a main push would only turn the branch red. Runs on PRs, tags and manual dispatch.
+    paths:
+      - "ubuntu-touch/**"
+      - ".github/workflows/ubuntu-touch.yml"
+  pull_request:
+    paths:
+      - "ubuntu-touch/**"
+      - ".github/workflows/ubuntu-touch.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ubuntu-touch-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: QML core tests (node)
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      # The self-hosted runner has no system node (ci.yml installs it the same way).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: node --test
+        working-directory: ubuntu-touch
+        run: |
+          node --version
+          node --test tests/core.test.js
+
+  qt-build:
+    name: Maliit plugin + offscreen QML smoke (Qt 5.15, real maliit headers)
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install Qt 5 + Maliit dev packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake pkg-config g++ \
+            qtbase5-dev qtdeclarative5-dev qtdeclarative5-dev-tools \
+            qml-module-qtquick2 qml-module-qtquick-layouts qml-module-qtquick-window2 \
+            maliit-framework-dev
+      - name: qmllint
+        working-directory: ubuntu-touch
+        run: /usr/lib/qt5/bin/qmllint qml/*.qml qml/core/*.js
+      - name: Configure
+        working-directory: ubuntu-touch
+        run: cmake -S . -B build -DCLACKPAD_BUILD_TESTS=ON
+      - name: Build
+        working-directory: ubuntu-touch
+        run: cmake --build build -j2
+      - name: ctest (plugin loads; real KeyboardView.qml types into a fake document)
+        working-directory: ubuntu-touch
+        env:
+          QT_QPA_PLATFORM: offscreen
+          XDG_RUNTIME_DIR: /tmp
+        run: ctest --test-dir build --output-on-failure
+
+  click:
+    name: Clickable arm64 click build (unsigned)
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 45
+    needs: [core, qt-build]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install clickable (pinned)
+        # pipx, not `pip install --user`: ubuntu-24.04's system Python is PEP 668
+        # "externally managed" and refuses plain pip installs.
+        run: |
+          pipx install clickable-ut==8.10.0
+          pipx ensurepath
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: clickable build --arch arm64
+        working-directory: ubuntu-touch
+        run: clickable build --arch arm64
+      - name: clickable review (click-review lint)
+        working-directory: ubuntu-touch
+        # Advisory: a plugin click with a Maliit hook is expected to draw review
+        # findings; the log is the point.
+        continue-on-error: true
+        run: clickable review
+      - name: Locate the .click
+        id: click
+        working-directory: ubuntu-touch
+        run: |
+          set -eu
+          f=$(find build -name '*.click' | head -n1)
+          test -n "$f"
+          echo "path=ubuntu-touch/$f" >> "$GITHUB_OUTPUT"
+      - name: Upload the unsigned click
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: clackpad-ubuntu-touch-arm64-click-unsigned
+          path: ${{ steps.click.outputs.path }}
+          retention-days: 14

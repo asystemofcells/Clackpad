@@ -107,6 +107,26 @@ public final class Autocorrect {
     /// `CFG.acStrength`: "gentle" | "balanced" | "aggressive". Empty = balanced.
     public var acStrength: String = "balanced"
 
+    /// Curated typo -> fix pairs from `typo_map_en.txt` (see `parseTypoMap`),
+    /// consulted right after `typo`, exact match, at every strength. Mirrors
+    /// Kotlin `Autocorrect.extraTypos`.
+    public var extraTypos: [String: String] = [:]
+
+    /// Parse the `typo_map_en.txt` asset: `typo<TAB>fix`, `#` comments and
+    /// blank lines skipped. Same rules as Kotlin `loadTypoMap`.
+    public static func parseTypoMap(_ text: String) -> [String: String] {
+        var m: [String: String] = [:]
+        text.enumerateLines { raw, _ in
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty || line.hasPrefix("#") { return }
+            guard let tab = line.firstIndex(of: "\t"), tab != line.startIndex else { return }
+            let typo = line[..<tab].trimmingCharacters(in: .whitespaces)
+            let fix = line[line.index(after: tab)...].trimmingCharacters(in: .whitespaces)
+            if !typo.isEmpty && !fix.isEmpty && typo != fix { m[typo] = fix }
+        }
+        return m
+    }
+
     /// Personal exception list: words autocorrect must never touch.
     public var noCorrectWords: Set<String> = []
 
@@ -264,6 +284,7 @@ public final class Autocorrect {
         if sessionNoCorrect.contains(w) { return nil }
         if secondLanguageWords.contains(w) { return nil }
         if let fixed = Autocorrect.typo[w] { return fixed }
+        if let fixed = extraTypos[w] { return fixed }
         let strength = acStrength.isEmpty ? "balanced" : acStrength
         if strength == "gentle" { return nil }
         if w.count < 4 || wordSet().contains(w) { return nil }
