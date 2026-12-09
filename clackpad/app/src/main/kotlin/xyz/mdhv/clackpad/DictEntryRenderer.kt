@@ -701,6 +701,8 @@ internal class DrawnControlsA11y(
     private val controls: () -> List<Control>,
     private val onClick: (Int) -> Unit,
     private val views: () -> List<View> = { emptyList() },
+    /** Called when control [Int] takes accessibility focus, e.g. so a host in a scroller can bring it into view. */
+    private val onFocused: (Int) -> Unit = {},
 ) : AccessibilityNodeProvider() {
 
     /** [boundsPx] is in the host's own pixel space; [selected] is null for a
@@ -811,6 +813,7 @@ internal class DrawnControlsA11y(
                 if (old != View.NO_ID) send(old, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
                 send(virtualViewId, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED)
                 host.invalidate()
+                onFocused(virtualViewId)
                 true
             }
             else -> false
