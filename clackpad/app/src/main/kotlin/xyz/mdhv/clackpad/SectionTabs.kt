@@ -129,7 +129,10 @@ object SectionTabs {
         }
         val line = LabelLine(a) { selectedTab }
         line.addView(label, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        strip.addView(line, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (LABEL_LINE_DP * d).toInt()))
+        // Fixed height on every screen, but scaled with the system font scale so the 12sp
+        // name is never clipped at large font sizes (all screens share the configuration).
+        val fontScale = a.resources.configuration.fontScale.coerceAtLeast(1f)
+        strip.addView(line, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (LABEL_LINE_DP * d * fontScale).toInt()))
         return strip
     }
 

@@ -213,7 +213,10 @@ class DictionaryActivity : Activity() {
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             // Same inset handling as every other section screen, so the section tabs sit in the same place on all six.
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            // The decor no longer fits system windows, so the window doesn't resize for the
+            // keyboard any more: pad the bottom for the IME too (as NotesActivity does).
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
             insets
         }
 
