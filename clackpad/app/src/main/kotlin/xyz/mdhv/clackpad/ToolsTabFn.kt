@@ -14,6 +14,8 @@ import android.graphics.Typeface
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeProvider
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -39,6 +41,11 @@ object ToolsTabFn {
     internal const val MIN_KEY_DP = 48f
     /** The gap between neighbouring keys, in dp; it belongs to the touch cells, so a touch target is the key plus half of it on every side. */
     internal const val GAP_DP = 6f
+    /**
+     * Clear margin, in dp, between a grid's edge and its outermost keys. It must cover the widest blur drawn around a
+     * key (the pressed halo's 9 dp) less the half gap, or the view's own bounds would cut the glow off in a hard line.
+     */
+    internal const val GLOW_PAD_DP = 10f
 
     fun register() {
         NativeToolsPanel.registerTab(ID) { context, host, env -> FnTabView(context, host, env) }
@@ -56,8 +63,11 @@ class FnTabView(context: Context, private val host: ToolsHost, private val env: 
         orientation = VERTICAL
         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         setBackgroundColor(Color.BLACK)
-        content.setPadding(dp(7f), dp(8f), dp(7f), dp(8f))
+        // no side padding: each grid carries its own glow margin ([ToolsTabFn.GLOW_PAD_DP]) so the halo fades out in it
+        content.setPadding(0, dp(2f), 0, dp(2f))
         val scroller = ScrollView(context).apply { isFillViewport = false; isVerticalScrollBarEnabled = false; setBackgroundColor(Color.BLACK) }
+        // keys that scroll in or out of view change TalkBack's visible set
+        scroller.setOnScrollChangeListener { _, _, _, _, _ -> for (g in grids) g.onScrolled() }
         scroller.addView(content, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(scroller, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         build()
@@ -78,7 +88,8 @@ class FnTabView(context: Context, private val host: ToolsHost, private val env: 
     private fun label(text: String) = TextView(context).apply {
         this.text = text; setTextColor(Color.parseColor("#8b8ba0")); textSize = 12f
         isAllCaps = true; letterSpacing = 0.08f
-        setPadding(dp(7f), dp(6f), 0, dp(2f))
+        // lines up with the keys' left edge: the grid's glow margin plus half a gap
+        setPadding(dp(ToolsTabFn.GLOW_PAD_DP + ToolsTabFn.GAP_DP / 2f), dp(6f), 0, 0)
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
@@ -100,7 +111,8 @@ class FnTabView(context: Context, private val host: ToolsHost, private val env: 
 
 /**
  * One section of the Fn tab, drawn: [ToolsTabFn.COLUMNS] equal touch cells per row, each [ToolsTabFn.MIN_KEY_DP] plus
- * [ToolsTabFn.GAP_DP] tall, with the key itself inset half a gap. Every shader is built in [onSizeChanged]; the accent
+ * [ToolsTabFn.GAP_DP] tall, with the key itself inset half a gap, all inside a [ToolsTabFn.GLOW_PAD_DP] margin the glow
+ * fades out in (the outermost touch cells reach across it to the view's edge, so it is not a dead strip). Every shader is built in [onSizeChanged]; the accent
  * reaches the canvas only as a paint colour, so [onDraw] allocates nothing.
  */
 @SuppressLint("ViewConstructor")
@@ -116,6 +128,7 @@ class FnHoloGrid(
     private val rows = (keys.size + ToolsTabFn.COLUMNS - 1) / ToolsTabFn.COLUMNS
     private val cellH = (ToolsTabFn.MIN_KEY_DP + ToolsTabFn.GAP_DP) * density
     private val inset = ToolsTabFn.GAP_DP / 2f * density
+    private val pad = ToolsTabFn.GLOW_PAD_DP * density
     private val radius = 10f * density
     private val hair = maxOf(1f, density * .75f)
 
@@ -124,7 +137,11 @@ class FnHoloGrid(
     private val keyRects = Array(keys.size) { RectF() }
     private val glassShaders = arrayOfNulls<Shader>(keys.size)
     private val sheenShaders = arrayOfNulls<Shader>(keys.size)
-    private var controls: List<DrawnControlsA11y.Control> = emptyList()
+    /** TalkBack bounds per key (the touch cell, rounded out); visibility is worked out live in [a11yControls]. */
+    private val a11yBounds = Array(keys.size) { Rect() }
+    private val visible = Rect()
+    /** Which keys TalkBack was last told are on screen, so a scroll only announces a change when that set moves. */
+    private val shownLast = BooleanArray(keys.size)
 
     private var pressed = -1
 
@@ -147,7 +164,9 @@ class FnHoloGrid(
     /** Baseline offset from a key's centre, so a legend sits optically centred. */
     private val baselineDy = legend.fontMetrics.let { -(it.ascent + it.descent) / 2f }
 
-    private val a11y = DrawnControlsA11y(this, controls = { controls }, onClick = { i -> keys.getOrNull(i)?.let(onKey) })
+    private val a11y = DrawnControlsA11y(this, controls = ::a11yControls, onClick = { i -> keys.getOrNull(i)?.let(onKey) },
+        // the framework scrolled a focused TextView into view; do the same for a drawn key
+        onFocused = { i -> a11yBounds.getOrNull(i)?.let { requestRectangleOnScreen(Rect(it), false) } })
 
     init {
         isClickable = true
@@ -157,18 +176,22 @@ class FnHoloGrid(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
-        setMeasuredDimension(w, ceil(rows * cellH).toInt())
+        setMeasuredDimension(w, ceil(rows * cellH + 2f * pad).toInt())
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        val cw = w / ToolsTabFn.COLUMNS.toFloat()
+        val cw = (w - 2f * pad) / ToolsTabFn.COLUMNS
         for (i in keys.indices) {
             val col = i % ToolsTabFn.COLUMNS
             val row = i / ToolsTabFn.COLUMNS
-            cells[i].set(col * cw, row * cellH, (col + 1) * cw, (row + 1) * cellH)
             val k = keyRects[i]
-            k.set(cells[i]); k.inset(inset, inset)
+            k.set(pad + col * cw, pad + row * cellH, pad + (col + 1) * cw, pad + (row + 1) * cellH)
+            // the touch cell is the layout cell, stretched across the glow margin on the outer sides
+            cells[i].set(
+                if (col == 0) 0f else k.left, if (row == 0) 0f else k.top,
+                if (col == ToolsTabFn.COLUMNS - 1) w.toFloat() else k.right, if (row == rows - 1) h.toFloat() else k.bottom)
+            k.inset(inset, inset)
             // smoked glass: lighter at the top, almost clear at the foot
             glassShaders[i] = LinearGradient(0f, k.top, 0f, k.bottom,
                 intArrayOf(argb(.13f, 200, 214, 255), argb(.05f, 160, 176, 220), argb(.02f, 120, 136, 180)),
@@ -178,11 +201,42 @@ class FnHoloGrid(
                 intArrayOf(argb(0f, 255, 255, 255), argb(.07f, 225, 235, 255), argb(0f, 255, 255, 255)),
                 floatArrayOf(.18f, .38f, .58f), Shader.TileMode.CLAMP)
         }
-        controls = keys.indices.map { i ->
+        for (i in keys.indices) {
             val c = cells[i]
-            DrawnControlsA11y.Control(keys[i].label + " key",
-                Rect(floor(c.left).toInt(), floor(c.top).toInt(), ceil(c.right).toInt(), ceil(c.bottom).toInt()))
+            a11yBounds[i].set(floor(c.left).toInt(), floor(c.top).toInt(), ceil(c.right).toInt(), ceil(c.bottom).toInt())
         }
+    }
+
+    /**
+     * One TalkBack node per key. The grid sits in a ScrollView, so a key scrolled out of the panel reports itself not
+     * visible to the user (TalkBack then skips it and scrolls the panel instead of focusing a key nobody can see).
+     */
+    private fun a11yControls(): List<DrawnControlsA11y.Control> {
+        val any = width > 0 && getLocalVisibleRect(visible)
+        return keys.indices.map { i ->
+            val b = a11yBounds[i]
+            DrawnControlsA11y.Control(keys[i].label + " key", Rect(b), visibleToUser = any && Rect.intersects(visible, b))
+        }
+    }
+
+    /** The enclosing scroller moved: if that changed which keys are on screen, tell TalkBack the virtual tree changed. */
+    internal fun onScrolled() {
+        if (width == 0) return
+        val any = getLocalVisibleRect(visible)
+        var changed = false
+        for (i in keys.indices) {
+            val shown = any && Rect.intersects(visible, a11yBounds[i])
+            if (shown != shownLast[i]) { shownLast[i] = shown; changed = true }
+        }
+        if (!changed) return
+        val am = context.getSystemService(AccessibilityManager::class.java)
+        if (am?.isEnabled != true) return
+        val p = parent ?: return
+        val e = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+        e.contentChangeTypes = AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE
+        e.setSource(this)
+        e.packageName = context.packageName
+        p.requestSendAccessibilityEvent(this, e)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -267,6 +321,7 @@ class FnHoloGrid(
     internal fun keyRectForTest(i: Int): RectF = RectF(keyRects[i])
     internal fun pressedForTest(): Int = pressed
     internal fun a11yForTest(): DrawnControlsA11y = a11y
+    internal fun a11yVisibleForTest(): List<Boolean> = a11yControls().map { it.visibleToUser }
 
     private companion object {
         const val BASE_GLASS = 0xFF0B0D13.toInt()

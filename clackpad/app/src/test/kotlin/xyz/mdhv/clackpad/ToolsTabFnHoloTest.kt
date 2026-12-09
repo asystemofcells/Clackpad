@@ -169,10 +169,57 @@ class ToolsTabFnHoloTest {
         // the landscape board is ~127 dp tall: the grid keeps its full height and the scroller carries it
         val w = (900 * density).toInt(); val h = (127 * density).toInt()
         val grid = open(KeyHost(), w = w, h = h).gridsForTest().last()
-        assertEquals(w - (14 * density).toInt(), grid.width, (2 * density))
+        assertEquals(w, grid.width, (2 * density))
         assertEquals(4, FnKeys.KEYS.size / ToolsTabFn.COLUMNS)
         assertTrue(grid.height >= 4 * (ToolsTabFn.MIN_KEY_DP * density))
         assertEquals(FnKeys.KEYS.size, grid.accessibilityNodeProvider.createAccessibilityNodeInfo(View.NO_ID)!!.childCount)
+    }
+
+    @Test fun pressedGlowFadesInsideTheGrid_notCutAtItsEdge() {
+        val accent = 0xFF00E5FF.toInt()
+        val grid = open(KeyHost(), accent = accent).gridsForTest().last()
+        val last = FnKeys.KEYS.size - 1
+        for (i in listOf(0, last)) {
+            val k = grid.keyRectForTest(i)
+            assertTrue("key $i keeps the glow margin", k.left >= ToolsTabFn.GLOW_PAD_DP * density && k.top >= ToolsTabFn.GLOW_PAD_DP * density)
+            assertTrue("key $i keeps the glow margin", grid.width - k.right >= ToolsTabFn.GLOW_PAD_DP * density && grid.height - k.bottom >= ToolsTabFn.GLOW_PAD_DP * density)
+            // the outer touch cell still reaches the view's edge: the margin is not a dead strip
+            val c = grid.cellForTest(i)
+            if (i == 0) assertTrue(c.left == 0f && c.top == 0f) else assertTrue(c.right == grid.width.toFloat() && c.bottom == grid.height.toFloat())
+        }
+        // press the top-left key: the halo is bright just outside the key and has faded to (nearly) nothing at the view edge
+        val cell = grid.cellForTest(0); val k = grid.keyRectForTest(0)
+        val t = SystemClock.uptimeMillis()
+        val down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, cell.centerX(), cell.centerY(), 0)
+        grid.dispatchTouchEvent(down); down.recycle()
+        val b = Bitmap.createBitmap(grid.width, grid.height, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b); c.drawColor(Color.BLACK); grid.draw(c)
+        fun lum(p: Int) = Color.red(p) + Color.green(p) + Color.blue(p)
+        val cx = k.centerX().toInt()
+        val near = lum(b.getPixel(cx, (k.top - 2 * density).toInt()))
+        val edge = lum(b.getPixel(cx, 0))
+        assertTrue("halo shows just above the key ($near)", near > 30)
+        assertTrue("halo has faded out by the grid's top edge ($edge vs $near)", edge * 6 < near)
+    }
+
+    @Test fun offScreenKeysAreNotVisibleToTalkBack_untilScrolledIn() {
+        val w = (900 * density).toInt(); val h = (127 * density).toInt()
+        val v = open(KeyHost(), w = w, h = h)
+        val grid = v.gridsForTest().last()
+        val last = FnKeys.KEYS.size - 1
+        var vis = grid.a11yVisibleForTest()
+        assertTrue("first row is on screen", vis[0])
+        assertTrue("last row is scrolled out", !vis[last])
+        val provider = grid.accessibilityNodeProvider
+        assertTrue(!provider.createAccessibilityNodeInfo(last)!!.isVisibleToUser)
+        assertEquals(View.NO_ID, grid.a11yForTest().idAt(grid.cellForTest(last).centerX(), grid.cellForTest(last).centerY()))
+        val scroller = v.getChildAt(0) as android.widget.ScrollView
+        scroller.scrollTo(0, 100_000)
+        grid.onScrolled()
+        vis = grid.a11yVisibleForTest()
+        assertTrue("last row scrolled in", vis[last])
+        assertTrue("first row scrolled out", !vis[0])
+        assertTrue(provider.createAccessibilityNodeInfo(last)!!.isVisibleToUser)
     }
 
     private fun assertEquals(expected: Int, actual: Int, tol: Float) =
