@@ -1,75 +1,81 @@
-Required Notice: Copyright 2026 Madhav Baliga (https://asystemofcells.com)
+Required Notice: Copyright 2026 Madhav Baliga (https://asystemofcells.com). All rights reserved.
 
-# PolyForm Noncommercial License 1.0.0
+# Clackpad Source-Available Licence (View Only) 1.0
 
-<https://polyformproject.org/licenses/noncommercial/1.0.0>
+This repository and everything in it (the "Software"), including source code, assets,
+designs, documentation, build scripts and data, is published so that people can read it.
+It is not open source and it is not free to use. Except for the narrow permissions in
+section 2, the licensor reserves all rights.
 
-## Acceptance
+## 1. Definitions
 
-In order to get any license under these terms, you must agree to them as both strict obligations and conditions to all your licenses.
+- "Licensor" means Madhav Baliga (A System of Cells).
+- "You" means any person or organisation that accesses the Software.
+- "Use" includes copying, reproducing, downloading for any purpose other than reading,
+  compiling, building, installing, running, executing, modifying, translating, porting,
+  adapting, creating derivative works, distributing, publishing, sublicensing, selling,
+  hosting or offering as a service, and incorporating into any other work.
 
-## Copyright License
+## 2. What you may do
 
-The licensor grants you a copyright license for the software to do everything you might do with the software that would otherwise infringe the licensor's copyright in it for any permitted purpose.  However, you may only distribute the software according to [Distribution License](#distribution-license) and make changes or new works based on the software according to [Changes and New Works License](#changes-and-new-works-license).
+1. **View.** You may view and read the Software on the website where the Licensor
+   publishes it (for example, GitHub).
+2. **Fork and contribute through GitHub.** To the extent required by GitHub's Terms of
+   Service, you may fork the repository using GitHub's own functionality, solely to view
+   it and to propose changes back to the Licensor's repository as pull requests. A fork may
+   not be used for any other purpose.
+3. **Use the published apps.** Installing and using an official Clackpad app from an app
+   store is governed by that store listing and the app's own terms and privacy policy, not
+   by this licence.
 
-## Distribution License
+## 3. What you may not do
 
-The licensor grants you an additional copyright license to distribute copies of the software.  Your license to distribute covers distributing the software with changes and new works permitted by [Changes and New Works License](#changes-and-new-works-license).
+Without the Licensor's prior written permission, you may not Use the Software, or any part
+of it, for any purpose, whether commercial or non-commercial. This includes, without
+limitation:
 
-## Notices
+1. copying any part of the Software into another project, product, app, keyboard, website
+   or service, whether or not you charge for it;
+2. building, compiling, installing or running the Software, or distributing builds of it,
+   including personal, hobby, educational, research and internal use;
+3. modifying, porting or translating the Software, or creating derivative works or
+   look-alike products based on it, its code, its designs or its assets;
+4. redistributing, republishing or mirroring the Software outside the permission in
+   section 2.2;
+5. using the Software, or any part of it, to train, fine-tune or evaluate machine-learning
+   or AI models, or to build datasets for that purpose;
+6. removing or altering any copyright notice or this licence.
 
-You must ensure that anyone who gets a copy of any part of the software from you also gets a copy of these terms or the URL for them above, as well as copies of any plain-text lines beginning with `Required Notice:` that the licensor provided with the software.  For example:
+## 4. Contributions
 
-> Required Notice: Copyright Yoyodyne, Inc. (http://example.com)
+If you submit a pull request, issue, patch or other contribution, you grant the Licensor a
+perpetual, worldwide, irrevocable, royalty-free licence to use, modify, relicense and
+distribute that contribution as part of the Software or otherwise, and you confirm you have
+the right to grant it. Contributing gives you no right to Use the Software.
 
-## Changes and New Works License
+## 5. Third-party material
 
-The licensor grants you an additional copyright license to make changes and new works based on the software for any permitted purpose.
+Third-party components, fonts, word lists and other material included in the repository
+remain under their own licences, listed in `NOTICE.md` and in
+`clackpad/app/src/main/assets/licences/`. Files and folders that carry their own licence
+file (for example the example extensions under `extensions/`, which are MIT licensed) are
+governed by that licence instead of this one. Nothing in this licence restricts rights
+those licences grant.
 
-## Patent License
+## 6. Permission requests
 
-The licensor grants you a patent license for the software that covers patent claims the licensor can license, or becomes able to license, that you would infringe by using the software.
+For any Use not allowed by section 2, ask the Licensor in writing through
+https://asystemofcells.com/contact. Permission exists only if the Licensor grants it in
+writing, and only on the terms stated there.
 
-## Noncommercial Purposes
+## 7. Termination
 
-Any noncommercial purpose is a permitted purpose.
+Any Use outside section 2 is unlicensed and infringes the Licensor's rights. If you breach
+this licence, the permissions in section 2 end immediately, and you must delete any copies
+of the Software in your possession.
 
-## Personal Uses
+## 8. No warranty, no liability
 
-Personal use for research, experiment, and testing for the benefit of public knowledge, personal study, private entertainment, hobby projects, amateur pursuits, or religious observance, without any anticipated commercial application, is use for a permitted purpose.
-
-## Noncommercial Organizations
-
-Use by any charitable organization, educational institution, public research organization, public safety or health organization, environmental protection organization, or government institution is use for a permitted purpose regardless of the source of funding or obligations resulting from the funding.
-
-## Fair Use
-
-You may have "fair use" rights for the software under the law. These terms do not limit them.
-
-## No Other Rights
-
-These terms do not allow you to sublicense or transfer any of your licenses to anyone else, or prevent the licensor from granting licenses to anyone else.  These terms do not imply any other licenses.
-
-## Patent Defense
-
-If you make any written claim that the software infringes or contributes to infringement of any patent, your patent license for the software granted under these terms ends immediately. If your company makes such a claim, your patent license ends immediately for work on behalf of your company.
-
-## Violations
-
-The first time you are notified in writing that you have violated any of these terms, or done anything with the software not covered by your licenses, your licenses can nonetheless continue if you come into full compliance with these terms, and take practical steps to correct past violations, within 32 days of receiving notice.  Otherwise, all your licenses end immediately.
-
-## No Liability
-
-***As far as the law allows, the software comes as is, without any warranty or condition, and the licensor will not be liable to you for any damages arising out of these terms or the use or nature of the software, under any kind of legal claim.***
-
-## Definitions
-
-The **licensor** is the individual or entity offering these terms, and the **software** is the software the licensor makes available under these terms.
-
-**You** refers to the individual or entity agreeing to these terms.
-
-**Your company** is any legal entity, sole proprietorship, or other kind of organization that you work for, plus all organizations that have control over, are under the control of, or are under common control with that organization.  **Control** means ownership of substantially all the assets of an entity, or the power to direct its management and policies by vote, contract, or otherwise.  Control can be direct or indirect.
-
-**Your licenses** are all the licenses granted to you for the software under these terms.
-
-**Use** means anything you do with the software requiring one of your licenses.
+The Software is provided "as is", without warranty of any kind. To the fullest extent
+permitted by law, the Licensor is not liable for any claim, damages or other liability
+arising from the Software or from accessing it.

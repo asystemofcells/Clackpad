@@ -1,9 +1,17 @@
-# Commercial licence
+# Using Clackpad's source
 
-This software is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE). Personal use, study, hobby projects, research, education and other noncommercial use are free.
+Clackpad's source is published to be read, under the view-only licence in [LICENSE](LICENSE).
+It is not open source. Copying, building, running, modifying or reusing any part of it is
+not allowed, for commercial and non-commercial purposes alike, including personal, hobby,
+research and educational projects.
 
-If you want to use it commercially, for example in a product or service that earns money, you need a commercial licence from the maker. Ask through https://asystemofcells.com/contact. Terms are agreed in writing, case by case. There is no published price list.
+If you want to use any part of it, ask through https://asystemofcells.com/contact. Any
+permission is granted case by case, in writing, on the terms stated there. There is no
+published price list and no standing permission.
 
-The apps are separate from the source. An app you install from a store, including its free tier and any paid unlock, is covered by its store listing and privacy policy, not by this licence.
+The apps are separate from the source. An app you install from a store, including its free
+tier and any paid unlock, is covered by its store listing and privacy policy, not by this
+licence.
 
-Third-party components and fonts keep their own licences. See `NOTICE.md` where a repository has one.
+Third-party components and fonts keep their own licences: see `NOTICE.md`. The example
+extensions under `extensions/` carry their own MIT licence files.
