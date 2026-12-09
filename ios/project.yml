@@ -2,24 +2,37 @@
 # .pbxproj: that binary-ish format cannot be authored or checked without Xcode.
 # Build: `brew install xcodegen && xcodegen generate` from this directory
 # (CI does exactly this: .github/workflows/ios.yml).
+#
+# Targets
+#   Clackpad           container app (SwiftUI): setup, Settings with live preview, Notes,
+#                      Dictionary, Analytics, Extensions, games, Pro, About.
+#   ClackpadKeyboard   the keyboard extension (UIInputViewController).
+#   ClackpadWidgets    WidgetKit extension: the home-screen widgets.
+# All three link the SPM package in this directory (ClackpadCore + ClackpadKit) and
+# share data through the App Group CLACKPAD_APP_GROUP.
+#
+# Assets are NOT copied into ios/: the Android app's clackpad/app/src/main/assets files
+# are referenced in place, so both platforms ship byte-identical data.
 name: Clackpad
 options:
   bundleIdPrefix: com.asoc
   deploymentTarget:
-    iOS: "15.0"
+    iOS: "16.0"
 
 # ---------------------------------------------------------------------------
 # BUNDLE IDS - the ONE place they are set.
 # Owner ruling 2026-11-17: Apple bundle ids are com.asoc.<appname>.
-# OWNER FOLLOW-UP: plan rule R11 wants a NAMES.md row for "clackpad" first;
-# NAMES.md lives outside this repo. Change CLACKPAD_BUNDLE_ID here only.
-# The extension id MUST be prefixed by the container id (Apple rule).
+# The extension ids MUST be prefixed by the container id (Apple rule).
+# CLACKPAD_APP_GROUP must equal AppGroup.identifier in
+# Sources/ClackpadCore/Contracts/AppGroup.swift.
 # ---------------------------------------------------------------------------
 settings:
   base:
     CLACKPAD_BUNDLE_ID: com.asoc.clackpad
-    MARKETING_VERSION: "0.1.0"
+    CLACKPAD_APP_GROUP: group.com.asoc.clackpad
+    MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.9"
 
 packages:
   ClackpadCore:
@@ -31,21 +44,68 @@ targets:
     platform: iOS
     sources:
       - path: App
+        excludes:
+          - Info.plist
+          - Clackpad.entitlements
       - path: PrivacyInfo.xcprivacy
-    # Info.plist is referenced via INFOPLIST_FILE, NOT XcodeGen's `info:` key:
-    # `info:` makes XcodeGen regenerate (overwrite) the plist from its own
-    # properties and would drop the hand-written NSExtension keys.
+      - path: ../clackpad/app/src/main/assets/dict_full_en.txt
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/assets/casing_en.txt
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/assets/typo_map_en.txt
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/assets/chat_words_en.txt
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/assets/loan_words_en.txt
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/assets/ngram_en.bin
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/assets/suite.json
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/assets/models_catalogue.json
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/assets/game.html
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/assets/analytics-viz.html
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/assets/defs
+        type: folder
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/assets/dicts
+        type: folder
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/assets/skins
+        type: folder
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/assets/fonts
+        type: folder
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/assets/default_gifs
+        type: folder
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/assets/licences
+        type: folder
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/assets/animalcules
+        type: folder
+        buildPhase: resources
     settings:
       base:
         INFOPLIST_FILE: App/Info.plist
+        CODE_SIGN_ENTITLEMENTS: App/Clackpad.entitlements
         PRODUCT_BUNDLE_IDENTIFIER: $(CLACKPAD_BUNDLE_ID)
-        # iPhone + iPad (owner has an iPad Pro and an iPhone 12 mini). The
-        # layout has never been touch-tested on either: NEEDS-DEVICE-VALIDATION.
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: NO
     dependencies:
+      - package: ClackpadCore
+        product: ClackpadCore
+      - package: ClackpadCore
+        product: ClackpadKit
       - target: ClackpadKeyboard
         embed: true
+      - target: ClackpadWidgets
+        embed: true
+      - sdk: StoreKit.framework
 
   ClackpadKeyboard:
     type: app-extension
@@ -54,17 +114,71 @@ targets:
       - path: KeyboardExtension
         excludes:
           - Info.plist
+          - ClackpadKeyboard.entitlements
       - path: PrivacyInfo.xcprivacy
-    resources:
-      - path: Resources
+      - path: ../clackpad/app/src/main/assets/dict_full_en.txt
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/assets/casing_en.txt
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/assets/typo_map_en.txt
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/assets/chat_words_en.txt
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/assets/loan_words_en.txt
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/assets/ngram_en.bin
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/assets/defs
+        type: folder
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/assets/dicts
+        type: folder
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/assets/skins
+        type: folder
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/assets/fonts
+        type: folder
+        buildPhase: resources
+      - path: ../clackpad/app/src/main/assets/default_gifs
+        type: folder
+        buildPhase: resources
     settings:
       base:
         INFOPLIST_FILE: KeyboardExtension/Info.plist
+        CODE_SIGN_ENTITLEMENTS: KeyboardExtension/ClackpadKeyboard.entitlements
         GENERATE_INFOPLIST_FILE: NO
         PRODUCT_BUNDLE_IDENTIFIER: $(CLACKPAD_BUNDLE_ID).keyboard
         TARGETED_DEVICE_FAMILY: "1,2"
     dependencies:
       - package: ClackpadCore
+        product: ClackpadCore
+      - package: ClackpadCore
+        product: ClackpadKit
+
+  ClackpadWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+        excludes:
+          - Info.plist
+          - ClackpadWidgets.entitlements
+      - path: ../clackpad/app/src/main/assets/defs
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        INFOPLIST_FILE: Widgets/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Widgets/ClackpadWidgets.entitlements
+        GENERATE_INFOPLIST_FILE: NO
+        PRODUCT_BUNDLE_IDENTIFIER: $(CLACKPAD_BUNDLE_ID).widgets
+        TARGETED_DEVICE_FAMILY: "1,2"
+    dependencies:
+      - package: ClackpadCore
+        product: ClackpadCore
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
 
 schemes:
   Clackpad:
@@ -72,5 +186,6 @@ schemes:
       targets:
         Clackpad: all
         ClackpadKeyboard: all
+        ClackpadWidgets: all
     test:
       targets: []
