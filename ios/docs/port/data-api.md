@@ -3,8 +3,7 @@
 Owner: data agent. Foundation-only, tested on Linux (`Tests/ClackpadCoreTests/Data/`).
 Every type names its Kotlin source in its doc comment. Times are epoch **milliseconds as
 `Int64`** (Android `Long`). Text offsets in `NoteText.Mark` are UTF-16 (NSString) offsets.
-This file is kept current while the port proceeds; sections marked *(pending)* are not
-written yet.
+This file is current as of the end of the data port.
 
 ## Shared utilities
 
@@ -87,8 +86,112 @@ enum JotStripMath { layout(_ labels, band: DataRect, duPerDp:, textW:) -> Layout
 
 Privacy: `JotCapture.capture` returns `.blocked` (and writes nothing) for `FieldInfo.isPrivate`.
 
-## Dictionary (Dictionary/) *(pending)*
-## Analytics (Analytics/) *(pending)*
-## Extensions & themes (Extensions/) *(pending)*
-## Suite / About (Suite/) *(pending)*
-## Backup (Backup/) *(pending)*
+## Dictionary (Dictionary/)
+
+```swift
+final class DefineLookup(resources: Resources = .shared)
+    lookup(_ word) -> DefineEntry?; lookup(_:lang:); query(_:lang:epoch:) -> Query
+    lookupAsync(_:lang:epoch:callback:); didYouMean(_:) -> [String]
+    record(_:lang:wordbook:), recordAsync, worthRecording(_:lang:)
+    static lastWordToken, swapPlan(_:expect:synonym:), osaDistance, didYouMeanCandidates,
+           posName, groupByPos, displayHeadword, fromLine
+enum DefineMath, DictText                                   // pure helpers
+struct DefineSense, DefineEntry; final class Dict, DictShardIndex, MultiLangDict (english = "en")
+enum FsrsParams; enum Grade { again, hard, good, easy }; enum CardState; struct FsrsCard
+final class Fsrs(parameters:desiredRetention:...)  retrievability, review(_:_:_:fuzz:), projectedIntervalMs
+final class Wordbook  // JSON store (Android: SQLite)
+    static shared; init(dir:prefs:clock:...)
+    keys wordbook_new_limit (20) / wordbook_review_limit (200); capacity 20_000
+    recordLookup(_:lang:), find, removeWord, clear, size, learnedCount, loadEntries, rows
+    dueEntries(now:), dueCount, nextDue, dueIgnoringLimits, grade(_:_:now:) -> FsrsCard?,
+    projections, projectionsFor, markResult(_:correct:), takeRecoveryNotice()
+enum WordOfDay { pick(epochDay:resources:) -> DefineEntry? }
+enum LangTiles, DictLangTiles, LangGlyphData, DriftModel, WordRainMath; final class DriftEngagement
+```
+
+## Analytics (Analytics/)
+
+```swift
+enum AnalyticsSettings   // prefs analytics_* (Android keys/defaults): isOn/setOn, wordLevel, useWords,
+                         // consentSeen, hideCommon, rangeDays, deleteAll(_:store:)
+enum AnalyticsKeys; struct AnalyticsRow, AnalyticsTestRow; final class AnalyticsBatch
+final class AnalyticsStore   // JSON day-bucket store (Android: SQLite)
+    static shared; init(dir:prefs:clock:zone:); static dayOf(_:tz:)
+    write(_ batch) -> Bool, deleteAll, deleteWordLevel, sum, daily, top, topWords, bySub,
+    dailyForSubs, tests(limit:kind:), rows, rowCount, dayRange, isEmpty, sizeBytes, takeRecoveryNotice
+final class AnalyticsCollector
+    static shared; static validWord; refreshConfig(discardPending:)
+    onFieldStart(pkg:blocked:restarting:)  // blocked == FieldInfo.isPrivate etc. -> nothing recorded
+    onKeyboardHidden, onKey(nowUptimeMs:), onBackspace, wordTyped, wordReverted, spellingFix,
+    correctionApplied/Reverted, suggestionTaken, lookup(term:kind:fromApp:), used, emoji, snippet,
+    testResult(...), flushAsync, flushBlocking, discardPending, pendingCount
+enum CommonWords, AnalyticsBoost (matches, topWords, vocabularyHint, reload)
+enum AnalyticsReport { build(store:...) -> AnalyticsSnapshot, streak, mistakeStats, userWords, ... }
+enum AnalyticsInsights (recurringLookups, dismiss/snooze/visible, addToMyWords, saveAsNote)
+enum AnalyticsText (captions), AnalyticsLang, WpmMath
+enum AnalyticsExport { toJson, json(store:prefs:...), csv(...), *Csv, parseCsv, fileName }
+final class AnalyticsWordGraph, AnalyticsGraphData   // graph data only, no renderer
+```
+
+## Extensions & themes (Extensions/)
+
+```swift
+enum ExtensionLimits, ExtPerm; struct ExtIssue, ConfigField, ToolsTabSpec, SuggestionSurfaceSpec ...
+enum ActionSpec; struct ExtensionManifest; enum ExtensionManifestParser; enum ExtTemplate
+final class ExtensionPackage (.cpx); enum PackageResult { ok(ExtensionPackage), rejected([ExtIssue]) }
+enum ExtensionPackageReader { read(_ bytes, hostVersion:) -> PackageResult; nameProblem }
+final class ExtensionStore     // folder per extension + registry JSON
+    static shared (AppGroup .extensions + Prefs.shared, recovers once)
+    init(root:prefs:releaseGrant:hostVersion:clock:)
+    install(_:source:status:) -> InstallOutcome { installed(id:replacedVersion:keptEnabled:), failed }
+    list, get, setEnabled(_:on:), uninstall, safeMode/setSafeMode, recordFailure(_:reason:)
+    (FAILURE_LIMIT 5), disableForCrash, recordSuccess, config, setConfig(_:key:value:) -> Bool,
+    catalogUrl/setCatalogUrl, snapshotPath, addListener
+enum ExtensionRegistry    // static (NOT .shared): attach(root), setSource, refreshIfChanged,
+    toolsTabs, actions, suggestionSurfaces, themes, enabled, safeMode, isEmpty, tab, live,
+    action, surfaceFor, generation; nested TabEntry (navId "ext:<id>:<tab>"), ActionEntry, ...
+enum ExtensionThemes { sync(root:) }
+protocol ExtActionEnv (clipboardText, insertText, openUri, saveToFolder, share, copy, launchPage,
+    openSettings, nowMillis, timeZone)
+final class ActionRunner(env:) { run(_:actionId:params:gesture:) -> ActionResult { done, refused, failed } }
+enum ExtTemplateEngine, ExtensionFolderWriter
+protocol ExtTransport; final class ExtensionHttp (URLSession, https only, 3 redirects, byte cap)
+final class CatalogClient(transport:isOnline:hostVersion:)   // static shared
+    fetch() -> CatalogResult { ok(entries, skipped:), offline, unavailable }
+    download(_ entry: CatalogEntry) -> DownloadResult { ok(pkg), hashMismatch, entryMismatch,
+    failed(kind), rejected(issues) }; downloadLink; async overloads; static isNewer, effectiveStatus
+enum CatalogBrowse { CATEGORIES, visible(_:query:category:hasUpdate:), humanSize, ... }
+enum AccentInk; struct ThemePack; enum ThemeParser, ThemeDtcg, ThemeColor, ThemeLimits
+enum ThemeRegistry { register, unregister, unregisterOwner, get, all, DEFAULT_ID }
+final class ThemeStore(dir:) { install(_:source:owner:) -> ThemeInstallResult, ACTIVE_KEY "theme_active" }
+enum ThemeApply { overrides(_ prefs:, themesDir:, extensionsRoot:) }
+```
+
+The network is touched only by `CatalogClient`/`ExtensionHttp`, and only when the user opens
+the opt-in catalog.
+
+## Suite / About (Suite/)
+
+```swift
+enum HouseBrand; enum PlayState; struct SuitePlay, SuiteAgeRating, SuiteGroup, SuiteApp (isSelf, monogram)
+struct Suite { appsIn(_ group) }
+enum SuiteData { load(_ resources: Resources = .shared) throws -> Suite; parse(_:) throws }
+enum StoreState, StoreBadge; enum StoreBadges { resolve(...) }
+enum LicenceGroup: CaseIterable { title }; struct LicenceComponent
+enum LicenceCatalog { all (21), inGroup(_:), fullText(_:resources:) -> String? }
+```
+
+## Backup (Backup/)
+
+```swift
+enum PrefTypes { TABLE (236 keys -> type), RANGES (26) }    // generated from PrefTypes.kt
+enum SettingsBackup
+    exportJSON(prefs: Prefs, skipKeys: Set<String> = []) -> Data   // sorted, indent 2
+    importJSON(_ data: Data, into: Prefs) throws -> BackupImportReport(applied, wrongType, refused, sanitized)
+    NON_PORTABLE, BOOKKEEPING (cfg_hist_*), DEVICE_ONLY_PREFIXES (analytics_, safe_mode_, db_recovered_)
+    exportVernacular, extractLearnedWords, mergeVernacular
+enum PrefSanitizer { sanitize(_ prefs:, table:, ranges:) -> Int }
+enum CrashRedactor { MASK, MAX_LINE 200, secretsFrom, redact }
+enum CrashLoopGuard { THRESHOLD 3, GAP_MS 60_000, FRESH_MS 600_000, isLoop }
+enum SafeMode { applyIfLooping(_:store:now:times:), apply, lastResult, noticeDue, markNoticeSeen, undo }
+```
