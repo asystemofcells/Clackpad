@@ -99,7 +99,9 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: clickable build --arch arm64
         working-directory: ubuntu-touch
-        run: clickable build --arch arm64
+        # --skip-review: clickable otherwise gates the build on click-review, and a Maliit-hook click is expected to
+        # draw findings (see the advisory review step below, which keeps the log).
+        run: clickable build --arch arm64 --skip-review
       - name: clickable review (click-review lint)
         working-directory: ubuntu-touch
         # Advisory: a plugin click with a Maliit hook is expected to draw review

@@ -5,10 +5,9 @@
     "description": "Core typing (autocorrect, suggestions, glide typing) as a Maliit on-screen keyboard plugin.",
     "framework": "ubuntu-sdk-20.04",
     "architecture": "$ENV{CLICK_ARCH}",
-    "maintainer": "Clackpad <asystemofcells@users.noreply.github.com>",
+    "maintainer": "Clackpad",
     "hooks": {
         "clackpad": {
-            "apparmor": "clackpad.apparmor",
             "maliit": "clackpad-maliit-plugin.json"
         }
     }

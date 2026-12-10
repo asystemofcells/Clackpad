@@ -56,7 +56,6 @@ install(DIRECTORY data/ DESTINATION "share/clackpad/data")
 configure_file(manifest.json.in "${CMAKE_CURRENT_BINARY_DIR}/manifest.json" @ONLY)
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/manifest.json" DESTINATION ".")
 install(FILES src/clackpad-maliit-plugin.json DESTINATION ".")
-install(FILES clackpad.apparmor DESTINATION ".")
 
 # Offscreen QML smoke test (not part of the shipped click): loads the real
 # KeyboardView.qml against a fake input context. `-DCLACKPAD_BUILD_TESTS=ON`.
