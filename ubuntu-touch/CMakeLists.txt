@@ -51,14 +51,8 @@ install(DIRECTORY qml/ DESTINATION "share/clackpad/qml" FILES_MATCHING PATTERN "
 install(DIRECTORY data/ DESTINATION "share/clackpad/data")
 
 # Click package metadata. Clickable looks for manifest.json in the install root, and the manifest's
-# "maliit" hook points at clackpad-maliit-plugin.json next to it. Clickable exports CLICK_ARCH.
-if(NOT CLICK_ARCH)
-    if(DEFINED ENV{CLICK_ARCH})
-        set(CLICK_ARCH "$ENV{CLICK_ARCH}")
-    else()
-        set(CLICK_ARCH "all")
-    endif()
-endif()
+# "maliit" hook points at clackpad-maliit-plugin.json next to it. The architecture stays the literal
+# $ENV{CLICK_ARCH} (@ONLY leaves it alone): clickable fills it in for the arch it is building.
 configure_file(manifest.json.in "${CMAKE_CURRENT_BINARY_DIR}/manifest.json" @ONLY)
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/manifest.json" DESTINATION ".")
 install(FILES src/clackpad-maliit-plugin.json DESTINATION ".")
