@@ -46,8 +46,7 @@ concurrency:
 jobs:
   core-linux:
     name: ClackpadCore tests (Linux, Swift 6.0.3)
-    # Hosted runner: the repository is public, so hosted minutes are free. (The self-hosted
-    # runner has no Docker, which a `container:` job needs.)
+    # Hosted runner: the repository is public, so hosted minutes are free.
     runs-on: ubuntu-latest
     timeout-minutes: 20
     container: swift:6.0.3-noble
