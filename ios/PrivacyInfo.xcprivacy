@@ -4,9 +4,9 @@
 <dict>
 	<!-- Clackpad collects nothing, tracks nothing and contacts no server.
 	     Declared for both the container app and the keyboard extension
-	     (the same file is bundled into each target). No required-reason
-	     APIs (UserDefaults, file timestamps, disk space, boot time) are
-	     used by the shipped code; re-check this if that changes. -->
+	     (the same file is bundled into each target). It declares the three
+	     required-reason API categories the code uses (UserDefaults, file
+	     timestamps, system uptime); re-check this if that changes. -->
 	<key>NSPrivacyTracking</key>
 	<false/>
 	<key>NSPrivacyTrackingDomains</key>
@@ -14,6 +14,29 @@
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array/>
 	<key>NSPrivacyAccessedAPITypes</key>
-	<array/>
+	<array>
+		<!-- UserDefaults(suiteName:) is the App Group settings store shared by the app, keyboard and widgets. -->
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array><string>1C8F.1</string></array>
+		</dict>
+		<!-- Notes, GIF and sticker stores read and set file modification dates of files inside the app's own
+		     container and App Group container (Notes can also read the date of a file the user opened). -->
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array><string>C617.1</string><string>3B52.1</string></array>
+		</dict>
+		<!-- ProcessInfo.systemUptime: elapsed-time measurement for analytics timing, never sent anywhere. -->
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategorySystemBootTime</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array><string>35F9.1</string></array>
+		</dict>
+	</array>
 </dict>
 </plist>
