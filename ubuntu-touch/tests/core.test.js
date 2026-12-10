@@ -175,7 +175,11 @@ test('typo and contraction tables match the Swift core', (t) => {
   };
   const sw = fs.readFileSync(path.join(swiftDir, 'Autocorrect.swift'), 'utf8');
   const block = sw.slice(sw.indexOf('static let TYPO:'), sw.indexOf('static let TYPO_KEYS'));
-  deq(pairs(block, /"([^"]+)":\s*"([^"]+)"/g), C.Autocorrect.TYPO);
+  // Android/iOS keep contractions in ContractionPolicy, so the Swift typo table is a subset of this core's TYPO:
+  // every Swift pair must match here, and the contraction map (below) must be identical.
+  const swTypo = pairs(block, /"([^"]+)":\s*"([^"]+)"/g);
+  assert.ok(Object.keys(swTypo).length > 20, 'Swift typo table not parsed');
+  for (const k of Object.keys(swTypo)) assert.equal(C.Autocorrect.TYPO[k], swTypo[k], 'typo drift: ' + k);
   const cs = fs.readFileSync(path.join(swiftDir, 'ContractionRules.swift'), 'utf8');
   deq(pairs(cs, /"([^"]+)":\s*"([^"]+)"/g), C.ContractionRules.MAP);
 });
