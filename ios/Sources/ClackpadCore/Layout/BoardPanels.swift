@@ -263,10 +263,12 @@ public enum FretSuggestionModel {
         guard let (text, w) = fitText(word, bw, layout, width) else { return nil }
         return Seg(cand: cand, word: word, text: text, band: bb, x: ba + (bw - w) / 2, w: w)
     }
-    public static func tapHit(_ segs: [Seg], _ layout: FretLayout, _ x: Double, _ y: Double, extraTotal: Double) -> Int {
+    /// `up` is how far the tap zone reaches above the bar (default: half of `extraTotal`).
+    public static func tapHit(_ segs: [Seg], _ layout: FretLayout, _ x: Double, _ y: Double, extraTotal: Double, up: Double? = nil) -> Int {
+        let above = up ?? extraTotal / 2
         for (i, s) in segs.enumerated() where x >= s.x && x <= s.right {
             let b = layout.bands[s.band]
-            if y >= b.y - extraTotal / 2 && y <= b.y + b.h + extraTotal / 2 { return i }
+            if y >= b.y - above && y <= b.y + b.h + extraTotal / 2 { return i }
         }
         return -1
     }

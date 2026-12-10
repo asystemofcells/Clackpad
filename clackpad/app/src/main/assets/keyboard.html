@@ -9838,7 +9838,7 @@ function applyColors(){
   // .cpvoice-mic/.cpai-act etc.) can scale in step with it instead of shipping a
   // second, independent hardcoded size. Main-keyboard rows themselves don't use
   // this var — they're computed directly in computeLayout()/mkCPkey from CFG.keyH.
-  root.setProperty('--keyh', String(Math.max(0.8,Math.min(1.5, CFG.keyH||1.0))));
+  root.setProperty('--keyh', String(Math.max(0.6,Math.min(2.0, CFG.keyH||1.0))));
   // CAPS-lock LED colour
   const caps=CFG.capsColor||'#3DA5FF', crgb=hexRGB(caps);
   root.setProperty('--caps', caps);

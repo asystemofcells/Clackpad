@@ -41,9 +41,11 @@ extension ClackpadBoardView {
         let light = keyLightBrightness()
         for (i, k) in keys.enumerated() { drawKey(ctx, k, pressed: pressed.contains(i), lightK: light) }
         for (i, k) in numpadCells.enumerated() { drawKey(ctx, k, pressed: pressed.contains(10_000 + i), lightK: light) }
-        if !landscape { drawFunctionRow(ctx) }
+        if !landscape && !searching { drawFunctionRow(ctx) }
         drawPad(ctx)
-        drawStrip(ctx)
+        drawQuickRow(ctx)
+        if !landscape { drawFrets(ctx) }
+        if searching { drawSearchStrip(ctx); drawSearchResults(ctx) } else { drawStrip(ctx) }
         if !landscape { drawCapsTab(ctx); drawChin(ctx) }
         drawSplashes(ctx)
         drawPopup(ctx)
@@ -54,7 +56,7 @@ extension ClackpadBoardView {
     // MARK: deck
 
     func drawDeck(_ ctx: CGContext) {
-        let key = "\(landscape)|\(designW)x\(designH)|\(scale)|\(cfg.keyStyle)|\(cfg.colorway)|\(cfg.fretColorway)|\(cfg.rails)|\(cfg.railShape)|\(geo.kbh)|\(cfg.oneHandMult)\(cfg.oneHandSide)"
+        let key = "\(landscape)|\(designW)x\(designH)|\(scale)|\(cfg.keyStyle)|\(cfg.colorway)|\(cfg.fretColorway)|\(cfg.rails)|\(cfg.railShape)|\(geo.kbh)|\(cfg.oneHandMult)\(cfg.oneHandSide)|\(cfg.chinBg.count)-\(cfg.chinBg.hashValue)"
         if deckImage == nil || deckKey != key {
             let size = CGSize(width: CGFloat(designW) * scale, height: CGFloat(designH) * scale)
             guard size.width >= 1, size.height >= 1 else { return }
@@ -124,6 +126,8 @@ extension ClackpadBoardView {
         let chinTop = g.bezelY + g.bezel
         if g.kbh > chinTop {
             let r = CGRect(x: 0, y: Double(chinTop), width: W, height: Double(g.kbh - chinTop))
+            // A chin skin (`chin_bg`) beats every per-style chin, as the inline style does on Android.
+            if drawChinSkinBackground(ctx, rect: r) { return }
             switch cfg.keyStyle {
             case "candy" where cfg.colorway != "black", "jelly" where cfg.colorway != "black":
                 C.drawCase(Array(CaseRecipe.ops(keyStyle: cfg.keyStyle, colorway: cfg.colorway, rails: false, railShape: "flat").prefix(3)), rect: r, in: ctx)
@@ -428,6 +432,7 @@ extension ClackpadBoardView {
     }
 
     var padRectDU: CGRect? {
+        if searching { return nil }
         if let g = land { return g.trackpad.map { cgRect(padEngaged ? $0.engaged : $0.rest) } }
         guard let pr = rowGeo?.padRect, cfg.portCursor != "off" else { return nil }
         return cgRect(pr.offsetBy(0, Double(geo.funcY)))
@@ -584,8 +589,9 @@ extension ClackpadBoardView {
         let top = g.bezelY + g.bezel
         guard g.kbh > top else { return }
         let r = CGRect(x: 0, y: Double(top), width: Double(g.kbw), height: Double(g.kbh - top))
-        let ink = caseTokens.chinTxt
+        let ink = chinSkinTextColor ?? caseTokens.chinTxt
         if cfg.chinMode == "off" {
+            defer { drawChinStickers(ctx, chin: r) }
             let tip = chinTicker.animating ? chinTicker.currentTip(Int64(nowMs)) : nil
             let text = tip ?? (cfg.chinText.isEmpty ? "clackpad" : cfg.chinText)
             drawText(ctx, text, size: tip == nil ? 30 : 26, bold: tip == nil, color: ink, alpha: tip == nil ? 0.55 : 0.8,
