@@ -50,6 +50,13 @@ install(TARGETS clackpad-maliit-plugin DESTINATION "${MALIIT_PLUGIN_DIR}")
 install(DIRECTORY qml/ DESTINATION "share/clackpad/qml" FILES_MATCHING PATTERN "*.qml" PATTERN "*.js")
 install(DIRECTORY data/ DESTINATION "share/clackpad/data")
 
+# Click package metadata. Clickable looks for manifest.json in the install root, and the manifest's
+# "maliit" hook points at clackpad-maliit-plugin.json next to it. The architecture stays the literal
+# $ENV{CLICK_ARCH} (@ONLY leaves it alone): clickable fills it in for the arch it is building.
+configure_file(manifest.json.in "${CMAKE_CURRENT_BINARY_DIR}/manifest.json" @ONLY)
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/manifest.json" DESTINATION ".")
+install(FILES src/clackpad-maliit-plugin.json DESTINATION ".")
+
 # Offscreen QML smoke test (not part of the shipped click): loads the real
 # KeyboardView.qml against a fake input context. `-DCLACKPAD_BUILD_TESTS=ON`.
 option(CLACKPAD_BUILD_TESTS "Build the offscreen QML smoke test" OFF)

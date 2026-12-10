@@ -20,8 +20,7 @@ on:
     tags:
       - "v*"
       - "ut-v*"
-    # No push-to-main trigger for now: the self-hosted runner has no Docker or sudo (qt-build needs sudo and click needs Docker),
-    # so a main push would only turn the branch red. Runs on PRs, tags and manual dispatch.
+    # No push-to-main trigger: Ubuntu Touch builds run on PRs that touch ubuntu-touch/, on tags and on manual dispatch.
     paths:
       - "ubuntu-touch/**"
       - ".github/workflows/ubuntu-touch.yml"
@@ -40,11 +39,11 @@ concurrency:
 jobs:
   core:
     name: QML core tests (node)
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      # The self-hosted runner has no system node (ci.yml installs it the same way).
+      # Pin Node 20 so the tests match ci.yml.
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -56,7 +55,7 @@ jobs:
 
   qt-build:
     name: Maliit plugin + offscreen QML smoke (Qt 5.15, real maliit headers)
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -86,7 +85,7 @@ jobs:
 
   click:
     name: Clickable arm64 click build (unsigned)
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: [core, qt-build]
     steps:
@@ -100,7 +99,9 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: clickable build --arch arm64
         working-directory: ubuntu-touch
-        run: clickable build --arch arm64
+        # --skip-review: clickable otherwise gates the build on click-review, and a Maliit-hook click is expected to
+        # draw findings (see the advisory review step below, which keeps the log).
+        run: clickable build --arch arm64 --skip-review
       - name: clickable review (click-review lint)
         working-directory: ubuntu-touch
         # Advisory: a plugin click with a Maliit hook is expected to draw review

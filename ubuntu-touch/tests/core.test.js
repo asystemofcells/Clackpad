@@ -168,14 +168,18 @@ test('bundled data is byte-identical to the Android assets', (t) => {
   }
 });
 test('typo and contraction tables match the Swift core', (t) => {
-  const swiftDir = path.join(ROOT, 'ios', 'Sources', 'ClackpadCore');
+  const swiftDir = path.join(ROOT, 'ios', 'Sources', 'ClackpadCore', 'Lexicon');
   if (!fs.existsSync(swiftDir)) return t.diagnostic('skip: ios/ absent');
   const pairs = (src, re) => {
     const o = {}; let m; while ((m = re.exec(src))) o[m[1]] = m[2]; return o;
   };
   const sw = fs.readFileSync(path.join(swiftDir, 'Autocorrect.swift'), 'utf8');
-  const block = sw.slice(sw.indexOf('static let typo:'), sw.indexOf('static let typoKeys'));
-  deq(pairs(block, /"([^"]+)":\s*"([^"]+)"/g), C.Autocorrect.TYPO);
+  const block = sw.slice(sw.indexOf('static let TYPO:'), sw.indexOf('static let TYPO_KEYS'));
+  // Android/iOS keep contractions in ContractionPolicy, so the Swift typo table is a subset of this core's TYPO:
+  // every Swift pair must match here, and the contraction map (below) must be identical.
+  const swTypo = pairs(block, /"([^"]+)":\s*"([^"]+)"/g);
+  assert.ok(Object.keys(swTypo).length > 20, 'Swift typo table not parsed');
+  for (const k of Object.keys(swTypo)) assert.equal(C.Autocorrect.TYPO[k], swTypo[k], 'typo drift: ' + k);
   const cs = fs.readFileSync(path.join(swiftDir, 'ContractionRules.swift'), 'utf8');
   deq(pairs(cs, /"([^"]+)":\s*"([^"]+)"/g), C.ContractionRules.MAP);
 });
