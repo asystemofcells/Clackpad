@@ -37,6 +37,15 @@ final class StickersTab: ToolsTabBase, ToolsTab, UICollectionViewDataSource, UIC
         collection.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(longPress(_:))))
         search.onTap = { [weak self] in
             guard let self else { return }
+            let handed = self.openHostSearch(.stickers, tabId: Self.id, initial: self.query, onQuery: { [weak self] q in
+                guard let self else { return }
+                self.query = q; self.search.query = q; self.refilter()
+                self.host.setKeyboardSearchResults(self.matchingNames().map(Self.resultLabel))
+            }, onTap: { [weak self] i in
+                guard let self, self.matchingNames().indices.contains(i) else { return }
+                self.send(self.matchingNames()[i])
+            })
+            if handed { return }
             self.showKeyboard(initial: self.query, onChange: { [weak self] q in self?.query = q; self?.search.query = q; self?.refilter() })
         }
         search.onClear = { [weak self] in self?.query = ""; self?.refilter() }
@@ -80,14 +89,27 @@ final class StickersTab: ToolsTabBase, ToolsTab, UICollectionViewDataSource, UIC
         refilter()
     }
 
+    private func matchingNames() -> [String] {
+        let favs = Set(StickerStore.shared.favourites())
+        return StickerCatalog.filter(all, chip: chip, query: query, favOnly: favOnly, isFav: { favs.contains($0) },
+                                     keywords: { StickerStore.keywords($0) })
+    }
+
+    /// A sticker's caption in the strip: its first keyword, else a generic name.
+    private static func resultLabel(_ name: String) -> String { StickerStore.keywords(name).first ?? "Sticker" }
+
+    private func send(_ name: String) {
+        guard let d = StickerStore.shared.data(name) else { return }
+        let uti = name.lowercased().hasSuffix(".png") ? "public.png" : (name.lowercased().hasSuffix(".webp") ? "org.webmproject.webp" : "public.jpeg")
+        copyImage(d, uti: uti, what: "a sticker")
+    }
+
     private func refilter() {
-        let store = StickerStore.shared
-        let favs = Set(store.favourites())
+        let favs = Set(StickerStore.shared.favourites())
         let isFav: (String) -> Bool = { favs.contains($0) }
         var out: [Item] = []
         if StickerCatalog.showCreateTile(chip: chip, query: query, favOnly: favOnly) { out.append(.create) }
-        let names = StickerCatalog.filter(all, chip: chip, query: query, favOnly: favOnly, isFav: isFav,
-                                          keywords: { StickerStore.keywords($0) })
+        let names = matchingNames()
         out += names.map { .sticker($0) }
         if all.isEmpty {
             out += StickerCatalog.filterFallbackEmoji(Self.fallbackEmoji, chip: chip, query: query, favOnly: favOnly, isFav: isFav).map { .emoji($0) }
@@ -149,10 +171,7 @@ final class StickersTab: ToolsTabBase, ToolsTab, UICollectionViewDataSource, UIC
         switch items[ip.item] {
         case .create: panel?.open(tab: StickerEditorTab.id, suppressNav: false, pinInNav: false)
         case .emoji(let e): host.commitText(e); host.vibrate("key")
-        case .sticker(let name):
-            guard let d = StickerStore.shared.data(name) else { return }
-            let uti = name.lowercased().hasSuffix(".png") ? "public.png" : (name.lowercased().hasSuffix(".webp") ? "org.webmproject.webp" : "public.jpeg")
-            copyImage(d, uti: uti, what: "a sticker")
+        case .sticker(let name): send(name)
         }
     }
 
@@ -335,19 +354,24 @@ final class StickerEditorTab: ToolsTabBase, ToolsTab, UIGestureRecognizerDelegat
     private func editText(_ index: Int?) {
         var current = index.map { model[$0].content } ?? ""
         var idx = index
-        showKeyboard(initial: current, onChange: { [weak self] t in
+        let change: (String) -> Void = { [weak self] t in
             guard let self else { return }
             current = t
-            if let i = idx {
+            if let i = idx, self.model.indices.contains(i) {
                 self.model[i].content = t
                 self.apply(i)
             } else if !t.isEmpty {
                 self.addLayer(type: StickerEditorMath.typeText, content: t)
                 idx = self.model.count - 1
             }
-        }, onDone: { [weak self] in
+        }
+        let done: () -> Void = { [weak self] in
             if let i = idx, current.trimmingCharacters(in: .whitespaces).isEmpty { self?.remove(i) }
-        })
+        }
+        // The caption is typed on the real board (a `.text` search with a Done chip); the mini keyboard is the fallback.
+        if openHostSearch(.text, tabId: Self.id, placeholder: "Sticker text", initial: current,
+                          onQuery: change, onDone: { _ in done() }) { return }
+        showKeyboard(initial: current, onChange: change, onDone: done)
     }
 
     private func remove(_ i: Int) {

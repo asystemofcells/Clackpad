@@ -8,6 +8,8 @@ import ClackpadCore
 extension KeyboardController {
 
     func handle(_ e: BoardEvent) {
+        // Query mode (strip search / quick jot): typed keys edit the query buffer, not the field.
+        if search != nil, handleSearchEvent(e) { return }
         switch e {
         // ── typing ──────────────────────────────────────────────
         case .char(let ch):
@@ -309,10 +311,11 @@ extension KeyboardController {
 
     // MARK: tokens (handleNativeToolsToken / handleNativeToolsTokenLongPress)
 
-    static let tabTokens: Set<String> = ["clip", "emoji", "symbols", "gif", "ai", "xform", "macro", "sticker", "voice",
-                                         "sign", "pwgen", "define", "jot", "vern", "hand", "fn", "recover", "float"]
-
     func token(_ t: String) {
+        // Search tokens only mean something while a search is open (handled before this point); a late one is dropped.
+        if t.hasPrefix("search:") { return }
+        // The edit overlay's caret / delete / note buttons.
+        if t.hasPrefix("edit:") { return editCommand(t) }
         bg.async { [engine] in engine.flushAndSave() }
         switch t {
         case "tools":
@@ -336,9 +339,14 @@ extension KeyboardController {
             proofread()
         case "landport_mode_next":
             openTab("emoji")
+        case "landport_mode_prev":
+            // The console's "< mode >" switcher: Android only wires "next" (Emoji). "Back" from a tool is closing it.
+            if rootView.toolsVisible { closeTools() }
+        case "blank":
+            break   // a spacer tile
         default:
             if t.hasPrefix("action:") { return smartChipTap(String(t.dropFirst("action:".count))) }
-            if Self.tabTokens.contains(t) || t.hasPrefix("ext.") {
+            if BoardTokens.tabTokens.contains(t) || t.hasPrefix("ext.") {
                 if rootView.toolsVisible && currentTab == t { closeTools() } else { openTab(t) }
             } else {
                 flash("Coming to iOS soon")
@@ -385,6 +393,8 @@ extension KeyboardController {
             smartMatch = nil
             refreshChips(); render()
         default:
+            // The phone chip is "the share sheet but made intelligent": a list of apps that can act on the number.
+            if m.type == "phone" { return openSmartActionApps(phone: m.text) }
             if let s = SmartActionLinks.url(type: m.type, text: m.text), SmartActionLinks.isSafeURL(s), let url = URL(string: s) {
                 if !URLOpener.open(url, from: viewController) { flash("iOS didn't let the keyboard open that") }
             }

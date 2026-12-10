@@ -43,6 +43,20 @@ public final class KeyboardController {
     var smartDismissed = ""
     var proofreadWouldChange = false
     var flashedUnsupported: Set<String> = []
+    // Strip search (query mode): see KeyboardController+Search.swift.
+    var search: KeyboardSearchSession?
+    var searchCallback: KeyboardSearchCallback?
+    var searchGen = 0
+    /// The tools tab that was open when a tab-owned search began (HorizKeebService.toolsTabBeforeSearch).
+    var toolsTabBeforeSearch: String?
+    /// Bumped whenever the tools panel opens or closes, so a search tap can tell its callback moved the panel.
+    var toolsEpoch = 0
+    var jot: JotSearchMachine?
+    var jotLast: (noteId: String, restoreText: String?)?
+    var jotDismiss: DispatchWorkItem?
+    /// The phone-number app list (call / WhatsApp / ...) while a `.smartActionApps` search is open.
+    var smartApps: [(label: String, url: String)] = []
+    lazy var defineLookup = DefineLookup(resources: resources)
     private var observers: [NSObjectProtocol] = []
     private var darwinObserving = false
     let bg = DispatchQueue(label: "com.asoc.clackpad.engine", qos: .userInitiated)
@@ -122,6 +136,7 @@ public final class KeyboardController {
     public func viewWillDisappear() {
         pasteboard.stop()
         battery.stop()
+        endSearch()
         closeTools()
         RecoveryBuffer.shared.captureFieldLeave()
         bg.async { [engine] in engine.flushAndSave() }
@@ -171,7 +186,7 @@ public final class KeyboardController {
 
     /// Memory warning: Android onTrimMemory. Drop everything that is rebuilt on demand.
     public func didReceiveMemoryWarning() {
-        if !rootView.toolsVisible { toolsPanel = nil; rootView.dropTools() }
+        if !rootView.toolsVisible, search == nil { toolsPanel = nil; rootView.dropTools() }
         sounds.releaseAll()
         speech.stop()
         bg.async { [engine] in engine.flushAndSave() }
@@ -190,6 +205,7 @@ public final class KeyboardController {
         guard let vc = viewController else { return }
         let proxy = vc.textDocumentProxy
         let f = FieldInfoBuilder.make(proxy)
+        endSearch()   // a query belongs to the field it was started in (a half-typed jot is filed first)
         RecoveryBuffer.shared.captureFieldLeave()
         RecoveryBuffer.shared.refresh(prefs: prefs)
         RecoveryBuffer.shared.setScope("", isPrivate: f.isPrivate)

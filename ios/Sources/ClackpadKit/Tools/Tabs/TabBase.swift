@@ -2,6 +2,16 @@
 import UIKit
 import ClackpadCore
 
+/// Closure form of `KeyboardSearchCallback`, so a tab does not have to adopt the protocol itself.
+final class SearchCallbackBridge: KeyboardSearchCallback {
+    var query: ((String) -> Void)?
+    var tap: ((Int) -> Void)?
+    var done: ((String) -> Void)?
+    func onQueryChanged(_ q: String) { query?(q) }
+    func onResultTap(_ index: Int) { tap?(index) }
+    func onDone(_ q: String) { done?(q) }
+}
+
 /// Common base for the built-in tabs: stores host and prefs, black background, a flash label,
 /// an optional in-tab mini keyboard for search / short text, and `build()` for subclasses.
 class ToolsTabBase: UIView, ToolsPanelAware {
@@ -10,6 +20,8 @@ class ToolsTabBase: UIView, ToolsPanelAware {
     weak var panel: ToolsPanelView?
     private(set) lazy var flash = FlashLabel.attach(to: self)
     private var keyboard: MiniKeyboardView?
+    /// Keeps the closures a host search calls back into (the host holds the bridge, the bridge holds the tab weakly).
+    private var searchBridge: SearchCallbackBridge?
 
     required init(host: ToolsHost, prefs: Prefs) {
         self.host = host
@@ -42,6 +54,26 @@ class ToolsTabBase: UIView, ToolsPanelAware {
         ])
         keyboard = k
         bringSubviewToFront(flash)
+    }
+
+    /// Hands a search to the keyboard's own strip (`ToolsHost.openKeyboardSearch`): the real board takes the keys, this
+    /// panel hides and comes back when the search ends. Returns false when the host has no board to search on; the caller
+    /// then falls back to `showKeyboard` (the in-panel mini keyboard). `.emoji` and `.dict` are searched by the host, so
+    /// they take no closures.
+    @discardableResult
+    func openHostSearch(_ kind: KeyboardSearchKind, tabId: String, placeholder: String? = nil, initial: String = "",
+                        onQuery: ((String) -> Void)? = nil, onTap: ((Int) -> Void)? = nil, onDone: ((String) -> Void)? = nil) -> Bool {
+        let bridge: SearchCallbackBridge?
+        if KeyboardSearchSession.isTabOwned(kind) {
+            let b = SearchCallbackBridge()
+            b.query = onQuery; b.tap = onTap; b.done = onDone
+            bridge = b
+        } else { bridge = nil }
+        searchBridge = bridge
+        let ok = host.openKeyboardSearch(kind: kind, tabId: tabId, placeholder: placeholder ?? SearchModeMath.placeholder(kind),
+                                         initialQuery: initial, callback: bridge)
+        if !ok { searchBridge = nil }
+        return ok
     }
 
     func hideKeyboard() { keyboard?.removeFromSuperview(); keyboard = nil }

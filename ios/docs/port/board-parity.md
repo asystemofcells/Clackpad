@@ -31,11 +31,11 @@
 | Spacebar fx | BoardFxMath | adapted | The fire and scene effects fall back to glow |
 | Caps LED / battery lamp | NativeKeyboardView.kt | ported | Uses UIDevice battery monitoring and `BoardState.batteryLevel` |
 | Numpad | NumpadGeometry, NumpadPolicy | ported | |
-| Edit overlay | EditOverlay | adapted | Pad hold opens a board-side overlay (arrows with hold-repeat, word/line/doc jumps, select, delete, undo/redo, clip strip, Done). It emits `.cursorMove`, `.fnKey`, `.selectDrag`, `.ctrlCombo` and `edit:*` tokens. iOS cannot select, delete or undo outside the host app, so the controller must handle `edit:*`; unhandled ones flash "Coming to iOS soon". Sensitive-clip masking is not ported |
+| Edit overlay | EditOverlay | adapted | Pad hold opens a board-side overlay (arrows with hold-repeat, word/line/doc jumps, select, delete, undo/redo, clip strip, Done). It emits `.cursorMove`, `.fnKey`, `.selectDrag`, `.ctrlCombo` and `edit:*` tokens. The controller now handles every `edit:*` token (`KeyboardController+Search.swift`, `EditCommand`): caret moves and deletes work, Note saves to Notes, and the select tokens flash that iOS keyboards cannot select; undo and redo flash their once-per-session note. Sensitive-clip masking is not ported |
 | Skins | CasePainter / KeycapPainter | adapted | Inset blur becomes a gradient |
 | Payment-app detection | NativeKeyboardView.kt | impossible | iOS gives no host bundle id |
 | Shizuku clicks / selection | Shizuku integration | impossible | iOS has no equivalent; the controller flashes a message |
 | VoiceOver labels | — | adapted | Every key, tile and chip is a UIAccessibilityElement |
 | Reduce Motion | reduced_motion pref | ported | Also honours `UIAccessibility.isReduceMotionEnabled` |
 | isPreview | — | ported | Events are suppressed while `isPreview` is true |
-| Search band (queryMode) | SuggestionStrip / NativeKeyboardView | adapted | Query readout, close box and result pills/Jot cells are drawn and scroll. The board reads `BoardState.queryMode/queryText/queryPlaceholder/queryResults` and emits `.token("search:close")` and `.token("search:pick:<i>")`; the controller must populate these and handle the tokens |
+| Search band (queryMode) | SuggestionStrip / NativeKeyboardView | adapted | Query readout, close box and result pills/Jot cells are drawn and scroll. The board reads `BoardState.queryMode/queryText/queryPlaceholder/queryResults` and emits `.token("search:close")` and `.token("search:pick:<i>")`; `KeyboardController+Search.swift` now populates these and handles the tokens (typed keys and backspace edit the query buffer, not the field) |

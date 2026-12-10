@@ -35,6 +35,8 @@ final class DefineTab: ToolsTabBase, ToolsTab, ToolsTabArgumentReceiving {
         }
         search.onTap = { [weak self] in
             guard let self else { return }
+            // Host-owned dictionary search on the keyboard's strip; a tapped headword reopens this tab with it.
+            if self.openHostSearch(.dict, tabId: Self.id) { return }
             self.showKeyboard(initial: self.search.query, onChange: { [weak self] q in self?.search.query = q },
                               onDone: { [weak self] in
                                   guard let self else { return }
@@ -177,6 +179,13 @@ final class JotTab: ToolsTabBase, ToolsTab {
         let cl = label("Clear the field after saving", size: 14)
         cl.isAccessibilityElement = false
         stack.addArrangedSubview(hstack([cl, clear], fill: false))
+        stack.addArrangedSubview(ToolsButton("Quick jot on the keyboard", symbol: "pencil.line") { [weak self] in
+            guard let self else { return }
+            if !self.host.openKeyboardSearch(kind: .jot, tabId: Self.id, placeholder: SearchModeMath.placeholder(.jot),
+                                             initialQuery: "", callback: nil) {
+                self.flash.show("Quick jot isn't available here", color: ToolsStyle.warn)
+            }
+        })
         var buttons: [UIView] = [ToolsButton("Open notes", symbol: "note.text") { [weak self] in _ = self?.host.openApp("notes") }]
         if let last = lastSaved {
             buttons.append(ToolsButton("Undo", symbol: "arrow.uturn.backward") { [weak self] in self?.undo(last) })
