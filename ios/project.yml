@@ -90,12 +90,6 @@ targets:
       - path: ../clackpad/app/src/main/assets/animalcules
         type: folder
         buildPhase: resources
-      # Bilingual dictionaries and KanjiVG strokes (assets/mldict/) ship from the shared-libraries submodule,
-      # which is not always checked out; without them the Dictionary screen's other-language tiles say so.
-      - path: ../clackpad/app/src/main/assets/mldict
-        type: folder
-        buildPhase: resources
-        optional: true
     settings:
       base:
         INFOPLIST_FILE: App/Info.plist
@@ -103,6 +97,23 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: $(CLACKPAD_BUNDLE_ID)
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: NO
+        # The mldict script below reads the Android assets outside the target's own files.
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+    postBuildScripts:
+      # Bilingual dictionaries and KanjiVG strokes (assets/mldict/) ship from the shared-libraries submodule, which is
+      # not always checked out, and a missing source folder would fail the build. So the folder is bundled in place
+      # (rsync into the app's resources, never into the repo) only when it exists; without it the Dictionary screen's
+      # other-language tiles say the dictionary is not included.
+      - name: Bundle mldict when present
+        basedOnDependencyAnalysis: false
+        script: |
+          SRC="${SRCROOT}/../clackpad/app/src/main/assets/mldict"
+          if [ -d "${SRC}" ]; then
+            mkdir -p "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/mldict"
+            rsync -a --delete "${SRC}/" "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/mldict/"
+          else
+            echo "note: assets/mldict not present; other-language dictionaries are not bundled"
+          fi
     dependencies:
       - package: ClackpadCore
         product: ClackpadCore
