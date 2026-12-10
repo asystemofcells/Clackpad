@@ -168,13 +168,13 @@ test('bundled data is byte-identical to the Android assets', (t) => {
   }
 });
 test('typo and contraction tables match the Swift core', (t) => {
-  const swiftDir = path.join(ROOT, 'ios', 'Sources', 'ClackpadCore');
+  const swiftDir = path.join(ROOT, 'ios', 'Sources', 'ClackpadCore', 'Lexicon');
   if (!fs.existsSync(swiftDir)) return t.diagnostic('skip: ios/ absent');
   const pairs = (src, re) => {
     const o = {}; let m; while ((m = re.exec(src))) o[m[1]] = m[2]; return o;
   };
   const sw = fs.readFileSync(path.join(swiftDir, 'Autocorrect.swift'), 'utf8');
-  const block = sw.slice(sw.indexOf('static let typo:'), sw.indexOf('static let typoKeys'));
+  const block = sw.slice(sw.indexOf('static let TYPO:'), sw.indexOf('static let TYPO_KEYS'));
   deq(pairs(block, /"([^"]+)":\s*"([^"]+)"/g), C.Autocorrect.TYPO);
   const cs = fs.readFileSync(path.join(swiftDir, 'ContractionRules.swift'), 'utf8');
   deq(pairs(cs, /"([^"]+)":\s*"([^"]+)"/g), C.ContractionRules.MAP);
