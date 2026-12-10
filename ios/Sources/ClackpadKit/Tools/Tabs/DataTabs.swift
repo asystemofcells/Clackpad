@@ -386,29 +386,4 @@ final class RecoveryTab: ToolsTabBase, ToolsTab {
         render()
     }
 }
-
-/// Extension tool tabs (`ext.<id>.<tab>`). Android renders an extension's declarative
-/// `toolsTab` (text, buttons, a list, a bound option) and runs actions through `ActionRunner`.
-/// The iOS extension registry and action runner (data agent) do not exist yet, so `install()`
-/// registers nothing and the nav shows no extension tabs. See tools-parity.md.
-final class ExtensionToolsTab: ToolsTabBase, ToolsTab {
-    static let id = "ext"
-    static let title = "Extension"
-    static let symbol = "puzzlepiece.extension"
-
-    /// Hook called by `ToolsPanelView.registerBuiltInTabs()`. When an `ExtensionRegistry` lands,
-    /// set `ToolsPanelView.extensionTabs` and register one `ToolsTabRegistry.Entry` per tab here.
-    static func install() {
-        ToolsPanelView.extensionTabs = { [] }
-    }
-
-    override func build() {
-        let n = NoticeView(symbol: "puzzlepiece.extension", title: "Extensions aren't available yet",
-                           body: "Extension tool tabs aren't supported in this version of Clackpad for iPhone.")
-        addSubview(n)
-        n.pinEdges(to: self, UIEdgeInsets(top: 12, left: 12, bottom: 12, right: 12))
-    }
-    func tabDidAppear() {}
-    func tabWillDisappear() {}
-}
 #endif
