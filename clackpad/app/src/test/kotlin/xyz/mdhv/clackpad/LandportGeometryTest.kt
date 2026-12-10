@@ -671,4 +671,19 @@ class LandportGeometryTest {
         assertEquals(plain.shiftRect, g.shiftRect)
         assertEquals(plain.clickboxRect, g.clickboxRect)
     }
+
+    // The widened Key Height range (0.6–2.0, was 0.8–1.5): both ends compute, rows scale monotonically,
+    // and every key keeps a positive size.
+    @Test
+    fun `widened key height range computes monotonic positive geometry in both layouts`() {
+        for (layout in listOf("console", "linear")) {
+            var prevH = 0
+            for (keyH in listOf(0.6f, 0.8f, 1.0f, 1.5f, 1.75f, 2.0f)) {
+                val g = LandportLayout.compute(LandportInput(landLayout = layout, keyH = keyH, rows = qwertyRows))
+                assertTrue("$layout keyH=$keyH kbh=${g.kbh} not above $prevH", g.kbh > prevH)
+                prevH = g.kbh
+                for (k in g.keys.filter { it.kind == LandportKey.Kind.LETTER }) assertTrue("$layout keyH=$keyH ${k.kind} ${k.w}x${k.h}", k.w > 0f && k.h > 0f)
+            }
+        }
+    }
 }
