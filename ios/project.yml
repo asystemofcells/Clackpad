@@ -90,6 +90,12 @@ targets:
       - path: ../clackpad/app/src/main/assets/animalcules
         type: folder
         buildPhase: resources
+      # Bilingual dictionaries and KanjiVG strokes (assets/mldict/) ship from the shared-libraries submodule,
+      # which is not always checked out; without them the Dictionary screen's other-language tiles say so.
+      - path: ../clackpad/app/src/main/assets/mldict
+        type: folder
+        buildPhase: resources
+        optional: true
     settings:
       base:
         INFOPLIST_FILE: App/Info.plist
