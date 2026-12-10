@@ -2,8 +2,21 @@
 
 "Ported" means the Swift code follows the Kotlin source line by line and the matching Kotlin
 unit tests were ported to XCTest and pass on Linux. Nothing here has been checked on a device.
-Tests are in `ios/Tests/ClackpadCoreTests/Typing/`: 356 tests, all passing in the full package
+Tests are in `ios/Tests/ClackpadCoreTests/Typing/`: 483 tests (1,059 in the whole package), all passing in the full package
 with `swift test`.
+
+Engine tests ported: every case of NativeTypingEngineTest.kt that does not need Android views is now
+in XCTest (the earlier port folded or skipped about half). The `EngineParity*Tests.swift` files hold the
+second pass: corrections and reverts (`EngineParityCorrectionTests`), the candidate pipeline and AI
+prediction (`EngineParityCandidatesTests`), glide pass, second language and My corrections in the engine
+(`EngineParityGlideLangTests`), plus full ports of CasingRulesTest and ContractionRulesTest
+(`EngineParityRulesTests`), and the Layout folder has full ports of KeyLayoutsTest, PortraitLayoutTest (the
+hand-derived geometry vectors) and the rest of PortraitKeyPlanTest (`EngineParityLayoutTests`,
+`EngineParityPortraitKeyPlanTests`). The Kotlin tests for NativeSuggest, GlideDecoder, Autocorrect, NativeVernacular,
+VernacularStore, WordPrefixRules, FieldCaps, CodeMode and AutoPair were checked case by case against the
+earlier Swift tests and are covered there (several Kotlin cases share one Swift test). Two adaptations:
+the 4 s revert-window test moves the injectable `now` clock instead of sleeping, and the Kotlin
+`SharedPreferences` fixtures become the engine's own `Prefs` store. No parity bugs were found in this pass.
 
 | Feature | Android source | iOS status | Notes |
 |---|---|---|---|
