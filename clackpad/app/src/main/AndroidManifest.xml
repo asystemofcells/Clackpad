@@ -335,8 +335,7 @@
             android:name=".GameActivity"
             android:label="Clackpad Culture"
             android:exported="false"
-            android:screenOrientation="portrait"
-            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
 
         <!-- Shares imported GIFs to the target app for commitContent insertion. -->
