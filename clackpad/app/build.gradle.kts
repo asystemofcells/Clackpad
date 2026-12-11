@@ -25,7 +25,7 @@ android {
         // overrides — are each handled explicitly; see the P3.2 notes in
         // docs/REMAINING.md and the inset/back wiring in SettingsActivity.
         targetSdk = 36
-        versionCode = 171
+        versionCode = 172
         versionName = "4.1.0"
         // MediaPipe ships native libs for every ABI; real phones are arm only, so
         // drop the x86/x86_64 (emulator) variants to keep the APK ~28 MB smaller.
@@ -294,6 +294,9 @@ tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(copyVizKit) }
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
+    // Installs the bundled baseline profile (src/main/baseline-prof.txt) at first run so hot startup and
+    // typing paths are AOT-compiled; this is what raises the Play "code optimization" percentage.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     // Inline autofill suggestions (native keyboard path only, API 30+ — see
     // HorizKeebService.onCreateInlineSuggestionsRequest/onInlineSuggestionsResponse
     // and InlineSuggestionStrip.kt). Without accepting inline suggestions, Android

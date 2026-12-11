@@ -1,0 +1,6 @@
+# Baseline profile: ask ART to pre-compile the IME's own code (startup, key rendering, typing, glide,
+# suggestions, settings) instead of interpreting it until the JIT warms up. Wildcards keep this valid
+# as classes change; the compiler only keeps methods that exist.
+HSPLxyz/mdhv/clackpad/**->**(**)**
+Lxyz/mdhv/clackpad/**;
+HSPLandroidx/core/**->**(**)**
