@@ -28,6 +28,7 @@ struct DictionaryHomeView: View {
     var body: some View {
         VStack(spacing: 0) {
             searchBar
+            DictLangTiles(selected: vm.lang) { vm.switchLang($0) }
             ZStack {
                 if vm.result == nil && vm.query.isEmpty { landing } else { results }
             }
@@ -103,7 +104,7 @@ struct DictionaryHomeView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     if let w = vm.wordOfDay, let word = w.word {
                         SectionCard(title: "Word of the day") {
-                            Button { vm.open(word) } label: {
+                            Button { vm.open(word, lang: MultiLangDict.english) } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(word).font(.system(size: 22, weight: .bold)).foregroundColor(SectionsTheme.fg)
                                     if let s = w.senses.first {
@@ -152,7 +153,7 @@ struct DictionaryHomeView: View {
                 VStack(spacing: 0) {
                     ForEach(vm.wordbook) { e in
                         HStack {
-                            Button { vm.open(e.word) } label: {
+                            Button { vm.open(e.word, lang: e.lang) } label: {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(e.word).foregroundColor(SectionsTheme.fg)
                                     Text("\(e.stateLabel) · \(WidgetishDue.label(e.dueAt))").font(.caption).foregroundColor(SectionsTheme.sub)
@@ -202,6 +203,10 @@ struct DictionaryHomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("No entry for “\(r.asked)”.").foregroundColor(SectionsTheme.fg)
+                    if !SectionsData.hasLanguagePack(r.lang) {
+                        Text("The \(MultiLangDict.langFor(r.lang).english) dictionary is not included in this build of Clackpad.")
+                            .font(.subheadline).foregroundColor(SectionsTheme.sub)
+                    }
                     if !r.suggestions.isEmpty {
                         Text("Did you mean").font(.caption).foregroundColor(SectionsTheme.sub)
                         FlowLayout(spacing: 8) { ForEach(r.suggestions, id: \.self) { s in WordChip(text: s) { vm.open(s) } } }
@@ -240,6 +245,8 @@ final class DictionaryModel: ObservableObject {
     @Published var query = "" { didSet { if query != oldValue && !suppress { debounce() } } }
     @Published var result: DictResult? = nil
     @Published var mode: Mode = .define
+    /// The language of the word being looked up (pref `dict_lang`, shared with the keyboard's Define tab). Not the typing language.
+    @Published private(set) var lang = MultiLangDict.langFor(Prefs.shared.string("dict_lang", MultiLangDict.english)).code
     @Published private(set) var completions: [String] = []
     @Published private(set) var wordbook: [WordbookRow] = []
     @Published private(set) var stats = WordbookStats(learned: 0, total: 0, due: 0)
@@ -275,6 +282,8 @@ final class DictionaryModel: ObservableObject {
         let q = query
         if q.trimmingCharacters(in: .whitespaces).isEmpty { completions = []; result = nil; return }
         result = nil
+        // Completions come from the English word list only.
+        if lang != MultiLangDict.english { completions = []; return }
         task = Task {
             try? await Task.sleep(nanoseconds: 250_000_000)
             guard !Task.isCancelled else { return }
@@ -284,19 +293,38 @@ final class DictionaryModel: ObservableObject {
         }
     }
 
-    func open(_ raw: String, pushTrail: Bool = true) {
+    /// Changes the lookup language and re-runs whatever is in the box. Mirrors DictionaryActivity.switchDictLang.
+    func switchLang(_ code: String) {
+        let c = MultiLangDict.langFor(code).code
+        guard c != lang else { return }
+        lang = c
+        Prefs.shared.set("dict_lang", c)
+        mode = .define
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if q.isEmpty { completions = []; result = nil } else { open(q) }
+    }
+
+    /// `lang`: set only when the word must resolve in a specific language (a Wordbook history tap); the tiles follow.
+    func open(_ raw: String, pushTrail: Bool = true, lang wanted: String? = nil) {
         let w = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !w.isEmpty else { return }
         task?.cancel()
+        if let wanted, wanted != lang {
+            lang = MultiLangDict.langFor(wanted).code
+            Prefs.shared.set("dict_lang", lang)
+            mode = .define
+        }
+        let l = lang
         suppress = true; query = w; suppress = false
         Task {
-            let r = await Task.detached(priority: .userInitiated) { SectionsData.lookup(w) }.value
+            let r = await Task.detached(priority: .userInitiated) { SectionsData.lookup(w, lang: l) }.value
+            guard l == lang else { return }
             result = r
             if r.found, let word = r.word {
                 if pushTrail, trail.last != word { trail.append(word); if trail.count > 20 { trail.removeFirst() } }
                 Task.detached(priority: .utility) {
-                    SectionsData.recordLookup(word)
-                    let has = SectionsData.wordbookContains(word)
+                    SectionsData.recordLookup(word, lang: l)
+                    let has = SectionsData.wordbookContains(word, lang: l)
                     await MainActor.run { self.inWordbook = has }
                 }
                 refreshStats()
@@ -312,7 +340,7 @@ final class DictionaryModel: ObservableObject {
 
     func toggleWordbook() {
         guard let w = result?.word else { return }
-        if inWordbook { SectionsData.wordbookRemove(w) } else { SectionsData.wordbookAdd(w) }
+        if inWordbook { SectionsData.wordbookRemove(w) } else { SectionsData.wordbookAdd(w, lang: result?.lang ?? lang) }
         inWordbook.toggle()
         refreshStats()
     }
@@ -335,16 +363,28 @@ struct DictEntryView: View {
     @State private var shareItem: SharedFile? = nil
     private static let speech = AVSpeechSynthesizer()
 
+    /// The voice to say a word in: the dictionary language's own locale, never English for a Japanese word.
+    static func speechLocale(_ lang: String) -> String {
+        ["en": "en-US", "de": "de-DE", "fr": "fr-FR", "it": "it-IT", "es": "es-ES", "ja": "ja-JP", "ko": "ko-KR", "zh": "zh-CN", "ar": "ar-SA"][lang] ?? "en-US"
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
-                Picker("Mode", selection: $mode) {
-                    Text("Define").tag(DictionaryModel.Mode.define)
-                    Text("Similar").tag(DictionaryModel.Mode.similar)
+                if MultiLangDict.hasThesaurus(result.lang) {
+                    Picker("Mode", selection: $mode) {
+                        Text("Define").tag(DictionaryModel.Mode.define)
+                        Text("Similar").tag(DictionaryModel.Mode.similar)
+                    }
+                    .pickerStyle(.segmented)
                 }
-                .pickerStyle(.segmented)
-                if mode == .define { senses } else { similar }
+                if !result.reading.isEmpty {
+                    Text(result.reading).font(.system(size: 15)).foregroundColor(SectionsTheme.sub)
+                }
+                if mode == .define || !MultiLangDict.hasThesaurus(result.lang) { senses } else { similar }
+                if !result.lang.isEmpty && result.lang != MultiLangDict.english { StrokeSection(word: word) }
+                Text(MultiLangDict.sourceLine(result.lang)).font(.caption2).foregroundColor(SectionsTheme.sub)
             }
             .padding(14)
         }
@@ -363,13 +403,13 @@ struct DictEntryView: View {
             HStack(spacing: 18) {
                 icon("speaker.wave.2", "Say it") {
                     let u = AVSpeechUtterance(string: word)
-                    u.voice = AVSpeechSynthesisVoice(language: "en-US")
+                    u.voice = AVSpeechSynthesisVoice(language: Self.speechLocale(result.lang))
                     Self.speech.stopSpeaking(at: .immediate)
                     Self.speech.speak(u)
                 }
                 icon("doc.on.doc", "Copy", onCopy)
                 icon("square.and.arrow.up", "Share") { share() }
-                icon("point.3.connected.trianglepath.dotted", "Word map", onMap)
+                if MultiLangDict.hasThesaurus(result.lang) { icon("point.3.connected.trianglepath.dotted", "Word map", onMap) }
                 icon(inWordbook ? "bookmark.fill" : "bookmark", inWordbook ? "Remove from Wordbook" : "Add to Wordbook", onToggleWordbook)
             }
             .foregroundColor(SectionsTheme.accent)

@@ -35,6 +35,8 @@ final class DefineTab: ToolsTabBase, ToolsTab, ToolsTabArgumentReceiving {
         }
         search.onTap = { [weak self] in
             guard let self else { return }
+            // Host-owned dictionary search on the keyboard's strip; a tapped headword reopens this tab with it.
+            if self.openHostSearch(.dict, tabId: Self.id) { return }
             self.showKeyboard(initial: self.search.query, onChange: { [weak self] q in self?.search.query = q },
                               onDone: { [weak self] in
                                   guard let self else { return }
@@ -177,6 +179,13 @@ final class JotTab: ToolsTabBase, ToolsTab {
         let cl = label("Clear the field after saving", size: 14)
         cl.isAccessibilityElement = false
         stack.addArrangedSubview(hstack([cl, clear], fill: false))
+        stack.addArrangedSubview(ToolsButton("Quick jot on the keyboard", symbol: "pencil.line") { [weak self] in
+            guard let self else { return }
+            if !self.host.openKeyboardSearch(kind: .jot, tabId: Self.id, placeholder: SearchModeMath.placeholder(.jot),
+                                             initialQuery: "", callback: nil) {
+                self.flash.show("Quick jot isn't available here", color: ToolsStyle.warn)
+            }
+        })
         var buttons: [UIView] = [ToolsButton("Open notes", symbol: "note.text") { [weak self] in _ = self?.host.openApp("notes") }]
         if let last = lastSaved {
             buttons.append(ToolsButton("Undo", symbol: "arrow.uturn.backward") { [weak self] in self?.undo(last) })
@@ -385,30 +394,5 @@ final class RecoveryTab: ToolsTabBase, ToolsTab {
         flash.show("Restored", color: ToolsStyle.ok)
         render()
     }
-}
-
-/// Extension tool tabs (`ext.<id>.<tab>`). Android renders an extension's declarative
-/// `toolsTab` (text, buttons, a list, a bound option) and runs actions through `ActionRunner`.
-/// The iOS extension registry and action runner (data agent) do not exist yet, so `install()`
-/// registers nothing and the nav shows no extension tabs. See tools-parity.md.
-final class ExtensionToolsTab: ToolsTabBase, ToolsTab {
-    static let id = "ext"
-    static let title = "Extension"
-    static let symbol = "puzzlepiece.extension"
-
-    /// Hook called by `ToolsPanelView.registerBuiltInTabs()`. When an `ExtensionRegistry` lands,
-    /// set `ToolsPanelView.extensionTabs` and register one `ToolsTabRegistry.Entry` per tab here.
-    static func install() {
-        ToolsPanelView.extensionTabs = { [] }
-    }
-
-    override func build() {
-        let n = NoticeView(symbol: "puzzlepiece.extension", title: "Extensions aren't available yet",
-                           body: "Extension tool tabs aren't supported in this version of Clackpad for iPhone.")
-        addSubview(n)
-        n.pinEdges(to: self, UIEdgeInsets(top: 12, left: 12, bottom: 12, right: 12))
-    }
-    func tabDidAppear() {}
-    func tabWillDisappear() {}
 }
 #endif

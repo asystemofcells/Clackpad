@@ -99,7 +99,7 @@ final class AiTab: ToolsTabBase, ToolsTab {
         }
     }
 
-    private func run(_ label: String, _ op: @escaping (String, @escaping (Result<String, Error>) -> Void) -> Void) {
+    private func run(_ label: String, tone: String? = nil, _ op: @escaping (String, @escaping (Result<String, Error>) -> Void) -> Void) {
         refreshContext()
         guard host.aiSupported(), !isPrivateField else {
             if !host.aiSupported() { _ = host.openApp("settings/ai") }
@@ -116,7 +116,13 @@ final class AiTab: ToolsTabBase, ToolsTab {
                 guard let self, mine == self.seq else { return }
                 switch r {
                 case .success(let text):
-                    self.output = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    var out = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    // Grammar tone only: put back learned words the model "corrected" away (VernacularGuard).
+                    if let tone, !out.isEmpty {
+                        let store = VernacularStore.load(.vernacular(prefs: self.prefs))
+                        out = AiVernacular.guardResult(tone: tone, input: c.text, output: out, store: store)
+                    }
+                    self.output = out
                     self.result.text = self.output
                     self.result.isHidden = false
                     self.actions.isHidden = false
@@ -132,7 +138,7 @@ final class AiTab: ToolsTabBase, ToolsTab {
 
     private func rewrite(tone: String, label: String) {
         lastOp = { [weak self] in self?.rewrite(tone: tone, label: label) }
-        run(label) { [weak self] t, done in self?.host.aiRewrite(t, tone: tone, completion: done) }
+        run(label, tone: tone) { [weak self] t, done in self?.host.aiRewrite(t, tone: tone, completion: done) }
     }
 
     private func complete() {
@@ -249,7 +255,10 @@ final class MacroTab: ToolsTabBase, ToolsTab {
             ]))
         } else if let steps = pending {
             stack.addArrangedSubview(label("Name your macro (\(MacroMath.summary(steps)))"))
-            stack.addArrangedSubview(ToolsButton("Discard") { [weak self] in self?.pending = nil; self?.hideKeyboard(); self?.render() })
+            stack.addArrangedSubview(hstack([
+                ToolsButton("Discard") { [weak self] in self?.pending = nil; self?.hideKeyboard(); self?.render() },
+                ToolsButton("Name it", symbol: "keyboard", primary: true) { [weak self] in self?.askName(steps) },
+            ]))
         } else {
             stack.addArrangedSubview(ToolsButton("Record a macro", symbol: "record.circle", primary: true) { [weak self] in
                 rec.start()
@@ -287,22 +296,28 @@ final class MacroTab: ToolsTabBase, ToolsTab {
         pending = steps
         render()
         var name = "Macro \(MacroStore.shared.list().count + 1)"
-        showKeyboard(initial: name, onChange: { name = $0 }, onDone: { [weak self] in
+        let save: () -> Void = { [weak self] in
             let n = name.trimmingCharacters(in: .whitespaces)
             MacroStore.shared.save(name: n.isEmpty ? "Macro" : n, steps: steps)
             self?.pending = nil
             self?.flash.show("Saved", color: ToolsStyle.ok)
             self?.render()
-        })
+        }
+        if openHostSearch(.text, tabId: Self.id, placeholder: "Macro name", initial: name,
+                          onQuery: { name = $0 }, onDone: { name = $0; save() }) { return }
+        showKeyboard(initial: name, onChange: { name = $0 }, onDone: save)
     }
 
     private func rename(_ old: String) {
         var name = old
-        showKeyboard(initial: old, onChange: { name = $0 }, onDone: { [weak self] in
+        let finish: () -> Void = { [weak self] in
             let n = name.trimmingCharacters(in: .whitespaces)
             if !n.isEmpty, n != old { MacroStore.shared.rename(old, to: n) }
             self?.render()
-        })
+        }
+        if openHostSearch(.text, tabId: Self.id, placeholder: "Macro name", initial: old,
+                          onQuery: { name = $0 }, onDone: { name = $0; finish() }) { return }
+        showKeyboard(initial: old, onChange: { name = $0 }, onDone: finish)
     }
 
     private func play(_ m: MacroMath.Macro) {

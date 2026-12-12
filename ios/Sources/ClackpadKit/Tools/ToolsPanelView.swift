@@ -195,6 +195,8 @@ public final class ToolsPanelView: UIView {
         let view: UIView
         if let e = ToolsTabRegistry.entry(id) {
             view = e.make(host, prefs)
+        } else if id.hasPrefix(ToolsCatalog.extPrefix) {
+            view = ExtensionToolsTab.make(id: id, host: host, prefs: prefs)
         } else {
             view = NoticeView(symbol: "questionmark.square.dashed", title: "Not available on iOS",
                               body: "This tool has no iOS version yet.")

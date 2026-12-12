@@ -65,6 +65,27 @@ extension ClackpadBoardView {
                 e.onActivate = action
                 out.append(e)
             }
+            if searching {
+                add("Close search", cgRect(SearchBandMath.closeRect(band: searchStripRect)), traits: .button) { [weak self] in self?.emit(.token("search:close")) }
+                for (i, r) in searchLayout.rects.enumerated() where state.queryResults.indices.contains(i) {
+                    add(state.queryResults[i], cgRect(r).offsetBy(dx: CGFloat(-searchScroll), dy: 0), traits: .button) { [weak self] in self?.emit(.token("search:pick:\(i)")) }
+                }
+            }
+            if let qr = quickRowRectDU, let lay = quickLayout {
+                for (i, token) in quickTokens.enumerated() where lay.shown(i, scroll: quickScroll) {
+                    let tr = lay.tileRect(i, scroll: quickScroll)
+                    add(LandportQuickRow.label(token), cgRect(LRect(qr.left + tr.left, qr.top + tr.top, qr.left + tr.right, qr.top + tr.bottom)),
+                        traits: .button) { [weak self] in self?.fireQuickToken(token) }
+                }
+            }
+            if fretShown, let c = fretCfg {
+                for s in fretSegs {
+                    add(s.word, cgRect(FretBoard.plateRect(s, fretLayout, c, scale: Double(scale))), traits: .button, hint: "Suggestion") { [weak self] in
+                        guard let self else { return }
+                        self.emit(.suggestionPicked(word: s.word, replacing: self.state.wordPrefix))
+                    }
+                }
+            }
             for it in stripItems {
                 switch it.kind {
                 case .flash: add(it.text, it.rect, traits: .staticText)
