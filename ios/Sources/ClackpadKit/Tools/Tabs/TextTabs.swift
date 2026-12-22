@@ -255,7 +255,10 @@ final class MacroTab: ToolsTabBase, ToolsTab {
             ]))
         } else if let steps = pending {
             stack.addArrangedSubview(label("Name your macro (\(MacroMath.summary(steps)))"))
-            stack.addArrangedSubview(ToolsButton("Discard") { [weak self] in self?.pending = nil; self?.hideKeyboard(); self?.render() })
+            stack.addArrangedSubview(hstack([
+                ToolsButton("Discard") { [weak self] in self?.pending = nil; self?.hideKeyboard(); self?.render() },
+                ToolsButton("Name it", symbol: "keyboard", primary: true) { [weak self] in self?.askName(steps) },
+            ]))
         } else {
             stack.addArrangedSubview(ToolsButton("Record a macro", symbol: "record.circle", primary: true) { [weak self] in
                 rec.start()
@@ -293,22 +296,28 @@ final class MacroTab: ToolsTabBase, ToolsTab {
         pending = steps
         render()
         var name = "Macro \(MacroStore.shared.list().count + 1)"
-        showKeyboard(initial: name, onChange: { name = $0 }, onDone: { [weak self] in
+        let save: () -> Void = { [weak self] in
             let n = name.trimmingCharacters(in: .whitespaces)
             MacroStore.shared.save(name: n.isEmpty ? "Macro" : n, steps: steps)
             self?.pending = nil
             self?.flash.show("Saved", color: ToolsStyle.ok)
             self?.render()
-        })
+        }
+        if openHostSearch(.text, tabId: Self.id, placeholder: "Macro name", initial: name,
+                          onQuery: { name = $0 }, onDone: { name = $0; save() }) { return }
+        showKeyboard(initial: name, onChange: { name = $0 }, onDone: save)
     }
 
     private func rename(_ old: String) {
         var name = old
-        showKeyboard(initial: old, onChange: { name = $0 }, onDone: { [weak self] in
+        let finish: () -> Void = { [weak self] in
             let n = name.trimmingCharacters(in: .whitespaces)
             if !n.isEmpty, n != old { MacroStore.shared.rename(old, to: n) }
             self?.render()
-        })
+        }
+        if openHostSearch(.text, tabId: Self.id, placeholder: "Macro name", initial: old,
+                          onQuery: { name = $0 }, onDone: { name = $0; finish() }) { return }
+        showKeyboard(initial: old, onChange: { name = $0 }, onDone: finish)
     }
 
     private func play(_ m: MacroMath.Macro) {

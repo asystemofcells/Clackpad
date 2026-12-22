@@ -38,6 +38,18 @@ final class GifTab: ToolsTabBase, ToolsTab, UICollectionViewDataSource, UICollec
         collection.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(longPress(_:))))
         search.onTap = { [weak self] in
             guard let self else { return }
+            // Local GIFs search on the keyboard's strip; the online (Tenor) source keeps the in-panel keyboard.
+            if !self.online {
+                let handed = self.openHostSearch(.gif, tabId: Self.id, initial: self.query, onQuery: { [weak self] q in
+                    guard let self else { return }
+                    self.query = q; self.search.query = q; self.reload()
+                    self.host.setKeyboardSearchResults(self.localNames().map(Self.resultLabel))
+                }, onTap: { [weak self] i in
+                    guard let self, self.localNames().indices.contains(i) else { return }
+                    self.sendLocal(self.localNames()[i])
+                })
+                if handed { return }
+            }
             self.showKeyboard(initial: self.query, onChange: { [weak self] q in
                 self?.query = q; self?.search.query = q
                 if self?.online == false { self?.reload() }
@@ -66,6 +78,18 @@ final class GifTab: ToolsTabBase, ToolsTab, UICollectionViewDataSource, UICollec
 
     func tabWillDisappear() { closePreview(); remoteThumbs.removeAllObjects() }
 
+    private func localNames() -> [String] { query.isEmpty ? GifStore.shared.list() : GifStore.shared.search(query) }
+
+    private static func resultLabel(_ name: String) -> String {
+        DefaultGifs.title(name, resources: .shared)
+            ?? name.replacingOccurrences(of: ".gif", with: "").replacingOccurrences(of: "-", with: " ")
+    }
+
+    private func sendLocal(_ name: String) {
+        guard let d = GifStore.shared.data(name) else { return }
+        copyImage(d, uti: "com.compuserve.gif", what: "a GIF")
+    }
+
     private func reload() {
         notice?.removeFromSuperview(); notice = nil
         if online {
@@ -90,7 +114,7 @@ final class GifTab: ToolsTabBase, ToolsTab, UICollectionViewDataSource, UICollec
             }
             return
         }
-        let names = query.isEmpty ? GifStore.shared.list() : GifStore.shared.search(query)
+        let names = localNames()
         items = names.map { .local($0) }
         collection.reloadData()
         if names.isEmpty {
@@ -145,8 +169,7 @@ final class GifTab: ToolsTabBase, ToolsTab, UICollectionViewDataSource, UICollec
     func collectionView(_ cv: UICollectionView, didSelectItemAt ip: IndexPath) {
         switch items[ip.item] {
         case .local(let name):
-            guard let d = GifStore.shared.data(name) else { return }
-            copyImage(d, uti: "com.compuserve.gif", what: "a GIF")
+            sendLocal(name)
         case .remote(let hit):
             flash.show("Downloading…")
             TenorSearch.fetch(hit.fullURL) { [weak self] r in

@@ -34,6 +34,8 @@ final class EmojiTab: ToolsTabBase, ToolsTab {
         grid.onPick = { [weak self] e in self?.pick(e) }
         search.onTap = { [weak self] in
             guard let self else { return }
+            // The keyboard's own strip searches emoji (host-owned, like Android); the mini keyboard is only the fallback.
+            if self.openHostSearch(.emoji, tabId: Self.id) { return }
             self.showKeyboard(initial: self.query, onChange: { [weak self] q in self?.query = q; self?.search.query = q; self?.refresh() })
         }
         search.onClear = { [weak self] in self?.query = ""; self?.refresh() }

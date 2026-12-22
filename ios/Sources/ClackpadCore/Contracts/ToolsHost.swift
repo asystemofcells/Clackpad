@@ -45,4 +45,46 @@ public protocol ToolsHost: AnyObject {
 
     // Vernacular / corrections
     func addNeverCorrectWord(_ w: String)
+
+    // Strip search (Android `openKeyboardSearch` / `setKeyboardSearchResults`, round-7/item4).
+    /// Hides this panel and puts the real board into query mode for `kind`: typed keys edit a query buffer
+    /// shown in the suggestion strip instead of the field, and the results sit where the function row is.
+    /// `callback` is required for `.clip`, `.stickers`, `.gif` and `.text` (the tab keeps its own data) and
+    /// ignored for `.emoji` and `.dict` (the host searches). Returns false when the host cannot (a preview
+    /// with no board): the tab then keeps its own inline field.
+    @discardableResult
+    func openKeyboardSearch(kind: KeyboardSearchKind, tabId: String, placeholder: String, initialQuery: String,
+                            callback: KeyboardSearchCallback?) -> Bool
+    /// Pushes the match list for the open search. `labels` are text pills (clip, text, dictionary), glyphs
+    /// (emoji) or the captions of image cells (stickers, GIFs). iOS note: the board draws labels only, so
+    /// there is no `thumbs` parameter as on Android.
+    func setKeyboardSearchResults(_ labels: [String])
+    /// Leaves query mode and shows the tab that opened it again (the board's own ✕ does the same).
+    func closeKeyboardSearch()
+}
+
+/// What a tab hands `ToolsHost.openKeyboardSearch` (Android `ToolsHost.KeyboardSearchCallback`).
+/// The host relays; every decision stays in the tab. Calls arrive on the main thread.
+public protocol KeyboardSearchCallback: AnyObject {
+    /// The query buffer changed (a key, a backspace, or the seed fired on open). Push matches back.
+    func onQueryChanged(_ query: String)
+    /// The result at `index` of the list last pushed was tapped. The host leaves query mode right after.
+    func onResultTap(_ index: Int)
+    /// Enter, or the Done chip of a `.text` search: the query is final. The host leaves query mode after.
+    func onDone(_ query: String)
+}
+
+public extension KeyboardSearchCallback {
+    func onQueryChanged(_ query: String) {}
+    func onResultTap(_ index: Int) {}
+    func onDone(_ query: String) {}
+}
+
+/// Hosts with no board to hand a search to (the container app's preview, test fakes) get "no".
+public extension ToolsHost {
+    @discardableResult
+    func openKeyboardSearch(kind: KeyboardSearchKind, tabId: String, placeholder: String, initialQuery: String,
+                            callback: KeyboardSearchCallback?) -> Bool { false }
+    func setKeyboardSearchResults(_ labels: [String]) {}
+    func closeKeyboardSearch() {}
 }

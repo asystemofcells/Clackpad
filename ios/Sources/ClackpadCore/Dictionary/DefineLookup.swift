@@ -78,6 +78,23 @@ public final class DefineLookup {
         return out
     }
 
+    /// Prefix matches that are real dictionary headwords, for the strip search band
+    /// (HorizKeebService.dictHeadwords): the whole query first when it defines, then frequency-ordered
+    /// completions that have an entry. Blocking (asset reads): call off the main thread.
+    public func headwords(_ query: String, limit: Int = 24) -> [String] {
+        let lower = DataChars.trim(query).lowercased()
+        guard !lower.isEmpty, limit > 0 else { return [] }
+        var out: [String] = []
+        if dict.lookup(lower) != nil { out.append(lower) }
+        for w in completions(lower, limit * 2) {
+            if out.count >= limit { break }
+            let cand = w.lowercased()
+            if out.contains(cand) { continue }
+            if dict.lookup(cand) != nil { out.append(cand) }
+        }
+        return out
+    }
+
     public func didYouMean(_ query: String) -> [String] {
         let q = query.lowercased()
         if q.count < 2 || q.unicodeScalars.contains(where: { !("a"..."z").contains($0) && $0 != "'" && $0 != "-" }) { return [] }

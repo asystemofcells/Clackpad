@@ -118,6 +118,7 @@ extension KeyboardController: ToolsHost {
 
     public func closeTools() {
         guard rootView.toolsVisible else { return }
+        toolsEpoch += 1
         rootView.hideTools()
         currentTab = nil
         render()
@@ -138,9 +139,11 @@ extension KeyboardController: ToolsHost {
             panel.onClose = { [weak self] in self?.closeTools() }
             toolsPanel = panel
         }
+        endSearch()   // a tools tab and a running query both own the board: the newer request wins
+        toolsEpoch += 1
         toolsArgument = argument
         rootView.showTools(panel)
-        panel.open(tab: id)
+        panel.open(tab: id, argument: argument)
         currentTab = id
         if id != "float" { lastTab = id }
         render()
