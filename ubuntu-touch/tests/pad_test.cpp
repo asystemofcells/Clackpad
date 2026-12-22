@@ -9,6 +9,15 @@
 #include <QQuickView>
 #include <QtTest>
 
+/// Items made by a Repeater are not QObject children, so findChild() misses them.
+static QQuickItem *findItem(QQuickItem *root, const QString &name)
+{
+    if (root->objectName() == name) return root;
+    for (QQuickItem *child : root->childItems())
+        if (QQuickItem *found = findItem(child, name)) return found;
+    return nullptr;
+}
+
 class PadTest : public QObject {
     Q_OBJECT
 
@@ -36,7 +45,7 @@ class PadTest : public QObject {
                 else engine.typeText(engine.wantsCapital() ? QString(c.toUpper()) : QString(c));
             }
         }
-        QQuickItem *item(const char *name) const { return view.rootObject()->findChild<QQuickItem *>(name); }
+        QQuickItem *item(const char *name) const { return findItem(view.rootObject(), name); }
         void click(const char *name)
         {
             QQuickItem *i = item(name);

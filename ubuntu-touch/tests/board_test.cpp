@@ -10,6 +10,15 @@
 #include <QQuickView>
 #include <QtTest>
 
+/// Items made by a Repeater are not QObject children, so findChild() misses them.
+static QQuickItem *findItem(QQuickItem *root, const QString &name)
+{
+    if (root->objectName() == name) return root;
+    for (QQuickItem *child : root->childItems())
+        if (QQuickItem *found = findItem(child, name)) return found;
+    return nullptr;
+}
+
 class FieldHost : public KeyboardHost {
 public:
     QString doc;
@@ -43,7 +52,7 @@ class BoardTest : public QObject {
     /// The middle of a key in window coordinates, by its text or its kind.
     QPoint at(const QString &name) const
     {
-        const QQuickItem *area = board->findChild<QQuickItem *>("keys");
+        const QQuickItem *area = findItem(board, "keys");
         for (const QVariant &v : keys()) {
             const QVariantMap k = v.toMap();
             if (k["kind"].toString() != name && !(k["kind"].toString() == "char" && k["text"].toString() == name)) continue;
@@ -77,7 +86,7 @@ class BoardTest : public QObject {
         host.knowsText = true;
         engine->startField(kind, traits);
     }
-    QQuickItem *chip(int i) const { return board->findChild<QQuickItem *>(QStringLiteral("chip_%1").arg(i)); }
+    QQuickItem *chip(int i) const { return findItem(board, QStringLiteral("chip_%1").arg(i)); }
 
 private slots:
     void initTestCase()
@@ -130,6 +139,7 @@ private slots:
     {
         type("thank ");
         QCOMPARE(engine->suggestions().value(0), QStringLiteral("you"));
+        QVERIFY(chip(0));
         QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, chip(0)->mapToScene(QPointF(chip(0)->width() / 2, chip(0)->height() / 2)).toPoint());
         QCOMPARE(host.doc, QStringLiteral("Thank you "));
     }
@@ -230,13 +240,13 @@ private slots:
         type("a caf");
         const QPoint e = at("e");
         QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, e);
-        QTRY_VERIFY(board->findChild<QQuickItem *>("popup")->isVisible());
+        QTRY_VERIFY(findItem(board, "popup")->isVisible());
         QTest::mouseMove(view, e + QPoint(40, 0));
         QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, e + QPoint(40, 0));
         QCOMPARE(host.doc, QStringLiteral("A café"));
         const QPoint p = at("p"); // at the edge of the board, and let go without sliding
         QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, p);
-        QTRY_VERIFY(board->findChild<QQuickItem *>("popup")->isVisible());
+        QTRY_VERIFY(findItem(board, "popup")->isVisible());
         QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, p);
         QCOMPARE(host.doc, QStringLiteral("A café0"));
     }
@@ -296,7 +306,7 @@ private slots:
         for (const QSize &size : {QSize(960, 270), QSize(280, 210), QSize(1200, 500)}) {
             view->resize(size);
             QTRY_COMPARE(int(board->width()), size.width());
-            const QQuickItem *area = board->findChild<QQuickItem *>("keys");
+            const QQuickItem *area = findItem(board, "keys");
             for (const QVariant &v : keys()) {
                 const QVariantMap k = v.toMap();
                 QVERIFY(k["x"].toDouble() >= 0 && k["x"].toDouble() + k["width"].toDouble() <= area->width() + 0.01);

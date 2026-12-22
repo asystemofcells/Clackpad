@@ -291,7 +291,7 @@ Rectangle {
                 height: modelData.height
                 kind: modelData.kind.indexOf("layer:") === 0 ? "layer" : modelData.kind
                 label: root.upper && modelData.kind === "char" ? modelData.text.toUpperCase() : modelData.text
-                hint: root.page === "letters" && modelData.kind === "char" && modelData.y === 0 ? Board.alternatesFor(modelData, false)[0] : ""
+                hint: root.page === "letters" && modelData.kind === "char" && modelData.y === 0 ? Board.alternatesFor(modelData, false)[0] || "" : ""
                 held: root.held.indexOf(index) >= 0
                 on: modelData.kind === "shift" && root.shift === 1
                 locked: modelData.kind === "shift" && root.shift === 2
