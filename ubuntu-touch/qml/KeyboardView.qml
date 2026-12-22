@@ -228,7 +228,7 @@ Rectangle {
 
     // ---- what is drawn
 
-    Row {
+    Item {
         id: strip
         objectName: "strip"
         readonly property string undo: root.engine ? root.engine.undoWord : ""
@@ -246,6 +246,7 @@ Rectangle {
             model: strip.words
             delegate: Item {
                 objectName: "chip_" + index
+                x: index * width
                 width: strip.width / 3
                 height: strip.height
                 Rectangle {

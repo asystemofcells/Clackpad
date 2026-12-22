@@ -99,20 +99,22 @@ Rectangle {
         }
 
         Repeater {
-            model: [
-                { name: "copy", label: copied.running ? "Copied" : "Copy", enabled: page.length > 0 },
-                { name: "paste", label: "Paste", enabled: true },
-                { name: "clear", label: pad.cleared !== "" ? "Undo" : "Clear", enabled: page.length > 0 || pad.cleared !== "" }
-            ]
+            model: ["copy", "paste", "clear"]
             delegate: Rectangle {
-                objectName: modelData.name + "Button"
+                readonly property bool usable: modelData === "paste" || page.length > 0 || (modelData === "clear" && pad.cleared !== "")
+                objectName: modelData + "Button"
                 width: pad.unit * 4.4
                 height: bar.height
                 radius: pad.unit * 0.4
                 color: area.pressed ? "#4b4470" : "#24222e"
-                opacity: modelData.enabled ? 1 : 0.4
-                Text { anchors.centerIn: parent; text: modelData.label; color: "#f2f2f2"; font.pixelSize: pad.unit * 0.85 }
-                MouseArea { id: area; anchors.fill: parent; enabled: modelData.enabled; onClicked: pad.press(modelData.name) }
+                opacity: usable ? 1 : 0.4
+                Text {
+                    anchors.centerIn: parent
+                    text: modelData === "copy" ? (copied.running ? "Copied" : "Copy") : modelData === "paste" ? "Paste" : pad.cleared !== "" ? "Undo" : "Clear"
+                    color: "#f2f2f2"
+                    font.pixelSize: pad.unit * 0.85
+                }
+                MouseArea { id: area; anchors.fill: parent; enabled: parent.usable; onClicked: pad.press(modelData) }
             }
         }
     }

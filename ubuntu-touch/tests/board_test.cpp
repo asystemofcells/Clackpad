@@ -38,6 +38,7 @@ public:
     bool textBefore(QString &t) override { t = doc.left(caret); return knowsText; }
 };
 
+// One engine for all tests, so a typo undone in one of them ("teh", "hte") stays uncorrected in the rest.
 class BoardTest : public QObject {
     Q_OBJECT
 
@@ -130,10 +131,10 @@ private slots:
     }
     void theUndoChipUndoesACorrection()
     {
-        type("so teh ");
+        type("so hte ");
         QVERIFY(chip(0));
         QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, chip(0)->mapToScene(QPointF(chip(0)->width() / 2, chip(0)->height() / 2)).toPoint());
-        QCOMPARE(host.doc, QStringLiteral("So teh "));
+        QCOMPARE(host.doc, QStringLiteral("So hte "));
     }
     void suggestionsComeFromTheContext()
     {
@@ -218,10 +219,10 @@ private slots:
     }
     void returnIsAKeyNotText()
     {
-        type("so teh");
+        type("so wnat");
         tap("enter");
         QCOMPARE(host.returns, 1);
-        QCOMPARE(host.doc, QStringLiteral("So the"));
+        QCOMPARE(host.doc, QStringLiteral("So want"));
     }
     void backspaceRepeats()
     {
@@ -286,20 +287,20 @@ private slots:
     void aHostThatCannotTellItsTextStillGetsCorrections()
     {
         host.knowsText = false;
-        type("so te");
+        type("so wna");
         engine->hostChanged();
         QTest::qWait(350);
-        type("h ");
-        QCOMPARE(host.doc, QStringLiteral("So the "));
+        type("t ");
+        QCOMPARE(host.doc, QStringLiteral("So want "));
     }
     void lateNewsAboutOurOwnTypingIsHarmless()
     {
-        type("so t");
+        type("so w");
         const QString old = host.doc;
         engine->hostChanged(); // Maliit reports our own edits back, late
-        type("eh ");
+        type("nat ");
         QVERIFY(old != host.doc);
-        QCOMPARE(host.doc, QStringLiteral("So the "));
+        QCOMPARE(host.doc, QStringLiteral("So want "));
     }
     void itFitsWideAndSmallWindows()
     {
