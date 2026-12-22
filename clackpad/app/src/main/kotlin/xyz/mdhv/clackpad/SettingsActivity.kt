@@ -310,7 +310,7 @@ class SettingsActivity : Activity() {
         // Config was opened. Must run before any UI is built / any pref write.
         maybeSnapshotHistory()
         // Play Billing for the one-time Pro unlock; refreshes the screen on change.
-        billing = BillingManager(this) { _ ->
+        billing = BillingManager(this, onOfferChanged = { runOnUiThread { proOfferRefresh?.invoke() } }) { _ ->
             runOnUiThread { notifyChanged(); if (currentSection == "advanced") showSection("advanced") }
         }.also { runCatching { it.start() } }
         // The docked preview IS the keyboard here - never raise the system IME.
@@ -497,6 +497,8 @@ class SettingsActivity : Activity() {
     private var rootFrame: android.widget.FrameLayout? = null
     private var sectionStrip: View? = null
     private var billing: BillingManager? = null
+    /** Redraws the Unlock button in place when Play answers; set only while the Pro section is on screen. */
+    private var proOfferRefresh: (() -> Unit)? = null
     private var backInvokedCallback: android.window.OnBackInvokedCallback? = null
 
     /** Set in [onCreate] when the crash-recovery screen took over; see there. */
@@ -523,13 +525,13 @@ class SettingsActivity : Activity() {
 
     override fun onPause() { super.onPause() }
 
-    // The IME picker and overlay-permission prompts are dialogs that don't
+    // The IME picker and Shizuku's permission prompt are dialogs that don't
     // trigger onResume, so the checklist ticks would go stale. Re-render when the
     // window regains focus, but only if a setup state actually changed (avoids
     // rebuild flicker on every focus event).
     private var lastSetupSig = ""
     private fun setupSig(): String =
-        "${imeEnabled()}|${imeSelected()}|${AndroidSettings.canDrawOverlays(this)}|" +
+        "${imeEnabled()}|${imeSelected()}|" +
         "${ShizukuMouseController.available() && ShizukuMouseController.hasPermission()}"
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -1150,9 +1152,6 @@ class SettingsActivity : Activity() {
             if (!imeEnabled()) openInputMethodSettings()
             else (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.showInputMethodPicker()
         },
-        checklistRow("Allow display over other apps (optional)", AndroidSettings.canDrawOverlays(this), d) {
-            runCatching { startActivity(Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
-        },
         checklistRow("Enable system pointer (Shizuku, optional)",
             ShizukuMouseController.available() && ShizukuMouseController.hasPermission(), d) {
             if (!ShizukuMouseController.available())
@@ -1172,11 +1171,9 @@ class SettingsActivity : Activity() {
     )
 
     private fun statusLine(d: Float): View = TextView(this).apply {
-        val ok = AndroidSettings.canDrawOverlays(this@SettingsActivity)
         val shizuku = ShizukuMouseController.available()
         val shizukuOk = shizuku && ShizukuMouseController.hasPermission()
-        text = "Display-over-apps: " + (if (ok) "granted" else "not granted") +
-            "    ·    Pointer: " + (if (shizukuOk) "ready" else if (shizuku) "installed" else "optional")
+        text = "System pointer: " + (if (shizukuOk) "ready" else if (shizuku) "installed" else "optional")
         textSize = 12f; setTextColor(SUB); setPadding(0, (8*d).toInt(), 0, (4*d).toInt())
     }
 
@@ -1223,7 +1220,7 @@ class SettingsActivity : Activity() {
             setPadding(0, 0, 0, (16*d).toInt())
         }
         box.addView(checklistHeader(getString(R.string.s_get_set_up), d))
-        setupRows(d).take(3).forEach { box.addView(it) }
+        setupRows(d).take(2).forEach { box.addView(it) }
         return box
     }
 
@@ -1576,9 +1573,7 @@ class SettingsActivity : Activity() {
         ), d))
 
         // P8 — floating keyboard. NOTE this needs NO permission at all (it is a
-        // child view inside the IME's own window, not a system overlay), so the
-        // setup checklist's "Allow display over other apps" row is deliberately
-        // left alone — relabelling it here would be actively misleading.
+        // child view inside the IME's own window, not a system overlay).
         add(sectionHeader(getString(R.string.s_floating_keyboard), d))
         add(boolCar(getString(R.string.s_floating_keyboard), "float_mode", false, d))
         // float_preset is a STRING pref ("0"/"1"/"2") because carSelect reads and
@@ -6701,7 +6696,8 @@ class SettingsActivity : Activity() {
         // and Haptics Workbench is WIP (owner-confirmed): it is listed because it
         // is part of what the one-time unlock will include, and flagged because
         // charging for it while it does not exist would be a false claim about a
-        // paid product. Delete the flag — not the line — when it ships.
+        // paid product. Delete the flag — not the line — when it ships. Until then the
+        // purchase page leaves it out: only what the unlock gives today is listed.
         val perks = listOf(
             "Hide the chin watermark, or engrave your own name" to false,
             "Custom chin skins & your own background image" to false,
@@ -6710,7 +6706,7 @@ class SettingsActivity : Activity() {
             "Design and use your own key sound effects and haptics with the Audio Effects and Haptics Workbench" to true,
             "Marble & glowing trackball finishes" to false,
             "On-device AI tools where supported" to false
-        )
+        ).filter { (_, soon) -> !soon }
         add(proFlipCard(d, pro, perks))
 
         if (pro) {
@@ -6735,14 +6731,33 @@ class SettingsActivity : Activity() {
             return
         }
 
-        val price = billing?.priceText ?: "$4.99"
-        add(actionButton("Unlock Clackpad Pro ($price, one-time)", d) {
-            val ok = billing?.launchPurchase(this) ?: false
-            if (!ok) toast("Pro will be purchasable once the app is live on Play. Hang tight!")
-        })
+        fun offer() = billing?.offerState ?: ProOffer.State.UNAVAILABLE
+        val unlock = actionButton("", d) {
+            when (offer()) {
+                ProOffer.State.READY -> if (billing?.launchPurchase(this) != true) toast("Couldn't open Google Play's purchase screen. Try again.")
+                ProOffer.State.UNAVAILABLE -> runCatching { billing?.start() }
+                ProOffer.State.CONNECTING -> {}
+            }
+        } as Button
+        val note = hint("", d) as TextView
+        fun refreshOffer() {
+            val st = offer()
+            unlock.text = ProOffer.button(st, billing?.priceText)
+            unlock.isEnabled = st != ProOffer.State.CONNECTING
+            unlock.alpha = if (unlock.isEnabled) 1f else 0.5f
+            note.text = ProOffer.note(st)
+            note.visibility = if (note.text.isEmpty()) View.GONE else View.VISIBLE
+        }
+        refreshOffer()
+        proOfferRefresh = { if (unlock.isAttachedToWindow) refreshOffer() }
+        add(unlock)
+        add(note)
         add(stepLink(getString(R.string.s_restore_purchase), "", d).apply {
             text = "Restore purchase"
-            setOnClickListener { billing?.queryOwned(); toast("Checking your purchases…") }
+            setOnClickListener {
+                toast("Checking your purchases…")
+                billing?.queryOwned { reached, owned -> runOnUiThread { toast(ProOffer.restoreMessage(reached, owned)) } }
+            }
         })
     }
 
@@ -10716,6 +10731,7 @@ class SettingsActivity : Activity() {
         nativePreview = null
         previewDefineSheet = null
         runCatching { previewPool?.release() }; previewPool = null
+        proOfferRefresh = null
         runCatching { billing?.end() }; billing = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             backInvokedCallback?.let {

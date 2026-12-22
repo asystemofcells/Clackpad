@@ -124,3 +124,85 @@ jobs:
           path: clackpad/app/build/reports/lint-results-debug.html
           retention-days: 7
           if-no-files-found: ignore
+
+  # The whole JVM suite, Robolectric view and service tests included. Robolectric fetches its android-all jars from Maven
+  # Central on first use; they are cached, and the fetch is warmed with a retry so a network blip is not read as a test failure.
+  android-unit-tests:
+    name: Android unit tests (full suite)
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v3
+
+      - name: Cache Robolectric's Android jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('clackpad/app/build.gradle.kts') }}
+          restore-keys: robolectric-
+
+      - name: Fetch Robolectric's Android jars
+        working-directory: clackpad
+        run: |
+          for i in 1 2 3; do
+            ./gradlew :app:testDebugUnitTest --console=plain --tests 'xyz.mdhv.clackpad.HorizKeebServiceGestureToolsTest' && exit 0
+            [ -d "$HOME/.m2/repository/org/robolectric" ] && find "$HOME/.m2/repository/org/robolectric" -name '*.jar' | grep -q . && break
+            sleep 20
+          done
+
+      - name: All unit tests
+        working-directory: clackpad
+        run: ./gradlew :app:testDebugUnitTest --console=plain
+
+      - name: Upload test report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report
+          path: clackpad/app/build/reports/tests/testDebugUnitTest
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # The bundle Play gets, minus the signature: proves the release variant builds (native code, assets, release resources)
+  # and that the permissions it ships are the documented ones. Nothing is signed, uploaded or published here.
+  release-bundle:
+    name: Release bundle builds (unsigned)
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v3
+
+      - name: Build the release bundle
+        working-directory: clackpad
+        run: ./gradlew :app:bundleRelease --console=plain
+
+      - name: Shipped permissions match the documents
+        run: |
+          ls -l clackpad/app/build/outputs/bundle/release/app-release.aab
+          bash scripts/check_release_permissions.sh

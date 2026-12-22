@@ -23,7 +23,7 @@ import org.json.JSONObject
  * store. That write path ("item5-a" in the vernacular-cluster gap list) has
  * not landed on the native engine as of this file: `HorizKeebService`'s
  * `performGestureAction`/`NativeKeyboardView` still route
- * `"toggle_second_lang"` through `nativeComingSoon()`, and no native code
+ * `"toggle_second_lang"` nowhere, and no native code
  * calls `NativeSuggest`-style word learning. Until that lands, every bucket
  * this object reads was written by keyboard.html's WebView-side learner
  * (still the only current writer of `learned_words`) — which is exactly why

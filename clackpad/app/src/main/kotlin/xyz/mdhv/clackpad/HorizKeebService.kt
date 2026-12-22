@@ -13,7 +13,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.drawable.Icon
 import android.hardware.Sensor
@@ -37,7 +36,6 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InlineSuggestionsRequest
@@ -126,14 +124,8 @@ class HorizKeebService : InputMethodService() {
         }
     }
 
-    private val windowManager by lazy { getSystemService(WINDOW_SERVICE) as WindowManager }
-
-    // Overlay strip windows used for the full-height landscape layout.
-    private var leftStrip: WebView? = null
-    private var rightStrip: WebView? = null
     /** The docked portrait/landscape keyboard WebView — target for async JS pushes. */
     private var mainView: WebView? = null
-    private var overlayShown = false
 
     // ──────────────────────────────────────────────
     // P1.1 — renderer-crash recovery / P1.3 — WebView pre-warm.
@@ -1428,11 +1420,10 @@ class HorizKeebService : InputMethodService() {
         }
     }
 
-    /** Wave D isn't built yet: any tools-panel tab token (tools/clip/gif/ai/
-     *  xform/macro/sticker/voice/sign/pwgen/define/emoji) tapped on the
-     *  native keyboard's function row lands here instead of a silent no-op. */
-    private fun nativeComingSoon() {
-        Toast.makeText(this, "Coming to the native keyboard soon", Toast.LENGTH_SHORT).show()
+    /** A row token no tab answers to (every token Settings offers has one, see [ToolsTabs]; this is for a hand-edited
+     *  row), or a tap that lands before the tools panel exists: say so instead of doing nothing. */
+    private fun toolUnavailable() {
+        Toast.makeText(this, "That tool isn't available here", Toast.LENGTH_SHORT).show()
     }
 
     /** typing-4/item E — the same portrait-flash/landscape-Toast split
@@ -4507,7 +4498,6 @@ class HorizKeebService : InputMethodService() {
         usingNumericKeypad = false
         nativeNumpadView = null
         usingPaymentKeypad = false
-        hideOverlay()
         // Any existing docked WebView is either absent or presumed broken — drop it.
         // FIX-CRASHES F7 — detach before destroy (see [retireWebView]).
         retireWebView(mainView)
@@ -6938,26 +6928,14 @@ class HorizKeebService : InputMethodService() {
      * default) — but only if the nav the user can see still lists it, otherwise the nav's
      * first tab ([moreOptionsTab]) — every other recognised token opens that specific tab. A
      * token this mapping doesn't recognise as a tools-panel tab at all keeps
-     * the pre-Wave-E "coming soon" toast, unchanged.
+     * a short "isn't available" toast.
      *
-     * item4-c — `"landport_mode_prev"`/`"landport_mode_next"` are the two
-     * orphan tokens [NativeLandscapeKeyboardView]'s "‹ mode ›" switcher emits
-     * (see that view's own class doc, "KNOWN GAPS") for a multi-mode
-     * suggestion strip (text/emoji/stickers/GIF) this native landscape view
-     * never implemented.
-     *
-     * landport-mode-arrows-both-emoji — routing BOTH arrows to Emoji made a
-     * tap on either arrow open the same tab: a user tapping ‹ to go BACK to
-     * the text/suggestion mode got the emoji picker instead, with no arrow
-     * that ever returns them (the panel's own Back button is the only way
-     * out), which reads as a BROKEN switcher rather than an unimplemented
-     * one — worse than the old "coming soon" toast, which at least was
-     * honest about the gap. Only `next` (forward) opens Emoji now; `prev`
-     * (back) stays an honest "not built yet" rather than a false forward.
+     * item4-c — `"landport_mode_prev"`/`"landport_mode_next"` are the two arrows of
+     * [NativeLandscapeKeyboardView]'s "‹ mode ›" switcher: see [ToolsTabs.landportModeTab].
      */
     private fun handleNativeToolsToken(token: String) {
         val panel = toolsPanel
-        if (panel == null) { nativeComingSoon(); return }
+        if (panel == null) { toolUnavailable(); return }
         // typing-2/item C — the Vernacular tab and the Settings "Your
         // Vernacular" screen read the SAME `learned_words` blob this
         // session's own typing debounces writes to (SAVE_DEBOUNCE_MS); flush
@@ -6972,10 +6950,9 @@ class HorizKeebService : InputMethodService() {
         // to cover the very bands the query and its results live in.
         closeKeyboardSearch()
         if (token == "tools") { openToolsTab(moreOptionsTab(panel), suppressNav = false); return }
-        if (token == "landport_mode_prev") { nativeComingSoon(); return }
-        if (token == "landport_mode_next") { openToolsTabFromDeepLink(ToolsTabEmoji.ID); return }
+        ToolsTabs.landportModeTab(token)?.let { openToolsTabFromDeepLink(it); return }
         val tab = ToolsTabs.tabForToken(token)
-        if (tab == null) { nativeComingSoon(); return }
+        if (tab == null) { toolUnavailable(); return }
         // Reported: re-tapping the SAME Trackpad Row icon that's already
         // open (in row mode — see [enterToolsRowMode]'s own doc) closes the
         // panel — there is no Back pill in that mode to do it with
@@ -7010,7 +6987,6 @@ class HorizKeebService : InputMethodService() {
     private fun activateNativeKeyboard() {
         usingNative = true
         usingFallback = false
-        hideOverlay()
         mainView?.let { v -> runCatching { v.destroy() } }
         mainView = null
         lastPushedCfg = null
@@ -8944,15 +8920,10 @@ class HorizKeebService : InputMethodService() {
         if (floatActive) relayoutFloat()
     }
 
-    private fun canOverlay(): Boolean = Settings.canDrawOverlays(this)
-
     /**
-     * In landscape with overlay permission, the visible keyboard is drawn in two
-     * full-height overlay windows (see [showOverlay]); the IME's own input view is
-     * just a 1px placeholder so the IME still counts as "shown" and keeps the
-     * InputConnection alive. Otherwise we render a normal docked keyboard:
-     * portrait ~30% height, or — if the overlay permission is missing — a docked
-     * landscape fallback so something always appears.
+     * The keyboard is always drawn inside the IME's own window, docked in both
+     * orientations (or floating inside it, see [floatActive]). No overlay window
+     * and no "display over other apps" permission is involved.
      */
     override fun onCreateInputView(): View {
         coldStartBeganMs = if (BuildConfig.CLACKPAD_DEBUG_METRICS) android.os.SystemClock.elapsedRealtime() else 0L
@@ -9139,9 +9110,9 @@ class HorizKeebService : InputMethodService() {
                     // width*LANDPORT_CANVAS_H/3200 (keyboard.html scaleLandPort),
                     // and this container is OPAQUE, so any pixel of container the
                     // board does not cover is a visible dead band under the keys.
-                    // An earlier revision of this fix copied landParams()'s
-                    // .coerceAtLeast(180); that floor is correct THERE because the
-                    // overlay window is PixelFormat.TRANSLUCENT (spare height is
+                    // An earlier revision of this fix used the (since removed)
+                    // overlay window's .coerceAtLeast(180); that floor was correct
+                    // THERE because the overlay was translucent (spare height was
                     // invisible) and sized from the full display, but here it bit
                     // for every docked width below 180*3200/390 = 1477px — i.e.
                     // every phone in landscape — and painted the black bar this
@@ -9976,9 +9947,6 @@ class HorizKeebService : InputMethodService() {
         val dm = resources.displayMetrics
         ShizukuMouseController.setScreen(dm.widthPixels, dm.heightPixels)
         ShizukuMouseController.connect(this)
-        // Landscape is now drawn as a docked split keyboard (see populateInputView);
-        // no overlay window is used for the keyboard itself.
-        hideOverlay()
         startAmbientGlyph()
         pushBattery()
         maybeShowTipNotification()
@@ -10260,7 +10228,6 @@ class HorizKeebService : InputMethodService() {
         // nothing anywhere able to notice. Now the worst case is the pure-Kotlin
         // lifeboat, which the user can still type on.
         runCatching {
-            hideOverlay()
             populateInputView()
         }.onFailure {
             android.util.Log.e("Clackpad", "onConfigurationChanged rebuild failed", it)
@@ -10350,7 +10317,6 @@ class HorizKeebService : InputMethodService() {
         // focus" (false). Until now this parameter was ignored. Only the former is
         // a leave; a hide is not a loss and captures nothing.
         if (finishingInput) captureFieldLeave()
-        hideOverlay()
         stopJoyRepeat()
         stopAmbientGlyph()
         maybeReassertPerpetual()
@@ -10369,7 +10335,6 @@ class HorizKeebService : InputMethodService() {
         cancelReadyWatchdog()   // HEALTH-RECOVERY H1 — see onFinishInputView
         KeyboardPostMortem.markKeyboardOffScreen(this)   // POST-MORTEM P1 — ditto
         analyticsSafe { AnalyticsCollector.get(this).onKeyboardHidden() }   // Analytics: see onFinishInputView
-        hideOverlay()
         stopAmbientGlyph()
         maybeReassertPerpetual()
     }
@@ -10437,7 +10402,6 @@ class HorizKeebService : InputMethodService() {
         runCatching { contentResolver.unregisterContentObserver(reducedMotionObserver) }
         // P7.4 — unregister the live Battery Saver receiver.
         runCatching { unregisterReceiver(powerSaveReceiver) }
-        hideOverlay()
         stopAmbientGlyph()
         // P8.1 — the recovery buffer is process memory, so IME death already takes
         // it; this is the explicit form of the promise the Settings hint makes
@@ -10474,85 +10438,6 @@ class HorizKeebService : InputMethodService() {
         DictAssets.release()   // item8-f
         Dict.release()         // the dictionary's cached shards (up to three, ~1 MB each)
         super.onDestroy()
-    }
-
-    // ──────────────────────────────────────────────
-    // Overlay strip windows
-    // ──────────────────────────────────────────────
-
-    /**
-     * Layout params for the full-width landscape portrait-split overlay.
-     *
-     * Deliberately still DisplayMetrics (not availableWidthPx): this is a real
-     * [WindowManager.LayoutParams]-level `TYPE_APPLICATION_OVERLAY` window, added
-     * directly via `windowManager.addView` — a floating system overlay outside our
-     * own view hierarchy entirely, not a view laid out inside the IME's input-view
-     * window. Its width has to be specified up front as an explicit pixel count
-     * (there's no parent to hand it MATCH_PARENT from), and it's meant to float
-     * over the whole physical display regardless of which app/pane has focus — the
-     * same reasoning as the docked case (see availableWidthPx's doc comment)
-     * concludes the physical display width is the *correct* value here, not a bug.
-     */
-    private fun landParams(): WindowManager.LayoutParams {
-        val dm = resources.displayMetrics
-        // Canvas design width is 3200; derive keyboard height from the same
-        // proportions as the JS canvas (aspect 3200:LANDPORT_CANVAS_H).
-        val w = dm.widthPixels
-        val h = (w * LANDPORT_CANVAS_H / 3200.0).toInt().coerceAtLeast(180)
-        return WindowManager.LayoutParams(
-            w, h,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-        }
-    }
-
-    private fun showOverlay() {
-        if (overlayShown || !canOverlay()) return
-        try {
-            val kbView = makeKeyboardWebView("landport", null, opaque = false)
-            windowManager.addView(kbView, landParams())
-            leftStrip = kbView
-            // rightStrip stays null — single-view landscape
-            overlayShown = true
-        } catch (e: Exception) {
-            hideOverlay()
-        }
-    }
-
-    private fun hideOverlay() {
-        // FIX-CRASHES F3e — v.destroy() used to sit OUTSIDE the runCatching. This
-        // runs immediately before populateInputView() on the rotation path, so a
-        // throw here pre-empted the rebuild entirely and the user got no keyboard.
-        // Two separate runCatchings PER STRIP, not one: destroy() must still run
-        // when removeView() fails, or a WebView (and its renderer process) leaks.
-        // Same remove-then-destroy ordering as [retireWebView]; these are
-        // windowManager overlay windows, so they have no view-hierarchy parent.
-        // All four catches LOG: a swallowed failure here is exactly the kind of
-        // invisible degradation this package exists to remove, and a leaked
-        // overlay window or renderer process is worth a logcat line. Degradation
-        // is unchanged and graceful — the fields are nulled and overlayShown is
-        // cleared below whatever happened.
-        leftStrip?.let { v ->
-            runCatching { windowManager.removeView(v) }
-                .onFailure { android.util.Log.w("Clackpad", "hideOverlay: left strip removeView failed", it) }
-            runCatching { v.destroy() }
-                .onFailure { android.util.Log.w("Clackpad", "hideOverlay: left strip destroy() failed", it) }
-        }
-        rightStrip?.let { v ->
-            runCatching { windowManager.removeView(v) }
-                .onFailure { android.util.Log.w("Clackpad", "hideOverlay: right strip removeView failed", it) }
-            runCatching { v.destroy() }
-                .onFailure { android.util.Log.w("Clackpad", "hideOverlay: right strip destroy() failed", it) }
-        }
-        leftStrip = null
-        rightStrip = null
-        overlayShown = false
     }
 
     // ──────────────────────────────────────────────
@@ -10872,8 +10757,6 @@ class HorizKeebService : InputMethodService() {
         // Work out exactly where this WebView was attached so a rebuilt
         // instance (or the fallback keyboard) can take the identical slot.
         val wasMain = crashed === mainView
-        val wasLeft = crashed === leftStrip
-        val wasRight = crashed === rightStrip
         val dockedLayoutParams = crashed.layoutParams
         // P8 — in floating mode the keyboard WebView's parent is floatFrame, not
         // rootContainer. Capture the real parent so the replacement goes back
@@ -10882,15 +10765,9 @@ class HorizKeebService : InputMethodService() {
         // POSITION AND SIZE SURVIVE A RENDERER CRASH for free.
         val crashedParent = crashed.parent as? ViewGroup
 
-        if (wasLeft || wasRight) {
-            runCatching { windowManager.removeView(crashed) }
-        } else {
-            (crashed.parent as? ViewGroup)?.removeView(crashed)
-        }
+        (crashed.parent as? ViewGroup)?.removeView(crashed)
         runCatching { crashed.destroy() }   // already detached just above (see [retireWebView])
         if (wasMain) mainView = null
-        if (wasLeft) leftStrip = null
-        if (wasRight) rightStrip = null
 
         if (rendererCrashStrikes() >= 3) {
             // Give up rebuilding the WebView until the burst ages out — a
@@ -10931,16 +10808,6 @@ class HorizKeebService : InputMethodService() {
                 (crashedParent ?: rootContainer)?.addView(fresh, dockedLayoutParams
                     ?: FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            }
-            wasLeft -> {
-                leftStrip = fresh
-                overlayShown = true
-                runCatching { windowManager.addView(fresh, landParams()) }
-            }
-            wasRight -> {
-                rightStrip = fresh
-                overlayShown = true
-                runCatching { windowManager.addView(fresh, landParams()) }
             }
             else -> {
                 // Couldn't identify which slot this crashed view occupied

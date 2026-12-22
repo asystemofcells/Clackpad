@@ -18,8 +18,7 @@ import androidx.core.view.WindowInsetsCompat
  * The IME service is deliberately NOT a client of this: `HorizKeebService`
  * owns a keyboard window whose geometry is computed from the display frame
  * (see that class's window-sizing kdoc, which spells out why it over-asks
- * rather than deriving from WindowInsets), and the landscape side strips are
- * `SYSTEM_ALERT_WINDOW` overlays. Neither is an Activity, so neither is
+ * rather than deriving from WindowInsets). It is not an Activity, so it is not
  * affected by Activity edge-to-edge enforcement.
  */
 

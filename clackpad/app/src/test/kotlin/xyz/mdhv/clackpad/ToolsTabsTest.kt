@@ -46,6 +46,21 @@ class ToolsTabsTest {
     }
 
     @Test
+    fun `every row token the board does not handle itself opens a tab`() {
+        // NativeKeyboardView.handleFunctionToken's own tokens, the trackpad and the spacer never reach the host.
+        val own = setOf("shift", "sym", "punct", "ctrl", "alt", "collapse", "pad", "blank", "tools")
+        val dead = NativeFunctionRow.NAME.keys.filter { it !in own && ToolsTabs.tabForToken(it) == null }
+        assertEquals("row buttons that would do nothing", emptyList<String>(), dead)
+    }
+
+    @Test
+    fun `the landscape mode arrows open the neighbours of text`() {
+        assertEquals(ToolsTabEmoji.ID, ToolsTabs.landportModeTab("landport_mode_next"))
+        assertEquals(ToolsTabGif.ID, ToolsTabs.landportModeTab("landport_mode_prev"))
+        assertNull(ToolsTabs.landportModeTab("emoji"))
+    }
+
+    @Test
     fun `an unrecognised token resolves to null`() {
         assertNull(ToolsTabs.tabForToken(""))
         assertNull(ToolsTabs.tabForToken("sym"))       // reachable only via panel nav, not a function-row token

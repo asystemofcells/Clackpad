@@ -109,9 +109,8 @@ import kotlin.math.roundToInt
  * switcher only ever shows the text/suggestion panel (emoji/stickers/GIF are
  * out of this task's scope, same as [NativeKeyboardView] never having them
  * either) — its arrows report [NativeKeyboardListener.onToken] with new
- * `"landport_mode_prev"`/`"landport_mode_next"` tokens for the host to wire
- * up later, exactly like every other not-yet-real token that listener
- * already funnels through; the click-box's "Right Click" always reports
+ * `"landport_mode_prev"`/`"landport_mode_next"` tokens, and the host opens the
+ * neighbouring mode's own tab ([ToolsTabs.landportModeTab]); the click-box's "Right Click" always reports
  * [NativeKeyboardListener.onCursorClick] with `secondary=true` — the JS's own
  * "open the quick-settings menu when there's no real pointer" fallback
  * (`openLandOptions`) has no matching listener method, so that branch simply

@@ -296,7 +296,7 @@ class SettingsHelpGuardTest {
         )
         for (text in removed) assertTrue("should read as help: $text", looksLikeProse(text))
         // and plain labels / values must not
-        for (label in listOf("Auto-reduce motion in Battery Saver", "Allow display over other apps (optional)",
+        for (label in listOf("Auto-reduce motion in Battery Saver", "Enable system pointer (Shizuku, optional)",
             "Healthy at or above", "Keep until cleared", "Mouse clicks (needs Shizuku)", "Each sentence · on-device"))
             assertTrue("should read as a label: $label", !looksLikeProse(label))
     }
