@@ -118,8 +118,6 @@ class SettingsHelpGuardTest {
             "⚠ Contrast",
             // brand caption on the Advanced gear card (not help)
             "Clackpad never really stops working for you",
-            // required: the debug-only log is empty in release builds
-            "Not recorded in release builds",
         )
 
         private val GRID_SIZE = Regex("^\\d+ rows? × \\d+ columns?")

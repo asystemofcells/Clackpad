@@ -5,7 +5,7 @@ track and turning on the one-time **Clackpad Pro** in-app purchase.
 
 Key facts:
 - **applicationId / package:** `xyz.mdhv.clackpad`
-- **versionCode:** 171  **versionName:** 4.1.0 (read from `app/build.gradle.kts`; bump `versionCode` for every upload, in `app/build.gradle.kts`)
+- **versionCode:** 173  **versionName:** 4.2.0 (read from `app/build.gradle.kts`; bump `versionCode` for every upload, in `app/build.gradle.kts`)
 - **In-app product id:** `clackpad_pro` (must match `BillingManager.PRO_SKU`)
 - **Privacy policy URL:** https://asystemofcells.com/privacy (the house policy; app-specific text: `docs/privacy.md`)
 - **Data safety:** `docs/data-safety.md` (no hosted page; the Play form is filled from it)
@@ -76,9 +76,8 @@ Console. It is published as a Release asset (so it does not count against Action
    screenshots (portrait and landscape; capture from a device or the docked preview).
 3. **Privacy policy URL:** https://asystemofcells.com/privacy.
 4. **Data safety:** fill the form to match `docs/data-safety.md`.
-   No data is collected or shared by the developer; the only off-device flows are
-   user-initiated (voice via the device recognizer, optional bring-your-own-AI, optional Tenor GIF search,
-   Google Play Billing). Encrypted in transit: yes.
+   We receive nothing; ML Kit sends Google technical data, which that sheet lists. Typed text leaves
+   only through the user's own bring-your-own-AI endpoint. Encrypted in transit: yes.
 5. **App access:** "All functionality is available without special access." There is
    no login. In the instructions box, note that the keyboard is enabled in Android
    Settings so a reviewer can test it.
@@ -112,7 +111,7 @@ purchase" re-queries owned products.
    **license tester** account to test purchases without being charged:
    Settings, License testing in the Play Console).
 
-New personal developer accounts must run a closed test with at least 20 testers for
+New personal developer accounts must run a closed test with at least 12 testers for
 14 continuous days before applying for production.
 
 ## 6. Pre-launch sanity

@@ -14167,9 +14167,9 @@ function buildLandPort(){
 /* ── landscape centre-console strip + cluster ───────────────────── */
 /* The console hosts multiple content kinds; the switcher cycles through them and
    the middle fills with MULTIPLE ROWS of that content (item 12). */
-const LAND_STRIP_ICONS={text:'T',emoji:'😀',stickers:'🦄',gif:'GIF'};
-const LAND_STRIP_NAMES={text:'word suggestions',emoji:'emoji',stickers:'stickers',gif:'GIF'};   // P4.1
-function landStripModes(){ return ['text','emoji','stickers','gif']; }
+const LAND_STRIP_ICONS={text:'T',emoji:'😀',stickers:'🦄'};
+const LAND_STRIP_NAMES={text:'word suggestions',emoji:'emoji',stickers:'stickers'};   // P4.1
+function landStripModes(){ return ['text','emoji','stickers']; }
 function cycleLandStrip(dir){
   const m=landStripModes(); let i=m.indexOf(landStripMode);
   i=(i+dir+m.length)%m.length; landStripMode=m[i];
@@ -14266,13 +14266,6 @@ function updateLandStrip(){
       it.addEventListener('click',()=>{ if(bridge){bridge.commitText(s);} typedBuffer+=s; curWord=''; fbKey(); });
       lpStripEl.appendChild(it);
     });
-    return;
-  }
-  if(landStripMode==='gif'){
-    const note=document.createElement('div'); note.className='lport-sitem';
-    note.style.opacity='.7'; note.textContent='GIF search: coming soon';
-    note.setAttribute('role','option'); note.setAttribute('aria-label','GIF search, coming soon');   // P4.1
-    lpStripEl.appendChild(note);
     return;
   }
   // text mode — multiple rows of word suggestions

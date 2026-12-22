@@ -6,32 +6,43 @@ true after each release (verify when changing the AI layer or adding any SDK).
 
 ## Data collection & sharing
 
+Play counts what an app's **libraries** send as the app's own collection. Re-checked for 4.2.0 against the code, the merged
+release manifest and Google's own disclosure for the ML Kit SDKs
+(<https://developers.google.com/ml-kit/android-data-disclosure>, read 22 Dec 2026).
+
 | Question | Answer |
 |---|---|
-| Does your app collect or share any of the required user data types? | **No** |
-| Data collected | **None** |
+| Does your app collect or share any of the required user data types? | **Yes**, through ML Kit (technical data only) |
 | Data shared | **None** |
 
-Because nothing is collected or shared, most of the form collapses to "No".
+| Data type | Collected | By | Purpose | Optional? | Processed ephemerally? |
+|---|---|---|---|---|---|
+| App info and performance → **Diagnostics** | Yes | ML Kit: latency, input/output sizes, error codes, feature and app version, device model, OS version, configured languages | Analytics | No (the SDK has no switch) | No |
+| **Device or other IDs** | Yes | ML Kit: per-installation identifiers (GenAI, and Firebase installations for Smart Reply and Translate) | Analytics | No | No |
+| Everything else, typed text and contacts included | No | | | | |
+
+An earlier version of this sheet answered "No" to everything. That was right about our own code and missed the libraries.
+**Which answer to file is the account owner's decision**; the rows above follow Google's instructions to developers.
+If ML Kit is ever removed, the answers go back to "No".
 
 ### Optional, user-initiated network features (all off until the user turns them on)
 
-Re-audited in round 30 against the code (`scripts/audit_network_calls.sh` allowlist: `RemoteAi.kt`, `RemoteGif.kt`,
-`SettingsActivity.kt` model download, `ExtensionHttp.kt`). Each is HTTPS only (`network_security_config.xml` refuses cleartext).
+Checked against `scripts/audit_network_calls.sh` (its allowlist: `RemoteAi.kt`, `RemoteGif.kt`, `SettingsActivity.kt` model
+download, `ExtensionHttp.kt`). Each is HTTPS only (`network_security_config.xml` refuses cleartext).
 
 | Feature | What leaves the device | To whom | When |
 |---|---|---|---|
 | Bring your own AI (Settings → AI) | The text the user asked the AI to rewrite / complete / translate, plus the user's own API key | The endpoint the user typed | Only after the user switches it on, enters endpoint + key, and taps an AI action |
-| Online GIF search (Settings → GIFs) | The search words and the user's own Tenor key | Google Tenor (`tenor.googleapis.com`) | Only after the user switches it on, pastes a Tenor key, and searches |
-| Model download (Settings → AI) | Nothing but the GET for the URL the user pasted (`https://` only) | That host | Only when the user taps Download |
+| Model download (Settings → AI) | Nothing but the GET | `huggingface.co` for the listed models, or the host of the URL the user pasted | Only when the user taps Download |
+| Translation packs, handwriting model, Gemini Nano parts | Nothing typed | Google, through ML Kit / AICore | First use of that feature |
 | Extension catalog / packages / pages | A plain GET; no text, no identifiers | The catalog source (default `raw.githubusercontent.com`), the package host, hosts an enabled extension declared | Only on a user tap |
+| Voice typing | The sound, if the phone has no on-device recognizer | The phone's own speech service | While the user is dictating |
 
-The first two do send user-supplied content off the device, to a destination the user configured with their own credentials. Whether the
-Play form should answer "No" to "collects or shares user data" or declare an optional, user-initiated "Other user-generated content" /
-"Search history" flow is a judgement for the account owner (Play's exemptions for user-initiated transfers to a service the user chose may
-apply). This file used to say nothing about either feature and claimed there was no INTERNET permission for input handling; the permission
-is declared (`INTERNET`, for exactly the rows above). If the form is answered "No", keep the in-app wording that these are the user's own
-accounts and endpoints, as it is today.
+Online GIF search is switched off in the app: Google closed the Tenor API on 30 June 2026 (`RemoteGif.SERVICE_AVAILABLE`).
+
+Bring your own AI sends the user's text to a service the user set up with their own account, on their own tap. Play exempts a
+transfer "based on a specific user-initiated action, where the user reasonably expects the data to be shared"; keep the in-app
+wording that it is the user's own endpoint.
 
 ### Backup and restore
 
@@ -54,14 +65,12 @@ its justification.
 
 ## Security practices
 
-- **Is all user data encrypted in transit?** Yes, for the only content that can leave the device: the text sent by the opt-in
-  Bring-your-own-AI and online GIF search features goes over HTTPS (`network_security_config.xml` refuses cleartext). Nothing else
-  you type is transmitted.
-- **Can users request that data be deleted?** N/A — no data is collected or
-  stored off-device. Locally stored items (clipboard history, snippets,
+- **Is all user data encrypted in transit?** Yes. The only typed text that can leave the device is what the opt-in
+  Bring-your-own-AI sends, over HTTPS (`network_security_config.xml` refuses cleartext), and Google says ML Kit's technical data
+  is encrypted in transit.
+- **Can users request that data be deleted?** No request form: we hold no data. Locally stored items (clipboard history, snippets,
   settings) are removed when the user clears them or uninstalls the app.
-- **Committed to Play Families Policy?** Not targeted at children, but collects
-  no data regardless.
+- **Committed to Play Families Policy?** Not targeted at children.
 
 ## Notes for the reviewer / future maintainer
 
@@ -70,17 +79,17 @@ its justification.
   exception is the opt-in **Bring your own AI** (off until the user enters their own endpoint and key): when the user taps an AI
   action, the text they chose to rewrite, complete or translate is sent, over HTTPS, to the endpoint they entered, and nowhere else.
 - The app declares the `INTERNET` permission, but **input handling never uses it**: no keystroke, prediction, glide or
-  on-device AI call touches the network. The only paths that carry user-supplied text are the two opt-in ones in the table above.
+  on-device AI call sends text over the network. The only path that carries typed text is Bring your own AI.
 - The ML Kit GenAI / Smart Reply SDKs may download their **models** from Google
-  Play services on-device; this transfers model files, never user text.
+  Play services on-device; this transfers model files, never user text. They also report the technical data in the table at the top.
   **This form describes the one build the repository produces today.**
   `docs/ARCHITECTURE_NOTES.md` §15 describes a `play`/`foss` flavor split
   (a `foss` build without Play Billing or ML Kit), but `app/build.gradle.kts`
   declares no `productFlavors`: there is currently a single variant per build
   type, and it includes Play Billing and ML Kit. If the flavors land, a `foss`
   build only removes things, so this form stays correct for it.
-- **"Data collected: None" was re-verified when P8.1 (typed-content recovery)
-  landed, and still holds.** That feature does keep verbatim recently-typed text
+- **Nothing we collect changed when P8.1 (typed-content recovery)
+  landed.** That feature does keep verbatim recently-typed text
   — so it is worth stating explicitly why it does not change this form rather
   than leaving the next auditor to re-derive it. It is **off by default**;
   everything it holds lives in the IME process's **memory only** (never
@@ -94,7 +103,7 @@ its justification.
   or user-marked-incognito field is focused. Nothing leaves the device and nothing
   is persisted, so there is no "collected" or "shared" data type to declare.
   See `docs/ARCHITECTURE_NOTES.md` §11.7 and `docs/privacy.md`.
-- **"Data collected: None" was re-checked when Analytics & Trends landed, and still holds.** It is an opt-in, off-by-default
+- **Analytics & Trends adds nothing to declare.** It is an opt-in, off-by-default
   screen that keeps aggregated counts (and, behind a second switch, counts per word per day) in a private on-device database
   (`analytics.db`) that is excluded from Auto Backup and device transfer, never read by any SDK, never transmitted, and never
   recorded in password / incognito / no-suggestions fields or never-learn / force-incognito apps. The user can export it or

@@ -1,16 +1,17 @@
 A keyboard built like a physical one. Metallic keycaps with real travel in the
-feel, a split QWERTY laid out for thumbs, a prediction strip across the middle
+feel, an ortholinear grid laid out for thumbs, a prediction strip across the middle
 like a fret, and an optical trackpad for moving the cursor without hunting for it.
 
 WHAT IT REFUSES TO DO
-• Your keystrokes never leave your device. There is no keylogging, no sync, no
-  account and no server of ours to send anything to.
-• No ads, no analytics, no telemetry, no crash reporting.
+• What you type stays on your phone. There is no keylogging, no sync, no account
+  and no server of ours to send anything to. The one exception is text you choose
+  to send to an AI service you set up yourself (below).
+• No ads. No analytics or crash-reporting service.
 • The word list it learns from you is stored on your device and nowhere else.
 • Nothing is uploaded to improve a model, ours or anyone's.
 
 TYPING
-• Split QWERTY sized for thumbs, plus Dvorak and Colemak.
+• QWERTY in straight columns, sized for thumbs, plus Dvorak and Colemak.
 • Glide typing.
 • A prediction fret across the keyboard, not a cramped strip above it.
 • Autocorrect and deterministic proofreading, where every suggestion can show you
@@ -31,13 +32,16 @@ CONTROL
 BRING YOUR OWN AI, IF YOU WANT ANY
 The keyboard works fully without it. If you choose to add your own API key for a
 provider you already use, that provider handles the requests you explicitly make,
-under their privacy policy. Your key is encrypted on device and is sent only to the
-provider it belongs to. There is no default cloud, and nothing routes anywhere
+under their privacy policy. Your key stays on your phone, is left out of backups, and
+is sent only to the address you entered. There is no default cloud, and nothing routes anywhere
 unless you set it up and ask for it.
+
+Translation, handwriting and suggestions run on your phone with Google's ML Kit, which
+sends Google technical measurements about itself, never your text.
 
 ACCESSIBLE COLOUR
 Status is never signalled by colour alone. Every state carries a shape or a label
 too, and the palette is checked against red-green colour vision deficiency.
 
-Clackpad is free to use. A one-time Pro unlock adds the power-user surface, and
-nothing you have already typed or learned is ever held hostage by it.
+Clackpad is free to use. A one-time Pro unlock adds custom colours, chin
+skins, your own key sounds and the AI rewrite tools, and nothing you have already typed or learned is ever held hostage by it.

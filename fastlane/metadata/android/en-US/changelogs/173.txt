@@ -1,0 +1,5 @@
+• Key height now goes from 0.6x to 2x, and the chin from 24 to 200.
+• Setup no longer asks for "display over other apps". Clackpad does not need it, so the permission is gone.
+• Landscape: both arrows beside the suggestions work. Left opens GIFs, right opens emoji.
+• The Pro page shows Google Play's own price, and Restore tells you what it found.
+• Online GIF search is removed: Google closed the service behind it. Your own GIFs stay.

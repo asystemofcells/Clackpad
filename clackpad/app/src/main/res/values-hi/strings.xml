@@ -180,7 +180,6 @@
     <string name="s_fret_colour">फ़्रेट का रंग</string>
     <string name="s_gentle">हल्का</string>
     <string name="s_get_set_up">शुरू करें</string>
-    <string name="s_gifs">GIF</string>
     <string name="s_glide_trail">ग्लाइड ट्रेल</string>
     <string name="s_glide_type">ग्लाइड-टाइप</string>
     <string name="s_glow">चमक</string>
@@ -278,7 +277,6 @@
     <string name="s_nooz_isn_t_installed">Nooz इंस्टॉल नहीं है।</string>
     <string name="s_nooz_models">Nooz मॉडल</string>
     <string name="s_not_now">अभी नहीं</string>
-    <string name="s_not_recorded_in_release_builds">रिलीज़ बिल्ड में दर्ज नहीं होता।</string>
     <string name="s_notes">नोट्स</string>
     <string name="s_notes_graph">नोट्स ग्राफ़</string>
     <string name="s_nothing_looked_up_yet">अभी तक कुछ नहीं खोजा गया।</string>

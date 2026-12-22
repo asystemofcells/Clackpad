@@ -326,7 +326,6 @@
     <string name="s_fret_colour">Fret Colour</string>
     <string name="s_gentle">Gentle</string>
     <string name="s_get_set_up">Get set up</string>
-    <string name="s_gifs">GIFs</string>
     <string name="s_glide_trail">Glide Trail</string>
     <string name="s_glide_type">Glide-type</string>
     <string name="s_glow">Glow</string>
@@ -424,7 +423,6 @@
     <string name="s_nooz_isn_t_installed">Nooz isn\'t installed.</string>
     <string name="s_nooz_models">Nooz Models</string>
     <string name="s_not_now">Not now</string>
-    <string name="s_not_recorded_in_release_builds">Not recorded in release builds.</string>
     <string name="s_notes">Notes</string>
     <string name="s_notes_graph">Notes graph</string>
     <string name="s_nothing_looked_up_yet">Nothing looked up yet.</string>

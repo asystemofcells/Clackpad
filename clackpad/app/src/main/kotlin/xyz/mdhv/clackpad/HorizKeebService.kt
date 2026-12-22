@@ -2098,6 +2098,9 @@ class HorizKeebService : InputMethodService() {
         val p = prefs()
         val target = p.getString("translate_lang", "es") ?: "es"
         val targetName = TRANSLATE_LANG_NAMES[target] ?: "Spanish"
+        // Same rule as doAiRewrite/doAiComplete: nothing from a password or incognito field goes to an AI. The AI tab is
+        // hidden there; this is the backstop for a tap that crosses a field change.
+        if (currentPrivateMode) { pushAiError("Off in private fields"); return }
         if (RemoteAi.enabled(p)) {
             RemoteAi.translate(this, RemoteAi.configFrom(p), text, targetName,
                 { pushAiRewrite(it) }, { pushAiError(it) })

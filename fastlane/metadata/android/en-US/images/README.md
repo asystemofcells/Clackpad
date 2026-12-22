@@ -10,7 +10,7 @@ Sizes and check commands: `Personal-Tracker/store/ASSET_SPECS.md`.
 - `featureGraphic.png` — 1024x500, no alpha. The keycap texture at large scale is
   the obvious subject.
 - `phoneScreenshots/` — 2 to 8, 1080x1920, no alpha, on a real device:
-  1. The split QWERTY over a real text field, mid-sentence.
+  1. The keyboard over a real text field, mid-sentence.
   2. The prediction fret strip with candidates showing.
   3. Trackpad mode moving a cursor in real text.
   4. The settings or landing screen (its own visual identity is a selling point).

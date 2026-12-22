@@ -180,7 +180,6 @@
     <string name="s_fret_colour">Steg-Farbe</string>
     <string name="s_gentle">Sanft</string>
     <string name="s_get_set_up">Loslegen</string>
-    <string name="s_gifs">GIFs</string>
     <string name="s_glide_trail">Wischspur</string>
     <string name="s_glide_type">Wischtippen</string>
     <string name="s_glow">Leuchten</string>
@@ -278,7 +277,6 @@
     <string name="s_nooz_isn_t_installed">Nooz ist nicht installiert.</string>
     <string name="s_nooz_models">Nooz-Modelle</string>
     <string name="s_not_now">Jetzt nicht</string>
-    <string name="s_not_recorded_in_release_builds">Wird in Release-Builds nicht aufgezeichnet.</string>
     <string name="s_notes">Notizen</string>
     <string name="s_notes_graph">Notizdiagramm</string>
     <string name="s_nothing_looked_up_yet">Noch nichts nachgeschlagen.</string>

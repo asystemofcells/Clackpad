@@ -180,7 +180,6 @@
     <string name="s_fret_colour">Color de los trastes</string>
     <string name="s_gentle">Suave</string>
     <string name="s_get_set_up">Primeros pasos</string>
-    <string name="s_gifs">GIF</string>
     <string name="s_glide_trail">Estela de deslizamiento</string>
     <string name="s_glide_type">Escritura deslizante</string>
     <string name="s_glow">Brillo</string>
@@ -278,7 +277,6 @@
     <string name="s_nooz_isn_t_installed">Nooz no está instalado.</string>
     <string name="s_nooz_models">Modelos de Nooz</string>
     <string name="s_not_now">Ahora no</string>
-    <string name="s_not_recorded_in_release_builds">No se registra en versiones de lanzamiento.</string>
     <string name="s_notes">Notas</string>
     <string name="s_notes_graph">Gráfico de notas</string>
     <string name="s_nothing_looked_up_yet">Aún no has buscado nada.</string>

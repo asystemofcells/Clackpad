@@ -836,7 +836,6 @@ class SettingsActivity : Activity() {
         SearchEntry("feedback", "Key press popup", null, "bubble preview letter popup show"),
         SearchEntry("gifs", "My GIFs", null, "animations import clips media"),
         SearchEntry("gifs", "My Stickers", "My Stickers", "stickers images import custom stamps"),
-        SearchEntry("gifs", "Search GIFs Online", "Search GIFs Online", "tenor internet web online search gif api key"),
         SearchEntry("ai", "Predictions and smart complete", null, "suggestions next word ai autocomplete sentence"),
         SearchEntry("ai", "Nooz Models", "Nooz Models", "nooz download model catalogue free on device llm gguf qwen gemma phi llama"),
         SearchEntry("ai", "Inline Translation", "Inline Translation", "translate translation language spanish french german on device"),
@@ -4729,7 +4728,8 @@ class SettingsActivity : Activity() {
         // Optional, off-by-default online GIF search — same "bring your own key,
         // strictly opt-in" shape as BYO-AI below, so the default experience stays
         // fully offline unless the user deliberately turns this on and supplies
-        // their own free Tenor API key (developers.google.com/tenor).
+        // their own key. Hidden while the service behind it is closed (see RemoteGif).
+        if (!RemoteGif.SERVICE_AVAILABLE) return
         add(sectionHeader(getString(R.string.s_search_gifs_online), d))
         addOpt(byoField("Tenor API key", "tenor_key", "paste your key…", true, d))
         add(boolCar(getString(R.string.s_search_gifs_online2), "gif_online_enabled", false, d))
@@ -6023,11 +6023,10 @@ class SettingsActivity : Activity() {
      * confirmation dialog, same as e.g. "Remove" on a per-app rule above.
      */
     private fun buildNetworkActivity(d: Float) {
+        // Release builds record nothing, so there the card could only ever say "none logged", which reads as a
+        // statement about what the app did. It belongs to debug builds alone.
+        if (!BuildConfig.CLACKPAD_DEBUG_METRICS) return
         add(sectionHeader(getString(R.string.s_network_activity), d))
-
-        if (!BuildConfig.CLACKPAD_DEBUG_METRICS) {
-            add(hint(getString(R.string.s_not_recorded_in_release_builds), d))
-        }
 
         val events = NetworkAudit.readPersisted(this).sortedByDescending { it.atMs }
         val byoEvents = events.filter { it.site == "RemoteAi.chat" }
@@ -6049,8 +6048,6 @@ class SettingsActivity : Activity() {
         } else {
             modelEvents.take(20).forEach { add(networkEventRow(it, d)) }
         }
-
-        add(sectionHeader(getString(R.string.s_gifs), d))
 
         add(actionButton(getString(R.string.s_clear_log), d) {
             NetworkAudit.clear(this)

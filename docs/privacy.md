@@ -1,22 +1,22 @@
 # Clackpad — Privacy Policy
 
-_Last updated: 2026-06-24_
+_Last updated: 2026-12-22_
 
 Clackpad is a keyboard (input method) for Android. Your privacy is the product's
 core design constraint, not an afterthought.
 
 ## The short version
 
-- **No keystrokes ever leave your device.** Everything you type is processed
-  locally and sent only to the app you are typing into. (The one exception is text you yourself send with an optional,
-  off-by-default feature; see "Optional features that contact a server you choose".)
-- **No data is collected.** Clackpad has no analytics service, no accounts, no servers. (The optional, off-by-default
-  **Analytics & Trends** screen counts how you type *on your phone only* for you to look at; see below. Nothing in it is ever
-  sent anywhere.)
-- **No data is shared** with us or any third party, beyond what you send yourself through those two optional features.
-- **AI features run entirely on-device** (unless you switch on Bring your own AI). Next-word prediction, rewrite/tone
-  tools, smart complete, glide typing, and dual-language suggestions all run
-  locally. No text is transmitted for any of them.
+- **What you type stays on your phone.** Everything you type is processed locally and handed only to the app you are
+  typing into. The one exception is text you send yourself with **Bring your own AI**, an optional feature that is off
+  until you set it up; see "Bring your own AI" below.
+- **We receive nothing.** Clackpad has no accounts, no servers and no analytics service of ours. (The optional,
+  off-by-default **Analytics & Trends** screen counts how you type *on your phone only*, for you to look at.)
+- **Two Google libraries inside the app talk to Google.** Google's ML Kit, which runs translation, handwriting and
+  suggestions on your phone, sends Google technical measurements about itself, never your text; and Google Play Billing
+  asks Google Play about Clackpad Pro. See "What Google's libraries send".
+- **AI features run on your phone** unless you switch on Bring your own AI: next-word prediction, rewrite and tone,
+  smart complete, translation, glide typing and two-language suggestions send no text anywhere.
 
 ## What stays on your device
 
@@ -101,36 +101,63 @@ Some features store data **locally only**, in the keyboard's private storage:
     words. It never applies to bring-your-own-key AI and is off by default.
   - Full details: `docs/ANALYTICS.md`.
 
+- **Crash reports** — if Clackpad crashes, the details are saved on your phone for you to read under Settings → Advanced.
+  They leave it only if you press Share and pick an app.
+
 None of this is transmitted off the device by Clackpad. If you use Android's own **Auto Backup** (a phone setting, to your own
 Google account), it can include your settings, snippets, learned words and notes so a new phone starts where the old one left off.
 It never includes your API keys, your clipboard history or Analytics & Trends, which Clackpad excludes. Clackpad has no backup
 service of its own.
 
-## Optional features that contact a server you choose
+## Bring your own AI
 
-Two features send something you provide to a server **you** set up, and only after you switch them on:
+Off until you switch it on and enter an endpoint and an API key of your own. From then on the text an AI action works on is
+sent, over HTTPS and with your key, to the endpoint you entered, under that service's own privacy policy:
 
-- **Bring your own AI**: when you tap an AI action, the text you chose to rewrite, complete or translate is sent, with your own API
-  key, to the endpoint you entered. Nothing is sent otherwise.
-- **Online GIF search**: when you search, the words you typed and your own Tenor key are sent to Google's Tenor service.
+- **Rewrite, tone, grammar and translate**: the text you chose, or the text just before the cursor, when you tap the action.
+- **Smart complete**: up to 500 characters before the cursor, when you tap its chip.
 
-Extensions, and the optional model download, make plain HTTPS requests you start; they carry nothing you typed. Everything is HTTPS;
-plain http is refused. Your keys are kept in a private file that is not part of any backup or exported settings file.
+Nothing is sent to it while you type, and nothing from a password or incognito field is ever sent. We never see the text;
+there is no server of ours in between. Your key is kept in a private file that other apps cannot read and that is left out
+of backups and exported settings; Clackpad adds no encryption of its own to it.
+
+## Downloads you start
+
+These fetch a file and send nothing you typed:
+
+- **Extensions**: the catalog, packages, icons and pages described above.
+- **Language packs** for translation (about 30 MB each) and the **handwriting model** for Draw, from Google, the first time
+  you use them. On phones with Gemini Nano, Android may download the parts it needs.
+- **On-device AI models**, if you tap Download: from Hugging Face for the models listed in Settings, or from the address
+  you pasted.
+
+Clackpad's own requests are HTTPS only; plain http is refused.
+
+## What Google's libraries send
+
+- **ML Kit** processes your text and handwriting on the phone and does not send either to Google. It does send Google
+  technical data about itself: device model and Android version, the app's name and version, identifiers for this
+  installation, how long operations took and how large they were, error codes, and the languages involved. Google encrypts it
+  in transit and says it does not pass it to others. The app has no switch for it. Google's description:
+  <https://developers.google.com/ml-kit/android-data-disclosure>.
+- **Google Play Billing** asks Google Play whether this account owns Clackpad Pro and what it costs. Purchases are handled
+  by Google; we never see your payment details.
+
+Neither gives us any data.
 
 ## Permissions
 
-- **Display over other apps** (optional) — used only to draw the landscape
-  keyboard. It is not used to read screen contents.
+- **Internet** — only for the features in the three sections above; never for typing.
+- **Microphone** (optional) — only while voice typing is on, which you start from the mic; Android asks you at that moment.
+  Clackpad uses your phone's own speech recognizer: on Android 12 and later an on-device one where the phone has it. Otherwise
+  the phone's speech service (usually Google's) does the work and may process the sound on its servers under its own policy.
+  Clackpad keeps no recording.
+- **Notifications** (optional) — at most five typing tips, one a day.
 - **Vibrate** — haptic feedback while typing.
-- **Microphone** (optional) — only when you tap the mic for dictation; asked at that moment, and prefers on-device recognition.
-- **Notifications** (optional) — occasional tips.
-- **Internet** — only for the optional features in the next section; never for typing.
-- **Shizuku** (optional) — if you enable it, the trackpad can drive a real
-  system pointer. This is local device control; nothing is transmitted.
-
-Clackpad does not use the internet for keyboard input, and does not upload what
-you type under any circumstances. The only text that can leave your phone is what
-you explicitly send through the two optional features below.
+- **Shizuku** (optional) — if you install and allow it, the trackpad can drive a real system pointer. This is local device
+  control; nothing is transmitted.
+- The libraries above also add permissions Android grants by itself: network state, keeping the phone awake during a
+  download, running at start-up to finish one, Google Play purchases, and access to Android's on-device AI.
 
 ## On-device AI
 
@@ -138,20 +165,12 @@ On supported devices, rewrite/tone and smart-complete use Google's on-device
 **Gemini Nano** (via ML Kit GenAI) and the on-device Smart Reply model. These
 run inside your device's AI runtime. The text you give them is **not** sent to
 Google or to us — it is processed locally and discarded after the result is
-produced. On unsupported devices these features stay hidden and the classical
+produced (see "What Google's libraries send" for the technical data that is). On unsupported devices these features stay hidden and the classical
 on-device dictionary is used instead.
-
-If a non-Play build (the planned `foss` flavor for F-Droid; the repository does
-not produce one yet) is ever published, none of the above applies to it: that build has no Play Billing and
-no ML Kit at all, so Gemini Nano and Smart Reply are simply not present.
-Rewrite/tone and smart-complete still work if you set up "Bring your own AI"
-with your own endpoint, or download the optional open on-device model —
-both already covered by this policy's other sections, and unchanged between
-builds.
 
 ## Children's privacy
 
-Clackpad collects no data from anyone, including children.
+Clackpad is not directed at children, and we collect no data from anyone.
 
 ## Changes
 

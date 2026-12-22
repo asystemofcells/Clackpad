@@ -39,16 +39,16 @@ Extension `openUri` has its own stricter check in `ExtensionActions` (a literal 
 
 | Permission | Why |
 |---|---|
-| `SYSTEM_ALERT_WINDOW` | Optional; the landscape side strips are overlay windows (`landParams`, `TYPE_APPLICATION_OVERLAY`). Never used to read the screen. |
 | `VIBRATE` | Key haptics. |
 | `RECORD_AUDIO` | Dictation only, asked at the first tap of the mic through `VoicePermissionActivity`. |
 | `POST_NOTIFICATIONS` | Occasional discovery tips. |
-| `INTERNET` | Extension catalog/packages (user-initiated GET), optional BYO-AI, optional Tenor search, optional model download. Cleartext is refused (`network_security_config.xml`). |
+| `INTERNET` | Extension catalog/packages (user-initiated GET), optional BYO-AI, optional model and language-pack downloads. Cleartext is refused (`network_security_config.xml`). |
 
 The merged manifest in the built APK also carries what libraries add: `com.android.vending.BILLING` (Play Billing),
 `ACCESS_NETWORK_STATE`, `WAKE_LOCK`, `FOREGROUND_SERVICE`, `RECEIVE_BOOT_COMPLETED` (WorkManager, pulled in by ML Kit's model
 downloader), `com.google.android.apps.aicore.service.BIND_SERVICE` (Gemini Nano), `moe.shizuku.manager.permission.API_V23` and the
-`DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` AndroidX adds. `ManifestSecurityTest` pins the SOURCE manifest's five;
+`DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` AndroidX adds. `ManifestSecurityTest` pins the SOURCE manifest's four and
+`scripts/check_release_permissions.sh` (CI) the merged release list;
 `scripts/compare_apk_components.sh` lists and diffs what actually ships (85 entries, identical in debug and release). `QUERY_ALL_PACKAGES` is not requested; `<queries>` names
 three messaging packages and the launcher-activity intent (to show app names in Analytics).
 
