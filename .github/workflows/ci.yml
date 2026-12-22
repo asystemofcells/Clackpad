@@ -165,7 +165,7 @@ jobs:
 
       - name: All unit tests
         working-directory: clackpad
-        run: ./gradlew :app:testDebugUnitTest --console=plain
+        run: ./gradlew :app:testDebugUnitTest --console=plain --continue -PtestForks=3
 
       - name: Upload test report on failure
         if: failure()

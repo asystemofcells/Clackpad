@@ -263,6 +263,8 @@ android {
                 // sandboxes from accumulating for the whole run.
                 it.maxHeapSize = "2560m"
                 it.setForkEvery(150L)
+                // CI runs the 5,000+ tests in several workers at once (-PtestForks=3); one at a time is the default.
+                it.maxParallelForks = (project.findProperty("testForks") as String?)?.toIntOrNull() ?: 1
                 // Robolectric's FileDescriptor interceptor reflects into java.io.FileDescriptor.fd when a
                 // ParcelFileDescriptor is closed (ContentResolver.openInputStream on our FileProvider, as in
                 // DefaultGifsFirstRunTest's GIF insert). On JDK 17 that throws InaccessibleObjectException
