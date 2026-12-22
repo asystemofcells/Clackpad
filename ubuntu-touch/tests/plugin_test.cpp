@@ -7,10 +7,17 @@
 #include <maliit/plugins/abstractinputmethod.h>
 #include <maliit/plugins/abstractinputmethodhost.h>
 #include <maliit/plugins/inputmethodplugin.h>
+// The host interface returns a list of these; not every maliit-framework package installs its header.
+#if __has_include(<maliit/plugins/plugindescription.h>)
+#include <maliit/plugins/plugindescription.h>
+#else
+class MImPluginDescription {};
+#endif
 
 #include <QKeyEvent>
 #include <QPluginLoader>
 #include <QQmlContext>
+#include <QQuickItem>
 #include <QQuickView>
 #include <QRegion>
 #include <QtTest>
