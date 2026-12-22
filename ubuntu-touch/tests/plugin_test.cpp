@@ -118,19 +118,19 @@ private slots:
         QCOMPARE(server.returns, 1);
 
         // The symbols page stays up while the server reports our own typing.
-        view->rootObject()->setProperty("layer", "symbols1");
+        view->rootObject()->setProperty("page", "symbols1");
         type("1");
-        QCOMPARE(view->rootObject()->property("layer").toString(), QStringLiteral("symbols1"));
+        QCOMPARE(view->rootObject()->property("page").toString(), QStringLiteral("symbols1"));
 
         server.text.clear();
         server.type = Maliit::NumberContentType;
         im->update();
-        QCOMPARE(view->rootObject()->property("layer").toString(), QStringLiteral("number"));
+        QCOMPARE(view->rootObject()->property("page").toString(), QStringLiteral("number"));
 
         server.type = Maliit::FreeTextContentType;
         server.hidden = true;
         im->handleClientChange();
-        QCOMPARE(view->rootObject()->property("layer").toString(), QStringLiteral("letters"));
+        QCOMPARE(view->rootObject()->property("page").toString(), QStringLiteral("letters"));
         type("teh ");
         QCOMPARE(server.text, QStringLiteral("teh "));
         QVERIFY(engine->property("suggestions").toStringList().isEmpty());

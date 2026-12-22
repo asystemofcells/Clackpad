@@ -52,7 +52,7 @@ class BoardTest : public QObject {
         qWarning() << "no key" << name << "on layer" << layer();
         return QPoint(-1, -1);
     }
-    QString layer() const { return board->property("layer").toString(); }
+    QString layer() const { return board->property("page").toString(); }
     int shift() const { return board->property("shift").toInt(); }
     void tap(const QString &key) { QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(key)); }
     void type(const QString &s)

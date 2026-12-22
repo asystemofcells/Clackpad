@@ -8,11 +8,11 @@ Rectangle {
     id: root
 
     property var engine: typeof clackpadEngine === "undefined" ? null : clackpadEngine
-    property string layer: "letters"
+    property string page: "letters"
     property int shift: 0 // 0 off, 1 for the next letter, 2 caps lock
-    readonly property bool upper: layer === "letters" && shift > 0
+    readonly property bool upper: page === "letters" && shift > 0
     readonly property int fieldKind: engine ? engine.fieldKind : Board.TEXT
-    readonly property var board: Board.place(layer, fieldKind, keys.width, keys.height)
+    readonly property var board: Board.place(page, fieldKind, keys.width, keys.height)
 
     property int holdDelay: 380
     property int repeatDelay: 400
@@ -43,7 +43,7 @@ Rectangle {
 
     function startField() {
         dropTouches();
-        layer = Board.layerForField(fieldKind);
+        page = Board.layerForField(fieldKind);
         shift = 0;
         lastWants = false;
         if (engine) engine.capsLock = false;
@@ -81,7 +81,7 @@ Rectangle {
         else if (key.kind === "enter") act(function () { engine.enter(); });
         else if (key.kind === "space") {
             act(function () { engine.space(); });
-            if (layer === "symbols1" || layer === "symbols2") layer = "letters";
+            if (page === "symbols1" || page === "symbols2") page = "letters";
         }
     }
 
@@ -104,7 +104,7 @@ Rectangle {
             pressShift();
         } else if (key.kind.indexOf("layer:") === 0) {
             delete touches[id]; // the key is gone with its layer
-            layer = key.kind.substring(6);
+            page = key.kind.substring(6);
         } else if (key.kind === "char") {
             holding = t;
             holdTimer.restart();
@@ -133,7 +133,7 @@ Rectangle {
             if (t.key.kind === "space" && Math.abs(dx) > board.unit * 0.8) {
                 t.mode = "caret";
                 t.startX = x;
-            } else if (layer === "letters" && /^[a-z]$/.test(t.key.text) && far > board.unit * 0.9) {
+            } else if (page === "letters" && /^[a-z]$/.test(t.key.text) && far > board.unit * 0.9) {
                 t.mode = "glide";
                 stopHold(t);
                 showHeld();
@@ -240,7 +240,7 @@ Rectangle {
         }
         anchors { left: parent.left; right: parent.right; top: parent.top }
         height: Math.round(root.height * 0.16)
-        visible: root.layer !== "number" && root.layer !== "phone"
+        visible: root.page !== "number" && root.page !== "phone"
 
         Repeater {
             model: strip.words
@@ -291,7 +291,7 @@ Rectangle {
                 height: modelData.height
                 kind: modelData.kind.indexOf("layer:") === 0 ? "layer" : modelData.kind
                 label: root.upper && modelData.kind === "char" ? modelData.text.toUpperCase() : modelData.text
-                hint: root.layer === "letters" && modelData.kind === "char" && modelData.y === 0 ? Board.alternatesFor(modelData, false)[0] : ""
+                hint: root.page === "letters" && modelData.kind === "char" && modelData.y === 0 ? Board.alternatesFor(modelData, false)[0] : ""
                 held: root.held.indexOf(index) >= 0
                 on: modelData.kind === "shift" && root.shift === 1
                 locked: modelData.kind === "shift" && root.shift === 2
