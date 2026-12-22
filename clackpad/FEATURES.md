@@ -111,7 +111,7 @@ panel), so it lists every tab, scrolls the open one into view, and shows a
 scroll bar; Back, in its foot, is a 44 dp target and returns to typing. To keep
 two lines of suggestions beside the buttons the suggestion text gives way a
 little (never below 0.85×) on a thin board or at a large Suggestion size; on
-the two thinnest Key Height stops (0.8×, 0.85×) the 44 dp buttons keep their
+the two thinnest Key Height stops that existed before the range was widened to 0.6–2.0 (0.8×, 0.85×) the 44 dp buttons keep their
 height and the suggestions drop to one line instead.
 
 **Clear of the silver trims:** every control of the centre console — the

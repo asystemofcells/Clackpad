@@ -42,7 +42,12 @@ public struct BoardConfig: Equatable, Sendable {
     public var symRow = false
     public var puncRow = false
     public var chinOn = false
-    public var chinH = 64
+    /// iOS default chin height (design units on the 1637-wide canvas). Android's is 64, which is ~15 pt on a
+    /// phone; iOS needs a taller chin: it keeps the key rows clear of the system's globe/dictation bar and the
+    /// home indicator, and gives the thumb a resting strip. An explicit `chin_h` (including one restored
+    /// from an Android backup) always wins; this is only the fallback.
+    public static let defaultChinH = 120
+    public var chinH = BoardConfig.defaultChinH
     public var chinMode = "off"
     public var chinText = ""
     public var chinHints = true
@@ -168,7 +173,7 @@ public struct BoardConfig: Equatable, Sendable {
         symRow = p.bool("sym_row", false)
         puncRow = p.bool("punc_row", false)
         chinOn = p.bool("chin_on", false)
-        chinH = p.int("chin_h", 64)
+        chinH = p.int("chin_h", Self.defaultChinH)
         chinMode = Self.pick(p.string("chin_mode", "off"), Self.chinModes, "off")
         proUnlocked = p.bool("pro_unlocked", false)
         chinText = proUnlocked ? p.string("chin_text", "") : ""

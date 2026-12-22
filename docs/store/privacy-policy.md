@@ -8,7 +8,7 @@
 > `asystemofcells.com/<slug>/privacy`; use that, and if the old one was ever
 > published, redirect it.
 
-**Last updated: 29 August 2026**
+**Last updated: 10 December 2026**
 
 Clackpad is a keyboard for Android (package `xyz.mdhv.clackpad`), made by
 A System of Cells. A keyboard sees everything you type, so this policy is specific
@@ -82,6 +82,28 @@ receive your payment details.
 
 Clackpad is not directed at children and collects no personal information from
 anyone, including children.
+
+## Clackpad for iPhone and iPad
+
+Everything above about what you type, what stays on your device, sensitive fields, purchases and children applies
+to the iPhone and iPad app (bundle id `com.asoc.clackpad`) too. What differs on iOS:
+
+- **Allow Full Access is optional.** The keyboard types, corrects and suggests without it. Full Access only lets the
+  keyboard share your settings, notes and learned words with the Clackpad app, read the clipboard for clipboard history,
+  use haptic feedback and custom key sounds, and reach the optional online features below. iOS wording for Full Access
+  says a keyboard "can" transmit what you type: Clackpad does not. We operate no server and receive nothing.
+- **Where your data lives.** In the app's private storage and its shared App Group container on your device. Uninstalling
+  Clackpad removes it. Apple's own backup of your device may include it, under your Apple settings, not ours.
+- **Optional online features (all off until you switch them on):** your own AI provider (text you choose to send goes
+  straight to the endpoint you entered), GIF search through Tenor with your own key (your search words go to Tenor), and
+  the extension catalog (fetched from `raw.githubusercontent.com`; nothing you typed is sent). We do not see or keep any
+  of it.
+- **Apple Intelligence.** Writing and translation tools use Apple's on-device models and Apple's Translation framework.
+- **Purchases.** Clackpad Pro is a one-time purchase handled entirely by Apple (StoreKit). We receive no payment or
+  identity information.
+- **Voice typing** is not available inside the keyboard (iOS does not allow a keyboard to use the microphone). The app's
+  Dictate screen uses Apple's speech recognition on the device.
+- **No tracking.** We do not track you across apps or websites and use no advertising identifier.
 
 ## Changes
 

@@ -1,0 +1,114 @@
+name: iOS release (TestFlight)
+
+# Manual only. Builds a SIGNED Clackpad archive on a hosted Mac and uploads it to App Store Connect, where it
+# appears in TestFlight once Apple finishes processing it (10-30 min). No Mac of your own is needed.
+#
+# EVIDENCE CLASS: CI-LANE-WRITTEN. This file has never run: it needs an Apple Developer account and the four
+# secrets below, none of which existed when it was written. Expect to iterate on its first run; the walkthrough in
+# docs/IOS_RELEASE_WALKTHROUGH.md says what to do with each failure.
+#
+# Secrets (create them as secrets of the `app-store` GitHub Environment, and add a required reviewer to that
+# environment so nothing signs or uploads without your click):
+#   APPLE_TEAM_ID       10-character Team ID (developer.apple.com -> Membership details)
+#   ASC_KEY_ID          App Store Connect API key id
+#   ASC_ISSUER_ID       the Issuer ID shown above the key list
+#   ASC_API_KEY_P8      the full text of the downloaded AuthKey_<id>.p8 file (shown by Apple only once)
+# The key is written to the runner's temp directory, never echoed, and the runner is discarded after the job.
+
+on:
+  workflow_dispatch:
+    inputs:
+      marketing_version:
+        description: "Version shown in the App Store (CFBundleShortVersionString), e.g. 1.0.0. Empty keeps project.yml's."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-release
+  cancel-in-progress: false
+
+jobs:
+  testflight:
+    name: Archive, sign and upload to TestFlight
+    runs-on: macos-latest
+    environment: app-store
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate the Xcode project
+        working-directory: ios
+        env:
+          CLACKPAD_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: xcodegen generate
+
+      - name: Write the App Store Connect API key
+        env:
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+        run: |
+          set -eu
+          test -n "$ASC_API_KEY_P8" && test -n "$ASC_KEY_ID"
+          mkdir -p "$RUNNER_TEMP/asc"
+          printf '%s\n' "$ASC_API_KEY_P8" > "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8"
+          chmod 600 "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8"
+
+      - name: Archive (automatic signing through the API key)
+        working-directory: ios
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          MARKETING: ${{ inputs.marketing_version }}
+        run: |
+          set -eu
+          extra=()
+          if [ -n "$MARKETING" ]; then extra+=("MARKETING_VERSION=$MARKETING"); fi
+          xcodebuild archive \
+            -project Clackpad.xcodeproj -scheme Clackpad \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Clackpad.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
+            ${extra[@]+"${extra[@]}"}
+
+      - name: Export and upload to App Store Connect
+        working-directory: ios
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -eu
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+          </dict></plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Clackpad.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      - name: Remove the API key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc"
