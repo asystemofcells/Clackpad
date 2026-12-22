@@ -44,9 +44,12 @@ paste because a keyboard cannot insert images), haptics, custom key sounds, and 
 AI key. Typing, autocorrect, glide, suggestions, the trackpad, symbols, emoji, transforms and
 the generator all work without it.
 
-## Not ported yet (follow-ups)
+7. **A keyboard must not launch other apps** (App Review guideline 4.4.1). The phone, mail, maps and calendar chips copy the
+   item instead of opening an app, and an extension's "open link" action explains itself. Only Clackpad's own screens open.
 
-Listed as "pending" or "not ported" in the area logs: fret-drawn suggestions, chin skins and
-stickers, the strip search band, the landscape quick row, the trackpad edit overlay, extension
-tool tabs in the keyboard, non-English dictionary tiles and stroke order, and some Android
-engine test vectors (89 of ~183 engine tests ported; the rest are covered partly by other suites).
+## Not ported yet
+
+Nothing a user would meet as unfinished. Small differences are in the area logs (strip magnification, pinch instead of corner
+handles in the sticker editor). Tests that need Android's Robolectric views have no iOS twin.
+
+Online GIF search is off on both platforms: Google closed the Tenor API on 30 June 2026.

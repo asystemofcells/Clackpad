@@ -216,10 +216,10 @@ final class BoardTokenCoverageTests: XCTestCase {
     func testEveryRowTokenIsHandled() {
         let boardOwned: Set<String> = ["shift", "ctrl", "alt"]
         for t in RowItemsCodec.allTokens where !boardOwned.contains(t) {
-            XCTAssertTrue(BoardTokens.isHandled(t), "row token \(t) falls into 'Coming to iOS soon'")
+            XCTAssertTrue(BoardTokens.isHandled(t), "row token \(t) has no meaning on iOS")
         }
         for t in FunctionRowModel.names.keys where !boardOwned.contains(t) {
-            XCTAssertTrue(BoardTokens.isHandled(t), "named token \(t) falls into 'Coming to iOS soon'")
+            XCTAssertTrue(BoardTokens.isHandled(t), "named token \(t) has no meaning on iOS")
         }
     }
 

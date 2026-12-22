@@ -340,8 +340,7 @@ extension KeyboardController {
         case "landport_mode_next":
             openTab("emoji")
         case "landport_mode_prev":
-            // The console's "< mode >" switcher: Android only wires "next" (Emoji). "Back" from a tool is closing it.
-            if rootView.toolsVisible { closeTools() }
+            openTab("gif")   // the console's "< mode >" switcher: GIFs before text, Emoji after it (ToolsTabs.landportModeTab)
         case "blank":
             break   // a spacer tile
         default:
@@ -349,7 +348,7 @@ extension KeyboardController {
             if BoardTokens.tabTokens.contains(t) || t.hasPrefix("ext.") {
                 if rootView.toolsVisible && currentTab == t { closeTools() } else { openTab(t) }
             } else {
-                flash("Coming to iOS soon")
+                flash("That tool isn't available here")
             }
         }
     }
@@ -380,24 +379,20 @@ extension KeyboardController {
         }
     }
 
-    // MARK: smart action chips (onSmartChipOpen / onSmartChipCopy / onSmartChipDismiss)
+    // MARK: smart action chips (onSmartChipCopy / onSmartChipDismiss; opening another app is not allowed, see URLOpener)
 
     func smartChipTap(_ label: String) {
         guard let m = smartMatch else { return }
-        switch label {
-        case "Copy":
-            copyToPasteboard(text: m.text)
-            flash("Copied")
-        case "Dismiss":
+        if label == "Dismiss" {
             smartDismissed = m.text
             smartMatch = nil
             refreshChips(); render()
-        default:
-            // The phone chip is "the share sheet but made intelligent": a list of apps that can act on the number.
-            if m.type == "phone" { return openSmartActionApps(phone: m.text) }
-            if let s = SmartActionLinks.url(type: m.type, text: m.text), SmartActionLinks.isSafeURL(s), let url = URL(string: s) {
-                if !URLOpener.open(url, from: viewController) { flash("iOS didn't let the keyboard open that") }
-            }
+        } else if label == SmartActionLinks.copyChip(type: m.type) {
+            copyToPasteboard(text: m.text)
+            smartDismissed = m.text
+            smartMatch = nil
+            refreshChips()
+            flash("Copied")
         }
     }
 

@@ -222,10 +222,13 @@ public enum DefaultStickers {
     public static func seed(resources: Resources, prefs: Prefs, dir: URL) {
         let stored = prefs.contains(prefVersion) ? prefs.int(prefVersion, 0) : (prefs.bool(legacyPref, false) ? 1 : 0)
         if stored >= seedVersion { return }
+        // A bundle without the packs has nothing to seed: leave the version alone, so a build that has them still does.
+        let assets = assetPaths(resources: resources)
+        if !assets.contains(where: { $0.hasSuffix(".png") }) { return }
         let fm = FileManager.default
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         let existing = Set((try? fm.contentsOfDirectory(atPath: dir.path)) ?? [])
-        let p = plan(assetPaths: assetPaths(resources: resources), existing: existing, storedVersion: stored)
+        let p = plan(assetPaths: assets, existing: existing, storedVersion: stored)
         for d in p.deletes { try? fm.removeItem(at: dir.appendingPathComponent(d)) }
         let seedTime = Date()
         var all = true

@@ -89,7 +89,6 @@ public enum ProPerks {
     /// App Store product id (non-consumable). Android: Play SKU "clackpad_pro".
     public static let productID = "com.asoc.clackpad.pro"
     public static let prefKey = "pro_unlocked"
-    public static let fallbackPrice = "$4.99"
 
     public static let perks: [String] = [
         "Hide the chin watermark, or engrave your own name",

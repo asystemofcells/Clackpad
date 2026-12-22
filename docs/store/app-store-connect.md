@@ -50,7 +50,7 @@ THE CLACKPAD APP
 
 PRIVATE BY DESIGN
 • No account, no analytics service, no tracking
-• What you type never leaves your phone. The few optional online features (your own AI provider, GIF search, the extension catalog) are off until you turn them on and contact only the service you choose
+• What you type never leaves your phone. The optional online features (your own AI provider, the extension catalog) do nothing until you use them and contact only the service you choose
 • "Allow Full Access" is optional. Clackpad types, corrects and suggests without it; Full Access only unlocks the extras that need iOS's permission: sharing settings between the keyboard and the app, clipboard history, haptics and custom sounds
 
 CLACKPAD PRO (one-time purchase, no subscription)
@@ -66,13 +66,13 @@ To turn it on: Settings → General → Keyboard → Keyboards → Add New Keybo
 
 First release of Clackpad for iPhone and iPad.
 
-## Age rating (answer Apple's questionnaire honestly; expected result 12+)
+## Age rating (answer Apple's questionnaire honestly; expected result 4+, or higher if you judge the starter GIFs differently)
 
 | Question | Answer |
 |---|---|
 | Unrestricted web access | No (there is no browser) |
 | User-generated content / chat | No |
-| Mature or suggestive content, violence, gambling, etc. | None in the app. **GIF search (Tenor), when you switch it on with your own key, can return content outside our control**: answer "Infrequent/Mild" for mature/suggestive themes if you keep that feature, which gives 12+. |
+| Mature or suggestive content, violence, gambling, etc. | None in the app. There is no online GIF search (the Tenor API closed). |
 | Contests, medical, etc. | No |
 
 ## App Privacy ("nutrition label")
@@ -81,12 +81,11 @@ Recommended answer: **Data Not Collected.**
 
 Reasoning, which must stay true: the developer receives nothing. There is no server, account, analytics or crash
 reporting of ours. The only network requests are ones the user switches on, each going straight from the phone to the
-service the user chose (their own AI endpoint, Tenor with their own key, the public extension catalog on GitHub),
+service the user chose (their own AI endpoint, the public extension catalog on GitHub),
 and the app does not keep or see anything beyond servicing that request. Apple counts data as "collected" only when
 it is transmitted off the device and accessible to the developer or its partners beyond the real-time request.
 
-If you prefer the most conservative reading, instead declare **User Content → Other User Content** and
-**Search History** (for GIF search), purpose **App Functionality**, **not linked to the user**, **not used for
+If you prefer the most conservative reading, instead declare **User Content → Other User Content**, purpose **App Functionality**, **not linked to the user**, **not used for
 tracking**. Over-declaring is allowed; under-declaring is not. Tracking: **No**.
 
 Privacy manifest: bundled (`ios/PrivacyInfo.xcprivacy`): no tracking, no collected data types, and the three
@@ -94,13 +93,13 @@ required-reason API categories the code uses (UserDefaults, file timestamps, sys
 
 ## Privacy policy (the web page must say this before you submit)
 
-`https://asystemofcells.com/clackpad/privacy` currently describes the Android app (`docs/store/privacy-policy.md`
-begins "Clackpad is a keyboard for Android"). Before submitting, add an **iOS** section covering:
+`docs/store/privacy-policy.md` has the iOS section. Before submitting, publish that text at
+`https://asystemofcells.com/clackpad/privacy`. It covers:
 
 - The keyboard processes typing on the device and sends nothing to us.
 - **Allow Full Access** is optional and what it enables (App Group sharing, clipboard history, haptics, custom sounds,
   the optional online features); we do not log keystrokes; nothing is transmitted to us.
-- The optional online features and exactly which host each contacts (your AI endpoint, Tenor, the extension catalog at
+- The optional online features and exactly which host each contacts (your AI endpoint, the extension catalog at
   `raw.githubusercontent.com`).
 - Data stays in the app's App Group container on the device; uninstalling Clackpad removes it. (Confirm in the build before stating anything about iCloud or an in-app "delete all data" option; do not claim either unless it exists.)
 - Apple Intelligence features use Apple's on-device models.
@@ -119,8 +118,8 @@ begins "Clackpad is a keyboard for Android"). Before submitting, add an **iOS** 
 > keyboard has a globe/next-keyboard key and works fully offline.
 > Clackpad Pro is a one-time non-consumable in-app purchase (com.asoc.clackpad.pro) that unlocks custom colours,
 > chin skins, key sounds, the Workbench and on-device AI tools. It can be tested in the sandbox from the app's
-> "Pro" screen. Optional online features (a user-supplied AI endpoint, GIF search with the user's own Tenor key and an
-> extension catalog fetched from raw.githubusercontent.com) are off by default.
+> "Pro" screen. Optional online features (a user-supplied AI endpoint and an extension catalog fetched from
+> raw.githubusercontent.com) are off by default. The keyboard launches no other apps; its links open only Clackpad itself.
 
 ## Screenshots to take (on your own devices, from TestFlight)
 

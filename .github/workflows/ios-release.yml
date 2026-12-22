@@ -38,6 +38,14 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          # The other-language dictionaries and the sticker packs live in the shared-libraries submodule.
+          submodules: recursive
+
+      - name: The submodule's data is there
+        run: |
+          test -f shared-libraries/multilang-dict/assets/mldict/manifest.json
+          test -f shared-libraries/stickers/android-assets/default_stickers/manifest.json
 
       - name: Install XcodeGen
         run: brew install xcodegen

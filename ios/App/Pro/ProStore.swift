@@ -18,7 +18,8 @@ final class ProStore: ObservableObject {
     private var prefs: Prefs = Prefs.shared
     private var updates: Task<Void, Never>?
 
-    var priceText: String { product?.displayPrice ?? ProPerks.fallbackPrice }
+    /// The App Store's own price in the buyer's currency; nil until it answers. Never a guess.
+    var priceText: String? { product?.displayPrice }
 
     func start(prefs: Prefs) async {
         self.prefs = prefs
@@ -34,7 +35,7 @@ final class ProStore: ObservableObject {
     func loadProduct() async {
         do {
             product = try await Product.products(for: [ProPerks.productID]).first
-            state = product == nil ? .unavailable("Clackpad Pro isn't available in this App Store region yet.") : .ready
+            state = product == nil ? .unavailable("The App Store isn't offering Clackpad Pro right now.") : .ready
         } catch {
             state = .unavailable("Couldn't reach the App Store. Check your connection and try again.")
         }
@@ -62,8 +63,10 @@ final class ProStore: ObservableObject {
 
     /// "Restore purchase": sync with the App Store, then re-read entitlements.
     func restore() async {
-        do { try await AppStore.sync() } catch { message = "Couldn't reach the App Store." }
+        var reached = true
+        do { try await AppStore.sync() } catch { reached = false }
         let found = await refreshEntitlement()
+        if !found && !reached { message = "Couldn't reach the App Store. Try again in a moment."; return }
         message = found ? "Pro restored. Thank you!" : "No previous Clackpad Pro purchase was found for this Apple ID."
     }
 

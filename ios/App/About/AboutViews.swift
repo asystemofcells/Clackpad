@@ -20,7 +20,6 @@ struct AboutHero: View {
             HStack {
                 Button("Website") { openURL(Theme.House.clackpadURL) }
                 Button("Contact") { openURL(URL(string: "mailto:\(Theme.House.supportEmail)?subject=Clackpad")!) }
-                Button("Tip jar") { openURL(Theme.House.tipJarURL) }
             }
             .buttonStyle(.bordered).font(.footnote)
             Button("Terms") { openURL(Theme.House.termsURL) }.font(.footnote)
@@ -84,7 +83,7 @@ struct HouseView: View {
     }
 }
 
-/// Licences & attribution (assets/licences/). Kotlin source: LicencesActivity + LicenceCatalog.
+/// Licences & attribution, only for what the iOS app ships (LicenceCatalog.ios). Kotlin source: LicencesActivity + LicenceCatalog.
 struct LicencesView: View {
     var body: some View {
         List(Adapters.licences()) { l in
@@ -107,14 +106,13 @@ struct PrivacyView: View {
     var body: some View {
         List {
             Section("The short version") {
-                point("Nothing you type leaves your iPhone. It goes only to the app you are typing in.")
+                point("What you type stays on your device. It goes only to the app you are typing in, unless you set up your own AI below.")
                 point("Clackpad collects nothing: no analytics, no accounts, no servers of its own.")
                 point("Nothing is learned in password or other private fields.")
                 point("Analytics & Trends is off unless you turn it on, and it is only ever shown to you.")
             }
             Section("Only if you turn them on") {
                 point("Bring your own AI: the text you chose to rewrite, complete or translate goes to the endpoint you entered, with your key, when you tap an AI action.")
-                point("Online GIF search: your search words and your own Tenor key go to Google's Tenor service.")
                 point("Extensions: they fetch only from the catalogue you browse, and never see text from private fields.")
             }
             Section("Stays on this device") {

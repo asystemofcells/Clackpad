@@ -26,7 +26,8 @@ ios/
 
 Assets are not copied: `project.yml` bundles the Android app's
 `clackpad/app/src/main/assets/` files in place (dictionary, n-gram model, WordNet shards,
-language packs, skins, default GIFs, licences), so both platforms ship identical data.
+language packs, skins, default GIFs, licences), so both platforms ship identical data. The other-language dictionaries and
+the sticker packs come from the `shared-libraries` submodule: run `git submodule update --init` first.
 
 ## Build and test
 
@@ -59,8 +60,7 @@ assets; an unsigned device archive on tags and manual runs.
 ## Privacy
 
 No telemetry. The keyboard requests Full Access but never requires it (see
-`docs/PARITY.md`). Network use is opt-in only: the user's own AI endpoint and key, the user's
-own Tenor key, and the extension catalog. Nothing is read, learned, recorded or captured in
+`docs/PARITY.md`). Network use is opt-in only: the user's own AI endpoint and key, and the extension catalog. Nothing is read, learned, recorded or captured in
 password, one-time-code or no-suggestion fields. Analytics are off by default and stay on the
 device. `PrivacyInfo.xcprivacy` declares no tracking and no collected data.
 
@@ -73,9 +73,8 @@ in-app purchase `com.asoc.clackpad.pro`. Set in `project.yml` and
 ## Owner steps before release
 
 1. Apple Developer Program: register the bundle ids, the App Group and the in-app purchase.
-2. Signing: a GitHub environment with required reviewers holding the certificate and
-   profiles; signing is deliberately not scripted.
+2. Signing: the `app-store` GitHub environment with a required reviewer and four secrets, then run
+   `.github/workflows/ios-release.yml` (`../docs/IOS_RELEASE_WALKTHROUGH.md`).
 3. Device checks: `../docs/IOS_DEVICE_CHECKLIST.md` (memory ceiling of the extension,
    `selectionDidChange` timing, caret offsets, Foundation Models and Translation inside a
    keyboard extension, opening `clackpad://` links from the keyboard).
-4. Add `vendor/g6-LICENSE.txt` (the licences screen expects it).

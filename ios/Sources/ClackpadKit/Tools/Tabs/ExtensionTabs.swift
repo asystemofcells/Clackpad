@@ -116,7 +116,7 @@ final class ExtensionToolsTab: ToolsTabBase, ToolsTab {
     }
 
     private func openExtensionScreen(_ extId: String) {
-        if host.openApp("extensions?id=\(extId)") { host.closeTools() } else { say("Open Clackpad to change this option.", ok: false) }
+        if host.openApp("extensions?id=\(extId)") { host.closeTools() }
     }
 
     // MARK: running an action
@@ -126,6 +126,8 @@ final class ExtensionToolsTab: ToolsTabBase, ToolsTab {
         guard let live = ExtensionRegistry.live(extId), let spec = live.manifest.action(actionId) else {
             return say("That action is not available.", ok: false)
         }
+        // Not a failure of the extension, so it is not counted against it (recordFailure).
+        if case .openUri = spec { return say("Keyboards can't open other apps on iPhone and iPad.", ok: false) }
         if ActionRunnerUse.needsPasteboard(spec) && !host.hasFullAccess {
             return say("This needs Allow Full Access (Settings > Keyboards > Clackpad).", ok: false)
         }

@@ -116,7 +116,7 @@ changes now and then). Show the keyboard in use, the Tools panel, Settings with 
 | **Full Access wording (5.1.1)** | The keyboard *requests* Full Access but works without it. The review notes and the first-run screen say exactly what it unlocks. | Keep the explainer text; do not make anything depend on it. |
 | **Placeholder icon** | The icon is derived from the Android launcher art (upscaled from a small source), so it is a little soft. | Replace `ios/App/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png` with a proper 1024×1024 opaque PNG whenever you have one. |
 | **In-app purchase** | Must be attached and submitted with the first version. | Step 7.1. |
-| **Privacy label vs. optional online features** | "Bring your own AI", Tenor GIF search and the extension catalog send text or requests to services *you* choose. | Answer as recommended in the listing sheet; the privacy policy must describe them. |
+| **Privacy label vs. optional online features** | "Bring your own AI" and the extension catalog send text or requests to services *you* choose. | Answer as recommended in the listing sheet; the privacy policy must describe them. |
 
 ## 9. After release
 

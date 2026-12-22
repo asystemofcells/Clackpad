@@ -624,13 +624,15 @@ public enum SettingsSchema {
                     synonyms: "audio click typewriter sound effects volume custom wav thock clack"),
     ]
 
+    static let whyNoGifService = "Google closed the Tenor API on 30 June 2026 (TenorSearch.serviceAvailable)."
+
     static let gifs: [SettingSpec] = [
         SettingSpec("myGifs", key: nil, .gifs, group: "My GIFs", "My GIFs", .custom("gifLibrary"), synonyms: "animations import clips media"),
         SettingSpec("myStickers", key: nil, .gifs, group: "My Stickers", "My Stickers", .custom("stickerLibrary"), synonyms: "stickers images import custom stamps"),
         SettingSpec("tenor_key", key: "tenor_key", .gifs, group: "Search GIFs Online", "Tenor API key", .custom("secretField"),
-                    synonyms: "tenor internet web online search gif api key"),
+                    synonyms: "tenor internet web online search gif api key", availability: .hidden(whyNoGifService)),
         SettingSpec("gif_online_enabled", key: "gif_online_enabled", .gifs, group: "Search GIFs Online", "Search GIFs online", .toggle(false),
-                    availability: .needsFullAccess("Online search needs Full Access (network) in the keyboard.")),
+                    availability: .hidden(whyNoGifService)),
     ]
 
     static let ai: [SettingSpec] = [

@@ -88,7 +88,6 @@ extension KeyboardController {
         search = nil
         searchCallback = nil
         jot = nil
-        smartApps = []
         toolsTabBeforeSearch = nil
         syncSearchState()
     }
@@ -203,7 +202,7 @@ extension KeyboardController {
         case .clip, .stickers, .gif, .text:
             searchCallback?.onQueryChanged(s.query)
         case .smartActionApps:
-            setSearchResults(KeyboardSearchSession.filterLabels(smartApps.map(\.label), query: s.query))
+            break   // Android's "act on this number" app list; never opened here (see URLOpener)
         case .emoji, .dict:
             searchGen += 1
             let gen = searchGen
@@ -237,33 +236,13 @@ extension KeyboardController {
         case .done(let q):
             let cb = searchCallback
             finishTabSearch { cb?.onDone(q) }
-        case .openApp(let label):
-            let entry = smartApps.first { $0.label == label }
+        case .openApp:
             endSearch()
-            if let entry, SmartActionLinks.isSafeURL(entry.url), let url = URL(string: entry.url) {
-                if !URLOpener.open(url, from: viewController) { flash("iOS didn't let the keyboard open that") }
-            }
         case .jotChip(let v):
             jotDo { $0.chip(v) }
         case .ignore:
             break
         }
-    }
-
-    // MARK: phone number app list (openSmartActionApps)
-
-    /// The phone chip's list of apps that can act on a number. iOS cannot ask which apps are installed, so the list is
-    /// fixed (Call, WhatsApp, Messages, Telegram, Signal); one that is not installed opens its web page instead.
-    func openSmartActionApps(phone: String) {
-        smartDismissed = phone
-        smartMatch = nil
-        refreshChips()
-        if search != nil { endSearch() }
-        smartApps = SmartActionLinks.appLaunchURLs(phone: phone)
-        var s = KeyboardSearchSession(kind: .smartActionApps, tabId: "")
-        s.setResults(smartApps.map(\.label))
-        search = s
-        syncSearchState()
     }
 
     // MARK: quick jot (the Jot block of HorizKeebService)

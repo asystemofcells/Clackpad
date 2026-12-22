@@ -24,8 +24,9 @@
 	<dict>
 		<key>NSExtensionAttributes</key>
 		<dict>
+			<!-- True: it types Latin letters. With false, iOS swaps in its own keyboard in fields that ask for ASCII. -->
 			<key>IsASCIICapable</key>
-			<false/>
+			<true/>
 			<key>PrimaryLanguage</key>
 			<string>en-US</string>
 			<!-- Full Access is REQUESTED but never required. Typing, autocorrect, glide,

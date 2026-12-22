@@ -18,6 +18,17 @@ public enum SmartActionLinks {
         }
     }
 
+    /// The chip an iOS keyboard shows for a detected item: it may copy it, but not open the app that would act on it (App
+    /// Review guideline 4.4.1). Nil when copying would be pointless.
+    public static func copyChip(type: String) -> String? {
+        switch type {
+        case "phone": return "Copy number"
+        case "email": return "Copy email"
+        case "address": return "Copy address"
+        default: return nil
+        }
+    }
+
     /// SmartActionDetector.appLaunchChips (P/W/M/T/S): call, WhatsApp, Messages, Telegram, Signal.
     public static func appLaunchURLs(phone: String) -> [(label: String, url: String)] {
         let digits = phone.filter { $0.isNumber }

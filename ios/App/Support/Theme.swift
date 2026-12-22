@@ -30,7 +30,6 @@ enum Theme {
         static let privacyURL = URL(string: "https://asystemofcells.com/privacy")!
         static let termsURL = URL(string: "https://asystemofcells.com/clackpad/terms")!
         static let contactURL = URL(string: "https://asystemofcells.com/contact")!
-        static let tipJarURL = URL(string: "https://ko-fi.com/asystemofcells")!
         static let supportEmail = "clackpad@asystemofcells.com"
     }
 }

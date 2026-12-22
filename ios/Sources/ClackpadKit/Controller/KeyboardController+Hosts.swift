@@ -156,8 +156,12 @@ extension KeyboardController: ToolsHost {
     @discardableResult
     public func openApp(_ path: String) -> Bool {
         let clean = path.hasPrefix("/") ? String(path.dropFirst()) : path
-        guard let url = URL(string: "clackpad://" + clean) else { return false }
-        return URLOpener.open(url, from: viewController)
+        guard let url = URL(string: "clackpad://" + clean), URLOpener.open(url, from: viewController) else {
+            // Never a button that does nothing: say where the thing is.
+            flash("Open the Clackpad app to do that")
+            return false
+        }
+        return true
     }
 
     public var isPro: Bool { ProStatus.isUnlocked(prefs) }

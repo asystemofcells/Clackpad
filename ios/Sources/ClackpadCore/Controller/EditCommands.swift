@@ -86,7 +86,7 @@ public enum EditCommand: Equatable, Sendable {
 }
 
 /// Which `BoardEvent.token` strings the controller understands, so a new board token cannot silently
-/// fall into "Coming to iOS soon". Pure data; the controller's `token(_:)` consults it.
+/// fall into "That tool isn't available here". Pure data; the controller's `token(_:)` consults it.
 public enum BoardTokens {
     /// Tokens that open a tools tab (also `ext.*`).
     public static let tabTokens: Set<String> = ["clip", "emoji", "symbols", "gif", "ai", "xform", "macro", "sticker", "voice",

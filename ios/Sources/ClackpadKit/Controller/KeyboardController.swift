@@ -54,8 +54,6 @@ public final class KeyboardController {
     var jot: JotSearchMachine?
     var jotLast: (noteId: String, restoreText: String?)?
     var jotDismiss: DispatchWorkItem?
-    /// The phone-number app list (call / WhatsApp / ...) while a `.smartActionApps` search is open.
-    var smartApps: [(label: String, url: String)] = []
     lazy var defineLookup = DefineLookup(resources: resources)
     private var observers: [NSObjectProtocol] = []
     private var darwinObserving = false
@@ -195,7 +193,9 @@ public final class KeyboardController {
     func updateHeight() {
         guard let vc = viewController else { return }
         let width = vc.view.bounds.width > 0 ? vc.view.bounds.width : (vc.view.window?.bounds.width ?? 0)
-        let screen = vc.view.window?.bounds.size ?? vc.view.bounds.size
+        // The screen, not `window.bounds`: an extension's window can be just the keyboard, which is wider than it is tall
+        // and would read as landscape on an upright phone.
+        let screen = (vc.view.window?.windowScene?.screen ?? UIScreen.main).bounds.size
         rootView.updateHeight(width: width, screen: screen)
     }
 
@@ -307,8 +307,8 @@ public final class KeyboardController {
         let f = state.field
         if !f.isPrivate {
             if let m = smartMatch, prefs.bool("smart_chips", true), m.text != smartDismissed {
-                chips.append(m.label)
-                if m.type == "phone" || m.type == "email" { chips.append("Copy") }
+                // Copying is all a keyboard may do with it: see URLOpener.
+                if hasFullAccess, let c = SmartActionLinks.copyChip(type: m.type) { chips.append(c) }
             }
             if prefs.bool("ai_complete", false), ProStatus.isUnlocked(prefs), AIService.shared.isSupported(prefs: prefs) {
                 let t = editor.before(500).trimmingCharacters(in: .whitespacesAndNewlines)
