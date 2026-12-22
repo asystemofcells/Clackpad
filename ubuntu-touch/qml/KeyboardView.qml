@@ -302,9 +302,9 @@ Rectangle {
             objectName: "touch"
             anchors.fill: parent
             maximumTouchPoints: 5
-            onPressed: for (var i = 0; i < touchPoints.length; i++) root.press(touchPoints[i].pointId, touchPoints[i].x, touchPoints[i].y)
-            onUpdated: for (var i = 0; i < touchPoints.length; i++) root.move(touchPoints[i].pointId, touchPoints[i].x, touchPoints[i].y)
-            onReleased: for (var i = 0; i < touchPoints.length; i++) root.release(touchPoints[i].pointId)
+            onPressed: { for (var i = 0; i < touchPoints.length; i++) root.press(touchPoints[i].pointId, touchPoints[i].x, touchPoints[i].y); }
+            onUpdated: { for (var i = 0; i < touchPoints.length; i++) root.move(touchPoints[i].pointId, touchPoints[i].x, touchPoints[i].y); }
+            onReleased: { for (var i = 0; i < touchPoints.length; i++) root.release(touchPoints[i].pointId); }
             onCanceled: root.dropTouches()
         }
 
