@@ -34,8 +34,8 @@ if(NOT CLACKPAD_CORE_ONLY)
     install(DIRECTORY data DESTINATION "share/clackpad")
     # The architecture stays the literal $ENV{CLICK_ARCH} (@ONLY leaves it alone): clickable fills it in.
     configure_file(app/click/manifest.json.in "${CMAKE_CURRENT_BINARY_DIR}/manifest.json" @ONLY)
-    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/manifest.json" app/click/clackpad.apparmor app/click/clackpad.desktop
-                  app/click/clackpad.png DESTINATION ".")
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/manifest.json" app/click/clackpad.apparmor app/click/clackpad.desktop DESTINATION ".")
+    install(FILES app/click/clackpad.png DESTINATION "assets")
 
     # The keyboard for the whole system. Not installed by the click: maliit-server reads plugins from a system
     # folder a click cannot write to (docs/ubuntu-touch/ROUTES.md). CI packs it as a separate archive.

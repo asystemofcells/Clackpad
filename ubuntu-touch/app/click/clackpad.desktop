@@ -2,7 +2,7 @@
 Name=Clackpad
 Comment=Write with the Clackpad board
 Exec=clackpad
-Icon=clackpad.png
+Icon=assets/clackpad.png
 Terminal=false
 Type=Application
 X-Lomiri-Touch=true

@@ -23,6 +23,7 @@ endfunction()
 
 clackpad_qt_test(board_test)
 clackpad_qt_test(pad_test ../app/PadHost.cpp ../app/PadHost.h)
+target_include_directories(pad_test PRIVATE ../app)
 
 if(CLACKPAD_BUILD_PLUGIN)
     clackpad_qt_test(plugin_test)

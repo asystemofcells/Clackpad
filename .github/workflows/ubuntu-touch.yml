@@ -117,7 +117,7 @@ jobs:
           test -n "$f"
           dpkg-deb -c "$f"
           dpkg-deb -c "$f" > files.txt
-          for want in ./clackpad ./clackpad.apparmor ./clackpad.desktop ./clackpad.png ./manifest.json \
+          for want in ./clackpad ./clackpad.apparmor ./clackpad.desktop ./assets/clackpad.png ./manifest.json \
               ./share/clackpad/qml/Pad.qml ./share/clackpad/qml/KeyboardView.qml ./share/clackpad/qml/core/KeyboardLayout.js \
               ./share/clackpad/data/dict_full_en.txt ./share/clackpad/data/ngram_en.bin; do
             grep -q " $want\$" files.txt || { echo "missing $want"; exit 1; }
