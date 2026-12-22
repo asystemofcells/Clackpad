@@ -115,11 +115,13 @@ jobs:
           test -n "$f"
           dpkg-deb -c "$f"
           dpkg-deb -c "$f" > files.txt
-          for want in ./clackpad ./clackpad.apparmor ./clackpad.desktop ./assets/clackpad.png ./manifest.json \
+          for want in ./clackpad ./clackpad.apparmor ./clackpad.desktop ./assets/clackpad.png \
               ./share/clackpad/qml/Pad.qml ./share/clackpad/qml/KeyboardView.qml ./share/clackpad/qml/core/KeyboardLayout.js \
               ./share/clackpad/data/dict_full_en.txt ./share/clackpad/data/ngram_en.bin; do
             grep -q " $want\$" files.txt || { echo "missing $want"; exit 1; }
           done
+          dpkg-deb -I "$f" manifest | tee manifest.txt   # a click keeps its manifest in the control part
+          grep -q '"architecture": "arm64"' manifest.txt
           mkdir -p unpacked && dpkg-deb -x "$f" unpacked
           file unpacked/clackpad | tee /dev/stderr | grep -q aarch64
           echo "path=ubuntu-touch/$f" >> "$GITHUB_OUTPUT"
