@@ -138,10 +138,13 @@ jobs:
           cp -r qml data "$root/share/clackpad/"
           tar -C plugin -czf clackpad-maliit-plugin-arm64.tar.gz usr
           tar -tzf clackpad-maliit-plugin-arm64.tar.gz
-      - name: clickable review (click-review, the OpenStore's check)
+      - name: click-review, the OpenStore's check
         working-directory: ubuntu-touch
-        continue-on-error: true
-        run: clickable review --arch arm64
+        # One finding is known and left to the owner: the maintainer field wants a contact address. Any other fails.
+        run: |
+          clickable review --arch arm64 2>&1 | tee review.log || true
+          grep -q "Running review" review.log
+          ! grep -E "^ - " review.log | grep -v "lint:maintainer_format"
       - name: Keep the click and the plugin
         if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

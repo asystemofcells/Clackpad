@@ -26,4 +26,5 @@ Nothing here has been done yet. Note the device, the Ubuntu Touch version and th
 ## Before OpenStore
 
 10. The click is named `clackpad.mdhv`. A name cannot be changed once it is published, so confirm it first.
-11. The manifest's maintainer needs a contact address, and the listing needs a licence. Both are left for the owner.
+11. The manifest's maintainer (`ubuntu-touch/app/click/manifest.json.in`) needs a contact address, `Name <address>`: the
+    one thing OpenStore's own check still reports. The listing also needs a licence. Both are left for the owner.
