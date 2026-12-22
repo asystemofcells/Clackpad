@@ -1,83 +1,57 @@
 cmake_minimum_required(VERSION 3.10)
-project(clackpad-maliit-plugin CXX)
+project(clackpad-ubuntu-touch VERSION 0.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 14)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_AUTOMOC ON)
-
-find_package(Qt5 REQUIRED COMPONENTS Core Gui Qml Quick)
-# maliit-framework ships a pkg-config file (maliit-plugins.pc). BUILT-HERE: the name
-# resolved against maliit-framework-dev 2.3.0 on Ubuntu 24.04; the 20.04 Clickable
-# container (older Maliit) is unproven.
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(MALIIT REQUIRED maliit-plugins)
-
-set(CLACKPAD_QML_DIR "${CMAKE_INSTALL_PREFIX}/share/clackpad/qml" CACHE STRING "Installed QML directory")
-set(CLACKPAD_DATA_DIR "${CMAKE_INSTALL_PREFIX}/share/clackpad/data" CACHE STRING "Installed data directory")
-
-add_library(clackpad-maliit-plugin SHARED
-    src/ClackpadPlugin.cpp
-    src/ClackpadPlugin.h
-    src/InputContextBridge.cpp
-    src/InputContextBridge.h
-)
-
-target_include_directories(clackpad-maliit-plugin PRIVATE ${MALIIT_INCLUDE_DIRS})
-target_link_libraries(clackpad-maliit-plugin PRIVATE
-    Qt5::Core
-    Qt5::Gui
-    Qt5::Qml
-    Qt5::Quick
-    ${MALIIT_LIBRARIES}
-)
-target_compile_definitions(clackpad-maliit-plugin PRIVATE
-    CLACKPAD_QML_DIR="${CLACKPAD_QML_DIR}"
-    CLACKPAD_DATA_DIR="${CLACKPAD_DATA_DIR}"
-)
-target_compile_options(clackpad-maliit-plugin PRIVATE ${MALIIT_CFLAGS_OTHER})
-
-# Maliit discovers plugins as Qt plugins under a fixed directory
-# (${MALIIT_PLUGINS_DIR}, typically lib/<arch-triplet>/maliit/plugins) —
-# `pkg-config --variable=plugindir maliit-plugins` is the documented way
-# to ask for the exact path; falls back to a reasonable guess if the
-# .pc file doesn't export it (older Maliit releases didn't).
-pkg_get_variable(MALIIT_PLUGIN_DIR maliit-plugins plugindir)
-if(NOT MALIIT_PLUGIN_DIR)
-    set(MALIIT_PLUGIN_DIR "lib/${CMAKE_LIBRARY_ARCHITECTURE}/maliit/plugins")
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE RelWithDebInfo)
 endif()
 
-install(TARGETS clackpad-maliit-plugin DESTINATION "${MALIIT_PLUGIN_DIR}")
-install(DIRECTORY qml/ DESTINATION "share/clackpad/qml" FILES_MATCHING PATTERN "*.qml" PATTERN "*.js")
-install(DIRECTORY data/ DESTINATION "share/clackpad/data")
+option(CLACKPAD_CORE_ONLY "Build only the typing core, which needs no Qt" OFF)
+option(CLACKPAD_BUILD_PLUGIN "Build the Maliit plugin (the system-wide keyboard)" ON)
+option(CLACKPAD_BUILD_TESTS "Build the tests" OFF)
 
-# Click package metadata. Clickable looks for manifest.json in the install root, and the manifest's
-# "maliit" hook points at clackpad-maliit-plugin.json next to it. The architecture stays the literal
-# $ENV{CLICK_ARCH} (@ONLY leaves it alone): clickable fills it in for the arch it is building.
-configure_file(manifest.json.in "${CMAKE_CURRENT_BINARY_DIR}/manifest.json" @ONLY)
-install(FILES "${CMAKE_CURRENT_BINARY_DIR}/manifest.json" DESTINATION ".")
-install(FILES src/clackpad-maliit-plugin.json DESTINATION ".")
+add_subdirectory(core)
 
-# Offscreen QML smoke test (not part of the shipped click): loads the real
-# KeyboardView.qml against a fake input context. `-DCLACKPAD_BUILD_TESTS=ON`.
-option(CLACKPAD_BUILD_TESTS "Build the offscreen QML smoke test" OFF)
+if(NOT CLACKPAD_CORE_ONLY)
+    set(CMAKE_AUTOMOC ON)
+    find_package(Qt5 REQUIRED COMPONENTS Core Gui Qml Quick)
+    find_package(Threads REQUIRED)
+
+    # What the app and the plugin share: the engine as QML sees it.
+    add_library(clackpad-qt STATIC src/KeyboardEngine.cpp src/KeyboardEngine.h)
+    target_include_directories(clackpad-qt PUBLIC src)
+    target_link_libraries(clackpad-qt PUBLIC clackpad-core Qt5::Core Qt5::Gui Qt5::Qml Qt5::Quick Threads::Threads)
+    target_compile_options(clackpad-qt PRIVATE -Wall -Wextra)
+    set_target_properties(clackpad-qt PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+    # The app: this is what the click installs.
+    add_executable(clackpad app/main.cpp app/PadHost.cpp app/PadHost.h)
+    target_link_libraries(clackpad PRIVATE clackpad-qt)
+    target_compile_options(clackpad PRIVATE -Wall -Wextra)
+    install(TARGETS clackpad DESTINATION ".")
+    install(DIRECTORY qml DESTINATION "share/clackpad" FILES_MATCHING PATTERN "*.qml" PATTERN "*.js")
+    install(DIRECTORY data DESTINATION "share/clackpad")
+    # The architecture stays the literal $ENV{CLICK_ARCH} (@ONLY leaves it alone): clickable fills it in.
+    configure_file(app/click/manifest.json.in "${CMAKE_CURRENT_BINARY_DIR}/manifest.json" @ONLY)
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/manifest.json" app/click/clackpad.apparmor app/click/clackpad.desktop
+                  app/click/clackpad.png DESTINATION ".")
+
+    # The keyboard for the whole system. Not installed by the click: maliit-server reads plugins from a system
+    # folder a click cannot write to (docs/ubuntu-touch/ROUTES.md). CI packs it as a separate archive.
+    if(CLACKPAD_BUILD_PLUGIN)
+        find_package(PkgConfig REQUIRED)
+        pkg_check_modules(MALIIT REQUIRED maliit-plugins)
+        add_library(clackpad-maliit-plugin SHARED src/ClackpadPlugin.cpp src/ClackpadPlugin.h)
+        target_include_directories(clackpad-maliit-plugin PRIVATE ${MALIIT_INCLUDE_DIRS})
+        target_link_libraries(clackpad-maliit-plugin PRIVATE clackpad-qt ${MALIIT_LIBRARIES})
+        target_compile_options(clackpad-maliit-plugin PRIVATE -Wall -Wextra ${MALIIT_CFLAGS_OTHER})
+        set(CLACKPAD_PLUGIN_SHARE_DIR "/usr/share/clackpad" CACHE STRING "Where the plugin finds its QML and word lists")
+        target_compile_definitions(clackpad-maliit-plugin PRIVATE CLACKPAD_PLUGIN_SHARE_DIR="${CLACKPAD_PLUGIN_SHARE_DIR}")
+    endif()
+endif()
+
 if(CLACKPAD_BUILD_TESTS)
     enable_testing()
-    find_package(Qt5 REQUIRED COMPONENTS Test)
-    add_executable(clackpad-qml-smoke tests/qml_smoke.cpp)
-    target_link_libraries(clackpad-qml-smoke PRIVATE Qt5::Core Qt5::Gui Qt5::Qml Qt5::Quick Qt5::Test)
-    target_compile_definitions(clackpad-qml-smoke PRIVATE
-        CLACKPAD_TEST_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
-        CLACKPAD_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
-    set_target_properties(clackpad-qml-smoke PROPERTIES AUTOMOC ON)
-    add_executable(clackpad-plugin-load tests/plugin_load.cpp)
-    target_include_directories(clackpad-plugin-load PRIVATE ${MALIIT_INCLUDE_DIRS})
-    target_link_libraries(clackpad-plugin-load PRIVATE Qt5::Core Qt5::Test)
-    target_compile_definitions(clackpad-plugin-load PRIVATE
-        CLACKPAD_PLUGIN_PATH="$<TARGET_FILE:clackpad-maliit-plugin>")
-    set_target_properties(clackpad-plugin-load PROPERTIES AUTOMOC ON)
-    add_dependencies(clackpad-plugin-load clackpad-maliit-plugin)
-    add_test(NAME plugin-load COMMAND clackpad-plugin-load)
-    set_tests_properties(plugin-load PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-    add_test(NAME qml-smoke COMMAND clackpad-qml-smoke)
-    set_tests_properties(qml-smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    add_subdirectory(tests)
 endif()

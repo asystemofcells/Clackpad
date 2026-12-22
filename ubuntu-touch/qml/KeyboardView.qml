@@ -1,342 +1,334 @@
-import QtQuick 2.7
-import QtQuick.Layouts 1.3
-import "core/Autocorrect.js" as AutocorrectModule
-import "core/CasingRules.js" as CasingRulesModule
-import "core/Suggest.js" as SuggestModule
-import "core/TypingEngine.js" as TypingEngineModule
-import "core/KeyboardLayout.js" as KeyLayout
-import "core/GlideDecoder.js" as GlideDecoderModule
+import QtQuick 2.9
+import "core/KeyboardLayout.js" as Board
 
-// The Clackpad keyboard surface for Ubuntu Touch — a fresh QML port of the
-// "core typing" scope (see ubuntu-touch/README.md). Loaded by the Maliit
-// plugin (see ../src/ClackpadPlugin.cpp) as the input method's UI; it talks
-// back to C++ through the `inputContext` property that plugin sets before
-// showing this view.
+// The Clackpad board on Ubuntu Touch: suggestion strip, letters, two symbol pages, number and phone pads.
+// The host (the Maliit plugin or the Clackpad app) puts a KeyboardEngine on the context as `clackpadEngine`;
+// this file decides which key a finger means, the engine decides what the key does to the text.
 Rectangle {
     id: root
-    color: "#1c1c1e"
 
-    // `inputContext` and `clackpadDataDir` are QML *context properties* set by
-    // ClackpadPlugin.cpp before the source loads. Do NOT declare a root
-    // `property var inputContext` here: a same-named root property shadows the
-    // context property, stays null, and every key silently types nothing (found by
-    // tests/qml_smoke.cpp). Contract: inputContext exposes sendCommitString(text),
-    // deleteBackward(count), sendReturnKey().
+    property var engine: typeof clackpadEngine === "undefined" ? null : clackpadEngine
+    property string layer: "letters"
+    property int shift: 0 // 0 off, 1 for the next letter, 2 caps lock
+    readonly property bool upper: layer === "letters" && shift > 0
+    readonly property int fieldKind: engine ? engine.fieldKind : Board.TEXT
+    readonly property var board: Board.place(layer, fieldKind, keys.width, keys.height)
 
-    property bool isShifted: false
-    property string activeLayer: "letters" // letters | symbols1 | symbols2 | numeric
-    property var typingEngine: null
-    property var glideDecoder: null
-    property var glidePath: []
-    property bool isGliding: false
+    property int holdDelay: 380
+    property int repeatDelay: 400
+    property int repeatInterval: 55
+    property int doubleTapTime: 350
 
-    /// caret-move-corruption (ported from the Android fix for the same bug
-    /// class -- see NativeTypingEngine.onCaretMovedExternally's doc on the
-    /// Android side, and KeyboardViewController.selfEditDepth on the iOS
-    /// side, for the full "wI'll" instead of "will" repro this guards
-    /// against). Every inputContext mutation below goes through selfEdit(),
-    /// which brackets it; onHostContentChanged() (called from C++ --  see
-    /// ClackpadPlugin.cpp's update()) only resets the typing engine's
-    /// word-tracking state when it fires OUTSIDE that bracket, i.e. for a
-    /// genuine external change (the host app's own caret move) rather than
-    /// this view's own edit. UNVERIFIED on a real device (no Maliit/Qt
-    /// runtime in the environment this was written in -- see
-    /// ubuntu-touch/README.md's Status section): Maliit's update() is
-    /// documented as firing on input-context state changes generally, not
-    /// specifically "the caret moved"; if it doesn't fire for a plain caret
-    /// move in practice, this needs a more specific signal from the host.
-    property int selfEditDepth: 0
+    // ---- state of the fingers on the board
+    property var touches: ({})      // point id -> what that finger is doing
+    property var held: []           // indexes of the keys drawn as pressed
+    property var holding: null      // the touch whose hold timer runs
+    property var popup: null        // { choices, x, y } while a held key offers its alternates
+    property int popupChosen: 0
+    property bool typing: false
+    property bool lastWants: false
+    property real lastShiftAt: 0
 
-    function selfEdit(body) {
-        selfEditDepth += 1;
-        body();
-        selfEditDepth -= 1;
+    color: "#0e0e12"
+    implicitWidth: 360
+    implicitHeight: 270
+
+    Component.onCompleted: startField()
+
+    Connections {
+        target: root.engine
+        onFieldStarted: root.startField()
+        onChanged: root.followCapitals()
     }
 
-    function onHostContentChanged() {
-        if (selfEditDepth > 0) return;
-        if (typingEngine) typingEngine.reset(false);
+    function startField() {
+        dropTouches();
+        layer = Board.layerForField(fieldKind);
+        shift = 0;
+        lastWants = false;
+        if (engine) engine.capsLock = false;
+        followCapitals();
     }
 
-    Component.onCompleted: loadDictionaryAndBuildEngine()
-
-    function loadDictionaryAndBuildEngine() {
-        // Data files are installed alongside the plugin — see CMakeLists.txt
-        // and manifest.json.in. XMLHttpRequest against a file:// URL is the
-        // standard QML pattern for reading a bundled resource synchronously.
-        var words = readLines(dataFileUrl("dict_full_en.txt"));
-        var casingText = readFile(dataFileUrl("casing_en.txt"));
-
-        var autocorrect = new AutocorrectModule.Autocorrect();
-        autocorrect.extraTypos = AutocorrectModule.parseTypoMap(readFile(dataFileUrl("typo_map_en.txt")));
-        autocorrect.setDictionary(words, []);
-        var casing = new CasingRulesModule.CasingRules(CasingRulesModule.parseTable(casingText));
-        var suggest = new SuggestModule.Suggest(words);
-        typingEngine = new TypingEngineModule.TypingEngine(autocorrect, casing, suggest);
-        glideDecoder = null; // built per-gesture in onGlideFinished, from typingEngine.dictionaryWords
+    /// The engine asks for a capital at the start of a sentence. A shift the user pressed is only used up by
+    /// a key, never by news from the host.
+    function followCapitals() {
+        if (!engine) return;
+        var wants = engine.wantsCapital;
+        if (shift !== 2 && (typing || wants !== lastWants)) shift = wants ? 1 : 0;
+        lastWants = wants;
     }
 
-    function dataFileUrl(name) {
-        // CLACKPAD_DATA_DIR is baked in at build time by CMakeLists.txt to
-        // the click package's installed data directory.
-        return "file://" + clackpadDataDir + "/" + name;
+    /// Runs one change to the text.
+    function act(change) {
+        if (!engine) return;
+        typing = true;
+        change();
+        typing = false;
     }
 
-    function readFile(url) {
-        var xhr = new XMLHttpRequest();
-        xhr.open("GET", url, false);
-        xhr.send();
-        return xhr.status === 200 || xhr.status === 0 ? xhr.responseText : "";
+    function pressShift() {
+        var now = Date.now();
+        if (shift === 2) shift = 0;
+        else if (now - lastShiftAt < doubleTapTime) shift = 2;
+        else shift = shift === 1 ? 0 : 1;
+        lastShiftAt = now;
+        if (engine) engine.capsLock = shift === 2;
     }
 
-    function readLines(url) {
-        var text = readFile(url);
-        if (!text) return [];
-        return text.split("\n").map(function (l) { return l.trim(); }).filter(function (l) { return l.length > 0; });
-    }
-
-    function applyEdit(edit, fallbackText) {
-        if (!inputContext) return;
-        selfEdit(function () {
-            if (!edit) {
-                inputContext.sendCommitString(fallbackText);
-                return;
-            }
-            if (edit.type === "insert") {
-                inputContext.sendCommitString(edit.text);
-            } else if (edit.type === "replace") {
-                inputContext.deleteBackward(edit.deleteCount);
-                inputContext.sendCommitString(edit.text);
-            }
-        });
-    }
-
-    function refreshSuggestions() {
-        if (!typingEngine) return;
-        suggestionBar.model = typingEngine.candidates(3, false);
-    }
-
-    function onCharacterTapped(ch) {
-        if (!typingEngine) { applyEdit(null, ch); return; }
-        var edit = typingEngine.onCharacter(ch);
-        applyEdit(edit, ch);
-        refreshSuggestions();
-        if (isShifted) isShifted = false; // shift-for-one-letter, not caps lock
-    }
-
-    function onWordBoundaryTapped(breaker) {
-        if (!typingEngine) { applyEdit(null, breaker); return; }
-        if (breaker === " " && typingEngine.currentWord.length === 0) {
-            var secondSpaceEdit = typingEngine.onSecondSpace();
-            if (secondSpaceEdit) {
-                applyEdit(secondSpaceEdit, " ");
-                refreshSuggestions();
-                return;
-            }
-        }
-        var edit = typingEngine.onWordBoundary(breaker);
-        applyEdit(edit, breaker);
-        refreshSuggestions();
-    }
-
-    function onBackspaceTapped() {
-        if (typingEngine && typingEngine.currentWord.length > 0) {
-            typingEngine.onBackspaceWithinWord();
-        }
-        if (inputContext) selfEdit(function () { inputContext.deleteBackward(1); });
-        refreshSuggestions();
-    }
-
-    function onSuggestionTapped(word) {
-        if (!typingEngine || !inputContext) return;
-        selfEdit(function () {
-            inputContext.deleteBackward(typingEngine.currentWord.length);
-            inputContext.sendCommitString(word + " ");
-        });
-        typingEngine.reset(false);
-        refreshSuggestions();
-    }
-
-    function onGlideFinished(path, keyCenters) {
-        if (!typingEngine) return;
-        var decoder = new GlideDecoderModule.GlideDecoder(keyCenters, typingEngine.dictionaryWords);
-        var results = decoder.decode(path, 5);
-        if (results.length > 0 && inputContext) {
-            selfEdit(function () { inputContext.sendCommitString(results[0] + " "); });
-            typingEngine.reset(false);
-            refreshSuggestions();
+    function fire(key) {
+        if (key.kind === "char") act(function () { engine.typeText(root.upper ? key.text.toUpperCase() : key.text); });
+        else if (key.kind === "enter") act(function () { engine.enter(); });
+        else if (key.kind === "space") {
+            act(function () { engine.space(); });
+            if (layer === "symbols1" || layer === "symbols2") layer = "letters";
         }
     }
 
-    /// item6/Snapchat-class fix (see InputContextBridge::sendReturnKey's own
-    /// doc): runs the same word-boundary correction cascade as any other
-    /// boundary key (so a typo right before Enter still gets fixed), but
-    /// sends Enter as a real key event instead of committing "\n" as text --
-    /// a host app's own text-entry widget may treat a committed newline
-    /// character very differently from an actual Return keypress (or not
-    /// submit at all), the same class of problem Android's fix addresses.
-    function onReturnTapped() {
-        if (typingEngine && typingEngine.currentWord.length > 0) {
-            var edit = typingEngine.onWordBoundary("\n");
-            if (edit && inputContext) {
-                // edit.text already ends with the "\n" boundary char; strip
-                // it since Return itself is sent as a real key event below,
-                // not committed text.
-                var text = edit.text.slice(0, -1);
-                selfEdit(function () {
-                    inputContext.deleteBackward(edit.deleteCount);
-                    if (text.length > 0) inputContext.sendCommitString(text);
-                });
-            }
-        } else if (typingEngine) {
-            typingEngine.onWordBoundary("\n"); // still resets currentWord/boundary state
+    // ---- fingers
+
+    function press(id, x, y) {
+        var index = Board.keyAt(board.keys, x, y);
+        if (index < 0) return;
+        finishOthers();
+        var key = board.keys[index];
+        var t = { index: index, key: key, mode: "key", startX: x, startY: y, x: x, path: [x, y], steps: 0 };
+        touches[id] = t;
+        if (key.kind === "back") {
+            t.mode = "repeat";
+            act(function () { engine.backspace(); });
+            repeatTimer.interval = repeatDelay;
+            repeatTimer.restart();
+        } else if (key.kind === "shift") {
+            t.mode = "done";
+            pressShift();
+        } else if (key.kind.indexOf("layer:") === 0) {
+            delete touches[id]; // the key is gone with its layer
+            layer = key.kind.substring(6);
+        } else if (key.kind === "char") {
+            holding = t;
+            holdTimer.restart();
         }
-        refreshSuggestions();
-        if (inputContext) selfEdit(function () { inputContext.sendReturnKey(); });
+        showHeld();
     }
 
-    ColumnLayout {
-        anchors.fill: parent
-        anchors.margins: 4
-        spacing: 4
+    function move(id, x, y) {
+        var t = touches[id];
+        if (!t) return;
+        t.x = x;
+        if (t.mode === "alternates") {
+            popupChosen = Math.max(0, Math.min(popup.choices.length - 1, Math.floor((x - popup.x) / board.unit)));
+        } else if (t.mode === "caret") {
+            var steps = Math.trunc((x - t.startX) / (board.unit * 0.5));
+            if (steps !== t.steps) {
+                var by = steps - t.steps;
+                t.steps = steps;
+                act(function () { engine.moveCaret(by); });
+            }
+        } else if (t.mode === "glide") {
+            t.path.push(x, y);
+        } else if (t.mode === "key") {
+            t.path.push(x, y);
+            var dx = x - t.startX, dy = y - t.startY, far = Math.sqrt(dx * dx + dy * dy);
+            if (t.key.kind === "space" && Math.abs(dx) > board.unit * 0.8) {
+                t.mode = "caret";
+                t.startX = x;
+            } else if (layer === "letters" && /^[a-z]$/.test(t.key.text) && far > board.unit * 0.9) {
+                t.mode = "glide";
+                stopHold(t);
+                showHeld();
+            }
+        }
+    }
 
-        Row {
-            id: suggestionBar
-            Layout.fillWidth: true
-            height: 40
-            spacing: 4
-            property var model: []
-            Repeater {
-                model: suggestionBar.model
-                delegate: Rectangle {
-                    width: (suggestionBar.width - 8) / 3
-                    height: 36
-                    color: "#2c2c2e"
-                    radius: 6
-                    Text {
-                        anchors.centerIn: parent
-                        text: modelData
-                        color: "white"
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: onSuggestionTapped(modelData)
+    function release(id) {
+        var t = touches[id];
+        if (!t) return;
+        delete touches[id];
+        stopHold(t);
+        if (t.mode === "repeat") repeatTimer.stop();
+        else if (t.mode === "key") fire(t.key);
+        else if (t.mode === "alternates") {
+            var choice = popup.choices[popupChosen];
+            popup = null;
+            act(function () { engine.typeText(choice); });
+        } else if (t.mode === "glide") {
+            act(function () { engine.glide(t.path, Board.letterCenters(board.keys), board.unit, root.shift === 1); });
+        }
+        showHeld();
+    }
+
+    /// The next key goes down before the last one is up: type the last one now, so the order is kept.
+    function finishOthers() {
+        for (var id in touches) {
+            var t = touches[id];
+            if (t.mode === "key") {
+                t.mode = "done";
+                stopHold(t);
+                fire(t.key);
+            }
+        }
+    }
+
+    function dropTouches() {
+        touches = {};
+        popup = null;
+        holding = null;
+        held = [];
+        holdTimer.stop();
+        repeatTimer.stop();
+    }
+
+    function stopHold(t) {
+        if (holding !== t) return;
+        holding = null;
+        holdTimer.stop();
+    }
+
+    function showHeld() {
+        var now = [];
+        for (var id in touches) if (touches[id].mode !== "glide") now.push(touches[id].index);
+        held = now;
+    }
+
+    /// The likeliest choice opens under the finger, so letting go without sliding takes it. The others go to
+    /// the right of it, or to the left where the board ends.
+    function openPopup(t) {
+        var choices = Board.alternatesFor(t.key, upper);
+        if (choices.length === 0) return;
+        var left = t.key.capX + (t.key.capWidth - board.unit) / 2, width = choices.length * board.unit;
+        var toTheLeft = left + width > keys.width;
+        if (toTheLeft) {
+            choices.reverse();
+            left += board.unit - width;
+        }
+        t.mode = "alternates";
+        popupChosen = toTheLeft ? choices.length - 1 : 0;
+        popup = { choices: choices, x: Math.max(0, left), y: Math.max(strip.visible ? -strip.height : 0, t.key.y - board.rowHeight) };
+    }
+
+    Timer {
+        id: holdTimer
+        interval: root.holdDelay
+        onTriggered: {
+            var t = root.holding;
+            root.holding = null;
+            if (t && t.mode === "key") root.openPopup(t);
+        }
+    }
+
+    Timer {
+        id: repeatTimer
+        repeat: true
+        onTriggered: {
+            interval = root.repeatInterval;
+            root.act(function () { root.engine.backspace(); });
+        }
+    }
+
+    // ---- what is drawn
+
+    Row {
+        id: strip
+        objectName: "strip"
+        readonly property string undo: root.engine ? root.engine.undoWord : ""
+        readonly property var words: {
+            var list = root.engine ? root.engine.suggestions : [], out = [];
+            if (undo !== "") out.push({ word: undo, undo: true });
+            for (var i = 0; i < list.length && out.length < 3; i++) out.push({ word: list[i], undo: false });
+            return out;
+        }
+        anchors { left: parent.left; right: parent.right; top: parent.top }
+        height: Math.round(root.height * 0.16)
+        visible: root.layer !== "number" && root.layer !== "phone"
+
+        Repeater {
+            model: strip.words
+            delegate: Item {
+                objectName: "chip_" + index
+                width: strip.width / 3
+                height: strip.height
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 1
+                    height: parent.height * 0.4
+                    color: "#33303f"
+                    visible: index > 0
+                }
+                Text {
+                    anchors.fill: parent
+                    anchors.margins: 6
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    elide: Text.ElideMiddle
+                    text: modelData.undo ? "“" + modelData.word + "”" : modelData.word
+                    color: modelData.undo ? "#8e7bff" : "#f2f2f2"
+                    font.pixelSize: Math.max(1, Math.round(strip.height * 0.42))
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: {
+                        var chip = modelData; // the strip, and this delegate with it, changes under the call
+                        root.act(function () { if (chip.undo) root.engine.undoCorrection(); else root.engine.pick(chip.word); });
                     }
                 }
             }
         }
+    }
 
-        Item {
-            id: keysArea
-            Layout.fillWidth: true
-            Layout.fillHeight: true
+    Item {
+        id: keys
+        objectName: "keys"
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; top: strip.visible ? strip.bottom : parent.top }
 
-            ColumnLayout {
-                anchors.fill: parent
-                spacing: 6
+        Repeater {
+            model: root.board.keys
+            delegate: KeyButton {
+                x: modelData.capX
+                y: modelData.y
+                width: modelData.capWidth
+                height: modelData.height
+                kind: modelData.kind.indexOf("layer:") === 0 ? "layer" : modelData.kind
+                label: root.upper && modelData.kind === "char" ? modelData.text.toUpperCase() : modelData.text
+                hint: root.layer === "letters" && modelData.kind === "char" && modelData.y === 0 ? Board.alternatesFor(modelData, false)[0] : ""
+                held: root.held.indexOf(index) >= 0
+                on: modelData.kind === "shift" && root.shift === 1
+                locked: modelData.kind === "shift" && root.shift === 2
+            }
+        }
 
+        MultiPointTouchArea {
+            objectName: "touch"
+            anchors.fill: parent
+            maximumTouchPoints: 5
+            onPressed: for (var i = 0; i < touchPoints.length; i++) root.press(touchPoints[i].pointId, touchPoints[i].x, touchPoints[i].y)
+            onUpdated: for (var i = 0; i < touchPoints.length; i++) root.move(touchPoints[i].pointId, touchPoints[i].x, touchPoints[i].y)
+            onReleased: for (var i = 0; i < touchPoints.length; i++) root.release(touchPoints[i].pointId)
+            onCanceled: root.dropTouches()
+        }
+
+        Rectangle {
+            objectName: "popup"
+            visible: root.popup !== null
+            x: root.popup ? root.popup.x : 0
+            y: root.popup ? root.popup.y : 0
+            width: root.popup ? root.popup.choices.length * root.board.unit : 0
+            height: root.board.rowHeight
+            radius: 8
+            color: "#33303f"
+            Row {
                 Repeater {
-                    model: currentRows()
-                    delegate: Row {
-                        Layout.fillWidth: true
-                        spacing: 4
-                        Repeater {
-                            model: modelData
-                            delegate: KeyButton {
-                                label: root.activeLayer === "letters" && root.isShifted ? modelData.toUpperCase() : modelData
-                                objectName: root.activeLayer === "letters" ? "letterKey_" + modelData : ""
-                                onTapped: handleKeyTap(modelData)
-                            }
-                        }
+                    model: root.popup ? root.popup.choices : []
+                    delegate: Rectangle {
+                        width: root.board.unit
+                        height: root.board.rowHeight
+                        radius: 8
+                        color: root.popupChosen === index ? "#8e7bff" : "transparent"
+                        Text { anchors.centerIn: parent; text: modelData; color: "#f2f2f2"; font.pixelSize: Math.max(1, Math.round(root.board.rowHeight * 0.42)) }
                     }
                 }
-
-                Row {
-                    Layout.fillWidth: true
-                    spacing: 4
-                    visible: root.activeLayer !== "numeric"
-                    KeyButton { label: "⇧"; onTapped: root.isShifted = !root.isShifted }
-                    KeyButton {
-                        label: root.activeLayer === "letters" ? "123" : "ABC"
-                        onTapped: root.activeLayer = (root.activeLayer === "letters") ? "symbols1" : "letters"
-                    }
-                    KeyButton { label: "space"; widthFactor: 3; onTapped: onWordBoundaryTapped(" ") }
-                    KeyButton { label: "⌫"; onTapped: onBackspaceTapped() }
-                    KeyButton { label: "return"; onTapped: onReturnTapped() }
-                }
-            }
-
-            // Glide/swipe-typing capture, armed only over the letters layer —
-            // see core/GlideDecoder.js's own doc for the (deliberately
-            // simple) decode approach.
-            MouseArea {
-                anchors.fill: parent
-                enabled: root.activeLayer === "letters"
-                onPressed: {
-                    root.isGliding = true;
-                    root.glidePath = [{ x: mouse.x, y: mouse.y }];
-                }
-                onPositionChanged: {
-                    if (!root.isGliding) return;
-                    root.glidePath.push({ x: mouse.x, y: mouse.y });
-                }
-                onReleased: {
-                    if (!root.isGliding) return;
-                    root.isGliding = false;
-                    root.glidePath.push({ x: mouse.x, y: mouse.y });
-                    if (root.glidePath.length >= 6) {
-                        onGlideFinished(root.glidePath, collectLetterKeyCenters());
-                    }
-                    root.glidePath = [];
-                }
-                propagateComposedEvents: true
             }
         }
-    }
-
-    function currentRows() {
-        switch (activeLayer) {
-        case "letters": return KeyLayout.LETTERS_ROWS;
-        case "symbols1": return KeyLayout.SYMBOLS_ROWS_1;
-        case "symbols2": return KeyLayout.SYMBOLS_ROWS_2;
-        case "numeric": return KeyLayout.NUMERIC_ROWS;
-        default: return KeyLayout.LETTERS_ROWS;
-        }
-    }
-
-    function handleKeyTap(rawLabel) {
-        var ch = rawLabel;
-        if (activeLayer === "letters") {
-            onCharacterTapped(isShifted ? ch.toUpperCase() : ch);
-            return;
-        }
-        if (ch === "." || ch === "," || ch === "!" || ch === "?") {
-            onWordBoundaryTapped(ch);
-        } else {
-            onCharacterTapped(ch);
-        }
-    }
-
-    /// Walks the visible letter-key Items to build a character -> {x,y}
-    /// center map in this Item's coordinate space, for GlideDecoder.
-    function collectLetterKeyCenters() {
-        var centers = {};
-        function walk(item) {
-            if (!item) return;
-            if (item.objectName && item.objectName.indexOf("letterKey_") === 0) {
-                var ch = item.objectName.substring("letterKey_".length);
-                var pos = item.mapToItem(keysArea, item.width / 2, item.height / 2);
-                centers[ch] = { x: pos.x, y: pos.y };
-            }
-            for (var i = 0; i < item.children.length; i++) walk(item.children[i]);
-        }
-        walk(keysArea);
-        return centers;
-    }
-
-    /// Applies a keyboard-type hint from the C++ side (see ClackpadPlugin.cpp):
-    /// 1 = number, 2 = phone -> numeric keypad; anything else -> letters.
-    function applyKeyboardType(type) {
-        activeLayer = (type === 1 || type === 2) ? "numeric" : "letters";
     }
 }

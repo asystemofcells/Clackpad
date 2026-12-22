@@ -1,123 +1,181 @@
 #include "ClackpadPlugin.h"
-#include "InputContextBridge.h"
 
+#include <maliit/namespace.h>
 #include <maliit/plugins/abstractinputmethodhost.h>
 
+#include <QDir>
+#include <QGuiApplication>
+#include <QKeyEvent>
 #include <QQmlContext>
-#include <QQuickItem>
 #include <QQmlEngine>
-#include <maliit/namespace.h>
+#include <QQuickItem>
+#include <QScreen>
+#include <QStandardPaths>
 #include <QUrl>
 
-#ifndef CLACKPAD_QML_DIR
-#define CLACKPAD_QML_DIR "/usr/share/clackpad/qml"
-#endif
-#ifndef CLACKPAD_DATA_DIR
-#define CLACKPAD_DATA_DIR "/usr/share/clackpad/data"
+#ifndef CLACKPAD_PLUGIN_SHARE_DIR
+#define CLACKPAD_PLUGIN_SHARE_DIR "/usr/share/clackpad"
 #endif
 
-ClackpadInputMethod::ClackpadInputMethod(MAbstractInputMethodHost *host)
-    : MAbstractInputMethod(host), m_host(host)
+namespace {
+
+/// Where the QML and the word lists are. The environment variable is for tests and for a copy kept in $HOME.
+QString shareDir()
 {
+    const QByteArray dir = qgetenv("CLACKPAD_SHARE_DIR");
+    return dir.isEmpty() ? QStringLiteral(CLACKPAD_PLUGIN_SHARE_DIR) : QString::fromLocal8Bit(dir);
 }
+
+} // namespace
+
+// ---- MaliitTarget ------------------------------------------------------------------------------------
+
+void MaliitTarget::press(int key, const QString &text)
+{
+    m_host->sendKeyEvent(QKeyEvent(QEvent::KeyPress, key, Qt::NoModifier, text));
+    m_host->sendKeyEvent(QKeyEvent(QEvent::KeyRelease, key, Qt::NoModifier, text));
+}
+
+void MaliitTarget::insertText(const QString &text) { m_host->sendCommitString(text); }
+
+void MaliitTarget::deleteBackward(int count)
+{
+    for (int i = 0; i < count; ++i) press(Qt::Key_Backspace);
+}
+
+void MaliitTarget::pressReturn() { press(Qt::Key_Return, QStringLiteral("\r")); }
+
+void MaliitTarget::moveCaret(int steps)
+{
+    for (int i = 0; i < qAbs(steps); ++i) press(steps < 0 ? Qt::Key_Left : Qt::Key_Right);
+}
+
+bool MaliitTarget::textBefore(QString &text)
+{
+    QString all;
+    int cursor = 0;
+    if (!m_host->surroundingText(all, cursor) || cursor < 0 || cursor > all.size()) return false;
+    text = all.left(cursor);
+    return true;
+}
+
+// ---- ClackpadInputMethod -----------------------------------------------------------------------------
+
+ClackpadInputMethod::ClackpadInputMethod(MAbstractInputMethodHost *host) : MAbstractInputMethod(host), m_host(host), m_target(host) {}
 
 ClackpadInputMethod::~ClackpadInputMethod() = default;
 
 void ClackpadInputMethod::ensureViewCreated()
 {
-    if (!m_view.isNull()) return;
-
+    if (m_view) return;
+    const QString settings = QDir(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)).filePath(QStringLiteral("clackpad/keyboard.ini"));
+    m_engine.reset(new KeyboardEngine(&m_target, shareDir() + QStringLiteral("/data"), settings));
     m_view.reset(new QQuickView());
-    m_bridge.reset(new InputContextBridge(m_host));
-
-    QQmlContext *ctx = m_view->rootContext();
-    ctx->setContextProperty("inputContext", m_bridge.data());
-    // Baked-in install path for the bundled dictionary/casing-table data —
-    // see CMakeLists.txt (CLACKPAD_DATA_DIR) and manifest.json.in.
-    ctx->setContextProperty("clackpadDataDir", QStringLiteral(CLACKPAD_DATA_DIR));
-
-    m_view->setSource(QUrl::fromLocalFile(QStringLiteral(CLACKPAD_QML_DIR "/KeyboardView.qml")));
+    m_view->setFlags(Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus);
     m_view->setResizeMode(QQuickView::SizeRootObjectToView);
-    // Per maliit docs: register every plugin window BEFORE it is created/shown.
+    m_view->rootContext()->setContextProperty(QStringLiteral("clackpadEngine"), m_engine.data());
+    m_view->setSource(QUrl::fromLocalFile(shareDir() + QStringLiteral("/qml/KeyboardView.qml")));
+    fitToScreen();
+    if (QScreen *screen = QGuiApplication::primaryScreen()) {
+        connect(screen, &QScreen::geometryChanged, this, [this] {
+            fitToScreen();
+            if (m_view->isVisible()) publishArea();
+        });
+    }
+    // Maliit wants every window registered before it is created or shown.
     m_host->registerWindow(m_view.data(), Maliit::PositionCenterBottom);
+}
+
+/// The full width of the screen, and a height that leaves room for the text in either orientation.
+void ClackpadInputMethod::fitToScreen()
+{
+    const QScreen *screen = QGuiApplication::primaryScreen();
+    const QSize size = screen ? screen->size() : QSize(720, 1280);
+    const qreal height = size.height() >= size.width() ? qMin(size.height() * 0.38, size.width() * 0.75) : size.height() * 0.5;
+    m_view->resize(size.width(), qRound(height));
 }
 
 void ClackpadInputMethod::publishArea()
 {
-    if (m_view.isNull()) return;
-    const QRegion r(QRect(QPoint(0, 0), m_view->size()));
-    m_host->setScreenRegion(r, m_view.data());
-    m_host->setInputMethodArea(r, m_view.data());
+    const QRegion area(QRect(QPoint(0, 0), m_view->size()));
+    m_host->setScreenRegion(area, m_view.data());
+    m_host->setInputMethodArea(area, m_view.data());
 }
 
 void ClackpadInputMethod::show()
 {
+    const bool first = m_view.isNull();
     ensureViewCreated();
+    if (first) startField();
     m_view->show();
     publishArea();
 }
 
 void ClackpadInputMethod::hide()
 {
-    if (!m_view.isNull()) {
-        m_view->hide();
-        m_host->setScreenRegion(QRegion(), m_view.data());
-        m_host->setInputMethodArea(QRegion(), m_view.data());
-    }
+    if (!m_view) return;
+    m_view->hide();
+    m_host->setScreenRegion(QRegion(), m_view.data());
+    m_host->setInputMethodArea(QRegion(), m_view.data());
 }
 
-void ClackpadInputMethod::handleClientChange()
+/// Reads what the focused field asked for; true when it differs from the field being typed into.
+bool ClackpadInputMethod::fieldChanged(KeyboardEngine::FieldKind &kind, ckp::FieldTraits &traits) const
 {
-    // The focused client changed: any in-progress word belongs to another field.
-    if (m_view.isNull() || !m_view->rootObject()) return;
-    QMetaObject::invokeMethod(m_view->rootObject(), "onHostContentChanged");
+    bool valid = false;
+    const int type = m_host->contentType(valid);
+    kind = KeyboardEngine::TextField;
+    if (valid && type == Maliit::NumberContentType) kind = KeyboardEngine::NumberField;
+    else if (valid && type == Maliit::PhoneNumberContentType) kind = KeyboardEngine::PhoneField;
+    else if (valid && type == Maliit::EmailContentType) kind = KeyboardEngine::EmailField;
+    else if (valid && type == Maliit::UrlContentType) kind = KeyboardEngine::UrlField;
+    traits = ckp::FieldTraits();
+    traits.literal = kind == KeyboardEngine::EmailField || kind == KeyboardEngine::UrlField;
+    const bool hidden = m_host->hiddenText(valid);
+    traits.hidden = valid && hidden;
+    const bool capitals = m_host->autoCapitalizationEnabled(valid);
+    traits.autoCapitals = !valid || capitals;
+    const bool corrections = m_host->correctionEnabled(valid);
+    traits.corrections = !valid || corrections;
+    const bool predictions = m_host->predictionEnabled(valid);
+    traits.predictions = !valid || predictions;
+    return kind != m_kind || traits.hidden != m_traits.hidden || traits.autoCapitals != m_traits.autoCapitals ||
+           traits.corrections != m_traits.corrections || traits.predictions != m_traits.predictions;
 }
 
-void ClackpadInputMethod::setState(const QSet<Maliit::HandlerState> &state)
+void ClackpadInputMethod::startField()
 {
-    Q_UNUSED(state);
-    // Core typing doesn't distinguish OnScreen/Hardware/Accessory handler
-    // states — everything renders the same QML surface. A future feature
-    // that needs to (e.g. hiding the suggestion bar for a hardware keyboard's
-    // accessory bar) branches here.
+    if (!m_engine) return;
+    fieldChanged(m_kind, m_traits);
+    m_engine->startField(m_kind, m_traits);
 }
 
 void ClackpadInputMethod::update()
 {
-    if (m_view.isNull() || !m_view->rootObject() || !m_host) return;
-    // ContentType is the documented way maliit-server reports the focused
-    // field's input type (Number/PhoneNumber/...) — see
-    // <maliit/plugins/abstractinputmethodhost.h>. Mapped to the same
-    // 0/1/2 convention KeyboardView.qml's applyKeyboardType() expects.
-    int type = 0;
-    bool valid = false;
-    const int ct = m_host->contentType(valid);
-    switch (valid ? ct : Maliit::FreeTextContentType) {
-    case Maliit::NumberContentType: type = 1; break;
-    case Maliit::PhoneNumberContentType: type = 2; break;
-    default: type = 0; break;
-    }
-    QMetaObject::invokeMethod(m_view->rootObject(), "applyKeyboardType", Q_ARG(QVariant, type));
-
-    // caret-move-corruption fix (see KeyboardView.qml's onHostContentChanged
-    // doc): update() is Maliit's general "input context state changed"
-    // notification; forwarding it here lets the QML side reset its
-    // in-progress word tracking on a genuine external change (e.g. the host
-    // app's own caret move) while ignoring changes this view caused itself.
-    QMetaObject::invokeMethod(m_view->rootObject(), "onHostContentChanged");
+    if (!m_engine) return;
+    // update() also follows every key we send, so the board is only set up again for a different kind of field.
+    KeyboardEngine::FieldKind kind;
+    ckp::FieldTraits traits;
+    if (fieldChanged(kind, traits)) startField();
+    else m_engine->hostChanged();
 }
 
-QString ClackpadPlugin::name() const
+void ClackpadInputMethod::reset()
 {
-    return QStringLiteral("Clackpad");
+    if (m_engine) m_engine->hostChanged();
 }
 
-MAbstractInputMethod *ClackpadPlugin::createInputMethod(MAbstractInputMethodHost *host)
+void ClackpadInputMethod::handleFocusChange(bool focusIn)
 {
-    return new ClackpadInputMethod(host);
+    if (focusIn) startField();
 }
 
-QSet<Maliit::HandlerState> ClackpadPlugin::supportedStates() const
-{
-    return { Maliit::OnScreen };
-}
+void ClackpadInputMethod::handleClientChange() { startField(); }
+
+// ---- ClackpadPlugin ----------------------------------------------------------------------------------
+
+QString ClackpadPlugin::name() const { return QStringLiteral("Clackpad"); }
+
+MAbstractInputMethod *ClackpadPlugin::createInputMethod(MAbstractInputMethodHost *host) { return new ClackpadInputMethod(host); }
+
+QSet<Maliit::HandlerState> ClackpadPlugin::supportedStates() const { return {Maliit::OnScreen}; }

@@ -1,18 +1,10 @@
 name: Ubuntu Touch
 
-# Clackpad for Ubuntu Touch: a Maliit input-method plugin (C++) + QML keyboard surface
-# + a plain-JS typing core, in ubuntu-touch/.
+# Clackpad for Ubuntu Touch, in ubuntu-touch/: a C++ typing core, a QML board, an app that an ordinary
+# install can run (the click) and the same board as a Maliit plugin (the system-wide keyboard).
 #
-# Owner directive 2026-11-17: builds happen on GitHub Actions.
-# EVIDENCE CLASS: CI-LANE-WRITTEN. This file has never run. What each job does was
-# first run by hand in the authoring container (Ubuntu 24.04, same apt packages):
-#   core + qt-build  : the exact commands passed there (24 node tests, 2 ctest tests).
-#   click            : clickable 8.10.0 parsed ubuntu-touch/clickable.yaml, then stopped at
-#                      "failed to connect to docker" (no daemon there). The container
-#                      build is therefore UNPROVEN until this job runs.
-#
-# No signing and no secret is read. The .click is unsigned. Publishing to OpenStore is
-# an owner step (docs/ubuntu-touch/OWNER_VERIFY.md) and is deliberately not scripted.
+# No signing and no secret is read, and nothing is published: the click is unsigned, and OpenStore is an
+# owner step (docs/ubuntu-touch/OWNER_VERIFY.md).
 
 on:
   workflow_dispatch:
@@ -38,7 +30,7 @@ concurrency:
 
 jobs:
   core:
-    name: QML core tests (node)
+    name: Typing core and board layout (no Qt)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -47,14 +39,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: node --test
-        working-directory: ubuntu-touch
+      - name: Board layout and drift guards (Node)
+        run: node --test ubuntu-touch/tests/core.test.js
+      - name: Typing core (C++, with address and undefined-behaviour checks)
         run: |
-          node --version
-          node --test tests/core.test.js
+          cmake -S ubuntu-touch -B build -DCLACKPAD_CORE_ONLY=ON -DCLACKPAD_BUILD_TESTS=ON \
+            -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all"
+          cmake --build build -j2
+          ctest --test-dir build --output-on-failure
 
   qt-build:
-    name: Maliit plugin + offscreen QML smoke (Qt 5.15, real maliit headers)
+    name: App, Maliit plugin and board tests (Qt 5.15, offscreen)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -63,28 +58,38 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake pkg-config g++ \
+            cmake pkg-config g++ desktop-file-utils \
             qtbase5-dev qtdeclarative5-dev qtdeclarative5-dev-tools \
-            qml-module-qtquick2 qml-module-qtquick-layouts qml-module-qtquick-window2 \
+            qml-module-qtquick2 qml-module-qtquick-window2 \
             maliit-framework-dev
       - name: qmllint
         working-directory: ubuntu-touch
         run: /usr/lib/qt5/bin/qmllint qml/*.qml qml/core/*.js
-      - name: Configure
-        working-directory: ubuntu-touch
-        run: cmake -S . -B build -DCLACKPAD_BUILD_TESTS=ON
+      - name: Desktop file
+        run: desktop-file-validate ubuntu-touch/app/click/clackpad.desktop
       - name: Build
-        working-directory: ubuntu-touch
-        run: cmake --build build -j2
-      - name: ctest (plugin loads; real KeyboardView.qml types into a fake document)
-        working-directory: ubuntu-touch
+        run: |
+          cmake -S ubuntu-touch -B build -DCLACKPAD_BUILD_TESTS=ON
+          cmake --build build -j2
+      - name: Tests (keys pressed on the real board, the app's page, the plugin against a pretend server)
         env:
-          QT_QPA_PLATFORM: offscreen
           XDG_RUNTIME_DIR: /tmp
         run: ctest --test-dir build --output-on-failure
+      - name: The app starts from its installed layout
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_QUICK_BACKEND: software
+        run: |
+          DESTDIR="$PWD/stage" cmake --install build --prefix /.
+          find stage -type f | sort
+          set +e
+          timeout 8 stage/clackpad 2>&1 | tee app.log
+          code=${PIPESTATUS[0]}
+          test "$code" = 124   # still running when stopped, so it neither crashed nor gave up
+          ! grep -iE "error|warning|undefined|could not" app.log
 
   click:
-    name: Clickable arm64 click build (unsigned)
+    name: Click for arm64 (unsigned)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: [core, qt-build]
@@ -97,29 +102,49 @@ jobs:
           pipx install clickable-ut==8.10.0
           pipx ensurepath
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - name: clickable build --arch arm64
+      - name: Build the click
         working-directory: ubuntu-touch
-        # --skip-review: clickable otherwise gates the build on click-review, and a Maliit-hook click is expected to
-        # draw findings (see the advisory review step below, which keeps the log).
         run: clickable build --arch arm64 --skip-review
-      - name: clickable review (click-review lint)
-        working-directory: ubuntu-touch
-        # Advisory: a plugin click with a Maliit hook is expected to draw review
-        # findings; the log is the point.
-        continue-on-error: true
-        run: clickable review
-      - name: Locate the .click
+      - name: What is in it
         id: click
         working-directory: ubuntu-touch
         run: |
           set -eu
           f=$(find build -name '*.click' | head -n1)
           test -n "$f"
+          dpkg-deb -c "$f"
+          dpkg-deb -c "$f" > files.txt
+          for want in ./clackpad ./clackpad.apparmor ./clackpad.desktop ./clackpad.png ./manifest.json \
+              ./share/clackpad/qml/Pad.qml ./share/clackpad/qml/KeyboardView.qml ./share/clackpad/qml/core/KeyboardLayout.js \
+              ./share/clackpad/data/dict_full_en.txt ./share/clackpad/data/ngram_en.bin; do
+            grep -q " $want\$" files.txt || { echo "missing $want"; exit 1; }
+          done
+          mkdir -p unpacked && dpkg-deb -x "$f" unpacked
+          file unpacked/clackpad | tee /dev/stderr | grep -q aarch64
           echo "path=ubuntu-touch/$f" >> "$GITHUB_OUTPUT"
-      - name: Upload the unsigned click
+      - name: Pack the plugin for a writable system image
+        working-directory: ubuntu-touch
+        run: |
+          set -eu
+          so=$(find build -name 'libclackpad-maliit-plugin.so' | head -n1)
+          test -n "$so"
+          file "$so" | tee /dev/stderr | grep -q aarch64
+          root=plugin/usr
+          mkdir -p "$root/lib/aarch64-linux-gnu/maliit/plugins" "$root/share/clackpad"
+          cp "$so" "$root/lib/aarch64-linux-gnu/maliit/plugins/"
+          cp -r qml data "$root/share/clackpad/"
+          tar -C plugin -czf clackpad-maliit-plugin-arm64.tar.gz usr
+          tar -tzf clackpad-maliit-plugin-arm64.tar.gz
+      - name: clickable review (click-review, the OpenStore's check)
+        working-directory: ubuntu-touch
+        continue-on-error: true
+        run: clickable review --arch arm64
+      - name: Keep the click and the plugin
         if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: clackpad-ubuntu-touch-arm64-click-unsigned
-          path: ${{ steps.click.outputs.path }}
+          name: clackpad-ubuntu-touch-arm64-unsigned
+          path: |
+            ${{ steps.click.outputs.path }}
+            ubuntu-touch/clackpad-maliit-plugin-arm64.tar.gz
           retention-days: 14
