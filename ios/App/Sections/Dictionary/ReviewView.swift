@@ -130,9 +130,9 @@ final class ReviewModel: ObservableObject {
         guard let c = current else { return }
         revealed = true
         entry = nil
-        let w = c.word
+        let w = c.word, lang = c.lang
         Task {
-            let (r, p) = await Task.detached { (SectionsData.lookup(w), SectionsData.projections(w)) }.value
+            let (r, p) = await Task.detached { (SectionsData.lookup(w, lang: lang), SectionsData.projections(w)) }.value
             guard current?.word == w else { return }
             entry = r
             projections = p
@@ -147,7 +147,7 @@ final class ReviewModel: ObservableObject {
         queue.removeFirst()
         if let due = next, due - now <= Self.learnAheadMs {
             queue.append(WordbookRow(word: c.word, addedAt: c.addedAt, dueAt: due, box: c.box, isNew: false,
-                                     reps: c.reps + 1, lapses: c.lapses, stateLabel: "LEARNING"))
+                                     reps: c.reps + 1, lapses: c.lapses, stateLabel: "LEARNING", lang: c.lang))
         }
         revealed = false
         entry = nil

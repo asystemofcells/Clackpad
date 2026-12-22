@@ -99,7 +99,7 @@ final class AiTab: ToolsTabBase, ToolsTab {
         }
     }
 
-    private func run(_ label: String, _ op: @escaping (String, @escaping (Result<String, Error>) -> Void) -> Void) {
+    private func run(_ label: String, tone: String? = nil, _ op: @escaping (String, @escaping (Result<String, Error>) -> Void) -> Void) {
         refreshContext()
         guard host.aiSupported(), !isPrivateField else {
             if !host.aiSupported() { _ = host.openApp("settings/ai") }
@@ -116,7 +116,13 @@ final class AiTab: ToolsTabBase, ToolsTab {
                 guard let self, mine == self.seq else { return }
                 switch r {
                 case .success(let text):
-                    self.output = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    var out = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    // Grammar tone only: put back learned words the model "corrected" away (VernacularGuard).
+                    if let tone, !out.isEmpty {
+                        let store = VernacularStore.load(.vernacular(prefs: self.prefs))
+                        out = AiVernacular.guardResult(tone: tone, input: c.text, output: out, store: store)
+                    }
+                    self.output = out
                     self.result.text = self.output
                     self.result.isHidden = false
                     self.actions.isHidden = false
@@ -132,7 +138,7 @@ final class AiTab: ToolsTabBase, ToolsTab {
 
     private func rewrite(tone: String, label: String) {
         lastOp = { [weak self] in self?.rewrite(tone: tone, label: label) }
-        run(label) { [weak self] t, done in self?.host.aiRewrite(t, tone: tone, completion: done) }
+        run(label, tone: tone) { [weak self] t, done in self?.host.aiRewrite(t, tone: tone, completion: done) }
     }
 
     private func complete() {

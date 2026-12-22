@@ -177,6 +177,8 @@ public enum PrefSanitizer {
         for (k, v) in p.store.allEntries() {
             guard let allowed = table[k] else { continue }
             if !matches(allowed, v) { p.remove(k); n += 1; continue }
+            if k == NumpadOptions.KEY_OPTIONS, let s = v as? String, !NumpadOptions.isCanonical(s) { p.set(k, NumpadOptions.sanitize(s)); n += 1; continue }
+            if k == NumpadOptions.KEY_SCOPE, let s = v as? String, !NumpadOptions.SCOPES.contains(s) { p.remove(k); n += 1; continue }
             if k == UserCorrections.KEY, let s = v as? String, !UserCorrections.isCanonical(s) {
                 let clean = UserCorrections.sanitize(s)
                 if UserCorrections.parse(s).isEmpty { p.remove(k) } else { p.set(k, clean) }

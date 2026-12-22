@@ -31,6 +31,10 @@ struct DictResult: Equatable {
     let word: String?
     let senses: [DictSenseRow]
     let suggestions: [String]
+    /// The dictionary language the word was looked up in (`MultiLangDict` code).
+    var lang: String = MultiLangDict.english
+    /// Kana / tone-marked pinyin line for ja / zh (empty elsewhere).
+    var reading: String = ""
     var found: Bool { word != nil && !senses.isEmpty }
 }
 
@@ -45,6 +49,8 @@ struct WordbookRow: Identifiable, Hashable {
     let reps: Int
     let lapses: Int
     let stateLabel: String
+    /// The dictionary language the word was found in (Wordbook history carries it).
+    var lang: String = MultiLangDict.english
 }
 
 /// FSRS grades. Kotlin source: Fsrs.kt (`Grade`).
@@ -172,12 +178,20 @@ extension SectionsData {
     }
 
     /// Looks a word up (file I/O: call off the main thread). Kotlin: DefineLookup.lookup (inflections, did-you-mean).
-    static func lookup(_ raw: String) -> DictResult {
-        let q = define.query(raw)
+    static func lookup(_ raw: String, lang: String = MultiLangDict.english) -> DictResult {
+        let q = define.query(raw, lang: lang)
         if let e = q.entry, !e.senses.isEmpty {
-            return DictResult(asked: q.asked, word: e.word, senses: rows(e), suggestions: [])
+            return DictResult(asked: q.asked, word: e.word, senses: rows(e), suggestions: [], lang: lang, reading: q.reading)
         }
-        return DictResult(asked: q.asked, word: nil, senses: [], suggestions: Array(q.suggestions.prefix(5)))
+        return DictResult(asked: q.asked, word: nil, senses: [], suggestions: Array(q.suggestions.prefix(5)), lang: lang)
+    }
+
+    /// KanjiVG path data (one SVG path per stroke, in writing order) for one ideograph, or nil when the stroke pack has none.
+    static func strokes(_ ch: String) -> [String]? { define.multi.strokes(ch) }
+
+    /// True when the bilingual pack for `lang` is in the app bundle (`mldict/<lang>/index.json`). English is always there.
+    static func hasLanguagePack(_ lang: String) -> Bool {
+        lang == MultiLangDict.english || Resources.shared.exists("mldict/\(lang)/index.json")
     }
 
     nonisolated(unsafe) private static var wordList: [String]?
@@ -204,10 +218,10 @@ extension SectionsData {
     }
 
     /// Kotlin: DefineLookup.recordAsync (Wordbook.recordLookup) + AnalyticsCollector.lookup kind "dict-app".
-    static func recordLookup(_ word: String) {
-        let w = word.lowercased()
-        guard define.worthRecording(w, lang: MultiLangDict.english) else { return }
-        define.record(w)
+    static func recordLookup(_ word: String, lang: String = MultiLangDict.english) {
+        let w = lang == MultiLangDict.english ? word.lowercased() : word
+        guard define.worthRecording(w, lang: lang) else { return }
+        define.record(w, lang: lang)
         recordAnalyticsLookup(w)
         reloadWidgets()
     }
@@ -215,12 +229,13 @@ extension SectionsData {
     static func wordbook() -> [WordbookRow] {
         Wordbook.shared.loadEntries().map { e in
             WordbookRow(word: e.word, addedAt: e.addedAt, dueAt: e.dueAt, box: e.box, isNew: e.isNew,
-                        reps: e.reps, lapses: e.lapses, stateLabel: stateLabel(e))
+                        reps: e.reps, lapses: e.lapses, stateLabel: stateLabel(e), lang: e.lang)
         }
     }
 
-    static func wordbookContains(_ word: String) -> Bool { Wordbook.shared.find(word.lowercased()) != nil }
-    static func wordbookAdd(_ word: String) { Wordbook.shared.recordLookup(word.lowercased()); reloadWidgets() }
+    private static func wordbookKey(_ word: String, _ lang: String) -> String { lang == MultiLangDict.english ? word.lowercased() : word }
+    static func wordbookContains(_ word: String, lang: String = MultiLangDict.english) -> Bool { Wordbook.shared.find(wordbookKey(word, lang)) != nil }
+    static func wordbookAdd(_ word: String, lang: String = MultiLangDict.english) { Wordbook.shared.recordLookup(wordbookKey(word, lang), lang: lang); reloadWidgets() }
     static func wordbookRemove(_ word: String) { Wordbook.shared.removeWord(word); reloadWidgets() }
     static func wordbookClear() { Wordbook.shared.clear(); reloadWidgets() }
     static func wordbookStats() -> WordbookStats {
@@ -231,7 +246,7 @@ extension SectionsData {
     static func reviewQueue() -> [WordbookRow] {
         Wordbook.shared.dueEntries().map { e in
             WordbookRow(word: e.word, addedAt: e.addedAt, dueAt: e.dueAt, box: e.box, isNew: e.isNew,
-                        reps: e.reps, lapses: e.lapses, stateLabel: stateLabel(e))
+                        reps: e.reps, lapses: e.lapses, stateLabel: stateLabel(e), lang: e.lang)
         }
     }
 
