@@ -72,6 +72,36 @@ public final class ClackpadBoardView: UIView, BoardSurface {
     var lastTap: (key: Int, t: Int64)?
     var padSelecting = false
 
+    // MARK: strip search band
+    var searchLayout = SearchBandMath.ResultLayout()
+    var searchScroll = 0.0
+    var pressedSearchResult = -1
+    var pressedSearchClose = false
+    var searchKey = ""
+
+    // MARK: landscape quick row
+    var quickTokens: [String] = []
+    var quickLayout: LandportQuickRow.Layout?
+    var quickScroll = 0.0
+    var quickPressed = -1
+
+    // MARK: fret suggestions
+    var fretCfg: FretSuggestionModel.FretConfig?
+    var fretLayout = FretSuggestionModel.FretLayout.empty()
+    var fretLayoutStale = true
+    var fretSegs: [FretSuggestionModel.Seg] = []
+    var fretPressed = -1
+    var fretCands: [String] = []
+    var fretPrefixLen = 0
+
+    // MARK: chin skin and stickers
+    var chinSkin = ChinSkin.none
+    var chinStickerList: [ChinSticker] = []
+    var chinPhotos: [String: UIImage] = [:]
+
+    // MARK: trackpad edit overlay
+    var editOverlay: BoardEditOverlayView?
+
     public init() {
         super.init(frame: .zero)
         commonInit()
@@ -118,7 +148,7 @@ public final class ClackpadBoardView: UIView, BoardSurface {
     public override func didMoveToWindow() {
         super.didMoveToWindow()
         updateFxClock()
-        if window != nil { setNeedsLayout() }
+        if window != nil { reloadFrets(); setNeedsLayout() } else { hideEditOverlay() }
     }
     public override var accessibilityElements: [Any]? {
         get { boardAccessibilityElements() }
@@ -135,7 +165,9 @@ public final class ClackpadBoardView: UIView, BoardSurface {
         shift.adopt(s.shift)
         if !s.ctrlHeld && mods.ctrlOn && !mods.ctrlHeld { mods.reset() }
         if layerChanged { rebuildKeys() }
+        fretFeed()
         rebuildStrip()
+        rebuildSearch()
         a11yCache = nil
         setNeedsDisplay()
         updateFxClock()
@@ -154,6 +186,10 @@ public final class ClackpadBoardView: UIView, BoardSurface {
         chinTicker.configure(enabled: cfg.chinHints && cfg.chinShown, reducedMotion: reduceMotion)
         caps.purge()
         deckImage = nil
+        chinSkin = ChinSkin.parse(cfg.chinBg)
+        chinStickerList = ChinSticker.parse(cfg.chinStickers)
+        chinPhotos = [:]
+        reloadFrets()
         rebuild()
     }
 
@@ -161,7 +197,7 @@ public final class ClackpadBoardView: UIView, BoardSurface {
         landscapeHint = landscape
         let c = cfg
         if landscape {
-            let g = LandportLayout.compute(c.landportInput())
+            let g = LandportLayout.computeCapped(c.landportInput(), scale: Double(width) / Double(LandportLayout.LW), screenHeight: Double(screenHeight))
             return ceil(CGFloat(g.kbh) * width / CGFloat(LandportLayout.LW))
         }
         let g = PortraitLayout.compute(c.portraitInput())
@@ -181,7 +217,12 @@ public final class ClackpadBoardView: UIView, BoardSurface {
     public override func layoutSubviews() {
         super.layoutSubviews()
         let isLand = landscapeHint ?? (traitCollection.verticalSizeClass == .compact)
-        if isLand != landscape { landscape = isLand; rebuild() } else { updateScale() }
+        if isLand != landscape { landscape = isLand; rebuild() } else {
+            updateScale()
+            // The landscape height cap depends on the width: re-plan when it moves the geometry.
+            if landscape, let cur = land,
+               LandportLayout.computeCapped(cfg.landportInput(), scale: landscapeScale, screenHeight: Double(screenHeight)) != cur { rebuild() }
+        }
         trailLayer.frame = bounds
         fxLayer.frame = bounds
     }
@@ -199,14 +240,14 @@ public final class ClackpadBoardView: UIView, BoardSurface {
         guard w > 0 else { return }
         var s = w / CGFloat(designW)
         if !landscape, bounds.height > 0, CGFloat(designH) * s > bounds.height + 0.5 { s = bounds.height / CGFloat(designH) }
-        if s != scale { deckImage = nil }
+        if s != scale { deckImage = nil; fretLayoutStale = true }
         scale = s
         xOffset = (w - CGFloat(designW) * s) / 2
     }
 
     func rebuild() {
         if landscape {
-            land = LandportLayout.compute(cfg.landportInput())
+            land = LandportLayout.computeCapped(cfg.landportInput(), scale: landscapeScale, screenHeight: Double(screenHeight))
         } else {
             land = nil
             let ohm = cfg.oneHandMult
@@ -215,11 +256,18 @@ public final class ClackpadBoardView: UIView, BoardSurface {
         updateScale()
         deckImage = nil
         rebuildKeys()
+        rebuildQuickRow()
+        fretLayoutStale = true
+        fretFeed()
         rebuildStrip()
+        rebuildSearch()
         a11yCache = nil
         setNeedsDisplay()
         updateFxClock()
     }
+
+    /// Landscape points per design unit (the board is fitted to the width).
+    var landscapeScale: Double { bounds.width > 0 ? Double(bounds.width) / Double(LandportLayout.LW) : 0 }
 
     /// Design-unit point for a view point.
     func du(_ p: CGPoint) -> (Double, Double) {
@@ -274,7 +322,7 @@ struct QuickPullState {
 
 /// One finger on the board.
 final class Pointer {
-    enum Target { case none, key(Int), tile(Int), pad, strip(Int), rail, numpad(Int) }
+    enum Target { case none, key(Int), tile(Int), pad, strip(Int), rail, numpad(Int), quick, search, fret(Int) }
     let id: Int
     var target: Target
     let downDU: (Double, Double)
@@ -293,6 +341,12 @@ final class Pointer {
     var cancelled = false
     var spacePull: SpacebarPullDetector?
     var quickPullCandidate = false
+    /// Quick row / search band drag state.
+    var scrollStart = 0.0
+    var dragging = false
+    var tapIndex = -1
+    /// Fret word under the key row at touch-down (flick-up accepts it).
+    var flickSeg = -1
     init(id: Int, target: Target, at p: (Double, Double), t: CFTimeInterval) {
         self.id = id; self.target = target; downDU = p; lastDU = p; downTime = t
     }

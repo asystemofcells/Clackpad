@@ -51,6 +51,10 @@ public struct BoardConfig: Equatable, Sendable {
     public var chinMode = "off"
     public var chinText = ""
     public var chinHints = true
+    /// `chin_bg`: "", "fret", "metal", a bundled photo name, a data-URL photo or a raw colour (see `ChinSkin`).
+    public var chinBg = ""
+    /// `chin_stickers`: JSON array of `{e,x,y,s,r}` (see `ChinSticker`).
+    public var chinStickers = "[]"
     public var proUnlocked = false
     public var capsBar = true
     public var capsMode = "battery"
@@ -178,6 +182,8 @@ public struct BoardConfig: Equatable, Sendable {
         proUnlocked = p.bool("pro_unlocked", false)
         chinText = proUnlocked ? p.string("chin_text", "") : ""
         chinHints = p.bool("chin_hints", true)
+        chinBg = p.string("chin_bg", "")
+        chinStickers = p.string("chin_stickers", "[]")
         capsBar = p.bool("caps_bar", true)
         capsMode = p.string("caps_mode", "battery")
         capsColor = Self.color(p, "caps_color") ?? 0xFF3DA5FF
