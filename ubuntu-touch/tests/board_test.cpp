@@ -10,6 +10,8 @@
 #include <QQuickView>
 #include <QtTest>
 
+#include <functional>
+
 /// Items made by a Repeater are not QObject children, so findChild() misses them.
 static QQuickItem *findItem(QQuickItem *root, const QString &name)
 {
@@ -316,6 +318,27 @@ private slots:
             field();
             type("ok ");
             QCOMPARE(host.doc, QStringLiteral("Ok "));
+        }
+        view->resize(400, 300);
+        QTRY_COMPARE(int(board->width()), 400);
+    }
+    void labelsFitTheirKeys()
+    {
+        const std::function<void(QQuickItem *)> check = [&](QQuickItem *item) {
+            const QVariant painted = item->property("paintedWidth");
+            if (painted.isValid() && item->isVisible() && !item->property("text").toString().isEmpty()) {
+                QVERIFY2(painted.toReal() <= item->parentItem()->width() && item->property("paintedHeight").toReal() <= item->parentItem()->height(),
+                         qPrintable(item->property("text").toString() + QStringLiteral(" on ") + layer()));
+            }
+            for (QQuickItem *child : item->childItems()) check(child);
+        };
+        for (const QSize &size : {QSize(280, 210), QSize(400, 300), QSize(960, 270)}) {
+            view->resize(size);
+            QTRY_COMPARE(int(board->width()), size.width());
+            for (const char *page : {"letters", "symbols1", "symbols2", "number", "phone"}) {
+                board->setProperty("page", page);
+                check(findItem(board, "keys"));
+            }
         }
         view->resize(400, 300);
         QTRY_COMPARE(int(board->width()), 400);
