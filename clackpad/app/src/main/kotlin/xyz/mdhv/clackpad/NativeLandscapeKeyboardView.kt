@@ -213,6 +213,10 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
          *  [updateSearchLayout]'s own doc for why the token band's raw
          *  height is too tall to size a cell off directly. */
         const val SEARCH_CELL_MAX_H = 220f
+        /** The Key Height maximum before the range was widened to 0.6–2.0: at or under it the board is never height-capped. */
+        const val OLD_KEY_H_MAX = 1.5f
+        /** Above [OLD_KEY_H_MAX] the landscape board is shrunk (via the effective key height) to at most this share of the screen height. */
+        const val LAND_MAX_SCREEN_FRAC = 0.7f
         const val SEARCH_PILL_PAD_X = 28f
         const val SEARCH_PILL_RADIUS = 18f
         const val SEARCH_PILL_FONT = 36f
@@ -1246,10 +1250,22 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
 
     private fun updateGeometry(w: Int) {
         val cw = contentWidth(w)
-        geometry = LandportLayout.compute(input)
-        // No 58%-of-screen height guard here — keyboard.html's own
-        // scaleLandPort() never clamps either, it only fits the width.
+        // No screen-height guard up to the original Key Height maximum (OLD_KEY_H_MAX) — keyboard.html's own
+        // scaleLandPort() never clamps either, it only fits the width. Above it (the widened 0.6–2.0
+        // Key Height range) the board must not fill the screen: lower the effective key height until the
+        // board is at most LAND_MAX_SCREEN_FRAC of the screen height, never below the old maximum.
         scale = if (cw > 0) cw / LandportLayout.LW.toFloat() else 1f
+        geometry = LandportLayout.compute(input)
+        val maxBoardH = resources.displayMetrics.heightPixels * LAND_MAX_SCREEN_FRAC
+        if (cw > 0 && input.keyH > OLD_KEY_H_MAX && maxBoardH > 0f && geometry.kbh * scale > maxBoardH) {
+            var lo = OLD_KEY_H_MAX
+            var hi = input.keyH
+            repeat(10) {
+                val mid = (lo + hi) / 2f
+                if (LandportLayout.compute(input.copy(keyH = mid)).kbh * scale > maxBoardH) hi = mid else lo = mid
+            }
+            geometry = LandportLayout.compute(input.copy(keyH = lo))
+        }
         fretSurface.layoutStale = true
         keycapPainter.setScale(scale)
         quickLayout = geometry.quickRowRect?.let { LandportQuickRow.Layout(quickTokens.size, it.w, it.h) }

@@ -42,10 +42,19 @@ public struct BoardConfig: Equatable, Sendable {
     public var symRow = false
     public var puncRow = false
     public var chinOn = false
-    public var chinH = 64
+    /// iOS default chin height (design units on the 1637-wide canvas). Android's is 64, which is ~15 pt on a
+    /// phone; iOS needs a taller chin: it keeps the key rows clear of the system's globe/dictation bar and the
+    /// home indicator, and gives the thumb a resting strip. An explicit `chin_h` (including one restored
+    /// from an Android backup) always wins; this is only the fallback.
+    public static let defaultChinH = 120
+    public var chinH = BoardConfig.defaultChinH
     public var chinMode = "off"
     public var chinText = ""
     public var chinHints = true
+    /// `chin_bg`: "", "fret", "metal", a bundled photo name, a data-URL photo or a raw colour (see `ChinSkin`).
+    public var chinBg = ""
+    /// `chin_stickers`: JSON array of `{e,x,y,s,r}` (see `ChinSticker`).
+    public var chinStickers = "[]"
     public var proUnlocked = false
     public var capsBar = true
     public var capsMode = "battery"
@@ -168,11 +177,13 @@ public struct BoardConfig: Equatable, Sendable {
         symRow = p.bool("sym_row", false)
         puncRow = p.bool("punc_row", false)
         chinOn = p.bool("chin_on", false)
-        chinH = p.int("chin_h", 64)
+        chinH = p.int("chin_h", Self.defaultChinH)
         chinMode = Self.pick(p.string("chin_mode", "off"), Self.chinModes, "off")
         proUnlocked = p.bool("pro_unlocked", false)
         chinText = proUnlocked ? p.string("chin_text", "") : ""
         chinHints = p.bool("chin_hints", true)
+        chinBg = p.string("chin_bg", "")
+        chinStickers = p.string("chin_stickers", "[]")
         capsBar = p.bool("caps_bar", true)
         capsMode = p.string("caps_mode", "battery")
         capsColor = Self.color(p, "caps_color") ?? 0xFF3DA5FF

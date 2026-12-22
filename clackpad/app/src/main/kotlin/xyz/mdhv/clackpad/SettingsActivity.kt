@@ -1295,7 +1295,7 @@ class SettingsActivity : Activity() {
     // A step whose body is THIS sentinel renders the AI setup picker instead of
     // plain copy — same pattern as TOUR_SIZE_STEP.
     private val TOUR_AI_STEP = " ai"
-    // Keyboard size presets written to key_h (the Key Height pref, range 0.8–1.5).
+    // Keyboard size presets written to key_h (the Key Height pref, range 0.6–2.0).
     // Compact suits smaller/"dainty" thumbs; Large is easiest to hit.
     private val SIZE_OPTIONS = listOf(
         Triple("Compact", 0.9f, "for dainty fingers"),
@@ -1479,7 +1479,7 @@ class SettingsActivity : Activity() {
     }
 
     private fun buildKeys(d: Float) {
-        add(floatSlider("Key Height", "key_h", 0.8f, 1.5f, 0.05f, 1.2f, d))
+        add(floatSlider("Key Height", "key_h", 0.6f, 2.0f, 0.05f, 1.2f, d))
         // The sculpted styles (candy/jelly/holo) have no fret bars — for them the
         // meaningful control is the SPACE between the key rows instead.
         if (KbConfig.keyStyle(prefs) in KbConfig.NO_FRET_STYLES)
@@ -2828,7 +2828,7 @@ class SettingsActivity : Activity() {
                 prefs.edit().putString("chin_bg", "").apply(); notifyChanged(); reRenderSection()
             })
         }
-        add(intSlider("Chin height", "chin_h", 36, 120, 64, d))
+        add(intSlider("Chin height", "chin_h", 24, 200, 64, d))
 
         add(carSelect(getString(R.string.s_chin_display), "chin_mode", "off", listOf(
             Opt("off",getString(R.string.s_off), seg = getString(R.string.s_off)),
