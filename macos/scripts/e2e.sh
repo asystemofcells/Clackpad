@@ -24,35 +24,21 @@ say "Install, add and choose the input method, as the Turn on button does"
 [ -d build/Clackpad.app ] || { echo "FAIL  build/Clackpad.app is missing: run scripts/build.sh"; exit 1; }
 build/Clackpad.app/Contents/MacOS/Clackpad --turn-on > "$OUT/turn-on.txt" 2>/dev/null & on=$!
 sleep 6; screencapture -x "$OUT/allow.png"
-# macOS shows System Settings with a question; a person presses Allow.
-allow() { osascript <<'P'
-tell application "System Events" to tell process "System Settings"
-  set frontmost to true
-  repeat with w in windows
-    repeat with s in sheets of w
-      repeat with e in (entire contents of s)
-        try
-          if class of e is button then
-            if (name of e is "Allow") or (title of e is "Allow") then
-              click e
-              return "pressed Allow"
-            end if
-          end if
-        end try
-      end repeat
-    end repeat
-  end repeat
-  return "no Allow button"
-end tell
-P
-}
-for _ in 1 2 3 4 5; do a=$(allow 2>&1); echo "$a"; [ "$a" = "pressed Allow" ] && break; sleep 2; done
-if [ "$a" != "pressed Allow" ]; then
-  osascript -e 'tell application "System Events" to tell process "System Settings" to get {class, name, description} of (entire contents of window 1)' 2>&1 | cut -c1-3000
-fi
+# macOS opens System Settings and asks whether to allow the input method. On this throwaway machine the
+# script answers as the person would: Allow is the default button, so Return presses it.
+source Config/identifiers.conf
+for _ in $(seq 15); do
+  defaults read com.apple.HIToolbox AppleEnabledInputSources | grep -q "$CLACKPAD_MAC_INPUT_MODE_ID" && { echo "allowed"; break; }
+  osascript -e 'tell application "System Events" to tell process "System Settings"
+    set frontmost to true
+    if (count of sheets of window 1) > 0 then key code 36
+  end tell' 2>&1
+  sleep 2
+done
 sleep 2; screencapture -x "$OUT/allowed.png"
 wait $on; echo "turn-on exit: $?"; cat "$OUT/turn-on.txt"
 defaults read com.apple.HIToolbox AppleEnabledInputSources
+osascript -e 'tell application "System Events" to get {role, name} of UI elements of sheet 1 of window 1 of process "System Settings"' 2>&1 | cut -c1-600
 osascript -e 'quit app "System Settings"'
 ls "$HOME/Library/Input Methods"
 
@@ -71,7 +57,6 @@ sleep 2
 cat "$OUT/state.json"; echo
 tell text
 echo "input source seen by the app: $(state source)"
-source Config/identifiers.conf
 if [ "$(state source)" != "$CLACKPAD_MAC_INPUT_MODE_ID" ]; then
   tell "source $CLACKPAD_MAC_INPUT_MODE_ID"; sleep 1.5
   echo "chosen from the front app instead: status $(state picked), now $(state source)"
