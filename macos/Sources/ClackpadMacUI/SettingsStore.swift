@@ -44,7 +44,9 @@ public final class SettingsStore: ObservableObject {
 
     struct AppRow: Identifiable { var id: String; var name: String; var icon: NSImage }
 
-    public init(settings: MacSettings = MacSettings(Prefs.shared), stateSource: @escaping () -> InputMethod.State = { InputMethod.state }, apps: (() -> [AppRow])? = nil) {
+    public convenience init() { self.init(settings: MacSettings(Prefs.shared), stateSource: { InputMethod.state }) }
+
+    init(settings: MacSettings, stateSource: @escaping () -> InputMethod.State, apps: (() -> [AppRow])? = nil) {
         self.settings = settings
         self.stateSource = stateSource
         state = stateSource()

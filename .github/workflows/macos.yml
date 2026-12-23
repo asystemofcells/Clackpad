@@ -58,12 +58,15 @@ jobs:
           swift test 2>&1 | tee test.log | grep -E "error|warning: var|failed|passed|Executed|Compiling|Build" | grep -v "passed (" || true
           test "${PIPESTATUS[0]}" = 0
       - name: App bundles
+        if: '!cancelled()'
         working-directory: macos
         run: scripts/build.sh
       - name: End to end check host
+        if: '!cancelled()'
         working-directory: macos
         run: swift build -c release --product ClackpadE2EHost
       - name: Install the input method and type with it
+        if: '!cancelled()'
         working-directory: macos
         run: scripts/e2e.sh
       - name: Print pictures
@@ -72,4 +75,4 @@ jobs:
         run: |
           mkdir -p shots
           for f in build-pictures/*.png build/e2e/*.png; do [ -f "$f" ] || continue; sips -s format jpeg -s formatOptions 60 -Z 1100 "$f" --out "shots/$(basename "$f" .png).jpg" >/dev/null; done
-          for f in shots/*.jpg; do echo "PICTURE-BEGIN $(basename "$f")"; base64 -i "$f" -b 3000; echo "PICTURE-END"; done
+          for f in shots/*.jpg; do [ -f "$f" ] || continue; echo "PICTURE-BEGIN $(basename "$f")"; base64 -i "$f" -b 3000; echo "PICTURE-END"; done

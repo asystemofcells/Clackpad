@@ -8,10 +8,10 @@
 > `asystemofcells.com/<slug>/privacy`; use that, and if the old one was ever
 > published, redirect it.
 
-**Last updated: 22 December 2026**
+**Last updated: 23 December 2026**
 
-Clackpad is a keyboard for Android (package `xyz.mdhv.clackpad`) and for iPhone and iPad (`com.asoc.clackpad`), made by
-A System of Cells. A keyboard sees everything you type, so this policy is specific about what happens to it.
+Clackpad is a keyboard for Android (package `xyz.mdhv.clackpad`), for iPhone and iPad (`com.asoc.clackpad`) and for Mac
+(`com.asoc.clackpad.mac`), made by A System of Cells. A keyboard sees everything you type, so this policy is specific about what happens to it.
 
 ## The short version
 
@@ -104,6 +104,29 @@ app too. What differs on iOS:
 - **Voice typing** is not available inside the keyboard (iOS does not allow a keyboard to use the microphone). The app's
   Dictate screen uses Apple's speech recognition on the device.
 - **No tracking.** We do not track you across apps or websites and use no advertising identifier.
+
+## Clackpad for Mac
+
+On a Mac, Clackpad is an input method for the keyboard you already have, and an app that holds its settings. What you type,
+what stays on your device and children's privacy are as above. What differs on the Mac:
+
+- **No network at all.** Neither part makes a network connection. There is no bring-your-own AI, extension catalog, download,
+  purchase or Google library on the Mac. Links in the settings app open in your browser.
+- **What it reads.** While Clackpad is your input source, macOS hands it the keys you press in text fields. To correct a word it
+  also reads the text around the caret (up to about 200 characters), and your selection when you open the tools. This is used
+  there and then, and not kept.
+- **Passwords.** When macOS says a password is being typed, Clackpad reads nothing, learns nothing and shows nothing. In
+  terminals, code editors, password managers and remote desktops it stays out of the way unless you turn it on there.
+- **What it keeps.** Your settings, snippets, the words it should never correct, your own corrections, and the words it learned:
+  how often you used a word and which word followed it, also counted per app. Never what you wrote or when.
+- **Clipboard history is off until you turn it on.** Then the last 20 copies are kept for as long as you choose (a day unless you
+  change it). Copies that apps mark as concealed or temporary, as password managers do, are never read or kept, nor is anything
+  copied while a password is being typed. A snippet with `{clipboard}` in it reads the clipboard when you use it.
+- **Where it is.** In `Library/Application Support/Clackpad` and one preferences file in your account on this Mac. Clackpad does
+  not encrypt them; other software running in your account could read them. Removing Clackpad leaves them there: delete that
+  folder to erase them. Your own backups, such as Time Machine, may hold copies.
+- **Rewrite**, on Macs with Apple Intelligence, uses Apple's on-device model on the text you selected, when you ask.
+- **No special permissions.** Clackpad does not ask for Accessibility, Input Monitoring or Screen Recording.
 
 ## Changes
 
