@@ -109,7 +109,7 @@ struct Switch: View {
     var note: String?
     @Binding var on: Bool
     var body: some View {
-        Row(title: title, note: note) { Toggle(title, isOn: $on).toggleStyle(.switch).labelsHidden().controlSize(.small) }
+        Row(title: title, note: note) { Toggle(title, isOn: $on).toggleStyle(MetalSwitch()) }
     }
 }
 
@@ -127,7 +127,7 @@ struct Field: View {
     var submit: () -> Void = {}
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        TextField(placeholder, text: $text).textFieldStyle(.plain).font(.system(size: 13)).onSubmit(submit)
+        TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundColor(Color(\.faintInk, scheme))).textFieldStyle(.plain).font(.system(size: 13)).onSubmit(submit)
             .padding(.horizontal, 10).padding(.vertical, 7)
             .background(RoundedRectangle(cornerRadius: 8).fill(Color(\.hover, scheme)))
     }
@@ -181,10 +181,10 @@ struct SetupPage: View {
             }
             if store.state == .inUse {
                 Field(placeholder: "Try it: type teh and a space", text: $trial).padding(.top, 22)
-                HStack(spacing: 26) {
-                    hint(["⌫"], "puts your word back")
-                    hint(["⌃", "1"], "takes the first word")
-                    if store.settings.panelShortcut != .none { hint(store.settings.panelShortcut.label.map(String.init), "opens the tools") }
+                HStack(spacing: 22) {
+                    hint(["⌫"], "undoes a fix")
+                    hint(["⌃", "1"], "takes a word")
+                    if store.settings.panelShortcut != .none { hint(store.settings.panelShortcut.label.map(String.init), "opens tools") }
                 }
                 .padding(.top, 24)
             }
@@ -196,7 +196,7 @@ struct SetupPage: View {
         case .missing: return "Your keyboard, with better words."
         case .installed: return "Nearly there."
         case .added: return "Ready when you are."
-        case .inUse: return "On, in every app."
+        case .inUse: return "You're typing with it."
         }
     }
 
