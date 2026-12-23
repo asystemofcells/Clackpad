@@ -54,7 +54,7 @@ including the still-open question of which public domain serves it.
 
 One Android variant is built today, with Play Billing (Clackpad Pro) and ML Kit. A second one for F-Droid without either is a
 design only: [`docs/ARCHITECTURE_NOTES.md` §15](docs/ARCHITECTURE_NOTES.md). The iPhone and iPad app is in [`ios/`](ios/), the
-Ubuntu Touch keyboard in [`ubuntu-touch/`](ubuntu-touch/).
+Ubuntu Touch keyboard in [`ubuntu-touch/`](ubuntu-touch/), and the Mac input method in [`macos/`](macos/).
 
 ## JS logic tests (headless, no device needed)
 

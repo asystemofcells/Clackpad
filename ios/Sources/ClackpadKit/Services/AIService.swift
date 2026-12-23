@@ -2,9 +2,6 @@
 import Foundation
 import NaturalLanguage
 import ClackpadCore
-#if canImport(FoundationModels)
-import FoundationModels
-#endif
 #if canImport(Translation)
 import Translation
 #endif
@@ -62,22 +59,7 @@ public final class AIService {
 
     /// "available" | "notEnabled" | "notEligible" | "notReady" | "unsupportedOS"
     public var onDeviceModelStatus: String {
-        #if canImport(FoundationModels)
-        if #available(iOS 26.0, *) {
-            switch SystemLanguageModel.default.availability {
-            case .available: return "available"
-            case .unavailable(let reason):
-                switch reason {
-                case .appleIntelligenceNotEnabled: return "notEnabled"
-                case .deviceNotEligible: return "notEligible"
-                case .modelNotReady: return "notReady"
-                @unknown default: return "notReady"
-                }
-            @unknown default: return "notReady"
-            }
-        }
-        #endif
-        return "unsupportedOS"
+        OnDeviceModel.status
     }
 
     public var onDeviceAvailable: Bool { onDeviceModelStatus == "available" }
@@ -202,22 +184,14 @@ public final class AIService {
     // MARK: routes
 
     private func onDevice(system: String, prompt: String, temperature: Double, completion: @escaping (Result<String, Error>) -> Void) {
-        #if canImport(FoundationModels)
-        if #available(iOS 26.0, *), onDeviceAvailable {
-            Task {
-                do {
-                    let s = LanguageModelSession(instructions: system)
-                    let r = try await s.respond(to: prompt, options: GenerationOptions(temperature: temperature))
-                    let out = r.content.trimmingCharacters(in: .whitespacesAndNewlines)
-                    self.done(completion, out.isEmpty ? .failure(RemoteAIError.emptyResponse) : .success(out))
-                } catch {
-                    self.done(completion, .failure(error))
-                }
+        OnDeviceModel.respond(system: system, prompt: prompt, temperature: temperature) { r in
+            switch r {
+            case .success(let out): self.done(completion, .success(out))
+            case .failure(OnDeviceModel.Failure.unavailable): self.done(completion, .failure(AIServiceError.unavailable("model unavailable on this device")))
+            case .failure(OnDeviceModel.Failure.empty): self.done(completion, .failure(RemoteAIError.emptyResponse))
+            case .failure(let e): self.done(completion, .failure(e))
             }
-            return
         }
-        #endif
-        done(completion, .failure(AIServiceError.unavailable("model unavailable on this device")))
     }
 
     private func remote(_ cfg: ByoConfig, system: String, user: String, temperature: Double,

@@ -600,6 +600,19 @@ public final class NativeTypingEngine {
         observeRevertedWordHard(w)
     }
 
+    /// The host put a corrected word back in the document itself (macOS restores the exact text it
+    /// replaced). Learns from it exactly as `onPendingChoiceTap(keepTyped: true)` does.
+    public func learnReverted(from: String, to: String) {
+        let w = from.lowercased()
+        autocorrect.sessionNoCorrect.insert(w)
+        host.addNeverCorrectWord(w)
+        clearPendingChoice(notify: true)
+        lastAc = nil
+        epoch += 1
+        noteRevert(from, to)
+        observeRevertedWordHard(w)
+    }
+
     private func observeRevertedWordHard(_ word: String) {
         host.background { [self] in
             ensureEngine()
