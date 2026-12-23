@@ -1,153 +1,99 @@
-# Clackpad for Ubuntu Touch (UBports)
+# Clackpad for Ubuntu Touch
 
-A from-scratch Maliit input-method plugin (C++ + QML) porting Clackpad's
-**core typing** experience to Ubuntu Touch, the UBports-maintained mobile OS.
-Same scope decision as the iOS port (see `ios/README.md`): layout, autocorrect/
-suggestions, and glide/swipe typing — not Android Clackpad's floating
-overlays, visual customisation system, or on-device AI features.
+A native port (C++ and QML) of Clackpad's typing, in two forms that share one engine, one board and one folder of settings:
 
-## What this is, and what it is not
+- **The Clackpad app** (`app/`, `qml/Pad.qml`): notes to write with the Clackpad board under them, and Copy or Share to
+  take the text to any other app. This is what the click package installs, so an ordinary Ubuntu Touch phone can run it.
+- **The keyboard plugin** (`src/ClackpadPlugin.*`): the same board as a Maliit input method, for every app on the phone.
+  Ubuntu Touch loads keyboards only from a system folder that a click cannot write to, so this one is a developer
+  install on a writable system image. `docs/ubuntu-touch/ROUTES.md` has the details.
 
-- IS: a native (C++/QML) Maliit input-method **plugin** plus a QML keyboard surface and a plain-JS
-  typing core, covering Clackpad's **core typing** only (QWERTY, two symbols pages, numeric pad,
-  autocorrect/casing/contractions/curated typo map, prefix suggestions, simple glide). A
-  from-scratch re-implementation that mirrors the Kotlin and Swift cores; it does not host
-  `keyboard.html`.
-- IS NOT: "the Android app on Ubuntu Touch". No overlays, themes, layers, Studio import, learned
-  words, next-word prediction.
-- IS NOT (yet) an installable keyboard. Whether Lomiri's `maliit-server` ever loads a plugin
-  that arrives inside a click is **unproven and probably false**; see `docs/ubuntu-touch/ROUTES.md`
-  for the three delivery routes and which are realistic. No device has run any of this.
+Neither has run on an Ubuntu Touch device yet. `docs/ubuntu-touch/OWNER_VERIFY.md` is the list to go through on one.
 
-## Evidence (2026-11-17)
+## What it does
 
-BUILT-HERE (Ubuntu 24.04 container, Qt 5.15.13, maliit-framework-dev 2.3.0 from apt):
-- `cd ubuntu-touch && node --test tests/core.test.js`: 24 tests pass. Loads the shipped
-  `qml/core/*.js` unmodified through a `.import`/`.pragma` emulating loader. Includes byte-parity of
-  the bundled data with the Android assets and table parity with the Swift core.
-- `cmake -S . -B build -DCLACKPAD_BUILD_TESTS=ON && cmake --build build && ctest --test-dir build`
-  (with `QT_QPA_PLATFORM=offscreen`): the Maliit plugin **compiles and links against the real
-  Maliit 2.3.0 headers**, `QPluginLoader` loads it and sees `Maliit::Plugins::InputMethodPlugin`
-  (IID `org.maliit.plugins.InputMethodPlugin/1.1`); the real `KeyboardView.qml` loads and, driven
-  through its own handlers against a fake input context, produces `cant ` -> `can’t `,
-  `teh ` -> `the `, `actaully ` -> `actually `, leaves `hello ` alone, deletes, sends Return as a key
-  event, and switches to the numeric layer. 2/2 ctest tests pass.
-- `qmllint` (Qt 5.15) clean on all QML and JS.
-- `clickable` 8.10.0 parses `clickable.yaml` (it rejected the previous file's keys).
+Typing, in both:
 
-Bugs the real headers/runtime found in the earlier from-memory code (all fixed):
-1. Plugin API was wrong: the real interface is `Maliit::Plugins::InputMethodPlugin` with
-   `createInputMethod(host)`/`supportedStates()`; `MAbstractInputMethod` takes only a host;
-   `contentType(bool &valid)`; windows must be registered via `registerWindow`; the pkg-config
-   module is `maliit-plugins`, not `maliit-plugins-2`.
-2. `import "core/KeyboardLayout.js" as Layout` collided with the `Layout.*` attached properties:
-   `KeyboardView.qml` did not load at all.
-3. A root `property var inputContext` shadowed the context property of the same name, so every key
-   would have typed nothing.
-4. Data sync: casing table and curated typo map (`extraTypos`) were missing/stale; now synced.
+- Letters, two symbol pages, number and phone pads; the pad follows the field, and email and URL fields get `@` and `/`.
+- Corrections when a word is closed: apostrophes with context, a typo list, acronyms and names, and the noisy-channel
+  corrector from the Android app. Backspace straight after a correction, or the quoted chip, puts the typed word back
+  and stops correcting it from then on.
+- Suggestions and next words from the bundled n-gram model; capitals at the start of a sentence; full stop on double space.
+- Learned words, by Android's rules: a word outside the dictionary is learned the third time it is typed, then suggested,
+  glided and left alone; phrases typed three times are suggested as a whole. Nothing is learned from passwords or fields
+  that ask for no suggestions, and, stricter than Android, nothing from email and URL fields.
+- Glide typing with other candidates in the strip; Backspace takes the whole glided word back.
+- Caps lock (double tap), Backspace repeat, accents and digits on held keys, caret movement by sliding on the space bar,
+  overlapping thumbs.
+- Password fields get no suggestions and no corrections, and nothing typed there is remembered.
 
-CODE-ONLY: installation/loading inside Lomiri, touch behaviour, sizing/insets, `registerWindow`
-position semantics, the `maliit` click hook in `manifest.json.in` (no evidence such a hook exists).
-CI-LANE-WRITTEN: `.github/workflows/ubuntu-touch.yml` (never run; the Clickable container build is
-the unproven step). NEEDS-DEVICE-VALIDATION: everything a user would feel. Owner steps:
-`docs/ubuntu-touch/OWNER_VERIFY.md`.
+Behind the button at the end of the strip, in both:
 
-Qt note: Qt 5.15 only warns on `XMLHttpRequest` GET of a `file://` URL (`KeyboardView.qml` reads its
-data that way); a later Qt disables it unless `QML_XHR_ALLOW_FILE_READ=1`. UT 20.04 is Qt 5.12/5.15
-so this should work, but it is the first thing to check on a Qt6 (24.04-2.x) image.
+- An emoji pad with the recently used first.
+- Snippets: a shortcut and a space, or a tap, types a text, with `{date}`, `{time}`, `{clipboard}` and `{cursor}`.
+- Clipboard history, off until it is switched on: 20 texts for a day, longer when pinned. What looks like a card number,
+  a code or a token is hidden until tapped. It only sees the clipboard while Clackpad is in front (see ROUTES.md).
+- Settings: five looks (Classic, Ortho, Fast and Vintage, and the light Chalk), key height, corrections, suggestions,
+  learning, vibration, clipboard history, and the learned words, each of which can be forgotten.
 
-### Ported from the Android app's round-11 on-device feedback
+The app alone has any number of notes, deleting with Undo, sharing as text or as a file through the Content Hub, and
+making and changing snippets. A keyboard that is plugged in types into it too.
 
-Two Android bug fixes turned out to be the same architectural bug class this
-port's `TypingEngine`/host-boundary code shares, so both were ported here:
+Nothing leaves the device: neither part has any network code, and the app's confinement does not allow it.
 
-- **Caret-move corruption** ("wI'll" instead of "will" after tapping
-  elsewhere mid-word): `KeyboardView.qml` now resets the typing engine's
-  in-progress word whenever `ClackpadPlugin.cpp`'s `update()` (Maliit's
-  general input-context-changed notification) fires for a reason other than
-  this view's own `inputContext` calls — tracked via a `selfEditDepth`
-  counter, mirroring the iOS port's identical fix. See
-  `onHostContentChanged()`'s own doc comment for the honest caveat: it's not
-  confirmed that Maliit's `update()` actually fires for a plain caret move
-  specifically, only that it's documented to fire on input-context state
-  changes generally.
-- **Enter/action key unreliable** (Android's version: failing silently in
-  apps like Snapchat, because `performEditorAction()` depends on the host
-  app implementing its own listener): `InputContextBridge::sendReturnKey()`
-  sends a real `Qt::Key_Return` key event instead of committing a `"\n"`
-  string — the same fix idea as Android's move to a raw `KEYCODE_ENTER`
-  fallback, applied here as the primary path rather than a fallback, since a
-  committed newline character and an actual Return keypress can mean very
-  different things to a host app's own text-entry widget.
+## What it does not have
 
-## Scope: core typing only
-
-Same feature set as `ios/README.md` describes for the iOS port: standard
-QWERTY + two symbols pages + a numeric keypad (auto-selected via
-`MAbstractInputMethodHost::contentType()`), the shared autocorrect/casing/
-contraction logic, prefix-based suggestions over the bundled ~119k-word
-dictionary, and a simple v1 glide-typing decoder. See that file for the full
-list of what's deliberately out of scope for this pass.
-
-## Why a fresh QML/C++ port rather than reusing `keyboard.html`'s JS
-
-Android Clackpad's original engine (`keyboard.html`, still referenced
-throughout the Kotlin `Autocorrect`/`CasingRules` classes as "the source of
-truth") is itself plain JavaScript — in principle the closest thing to a
-direct reuse target Ubuntu Touch has, since QML also runs JS. This port does
-**not** load that file directly: `keyboard.html`'s JS is written against
-browser/WebView globals (DOM, `localStorage`, its own async dictionary
-fetch/cache layer) that don't exist in a QML `.pragma library` script, and it
-implements the FULL Android feature set (every customisation option in
-`KbConfig`), not the "core typing" scope this pass targets. `qml/core/*.js`
-is instead a clean re-implementation of just the algorithmic pieces, kept
-behaviourally identical to the Kotlin/Swift ports of that same logic (see
-each `.js` file's own header comment for which Kotlin file it mirrors).
-
-## QML/C++ boundary
-
-`KeyboardView.qml` expects two things set on its root context before it
-loads (both done in `ClackpadPlugin.cpp::ensureViewCreated`) as QML *context properties* (never declare a same-named
-root property in QML; it shadows them):
-
-- `inputContext` — an `InputContextBridge` instance exposing
-  `sendCommitString(text)` and `deleteBackward(count)`, both forwarding to
-  the real `MAbstractInputMethodHost`.
-- `clackpadDataDir` — the installed path to `dict_full_en.txt`/`casing_en.txt`
-  (baked in from `CLACKPAD_DATA_DIR` at C++ build time; QML reads it via
-  `file://` + `XMLHttpRequest`, the standard synchronous-read pattern for a
-  bundled resource in QML).
-
-`ClackpadInputMethod::update()` and `handleClientChange()` call the QML root object's
-`applyKeyboardType(type)` function (0/1/2 for text/number/phone) whenever
-Maliit reports the focused field's content type changed.
+From the Android app: layers, custom keymaps and Clackpad Studio profiles, other key shapes and colours, GIFs and
+stickers, voice, on-device AI, extensions, a second language, languages other than English, emoji search, macros,
+auto-pairing brackets, the inline calculator, and Pro. The looks do not follow the system's light or dark setting.
 
 ## Layout
 
 ```
-ubuntu-touch/
-  CMakeLists.txt              # builds the Maliit plugin shared library
-  clickable.yaml               # `clickable` tool build config
-  manifest.json.in             # click package manifest
-  src/
-    ClackpadPlugin.h/.cpp       # MAbstractInputMethodPlugin + MAbstractInputMethod
-    InputContextBridge.h/.cpp   # QML-facing wrapper over MAbstractInputMethodHost
-    clackpad-maliit-plugin.json # Qt plugin metadata (Q_PLUGIN_METADATA FILE)
-  tests/
-    core.test.js, load-core.js  # node tests of qml/core (24)
-    qml_smoke.cpp, plugin_load.cpp  # Qt tests, built with -DCLACKPAD_BUILD_TESTS=ON
-  qml/
-    KeyboardView.qml            # the keyboard surface
-    KeyButton.qml                # one key cap
-    core/                        # platform-agnostic logic (mirrors ios/Sources/ClackpadCore)
-      Autocorrect.js
-      CasingRules.js
-      ContractionRules.js
-      Suggest.js
-      KeyboardLayout.js
-      TypingEngine.js
-      GlideDecoder.js
-  data/
-    dict_full_en.txt             # same bundled asset as Android/iOS
-    casing_en.txt
+core/      the typing engine: C++14, no Qt. Ports of Android's Autocorrect, ContractionPolicy, CasingRules, NgramModel,
+           GlideDecoder, NativeVernacular (LearnedWords), snippets, clip history and the core of NativeTypingEngine
+src/       KeyboardEngine (the engine as QML sees it), UserData (settings and memory, and their files), BoardArt (paints
+           the looks), Haptics, and the Maliit plugin
+qml/       KeyboardView (the board and its panels), KeyButton (one drawn key), Pad (the app), the lists both use, and
+           core/ (which key goes where, the colours of the looks, the emoji)
+app/       the app's main program, its notes and clipboard, and the click's manifest, desktop and confinement files
+data/      word list, n-gram model, casing, typo, chat and loan-word lists: byte for byte the Android assets
+tests/     see below
 ```
+
+The host puts a `KeyboardEngine` on the QML context as `clackpadEngine` and a `UserData` as `clackpadUser`. The engine
+keeps its own copy of the text before the caret and works on that, because Maliit reports the field's text late; it takes
+over the real text once typing pauses. The word lists load on a worker thread, and keys type plainly until they are in.
+
+Settings, learned words, snippets and clips are in `~/.config/clackpad.mdhv/`, notes in `~/.local/share/clackpad.mdhv/notes/`.
+
+## Build and test
+
+```
+# the engine alone, no Qt needed
+cmake -S . -B build-core -DCLACKPAD_CORE_ONLY=ON -DCLACKPAD_BUILD_TESTS=ON && cmake --build build-core && ctest --test-dir build-core
+node --test tests/core.test.js
+
+# everything (Qt 5.12 or later, maliit-framework-dev)
+cmake -S . -B build -DCLACKPAD_BUILD_TESTS=ON && cmake --build build && ctest --test-dir build
+QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software build/tests/shots pictures   # every page and look, as JPEG files
+
+# the click, in Clickable's container
+clickable build --arch arm64
+```
+
+`.github/workflows/ubuntu-touch.yml` runs all of it on every pull request that touches this folder, the Qt tests twice: on
+Qt 5.15 and in the Ubuntu Touch 20.04 container on Qt 5.12, which is what phones have. Started by hand, it also keeps the
+pictures.
+
+| Test | What it proves |
+|---|---|
+| `core_lexicon_test`, `core_engine_test`, `core_memory_test` | The engine gives the same answers as the Android and iOS suites, on the shipped word lists; what is learned, expanded and kept, and what never is |
+| `core.test.js` | No layer is a dead end, keys fill the board without overlapping, the looks are readable, shared data and tables have not drifted |
+| `board_test` | Key presses, touches, glides, holds and every panel on the real board reach a pretend text field as they should; settings hold at once and after a restart |
+| `pad_test` | The app: typing, caret, selection, notes, copy, paste, snippets, settings, saving and reopening; in the container also that the Content Hub's list of apps opens |
+| `haptics_test` | The buzz reaches a pretend vibration service, and the switch goes back when nobody answers |
+| `plugin_test` | The built plugin loads, registers its window, types through a pretend Maliit server and uses the app's settings |
+| click job | The arm64 click builds in the Ubuntu Touch 20.04 container, holds every file it needs and passes the OpenStore's review apart from the maintainer |
+
+None of these involves Lomiri, a real maliit-server, a touch screen or another app taking what is shared.

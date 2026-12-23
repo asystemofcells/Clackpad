@@ -1,0 +1,15 @@
+{
+    "name": "clackpad.mdhv",
+    "version": "@PROJECT_VERSION@",
+    "title": "Clackpad",
+    "description": "Pages to write on with the Clackpad board: glide typing, corrections, next-word suggestions, emoji and snippets, all on the device.",
+    "framework": "ubuntu-sdk-20.04",
+    "architecture": "$ENV{CLICK_ARCH}",
+    "maintainer": "Clackpad",
+    "hooks": {
+        "clackpad": {
+            "apparmor": "clackpad.apparmor",
+            "desktop": "clackpad.desktop"
+        }
+    }
+}

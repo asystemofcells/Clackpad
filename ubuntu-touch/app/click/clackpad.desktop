@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Clackpad
+Comment=Write with the Clackpad board
+Exec=clackpad
+Icon=assets/clackpad.png
+Terminal=false
+Type=Application
+X-Lomiri-Touch=true
+X-Ubuntu-Touch=true

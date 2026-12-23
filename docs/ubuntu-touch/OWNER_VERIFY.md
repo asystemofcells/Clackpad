@@ -1,33 +1,36 @@
-# Ubuntu Touch owner checklist (nothing here has been run)
+# Ubuntu Touch: what to check on a device
 
-Everything below is NEEDS-DEVICE-VALIDATION unless stated. Record results here with the UT version
-(20.04 / 24.04-2.x), device model and date. No UT device is on record (OQ-1).
+Nothing here has been done yet. Note the device, the Ubuntu Touch version and the date beside each result.
 
-## Before any device
-1. Run `.github/workflows/ubuntu-touch.yml` (workflow_dispatch). `core` and `qt-build` repeat commands
-   that passed in the authoring container; `click` (Clickable in Docker) has never run. Paste any
-   failure verbatim into a new issue.
-2. Pick the target framework. `clickable.yaml`/`manifest.json.in` say `ubuntu-sdk-20.04` (Qt 5). If you
-   are on 24.04-2.x (Qt 6) the C++ and QML need a port; say so before spending device time.
+## Get the files
 
-## On a device with a writable rootfs (route A in docs/ubuntu-touch/ROUTES.md)
-3. Build the arm64 click from CI, extract `lib/<triplet>/maliit/plugins/libclackpad-maliit-plugin.so`,
-   `share/clackpad/qml`, `share/clackpad/data`.
-4. Remount rw, copy to the system paths, restart `maliit-server`. Does the plugin load? Capture
-   `journalctl`/maliit-server logs verbatim. If it is rejected, route A is dead on this release.
-5. Can the plugin be selected as the active keyboard? How (Settings > Language & Text?) Note exact steps.
-6. If it shows: type in the browser and a native app. Check key size on your screen, that the surface
-   reserves its area (apps are not covered/shoved wrongly), and that `registerWindow` position is right.
-7. Autocorrect: `teh ` -> `the `, `cant ` -> `can’t `, `actaully ` -> `actually `; `lol ` untouched.
-   Double space -> `. `. Suggestion strip; glide. Numeric pad in a number/phone field.
-8. Return key: sends in a chat field and a search field. Caret move mid-word, then type: no `wI'll`-style corruption
-   (Maliit `update()` may not fire on a plain caret move; this is the unverified assumption in KeyboardView.qml).
-   Opposite risk: if `update()` fires asynchronously AFTER our own commit (outside the `selfEdit` bracket),
-   word tracking resets on every keystroke and autocorrect never triggers. If step 7 shows no corrections, suspect this first.
-9. `file://` XHR read of the dictionary works on the device's Qt (else set `QML_XHR_ALLOW_FILE_READ=1`
-   or move reading into C++).
+1. GitHub > Actions > Ubuntu Touch > Run workflow, then download `clackpad-ubuntu-touch-arm64-unsigned`. It holds the
+   `.click` and `clackpad-maliit-plugin-arm64.tar.gz`. Both are for the 20.04 framework (Qt 5).
 
-## Accounts / decisions (owner)
-- NAMES.md row for the click name (plan rule R11); current `clackpad.mdhv` is a placeholder.
-- LICENSE (none in repo) before any OpenStore listing; OpenStore account; unconfined-click approval if route C.
-- Decide whether to pursue route B (upstream layout) or C (Fcitx5) after step 4's result.
+## The app
+
+2. Install the click (`clickable install`, or open it on the phone with UT Tweak Tool) and start Clackpad. The stock
+   keyboard never comes up over it.
+3. Type `so teh cat `: it becomes `So the cat `. Backspace straight after a correction puts the typed word back.
+4. Glide a few words, hold `e`, slide on the space bar, type fast with two thumbs. Nothing should be lost or doubled.
+5. Type a word of your own three times: it is suggested after that. Settings > Learned words forgets it.
+6. Try each look and key height, turn the phone, and switch on "Vibrate on key press": it buzzes at once, or the switch
+   goes back and says that the device did not allow it.
+7. The button at the end of the strip: the emoji all show, in colour, and a snippet made in Settings types itself.
+8. Switch on the clipboard history, copy in another app and come back: that text is in the list.
+9. Copy, then paste into another app. Share as text and Save as a file each list apps, and the one picked gets the text.
+10. Write two notes, delete one, Undo. Close Clackpad and open it again: it opens on the same note.
+
+## The keyboard (writable system image only; an update removes it)
+
+11. Make the system writable, then `sudo tar -C / -xzf clackpad-maliit-plugin-arm64.tar.gz` and restart `maliit-server`.
+    If it refuses the plugin, keep its log word for word: that decides whether this route works at all.
+12. If it can be chosen as the keyboard, type in the browser and in a chat app: the app is not covered, corrections work,
+    Return sends, a password field shows no suggestions, a number field gets the number pad, and the look and snippets are
+    those set in the app.
+
+## Before OpenStore
+
+13. The click is named `clackpad.mdhv`. A name cannot be changed once it is published, so confirm it first.
+14. The manifest's maintainer (`ubuntu-touch/app/click/manifest.json.in`) needs a contact address, `Name <address>`: the
+    one thing OpenStore's own check still reports. The listing also needs a licence. Both are left for the owner.
