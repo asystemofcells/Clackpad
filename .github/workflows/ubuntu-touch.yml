@@ -71,7 +71,7 @@ jobs:
       - name: Build
         run: |
           cmake -S ubuntu-touch -B build -DCLACKPAD_BUILD_TESTS=ON
-          cmake --build build -j4 -- -k
+          cmake --build build -j4
       - name: Tests (keys pressed on the real board, the app's page, the plugin against a pretend server)
         env:
           XDG_RUNTIME_DIR: /tmp
@@ -81,7 +81,9 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
           QT_QUICK_BACKEND: software
-        run: build/tests/shots pictures
+        run: |
+          sudo apt-get install -y --no-install-recommends fonts-ubuntu || true   # the phone's font, where the mirror has it
+          build/tests/shots pictures
       - name: Keep the pictures
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -89,17 +91,6 @@ jobs:
           name: clackpad-ubuntu-touch-pictures
           path: pictures
           retention-days: 14
-      # TEMPORARY, for looking at the pictures while this is being built.
-      - name: DEBUG pictures in the log
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-        env:
-          QT_QPA_PLATFORM: offscreen
-          QT_QUICK_BACKEND: software
-        run: |
-          sudo apt-get install -y --no-install-recommends fonts-ubuntu || true
-          build/tests/shots pictures
-          ls -la pictures
-          for f in pictures/*.jpg; do echo "BEGIN-SHOT $(basename "$f")"; base64 -w 8000 "$f"; echo "END-SHOT"; done
       - name: The app starts from its installed layout
         env:
           QT_QPA_PLATFORM: offscreen
@@ -130,9 +121,8 @@ jobs:
           printf '%s\n' 'set -e' \
             'ls -d /usr/lib/*/qt5/qml/Lomiri/Content && hub=ON || hub=OFF' \
             'cmake -S . -B build-tests -DCLACKPAD_BUILD_TESTS=ON -DCLACKPAD_TEST_CONTENT_HUB=$hub' \
-            'cmake --build build-tests -j4 -- -k' \
-            '(cd build-tests && XDG_RUNTIME_DIR=/tmp ctest --output-on-failure)' \
-            'XDG_RUNTIME_DIR=/tmp QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software build-tests/tests/shots pictures; for f in pictures/*.jpg; do echo "BEGIN-SHOT ut-$(basename $f)"; base64 -w 8000 $f; echo END-SHOT; done' > in-container.sh
+            'cmake --build build-tests -j4' \
+            '(cd build-tests && XDG_RUNTIME_DIR=/tmp ctest --output-on-failure)' > in-container.sh
           clickable run --arch amd64 "bash in-container.sh"
 
   click:

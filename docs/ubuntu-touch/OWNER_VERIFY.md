@@ -16,7 +16,7 @@ Nothing here has been done yet. Note the device, the Ubuntu Touch version and th
 5. Type a word of your own three times: it is suggested after that. Settings > Learned words forgets it.
 6. Try each look and key height, turn the phone, and switch on "Vibrate on key press": it buzzes at once, or the switch
    goes back and says that the device did not allow it.
-7. The button at the end of the strip: emoji are in colour, and a snippet made in Settings types itself.
+7. The button at the end of the strip: the emoji all show, in colour, and a snippet made in Settings types itself.
 8. Switch on the clipboard history, copy in another app and come back: that text is in the list.
 9. Copy, then paste into another app. Share as text and Save as a file each list apps, and the one picked gets the text.
 10. Write two notes, delete one, Undo. Close Clackpad and open it again: it opens on the same note.
