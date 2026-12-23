@@ -22,7 +22,38 @@ fresh() { tell clear; tell "$1"; }
 
 say "Install, add and choose the input method, as the Turn on button does"
 [ -d build/Clackpad.app ] || { echo "FAIL  build/Clackpad.app is missing: run scripts/build.sh"; exit 1; }
-build/Clackpad.app/Contents/MacOS/Clackpad --turn-on; echo "turn-on exit: $?"
+build/Clackpad.app/Contents/MacOS/Clackpad --turn-on > "$OUT/turn-on.txt" 2>/dev/null & on=$!
+sleep 6; screencapture -x "$OUT/allow.png"
+# macOS shows System Settings with a question; a person presses Allow.
+allow() { osascript <<'P'
+tell application "System Events" to tell process "System Settings"
+  set frontmost to true
+  repeat with w in windows
+    repeat with s in sheets of w
+      repeat with e in (entire contents of s)
+        try
+          if class of e is button then
+            if (name of e is "Allow") or (title of e is "Allow") then
+              click e
+              return "pressed Allow"
+            end if
+          end if
+        end try
+      end repeat
+    end repeat
+  end repeat
+  return "no Allow button"
+end tell
+P
+}
+for _ in 1 2 3 4 5; do a=$(allow 2>&1); echo "$a"; [ "$a" = "pressed Allow" ] && break; sleep 2; done
+if [ "$a" != "pressed Allow" ]; then
+  osascript -e 'tell application "System Events" to tell process "System Settings" to get {class, name, description} of (entire contents of window 1)' 2>&1 | cut -c1-3000
+fi
+sleep 2; screencapture -x "$OUT/allowed.png"
+wait $on; echo "turn-on exit: $?"; cat "$OUT/turn-on.txt"
+defaults read com.apple.HIToolbox AppleEnabledInputSources
+osascript -e 'quit app "System Settings"'
 ls "$HOME/Library/Input Methods"
 
 say "Start a plain text app"

@@ -168,13 +168,13 @@ struct SetupPage: View {
             .padding(.bottom, 34)
 
             step(1, "Put Clackpad on this Mac", done: store.state >= .installed, now: store.state == .missing, "Turn on") { store.turnOn() }
-            step(2, "Add it to your input sources", done: store.state >= .added, now: store.state == .installed, "Add") { store.add() }
+            step(2, "Allow it in System Settings", done: store.state >= .added, now: store.state == .installed, "Ask again") { store.add() }
             step(3, "Type with it", done: store.state == .inUse, now: store.state == .added, "Use it now") { store.use() }
 
             if let p = store.problem { Text(p).font(.system(size: 12.5)).foregroundStyle(.red).padding(.top, 10) }
             if store.state == .installed {
                 HStack(spacing: 14) {
-                    Text("Keyboard  ›  Input Sources  ›  Edit  ›  +  ›  English  ›  Clackpad").font(.system(size: 12)).foregroundStyle(Color(\.faintInk, scheme))
+                    Text("Or add it yourself: Input Sources  ›  Edit  ›  +  ›  English  ›  Clackpad").font(.system(size: 12)).foregroundStyle(Color(\.faintInk, scheme))
                     Button("Open Keyboard Settings") { InputMethod.openKeyboardSettings() }.buttonStyle(.link).font(.system(size: 12))
                 }
                 .padding(.top, 10)
@@ -194,7 +194,7 @@ struct SetupPage: View {
     private var headline: String {
         switch store.state {
         case .missing: return "Your keyboard, with better words."
-        case .installed: return "Nearly there."
+        case .installed: return "macOS is asking about a new input method."
         case .added: return "Ready when you are."
         case .inUse: return "You're typing with it."
         }

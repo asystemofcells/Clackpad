@@ -32,7 +32,7 @@ public enum InputMethod {
     public static var state: State {
         guard let have = version(installedURL) else { return .missing }
         if let e = embeddedURL, version(e) != have { return .missing }
-        guard let mode = source(Identifiers.inputMode), flag(mode, kTISPropertyInputSourceIsEnabled) else { return .installed }
+        guard let mode = source(Identifiers.inputMode), flag(mode, kTISPropertyInputSourceIsEnabled), isListed else { return .installed }
         return flag(mode, kTISPropertyInputSourceIsSelected) ? .inUse : .added
     }
 
@@ -61,11 +61,18 @@ public enum InputMethod {
         if status != noErr { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
     }
 
-    /// Adds Clackpad to the list of input sources. macOS may leave this to the person instead.
-    @discardableResult
-    public static func add() -> Bool {
+    /// Asks macOS to add Clackpad to the input sources. macOS opens System Settings and asks the person to
+    /// allow it, so this only starts things: `state` says when it has happened.
+    public static func add() {
         for id in [Identifiers.input, Identifiers.inputMode] { if let s = source(id) { TISEnableInputSource(s) } }
-        return state >= .added
+    }
+
+    /// The list macOS keeps. Asked right after `add`, the text services call the source enabled before the person has allowed it.
+    private static var isListed: Bool {
+        let hi = "com.apple.HIToolbox" as CFString
+        CFPreferencesAppSynchronize(hi)
+        guard let all = CFPreferencesCopyAppValue("AppleEnabledInputSources" as CFString, hi) as? [[String: Any]] else { return true }
+        return all.contains { $0["Bundle ID"] as? String == Identifiers.input && $0["Input Mode"] as? String == Identifiers.inputMode }
     }
 
     @discardableResult
@@ -74,11 +81,15 @@ public enum InputMethod {
         return TISSelectInputSource(s) == noErr
     }
 
-    /// Chooses Clackpad, trying again for a few seconds: macOS needs a moment after a source is added.
-    public static func selectSoon(tries: Int = 12, then done: @escaping (Bool) -> Void = { _ in }) {
-        select()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-            if state == .inUse || tries <= 1 { done(state == .inUse) } else { selectSoon(tries: tries - 1, then: done) }
+    private static var waiting: Timer?
+    /// Chooses Clackpad as soon as it is in the list, for as long as `seconds`.
+    public static func selectWhenAllowed(within seconds: TimeInterval, then done: @escaping (Bool) -> Void = { _ in }) {
+        waiting?.invalidate()
+        let end = Date().addingTimeInterval(seconds)
+        waiting = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { t in
+            let now = state
+            if now == .added { select() }
+            if now == .inUse || Date() > end { t.invalidate(); done(now == .inUse) }
         }
     }
 

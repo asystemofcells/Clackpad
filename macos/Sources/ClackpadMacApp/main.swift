@@ -6,7 +6,7 @@ if CommandLine.arguments.contains("--turn-on") {
     Shared.start()
     do { try InputMethod.install() } catch { print("install failed: \(error)"); exit(1) }
     InputMethod.add()
-    InputMethod.selectSoon { inUse in
+    InputMethod.selectWhenAllowed(within: 90) { inUse in
         print("\(InputMethod.state)\n\(InputMethod.report)")
         exit(inUse ? 0 : 2)
     }
