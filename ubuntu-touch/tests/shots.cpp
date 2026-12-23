@@ -49,7 +49,7 @@ QImage shoot(const Scene &scene, const QSize &size)
     for (const char *e : {"\xF0\x9F\x99\x8F", "\xF0\x9F\x8E\x82", "\xF0\x9F\x98\x82", "\xF0\x9F\x91\x8D"}) app.user.addRecentEmoji(QString::fromUtf8(e));
     scene.setUp(app);
     QTest::qWait(350);
-    return app.view.grabWindow();
+    return picture(app.view);
 }
 
 void sheetOf(const QString &file, const QSize &size, const QVector<Scene> &scenes, int columns)

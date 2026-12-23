@@ -437,18 +437,18 @@ private slots:
     }
     void theLookChangesTheBoard()
     {
-        const QImage dark = view->grabWindow();
+        const QImage dark = picture(*view);
+        QCOMPARE(dark.size(), view->size());
         for (const char *look : {"ortho", "fast", "vintage", "chalk"}) {
             user.setLook(look);
-            const QImage now = view->grabWindow();
-            QVERIFY2(now != dark, look);
+            QVERIFY2(picture(*view) != dark, look);
             field();
             type("ok ");
             QCOMPARE(host.doc, QStringLiteral("Ok "));
         }
         user.setLook("classic");
         field();
-        QCOMPARE(view->grabWindow(), dark);
+        QTRY_COMPARE(picture(*view), dark);
     }
     void emojiArePutAndRemembered()
     {

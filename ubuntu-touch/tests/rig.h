@@ -7,6 +7,7 @@
 
 #include <QQmlContext>
 #include <QQuickItem>
+#include <QQuickItemGrabResult>
 #include <QQuickView>
 #include <QtTest>
 
@@ -17,6 +18,14 @@ inline QQuickItem *findItem(QQuickItem *root, const QString &name)
     for (QQuickItem *child : root->childItems())
         if (QQuickItem *found = findItem(child, name)) return found;
     return nullptr;
+}
+
+/// What the window shows. QQuickWindow::grabWindow() has nothing to give on the offscreen platform.
+inline QImage picture(QQuickView &view)
+{
+    const auto grab = view.rootObject()->grabToImage();
+    if (!grab || !QTest::qWaitFor([&grab] { return !grab->image().isNull(); }, 5000)) return QImage();
+    return grab->image();
 }
 
 /// The Clackpad app as main.cpp puts it together, with its files in `folder`.

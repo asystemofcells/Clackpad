@@ -45,7 +45,8 @@ public:
     bool hiddenText(bool &valid) override { valid = true; return hidden; }
     QString selection(bool &valid) override { valid = false; return QString(); }
     void registerWindow(QWindow *w, Maliit::Position) override { window = w; }
-    QVariant inputMethodQuery(Qt::InputMethodQuery, const QVariant &) const override { return QVariant(); }
+    // Not in the older maliit-framework of Ubuntu Touch, so not marked as an override.
+    virtual QVariant inputMethodQuery(Qt::InputMethodQuery, const QVariant &) const { return QVariant(); }
 
     void sendPreeditString(const QString &, const QList<Maliit::PreeditTextFormat> &, int, int, int) override {}
     void sendCommitString(const QString &s, int, int, int) override { text += s; }

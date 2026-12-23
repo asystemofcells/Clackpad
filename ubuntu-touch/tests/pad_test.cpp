@@ -201,7 +201,7 @@ private slots:
         QCOMPARE(app.sheet(), QStringLiteral("share"));
         QVERIFY(app.item("peers"));
 #else
-        if (app.sheet() != QStringLiteral("share")) QVERIFY(app.item("toast")->isVisible());
+        if (app.sheet() != QStringLiteral("share")) QTRY_VERIFY(app.item("toast")->isVisible());
 #endif
         QCOMPARE(app.text(), QStringLiteral("Hello"));
     }
