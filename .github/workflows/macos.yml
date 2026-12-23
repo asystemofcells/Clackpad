@@ -1,0 +1,41 @@
+name: macOS
+
+# Clackpad for macOS: an input method and the app that turns it on and holds its settings (macos/).
+# Hosted runners: the repository is public. Nothing is signed for distribution and no secret is read:
+# the disk image is ad-hoc signed only, which macOS needs to run it at all, and is labelled unsigned.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "macos/**"
+      - "ios/Sources/**"
+      - "clackpad/app/src/main/assets/**"
+      - ".github/workflows/macos.yml"
+  pull_request:
+    paths:
+      - "macos/**"
+      - "ios/Sources/**"
+      - "clackpad/app/src/main/assets/**"
+      - ".github/workflows/macos.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  logic-linux:
+    name: Input method logic (Linux, Swift 6.0.3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: swift:6.0.3-noble
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: swift test
+        working-directory: macos
+        run: swift test --disable-sandbox
