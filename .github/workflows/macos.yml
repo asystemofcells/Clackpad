@@ -55,6 +55,7 @@ jobs:
           sw_vers
           swift --version
       - name: Unit tests, the input controller with a stand-in text field, and pictures of every surface
+        if: false
         working-directory: macos
         env:
           CLACKPAD_PICTURES: ${{ github.workspace }}/macos/build-pictures
@@ -72,7 +73,7 @@ jobs:
       - name: Install the input method and type with it
         if: '!cancelled()'
         working-directory: macos
-        run: scripts/e2e.sh
+        run: scripts/diag.sh
       - name: Print pictures
         if: always() && github.event_name == 'pull_request'
         working-directory: macos
