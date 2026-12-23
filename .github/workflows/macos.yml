@@ -41,8 +41,12 @@ jobs:
         run: swift test --disable-sandbox
 
   mac:
-    name: Build, tests, end to end (macOS, unsigned)
-    runs-on: macos-latest
+    name: Build, tests, end to end (macOS, unsigned) ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
