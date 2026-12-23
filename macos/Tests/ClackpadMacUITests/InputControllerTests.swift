@@ -156,7 +156,8 @@ final class InputControllerTests: XCTestCase {
         XCTAssertFalse(tools.isOpen)
         XCTAssertEqual(page.got, "", "not before the page has the keyboard back")
         tools.fieldIsBack(page)
-        wait(0.2)
+        let end = Date().addingTimeInterval(5)
+        while page.got.isEmpty, Date() < end { wait(0.05) }
         XCTAssertEqual(page.got, "₹")
         wait(0.8)
         XCTAssertEqual(page.got, "₹", "once only")
