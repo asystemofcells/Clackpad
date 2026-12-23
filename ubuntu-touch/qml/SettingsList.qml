@@ -25,7 +25,8 @@ Flickable {
         Row {
             id: looks
             objectName: "looks"
-            width: parent.width
+            x: list.unit * 0.3     // room for the ring around the chosen one
+            width: parent.width - 2 * x
             height: list.unit * 5.2
             readonly property real gap: list.unit * 0.6
             spacing: gap
@@ -145,7 +146,7 @@ Flickable {
             objectName: "keepClips"
             look: list.look; unit: list.unit
             label: "Clipboard history"
-            note: list.inApp ? "Of what is copied while Clackpad is in front" : "Of what is copied while the keyboard is up"
+            note: list.inApp ? "Only while Clackpad is in front" : "Only while the keyboard is up"
             on: list.user.keepClips
             onClicked: list.user.keepClips = !on
         }

@@ -47,7 +47,7 @@ Item {
         }
 
         Text {
-            anchors { top: parent.top; right: parent.right; topMargin: Math.round(face.height * 0.06); rightMargin: Math.round(9 * key.unit + face.width * 0.06) }
+            anchors { top: parent.top; right: parent.right; topMargin: Math.round(face.height * (0.06 + key.look.round)); rightMargin: Math.round(9 * key.unit + face.width * (0.06 + 2 * key.look.round)) }
             visible: key.hint !== ""
             text: key.hint
             color: key.look.hint

@@ -1,8 +1,11 @@
 #include "BoardArt.h"
 
+#include <QCache>
 #include <QLinearGradient>
+#include <QMutex>
 #include <QPainter>
 #include <QPainterPath>
+#include <QQuickWindow>
 #include <QRadialGradient>
 #include <QtMath>
 #include <QtQml>
@@ -113,7 +116,27 @@ void BoardArt::paint(QPainter *painter)
         paintDeck(*painter, box);
     }
     else if (m_part == QLatin1String("fret")) paintFret(*painter, box);
-    else paintCap(*painter, box);
+    else {
+        // Most keys of a board are the same cap, so each kind is painted once and then copied.
+        static QMutex lock;
+        static QCache<QString, QImage> caps(8 * 1024); // KiB
+        const qreal scale = window() ? window()->effectiveDevicePixelRatio() : 1;
+        const QSize size = (boundingRect().size() * scale).toSize();
+        const QString key = QStringLiteral("%1 %2x%3 %4%5%6 %7 %8").arg(m_look).arg(width()).arg(height()).arg(m_space).arg(m_right).arg(m_held).arg(m_unit).arg(scale);
+        const QMutexLocker locked(&lock);
+        if (!caps.contains(key)) {
+            auto *const cap = new QImage(size.expandedTo(QSize(1, 1)), QImage::Format_ARGB32_Premultiplied);
+            cap->setDevicePixelRatio(scale);
+            cap->fill(Qt::transparent);
+            QPainter p(cap);
+            p.setRenderHint(QPainter::Antialiasing);
+            paintCap(p, box);
+            p.end();
+            caps.insert(key, cap, qMax(1, cap->width() * cap->height() * 4 / 1024));
+        }
+        if (const QImage *const cap = caps.object(key)) painter->drawImage(QPointF(0, 0), *cap);
+        else paintCap(*painter, box); // larger than the whole cache
+    }
 }
 
 void BoardArt::paintDeck(QPainter &p, const QRectF &box) const

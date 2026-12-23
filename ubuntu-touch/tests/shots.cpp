@@ -30,6 +30,17 @@ std::function<void(App &)> page(const char *name)
     return [name](App &app) { write(app); app.item("board")->setProperty("page", name); };
 }
 
+/// Two fingers down: one key pressed, and one held until its accents come up.
+void holding(App &app)
+{
+    write(app);
+    QQuickItem *const board = app.item("board");
+    const QRectF keys(app.item("keys")->mapToScene(QPointF(0, 0)), QSizeF(app.item("keys")->width(), app.item("keys")->height()));
+    QMetaObject::invokeMethod(board, "press", Q_ARG(QVariant, 1), Q_ARG(QVariant, keys.width() * 0.25), Q_ARG(QVariant, keys.height() * 0.1));
+    QTest::qWait(500);
+    QMetaObject::invokeMethod(board, "press", Q_ARG(QVariant, 2), Q_ARG(QVariant, keys.width() * 0.8), Q_ARG(QVariant, keys.height() * 0.6));
+}
+
 QImage shoot(const Scene &scene, const QSize &size)
 {
     QTemporaryDir dir;
@@ -39,7 +50,8 @@ QImage shoot(const Scene &scene, const QSize &size)
     app.type("Groceries\nRice, dal, coffee");
     app.notes.save(app.text());
     app.notes.create();
-    app.type("asystemofcells asystemofcells asystemofcells brinjal brinjal brinjal brinjal idk idk idk ");
+    app.engine.startPage();
+    app.type("asystemofcells asystemofcells asystemofcells chaipani chaipani chaipani chaipani mdhv mdhv ");
     QMetaObject::invokeMethod(app.view.rootObject(), "show", Q_ARG(QVariant, QString()));
     app.user.saveSnippet("", "/addr", "221B Baker Street, London");
     app.user.saveSnippet("", "/sig", "Best wishes,{cursor} Jane");
@@ -69,11 +81,12 @@ void sheetOf(const QString &file, const QSize &size, const QVector<Scene> &scene
 int main(int argc, char **argv)
 {
     QGuiApplication app(argc, argv);
+    QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedKingdom));
     const QString to = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QStringLiteral(".");
     QDir().mkpath(to);
     sheetOf(to + "/1-looks.jpg", PORTRAIT, {{"classic", write}, {"fast", write}, {"chalk", write}}, 3);
-    sheetOf(to + "/2-looks.jpg", PORTRAIT, {{"ortho", write}, {"vintage", write}, {"classic", page("symbols1")}}, 3);
-    sheetOf(to + "/3-panels.jpg", PORTRAIT, {{"classic", panel("emoji")}, {"chalk", panel("clips")}, {"classic", panel("settings")}}, 3);
+    sheetOf(to + "/2-looks.jpg", PORTRAIT, {{"ortho", write}, {"vintage", write}, {"classic", holding}}, 3);
+    sheetOf(to + "/3-panels.jpg", PORTRAIT, {{"classic", [](App &a) { panel("emoji")(a); a.click("group_1"); }}, {"chalk", panel("clips")}, {"vintage", panel("settings")}}, 3);
     sheetOf(to + "/4-pages.jpg", PORTRAIT, {{"classic", sheet("settings")}, {"chalk", sheet("settings")}, {"classic", sheet("notes")}}, 3);
     sheetOf(to + "/5-pages.jpg", PORTRAIT,
             {{"vintage", sheet("words")}, {"classic", sheet("snippets")}, {"chalk", [](App &a) {
@@ -81,5 +94,8 @@ int main(int argc, char **argv)
                   QMetaObject::invokeMethod(a.view.rootObject(), "editSnippet", Q_ARG(QVariant, "/addr"), Q_ARG(QVariant, "221B Baker Street, London"));
               }}}, 3);
     sheetOf(to + "/6-landscape.jpg", LANDSCAPE, {{"classic", write}, {"chalk", panel("emoji")}, {"fast", sheet("settings")}, {"ortho", page("number")}}, 2);
+    sheetOf(to + "/7-share.jpg", PORTRAIT, {{"classic", [](App &a) { write(a); a.click("shareButton"); }},
+            {"vintage", [](App &a) { write(a); a.click("shareButton"); QTest::qWait(50); a.click("share_0"); QTest::qWait(500); }},
+            {"chalk", [](App &a) { write(a); a.notes.save(a.text()); a.click("notesButton"); QTest::qWait(50); a.click("removeNote_1"); }}}, 3);
     return 0;
 }

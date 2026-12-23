@@ -91,6 +91,11 @@ private slots:
         QMetaObject::invokeMethod(app.item("page"), "select", Q_ARG(int, 0), Q_ARG(int, 5));
         QVERIFY(app.click("copyButton"));
         QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("Hello"));
+        QVERIFY(app.user.clips().isEmpty());
+        QVERIFY(QTest::qWaitForWindowActive(&app.view)); // in front, so the clipboard may be looked at
+        app.user.setKeepClips(true);
+        QGuiApplication::clipboard()->setText(QStringLiteral("from another app"));
+        QTRY_COMPARE(app.user.clips().size(), 1);
     }
     void movingTheCaretMovesTheEngine()
     {
