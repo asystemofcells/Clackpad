@@ -213,6 +213,32 @@ final class TypingSessionTests: SessionTestCase {
         XCTAssertEqual(client.string, "I saw teh the ")
     }
 
+    func testAWebViewThatAnswersLate() {
+        client.bundleID = "com.apple.Safari"
+        client.answersLate = true
+        session.begin()
+        type("I saw teh cat and they dont ")
+        XCTAssertEqual(client.string, "I saw the cat and they don't ")
+        type("teh ⌫")
+        XCTAssertEqual(client.string, "I saw the cat and they don't teh")
+    }
+
+    func testTheSameWordTwiceInAnAppThatIsBehind() {
+        changeSettings { $0.capitalises = false }
+        client.string = "so "
+        session.forget()
+        type("x ")
+        type("teh")
+        let behind = (client.text, client.selection)
+        session.forget()
+        client.string = "so x "
+        type("x ")
+        type("teh")
+        client.stale = behind
+        press(Key(.space))
+        XCTAssertEqual(client.string, "so x x teh ", "the text matches, but not where the caret should be: nothing is changed")
+    }
+
     func testCaretInTheMiddleOfAWord() {
         client.string = "I sawend"
         client.selection = NSRange(location: 2, length: 0)

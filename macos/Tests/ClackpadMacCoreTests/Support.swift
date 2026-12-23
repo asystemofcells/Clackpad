@@ -11,9 +11,17 @@ final class StringClient: TextClient {
     var isBlind = false
     /// Apps that answer from before the last few keys (a busy browser).
     var stale: (text: NSString, selection: NSRange)?
+    /// Web views: the first answer is what was true at the last question.
+    var answersLate = false
+    private var known = NSRange(location: 0, length: 0)
     var inserts: [(String, NSRange?)] = []
 
-    func selectedRange() -> NSRange? { isBlind ? nil : (stale?.selection ?? selection) }
+    func selectedRange() -> NSRange? {
+        if isBlind { return nil }
+        defer { known = selection }
+        if answersLate { return known }
+        return stale?.selection ?? selection
+    }
     func text(in r: NSRange) -> String? {
         if isBlind { return nil }
         let t = stale?.text ?? text

@@ -28,6 +28,8 @@ public final class TypingSession {
     /// Characters typed since the last space, caret move or edit of ours.
     private var typed = ""
     private var lastWasSpace = false
+    /// Where the caret was after the last space, while every key since is known.
+    private var anchor: Int?
     private var fix: Fix?
     private var generation = 0
     public private(set) var shown: StripContent?
@@ -55,6 +57,7 @@ public final class TypingSession {
     public func forget() {
         typed = ""
         lastWasSpace = false
+        anchor = nil
         fix = nil
         hide()
     }
@@ -64,7 +67,7 @@ public final class TypingSession {
     /// True when the key was used up here; false to let the app have it.
     public func handle(_ key: Key) -> Bool {
         guard let client else { return false }
-        if isSecure() { TRACE("secure"); forget(); return false }
+        if isSecure() { forget(); return false }
         let mode = settings.mode(for: client.bundleID)
         guard mode != .off, engine.isReady else { forget(); return false }
 
@@ -107,19 +110,24 @@ public final class TypingSession {
         typed = ""
         lastWasSpace = true
         fix = nil
-        let ctx0 = Context(client)
-        TRACE("space app=\(client.bundleID) typed=[\(mine)] sel=\(String(describing: client.selectedRange())) before=[\(ctx0?.before ?? "nil")] after=[\(ctx0?.wordAfter ?? "nil")] raw=\(String(describing: client.selectedRange().flatMap { client.text(in: NSRange(location: max(0, $0.location - 5), length: min(5, $0.location))) }))")
-        guard let ctx = ctx0, ctx.selected == 0 else { hide(); return false }
+        let expected = anchor.map { $0 + mine.utf16.count }
+        anchor = nil
+        guard let ctx = Context.settled(client), ctx.selected == 0 else { hide(); return false }
+        anchor = ctx.caret + 1
+        // Every key since the last space is accounted for; a caret anywhere else means the app is behind or moved it.
+        if let expected, expected != ctx.caret { hide(); return false }
 
         if doubled {
             lastWasSpace = false
             hide()
-            return mode == .full && fullStop(client, ctx)
+            guard mode == .full, fullStop(client, ctx) else { return false }
+            anchor = ctx.caret + 1
+            return true
         }
         let token = Token.last(in: ctx.before)
         guard !mine.isEmpty, Token.plain(token.raw).hasSuffix(Token.plain(mine)) else { nextWords(mode); return false }
 
-        if mode == .full, let e = engine.expansion(before: ctx.before), expand(client, ctx, e) { hide(); return true }
+        if mode == .full, let e = engine.expansion(before: ctx.before), expand(client, ctx, e) { anchor = nil; hide(); return true }
         guard mode == .full, !token.word.isEmpty, !ctx.splitsWord, let f = correction(token, ctx, client.bundleID) else {
             nextWords(mode)
             return false
@@ -127,6 +135,7 @@ public final class TypingSession {
         let old = token.word + token.closing
         let start = ctx.caret - old.utf16.count
         client.insert(f.to + token.closing + " ", replacing: NSRange(location: start, length: old.utf16.count))
+        anchor = start + (f.to + token.closing).utf16.count + 1
         fix = Fix(from: token.word, to: f.to, closing: token.closing, location: start, at: now(), learned: f.learned)
         show(.fixed(from: token.word, to: f.to))
         let g = generation
@@ -186,7 +195,7 @@ public final class TypingSession {
             hide()
             if now() - f.at <= TypingSession.undoWindow, restore(client, f) { return true }
         }
-        if !typed.isEmpty { typed.removeLast() }
+        if typed.isEmpty { anchor = nil } else { typed.removeLast() }
         refresh(mode)
         return false
     }
@@ -195,10 +204,11 @@ public final class TypingSession {
     private func restore(_ client: TextClient, _ f: Fix) -> Bool {
         let written = f.to + f.closing + " "
         let range = NSRange(location: f.location, length: written.utf16.count)
-        guard let sel = client.selectedRange(), sel.length == 0, sel.location == range.location + range.length,
+        guard let ctx = Context.settled(client), ctx.selected == 0, ctx.caret == range.location + range.length,
               let there = client.text(in: range), Token.plain(there) == Token.plain(written) else { return false }
         client.insert(f.from + f.closing, replacing: range)
         typed = ""
+        anchor = nil
         if f.learned { engine.reverted(.init(from: f.from, to: f.to)) }
         return true
     }
@@ -221,7 +231,7 @@ public final class TypingSession {
         later(0.045) { [weak self] in
             guard let self, self.generation == g, let client = self.client else { return }
             let before: String, right: String
-            if let ctx = Context(client) {
+            if let ctx = Context.settled(client) {
                 guard ctx.selected == 0 else { self.hide(); return }
                 before = ctx.before; right = ctx.wordAfter
             } else {
@@ -238,7 +248,7 @@ public final class TypingSession {
         let g = generation
         guard settings.strip == .always else { hide(); return }
         later(0.045) { [weak self] in
-            guard let self, self.generation == g, let client = self.client, let ctx = Context(client), ctx.selected == 0 else { return }
+            guard let self, self.generation == g, let client = self.client, let ctx = Context.settled(client), ctx.selected == 0 else { return }
             self.ask(before: ctx.before, prefix: "", right: "", g)
         }
     }
@@ -281,7 +291,7 @@ public final class TypingSession {
     public func pick(_ index: Int) -> Bool {
         guard let client, case .words(let words)? = shown, words.indices.contains(index) else { return false }
         let word = words[index], prefix = shownPrefix
-        if let ctx = Context(client) {
+        if let ctx = Context.settled(client) {
             guard ctx.selected == 0 else { return false }
             if prefix.isEmpty {
                 let gap = ctx.before.last.map { !$0.isWhitespace } ?? false
@@ -297,6 +307,7 @@ public final class TypingSession {
             client.insert(String(word.dropFirst(typed.count)), replacing: nil)
         }
         typed = ""
+        anchor = nil
         fix = nil
         lastWasSpace = false
         hide()
@@ -310,12 +321,6 @@ public final class TypingSession {
         guard let here = client?.selectedRange() else { return }
         if let was = shownAt, was != here { forget() } else { shownAt = here }
     }
-}
-
-/// TEMPORARY, CI only.
-public func TRACE(_ s: String) {
-    guard let h = FileHandle(forWritingAtPath: "/tmp/clackpad-trace.txt") else { return }
-    h.seekToEndOfFile(); h.write(Data((s + "\n").utf8)); try? h.close()
 }
 
 /// The engine writes typographic apostrophes; a Mac keyboard types straight ones. Follow what the text uses.
@@ -333,6 +338,18 @@ struct Context {
     var selected = 0
     /// The caret sits inside a word: what is before it isn't a finished word.
     var splitsWord: Bool { !wordAfter.isEmpty }
+
+    /// Web views answer the first question from what they last knew and look afresh only then, so ask until
+    /// two answers agree.
+    static func settled(_ client: TextClient) -> Context? {
+        guard var last = Context(client) else { return nil }
+        for _ in 0..<4 {
+            guard let next = Context(client) else { return nil }
+            if next.caret == last.caret, next.selected == last.selected, next.before == last.before { return next }
+            last = next
+        }
+        return nil
+    }
 
     init?(_ client: TextClient) {
         guard let sel = client.selectedRange(), sel.location != NSNotFound, sel.location >= 0 else { return nil }
