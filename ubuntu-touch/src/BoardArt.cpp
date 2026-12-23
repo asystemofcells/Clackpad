@@ -63,7 +63,7 @@ void shadow(QPainter &p, const QRectF &box, qreal radius, qreal dy, qreal blur, 
     }
 }
 
-enum Side { Top, Right, Bottom, Left };
+enum class Side { Top, Right, Bottom, Left };
 
 /// A line of light or shade along the inside of an edge, fading over `blur`.
 void inset(QPainter &p, const QPainterPath &shape, Side side, qreal thickness, qreal blur, const QColor &color)
@@ -73,10 +73,10 @@ void inset(QPainter &p, const QPainterPath &shape, Side side, qreal thickness, q
     if (depth <= 0) return;
     QPointF from, to;
     switch (side) {
-    case Top: from = b.topLeft(); to = from + QPointF(0, depth); break;
-    case Bottom: from = b.bottomLeft(); to = from - QPointF(0, depth); break;
-    case Left: from = b.topLeft(); to = from + QPointF(depth, 0); break;
-    case Right: from = b.topRight(); to = from - QPointF(depth, 0); break;
+    case Side::Top: from = b.topLeft(); to = from + QPointF(0, depth); break;
+    case Side::Bottom: from = b.bottomLeft(); to = from - QPointF(0, depth); break;
+    case Side::Left: from = b.topLeft(); to = from + QPointF(depth, 0); break;
+    case Side::Right: from = b.topRight(); to = from - QPointF(depth, 0); break;
     }
     QColor none = color;
     none.setAlpha(0);
@@ -129,14 +129,14 @@ void BoardArt::paintDeck(QPainter &p, const QRectF &box) const
     } else if (m_look == QLatin1String("vintage")) {
         p.fillRect(box, linear(box, 178, {{0, QColor("#f4f4f4")}, {0.45, QColor("#e9e9e9")}, {1, QColor("#dbdbdb")}}));
         p.fillRect(box, rgba(110, 110, 110, 0.12));
-        inset(p, all, Top, qMax(1.0, 2 * u), 0, white(1));
-        inset(p, all, Bottom, 0, 90 * u, black(0.10));
+        inset(p, all, Side::Top, qMax(1.0, 2 * u), 0, white(1));
+        inset(p, all, Side::Bottom, 0, 90 * u, black(0.10));
     } else {
         p.fillRect(box, QColor("#0a0a0c"));
         if (m_look == QLatin1String("fast")) p.fillRect(box, linear(box, 180, {{0, rgba(150, 30, 18, 0.34)}, {1, rgba(60, 10, 6, 0.40)}}));
         p.fillRect(box, radial(box, 0.5, 0, 1.2, 0.7, {{0, white(0.07)}, {0.6, white(0)}, {1, white(0)}}));
-        inset(p, all, Top, qMax(1.0, 2 * u), 0, white(0.10));
-        inset(p, all, Bottom, 0, 90 * u, black(0.6));
+        inset(p, all, Side::Top, qMax(1.0, 2 * u), 0, white(0.10));
+        inset(p, all, Side::Bottom, 0, 90 * u, black(0.6));
     }
 }
 
@@ -176,7 +176,7 @@ void BoardArt::paintCap(QPainter &p, const QRectF &full) const
         if (m_held) box.translate(0, 3 * u);
         else shadow(p, box, r, 5 * u, 5 * u, QColor("#aeada5"));
         p.fillPath(rounded(box, r), linear(box, 100, {{0, QColor(m_held ? "#e9e7df" : "#fbf9f3")}, {1, QColor(m_held ? "#dcdad2" : "#eceae3")}}));
-        inset(p, rounded(box, r), Top, qMax(1.0, 1.5 * u), 0, white(0.9));
+        inset(p, rounded(box, r), Side::Top, qMax(1.0, 1.5 * u), 0, white(0.9));
         border(p, box, r, qMax(1.0, 1.5 * u), QColor("#c9c8c1"));
         return;
     }
@@ -188,8 +188,8 @@ void BoardArt::paintCap(QPainter &p, const QRectF &full) const
         const QPainterPath shape = rounded(box, r);
         p.fillPath(shape, linear(box, 168, {{0, QColor(m_held ? "#d9d9d9" : "#fbfbfb")}, {1, QColor(m_held ? "#cfcfcf" : "#e6e6e6")}}));
         p.fillPath(shape, rgba(110, 110, 110, m_space ? 0.22 : 0.06));
-        inset(p, shape, Top, w + 3 * u, 3 * u, white(0.75));
-        inset(p, shape, Bottom, w + 3 * u, 6 * u, black(0.08));
+        inset(p, shape, Side::Top, w + 3 * u, 3 * u, white(0.75));
+        inset(p, shape, Side::Bottom, w + 3 * u, 6 * u, black(0.08));
         border(p, box, r, w, QColor("#4a4a4c"));
         return;
     }
@@ -219,14 +219,14 @@ void BoardArt::paintCap(QPainter &p, const QRectF &full) const
         p.fillPath(shape, black(0.58));
     }
     if (m_held) {
-        inset(p, shape, Top, 4 * u, 14 * u, black(0.8));
+        inset(p, shape, Side::Top, 4 * u, 14 * u, black(0.8));
         p.fillPath(shape, black(0.25));
-        inset(p, shape, Bottom, qMax(1.0, 1.5 * u), 0, white(0.16));
+        inset(p, shape, Side::Bottom, qMax(1.0, 1.5 * u), 0, white(0.16));
         return;
     }
-    inset(p, shape, Bottom, 4 * u, 9 * u, black(0.46));
-    inset(p, shape, right ? Right : Left, qMax(0.8, 1.5 * u), 0, white(fast ? 0.16 : 0.26));
-    inset(p, shape, Top, qMax(1.0, 2.2 * u), 2 * u, white(fast ? 0.62 : 0.66));
+    inset(p, shape, Side::Bottom, 4 * u, 9 * u, black(0.46));
+    inset(p, shape, right ? Side::Right : Side::Left, qMax(0.8, 1.5 * u), 0, white(fast ? 0.16 : 0.26));
+    inset(p, shape, Side::Top, qMax(1.0, 2.2 * u), 2 * u, white(fast ? 0.62 : 0.66));
 }
 
 // ---- icons ---------------------------------------------------------------------------------------------
