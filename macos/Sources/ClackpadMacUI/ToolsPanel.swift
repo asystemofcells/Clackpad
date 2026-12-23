@@ -189,7 +189,7 @@ struct ToolsPanelView: View {
             Text(model.emptyLine).font(.system(size: 13)).foregroundStyle(Color(nsColor: look.faintInk)).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollViewReader { proxy in
-                ScrollView {
+                ScrollView(showsIndicators: false) {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(sections, id: \.start) { s in
                             if !s.title.isEmpty {
@@ -247,7 +247,7 @@ struct ToolsPanelView: View {
             } else {
                 Text(item.title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color(nsColor: look.ink)).lineLimit(1).fixedSize()
                 Spacer(minLength: 10)
-                Text(item.detail).font(.system(size: 12)).foregroundStyle(Color(nsColor: look.faintInk)).lineLimit(1).truncationMode(.tail)
+                Text(item.detail).font(.system(size: 12)).foregroundStyle(Color(nsColor: look.softInk)).lineLimit(1).truncationMode(.tail)
             }
         }
         .padding(.horizontal, 10).frame(height: 32).background(chosen(n)).contentShape(Rectangle())

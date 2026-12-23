@@ -258,7 +258,7 @@ public final class InputRuntime {
     func handle(_ key: Key, in c: FieldController) -> Bool {
         active = c
         if tools.isOpen { return tools.handle(key) }
-        if settings.panelShortcut.matches(key) { openTools(in: c); return true }
+        if !isSecure(), settings.panelShortcut.matches(key) { openTools(in: c); return true }
         return c.session.handle(key)
     }
 

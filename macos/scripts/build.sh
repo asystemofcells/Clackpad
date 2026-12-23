@@ -8,7 +8,7 @@
 # on the Mac that built it; other Macs refuse it until the owner overrides (see README.md).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-source Config/identifiers.env
+source Config/identifiers.conf
 ASSETS=../clackpad/app/src/main/assets
 SIGN_ID="${SIGN_ID:--}"
 flags=(-c release)
