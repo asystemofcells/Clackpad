@@ -14,7 +14,7 @@ class BoardArt : public QQuickPaintedItem {
     Q_PROPERTY(QString look MEMBER m_look NOTIFY changed)
     Q_PROPERTY(QString part MEMBER m_part NOTIFY changed)   // deck, fret, cap
     Q_PROPERTY(bool space MEMBER m_space NOTIFY changed)    // cap: the space bar
-    Q_PROPERTY(bool right MEMBER m_right NOTIFY changed)    // cap: on the right half, lit from the other side
+    Q_PROPERTY(bool fromRight MEMBER m_right NOTIFY changed)    // cap: on the right half, lit from the other side
     Q_PROPERTY(bool held MEMBER m_held NOTIFY changed)
     Q_PROPERTY(qreal unit MEMBER m_unit NOTIFY changed)
     Q_PROPERTY(qreal corner MEMBER m_corner NOTIFY changed) // deck: rounded corners, in pixels

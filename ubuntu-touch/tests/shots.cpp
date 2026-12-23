@@ -34,8 +34,7 @@ QImage shoot(const Scene &scene, const QSize &size)
 {
     QTemporaryDir dir;
     App app(dir.path(), size);
-    QTest::qWaitForWindowExposed(&app.view);
-    for (int i = 0; i < 2000 && !app.engine.isReady(); ++i) QTest::qWait(10);
+    if (!QTest::qWaitFor([&app] { return app.view.isExposed() && app.engine.isReady(); }, 20000)) qFatal("the app did not come up");
     app.user.setLook(scene.look);
     app.type("Groceries\nRice, dal, coffee");
     app.notes.save(app.text());

@@ -64,7 +64,7 @@ Flickable {
                                 delegate: BoardArt {
                                     look: tile.lookId
                                     unit: list.unit * 0.0145
-                                    right: index === 1
+                                    fromRight: index === 1
                                     width: Math.min(list.unit * 1.45, sample.width * 0.4)
                                     height: list.unit * 1.9
                                     Text { anchors.centerIn: parent; text: modelData; color: tile.legend; font.pixelSize: Math.round(list.unit * 0.8) }

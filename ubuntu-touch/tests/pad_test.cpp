@@ -177,7 +177,7 @@ private slots:
         App app(dir.filePath("g"));
         QVERIFY(QTest::qWaitForWindowActive(&app.view));
         QTRY_VERIFY_WITH_TIMEOUT(app.engine.isReady(), 20000);
-        QTest::keyClicks(&app.view, "so teh cat");
+        for (const char c : QByteArray("so teh cat")) QTest::keyClick(&app.view, c);
         QCOMPARE(app.text(), QStringLiteral("so the cat"));
         QTest::keyClick(&app.view, Qt::Key_Backspace);
         QTest::keyClick(&app.view, Qt::Key_Return);

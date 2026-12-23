@@ -405,7 +405,7 @@ Item {
                     height: modelData.capHeight
                     look: root.look
                     unit: root.unit
-                    right: modelData.capX + modelData.capWidth / 2 > keys.width / 2
+                    fromRight: modelData.capX + modelData.capWidth / 2 > keys.width / 2
                     kind: modelData.kind.indexOf("layer:") === 0 ? "layer" : modelData.kind
                     label: root.upper && modelData.kind === "char" ? modelData.text.toUpperCase() : modelData.text
                     hint: root.page === "letters" && modelData.kind === "char" && modelData.y === 0 ? Board.alternatesFor(modelData, false)[0] || "" : ""

@@ -11,7 +11,7 @@ Item {
     property string kind: "char"
     property string label: ""
     property string hint: ""
-    property bool right: false
+    property bool fromRight: false  // lit from the right
     property bool held: false
     property bool on: false        // shift armed
     property bool locked: false    // caps lock
@@ -28,7 +28,7 @@ Item {
         width: key.width - 8 * key.unit + 2 * bleed
         height: key.height - 11 * key.unit + 2 * bleed
         space: key.kind === "space"
-        right: key.right
+        fromRight: key.fromRight
         held: key.held
     }
 
