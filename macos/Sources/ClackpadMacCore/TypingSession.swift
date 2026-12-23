@@ -14,6 +14,8 @@ public final class TypingSession {
     /// macOS says a password is being typed.
     public var isSecure: () -> Bool = { false }
     public var now: () -> TimeInterval = { Date().timeIntervalSinceReferenceDate }
+    /// A moment for a busy app to catch up. Only used when its answer doesn't fit what was typed.
+    public var pause: () -> Void = { usleep(3000) }
     public var later: (TimeInterval, @escaping () -> Void) -> Void = { s, b in DispatchQueue.main.asyncAfter(deadline: .now() + s, execute: b) }
 
     /// How long after a correction Backspace still brings the typed word back.
@@ -110,12 +112,10 @@ public final class TypingSession {
         typed = ""
         lastWasSpace = true
         fix = nil
-        let expected = anchor.map { $0 + mine.utf16.count }
+        let known = anchor
         anchor = nil
-        guard let ctx = Context.settled(client), ctx.selected == 0 else { hide(); return false }
+        guard let ctx = read(client, typed: mine, from: known) else { hide(); return false }
         anchor = ctx.caret + 1
-        // Every key since the last space is accounted for; a caret anywhere else means the app is behind or moved it.
-        if let expected, expected != ctx.caret { hide(); return false }
 
         if doubled {
             lastWasSpace = false
@@ -125,7 +125,7 @@ public final class TypingSession {
             return true
         }
         let token = Token.last(in: ctx.before)
-        guard !mine.isEmpty, Token.plain(token.raw).hasSuffix(Token.plain(mine)) else { nextWords(mode); return false }
+        guard !mine.isEmpty else { nextWords(mode); return false }
 
         if mode == .full, let e = engine.expansion(before: ctx.before), expand(client, ctx, e) { anchor = nil; hide(); return true }
         guard mode == .full, !token.word.isEmpty, !ctx.splitsWord, let f = correction(token, ctx, client.bundleID) else {
@@ -141,6 +141,19 @@ public final class TypingSession {
         let g = generation
         later(TypingSession.undoWindow) { [weak self] in if let self, self.generation == g { self.hide() } }
         return true
+    }
+
+    /// The text before the caret, once it ends with what was typed and the caret is where those keys put it.
+    /// nil when the app doesn't say, is behind, or something else changed the text.
+    private func read(_ client: TextClient, typed: String, from anchor: Int?) -> Context? {
+        for attempt in 0..<4 {
+            if attempt > 0 { pause() }
+            guard let ctx = Context.settled(client) else { continue }
+            if ctx.selected > 0 { return nil }
+            if let anchor, anchor + typed.utf16.count != ctx.caret { continue }
+            if Token.plain(Token.last(in: ctx.before).raw).hasSuffix(Token.plain(typed)) { return ctx }
+        }
+        return nil
     }
 
     /// What the finished word should have been, or nil to leave it.
@@ -227,16 +240,19 @@ public final class TypingSession {
     private func refresh(_ mode: AppMode) {
         generation += 1
         let g = generation
-        guard settings.strip != .off else { hide(); return }
         later(0.045) { [weak self] in
             guard let self, self.generation == g, let client = self.client else { return }
             let before: String, right: String
             if let ctx = Context.settled(client) {
                 guard ctx.selected == 0 else { self.hide(); return }
                 before = ctx.before; right = ctx.wordAfter
+                // No key for a moment: what the app says now is right, whatever moved the caret before.
+                let n = self.typed.utf16.count
+                self.anchor = n > 0 && Token.plain(Token.last(in: before).raw).hasSuffix(Token.plain(self.typed)) ? ctx.caret - n : nil
             } else {
                 before = self.typed; right = ""
             }
+            guard self.settings.strip != .off else { self.hide(); return }
             let word = Token.last(in: before)
             guard word.closing.isEmpty, word.word.count >= TypingSession.minimumPrefix, !Token.isMixedCase(word.word) else { self.hide(); return }
             self.ask(before: before, prefix: word.word, right: right, g)

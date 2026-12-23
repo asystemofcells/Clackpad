@@ -64,7 +64,17 @@ jobs:
       - name: App bundles
         if: '!cancelled()'
         working-directory: macos
-        run: scripts/build.sh
+        # The disk image is for both kinds of Mac and is made with the newest Xcode, which knows Apple's on-device model.
+        run: |
+          if [ "${{ matrix.os }}" = macos-latest ]; then ARCHS="arm64 x86_64" scripts/build.sh --dmg; lipo -archs "build/Clackpad.app/Contents/SharedSupport/Clackpad Keyboard.app/Contents/MacOS/ClackpadKeyboard"; else scripts/build.sh; fi
+      - name: Unsigned disk image
+        if: "!cancelled() && matrix.os == 'macos-latest'"
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: clackpad-mac-unsigned
+          path: macos/build/*-unsigned.dmg
+          if-no-files-found: error
+          retention-days: 7
       - name: End to end check host
         if: '!cancelled()'
         working-directory: macos

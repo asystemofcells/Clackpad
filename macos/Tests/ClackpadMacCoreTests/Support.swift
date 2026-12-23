@@ -103,6 +103,7 @@ class SessionTestCase: XCTestCase {
         session = TypingSession(engine: engine, settings: settings)
         session.client = client
         session.strip = strip
+        session.pause = {}
         session.now = { [unowned self] in self.clock }
         session.isSecure = { [unowned self] in self.secure }
     }

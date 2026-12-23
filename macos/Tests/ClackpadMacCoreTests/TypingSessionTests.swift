@@ -223,6 +223,15 @@ final class TypingSessionTests: SessionTestCase {
         XCTAssertEqual(client.string, "I saw the cat and they don't teh")
     }
 
+    func testAFieldTheAppEmptiesIsPickedUpAgain() {
+        type("hello there")
+        client.string = ""
+        type("teh")
+        settle(0.2)
+        type(" ")
+        XCTAssertEqual(client.string, "The ")
+    }
+
     func testTheSameWordTwiceInAnAppThatIsBehind() {
         changeSettings { $0.capitalises = false }
         client.string = "so "

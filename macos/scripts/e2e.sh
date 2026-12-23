@@ -20,7 +20,8 @@ expect() { # name field wanted
   if [ "$got" = "$3" ]; then echo "PASS  $1: \"$got\""; else echo "FAIL  $1: got \"$got\", wanted \"$3\""; fails=$((fails + 1)); fi
 }
 picture() { screencapture -x -R180,120,700,640 "$OUT/$1.png" 2>/dev/null || true; }
-fresh() { tell clear; tell "$1"; }
+# The arrow key tells the input method what clicking into another field would: the caret has moved.
+fresh() { tell clear; tell "$1"; key 123; }
 
 say "Install, add and choose the input method, as the Turn on button does"
 [ -d build/Clackpad.app ] || { echo "FAIL  build/Clackpad.app is missing: run scripts/build.sh"; exit 1; }
@@ -117,31 +118,29 @@ key 51; expect "Backspace there is an ordinary Backspace after a right word" web
 if [ -d "/Applications/Google Chrome.app" ] && [ "${CHROME:-1}" = 1 ]; then
   say "Google Chrome"
   mkdir -p "$OUT/web"
+  # The page puts what its fields hold in the window title, which is read below.
   cat > "$OUT/web/index.html" <<'P'
 <!doctype html><title>t</title><textarea id=t autofocus spellcheck=false style="width:600px;height:200px"></textarea>
 <div id=e contenteditable style="width:600px;height:80px"></div>
-<script>let last='';setInterval(()=>{const v=JSON.stringify({t:t.value,e:e.innerText});if(v!==last){last=v;fetch('/v?'+encodeURIComponent(v))}},100);onkeydown=e=>{if(e.key==='F6')document.getElementById('e').focus()}</script>
+<script>setInterval(()=>{document.title='<'+t.value+'|'+e.innerText.replace(/\u00a0/g,' ')+'>'},100);onkeydown=k=>{if(k.key==='F6')e.focus()}</script>
 P
-  (cd "$OUT/web" && exec python3 -u -m http.server 8765 --bind 127.0.0.1) > "$OUT/web.log" 2>&1 &
-  web=$!
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --user-data-dir="$OUT/chrome" --use-mock-keychain --no-first-run --no-default-browser-check --disable-search-engine-choice-screen --window-position=150,100 --window-size=900,600 "http://127.0.0.1:8765/index.html" > /dev/null 2>&1 &
-  chrome() { python3 - "$OUT/web.log" "$1" <<'P'
-import json,re,sys,urllib.parse
-v=re.findall(r"GET /v\?(\S+) ", open(sys.argv[1]).read())
-print(json.loads(urllib.parse.unquote(v[-1]))[sys.argv[2]].replace("\u00a0"," ") if v else "")
-P
-}
-  for _ in $(seq 40); do grep -q "GET /v" "$OUT/web.log" && break; sleep 0.5; done
-  if ! grep -q "GET /v" "$OUT/web.log"; then echo "NOTE  Chrome didn't open the page: not checked"; screencapture -x "$OUT/chrome.png"; pkill -f "user-data-dir=$OUT/chrome"; kill $web; else
-  sleep 3
-  limit 10 osascript -e 'tell application "System Events" to set frontmost of (first process whose name is "Google Chrome") to true'; sleep 1
-  for c in I " " s a w " " t e h " " c a t s " " t h e y " " d o n t " " m i n d " "; do type_ "$c"; done; sleep 0.8
-  got=$(chrome t); if [ "$got" = "I saw the cats they don't mind " ]; then echo "PASS  Chrome text area: \"$got\""; else echo "FAIL  Chrome text area: \"$got\""; fails=$((fails + 1)); fi
-  screencapture -x "$OUT/chrome.png"
-  key 97; sleep 0.3; for c in w e " " t e h " "; do type_ "$c"; done; sleep 0.6; key 51; sleep 0.5
-  got=$(chrome e); if [ "$got" = "we teh" ]; then echo "PASS  Chrome editable area, corrected then put back: \"$got\""; else echo "FAIL  Chrome editable area: \"$got\""; fails=$((fails + 1)); fi
-  pkill -f "user-data-dir=$OUT/chrome"; kill $web
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --user-data-dir="$OUT/chrome" --use-mock-keychain --no-first-run --no-default-browser-check --disable-search-engine-choice-screen --window-position=150,100 --window-size=900,600 "file://$OUT/web/index.html" > /dev/null 2>&1 &
+  title() { limit 10 osascript -e 'tell application "System Events" to get name of window 1 of process "Google Chrome"' 2>/dev/null | sed -n 's/^\(<.*>\).*/\1/p'; }
+  for _ in $(seq 40); do [ -n "$(title)" ] && break; sleep 0.5; done
+  if [ -z "$(title)" ]; then
+    echo "NOTE  Chrome didn't open the page: not checked"
+  else
+    sleep 2
+    limit 10 osascript -e 'tell application "System Events" to set frontmost of process "Google Chrome" to true'; sleep 1
+    chrome() { local got; for _ in 1 2 3 4 5; do got=$(title); [ "$got" = "$2" ] && break; sleep 0.4; done
+      if [ "$got" = "$2" ]; then echo "PASS  $1: \"$got\""; else echo "FAIL  $1: got \"$got\", wanted \"$2\""; fails=$((fails + 1)); fi; }
+    type_ "I saw teh cats they dont mind "; chrome "Chrome text area, typed in a burst" "<I saw the cats they don't mind |>"
+    screencapture -x "$OUT/chrome.png"
+    key 97; sleep 0.3; type_ "we saw teh "; chrome "Chrome editable area" "<I saw the cats they don't mind |we saw the >"
+    key 51; chrome "Backspace there puts the word back" "<I saw the cats they don't mind |we saw teh>"
   fi
+  screencapture -x "$OUT/chrome2.png"
+  pkill -f "user-data-dir=$OUT/chrome"
 fi
 
 say "Settings app, first run"
