@@ -110,6 +110,12 @@ public final class StripView: NSView {
     }
 }
 
+/// TEMPORARY, CI only.
+func TRACE(_ s: String) {
+    guard let h = FileHandle(forWritingAtPath: "/tmp/clackpad-trace.txt") else { return }
+    h.seekToEndOfFile(); h.write(Data(("\(Date().timeIntervalSince1970) \(s)\n").utf8)); try? h.close()
+}
+
 /// A window that never takes the keyboard from the app being typed in.
 class QuietPanel: NSPanel {
     init(_ view: NSView) {
@@ -137,7 +143,8 @@ class QuietPanel: NSPanel {
         onKey(e)
         return true
     }
-    override func resignKey() { super.resignKey(); onLoseKeyboard() }
+    override func becomeKey() { super.becomeKey(); TRACE("panel becomeKey \(onKey != nil)") }
+    override func resignKey() { super.resignKey(); TRACE("panel resignKey"); onLoseKeyboard() }
     override var canBecomeMain: Bool { false }
 }
 

@@ -6,6 +6,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 OUT="${OUT:-build/e2e}"; mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
 fails=0
+: > /tmp/clackpad-trace.txt
 # Nothing here may hang: a command that takes too long is stopped.
 limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
 
@@ -158,6 +159,7 @@ P
   pkill -f "user-data-dir=$OUT/chrome"
 fi
 
+echo TRACE; tail -60 /tmp/clackpad-trace.txt
 say "Settings app, first run"
 osascript -e 'tell application "System Events" to set frontmost of (first process whose name is "Letters") to true' || true
 open -n build/Clackpad.app; sleep 4; screencapture -x "$OUT/settings.png"

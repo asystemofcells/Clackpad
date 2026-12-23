@@ -64,9 +64,10 @@ public final class ToolsPanelController {
         window = p
         ownsKeyboard = c.actsOnUsedKeys
         if ownsKeyboard {
-            p.onKey = { [weak self] e in _ = self?.handle(Key(e)) }
+            p.onKey = { [weak self] e in TRACE("panel key \(e.keyCode)"); _ = self?.handle(Key(e)) }
             p.onLoseKeyboard = { [weak self, weak p] in if let p, self?.window === p { self?.close() } }
             p.makeKeyAndOrderFront(nil)
+            TRACE("opened key=\(p.isKeyWindow) active=\(NSApp.isActive)")
         }
         p.orderFrontRegardless()
         p.invalidateShadow()
@@ -91,6 +92,7 @@ public final class ToolsPanelController {
     }
 
     func close() {
+        TRACE("close open=\(window != nil)")
         let p = window
         window = nil
         ownsKeyboard = false
