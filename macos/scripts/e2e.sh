@@ -117,9 +117,10 @@ fresh secret; sleep 0.3; echo "secure input: $(state secure), source: $(state so
 type_ "teh dont "; expect "password untouched" secret "teh dont "
 
 say "Web page (WebKit)"
+# "teh" was put back above, so it is never corrected again: other typos from here.
 fresh web; sleep 0.5; type_ "I saw a cat and they do not mind it one bit "; expect "a burst arrives whole and in order" web "I saw a cat and they do not mind it one bit "
-fresh web; sleep 0.5; typist "I saw teh cat and they dont mind "; expect "text area in a web view" web "I saw the cat and they don't mind "
-key 51; expect "Backspace there is an ordinary Backspace after a right word" web "I saw the cat and they don't mind"
+fresh web; sleep 0.5; typist "I stayed becuase they dont mind "; expect "text area in a web view" web "I stayed because they don't mind "
+key 51; expect "Backspace there is an ordinary Backspace after a right word" web "I stayed because they don't mind"
 
 if [ -d "/Applications/Google Chrome.app" ] && [ "${CHROME:-1}" = 1 ]; then
   say "Google Chrome"
@@ -140,12 +141,12 @@ P
     limit 10 osascript -e 'tell application "System Events" to set frontmost of process "Google Chrome" to true'; sleep 1
     chrome() { local got; for _ in 1 2 3 4 5; do got=$(title); [ "$got" = "$2" ] && break; sleep 0.4; done
       if [ "$got" = "$2" ]; then echo "PASS  $1: \"$got\""; else echo "FAIL  $1: got \"$got\", wanted \"$2\""; fails=$((fails + 1)); fi; }
-    typist "I saw teh cats they dont mind "; chrome "Chrome text area" "<I saw the cats they don't mind |>"
+    typist "I stayed becuase they dont mind "; chrome "Chrome text area" "<I stayed because they don't mind |>"
     screencapture -x "$OUT/chrome.png"
-    typist "tomor"; sleep 0.6; screencapture -x "$OUT/chrome-strip.png"; key 18 "using control down"; chrome "Control-1 in Chrome" "<I saw the cats they don't mind tomorrow|>"
-    type_ " and a burst of quite ordinary words "; chrome "a burst arrives whole and in order" "<I saw the cats they don't mind tomorrow and a burst of quite ordinary words |>"
-    key 97; sleep 0.5; typist "we saw teh "; chrome "Chrome editable area" "<I saw the cats they don't mind tomorrow and a burst of quite ordinary words |we saw the >"
-    key 51; chrome "Backspace there puts the word back" "<I saw the cats they don't mind tomorrow and a burst of quite ordinary words |we saw teh>"
+    typist "tomor"; sleep 0.6; screencapture -x "$OUT/chrome-strip.png"; key 18 "using control down"; chrome "Control-1 in Chrome" "<I stayed because they don't mind tomorrow|>"
+    type_ " and a burst of quite ordinary words "; chrome "a burst arrives whole and in order" "<I stayed because they don't mind tomorrow and a burst of quite ordinary words |>"
+    key 97; sleep 0.5; typist "we can recieve "; chrome "Chrome editable area" "<I stayed because they don't mind tomorrow and a burst of quite ordinary words |we can receive >"
+    key 51; chrome "Backspace there puts the word back" "<I stayed because they don't mind tomorrow and a burst of quite ordinary words |we can recieve>"
   fi
   screencapture -x "$OUT/chrome2.png"
   pkill -f "user-data-dir=$OUT/chrome"
