@@ -21,7 +21,7 @@ no network.
 
 ```
 macos/
-  Config/identifiers.env     bundle ids and version, the one place they are set
+  Config/identifiers.conf     bundle ids and version, the one place they are set
   Package.swift              depends on ../ios for ClackpadCore (engine, words, clips, emoji, transforms) and OnDeviceModel
   Sources/ClackpadMacCore/   what to do with a key, app rules, panel lists; Foundation only, tested on Linux too
   Sources/ClackpadMacUI/     strip, tools panel, settings pages, IMKInputController, installing the input method
@@ -65,7 +65,7 @@ xcrun notarytool submit build/Clackpad-1.0.0.dmg --keychain-profile clackpad --w
 
 4. Do [`DEVICE_CHECKS.md`](DEVICE_CHECKS.md) on a real Mac first.
 
-The bundle ids in `Config/identifiers.env` are provisional until registered. Changing them later makes macOS see a new input
+The bundle ids in `Config/identifiers.conf` are provisional until registered. Changing them later makes macOS see a new input
 method, and people would have to turn it on again. An input method's id must contain `.inputmethod.`.
 
 ## Left out, and why

@@ -83,5 +83,12 @@ final class Host: NSObject, NSApplicationDelegate {
 let app = NSApplication.shared
 app.setActivationPolicy(.regular)
 let host = Host()
+// The usual Edit commands, so Command-A and Command-Z do what they do in any app.
+let edit = NSMenu(title: "Edit")
+edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+let bar = NSMenu()
+for m in [NSMenu(title: "Letters"), edit] { let i = NSMenuItem(); i.submenu = m; bar.addItem(i) }
+app.mainMenu = bar
 app.delegate = host
 app.run()

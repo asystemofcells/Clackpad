@@ -2,7 +2,7 @@ import AppKit
 import ClackpadCore
 import ClackpadMacCore
 
-/// Bundle ids and version, from Info.plist (written there by scripts/build.sh out of Config/identifiers.env).
+/// Bundle ids and version, from Info.plist (written there by scripts/build.sh out of Config/identifiers.conf).
 public enum Identifiers {
     private static func value(_ key: String) -> String { Bundle.main.object(forInfoDictionaryKey: key) as? String ?? "" }
     public static var app: String { value("ClackpadAppID") }

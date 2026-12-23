@@ -73,55 +73,41 @@ public extension Key {
     }
 }
 
-/// One per text field being typed in; macOS makes and drops them.
-@objc(ClackpadInputController)
-public final class InputController: IMKInputController {
+/// One text field being typed in. Everything `InputController` is asked by macOS is answered here, so the
+/// tests can put a stand-in field behind it (InputMethodKit itself only accepts its own proxies).
+public final class FieldController: NSObject {
     private let field = IMKTextClient()
-    private(set) var session: TypingSession!
-    private var runtime: InputRuntime { InputRuntime.shared }
+    let session: TypingSession
+    private let runtime: InputRuntime
 
-    public override init!(server: IMKServer!, delegate: Any!, client inputClient: Any!) {
-        super.init(server: server, delegate: delegate, client: inputClient)
-        field.client = inputClient as? (any IMKTextInput & NSObjectProtocol)
+    init(runtime: InputRuntime) {
+        self.runtime = runtime
         session = TypingSession(engine: runtime.engine, settings: runtime.settings)
+        super.init()
         session.client = field
         session.strip = runtime.strip
-        session.isSecure = runtime.isSecure
+        session.isSecure = { [unowned runtime] in runtime.isSecure() }
     }
 
-    private func use(_ sender: Any?) {
-        if let c = (sender as? (any IMKTextInput & NSObjectProtocol)) ?? client() { field.client = c }
-    }
+    var textClient: TextClient { field }
 
-    public override func activateServer(_ sender: Any!) {
-        super.activateServer(sender)
-        use(sender)
+    func use(_ client: (any IMKTextInput & NSObjectProtocol)?) { if let client { field.client = client } }
+
+    func activate() {
         runtime.activate(self)
         session.begin()
     }
 
-    public override func deactivateServer(_ sender: Any!) {
+    func deactivate() {
         session.end()
         runtime.deactivate(self)
-        super.deactivateServer(sender)
     }
 
-    public override func recognizedEvents(_ sender: Any!) -> Int { Int(NSEvent.EventTypeMask.keyDown.rawValue) }
-
-    public override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
-        guard let event, event.type == .keyDown else { return false }
-        use(sender)
-        return runtime.handle(Key(event), in: self)
-    }
-
-    /// Nothing is ever held back, so there is nothing to commit.
-    public override func commitComposition(_ sender: Any!) {}
-
-    var textClient: TextClient { field }
+    func handle(_ event: NSEvent) -> Bool { event.type == .keyDown && runtime.handle(Key(event), in: self) }
 
     // MARK: the menu under the input menu's icon
 
-    public override func menu() -> NSMenu! {
+    func menu() -> NSMenu {
         let menu = NSMenu()
         let shortcut = runtime.settings.panelShortcut
         menu.addItem(item("Tools" + (shortcut == .none ? "" : "   \(shortcut.label)"), #selector(openTools(_:))))
@@ -154,7 +140,6 @@ public final class InputController: IMKInputController {
     @objc func modeWords(_ sender: Any?) { set(.words) }
     @objc func modeOff(_ sender: Any?) { set(.off) }
     @objc func openSettings(_ sender: Any?) { SettingsLauncher.open(section: nil) }
-    public override func showPreferences(_ sender: Any!) { SettingsLauncher.open(section: nil) }
 
     private func set(_ m: AppMode) {
         let id = field.bundleID
@@ -162,6 +147,45 @@ public final class InputController: IMKInputController {
         runtime.settings.setMode(m == AppPolicy.defaultMode(id) ? nil : m, for: id)
         session.begin()
     }
+}
+
+/// InputMethodKit's side: macOS makes one for each text field and drops it when done.
+@objc(ClackpadInputController)
+public final class InputController: IMKInputController {
+    private lazy var fieldController = FieldController(runtime: InputRuntime.shared)
+
+    private func use(_ sender: Any?) { fieldController.use((sender as? (any IMKTextInput & NSObjectProtocol)) ?? client()) }
+
+    public override func activateServer(_ sender: Any!) {
+        super.activateServer(sender)
+        use(sender)
+        fieldController.activate()
+    }
+
+    public override func deactivateServer(_ sender: Any!) {
+        fieldController.deactivate()
+        super.deactivateServer(sender)
+    }
+
+    public override func recognizedEvents(_ sender: Any!) -> Int { Int(NSEvent.EventTypeMask.keyDown.rawValue) }
+
+    public override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
+        guard let event else { return false }
+        use(sender)
+        return fieldController.handle(event)
+    }
+
+    /// Nothing is ever held back, so there is nothing to commit.
+    public override func commitComposition(_ sender: Any!) {}
+
+    public override func menu() -> NSMenu! { fieldController.menu() }
+    // The menu's commands may come back here instead of to their target, as commands to the controller.
+    @objc func openTools(_ sender: Any?) { fieldController.openTools(sender) }
+    @objc func modeFull(_ sender: Any?) { fieldController.modeFull(sender) }
+    @objc func modeWords(_ sender: Any?) { fieldController.modeWords(sender) }
+    @objc func modeOff(_ sender: Any?) { fieldController.modeOff(sender) }
+    @objc func openSettings(_ sender: Any?) { fieldController.openSettings(sender) }
+    public override func showPreferences(_ sender: Any!) { fieldController.openSettings(sender) }
 }
 
 /// What every text field shares: the engine, the strip, the tools panel, the clipboard history.
@@ -175,7 +199,7 @@ public final class InputRuntime {
     public var isSecure: () -> Bool = { IsSecureEventInputEnabled() }
     private let recorder: ClipboardRecorder
     private var clipboardTimer: Timer?
-    private weak var active: InputController?
+    private weak var active: FieldController?
 
     /// Call after `Shared.start`.
     @discardableResult
@@ -219,26 +243,26 @@ public final class InputRuntime {
         clipboardTimer = t
     }
 
-    func activate(_ c: InputController) {
+    func activate(_ c: FieldController) {
         if active !== c { tools.close() }
         active = c
     }
 
-    func deactivate(_ c: InputController) {
+    func deactivate(_ c: FieldController) {
         guard active === c else { return }
         tools.close()
         strip.hideStrip()
         active = nil
     }
 
-    func handle(_ key: Key, in c: InputController) -> Bool {
+    func handle(_ key: Key, in c: FieldController) -> Bool {
         active = c
         if tools.isOpen { return tools.handle(key) }
         if settings.panelShortcut.matches(key) { openTools(in: c); return true }
         return c.session.handle(key)
     }
 
-    func openTools(in c: InputController) {
+    func openTools(in c: FieldController) {
         // A password field gets nothing from Clackpad, the panel included.
         if isSecure() { return }
         c.session.forget()

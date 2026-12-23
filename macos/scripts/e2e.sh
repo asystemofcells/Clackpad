@@ -21,6 +21,7 @@ picture() { screencapture -x -R180,120,700,640 "$OUT/$1.png" 2>/dev/null || true
 fresh() { tell clear; tell "$1"; }
 
 say "Install, add and choose the input method, as the Turn on button does"
+[ -d build/Clackpad.app ] || { echo "FAIL  build/Clackpad.app is missing: run scripts/build.sh"; exit 1; }
 build/Clackpad.app/Contents/MacOS/Clackpad --turn-on; echo "turn-on exit: $?"
 ls "$HOME/Library/Input Methods"
 
@@ -48,7 +49,7 @@ for _ in $(seq 25); do
   if [ "$(state text)" = "I saw the " ]; then ready=1; break; fi
 done
 echo "after warm up: \"$(state text)\""
-[ $ready = 1 ] || { echo "FAIL  the input method never corrected anything"; fails=$((fails + 1)); }
+[ $ready = 1 ] || { echo "FAIL  the input method never corrected anything"; pgrep -fl ClackpadKeyboard; log show --last 3m --style compact --predicate 'process == "ClackpadKeyboard" OR eventMessage CONTAINS "inputmethod.clackpad"' | tail -40; picture not-working; exit 1; }
 
 say "Cocoa text view"
 fresh text; type_ "I saw teh "; expect "correction at the space bar" text "I saw the "; picture strip-fixed

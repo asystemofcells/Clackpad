@@ -10,7 +10,6 @@ enum World {
     static var secure = false
     static var pasteboard = NSPasteboard(name: NSPasteboard.Name("clackpad-tests"))
     static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("clackpad-mac-ui-\(UUID().uuidString)")
-    static let server = IMKServer(name: "clackpad_tests_Connection", bundleIdentifier: Bundle(for: InputControllerTests.self).bundleIdentifier ?? "clackpad.tests")
     static let runtime: InputRuntime = {
         _ = NSApplication.shared
         Shared.start(prefs: InMemoryPrefStore(), folder: folder)
@@ -21,10 +20,10 @@ enum World {
     }()
 }
 
-/// Real NSEvents into the real input controller, with a stand-in for the app.
+/// Real NSEvents into the code behind the input controller, with a stand-in for the app.
 final class InputControllerTests: XCTestCase {
     var field: FakeField!
-    var controller: InputController!
+    var controller: FieldController!
 
     override func setUp() {
         super.setUp()
@@ -33,10 +32,11 @@ final class InputControllerTests: XCTestCase {
         let r = World.runtime
         let end = Date().addingTimeInterval(60)
         while !r.engine.isReady, Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
-        controller = InputController(server: World.server, delegate: nil, client: field)
-        controller.activateServer(field)
+        controller = FieldController(runtime: r)
+        controller.use(field)
+        controller.activate()
     }
-    override func tearDown() { controller.deactivateServer(field); super.tearDown() }
+    override func tearDown() { controller.deactivate(); super.tearDown() }
 
     static let codes: [Character: UInt16] = [
         "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17,
@@ -51,7 +51,7 @@ final class InputControllerTests: XCTestCase {
     /// Sends a key the way macOS does: the input method first, the text view if it declines.
     @discardableResult
     func press(_ e: NSEvent) -> Bool {
-        if controller.handle(e, client: field) { return true }
+        if controller.handle(e) { return true }
         if e.modifierFlags.isDisjoint(with: [.command, .control]) {
             switch e.keyCode {
             case 51: field.view.deleteBackward(nil)
@@ -118,12 +118,12 @@ final class InputControllerTests: XCTestCase {
     }
 
     func testShortcutsFunctionKeysAndDeadKeysPass() {
-        XCTAssertFalse(controller.handle(event(0, "a", .command), client: field))
-        XCTAssertFalse(controller.handle(event(0, "\u{1}", .control, ignoring: "a"), client: field))
-        XCTAssertFalse(controller.handle(event(122, "\u{F704}", .function), client: field))
-        XCTAssertFalse(controller.handle(event(14, "", .option, ignoring: "e"), client: field))
-        XCTAssertFalse(controller.handle(event(123, "\u{F702}", [.function, .numericPad]), client: field))
-        XCTAssertFalse(controller.handle(event(53, "\u{1B}"), client: field))
+        XCTAssertFalse(controller.handle(event(0, "a", .command)))
+        XCTAssertFalse(controller.handle(event(0, "\u{1}", .control, ignoring: "a")))
+        XCTAssertFalse(controller.handle(event(122, "\u{F704}", .function)))
+        XCTAssertFalse(controller.handle(event(14, "", .option, ignoring: "e")))
+        XCTAssertFalse(controller.handle(event(123, "\u{F702}", [.function, .numericPad])))
+        XCTAssertFalse(controller.handle(event(53, "\u{1B}")))
     }
 
     func testToolsPanelTypesWhileTheFieldKeepsItsCaret() {
@@ -148,7 +148,7 @@ final class InputControllerTests: XCTestCase {
     }
 
     func testMenu() {
-        let titles = controller.menu()!.items.map(\.title)
+        let titles = controller.menu().items.map(\.title)
         XCTAssertTrue(titles.first?.hasPrefix("Tools") ?? false)
         XCTAssertTrue(titles.contains { $0.hasPrefix("Off in ") })
         controller.modeOff(nil)
