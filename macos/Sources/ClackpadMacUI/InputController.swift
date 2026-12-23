@@ -22,16 +22,17 @@ final class IMKTextClient: TextClient {
 
     func caretRect() -> CGRect? {
         guard let client else { return nil }
+        // The line's own rectangle first: `firstRect` for an empty range comes back a line too high from some views.
         var r = CGRect.zero
+        _ = client.attributes(forCharacterIndex: 0, lineHeightRectangle: &r)
+        var f = CGRect.zero
         if let sel = selectedRange() {
             var actual = NSRange()
-            r = client.firstRect(forCharacterRange: NSRange(location: sel.location, length: 0), actualRange: &actual)
+            f = client.firstRect(forCharacterRange: NSRange(location: sel.location, length: 0), actualRange: &actual)
         }
-        if !IMKTextClient.usable(r) {
-            r = .zero
-            _ = client.attributes(forCharacterIndex: 0, lineHeightRectangle: &r)
-        }
-        return IMKTextClient.usable(r) ? r : nil
+        TRACE("caret line=\(r) first=\(f)")
+        if IMKTextClient.usable(r) { return r }
+        return IMKTextClient.usable(f) ? f : nil
     }
 
     /// Some apps answer with an empty rectangle, or one that is on no screen.
