@@ -56,6 +56,7 @@ public enum InputMethod {
         if fm.fileExists(atPath: to.path) { _ = try fm.replaceItemAt(to, withItemAt: fresh) } else { try fm.moveItem(at: fresh, to: to) }
         // An older copy still running is let go; macOS starts the new one at the next key.
         NSRunningApplication.runningApplications(withBundleIdentifier: Identifiers.input).forEach { $0.terminate() }
+        LSRegisterURL(to as CFURL, true)
         let status = TISRegisterInputSource(to as CFURL)
         if status != noErr { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
     }
@@ -71,6 +72,22 @@ public enum InputMethod {
     public static func select() -> Bool {
         guard let s = source(Identifiers.inputMode) else { return false }
         return TISSelectInputSource(s) == noErr
+    }
+
+    /// Chooses Clackpad, trying again for a few seconds: macOS needs a moment after a source is added.
+    public static func selectSoon(tries: Int = 12, then done: @escaping (Bool) -> Void = { _ in }) {
+        select()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            if state == .inUse || tries <= 1 { done(state == .inUse) } else { selectSoon(tries: tries - 1, then: done) }
+        }
+    }
+
+    /// One line per source of ours, for `--turn-on`.
+    public static var report: String {
+        [Identifiers.input, Identifiers.inputMode].map { id in
+            guard let s = source(id) else { return "\(id): unknown to macOS" }
+            return "\(id): enabled \(flag(s, kTISPropertyInputSourceIsEnabled)), selectable \(flag(s, kTISPropertyInputSourceIsSelectCapable)), selected \(flag(s, kTISPropertyInputSourceIsSelected))"
+        }.joined(separator: "\n")
     }
 
     /// Takes Clackpad out of the input sources and the Input Methods folder. Settings and words stay.

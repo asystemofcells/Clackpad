@@ -89,10 +89,10 @@ public final class SettingsStore: ObservableObject {
             problem = "macOS didn't let Clackpad into the Input Methods folder."
             return
         }
-        if InputMethod.add() { InputMethod.select() }
+        if InputMethod.add() { InputMethod.selectSoon { [weak self] _ in self?.refresh() } }
         refresh()
     }
-    func add() { if InputMethod.add() { InputMethod.select() } else { InputMethod.openKeyboardSettings() }; refresh() }
+    func add() { if InputMethod.add() { InputMethod.selectSoon { [weak self] _ in self?.refresh() } } else { InputMethod.openKeyboardSettings() }; refresh() }
     func use() { if !InputMethod.select() { InputMethod.openKeyboardSettings() }; refresh() }
     func remove() { do { try InputMethod.remove() } catch { problem = "Clackpad couldn't be removed from the Input Methods folder." }; refresh() }
 

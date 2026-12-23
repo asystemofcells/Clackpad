@@ -6,11 +6,11 @@ if CommandLine.arguments.contains("--turn-on") {
     Shared.start()
     do { try InputMethod.install() } catch { print("install failed: \(error)"); exit(1) }
     InputMethod.add()
-    InputMethod.select()
-    // macOS answers a moment later.
-    RunLoop.current.run(until: Date().addingTimeInterval(2))
-    print(InputMethod.state)
-    exit(InputMethod.state == .inUse ? 0 : 2)
+    InputMethod.selectSoon { inUse in
+        print("\(InputMethod.state)\n\(InputMethod.report)")
+        exit(inUse ? 0 : 2)
+    }
+    RunLoop.main.run()
 }
 if CommandLine.arguments.contains("--remove") {
     Shared.start()

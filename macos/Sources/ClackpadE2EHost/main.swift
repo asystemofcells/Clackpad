@@ -15,6 +15,7 @@ final class Host: NSObject, NSApplicationDelegate {
     var last = ""
     var webValue = ""
     var webBusy = false
+    var picked: OSStatus = 1
 
     func applicationDidFinishLaunching(_ n: Notification) {
         let scroll = NSScrollView(frame: CGRect(x: 20, y: 240, width: 600, height: 160))
@@ -55,11 +56,11 @@ final class Host: NSObject, NSApplicationDelegate {
             id = Unmanaged<CFString>.fromOpaque(p).takeUnretainedValue() as String
         }
         let state: [String: Any] = ["text": text.string, "caret": text.selectedRange().location, "secret": secret.stringValue, "web": webValue,
-                                    "source": id, "active": NSApp.isActive, "secure": IsSecureEventInputEnabled(), "done": last]
+                                    "source": id, "active": NSApp.isActive, "secure": IsSecureEventInputEnabled(), "done": last, "picked": Int(picked)]
         if let d = try? JSONSerialization.data(withJSONObject: state) { try? d.write(to: output, options: .atomic) }
     }
 
-    /// "<n> text|secret|web|clear|activate|select-all"
+    /// "<n> text|secret|web|clear|source ID"
     func run(_ c: [String]) {
         guard c.count > 1 else { return }
         NSApp.activate(ignoringOtherApps: true)
@@ -74,7 +75,10 @@ final class Host: NSObject, NSApplicationDelegate {
             text.string = ""
             secret.stringValue = ""
             web.evaluateJavaScript("document.getElementById('t').value=''", completionHandler: nil)
-        case "select-all": text.selectAll(nil)
+        case "source":
+            // What picking it in the menu bar's input menu does: the front app asks for the source.
+            let filter = [kTISPropertyInputSourceID as String: c[2].trimmingCharacters(in: .whitespacesAndNewlines)] as CFDictionary
+            if let s = (TISCreateInputSourceList(filter, false)?.takeRetainedValue() as? [TISInputSource])?.first { picked = TISSelectInputSource(s) }
         default: break
         }
     }

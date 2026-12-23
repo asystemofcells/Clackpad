@@ -40,6 +40,11 @@ sleep 2
 cat "$OUT/state.json"; echo
 tell text
 echo "input source seen by the app: $(state source)"
+source Config/identifiers.conf
+if [ "$(state source)" != "$CLACKPAD_MAC_INPUT_MODE_ID" ]; then
+  tell "source $CLACKPAD_MAC_INPUT_MODE_ID"; sleep 1.5
+  echo "chosen from the front app instead: status $(state picked), now $(state source)"
+fi
 pgrep -fl ClackpadKeyboard || echo "input method process not running yet"
 
 say "Wait for the dictionaries"
@@ -49,7 +54,7 @@ for _ in $(seq 25); do
   if [ "$(state text)" = "I saw the " ]; then ready=1; break; fi
 done
 echo "after warm up: \"$(state text)\""
-[ $ready = 1 ] || { echo "FAIL  the input method never corrected anything"; pgrep -fl ClackpadKeyboard; log show --last 3m --style compact --predicate 'process == "ClackpadKeyboard" OR eventMessage CONTAINS "inputmethod.clackpad"' | tail -40; picture not-working; exit 1; }
+[ $ready = 1 ] || { echo "FAIL  the input method never corrected anything"; pgrep -fl ClackpadKeyboard; log show --last 4m --style compact --predicate '(process == "ClackpadKeyboard" OR eventMessage CONTAINS "inputmethod.clackpad" OR eventMessage CONTAINS "Clackpad Keyboard") AND NOT process BEGINSWITH "ne"' | cut -c1-400 | tail -60; picture not-working; exit 1; }
 
 say "Cocoa text view"
 fresh text; type_ "I saw teh "; expect "correction at the space bar" text "I saw the "; picture strip-fixed
