@@ -32,7 +32,7 @@ public enum InputMethod {
     public static var state: State {
         guard let have = version(installedURL) else { return .missing }
         if let e = embeddedURL, version(e) != have { return .missing }
-        guard let mode = source(Identifiers.inputMode), flag(mode, kTISPropertyInputSourceIsEnabled), isListed else { return .installed }
+        guard let mode = source(Identifiers.inputMode), flag(mode, kTISPropertyInputSourceIsEnabled), isAllowed(mode: true) else { return .installed }
         return flag(mode, kTISPropertyInputSourceIsSelected) ? .inUse : .added
     }
 
@@ -62,18 +62,22 @@ public enum InputMethod {
     }
 
     /// Asks macOS to add Clackpad to the input sources. macOS opens System Settings and asks the person to
-    /// allow it, so this only starts things: `state` says when it has happened.
+    /// allow it, so this only starts things: `state` says when it has happened. The input method and its one
+    /// mode are allowed separately; this asks for whichever is still missing.
     public static func add() {
-        // Only the mode: asking for the input method itself uses up the question and adds nothing.
-        if let s = source(Identifiers.inputMode) { TISEnableInputSource(s) }
+        let next = isAllowed(mode: false) ? Identifiers.inputMode : Identifiers.input
+        if let s = source(next) { TISEnableInputSource(s) }
     }
 
-    /// The list macOS keeps. Asked right after `add`, the text services call the source enabled before the person has allowed it.
-    private static var isListed: Bool {
-        let hi = "com.apple.HIToolbox" as CFString
-        CFPreferencesAppSynchronize(hi)
-        guard let all = CFPreferencesCopyAppValue("AppleEnabledInputSources" as CFString, hi) as? [[String: Any]] else { return true }
-        return all.contains { $0["Bundle ID"] as? String == Identifiers.input && $0["Input Mode"] as? String == Identifiers.inputMode }
+    /// What the person has allowed, from macOS's own record of it (only ever read here). The text services
+    /// call a source enabled as soon as it is asked for, so they can't be used for this.
+    private static func isAllowed(mode: Bool) -> Bool {
+        for (domain, key) in [("com.apple.inputsources", "AppleEnabledThirdPartyInputSources"), ("com.apple.HIToolbox", "AppleEnabledInputSources")] {
+            CFPreferencesAppSynchronize(domain as CFString)
+            let list = CFPreferencesCopyAppValue(key as CFString, domain as CFString) as? [[String: Any]] ?? []
+            if list.contains(where: { $0["Bundle ID"] as? String == Identifiers.input && ($0["Input Mode"] as? String == Identifiers.inputMode) == mode }) { return true }
+        }
+        return false
     }
 
     @discardableResult
@@ -87,9 +91,12 @@ public enum InputMethod {
     public static func selectWhenAllowed(within seconds: TimeInterval, then done: @escaping (Bool) -> Void = { _ in }) {
         waiting?.invalidate()
         let end = Date().addingTimeInterval(seconds)
+        var askedForMode = isAllowed(mode: false)
         waiting = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { t in
             let now = state
             if now == .added { select() }
+            // The first question answered: ask the second.
+            if now == .installed, !askedForMode, isAllowed(mode: false) { askedForMode = true; add() }
             if now == .inUse || Date() > end { t.invalidate(); done(now == .inUse) }
         }
     }

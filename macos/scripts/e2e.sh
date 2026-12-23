@@ -22,68 +22,36 @@ fresh() { tell clear; tell "$1"; }
 
 say "Install, add and choose the input method, as the Turn on button does"
 [ -d build/Clackpad.app ] || { echo "FAIL  build/Clackpad.app is missing: run scripts/build.sh"; exit 1; }
+swiftc -O scripts/click.swift -o "$OUT/click"
 build/Clackpad.app/Contents/MacOS/Clackpad --turn-on > "$OUT/turn-on.txt" 2>/dev/null & on=$!
-sleep 6; screencapture -x "$OUT/allow.png"
-# macOS opens System Settings and asks whether to allow the input method. On this throwaway machine the
-# script answers as the person would: Allow is the default button, so Return presses it.
-source Config/identifiers.conf
-press_allow() { osascript <<'P'
-on seek(e, depth, pad)
-  set out to ""
-  tell application "System Events"
-    repeat with c in UI elements of e
-      set r to role of c
-      set t to ""
-      try
-        set t to (title of c) as text
-      end try
-      set d to ""
-      try
-        set d to (description of c) as text
-      end try
-      set out to out & pad & r & " [" & t & "] [" & d & "]" & linefeed
-      if r is "AXButton" and (t is "Allow" or d is "Allow") then
-        perform action "AXPress" of c
-        return "PRESSED " & out
-      end if
-      if depth > 0 then
-        set more to my seek(c, depth - 1, pad & " ")
-        if more starts with "PRESSED" then return more
-        set out to out & more
-      end if
-    end repeat
-  end tell
-  return out
-end seek
+# macOS opens System Settings and asks whether to allow the input method. That is the person's decision, so
+# this only answers on CI's throwaway machine, with a mouse click on Allow, as a person would. Nothing here
+# or in the app touches the list macOS keeps of what was allowed.
+allow() { osascript <<'P'
 tell application "System Events" to tell process "System Settings"
   set frontmost to true
-  if (count of sheets of window 1) is 0 then return "no sheet"
-  set s to sheet 1 of window 1
+  if (count of sheets of window 1) is 0 then return ""
+  repeat with b in buttons of sheet 1 of window 1
+    if description of b is "Allow" or name of b is "Allow" then
+      set {x, y} to position of b
+      set {w, h} to size of b
+      return ((x + w div 2) as text) & " " & ((y + h div 2) as text)
+    end if
+  end repeat
+  return ""
 end tell
-return seek(s, 4, "")
 P
 }
-listed() { defaults read com.apple.HIToolbox AppleEnabledInputSources | grep -q "$CLACKPAD_MAC_INPUT_MODE_ID"; }
-for i in $(seq 15); do
-  listed && { echo "allowed"; break; }
-  a=$(press_allow 2>&1); echo "$a" | head -20
-  case "$a" in PRESSED*) sleep 2; screencapture -x "$OUT/pressed.png"; sleep 3;; *) sleep 1.5;; esac
+[ "${GITHUB_ACTIONS:-}" = true ] || echo "Press Allow in System Settings, both times."
+for _ in $(seq 40); do
+  kill -0 $on 2>/dev/null || break
+  if [ "${GITHUB_ACTIONS:-}" = true ]; then
+    at=$(allow 2>/dev/null); if [[ $at =~ ^[0-9]+\ [0-9]+$ ]]; then sleep 1; "$OUT/click" $at; [ -f "$OUT/allow.png" ] || screencapture -x "$OUT/allow.png"; fi
+  fi
+  sleep 1.5
 done
-sleep 2; screencapture -x "$OUT/allowed.png"
-if ! listed; then
-  echo "allowed, but not in the list: asking again"
-  log show --last 1m --style compact --predicate 'process CONTAINS "Settings" OR process CONTAINS "Clackpad" OR process CONTAINS "TextInput" OR subsystem CONTAINS "TextInput" OR subsystem CONTAINS "inputsource"' | grep -i "enable\|input source\|inputsource\|clackpad\|TIS" | cut -c1-330 | tail -40
-  kill $on 2>/dev/null; build/Clackpad.app/Contents/MacOS/Clackpad --turn-on > "$OUT/turn-on.txt" 2>/dev/null & on=$!
-  for i in 1 2 3 4 5 6; do sleep 2; listed && { echo "listed after the second request"; break; }; press_allow 2>&1 | head -3; done
-fi
-if ! listed; then
-  echo "NOTE  still not listed: adding it to macOS's list from this script, as Input Sources > Edit > + would"
-  defaults write com.apple.HIToolbox AppleEnabledInputSources -array-add "<dict><key>Bundle ID</key><string>$CLACKPAD_MAC_INPUT_ID</string><key>InputSourceKind</key><string>Keyboard Input Method</string></dict>" "<dict><key>Bundle ID</key><string>$CLACKPAD_MAC_INPUT_ID</string><key>Input Mode</key><string>$CLACKPAD_MAC_INPUT_MODE_ID</string><key>InputSourceKind</key><string>Input Mode</string></dict>"
-  killall cfprefsd TextInputMenuAgent TextInputSwitcher 2>/dev/null; sleep 3
-  kill $on 2>/dev/null; build/Clackpad.app/Contents/MacOS/Clackpad --turn-on > "$OUT/turn-on.txt" 2>/dev/null & on=$!
-  sleep 8
-fi
-( sleep 25; kill $on 2>/dev/null ) & wait $on; echo "turn-on exit: $?"; cat "$OUT/turn-on.txt"
+wait $on; echo "turn-on exit: $?"; cat "$OUT/turn-on.txt"
+defaults read com.apple.inputsources AppleEnabledThirdPartyInputSources
 osascript -e 'quit app "System Settings"'
 ls "$HOME/Library/Input Methods"
 
@@ -102,6 +70,7 @@ sleep 2
 cat "$OUT/state.json"; echo
 tell text
 echo "input source seen by the app: $(state source)"
+source Config/identifiers.conf
 if [ "$(state source)" != "$CLACKPAD_MAC_INPUT_MODE_ID" ]; then
   tell "source $CLACKPAD_MAC_INPUT_MODE_ID"; sleep 1.5
   echo "chosen from the front app instead: status $(state picked), now $(state source)"
