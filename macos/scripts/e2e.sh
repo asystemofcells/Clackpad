@@ -12,6 +12,11 @@ limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
 say() { echo "--- $*"; }
 key() { limit 10 osascript -e "tell application \"System Events\" to key code $1 ${2:-}"; }
 type_() { limit 20 osascript -e "tell application \"System Events\" to keystroke \"$1\""; }
+# A fast typist: about 170 words a minute.
+typist() { limit 40 osascript -e "tell application \"System Events\" to repeat with c in characters of \"$1\"
+keystroke c
+delay 0.07
+end repeat"; }
 state() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d[sys.argv[2]])' "$OUT/state.json" "$1"; }
 n=0
 tell() { n=$((n + 1)); echo "$n $1" > "$OUT/command.txt"; sleep 0.4; }
@@ -112,7 +117,8 @@ fresh secret; sleep 0.3; echo "secure input: $(state secure), source: $(state so
 type_ "teh dont "; expect "password untouched" secret "teh dont "
 
 say "Web page (WebKit)"
-fresh web; sleep 0.5; type_ "I saw teh cat and they dont mind "; expect "text area in a web view" web "I saw the cat and they don't mind "
+fresh web; sleep 0.5; type_ "I saw a cat and they do not mind it one bit "; expect "a burst arrives whole and in order" web "I saw a cat and they do not mind it one bit "
+fresh web; sleep 0.5; typist "I saw teh cat and they dont mind "; expect "text area in a web view" web "I saw the cat and they don't mind "
 key 51; expect "Backspace there is an ordinary Backspace after a right word" web "I saw the cat and they don't mind"
 
 if [ -d "/Applications/Google Chrome.app" ] && [ "${CHROME:-1}" = 1 ]; then
@@ -134,10 +140,12 @@ P
     limit 10 osascript -e 'tell application "System Events" to set frontmost of process "Google Chrome" to true'; sleep 1
     chrome() { local got; for _ in 1 2 3 4 5; do got=$(title); [ "$got" = "$2" ] && break; sleep 0.4; done
       if [ "$got" = "$2" ]; then echo "PASS  $1: \"$got\""; else echo "FAIL  $1: got \"$got\", wanted \"$2\""; fails=$((fails + 1)); fi; }
-    type_ "I saw teh cats they dont mind "; chrome "Chrome text area, typed in a burst" "<I saw the cats they don't mind |>"
+    typist "I saw teh cats they dont mind "; chrome "Chrome text area" "<I saw the cats they don't mind |>"
     screencapture -x "$OUT/chrome.png"
-    key 97; sleep 0.3; type_ "we saw teh "; chrome "Chrome editable area" "<I saw the cats they don't mind |we saw the >"
-    key 51; chrome "Backspace there puts the word back" "<I saw the cats they don't mind |we saw teh>"
+    typist "tomor"; sleep 0.6; screencapture -x "$OUT/chrome-strip.png"; key 18 "using control down"; chrome "Control-1 in Chrome" "<I saw the cats they don't mind tomorrow|>"
+    type_ " and a burst of quite ordinary words "; chrome "a burst arrives whole and in order" "<I saw the cats they don't mind tomorrow and a burst of quite ordinary words |>"
+    key 97; sleep 0.5; typist "we saw teh "; chrome "Chrome editable area" "<I saw the cats they don't mind tomorrow and a burst of quite ordinary words |we saw the >"
+    key 51; chrome "Backspace there puts the word back" "<I saw the cats they don't mind tomorrow and a burst of quite ordinary words |we saw teh>"
   fi
   screencapture -x "$OUT/chrome2.png"
   pkill -f "user-data-dir=$OUT/chrome"

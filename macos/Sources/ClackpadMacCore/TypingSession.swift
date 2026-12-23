@@ -247,8 +247,10 @@ public final class TypingSession {
                 guard ctx.selected == 0 else { self.hide(); return }
                 before = ctx.before; right = ctx.wordAfter
                 // No key for a moment: what the app says now is right, whatever moved the caret before.
-                let n = self.typed.utf16.count
-                self.anchor = n > 0 && Token.plain(Token.last(in: before).raw).hasSuffix(Token.plain(self.typed)) ? ctx.caret - n : nil
+                let there = Token.plain(Token.last(in: before).raw), mine = Token.plain(self.typed)
+                // The app emptied the field mid-word: only the letters since then are still there.
+                if !there.isEmpty, there.count < mine.count, mine.hasSuffix(there) { self.typed = String(self.typed.suffix(there.count)) }
+                self.anchor = !mine.isEmpty && there.hasSuffix(Token.plain(self.typed)) ? ctx.caret - self.typed.utf16.count : nil
             } else {
                 before = self.typed; right = ""
             }
