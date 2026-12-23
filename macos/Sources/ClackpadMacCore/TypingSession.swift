@@ -140,7 +140,7 @@ public final class TypingSession {
         var learned = false
         // The engine corrects, fixes contractions and casing, and learns words that are left alone.
         if let c = engine.finish(word: t.word, breaker: t.closing + " ", before: ctx.before + " ") {
-            out = c.to
+            out = Apostrophe.like(ctx.before, c.to)
             learned = true
         }
         if settings.capitalises {
@@ -245,7 +245,13 @@ public final class TypingSession {
         engine.words(before: before, prefix: prefix, right: right) { [weak self] words in
             guard let self, self.generation == g else { return }
             let whole = Token.plain(prefix + right).lowercased()
-            let useful = words.filter { !$0.isEmpty && Token.plain($0).lowercased() != whole }.prefix(3)
+            var ranked = words.filter { !$0.isEmpty && Token.plain($0).lowercased() != whole }.map { Apostrophe.like(before, $0) }
+            // Once four letters are in, words that begin with them come before words that merely look alike.
+            if prefix.count >= 4, right.isEmpty {
+                let begins = ranked.filter { Token.plain($0).lowercased().hasPrefix(whole) }
+                ranked = begins + ranked.filter { !begins.contains($0) }
+            }
+            let useful = ranked.prefix(3)
             if useful.isEmpty { self.hide(); return }
             self.shownPrefix = prefix
             self.show(.words(Array(useful)))
@@ -301,6 +307,13 @@ public final class TypingSession {
         guard shown != nil else { return }
         guard let here = client?.selectedRange() else { return }
         if let was = shownAt, was != here { forget() } else { shownAt = here }
+    }
+}
+
+/// The engine writes typographic apostrophes; a Mac keyboard types straight ones. Follow what the text uses.
+enum Apostrophe {
+    static func like(_ text: String, _ word: String) -> String {
+        text.contains("’") ? word : word.replacingOccurrences(of: "’", with: "'")
     }
 }
 

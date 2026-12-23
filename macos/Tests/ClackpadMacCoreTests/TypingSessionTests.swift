@@ -23,6 +23,11 @@ final class TypingSessionTests: SessionTestCase {
         XCTAssertEqual(client.string, "They don't know and I can't say ")
     }
 
+    func testApostrophesFollowTheText() {
+        type("It’s late and they dont ")
+        XCTAssertEqual(client.string, "It’s late and they don’t ")
+    }
+
     func testCapitals() {
         type("hello there. how are you? fine\nyes it is ")
         XCTAssertEqual(client.string, "Hello there. How are you? fine\nYes it is ")
@@ -60,8 +65,8 @@ final class TypingSessionTests: SessionTestCase {
     }
 
     func testReturnAndTabNeverChangeAnything() {
-        type("so teh\nso teh\tso")
-        XCTAssertEqual(client.string, "so teh\nso teh\tso")
+        type("So teh\nSo teh\tso")
+        XCTAssertEqual(client.string, "So teh\nSo teh\tso")
         XCTAssertEqual(kept, 0)
     }
 
@@ -302,7 +307,7 @@ final class TypingSessionTests: SessionTestCase {
     }
 
     func testNextWordsWhenAskedFor() {
-        type("thank ")
+        type("Thank ")
         settle()
         XCTAssertNil(strip.content)
         changeSettings { $0.strip = .always }

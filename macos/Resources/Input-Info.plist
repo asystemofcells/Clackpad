@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key><string>en</string>
+	<key>CFBundleDisplayName</key><string>Clackpad</string>
+	<key>CFBundleName</key><string>Clackpad</string>
+	<key>CFBundleExecutable</key><string>ClackpadKeyboard</string>
+	<key>CFBundleIconFile</key><string>AppIcon</string>
+	<key>CFBundleIdentifier</key><string>@INPUT_ID@</string>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>@VERSION@</string>
+	<key>CFBundleVersion</key><string>@BUILD@</string>
+	<key>LSMinimumSystemVersion</key><string>13.0</string>
+	<key>LSUIElement</key><true/>
+	<key>NSPrincipalClass</key><string>NSApplication</string>
+	<key>NSSupportsAutomaticTermination</key><false/>
+	<key>NSSupportsSuddenTermination</key><false/>
+	<key>ClackpadAppID</key><string>@APP_ID@</string>
+	<key>ClackpadInputID</key><string>@INPUT_ID@</string>
+	<key>ClackpadInputModeID</key><string>@INPUT_MODE_ID@</string>
+	<key>ClackpadSharedID</key><string>@SHARED_ID@</string>
+	<key>InputMethodConnectionName</key><string>@INPUT_ID@_Connection</string>
+	<key>InputMethodServerControllerClass</key><string>ClackpadInputController</string>
+	<key>TISInputSourceID</key><string>@INPUT_ID@</string>
+	<key>TISIntendedLanguage</key><string>en</string>
+	<key>TISIconIsTemplate</key><true/>
+	<key>tsInputMethodIconFileKey</key><string>MenuIcon.pdf</string>
+	<key>tsInputMethodCharacterRepertoireKey</key><array><string>Latn</string></array>
+	<key>ComponentInputModeDict</key>
+	<dict>
+		<key>tsInputModeListKey</key>
+		<dict>
+			<key>@INPUT_MODE_ID@</key>
+			<dict>
+				<key>TISInputSourceID</key><string>@INPUT_MODE_ID@</string>
+				<key>TISIntendedLanguage</key><string>en</string>
+				<key>TISIconIsTemplate</key><true/>
+				<key>tsInputModeCharacterRepertoireKey</key><array><string>Latn</string></array>
+				<key>tsInputModeDefaultStateKey</key><true/>
+				<key>tsInputModeIsVisibleKey</key><true/>
+				<key>tsInputModeMenuIconFileKey</key><string>MenuIcon.pdf</string>
+				<key>tsInputModeAlternateMenuIconFileKey</key><string>MenuIcon.pdf</string>
+				<key>tsInputModePaletteIconFileKey</key><string>MenuIcon.pdf</string>
+				<key>tsInputModePrimaryInScriptKey</key><true/>
+				<key>tsInputModeScriptKey</key><string>smRoman</string>
+			</dict>
+		</dict>
+		<key>tsVisibleInputModeOrderedArrayKey</key>
+		<array><string>@INPUT_MODE_ID@</string></array>
+	</dict>
+</dict>
+</plist>

@@ -21,7 +21,7 @@ targets += [
     .executableTarget(name: "ClackpadInput", dependencies: ["ClackpadMacUI"]),
     .executableTarget(name: "ClackpadMacApp", dependencies: ["ClackpadMacUI"]),
     .executableTarget(name: "ClackpadE2EHost"),
-    .testTarget(name: "ClackpadMacUITests", dependencies: ["ClackpadMacUI", "ClackpadInput"]),
+    .testTarget(name: "ClackpadMacUITests", dependencies: ["ClackpadMacUI"]),
 ]
 #endif
 
