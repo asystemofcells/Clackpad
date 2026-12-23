@@ -64,7 +64,8 @@ public enum InputMethod {
     /// Asks macOS to add Clackpad to the input sources. macOS opens System Settings and asks the person to
     /// allow it, so this only starts things: `state` says when it has happened.
     public static func add() {
-        for id in [Identifiers.input, Identifiers.inputMode] { if let s = source(id) { TISEnableInputSource(s) } }
+        // Only the mode: asking for the input method itself uses up the question and adds nothing.
+        if let s = source(Identifiers.inputMode) { TISEnableInputSource(s) }
     }
 
     /// The list macOS keeps. Asked right after `add`, the text services call the source enabled before the person has allowed it.
