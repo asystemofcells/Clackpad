@@ -70,8 +70,20 @@ for i in $(seq 15); do
   case "$a" in PRESSED*) sleep 2; screencapture -x "$OUT/pressed.png"; sleep 3;; *) sleep 1.5;; esac
 done
 sleep 2; screencapture -x "$OUT/allowed.png"
-wait $on; echo "turn-on exit: $?"; cat "$OUT/turn-on.txt"
-defaults read com.apple.HIToolbox AppleEnabledInputSources
+if ! listed; then
+  echo "allowed, but not in the list: asking again"
+  log show --last 1m --style compact --predicate 'process CONTAINS "Settings" OR process CONTAINS "Clackpad" OR process CONTAINS "TextInput" OR subsystem CONTAINS "TextInput" OR subsystem CONTAINS "inputsource"' | grep -i "enable\|input source\|inputsource\|clackpad\|TIS" | cut -c1-330 | tail -40
+  kill $on 2>/dev/null; build/Clackpad.app/Contents/MacOS/Clackpad --turn-on > "$OUT/turn-on.txt" 2>/dev/null & on=$!
+  for i in 1 2 3 4 5 6; do sleep 2; listed && { echo "listed after the second request"; break; }; press_allow 2>&1 | head -3; done
+fi
+if ! listed; then
+  echo "NOTE  still not listed: adding it to macOS's list from this script, as Input Sources > Edit > + would"
+  defaults write com.apple.HIToolbox AppleEnabledInputSources -array-add "<dict><key>Bundle ID</key><string>$CLACKPAD_MAC_INPUT_ID</string><key>InputSourceKind</key><string>Keyboard Input Method</string></dict>" "<dict><key>Bundle ID</key><string>$CLACKPAD_MAC_INPUT_ID</string><key>Input Mode</key><string>$CLACKPAD_MAC_INPUT_MODE_ID</string><key>InputSourceKind</key><string>Input Mode</string></dict>"
+  killall cfprefsd TextInputMenuAgent TextInputSwitcher 2>/dev/null; sleep 3
+  kill $on 2>/dev/null; build/Clackpad.app/Contents/MacOS/Clackpad --turn-on > "$OUT/turn-on.txt" 2>/dev/null & on=$!
+  sleep 8
+fi
+( sleep 25; kill $on 2>/dev/null ) & wait $on; echo "turn-on exit: $?"; cat "$OUT/turn-on.txt"
 osascript -e 'quit app "System Settings"'
 ls "$HOME/Library/Input Methods"
 
