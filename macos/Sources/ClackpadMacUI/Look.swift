@@ -96,7 +96,7 @@ struct MetalSwitch: ToggleStyle {
             let look = Look(dark: scheme == .dark)
             Button { withAnimation(.easeOut(duration: 0.12)) { c.isOn.toggle() } } label: {
                 ZStack(alignment: c.isOn ? .trailing : .leading) {
-                    Capsule().fill(c.isOn ? gradient([Look.ns("#5f4bdc"), Look.ns("#7d69f2")]) : gradient(look.dark ? [Look.ns("#0a0a0b"), Look.ns("#2c2c30")] : [Look.ns("#cbc8be"), Look.ns("#dedbd2")]))
+                    Capsule().fill(c.isOn ? gradient([Look.ns("#5f4bdc"), Look.ns("#7d69f2")]) : gradient(look.dark ? [Look.ns("#2f2f34"), Look.ns("#47474e")] : [Look.ns("#cbc8be"), Look.ns("#dedbd2")]))
                     Circle().fill(gradient([Look.ns("#ffffff"), Look.ns("#c9c9cd")])).padding(2).shadow(color: .black.opacity(0.35), radius: 1, y: 1)
                 }
                 .frame(width: 36, height: 21).contentShape(Rectangle())

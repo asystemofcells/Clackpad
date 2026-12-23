@@ -56,8 +56,6 @@ jobs:
           swift --version
       - name: Unit tests, the input controller with a stand-in text field, and pictures of every surface
         working-directory: macos
-        env:
-          CLACKPAD_PICTURES: ${{ github.workspace }}/macos/build-pictures
         run: |
           swift test 2>&1 | tee test.log | grep -E "error|warning: var|failed|passed|Executed|Compiling|Build" | grep -v "passed (" || true
           test "${PIPESTATUS[0]}" = 0
@@ -84,10 +82,3 @@ jobs:
         working-directory: macos
         timeout-minutes: 12
         run: scripts/e2e.sh
-      - name: Print pictures
-        if: always() && github.event_name == 'pull_request'
-        working-directory: macos
-        run: |
-          mkdir -p shots
-          for f in build-pictures/*.png build/e2e/*.png; do [ -f "$f" ] || continue; sips -s format jpeg -s formatOptions 60 -Z 1100 "$f" --out "shots/$(basename "$f" .png).jpg" >/dev/null; done
-          for f in shots/*.jpg; do [ -f "$f" ] || continue; echo "PICTURE-BEGIN $(basename "$f")"; base64 -i "$f" -b 3000; echo "PICTURE-END"; done
