@@ -2,6 +2,7 @@
 // Not a test; the Ubuntu Touch workflow runs it when it is started by hand.
 #include "rig.h"
 
+#include <QFont>
 #include <QGuiApplication>
 #include <QPainter>
 
@@ -81,6 +82,7 @@ void sheetOf(const QString &file, const QSize &size, const QVector<Scene> &scene
 int main(int argc, char **argv)
 {
     QGuiApplication app(argc, argv);
+    app.setFont(QFont(QStringLiteral("Ubuntu")));
     QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedKingdom));
     const QString to = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QStringLiteral(".");
     QDir().mkpath(to);

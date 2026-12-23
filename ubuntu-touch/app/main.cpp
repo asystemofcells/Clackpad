@@ -4,6 +4,7 @@
 #include "PadHost.h"
 
 #include <QDir>
+#include <QFont>
 #include <QGuiApplication>
 #include <QQmlContext>
 #include <QQuickView>
@@ -15,6 +16,8 @@ int main(int argc, char **argv)
     // A confined click may only write to the folders named after its package.
     app.setApplicationName(QStringLiteral("clackpad.mdhv"));
     app.setApplicationDisplayName(QStringLiteral("Clackpad"));
+    // The system's own font from the start: the Content Hub's page would otherwise switch to it half-way.
+    app.setFont(QFont(QStringLiteral("Ubuntu")));
 
     const QString share = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("share/clackpad"));
     const QDir data(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
