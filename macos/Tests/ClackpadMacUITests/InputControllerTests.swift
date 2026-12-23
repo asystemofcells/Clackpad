@@ -138,6 +138,36 @@ final class InputControllerTests: XCTestCase {
         XCTAssertFalse(World.runtime.tools.isOpen)
     }
 
+    func testOverChromiumThePanelHasTheKeyboard() {
+        let tools = World.runtime.tools
+        final class Page: TextClient {
+            var bundleID = "com.example.page", got = "", actsOnUsedKeys = true
+            func selectedRange() -> NSRange? { NSRange(location: 0, length: 0) }
+            func text(in range: NSRange) -> String? { "" }
+            func insert(_ text: String, replacing range: NSRange?) { got += text }
+            func caretRect() -> CGRect? { CGRect(x: 300, y: 300, width: 1, height: 16) }
+        }
+        let page = Page()
+        tools.open(for: page)
+        XCTAssertTrue(tools.ownsKeyboard)
+        tools.model?.open(.symbols)
+        for c in "rupee" { _ = tools.handle(Key(.text(String(c)), base: String(c))) }
+        _ = tools.handle(Key(.returnKey))
+        XCTAssertFalse(tools.isOpen)
+        XCTAssertEqual(page.got, "", "not before the page has the keyboard back")
+        tools.fieldIsBack(page)
+        wait(0.2)
+        XCTAssertEqual(page.got, "₹")
+        wait(0.8)
+        XCTAssertEqual(page.got, "₹", "once only")
+    }
+
+    func testChromiumIsToldByItsEngine() {
+        XCTAssertFalse(ChromiumApps.isChromium(URL(fileURLWithPath: "/System/Applications/TextEdit.app")))
+        let chrome = URL(fileURLWithPath: "/Applications/Google Chrome.app")
+        if FileManager.default.fileExists(atPath: chrome.path) { XCTAssertTrue(ChromiumApps.isChromium(chrome)) }
+    }
+
     func testTransformReplacesTheSelection() {
         field.view.string = "make this loud"
         field.view.setSelectedRange(NSRange(location: 5, length: 9))

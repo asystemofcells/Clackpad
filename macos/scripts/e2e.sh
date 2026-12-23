@@ -121,6 +121,8 @@ say "Web page (WebKit)"
 fresh web; sleep 0.5; type_ "I saw a cat and they do not mind it one bit "; expect "a burst arrives whole and in order" web "I saw a cat and they do not mind it one bit "
 fresh web; sleep 0.5; typist "I stayed becuase they dont mind "; expect "text area in a web view" web "I stayed because they don't mind "
 key 51; expect "Backspace there is an ordinary Backspace after a right word" web "I stayed because they don't mind"
+typist " wierd "; expect "another" web "I stayed because they don't mind weird "; key 51; expect "Backspace puts the word back" web "I stayed because they don't mind wierd"
+key 8 "using {control down, option down}"; sleep 0.6; typist "rocket"; sleep 0.3; key 36; expect "the tools panel in a web view" web "I stayed because they don't mind wierd🚀"
 
 if [ -d "/Applications/Google Chrome.app" ] && [ "${CHROME:-1}" = 1 ]; then
   say "Google Chrome"
@@ -145,8 +147,12 @@ P
     screencapture -x "$OUT/chrome.png"
     typist "tomor"; sleep 0.6; screencapture -x "$OUT/chrome-strip.png"; key 18 "using control down"; chrome "Control-1 in Chrome" "<I stayed because they don't mind tomorrow|>"
     type_ " and a burst of quite ordinary words "; chrome "a burst arrives whole and in order" "<I stayed because they don't mind tomorrow and a burst of quite ordinary words |>"
-    key 97; sleep 0.5; typist "we can recieve "; chrome "Chrome editable area" "<I stayed because they don't mind tomorrow and a burst of quite ordinary words |we can receive >"
-    key 51; chrome "Backspace there puts the word back" "<I stayed because they don't mind tomorrow and a burst of quite ordinary words |we can recieve>"
+    key 8 "using {control down, option down}"; sleep 0.8; typist "rocket"; sleep 0.4; key 125; screencapture -x "$OUT/chrome-tools.png"; key 36; sleep 0.6
+    chrome "the tools panel in Chrome: Return picks and does not reach the page" "<I stayed because they don't mind tomorrow and a burst of quite ordinary words 🚀|>"
+    typist " rocket"; key 8 "using {control down, option down}"; sleep 0.8; typist "xx"; key 53; key 53; sleep 0.5; typist " go"
+    chrome "Escape closes it and typing goes on" "<I stayed because they don't mind tomorrow and a burst of quite ordinary words 🚀 rocket go|>"
+    key 97; sleep 0.5; typist "we can recieve "; chrome "Chrome editable area" "<I stayed because they don't mind tomorrow and a burst of quite ordinary words 🚀 rocket go|we can receive >"
+    key 51; chrome "Backspace there puts the word back" "<I stayed because they don't mind tomorrow and a burst of quite ordinary words 🚀 rocket go|we can recieve>"
   fi
   screencapture -x "$OUT/chrome2.png"
   pkill -f "user-data-dir=$OUT/chrome"

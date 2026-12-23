@@ -9,6 +9,7 @@ final class IMKTextClient: TextClient {
     weak var client: (any IMKTextInput & NSObjectProtocol)?
 
     var bundleID: String { client?.bundleIdentifier() ?? "" }
+    var actsOnUsedKeys: Bool { ChromiumApps.contains(bundleID) }
 
     func selectedRange() -> NSRange? {
         guard let r = client?.selectedRange(), r.location != NSNotFound, r.length != NSNotFound else { return nil }
@@ -36,6 +37,27 @@ final class IMKTextClient: TextClient {
     private static func usable(_ r: CGRect) -> Bool {
         r.height > 0 && r.minX.isFinite && r.minY.isFinite && !(r.minX == 0 && r.minY == 0) &&
             NSScreen.screens.contains { $0.frame.insetBy(dx: -4, dy: -4).contains(CGPoint(x: r.minX, y: r.midY)) }
+    }
+}
+
+/// Apps built on Chromium, told by the engine's own data file inside the app rather than by name.
+enum ChromiumApps {
+    private static var known: [String: Bool] = [:]
+
+    static func contains(_ bundleID: String) -> Bool {
+        if bundleID.isEmpty { return false }
+        if let k = known[bundleID] { return k }
+        let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.bundleURL ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+        let answer = app.map(isChromium) ?? false
+        known[bundleID] = answer
+        return answer
+    }
+
+    static func isChromium(_ app: URL) -> Bool {
+        let frameworks = app.appendingPathComponent("Contents/Frameworks"), fm = FileManager.default
+        return ((try? fm.contentsOfDirectory(atPath: frameworks.path)) ?? []).contains {
+            $0.hasSuffix(".framework") && fm.fileExists(atPath: frameworks.appendingPathComponent("\($0)/Resources/icudtl.dat").path)
+        }
     }
 }
 
@@ -242,13 +264,15 @@ public final class InputRuntime {
     }
 
     func activate(_ c: FieldController) {
+        tools.fieldIsBack(c.textClient)
         if active !== c { tools.close() }
         active = c
     }
 
     func deactivate(_ c: FieldController) {
         guard active === c else { return }
-        tools.close()
+        // Opening the panel over a Chromium app is what took the keyboard from this field.
+        if !tools.ownsKeyboard { tools.close() }
         strip.hideStrip()
         active = nil
     }

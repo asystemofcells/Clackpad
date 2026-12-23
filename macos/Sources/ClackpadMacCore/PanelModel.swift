@@ -201,7 +201,7 @@ public final class PanelModel {
     private func clipboardSections() -> [Section] {
         guard settings.keepsClipboard else {
             return [Section(title: "", items: [PanelItem(id: "on", title: "Turn on clipboard history",
-                                                         detail: "Kept on this Mac. Passwords are skipped.", action: .turnOnClipboard)])]
+                                                         detail: "Kept on this Mac", action: .turnOnClipboard)])]
         }
         if query.isEmpty { emptyLine = "Copy something and it appears here" }
         clips.reload()

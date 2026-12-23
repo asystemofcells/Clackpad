@@ -390,7 +390,7 @@ struct ClipboardPage: View {
     @ObservedObject var store: SettingsStore
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Switch(title: "Keep a clipboard history", note: "The last 20 copies, on this Mac only. Passwords are skipped.", on: store.binding(\.keepsClipboard))
+            Switch(title: "Keep a clipboard history", note: "The last 20 copies, on this Mac only. Copies your password manager marks are skipped.", on: store.binding(\.keepsClipboard))
             if store.settings.keepsClipboard {
                 Row(title: "Forget after") {
                     KeyChoice(options: [("1h", "An hour"), ("24h", "A day"), ("7d", "A week"), ("off", "Never")],

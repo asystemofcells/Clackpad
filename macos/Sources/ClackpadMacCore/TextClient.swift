@@ -12,6 +12,14 @@ public protocol TextClient: AnyObject {
     func insert(_ text: String, replacing range: NSRange?)
     /// Where the caret is on screen.
     func caretRect() -> CGRect?
+    /// Chromium (Chrome, Edge, and every Electron app: Slack, Discord, VS Code) hands a key to the page even
+    /// when the input method has used it, unless the key inserted two characters or more. So a used Backspace
+    /// deletes as well, a used Return sends the message and a used Tab moves to the next field.
+    var actsOnUsedKeys: Bool { get }
+}
+
+public extension TextClient {
+    var actsOnUsedKeys: Bool { false }
 }
 
 /// One key press, without AppKit types.

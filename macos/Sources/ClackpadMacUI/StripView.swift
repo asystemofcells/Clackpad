@@ -124,7 +124,20 @@ class QuietPanel: NSPanel {
         animationBehavior = .none
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
     }
-    override var canBecomeKey: Bool { false }
+    /// Set for the tools panel over a Chromium app: the panel then has the keyboard itself, although its app
+    /// stays in the background and the one being typed in stays in front.
+    var onKey: ((NSEvent) -> Void)?
+    var onLoseKeyboard: () -> Void = {}
+    override var canBecomeKey: Bool { onKey != nil }
+    override func sendEvent(_ e: NSEvent) {
+        if let onKey, e.type == .keyDown { onKey(e) } else if onKey != nil, e.type == .keyUp { return } else { super.sendEvent(e) }
+    }
+    override func performKeyEquivalent(with e: NSEvent) -> Bool {
+        guard let onKey, e.type == .keyDown else { return super.performKeyEquivalent(with: e) }
+        onKey(e)
+        return true
+    }
+    override func resignKey() { super.resignKey(); onLoseKeyboard() }
     override var canBecomeMain: Bool { false }
 }
 

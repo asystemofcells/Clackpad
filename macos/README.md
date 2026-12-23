@@ -7,7 +7,7 @@ no network.
 ## How it behaves
 
 - **The app you type in inserts what you type.** Clackpad only steps in at the space bar: it looks the finished word up, checks
-  that the document really ends with what was typed, and replaces the word only if it needs changing. Letters, Return, Tab, arrows,
+  that the document really ends with what was typed and that the caret is where those keys put it, and replaces the word only if it needs changing. Letters, Return, Tab, arrows,
   shortcuts and dead keys always go straight through. If an app won't say what is in its field, nothing is changed.
 - **Backspace straight after a correction** (within 6 seconds) puts your word back and never corrects it again.
 - **Only plain words are touched.** Anything with a dot, slash, digit, `@`, `_` or hyphen inside stays, as does iPhone-style casing.
@@ -30,6 +30,7 @@ macos/
   Sources/ClackpadE2EHost/   a plain text window for the end-to-end check; not shipped
   scripts/build.sh           bundles, icon, ad-hoc or Developer ID signing, disk image
   scripts/e2e.sh             installs it and types into real apps (needs a desktop session)
+  scripts/click.swift        a mouse click, for e2e.sh on CI
 ```
 
 Word lists are the phones' own, copied from `clackpad/app/src/main/assets` when the app is built.
@@ -44,7 +45,13 @@ cd macos && swift test
 cd macos && scripts/build.sh && open build/Clackpad.app
 ```
 
-CI: `.github/workflows/macos.yml`.
+CI: `.github/workflows/macos.yml`. `scripts/e2e.sh` installs the built app the way its Turn on button does and types into a Cocoa
+text view, a password field, a WebKit text area and Google Chrome with real key events. macOS asks the person to allow a new input
+method; on CI's throwaway machine the script clicks Allow, anywhere else it waits for you to. Neither the script nor the app writes
+to macOS's record of what was allowed, and they must not.
+
+The question is asked for the input method and for its mode; `InputMethod.add` asks for whichever is missing. A new copy in the
+Input Methods folder may need a log-out before macOS lists it ([Apple's answer](https://developer.apple.com/forums/thread/775526)).
 
 ## Releasing it (owner)
 
@@ -73,6 +80,10 @@ method, and people would have to turn it on again. An input method's id must con
 - **Layer keys (tap or hold).** macOS gives an input method key presses but not releases, so it can't tell a tap from a hold. Doing
   it any other way needs a global key tap and the Accessibility or Input Monitoring permission.
 - **Correcting on Return.** In chat apps Return sends the message, so the last word is left as typed.
-- **Double-space, brackets, lists, calculator:** the first is here; the others belong to the app you are typing in.
+- **Tab in Chromium apps** takes the first word only when that means typing the rest of it. Chrome, Slack and other Electron apps act on
+  a key even after an input method has used it (`TextClient.actsOnUsedKeys`), so there Backspace is let through before the word
+  is put back, and the tools panel holds the keyboard itself while it is open.
+- **Typing faster than the app keeps up.** A browser may answer from before your last keys. Then the word is left as typed.
+- **Closing brackets, continuing lists, the inline calculator:** these belong to the app you are typing in.
 - **Glide, trackpad, haptics, skins, GIFs, stickers:** they are about a keyboard on glass.
 - **Clackpad Pro.** Nothing is sold on the Mac, and nothing is hidden for it. Rewrite, a Pro feature on phones, is simply there.

@@ -6,6 +6,8 @@ import ClackpadMacCore
 
 /// Runs the tools panel. The app being typed in keeps the keyboard focus: while the panel is open the
 /// input method routes every key here, and what is chosen goes into the field the caret never left.
+/// Over a Chromium app, which would act on those keys too (`TextClient.actsOnUsedKeys`), the panel takes the
+/// keyboard instead, and what was chosen goes in when the field has it back.
 public final class ToolsPanelController {
     final class State: ObservableObject {
         enum Rewrite: Equatable { case idle, working(String), done(String), failed }
@@ -24,7 +26,8 @@ public final class ToolsPanelController {
     private var window: QuietPanel?
     private let state = State()
     private weak var client: TextClient?
-    private var outside: Any?
+    private(set) var ownsKeyboard = false
+    private var waiting: (text: String, app: String, client: TextClient)?
     /// Whether this Mac has Apple's on-device model ready.
     public var canRewrite: () -> Bool = { OnDeviceModel.isAvailable }
 
@@ -59,13 +62,39 @@ public final class ToolsPanelController {
                           size: ToolsPanelView.size), display: true)
         window?.orderOut(nil)
         window = p
+        ownsKeyboard = c.actsOnUsedKeys
+        if ownsKeyboard {
+            p.onKey = { [weak self] e in _ = self?.handle(Key(e)) }
+            p.onLoseKeyboard = { [weak self, weak p] in if let p, self?.window === p { self?.close() } }
+            p.makeKeyAndOrderFront(nil)
+        }
         p.orderFrontRegardless()
         p.invalidateShadow()
     }
 
+    /// The chosen text, into the field.
+    private func insert(_ s: String) {
+        guard let c = client else { close(); return }
+        guard ownsKeyboard else { close(); c.insert(s, replacing: nil); return }
+        waiting = (s, c.bundleID, c)
+        close()
+        // The field says when it has the keyboard again; if it never does, don't lose the text.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in if let w = self?.waiting { self?.fieldIsBack(w.client) } }
+    }
+
+    /// A field has the keyboard (again).
+    func fieldIsBack(_ c: TextClient) {
+        guard let w = waiting else { return }
+        waiting = nil
+        guard c.bundleID == w.app else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { c.insert(w.text, replacing: nil) }
+    }
+
     func close() {
-        window?.orderOut(nil)
+        let p = window
         window = nil
+        ownsKeyboard = false
+        p?.orderOut(nil)
         client = nil
         state.rewrite = .idle
     }
@@ -93,10 +122,7 @@ public final class ToolsPanelController {
         case .closeAndPass: close(); return false
         case .perform(let a):
             switch a {
-            case .insert(let s), .replace(let s):
-                let c = client
-                close()
-                c?.insert(s, replacing: nil)
+            case .insert(let s), .replace(let s): insert(s)
             case .rewrite(let tone): rewrite(tone)
             case .openSettings(let section): close(); SettingsLauncher.open(section: section)
             case .turnOnClipboard: break
@@ -119,9 +145,7 @@ public final class ToolsPanelController {
 
     private func insertRewrite() {
         guard case .done(let s) = state.rewrite else { return }
-        let c = client
-        close()
-        c?.insert(s, replacing: nil)
+        insert(s)
     }
 }
 

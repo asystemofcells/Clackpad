@@ -1,6 +1,7 @@
 # Mac checks
 
-Nothing here has been tried on a Mac someone uses. The build checks ran on GitHub's macOS 26 machines.
+Nothing here has been tried on a Mac someone uses. The automatic checks ran on GitHub's macOS 15 (Intel) and macOS 26 (Apple
+silicon) machines.
 
 **Get it on:** download `clackpad-mac-unsigned` from the pull request's macOS run, open the disk image and drag Clackpad to
 Applications. It is unsigned, so macOS refuses it until you run this once in Terminal:
@@ -9,8 +10,9 @@ Applications. It is unsigned, so macOS refuses it until you run this once in Ter
 xattr -dr com.apple.quarantine /Applications/Clackpad.app
 ```
 
-1. **Open Clackpad and press Turn on.** The three steps tick by themselves, and Clackpad's key appears in the menu bar's input menu.
-   If step 2 stays open, press Open Keyboard Settings and add it there: Input Sources, Edit, +, English, Clackpad.
+1. **Open Clackpad and press Turn on.** macOS opens System Settings and asks whether to allow Clackpad, once or twice: press Allow.
+   The three steps then tick by themselves, and Clackpad's key appears in the menu bar. If step 2 stays open, press Ask again, or
+   add it yourself: Keyboard, Input Sources, Edit, +, English, Clackpad.
 2. **Notes: type `I saw teh cat`.** At the space, teh becomes the, and the strip shows both. Press Backspace straight away after
    another correction: your own word is back, and it isn't corrected again.
 3. **Type `tomor` slowly.** The strip appears under the line. Control-1 takes the first word; clicking a word takes that one.

@@ -32,6 +32,8 @@ public final class TypingSession {
     private var lastWasSpace = false
     /// Where the caret was after the last space, while every key since is known.
     private var anchor: Int?
+    /// Any key calls off a swap still waiting for the app (`swapBack`).
+    private var swapping = 0
     private var fix: Fix?
     private var generation = 0
     public private(set) var shown: StripContent?
@@ -69,12 +71,13 @@ public final class TypingSession {
     /// True when the key was used up here; false to let the app have it.
     public func handle(_ key: Key) -> Bool {
         guard let client else { return false }
+        swapping += 1
         if isSecure() { forget(); return false }
         let mode = settings.mode(for: client.bundleID)
         guard mode != .off, engine.isReady else { forget(); return false }
 
         if let i = pickIndex(key) {
-            if pick(i) { return true }
+            if pick(i, byTab: key.kind == .tab) { return true }
             forget()
             return false
         }
@@ -206,16 +209,32 @@ public final class TypingSession {
         if let f = fix {
             fix = nil
             hide()
-            if now() - f.at <= TypingSession.undoWindow, restore(client, f) { return true }
+            if now() - f.at <= TypingSession.undoWindow {
+                if client.actsOnUsedKeys {
+                    // The app deletes the space whatever is answered here: let it, then put the word back.
+                    typed = ""
+                    anchor = nil
+                    swapBack(f, swapping, tries: 15)
+                    return false
+                }
+                if restore(client, f, after: " ") { return true }
+            }
         }
         if typed.isEmpty { anchor = nil } else { typed.removeLast() }
         refresh(mode)
         return false
     }
 
-    /// Puts the typed word back in place of the correction and its space.
-    private func restore(_ client: TextClient, _ f: Fix) -> Bool {
-        let written = f.to + f.closing + " "
+    private func swapBack(_ f: Fix, _ turn: Int, tries: Int) {
+        later(0.012) { [weak self] in
+            guard let self, self.swapping == turn, let client = self.client else { return }
+            if !self.restore(client, f, after: ""), tries > 1 { self.swapBack(f, turn, tries: tries - 1) }
+        }
+    }
+
+    /// Puts the typed word back in place of the correction and the space after it.
+    private func restore(_ client: TextClient, _ f: Fix, after space: String) -> Bool {
+        let written = f.to + f.closing + space
         let range = NSRange(location: f.location, length: written.utf16.count)
         guard let ctx = Context.settled(client), ctx.selected == 0, ctx.caret == range.location + range.length,
               let there = client.text(in: range), Token.plain(there) == Token.plain(written) else { return false }
@@ -231,7 +250,7 @@ public final class TypingSession {
         guard let client, let f = fix else { return }
         fix = nil
         hide()
-        _ = restore(client, f)
+        _ = restore(client, f, after: " ")
     }
 
     // MARK: strip
@@ -306,7 +325,7 @@ public final class TypingSession {
 
     /// Puts a word from the strip into the text, by its key or a click. No space is added: the next key is yours.
     @discardableResult
-    public func pick(_ index: Int) -> Bool {
+    public func pick(_ index: Int, byTab: Bool = false) -> Bool {
         guard let client, case .words(let words)? = shown, words.indices.contains(index) else { return false }
         let word = words[index], prefix = shownPrefix
         if let ctx = Context.settled(client) {
@@ -317,13 +336,23 @@ public final class TypingSession {
             } else {
                 guard Token.last(in: ctx.before).word == prefix else { return false }
                 let n = prefix.utf16.count
+                if byTab, client.actsOnUsedKeys {
+                    // Only typing the rest of the word, two letters or more, keeps Tab from moving on.
+                    guard word.hasPrefix(prefix), word.utf16.count >= n + 2, ctx.wordAfter.isEmpty else { return false }
+                    client.insert(String(word.dropFirst(prefix.count)), replacing: nil)
+                    return picked(client)
+                }
                 client.insert(word, replacing: NSRange(location: ctx.caret - n, length: n + ctx.wordAfter.utf16.count))
             }
         } else {
             // The app doesn't say what is in the field: only finish the word that was typed.
-            guard !typed.isEmpty, word.lowercased().hasPrefix(typed.lowercased()), word.count > typed.count else { return false }
+            guard !typed.isEmpty, word.lowercased().hasPrefix(typed.lowercased()), word.count >= typed.count + (byTab && client.actsOnUsedKeys ? 2 : 1) else { return false }
             client.insert(String(word.dropFirst(typed.count)), replacing: nil)
         }
+        return picked(client)
+    }
+
+    private func picked(_ client: TextClient) -> Bool {
         typed = ""
         anchor = nil
         fix = nil

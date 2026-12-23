@@ -13,6 +13,7 @@ final class StringClient: TextClient {
     var stale: (text: NSString, selection: NSRange)?
     /// Web views: the first answer is what was true at the last question.
     var answersLate = false
+    var actsOnUsedKeys = false
     private var known = NSRange(location: 0, length: 0)
     var inserts: [(String, NSRange?)] = []
 
@@ -112,7 +113,11 @@ class SessionTestCase: XCTestCase {
 
     func press(_ k: Key) {
         clock += 0.1
-        if session.handle(k) { kept += 1 } else { client.appHandles(k) }
+        let inserted = client.inserts.count
+        guard session.handle(k) else { client.appHandles(k); return }
+        kept += 1
+        // Chromium: the page gets the key as well, unless it was used to type two characters or more.
+        if client.actsOnUsedKeys, k.kind != .space, !(client.inserts.count > inserted && client.inserts.last!.1 == nil && client.inserts.last!.0.utf16.count > 1) { client.appHandles(k) }
     }
 
     /// Types text. "⌫" is Backspace.

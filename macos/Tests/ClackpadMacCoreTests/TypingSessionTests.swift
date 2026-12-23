@@ -223,6 +223,32 @@ final class TypingSessionTests: SessionTestCase {
         XCTAssertEqual(client.string, "I saw the cat and they don't teh")
     }
 
+    func testChromiumGetsEachKeyOnce() {
+        client.actsOnUsedKeys = true
+        type("I can recieve ⌫")
+        settle(0.1)
+        XCTAssertEqual(client.string, "I can recieve")
+        XCTAssertTrue(UserCorrections.neverWords(settings.prefs).contains("recieve"))
+        changeSettings { $0.tabAccepts = true }
+        client.string = ""; session.forget()
+        type("tomor")
+        _ = waitForStrip()
+        press(Key(.tab))
+        XCTAssertEqual(client.string, "tomorrow", "Tab finished the word and did nothing else")
+        client.string = ""; session.forget()
+        type("tomoro")
+        _ = waitForStrip()
+        press(Key(.tab))
+        XCTAssertEqual(client.string, "tomoro\t", "where it can't, Tab is just Tab")
+    }
+
+    func testChromiumTypingOnCallsOffTheSwap() {
+        client.actsOnUsedKeys = true
+        type("I can recieve ⌫s")
+        settle(0.3)
+        XCTAssertEqual(client.string, "I can receives")
+    }
+
     func testAFieldTheAppEmptiesIsPickedUpAgain() {
         type("hello there")
         client.string = ""
