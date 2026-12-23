@@ -263,15 +263,17 @@ public final class InputRuntime {
         clipboardTimer = t
     }
 
+    /// The tools panel holding the keyboard makes macOS bring this input method up for its own window.
+    private func isOurs(_ c: FieldController) -> Bool { c.textClient.bundleID == Bundle.main.bundleIdentifier }
+
     func activate(_ c: FieldController) {
-        TRACE("activate \(c.textClient.bundleID)")
+        if isOurs(c) { return }
         tools.fieldIsBack(c.textClient)
         if active !== c { tools.close() }
         active = c
     }
 
     func deactivate(_ c: FieldController) {
-        TRACE("deactivate \(c.textClient.bundleID) same=\(active === c) owns=\(tools.ownsKeyboard)")
         guard active === c else { return }
         // Opening the panel over a Chromium app is what took the keyboard from this field.
         if !tools.ownsKeyboard { tools.close() }
@@ -280,8 +282,8 @@ public final class InputRuntime {
     }
 
     func handle(_ key: Key, in c: FieldController) -> Bool {
+        if isOurs(c) { return false }
         active = c
-        if key.modifiers.contains(.control) { TRACE("handle \(key) app=\(c.textClient.bundleID) chromium=\(c.textClient.actsOnUsedKeys) secure=\(isSecure()) match=\(settings.panelShortcut.matches(key))") }
         if tools.isOpen { return tools.handle(key) }
         if !isSecure(), settings.panelShortcut.matches(key) { openTools(in: c); return true }
         return c.session.handle(key)
