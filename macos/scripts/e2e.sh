@@ -27,18 +27,51 @@ sleep 6; screencapture -x "$OUT/allow.png"
 # macOS opens System Settings and asks whether to allow the input method. On this throwaway machine the
 # script answers as the person would: Allow is the default button, so Return presses it.
 source Config/identifiers.conf
-for _ in $(seq 15); do
-  defaults read com.apple.HIToolbox AppleEnabledInputSources | grep -q "$CLACKPAD_MAC_INPUT_MODE_ID" && { echo "allowed"; break; }
-  osascript -e 'tell application "System Events" to tell process "System Settings"
-    set frontmost to true
-    if (count of sheets of window 1) > 0 then key code 36
-  end tell' 2>&1
-  sleep 2
+press_allow() { osascript <<'P'
+on seek(e, depth, pad)
+  set out to ""
+  tell application "System Events"
+    repeat with c in UI elements of e
+      set r to role of c
+      set t to ""
+      try
+        set t to (title of c) as text
+      end try
+      set d to ""
+      try
+        set d to (description of c) as text
+      end try
+      set out to out & pad & r & " [" & t & "] [" & d & "]" & linefeed
+      if r is "AXButton" and (t is "Allow" or d is "Allow") then
+        perform action "AXPress" of c
+        return "PRESSED " & out
+      end if
+      if depth > 0 then
+        set more to my seek(c, depth - 1, pad & " ")
+        if more starts with "PRESSED" then return more
+        set out to out & more
+      end if
+    end repeat
+  end tell
+  return out
+end seek
+tell application "System Events" to tell process "System Settings"
+  set frontmost to true
+  if (count of sheets of window 1) is 0 then return "no sheet"
+  set s to sheet 1 of window 1
+end tell
+return seek(s, 4, "")
+P
+}
+listed() { defaults read com.apple.HIToolbox AppleEnabledInputSources | grep -q "$CLACKPAD_MAC_INPUT_MODE_ID"; }
+for i in $(seq 15); do
+  listed && { echo "allowed"; break; }
+  a=$(press_allow 2>&1); echo "$a" | head -20
+  case "$a" in PRESSED*) sleep 2; screencapture -x "$OUT/pressed.png"; sleep 3;; *) sleep 1.5;; esac
 done
 sleep 2; screencapture -x "$OUT/allowed.png"
 wait $on; echo "turn-on exit: $?"; cat "$OUT/turn-on.txt"
 defaults read com.apple.HIToolbox AppleEnabledInputSources
-osascript -e 'tell application "System Events" to get {role, name} of UI elements of sheet 1 of window 1 of process "System Settings"' 2>&1 | cut -c1-600
 osascript -e 'quit app "System Settings"'
 ls "$HOME/Library/Input Methods"
 
