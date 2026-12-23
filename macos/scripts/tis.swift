@@ -13,5 +13,11 @@ case "list":
 case "enable": print("enable", find(a[2]).map { TISEnableInputSource($0) } ?? -1)
 case "select": print("select", find(a[2]).map { TISSelectInputSource($0) } ?? -1)
 case "register": print("register", TISRegisterInputSource(URL(fileURLWithPath: a[2]) as CFURL))
+case "click":
+    let at = CGPoint(x: Double(a[2])!, y: Double(a[3])!)
+    for t in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+        CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: at, mouseButton: .left)?.post(tap: .cghidEventTap); usleep(120_000)
+    }
+    print("clicked", at)
 default: print("current", prop(TISCopyCurrentKeyboardInputSource().takeRetainedValue(), kTISPropertyInputSourceID)!)
 }
