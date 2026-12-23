@@ -23,7 +23,10 @@ Rectangle {
     height: 700
     focus: true
 
-    Component.onCompleted: show(notes.text)
+    Component.onCompleted: {
+        show(notes.text);
+        if (Qt.application.state === Qt.ApplicationActive) clackpadEngine.wake();
+    }
 
     // ---- the text and the engine
 

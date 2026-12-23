@@ -107,13 +107,13 @@ void KeyboardEngine::takeWords()
     emit wordsChanged();
 }
 
-/// Stores the words a little after they changed, so that typing never waits for the disk.
+/// The words are stored once typing pauses, so that it does not wait for the disk.
 void KeyboardEngine::noteWords()
 {
     if (m_wordsVersion == m_engine.learned().version() && m_never == m_engine.neverCorrect()) return;
     m_wordsVersion = m_engine.learned().version();
     m_never = m_engine.neverCorrect();
-    if (!m_storeDelay.isActive()) m_storeDelay.start();
+    m_storeDelay.start();
     emit wordsChanged();
 }
 

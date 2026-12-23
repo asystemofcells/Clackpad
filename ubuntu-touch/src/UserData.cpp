@@ -235,12 +235,13 @@ void UserData::storeWords(const Words &words, const Words &pairs, const std::uno
 {
     m_words = words;
     m_pairs = pairs;
-    m_never = never;
-    if (m_folder.isEmpty()) return;
-    QStringList list;
-    for (const auto &w : never) list << QString::fromStdString(w);
-    list.sort();
-    write("neverCorrect", list);
+    if (m_never != never) {
+        m_never = never;
+        QStringList list;
+        for (const auto &w : never) list << QString::fromStdString(w);
+        list.sort();
+        write("neverCorrect", list);
+    }
     const QJsonObject all{{QStringLiteral("en"), object(words)}, {QStringLiteral("_pairs"), QJsonObject{{QStringLiteral("en"), object(pairs)}}}};
     writeFile(WORDS, QJsonDocument(all).toJson(QJsonDocument::Compact));
 }

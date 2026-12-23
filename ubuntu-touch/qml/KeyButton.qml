@@ -15,7 +15,7 @@ Item {
     property bool held: false
     property bool on: false        // shift armed
     property bool locked: false    // caps lock
-    readonly property color ink: on || locked ? look.accent : kind === "char" ? look.legend : look.mark
+    readonly property color ink: on || locked || held ? look.accent : kind === "char" ? look.legend : look.mark
     readonly property real sink: held ? 3 * unit : 0
 
     BoardArt {
