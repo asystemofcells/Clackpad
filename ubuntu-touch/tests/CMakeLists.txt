@@ -1,6 +1,6 @@
 set(CLACKPAD_TEST_DATA "CLACKPAD_TEST_DATA_DIR=\"${PROJECT_SOURCE_DIR}/data\"")
 
-foreach(name core_lexicon_test core_engine_test)
+foreach(name core_lexicon_test core_engine_test core_memory_test)
     add_executable(${name} ${name}.cpp)
     target_link_libraries(${name} PRIVATE clackpad-core)
     target_compile_definitions(${name} PRIVATE ${CLACKPAD_TEST_DATA})

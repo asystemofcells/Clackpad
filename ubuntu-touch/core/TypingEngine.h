@@ -1,8 +1,11 @@
 #pragma once
 
+#include "LearnedWords.h"
 #include "Lexicon.h"
+#include "Snippets.h"
 #include "Text.h"
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <unordered_set>
@@ -16,12 +19,14 @@ public:
     virtual ~TextTarget() = default;
     /// Remove `deleteBefore` characters before the caret, then insert `text`.
     virtual void edit(int deleteBefore, const U16 &text) = 0;
+    /// Move the caret `steps` characters to the left; a snippet with a {cursor} in it asks for this.
+    virtual void stepBack(int steps) = 0;
 };
 
 /// What the focused field asked for.
 struct FieldTraits {
     bool hidden = false;      // a password: no suggestions, no corrections, nothing remembered
-    bool literal = false;     // a URL or an address: text goes in exactly as typed
+    bool literal = false;     // a URL or an address: text goes in exactly as typed, and none of it is learned
     bool autoCapitals = true;
     bool corrections = true;
     bool predictions = true;
@@ -43,6 +48,18 @@ public:
     void setNeverCorrect(const std::unordered_set<std::string> &words);
     const std::unordered_set<std::string> &neverCorrect() const { return m_never; }
 
+    /// What the user chose in the settings; a field can ask for less, never for more.
+    void setHelp(bool corrections, bool suggestions) { m_corrections = corrections; m_suggestions = suggestions; }
+    void setLearning(bool on);
+    void setSnippets(std::vector<Snippet> snippets) { m_snippets = std::move(snippets); }
+    /// Fills in {date}, {time} and {clipboard}, which the core knows nothing about.
+    std::function<U16(const U16 &)> fillIn;
+    const LearnedWords &learned() const { return m_learned; }
+    void restoreLearned(const std::vector<WordCounts::Entry> &words, const std::vector<WordCounts::Entry> &pairs);
+    /// Forgets a word, its phrases, and that it is not to be corrected.
+    void forgetWord(const std::string &word);
+    void forgetAllWords();
+
     void startField(const FieldTraits &traits);
     /// The text before the caret as the host knows it. No-op when it matches what was typed.
     void syncContext(const U16 &before);
@@ -51,6 +68,10 @@ public:
 
     /// One key: a letter (already in the wanted case), digit or symbol.
     void typeText(const U16 &text);
+    /// Text that is not a key press: an emoji, a clip. Ends the word before it without correcting it.
+    void insert(const U16 &text);
+    /// A snippet picked from the list; {cursor} in it says where the caret goes.
+    void insertSnippet(const U16 &text) { expand(0, text, U16()); }
     void space();
     /// Finishes the word before the host sends its Return key.
     void beforeReturn();
@@ -78,6 +99,10 @@ private:
     void edit(size_t deleteBefore, const U16 &text);
     void closeWord(const U16 &breaker, bool insertBreaker);
     U16 fixFor(const U16 &typed, const U16 &breaker);
+    void expand(size_t deleteBefore, const U16 &text, const U16 &tail);
+    void observe(const U16 &typed, bool trackPair = true);
+    void useLearned();
+    bool learnsHere() const { return !m_field.hidden && !m_field.literal && m_field.predictions; }
     void clearTransient();
     bool wordIsWhole(size_t length) const;
     std::vector<std::string> modelWords(const std::vector<int> &ctx, const std::string &prefix, int max) const;
@@ -85,6 +110,9 @@ private:
     TextTarget *m_target;
     std::shared_ptr<Lexicon> m_lex;
     std::unordered_set<std::string> m_never;
+    LearnedWords m_learned;
+    std::vector<Snippet> m_snippets;
+    bool m_corrections = true, m_suggestions = true;
     FieldTraits m_field;
     U16 m_text;                 // the text before the caret, as far back as it is known
     bool m_fromStart = true;    // m_text reaches the start of the field

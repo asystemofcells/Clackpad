@@ -3,6 +3,7 @@
 
 #include "TypingEngine.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 
@@ -20,6 +21,8 @@ struct Field : TextTarget {
         }
         text += insert;
     }
+    void stepBack(int steps) override { stepped += steps; }
+    int stepped = 0;
 };
 
 struct Session {
@@ -29,7 +32,7 @@ struct Session {
     explicit Session(const std::shared_ptr<Lexicon> &lex, const FieldTraits &traits = FieldTraits())
     {
         engine.setLexicon(lex);
-        engine.setNeverCorrect({});
+        engine.forgetAllWords(); // the lexicon is shared between the sessions
         engine.startField(traits);
     }
     /// Types like the board does: a one-shot capital where the engine asks for one.
@@ -274,6 +277,145 @@ void speed(const std::shared_ptr<Lexicon> &lex)
     CHECK(ms < 20);
 }
 
+bool has(const std::vector<std::string> &v, const std::string &w) { return std::find(v.begin(), v.end(), w) != v.end(); }
+
+// NativeTypingEngineTest / EngineParityCorrectionTests: "vernacular wiring".
+void learning(const std::shared_ptr<Lexicon> &lex)
+{
+    Session s(lex);
+    s.type(u"zibblequonk zibblequonk ");
+    CHECK(s.engine.learned().promoted().empty());
+    s.type(u"zibblequonk ");
+    EQUAL(s.engine.learned().promoted(), std::vector<std::string>{"zibblequonk"});
+    CHECK(has(s.type(u"ok zib").strip(), "zibblequonk"));
+    EQUAL(s.engine.neverCorrect().size(), size_t(0));
+
+    // Learned words are left alone, and their near misses are corrected to them.
+    Session wrong(lex);
+    EQUAL(wrong.type(u"a wnat ").text(), std::string("A want "));
+    CHECK(wrong.engine.undoCorrection());
+    CHECK(wrong.engine.learned().promoted().empty()); // twice so far
+    EQUAL(wrong.type(u"wnat ").text(), std::string("A wnat wnat "));
+    EQUAL(wrong.engine.learned().promoted(), std::vector<std::string>{"wnat"});
+    wrong.engine.forgetWord("wnat");
+    EQUAL(wrong.type(u"wnat ").text(), std::string("A wnat wnat want "));
+
+    // With correction switched off, words are still learned and nothing is changed.
+    Session off(lex);
+    off.engine.setHelp(false, true);
+    EQUAL(off.type(u"so teh wnat wnat wnat ").text(), std::string("So teh wnat wnat wnat "));
+    CHECK(has(off.engine.learned().promoted(), "wnat"));
+
+    Session silent(lex);
+    silent.engine.setHelp(true, false);
+    EQUAL(silent.type(u"so teh").strip().size(), size_t(0));
+
+    // A dictionary word is never listed, but the phrase it is part of leads the strip.
+    Session phrase(lex);
+    phrase.type(u"thank zucchini thank zucchini thank zucchini ");
+    CHECK(phrase.engine.learned().promoted().empty());
+    EQUAL(phrase.type(u"thank ").strip(8)[0], std::string("zucchini"));
+    CHECK(has(phrase.strip(8), "you"));
+    EQUAL(phrase.type(u"z").strip()[0], std::string("zucchini"));
+
+    // The user's own words come after what the model expects next.
+    Session rest(lex);
+    rest.type(u"zibblequonk zibblequonk zibblequonk so thank ");
+    EQUAL(rest.strip(8)[0], std::string("you"));
+    CHECK(has(rest.strip(8), "zibblequonk"));
+
+    Session paused(lex);
+    paused.engine.setLearning(false);
+    paused.type(u"zibblequonk zibblequonk zibblequonk zibblequonk ");
+    CHECK(paused.engine.learned().words().empty() && paused.engine.learned().pairs().empty());
+
+    // A password, a field that asked for no suggestions, and an address teach nothing.
+    FieldTraits hidden, silentField, literal;
+    hidden.hidden = true;
+    silentField.predictions = false;
+    literal.literal = true;
+    for (const FieldTraits &t : {hidden, silentField, literal}) {
+        Session quiet(lex, t);
+        quiet.type(u"zibblequonk zibblequonk zibblequonk zibblequonk hunter hunter ");
+        CHECK(quiet.engine.learned().words().empty() && quiet.engine.learned().pairs().empty());
+        CHECK(quiet.engine.neverCorrect().empty());
+    }
+
+    // The end of a word that was already there is not a word.
+    Session tail(lex);
+    for (int i = 0; i < 4; ++i) {
+        tail.engine.syncContext(u"beaut" + U16(size_t(i), u'q'));
+        tail.engine.typeText(u"xqz");
+        tail.engine.space();
+    }
+    CHECK(tail.engine.learned().words().empty());
+
+    // A learned word can be glided.
+    KeyCenters keys;
+    const std::string rows[] = {"qwertyuiop", "asdfghjkl", "zxcvbnm"};
+    for (int r = 0; r < 3; ++r)
+        for (size_t c = 0; c < rows[r].size(); ++c) keys.emplace_back(rows[r][c], Point{double(c) * 40 + r * 20, r * 60.0});
+    const auto stroke = [&keys](const std::string &word) {
+        std::vector<Point> path;
+        for (const char ch : word)
+            for (const auto &k : keys)
+                if (k.first == ch) path.push_back(k.second);
+        return path;
+    };
+    Session glided(lex);
+    glided.type(u"quophalz quophalz quophalz ");
+    glided.engine.startField(FieldTraits());
+    CHECK(glided.engine.glide(stroke("quophalz"), keys, 40, false, false));
+    EQUAL(glided.strip(4)[0], std::string("Quophalz"));
+    glided.engine.forgetAllWords();
+}
+
+void snippets(const std::shared_ptr<Lexicon> &lex)
+{
+    const auto lines = parseSnippets(u"/addr=221B Baker Street\nbad line\n=x\n /sig = Sent {date} \r\nbrb=be right back\nempty=\n");
+    EQUAL(lines.size(), size_t(3));
+    EQUAL(toUtf8(formatSnippets(lines)), std::string("/addr=221B Baker Street\n/sig=Sent {date}\nbrb=be right back\n"));
+    EQUAL(toUtf8(cleanSnippet(u" /a ", u" one\ntwo ").text), std::string("one two"));
+    CHECK(cleanSnippet(u"a=b", u"x").key.empty() && cleanSnippet(u"a b", u"x").key.empty() && cleanSnippet(u"a", u" ").key.empty());
+
+    Session s(lex);
+    s.engine.setSnippets(parseSnippets(u"/addr=123 Main St\nbrb=be right back\n/sig=Best,{cursor} Jane\n/d=on {date}\n/end=x{cursor}"));
+    s.engine.fillIn = [](const U16 &t) { return replaced(t, u"{date}", u"1 May"); };
+    EQUAL(s.type(u"/addr ").text(), std::string("123 Main St "));
+    EQUAL(s.type(u"brb ").text(), std::string("123 Main St be right back "));
+    EQUAL(s.type(u"xbrb ").text(), std::string("123 Main St be right back xbrb "));
+    EQUAL(s.type(u"/d ").text(), std::string("123 Main St be right back xbrb on 1 May "));
+    CHECK(!s.engine.undoCorrection());
+
+    Session cursor(lex);
+    cursor.engine.setSnippets(parseSnippets(u"/sig=Best,{cursor} Jane\n/end=x{cursor}"));
+    EQUAL(cursor.type(u"/sig ").text(), std::string("Best, Jane "));
+    EQUAL(cursor.field.stepped, 6);
+    EQUAL(toUtf8(cursor.engine.context()), std::string("Best,"));
+    cursor.field.stepped = 0;
+    cursor.engine.startField(FieldTraits());
+    cursor.type(u"/end ");
+    EQUAL(cursor.field.stepped, 1);
+    cursor.field.stepped = 0;
+    cursor.engine.insertSnippet(u"a{cursor}b\U0001F600");
+    EQUAL(cursor.field.stepped, 2);
+
+    FieldTraits hidden;
+    hidden.hidden = true;
+    Session password(lex, hidden);
+    password.engine.setSnippets(parseSnippets(u"brb=be right back"));
+    EQUAL(password.type(u"brb ").text(), std::string("brb "));
+
+    // An emoji or a clip ends a word without correcting it, and what follows starts afresh.
+    Session put(lex);
+    put.type(u"so teh");
+    put.engine.insert(u"\U0001F600");
+    EQUAL(put.text(), std::string("So teh\U0001F600"));
+    EQUAL(put.type(u" teh ").text(), std::string("So teh\U0001F600 the "));
+    put.engine.insert(u"recie");
+    EQUAL(put.type(u"ve ").text(), std::string("So teh\U0001F600 the recieve "));
+}
+
 } // namespace
 
 int main()
@@ -289,6 +431,8 @@ int main()
         strip(lex);
         fields(lex);
         gliding(lex);
+        learning(lex);
+        snippets(lex);
         longText(lex);
         speed(lex);
     }
