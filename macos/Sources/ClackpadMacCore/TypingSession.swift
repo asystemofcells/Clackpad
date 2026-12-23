@@ -64,7 +64,7 @@ public final class TypingSession {
     /// True when the key was used up here; false to let the app have it.
     public func handle(_ key: Key) -> Bool {
         guard let client else { return false }
-        if isSecure() { forget(); return false }
+        if isSecure() { TRACE("secure"); forget(); return false }
         let mode = settings.mode(for: client.bundleID)
         guard mode != .off, engine.isReady else { forget(); return false }
 
@@ -107,7 +107,9 @@ public final class TypingSession {
         typed = ""
         lastWasSpace = true
         fix = nil
-        guard let ctx = Context(client), ctx.selected == 0 else { hide(); return false }
+        let ctx0 = Context(client)
+        TRACE("space app=\(client.bundleID) typed=[\(mine)] sel=\(String(describing: client.selectedRange())) before=[\(ctx0?.before ?? "nil")] after=[\(ctx0?.wordAfter ?? "nil")] raw=\(String(describing: client.selectedRange().flatMap { client.text(in: NSRange(location: max(0, $0.location - 5), length: min(5, $0.location))) }))")
+        guard let ctx = ctx0, ctx.selected == 0 else { hide(); return false }
 
         if doubled {
             lastWasSpace = false
@@ -308,6 +310,12 @@ public final class TypingSession {
         guard let here = client?.selectedRange() else { return }
         if let was = shownAt, was != here { forget() } else { shownAt = here }
     }
+}
+
+/// TEMPORARY, CI only.
+public func TRACE(_ s: String) {
+    guard let h = FileHandle(forWritingAtPath: "/tmp/clackpad-trace.txt") else { return }
+    h.seekToEndOfFile(); h.write(Data((s + "\n").utf8)); try? h.close()
 }
 
 /// The engine writes typographic apostrophes; a Mac keyboard types straight ones. Follow what the text uses.

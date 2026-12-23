@@ -6,10 +6,13 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 OUT="${OUT:-build/e2e}"; mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
 fails=0
+# Nothing here may hang: a command that takes too long is stopped.
+limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+: > /tmp/clackpad-trace.txt
 
 say() { echo "--- $*"; }
-key() { osascript -e "tell application \"System Events\" to key code $1 ${2:-}"; }
-type_() { osascript -e "tell application \"System Events\" to keystroke \"$1\""; }
+key() { limit 10 osascript -e "tell application \"System Events\" to key code $1 ${2:-}"; }
+type_() { limit 20 osascript -e "tell application \"System Events\" to keystroke \"$1\""; }
 state() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d[sys.argv[2]])' "$OUT/state.json" "$1"; }
 n=0
 tell() { n=$((n + 1)); echo "$n $1" > "$OUT/command.txt"; sleep 0.4; }
@@ -113,7 +116,7 @@ fresh web; sleep 0.5; type_ "I saw teh cat and they dont mind "; expect "text ar
 key 51; expect "Backspace there is an ordinary Backspace after a right word" web "I saw the cat and they don't mind"
 
 if [ -d "/Applications/Google Chrome.app" ] && [ "${CHROME:-1}" = 1 ]; then
-  say "Google Chrome"
+  say "Google Chrome"; cat /tmp/clackpad-trace.txt | tail -12; : > /tmp/clackpad-trace.txt; set -x
   mkdir -p "$OUT/web"
   cat > "$OUT/web/index.html" <<'P'
 <!doctype html><title>t</title><textarea id=t autofocus spellcheck=false style="width:600px;height:200px"></textarea>
@@ -122,7 +125,7 @@ if [ -d "/Applications/Google Chrome.app" ] && [ "${CHROME:-1}" = 1 ]; then
 P
   (cd "$OUT/web" && exec python3 -u -m http.server 8765 --bind 127.0.0.1) > "$OUT/web.log" 2>&1 &
   web=$!
-  open -na "Google Chrome" --args --user-data-dir="$OUT/chrome" --no-first-run --no-default-browser-check --disable-search-engine-choice-screen --window-position=150,100 --window-size=900,600 "http://127.0.0.1:8765/index.html"
+  open -na "Google Chrome" --args --user-data-dir="$OUT/chrome" --use-mock-keychain --no-first-run --no-default-browser-check --disable-search-engine-choice-screen --window-position=150,100 --window-size=900,600 "http://127.0.0.1:8765/index.html"
   chrome() { python3 - "$OUT/web.log" "$1" <<'P'
 import json,re,sys,urllib.parse
 v=re.findall(r"GET /v\?(\S+) ", open(sys.argv[1]).read())
@@ -131,12 +134,13 @@ P
 }
   for _ in $(seq 40); do grep -q "GET /v" "$OUT/web.log" && break; sleep 0.5; done
   sleep 3
-  osascript -e 'tell application "System Events" to set frontmost of (first process whose name is "Google Chrome") to true'; sleep 1
+  echo "page: $(tail -1 "$OUT/web.log")"; limit 10 osascript -e 'tell application "System Events" to set frontmost of (first process whose name is "Google Chrome") to true'; sleep 1
   for c in I " " s a w " " t e h " " c a t s " " t h e y " " d o n t " " m i n d " "; do type_ "$c"; done; sleep 0.8
   got=$(chrome t); if [ "$got" = "I saw the cats they don't mind " ]; then echo "PASS  Chrome text area: \"$got\""; else echo "FAIL  Chrome text area: \"$got\""; fails=$((fails + 1)); fi
   screencapture -x "$OUT/chrome.png"
   key 97; sleep 0.3; for c in w e " " t e h " "; do type_ "$c"; done; sleep 0.6; key 51; sleep 0.5
   got=$(chrome e); if [ "$got" = "we teh" ]; then echo "PASS  Chrome editable area, corrected then put back: \"$got\""; else echo "FAIL  Chrome editable area: \"$got\""; fails=$((fails + 1)); fi
+  set +x; echo trace; cat /tmp/clackpad-trace.txt; screencapture -x "$OUT/chrome2.png"
   pkill -f "user-data-dir=$OUT/chrome"; kill $web
 fi
 
