@@ -50,9 +50,10 @@ final class Host: NSObject, NSApplicationDelegate {
             webBusy = true
             web.evaluateJavaScript("document.getElementById('t').value") { [weak self] v, _ in self?.webValue = v as? String ?? ""; self?.webBusy = false }
         }
-        let id = TISCopyCurrentKeyboardInputSource().map { s -> String in
-            TISGetInputSourceProperty(s.takeRetainedValue(), kTISPropertyInputSourceID).map { Unmanaged<CFString>.fromOpaque($0).takeUnretainedValue() as String } ?? ""
-        } ?? ""
+        var id = ""
+        if let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(), let p = TISGetInputSourceProperty(source, kTISPropertyInputSourceID) {
+            id = Unmanaged<CFString>.fromOpaque(p).takeUnretainedValue() as String
+        }
         let state: [String: Any] = ["text": text.string, "caret": text.selectedRange().location, "secret": secret.stringValue, "web": webValue,
                                     "source": id, "active": NSApp.isActive, "secure": IsSecureEventInputEnabled(), "done": last]
         if let d = try? JSONSerialization.data(withJSONObject: state) { try? d.write(to: output, options: .atomic) }

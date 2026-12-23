@@ -304,7 +304,7 @@ struct WordsPage: View {
             if never.isEmpty { Quiet(text: "Words you put back with ⌫ land here") } else { WordFlow(words: never) { store.allow($0) } }
             Heading(text: "Learned")
             if learned.isEmpty { Quiet(text: "Nothing yet") } else {
-                WordFlow(words: learned.prefix(200).map(\.word)) { store.forget($0) }
+                WordFlow(words: learned.prefix(200).map { $0.word }) { store.forget($0) }
                 Button("Forget all") { asking = true }.buttonStyle(KeycapButton()).padding(.top, 16)
                     .confirmationDialog("Forget every learned word?", isPresented: $asking) { Button("Forget all", role: .destructive) { store.forgetAll() } }
             }

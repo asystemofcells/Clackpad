@@ -25,7 +25,11 @@ public enum Shared {
     /// Call once at launch, before anything reads a setting or a word list.
     public static func start(prefs: PrefStore? = nil, folder: URL? = nil) {
         AppGroup.rootOverride = folder ?? Shared.folder
-        Prefs.shared = Prefs(store: prefs ?? UserDefaults(suiteName: Identifiers.shared).map(UserDefaultsPrefStore.init) ?? InMemoryPrefStore())
+        if let prefs {
+            Prefs.shared = Prefs(store: prefs)
+        } else if let d = UserDefaults(suiteName: Identifiers.shared) {
+            Prefs.shared = Prefs(store: UserDefaultsPrefStore(d))
+        }
         ClipStore.shared = ClipStore(directory: AppGroup.directory(.clips))
     }
 

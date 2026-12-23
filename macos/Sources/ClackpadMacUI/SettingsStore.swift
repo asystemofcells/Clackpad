@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 import ClackpadCore
 import ClackpadMacCore
 
@@ -127,7 +128,7 @@ public final class SettingsStore: ObservableObject {
     func forgetAll() { VernacularStore.forgetAll(); Shared.post(.learnedWords); changed() }
     var never: [String] { UserCorrections.neverWords(settings.prefs) }
     func allow(_ w: String) { UserCorrections.removeNever(settings.prefs, w); changed() }
-    var fixes: [(typo: String, fix: String)] { UserCorrections.load().dictionary.map { ($0.key, $0.value) }.sorted { $0.0 < $1.0 } }
+    var fixes: [(typo: String, fix: String)] { UserCorrections.load().dictionary.map { (typo: $0.key, fix: $0.value) }.sorted { $0.typo < $1.typo } }
     /// nil when it was saved, else why not.
     func addFix(_ typo: String, _ fix: String) -> String? {
         let r = UserCorrections.with(UserCorrections.load(), typo, fix)
