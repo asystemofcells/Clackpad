@@ -50,7 +50,8 @@ private:
 
     MAbstractInputMethodHost *m_host;
     MaliitTarget m_target;
-    QScopedPointer<KeyboardEngine> m_engine; // before the view: the QML goes first, then what it talks to
+    QScopedPointer<UserData> m_user; // in this order: the QML goes first, then what it talks to
+    QScopedPointer<KeyboardEngine> m_engine;
     QScopedPointer<QQuickView> m_view;
     KeyboardEngine::FieldKind m_kind = KeyboardEngine::TextField;
     ckp::FieldTraits m_traits;

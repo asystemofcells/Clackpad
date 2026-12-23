@@ -1,4 +1,6 @@
+#include "BoardArt.h"
 #include "KeyboardEngine.h"
+#include "Notes.h"
 #include "PadHost.h"
 
 #include <QDir>
@@ -10,20 +12,26 @@
 int main(int argc, char **argv)
 {
     QGuiApplication app(argc, argv);
-    // A confined click may only write to the folder named after its package.
+    // A confined click may only write to the folders named after its package.
     app.setApplicationName(QStringLiteral("clackpad.mdhv"));
     app.setApplicationDisplayName(QStringLiteral("Clackpad"));
 
     const QString share = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("share/clackpad"));
     const QDir data(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
-    const QDir config(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation));
+    const QDir cache(QStandardPaths::writableLocation(QStandardPaths::CacheLocation));
 
-    PadHost host(data.filePath(QStringLiteral("page.txt")));
-    KeyboardEngine engine(&host, share + QStringLiteral("/data"), config.filePath(QStringLiteral("keyboard.ini")));
+    // The system keyboard, where it is installed, reads the same folder (ClackpadPlugin.cpp).
+    UserData user(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation));
+    PadHost host(cache.filePath(QStringLiteral("export")));
+    Notes notes(data.filePath(QStringLiteral("notes")));
+    KeyboardEngine engine(&host, share + QStringLiteral("/data"), &user);
+    registerBoardArt();
 
     QQuickView view;
     view.rootContext()->setContextProperty(QStringLiteral("clackpadEngine"), &engine);
+    view.rootContext()->setContextProperty(QStringLiteral("clackpadUser"), &user);
     view.rootContext()->setContextProperty(QStringLiteral("padHost"), &host);
+    view.rootContext()->setContextProperty(QStringLiteral("padNotes"), &notes);
     view.setResizeMode(QQuickView::SizeRootObjectToView);
     view.setTitle(QStringLiteral("Clackpad"));
     view.setSource(QUrl::fromLocalFile(share + QStringLiteral("/qml/Pad.qml")));

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.10)
-project(clackpad-ubuntu-touch VERSION 0.2.0 LANGUAGES CXX)
+project(clackpad-ubuntu-touch VERSION 0.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 14)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -15,18 +15,19 @@ add_subdirectory(core)
 
 if(NOT CLACKPAD_CORE_ONLY)
     set(CMAKE_AUTOMOC ON)
-    find_package(Qt5 REQUIRED COMPONENTS Core Gui Qml Quick)
+    find_package(Qt5 REQUIRED COMPONENTS Core DBus Gui Qml Quick)
     find_package(Threads REQUIRED)
 
-    # What the app and the plugin share: the engine as QML sees it.
-    add_library(clackpad-qt STATIC src/KeyboardEngine.cpp src/KeyboardEngine.h)
+    # What the app and the plugin share: the engine as QML sees it, the settings and the painted keys.
+    add_library(clackpad-qt STATIC src/BoardArt.cpp src/Haptics.cpp src/KeyboardEngine.cpp src/UserData.cpp
+        src/BoardArt.h src/Haptics.h src/KeyboardEngine.h src/UserData.h)
     target_include_directories(clackpad-qt PUBLIC src)
-    target_link_libraries(clackpad-qt PUBLIC clackpad-core Qt5::Core Qt5::Gui Qt5::Qml Qt5::Quick Threads::Threads)
+    target_link_libraries(clackpad-qt PUBLIC clackpad-core Qt5::Core Qt5::DBus Qt5::Gui Qt5::Qml Qt5::Quick Threads::Threads)
     target_compile_options(clackpad-qt PRIVATE -Wall -Wextra)
     set_target_properties(clackpad-qt PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
     # The app: this is what the click installs.
-    add_executable(clackpad app/main.cpp app/PadHost.cpp app/PadHost.h)
+    add_executable(clackpad app/main.cpp app/Notes.cpp app/PadHost.cpp app/Notes.h app/PadHost.h)
     target_link_libraries(clackpad PRIVATE clackpad-qt)
     target_compile_options(clackpad PRIVATE -Wall -Wextra)
     install(TARGETS clackpad DESTINATION ".")

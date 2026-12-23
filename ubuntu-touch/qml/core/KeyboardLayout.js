@@ -72,24 +72,29 @@ function rowsFor(layer, fieldKind) {
 
 /// Places a layer in a width × height box: each key gets the cell { x, y, width, height } a touch counts for.
 /// Cells of a row meet, so there is no dead space between keys, and the end keys own the margin beside them.
-function place(layer, fieldKind, width, height) {
+/// The first three rows have a bar of `fret` pixels above their caps, which counts as part of the keys under it.
+function place(layer, fieldKind, width, height, fret) {
     var rows = rowsFor(layer, fieldKind), keys = [];
     var units = 0;
     rows.forEach(function (row) { units = Math.max(units, weight(row)); });
-    var unit = width / units, rowHeight = height / rows.length;
+    fret = fret || 0;
+    var bars = Math.min(3, rows.length), y = 0;
+    var unit = width / units, rowHeight = (height - bars * fret) / rows.length;
     rows.forEach(function (row, r) {
+        var bar = r < bars ? fret : 0;
         var margin = (width - weight(row) * unit) / 2, x = margin;
         row.forEach(function (k, i) {
             var w = k.w * unit;
             var left = i === 0 ? 0 : x, right = i === row.length - 1 ? width : x + w;
             keys.push({
-                kind: k.kind, text: k.text, x: left, y: r * rowHeight, width: right - left, height: rowHeight,
-                capX: x, capWidth: w // the drawn key, without the margin
+                kind: k.kind, text: k.text, x: left, y: y, width: right - left, height: rowHeight + bar,
+                capX: x, capY: y + bar, capWidth: w, capHeight: rowHeight // the drawn key
             });
             x += w;
         });
+        y += rowHeight + bar;
     });
-    return { keys: keys, unit: unit, rowHeight: rowHeight };
+    return { keys: keys, unit: unit, rowHeight: rowHeight, frets: fret > 0 ? bars : 0 };
 }
 
 function weight(row) { return row.reduce(function (n, k) { return n + k.w; }, 0); }
@@ -106,7 +111,7 @@ function keyAt(keys, x, y) {
 function letterCenters(keys) {
     var out = {};
     keys.forEach(function (k) {
-        if (k.kind === "char" && /^[a-z]$/.test(k.text)) out[k.text] = [k.capX + k.capWidth / 2, k.y + k.height / 2];
+        if (k.kind === "char" && /^[a-z]$/.test(k.text)) out[k.text] = [k.capX + k.capWidth / 2, k.capY + k.capHeight / 2];
     });
     return out;
 }

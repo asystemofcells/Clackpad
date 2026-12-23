@@ -64,7 +64,7 @@ jobs:
             cmake pkg-config g++ \
             qtbase5-dev qtdeclarative5-dev qtdeclarative5-dev-tools \
             qml-module-qtquick2 qml-module-qtquick-window2 \
-            maliit-framework-dev
+            maliit-framework-dev dbus-daemon fonts-noto-color-emoji
       - name: qmllint
         working-directory: ubuntu-touch
         run: /usr/lib/qt5/bin/qmllint qml/*.qml qml/core/*.js
@@ -76,6 +76,30 @@ jobs:
         env:
           XDG_RUNTIME_DIR: /tmp
         run: ctest --test-dir build --output-on-failure
+      - name: Pictures of every page and look
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_QUICK_BACKEND: software
+        run: build/tests/shots pictures
+      - name: Keep the pictures
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: clackpad-ubuntu-touch-pictures
+          path: pictures
+          retention-days: 14
+      # TEMPORARY, for looking at the pictures while this is being built.
+      - name: DEBUG pictures in the log
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_QUICK_BACKEND: software
+        run: |
+          sudo apt-get install -y --no-install-recommends fonts-ubuntu || true
+          build/tests/shots pictures
+          ls -la pictures
+          for f in pictures/*.jpg; do echo "BEGIN-SHOT $(basename "$f")"; base64 -w 8000 "$f"; echo "END-SHOT"; done
       - name: The app starts from its installed layout
         env:
           QT_QPA_PLATFORM: offscreen
@@ -89,11 +113,32 @@ jobs:
           test "$code" = 124   # still running when stopped, so it neither crashed nor gave up
           ! grep -iE "error|warning|undefined|could not" app.log
 
+  phone-qt:
+    name: The same tests on Ubuntu Touch 20.04 (Qt 5.12)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install clickable (pinned)
+        run: |
+          pipx install clickable-ut==8.10.0
+          pipx ensurepath
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Build and test in Clickable's container
+        working-directory: ubuntu-touch
+        run: |
+          printf '%s\n' 'set -e' \
+            'ls -d /usr/lib/*/qt5/qml/Lomiri/Content && hub=ON || hub=OFF' \
+            'cmake -S . -B build-tests -DCLACKPAD_BUILD_TESTS=ON -DCLACKPAD_TEST_CONTENT_HUB=$hub' \
+            'cmake --build build-tests -j4' \
+            'cd build-tests && XDG_RUNTIME_DIR=/tmp ctest --output-on-failure' > in-container.sh
+          clickable run --arch amd64 "bash in-container.sh"
+
   click:
     name: Click for arm64 (unsigned)
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    needs: [core, qt-build]
+    needs: [core, qt-build, phone-qt]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Install clickable (pinned)
@@ -116,7 +161,8 @@ jobs:
           dpkg-deb -c "$f"
           dpkg-deb -c "$f" > files.txt
           for want in ./clackpad ./clackpad.apparmor ./clackpad.desktop ./assets/clackpad.png \
-              ./share/clackpad/qml/Pad.qml ./share/clackpad/qml/KeyboardView.qml ./share/clackpad/qml/core/KeyboardLayout.js \
+              ./share/clackpad/qml/Pad.qml ./share/clackpad/qml/KeyboardView.qml ./share/clackpad/qml/SharePage.qml \
+              ./share/clackpad/qml/core/KeyboardLayout.js ./share/clackpad/qml/core/Looks.js ./share/clackpad/qml/core/Emoji.js \
               ./share/clackpad/data/dict_full_en.txt ./share/clackpad/data/ngram_en.bin; do
             grep -q " $want\$" files.txt || { echo "missing $want"; exit 1; }
           done

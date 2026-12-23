@@ -1,3 +1,4 @@
 build/
 *.click
 node_modules/
+build-*/

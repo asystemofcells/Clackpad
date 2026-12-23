@@ -21,9 +21,29 @@ function(clackpad_qt_test name)
     set_tests_properties(${name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 endfunction()
 
-clackpad_qt_test(board_test)
-clackpad_qt_test(pad_test ../app/PadHost.cpp ../app/PadHost.h)
+set(APP_SOURCES ../app/Notes.cpp ../app/PadHost.cpp ../app/Notes.h ../app/PadHost.h)
+clackpad_qt_test(board_test ${APP_SOURCES})
+target_include_directories(board_test PRIVATE ../app)
+clackpad_qt_test(pad_test ${APP_SOURCES})
 target_include_directories(pad_test PRIVATE ../app)
+option(CLACKPAD_TEST_CONTENT_HUB "The Content Hub's QML module is installed, so sharing must open it" OFF)
+if(CLACKPAD_TEST_CONTENT_HUB)
+    target_compile_definitions(pad_test PRIVATE CLACKPAD_TEST_CONTENT_HUB)
+endif()
+
+# The vibration service is on the system bus; a bus of the test's own takes its place.
+clackpad_qt_test(haptics_test)
+find_program(DBUS_RUN_SESSION dbus-run-session)
+if(DBUS_RUN_SESSION)
+    add_test(NAME haptics_on_a_bus COMMAND ${DBUS_RUN_SESSION} -- sh -c "DBUS_SYSTEM_BUS_ADDRESS=\"$DBUS_SESSION_BUS_ADDRESS\" \"$<TARGET_FILE:haptics_test>\"")
+    set_tests_properties(haptics_on_a_bus PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
+
+# Pictures of the app, not a test: see shots.cpp.
+add_executable(shots shots.cpp ${APP_SOURCES})
+target_include_directories(shots PRIVATE ../app)
+target_link_libraries(shots PRIVATE clackpad-qt Qt5::Test)
+target_compile_definitions(shots PRIVATE ${CLACKPAD_TEST_DATA} CLACKPAD_TEST_QML_DIR="${PROJECT_SOURCE_DIR}/qml")
 
 if(CLACKPAD_BUILD_PLUGIN)
     clackpad_qt_test(plugin_test)

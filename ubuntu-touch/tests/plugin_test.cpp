@@ -135,6 +135,35 @@ private slots:
         QCOMPARE(server.text, QStringLiteral("teh "));
         QVERIFY(engine->property("suggestions").toStringList().isEmpty());
 
+        // The settings are the app's, and a taller board claims more of the screen.
+        QObject *user = view->rootContext()->contextProperty("clackpadUser").value<QObject *>();
+        QVERIFY(user);
+        const int height = view->height();
+        user->setProperty("keyHeight", 116);
+        QVERIFY(view->height() > height);
+        QCOMPARE(server.area.boundingRect().size(), view->size());
+        QVERIFY(QFile::exists(home.filePath("clackpad.mdhv/keyboard.ini")));
+
+        // What the app stored meanwhile holds when the keyboard comes up again. Learned words are stored on hiding.
+        server.hidden = false;
+        im->handleClientChange();
+        type("zibblequonk zibblequonk zibblequonk ");
+        im->hide();
+        QVERIFY(server.area.isEmpty());
+        QVERIFY(!view->isVisible());
+        QFile words(home.filePath("clackpad.mdhv/learned_words.json"));
+        QVERIFY(words.open(QIODevice::ReadOnly));
+        QVERIFY(words.readAll().contains("\"zibblequonk\":3"));
+        QFile snippets(home.filePath("clackpad.mdhv/snippets.txt"));
+        QVERIFY(snippets.open(QIODevice::WriteOnly));
+        snippets.write("brb=be right back\n");
+        snippets.close();
+        server.text.clear();
+        im->show();
+        im->handleClientChange();
+        type("brb ");
+        QCOMPARE(server.text, QStringLiteral("be right back "));
+
         im->hide();
         QVERIFY(server.area.isEmpty());
         QVERIFY(!view->isVisible());

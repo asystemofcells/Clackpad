@@ -1,25 +1,14 @@
 // The real KeyboardView.qml and KeyboardEngine, driven by pressing keys: mouse and touch events go into the
 // window where the keys are drawn, and a pretend text field shows what came out. No Maliit, no device.
-#include "KeyboardEngine.h"
+#include "rig.h"
 
+#include <QClipboard>
 #include <QGuiApplication>
 #include <QJSValue>
-#include <QQmlContext>
+#include <QMimeData>
 #include <QQmlEngine>
-#include <QQuickItem>
-#include <QQuickView>
-#include <QtTest>
 
 #include <functional>
-
-/// Items made by a Repeater are not QObject children, so findChild() misses them.
-static QQuickItem *findItem(QQuickItem *root, const QString &name)
-{
-    if (root->objectName() == name) return root;
-    for (QQuickItem *child : root->childItems())
-        if (QQuickItem *found = findItem(child, name)) return found;
-    return nullptr;
-}
 
 class FieldHost : public KeyboardHost {
 public:
@@ -45,6 +34,7 @@ class BoardTest : public QObject {
     Q_OBJECT
 
     FieldHost host;
+    UserData user; // kept in memory only
     KeyboardEngine *engine = nullptr;
     QQuickView *view = nullptr;
     QQuickItem *board = nullptr;
@@ -90,13 +80,26 @@ class BoardTest : public QObject {
         engine->startField(kind, traits);
     }
     QQuickItem *chip(int i) const { return findItem(board, QStringLiteral("chip_%1").arg(i)); }
+    QString panel() const { return board->property("panel").toString(); }
+    bool click(const QString &name)
+    {
+        QQuickItem *const i = findItem(board, name);
+        if (!i || !i->isVisible()) {
+            qWarning() << "nothing to tap called" << name;
+            return false;
+        }
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, i->mapToScene(QPointF(i->width() / 2, i->height() / 2)).toPoint());
+        return true;
+    }
 
 private slots:
     void initTestCase()
     {
-        engine = new KeyboardEngine(&host, QStringLiteral(CLACKPAD_TEST_DATA_DIR), QString(), this);
+        registerBoardArt();
+        engine = new KeyboardEngine(&host, QStringLiteral(CLACKPAD_TEST_DATA_DIR), &user, this);
         view = new QQuickView;
         view->rootContext()->setContextProperty("clackpadEngine", engine);
+        view->rootContext()->setContextProperty("clackpadUser", &user);
         view->setResizeMode(QQuickView::SizeRootObjectToView);
         view->resize(400, 300);
         view->setSource(QUrl::fromLocalFile(QStringLiteral(CLACKPAD_TEST_QML_DIR "/KeyboardView.qml")));
@@ -346,33 +349,234 @@ private slots:
     void withoutWordListsTheKeysStillType()
     {
         FieldHost plain;
-        KeyboardEngine bare(&plain, QStringLiteral("/nonexistent"), QString());
+        UserData none;
+        KeyboardEngine bare(&plain, QStringLiteral("/nonexistent"), &none);
         QTest::qWait(100);
         QVERIFY(!bare.isReady());
         bare.typeText("a");
         bare.space();
         QCOMPARE(plain.doc, QStringLiteral("a "));
     }
-    void undoneWordsAreRemembered()
+    void undoneAndLearnedWordsAreRemembered()
     {
         QTemporaryDir dir;
-        const QString file = dir.filePath("keyboard.ini");
+        const auto say = [](KeyboardEngine &e, const QString &s) {
+            for (const QChar c : s) {
+                if (c == ' ') e.space();
+                else e.typeText(QString(c));
+            }
+        };
         FieldHost field1;
         {
-            KeyboardEngine first(&field1, QStringLiteral(CLACKPAD_TEST_DATA_DIR), file);
+            UserData user1(dir.path());
+            KeyboardEngine first(&field1, QStringLiteral(CLACKPAD_TEST_DATA_DIR), &user1);
             QTRY_VERIFY_WITH_TIMEOUT(first.isReady(), 20000);
-            for (const char *c : {"t", "e", "h"}) first.typeText(c);
-            first.space();
+            say(first, "teh ");
             QCOMPARE(field1.doc, QStringLiteral("the "));
             first.backspace();
             QCOMPARE(field1.doc, QStringLiteral("teh "));
+            say(first, "zibblequonk zibblequonk zibblequonk ");
         }
         FieldHost field2;
-        KeyboardEngine second(&field2, QStringLiteral(CLACKPAD_TEST_DATA_DIR), file);
+        UserData user2(dir.path());
+        KeyboardEngine second(&field2, QStringLiteral(CLACKPAD_TEST_DATA_DIR), &user2);
         QTRY_VERIFY_WITH_TIMEOUT(second.isReady(), 20000);
-        for (const char *c : {"t", "e", "h"}) second.typeText(c);
-        second.space();
-        QCOMPARE(field2.doc, QStringLiteral("teh "));
+        say(second, "teh zi");
+        QCOMPARE(field2.doc, QStringLiteral("teh zi"));
+        QVERIFY(second.suggestions().contains(QStringLiteral("zibblequonk")));
+        QCOMPARE(second.words().value(0).toMap().value("word").toString(), QStringLiteral("zibblequonk"));
+
+        // Forgotten here, it is forgotten in the file, and by the other one when it comes to the front.
+        FieldHost field3;
+        UserData user3(dir.path());
+        KeyboardEngine third(&field3, QStringLiteral(CLACKPAD_TEST_DATA_DIR), &user3);
+        QTRY_VERIFY_WITH_TIMEOUT(third.isReady(), 20000);
+        QTest::qWait(20); // the file times have to differ
+        second.forgetWord("zibblequonk");
+        second.forgetWord("teh");
+        QVERIFY(second.words().isEmpty());
+        QCOMPARE(third.words().size(), 2);
+        third.wake();
+        QVERIFY(third.words().isEmpty());
+        say(third, "teh ");
+        QCOMPARE(field3.doc, QStringLiteral("the "));
+    }
+    void settingsAreKeptAndHoldAtOnce()
+    {
+        QTemporaryDir dir;
+        {
+            UserData first(dir.path());
+            QVERIFY(first.corrections() && first.suggestions() && first.learning() && !first.vibrate() && !first.keepClips());
+            first.setCorrections(false);
+            first.setLearning(false);
+            first.setKeyHeight(116);
+            first.setLook("chalk");
+            first.addRecentEmoji(QStringLiteral("\U0001F600"));
+            QVERIFY(first.saveSnippet("", "/a", "one"));
+            QVERIFY(first.saveSnippet("", "/b", "two"));
+            QVERIFY(first.saveSnippet("/a", "/c", "three"));
+            QVERIFY(!first.saveSnippet("", "two words", "x"));
+        }
+        UserData second(dir.path());
+        QVERIFY(!second.corrections() && second.suggestions() && !second.learning());
+        QCOMPARE(second.keyHeight(), 116);
+        QCOMPARE(second.look(), QStringLiteral("chalk"));
+        QCOMPARE(second.recentEmoji(), QStringList{QStringLiteral("\U0001F600")});
+        QCOMPARE(second.snippetLines(), QStringLiteral("/c=three\n/b=two\n"));
+
+        user.setCorrections(false);
+        type("so tge ");
+        QCOMPARE(host.doc, QStringLiteral("So tge "));
+        user.setCorrections(true);
+        type("tge ");
+        QCOMPARE(host.doc, QStringLiteral("So tge the "));
+        user.setSuggestions(false);
+        QVERIFY(engine->suggestions().isEmpty());
+        user.setSuggestions(true);
+        QVERIFY(!engine->suggestions().isEmpty());
+    }
+    void theLookChangesTheBoard()
+    {
+        const QImage dark = view->grabWindow();
+        for (const char *look : {"ortho", "fast", "vintage", "chalk"}) {
+            user.setLook(look);
+            const QImage now = view->grabWindow();
+            QVERIFY2(now != dark, look);
+            field();
+            type("ok ");
+            QCOMPARE(host.doc, QStringLiteral("Ok "));
+        }
+        user.setLook("classic");
+        field();
+        QCOMPARE(view->grabWindow(), dark);
+    }
+    void emojiArePutAndRemembered()
+    {
+        type("so ");
+        QVERIFY(click("tools"));
+        QCOMPARE(panel(), QStringLiteral("emoji"));
+        QTRY_VERIFY(findItem(board, "emoji_2"));
+        QVERIFY(click("emoji_2"));
+        QVERIFY(click("group_3"));
+        QVERIFY(click("emoji_1"));
+        QCOMPARE(host.doc, QStringLiteral("So \U0001F602\U0001F431"));
+        QCOMPARE(user.recentEmoji(), (QStringList{QStringLiteral("\U0001F431"), QStringLiteral("\U0001F602")}));
+        QVERIFY(click("tab_keys"));
+        QCOMPARE(panel(), QString());
+        QVERIFY(click("tools"));
+        QTRY_VERIFY(findItem(board, "emoji_0"));
+        QVERIFY(click("emoji_0")); // the recently used come first now
+        QCOMPARE(host.doc, QStringLiteral("So \U0001F602\U0001F431\U0001F431"));
+
+        ckp::FieldTraits hidden;
+        hidden.hidden = true;
+        field(KeyboardEngine::TextField, hidden);
+        QCOMPARE(panel(), QString()); // another field: back to the keys
+        engine->putEmoji(QStringLiteral("\U0001F600"));
+        QCOMPARE(user.recentEmoji().size(), 2); // not from a password
+    }
+    void snippetsArePickedAndTyped()
+    {
+        user.saveSnippet("", "/addr", "221B Baker Street");
+        user.saveSnippet("", "/sig", "Best,{cursor} Jane");
+        type("at ");
+        engine->typeText("/");
+        type("addr ");
+        QCOMPARE(host.doc, QStringLiteral("At 221B Baker Street "));
+        QVERIFY(click("tools"));
+        QVERIFY(click("tab_snippets"));
+        QTRY_VERIFY(findItem(board, "snippet_/sig"));
+        QVERIFY(click("snippet_/sig"));
+        QCOMPARE(host.doc, QStringLiteral("At 221B Baker Street Best, Jane"));
+        QCOMPARE(host.caret, host.doc.size() - 5);
+        user.removeSnippet("/addr");
+        user.removeSnippet("/sig");
+    }
+    void clipsAreKeptOnlyWhenAskedFor()
+    {
+        QClipboard *const clipboard = QGuiApplication::clipboard();
+        engine->wake();
+        clipboard->setText("before");
+        QVERIFY(user.clips().isEmpty());
+        QVERIFY(click("tools"));
+        QVERIFY(click("tab_clips"));
+        QTRY_VERIFY(findItem(board, "switchClipsOn"));
+        QVERIFY(click("switchClipsOn"));
+        QVERIFY(user.keepClips());
+        engine->wake();
+        QVERIFY(user.clips().isEmpty()); // copied before it was switched on
+        clipboard->setText("a clip");
+        clipboard->setText("493817");
+        QCOMPARE(user.clips().size(), 2);
+        QTRY_VERIFY(findItem(board, "clip_1"));
+        QVERIFY(click("clip_1"));
+        QCOMPARE(host.doc, QStringLiteral("a clip"));
+        QVERIFY(click("clip_0")); // looks like a code: the first tap shows it
+        QCOMPARE(host.doc, QStringLiteral("a clip"));
+        QVERIFY(click("clip_0"));
+        QCOMPARE(host.doc, QStringLiteral("a clip493817"));
+        QVERIFY(click("pin_1"));
+        QCOMPARE(user.clips().value(0).toMap().value("text").toString(), QStringLiteral("a clip"));
+        QTRY_VERIFY(findItem(board, "removeClip_1"));
+        QVERIFY(click("removeClip_1"));
+        QCOMPARE(user.clips().size(), 1);
+        engine->wake();
+        QCOMPARE(user.clips().size(), 1); // still on the clipboard, and still removed
+
+        ckp::FieldTraits hidden;
+        hidden.hidden = true;
+        field(KeyboardEngine::TextField, hidden);
+        clipboard->setText("while a password is typed");
+        field();
+        engine->rest();
+        clipboard->setText("while the keyboard is away");
+        QCOMPARE(user.clips().size(), 1);
+        auto *const secret = new QMimeData;
+        secret->setText("from a password manager");
+        secret->setData("x-kde-passwordManagerHint", "secret");
+        engine->wake();
+        QCOMPARE(user.clips().size(), 2);
+        clipboard->setMimeData(secret);
+        QCOMPARE(user.clips().size(), 2);
+        user.setKeepClips(false);
+        QVERIFY(user.clips().isEmpty());
+    }
+    void settingsAreOnTheBoardToo()
+    {
+        QVERIFY(click("tools"));
+        QVERIFY(click("tab_settings"));
+        QTRY_VERIFY(findItem(board, "look_fast"));
+        QVERIFY(click("look_fast"));
+        QCOMPARE(user.look(), QStringLiteral("fast"));
+        QVERIFY(click("look_classic"));
+        QVERIFY(click("height_116"));
+        QCOMPARE(user.keyHeight(), 116);
+        QVERIFY(click("height_100"));
+        board->setProperty("panel", "");
+        field();
+        type("flurbish flurbish flurbish ");
+        board->setProperty("panel", "words");
+        QTRY_VERIFY(findItem(board, "forget_flurbish"));
+        QVERIFY(click("forget_flurbish"));
+        QTRY_VERIFY(!findItem(board, "forget_flurbish"));
+        for (const QVariant &w : engine->words()) QVERIFY(w.toMap().value("word") != "flurbish");
+    }
+    void panelsFitWideAndSmallWindows()
+    {
+        for (const QSize &size : {QSize(960, 270), QSize(280, 210)}) {
+            view->resize(size);
+            QTRY_COMPARE(int(board->width()), size.width());
+            for (const char *name : {"emoji", "snippets", "clips", "settings", "words"}) {
+                board->setProperty("panel", name);
+                const QQuickItem *const loader = findItem(board, "panel");
+                QVERIFY(loader->property("item").value<QObject *>());
+                QVERIFY(loader->width() > 200 && loader->height() > 100);
+                QVERIFY(click("tab_keys"));
+                QCOMPARE(panel(), QString());
+            }
+        }
+        view->resize(400, 300);
+        QTRY_COMPARE(int(board->width()), 400);
     }
 };
 

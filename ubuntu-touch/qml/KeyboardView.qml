@@ -1,18 +1,29 @@
 import QtQuick 2.9
+import Clackpad 1.0
 import "core/KeyboardLayout.js" as Board
+import "core/Looks.js" as Looks
 
-// The Clackpad board on Ubuntu Touch: suggestion strip, letters, two symbol pages, number and phone pads.
-// The host (the Maliit plugin or the Clackpad app) puts a KeyboardEngine on the context as `clackpadEngine`;
+// The Clackpad board on Ubuntu Touch: suggestion strip, letters, two symbol pages, number and phone pads, and
+// a panel with emoji, snippets, the clipboard history and the settings. The host (the Maliit plugin or the
+// Clackpad app) puts a KeyboardEngine on the context as `clackpadEngine` and its UserData as `clackpadUser`;
 // this file decides which key a finger means, the engine decides what the key does to the text.
-Rectangle {
+Item {
     id: root
 
-    property var engine: typeof clackpadEngine === "undefined" ? null : clackpadEngine
+    property var engine: clackpadEngine
+    readonly property var user: clackpadUser
+    readonly property var look: Looks.of(user.look)
+    property bool inApp: false
     property string page: "letters"
+    property string panel: "" // emoji, snippets, clips, settings or words; empty while the keys are up
     property int shift: 0 // 0 off, 1 for the next letter, 2 caps lock
     readonly property bool upper: page === "letters" && shift > 0
     readonly property int fieldKind: engine ? engine.fieldKind : Board.TEXT
-    readonly property var board: Board.place(page, fieldKind, keys.width, keys.height)
+    // Pixels per unit of the design, whose letter keys are 120 wide and about 150 high.
+    readonly property real unit: Math.max(0.01, Math.min(keys.width / 1200, keys.height / 700))
+    readonly property real fret: look.fret > 0 ? Math.round(Math.max(5, Math.min(look.fret * unit, keys.height * 0.05))) : 0
+    readonly property var board: Board.place(page, fieldKind, keys.width, keys.height, fret)
+    signal openSnippets() // the app's page for them
 
     property int holdDelay: 380
     property int repeatDelay: 400
@@ -29,7 +40,6 @@ Rectangle {
     property bool lastWants: false
     property real lastShiftAt: 0
 
-    color: "#0e0e12"
     implicitWidth: 360
     implicitHeight: 270
 
@@ -43,6 +53,7 @@ Rectangle {
 
     function startField() {
         dropTouches();
+        panel = "";
         page = Board.layerForField(fieldKind);
         shift = 0;
         lastWants = false;
@@ -91,6 +102,7 @@ Rectangle {
         var index = Board.keyAt(board.keys, x, y);
         if (index < 0) return;
         finishOthers();
+        engine.feel();
         var key = board.keys[index];
         var t = { index: index, key: key, mode: "key", startX: x, startY: y, x: x, path: [x, y], steps: 0 };
         touches[id] = t;
@@ -228,6 +240,8 @@ Rectangle {
 
     // ---- what is drawn
 
+    BoardArt { anchors.fill: parent; part: "deck"; look: root.look.id; unit: root.unit }
+
     Item {
         id: strip
         objectName: "strip"
@@ -238,34 +252,34 @@ Rectangle {
             for (var i = 0; i < list.length && out.length < 3; i++) out.push({ word: list[i], undo: false });
             return out;
         }
+        readonly property real unit: height / 2.6
         anchors { left: parent.left; right: parent.right; top: parent.top }
         height: Math.round(root.height * 0.16)
         visible: root.page !== "number" && root.page !== "phone"
 
         Repeater {
-            model: strip.words
+            model: root.panel === "" ? strip.words : []
             delegate: Item {
                 objectName: "chip_" + index
                 x: index * width
-                width: strip.width / 3
+                width: (strip.width - tools.width) / 3
                 height: strip.height
                 Rectangle {
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
                     width: 1
                     height: parent.height * 0.4
-                    color: "#33303f"
+                    color: root.look.stripLine
                     visible: index > 0
                 }
                 Text {
-                    anchors.fill: parent
-                    anchors.margins: 6
+                    anchors { fill: parent; margins: 6 }
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                     elide: Text.ElideMiddle
                     text: modelData.undo ? "“" + modelData.word + "”" : modelData.word
-                    color: modelData.undo ? "#8e7bff" : "#f2f2f2"
-                    font.pixelSize: Math.max(1, Math.round(strip.height * 0.42))
+                    color: modelData.undo ? root.look.accent : root.look.strip
+                    font.pixelSize: Math.max(1, Math.round(strip.height * 0.4))
                 }
                 MouseArea {
                     anchors.fill: parent
@@ -276,37 +290,140 @@ Rectangle {
                 }
             }
         }
+
+        IconButton {
+            id: tools
+            objectName: "tools"
+            anchors.right: parent.right
+            width: height
+            height: parent.height
+            size: height * 0.46
+            visible: root.panel === ""
+            name: "emoji"
+            label: "Emoji and more"
+            color: root.look.strip
+            onClicked: { root.dropTouches(); root.panel = "emoji"; }
+        }
+
+        // While a panel is open the strip holds its tabs, the way back to the keys and Backspace.
+        Row {
+            anchors { fill: parent; leftMargin: strip.unit * 0.3; rightMargin: strip.unit * 0.3 }
+            visible: root.panel !== ""
+            Repeater {
+                model: ["keys", "emoji", "snippets", "clips", "settings", "back"]
+                delegate: Item {
+                    readonly property bool chosen: modelData === root.panel || (modelData === "settings" && root.panel === "words")
+                    objectName: "tab_" + modelData
+                    width: parent.width / 6
+                    height: strip.height
+                    Text {
+                        anchors.centerIn: parent
+                        visible: modelData === "keys"
+                        text: "abc"
+                        color: root.look.strip
+                        font.pixelSize: Math.round(strip.unit * 0.95)
+                    }
+                    IconButton {
+                        anchors.fill: parent
+                        size: height * 0.46
+                        name: modelData === "keys" ? "" : modelData === "snippets" ? "snippet" : modelData === "clips" ? "clip" : modelData
+                        label: modelData === "keys" ? "Letters" : modelData === "back" ? "Backspace" : modelData
+                        color: parent.chosen ? root.look.accent : root.look.strip
+                        onClicked: {
+                            if (modelData === "back") { root.engine.feel(); root.act(function () { root.engine.backspace(); }); }
+                            else root.panel = modelData === "keys" ? "" : modelData;
+                        }
+                    }
+                }
+            }
+        }
     }
+
+    Loader {
+        id: panelLoader
+        objectName: "panel"
+        anchors { fill: keys; leftMargin: strip.unit * (root.panel === "emoji" ? 0.4 : 1.2); rightMargin: anchors.leftMargin }
+        sourceComponent: root.panel === "emoji" ? emojiPanel : root.panel === "snippets" ? snippetsPanel : root.panel === "clips" ? clipsPanel
+            : root.panel === "settings" ? settingsPanel : root.panel === "words" ? wordsPanel : null
+    }
+    Component {
+        id: emojiPanel
+        EmojiPad { look: root.look; unit: strip.unit; onPicked: { root.engine.feel(); root.act(function () { root.engine.putEmoji(emoji); }); } }
+    }
+    Component {
+        id: snippetsPanel
+        SnippetsList {
+            look: root.look
+            unit: strip.unit
+            emptyText: root.inApp ? "Add a snippet" : "Add snippets in the Clackpad app"
+            onPicked: root.act(function () { root.engine.putSnippet(text); })
+            MouseArea { anchors.fill: parent; enabled: root.inApp && parent.count === 0; visible: enabled; onClicked: root.openSnippets() }
+        }
+    }
+    Component { id: clipsPanel; ClipsList { look: root.look; unit: strip.unit; onPicked: root.act(function () { root.engine.putText(text); }) } }
+    Component {
+        id: settingsPanel
+        SettingsList {
+            look: root.look
+            unit: strip.unit
+            inApp: root.inApp
+            onOpenWords: root.panel = "words"
+            onOpenSnippets: { if (root.inApp) root.openSnippets(); else root.panel = "snippets"; }
+        }
+    }
+    Component { id: wordsPanel; WordsList { look: root.look; unit: strip.unit } }
 
     Item {
         id: keys
         objectName: "keys"
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; top: strip.visible ? strip.bottom : parent.top }
 
-        Repeater {
-            model: root.board.keys
-            delegate: KeyButton {
-                x: modelData.capX
-                y: modelData.y
-                width: modelData.capWidth
-                height: modelData.height
-                kind: modelData.kind.indexOf("layer:") === 0 ? "layer" : modelData.kind
-                label: root.upper && modelData.kind === "char" ? modelData.text.toUpperCase() : modelData.text
-                hint: root.page === "letters" && modelData.kind === "char" && modelData.y === 0 ? Board.alternatesFor(modelData, false)[0] || "" : ""
-                held: root.held.indexOf(index) >= 0
-                on: modelData.kind === "shift" && root.shift === 1
-                locked: modelData.kind === "shift" && root.shift === 2
-            }
-        }
-
-        MultiPointTouchArea {
-            objectName: "touch"
+        Item {
             anchors.fill: parent
-            maximumTouchPoints: 5
-            onPressed: { for (var i = 0; i < touchPoints.length; i++) root.press(touchPoints[i].pointId, touchPoints[i].x, touchPoints[i].y); }
-            onUpdated: { for (var i = 0; i < touchPoints.length; i++) root.move(touchPoints[i].pointId, touchPoints[i].x, touchPoints[i].y); }
-            onReleased: { for (var i = 0; i < touchPoints.length; i++) root.release(touchPoints[i].pointId); }
-            onCanceled: root.dropTouches()
+            visible: root.panel === ""
+
+            Repeater {
+                model: root.board.frets
+                delegate: BoardArt {
+                    part: "fret"
+                    look: root.look.id
+                    unit: root.unit
+                    bleed: Math.ceil(12 * root.unit)
+                    x: 6 * root.unit - bleed
+                    y: index * (root.board.rowHeight + root.fret) - bleed
+                    width: keys.width - 12 * root.unit + 2 * bleed
+                    height: root.fret + 2 * bleed
+                }
+            }
+
+            Repeater {
+                model: root.board.keys
+                delegate: KeyButton {
+                    x: modelData.capX
+                    y: modelData.capY
+                    width: modelData.capWidth
+                    height: modelData.capHeight
+                    look: root.look
+                    unit: root.unit
+                    right: modelData.capX + modelData.capWidth / 2 > keys.width / 2
+                    kind: modelData.kind.indexOf("layer:") === 0 ? "layer" : modelData.kind
+                    label: root.upper && modelData.kind === "char" ? modelData.text.toUpperCase() : modelData.text
+                    hint: root.page === "letters" && modelData.kind === "char" && modelData.y === 0 ? Board.alternatesFor(modelData, false)[0] || "" : ""
+                    held: root.held.indexOf(index) >= 0
+                    on: modelData.kind === "shift" && root.shift === 1
+                    locked: modelData.kind === "shift" && root.shift === 2
+                }
+            }
+
+            MultiPointTouchArea {
+                objectName: "touch"
+                anchors.fill: parent
+                maximumTouchPoints: 5
+                onPressed: { for (var i = 0; i < touchPoints.length; i++) root.press(touchPoints[i].pointId, touchPoints[i].x, touchPoints[i].y); }
+                onUpdated: { for (var i = 0; i < touchPoints.length; i++) root.move(touchPoints[i].pointId, touchPoints[i].x, touchPoints[i].y); }
+                onReleased: { for (var i = 0; i < touchPoints.length; i++) root.release(touchPoints[i].pointId); }
+                onCanceled: root.dropTouches()
+            }
         }
 
         Rectangle {
@@ -316,17 +433,17 @@ Rectangle {
             y: root.popup ? root.popup.y : 0
             width: root.popup ? root.popup.choices.length * root.board.unit : 0
             height: root.board.rowHeight
-            radius: 8
-            color: "#33303f"
+            radius: 14 * root.unit
+            color: root.look.popup
             Row {
                 Repeater {
                     model: root.popup ? root.popup.choices : []
                     delegate: Rectangle {
                         width: root.board.unit
                         height: root.board.rowHeight
-                        radius: 8
-                        color: root.popupChosen === index ? "#8e7bff" : "transparent"
-                        Text { anchors.centerIn: parent; text: modelData; color: "#f2f2f2"; font.pixelSize: Math.max(1, Math.round(root.board.rowHeight * 0.42)) }
+                        radius: 14 * root.unit
+                        color: root.popupChosen === index ? root.look.chosen : "transparent"
+                        Text { anchors.centerIn: parent; text: modelData; color: root.look.popupInk; font.pixelSize: Math.max(1, Math.round(root.board.rowHeight * 0.42)) }
                     }
                 }
             }

@@ -1,0 +1,86 @@
+// Pictures of the app and the board, for looking at: `shots FOLDER` writes contact sheets as JPEG files.
+// Not a test; the Ubuntu Touch workflow runs it when it is started by hand.
+#include "rig.h"
+
+#include <QGuiApplication>
+#include <QPainter>
+
+#include <functional>
+
+namespace {
+
+const QSize PORTRAIT(480, 880), LANDSCAPE(880, 480);
+
+struct Scene {
+    QString look;
+    std::function<void(App &)> setUp;
+};
+
+void write(App &app) { app.type("Lunch on Thursday?\nI can book the place by the river. Thank "); }
+std::function<void(App &)> panel(const char *name)
+{
+    return [name](App &app) { write(app); app.item("board")->setProperty("panel", name); };
+}
+std::function<void(App &)> sheet(const char *name)
+{
+    return [name](App &app) { write(app); app.view.rootObject()->setProperty("sheet", name); };
+}
+std::function<void(App &)> page(const char *name)
+{
+    return [name](App &app) { write(app); app.item("board")->setProperty("page", name); };
+}
+
+QImage shoot(const Scene &scene, const QSize &size)
+{
+    QTemporaryDir dir;
+    App app(dir.path(), size);
+    QTest::qWaitForWindowExposed(&app.view);
+    for (int i = 0; i < 2000 && !app.engine.isReady(); ++i) QTest::qWait(10);
+    app.user.setLook(scene.look);
+    app.type("Groceries\nRice, dal, coffee");
+    app.notes.save(app.text());
+    app.notes.create();
+    app.type("asystemofcells asystemofcells asystemofcells brinjal brinjal brinjal brinjal idk idk idk ");
+    QMetaObject::invokeMethod(app.view.rootObject(), "show", Q_ARG(QVariant, QString()));
+    app.user.saveSnippet("", "/addr", "221B Baker Street, London");
+    app.user.saveSnippet("", "/sig", "Best wishes,{cursor} Jane");
+    app.user.saveSnippet("", "brb", "be right back");
+    app.user.setKeepClips(true);
+    for (const char *clip : {"https://ubuntu-touch.io", "493817", "Platform 4, 18:20, coach B"}) app.user.seeClipboard(clip);
+    for (const char *e : {"\xF0\x9F\x99\x8F", "\xF0\x9F\x8E\x82", "\xF0\x9F\x98\x82", "\xF0\x9F\x91\x8D"}) app.user.addRecentEmoji(QString::fromUtf8(e));
+    scene.setUp(app);
+    QTest::qWait(350);
+    return app.view.grabWindow();
+}
+
+void sheetOf(const QString &file, const QSize &size, const QVector<Scene> &scenes, int columns)
+{
+    const int gap = 16, rows = (scenes.size() + columns - 1) / columns;
+    QImage all(columns * (size.width() + gap) - gap, rows * (size.height() + gap) - gap, QImage::Format_RGB32);
+    all.fill(QColor("#808080"));
+    QPainter p(&all);
+    for (int i = 0; i < scenes.size(); ++i)
+        p.drawImage((i % columns) * (size.width() + gap), (i / columns) * (size.height() + gap), shoot(scenes[i], size));
+    p.end();
+    all.save(file, "JPG", 82);
+}
+
+} // namespace
+
+int main(int argc, char **argv)
+{
+    QGuiApplication app(argc, argv);
+    const QString to = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QStringLiteral(".");
+    QDir().mkpath(to);
+    sheetOf(to + "/1-looks.jpg", PORTRAIT, {{"classic", write}, {"fast", write}, {"chalk", write}}, 3);
+    sheetOf(to + "/2-looks.jpg", PORTRAIT, {{"ortho", write}, {"vintage", write}, {"classic", page("symbols1")}}, 3);
+    sheetOf(to + "/3-panels.jpg", PORTRAIT, {{"classic", panel("emoji")}, {"chalk", panel("clips")}, {"classic", panel("settings")}}, 3);
+    sheetOf(to + "/4-pages.jpg", PORTRAIT, {{"classic", sheet("settings")}, {"chalk", sheet("settings")}, {"classic", sheet("notes")}}, 3);
+    sheetOf(to + "/5-pages.jpg", PORTRAIT,
+            {{"vintage", sheet("words")}, {"classic", sheet("snippets")}, {"chalk", [](App &a) {
+                  write(a);
+                  QMetaObject::invokeMethod(a.view.rootObject(), "editSnippet", Q_ARG(QVariant, "/addr"), Q_ARG(QVariant, "221B Baker Street, London"));
+              }}}, 3);
+    sheetOf(to + "/6-landscape.jpg", LANDSCAPE, {{"classic", write}, {"chalk", panel("emoji")}, {"fast", sheet("settings")}, {"ortho", page("number")}}, 2);
+    return 0;
+}

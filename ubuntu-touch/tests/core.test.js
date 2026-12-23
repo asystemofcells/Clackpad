@@ -82,6 +82,60 @@ test('held keys offer single characters, with capitals under shift', () => {
   assert.equal(Board.alternatesFor({ kind: 'space', text: '' }, false).length, 0);
 });
 
+test('the bars between the rows belong to the keys under them', () => {
+  const plainBoard = Board.place('letters', 0, 400, 252, 0), { keys, frets, rowHeight } = Board.place('letters', 0, 400, 252, 9);
+  assert.equal(plainBoard.frets, 0);
+  assert.equal(frets, 3);
+  assert.ok(Math.abs(rowHeight * 4 + 27 - 252) < 1e-6);
+  let area = 0;
+  for (const [i, k] of keys.entries()) {
+    assert.ok(Math.abs(k.capY + k.capHeight - k.y - k.height) < 1e-6);
+    assert.ok(Math.abs(k.capHeight - rowHeight) < 1e-6);
+    assert.equal(Board.keyAt(keys, k.capX + 1, k.y + 1), i); // on the bar
+    area += k.width * k.height;
+  }
+  assert.ok(Math.abs(area - 400 * 252) < 1);
+});
+
+// ---- looks and emoji ------------------------------------------------------------------------------
+
+const load = (file) => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(read(UT, 'qml', 'core', file).replace(/^\.pragma library$/m, ''), box);
+  return box;
+};
+
+test('every look is painted, complete and readable', () => {
+  const { ALL, of } = load('Looks.js');
+  const painted = read(UT, 'src', 'BoardArt.cpp');
+  const light = (hex) => {
+    const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  };
+  const contrast = (a, b) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05);
+  assert.deepEqual([...ALL].map((l) => l.id), ['classic', 'ortho', 'fast', 'vintage', 'chalk']);
+  for (const l of ALL) {
+    assert.deepEqual(Object.keys(l), Object.keys(ALL[0]), l.id);
+    if (l.id !== 'classic') assert.ok(painted.includes('"' + l.id + '"'), l.id + ' is not painted');
+    assert.equal(l.dark, light(l.page) < 0.5, l.id);
+    assert.ok(contrast(l.ink, l.page) >= 7, l.id + ' ink');
+    for (const c of ['dim', 'accent', 'danger']) assert.ok(contrast(l[c], l.page) >= 4.5, l.id + ' ' + c + ' ' + contrast(l[c], l.page));
+    for (const c of ['popup', 'chosen']) assert.ok(contrast(l.popupInk, l[c]) >= 3, l.id + ' ' + c + ' ' + contrast(l.popupInk, l[c]));
+  }
+  assert.equal(of('fast').id, 'fast');
+  assert.equal(of('no such look').id, 'classic');
+});
+
+test('the emoji are those of the Android and iOS apps', () => {
+  const swift = read(ROOT, 'ios', 'Sources', 'ClackpadCore', 'Tools', 'EmojiSymbols.swift');
+  const { RECENT, PAGES } = load('Emoji.js');
+  const line = (name) => words(between(swift, 'public static let ' + name, '\n'));
+  assert.deepEqual([RECENT, ...[...PAGES].map((p) => p.icon)], line('categoryIcons'));
+  assert.deepEqual([...PAGES].map((p) => p.name), line('categoryNames').slice(1));
+  assert.deepEqual([...PAGES].flatMap((p) => [...p.emoji]), words(between(swift, 'literalCategories: [[String]]', '\n    ]')));
+});
+
 // ---- drift guards ----------------------------------------------------------------------------------
 
 test('bundled data is byte-identical to the Android assets', () => {

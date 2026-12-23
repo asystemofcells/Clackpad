@@ -1,5 +1,7 @@
 #include "ClackpadPlugin.h"
 
+#include "BoardArt.h"
+
 #include <maliit/namespace.h>
 #include <maliit/plugins/abstractinputmethodhost.h>
 
@@ -68,20 +70,25 @@ ClackpadInputMethod::~ClackpadInputMethod() = default;
 void ClackpadInputMethod::ensureViewCreated()
 {
     if (m_view) return;
-    const QString settings = QDir(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)).filePath(QStringLiteral("clackpad/keyboard.ini"));
-    m_engine.reset(new KeyboardEngine(&m_target, shareDir() + QStringLiteral("/data"), settings));
+    // The Clackpad app's own folder: settings, words and snippets are shared with it.
+    const QDir config(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation));
+    m_user.reset(new UserData(config.filePath(QStringLiteral("clackpad.mdhv"))));
+    m_engine.reset(new KeyboardEngine(&m_target, shareDir() + QStringLiteral("/data"), m_user.data()));
+    registerBoardArt();
     m_view.reset(new QQuickView());
     m_view->setFlags(Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus);
     m_view->setResizeMode(QQuickView::SizeRootObjectToView);
     m_view->rootContext()->setContextProperty(QStringLiteral("clackpadEngine"), m_engine.data());
+    m_view->rootContext()->setContextProperty(QStringLiteral("clackpadUser"), m_user.data());
     m_view->setSource(QUrl::fromLocalFile(shareDir() + QStringLiteral("/qml/KeyboardView.qml")));
+    const auto refit = [this] {
+        const QSize was = m_view->size();
+        fitToScreen();
+        if (m_view->isVisible() && m_view->size() != was) publishArea();
+    };
     fitToScreen();
-    if (QScreen *screen = QGuiApplication::primaryScreen()) {
-        connect(screen, &QScreen::geometryChanged, this, [this] {
-            fitToScreen();
-            if (m_view->isVisible()) publishArea();
-        });
-    }
+    if (QScreen *screen = QGuiApplication::primaryScreen()) connect(screen, &QScreen::geometryChanged, this, refit);
+    connect(m_user.data(), &UserData::settingsChanged, this, refit); // the key height
     // Maliit wants every window registered before it is created or shown.
     m_host->registerWindow(m_view.data(), Maliit::PositionCenterBottom);
 }
@@ -92,7 +99,7 @@ void ClackpadInputMethod::fitToScreen()
     const QScreen *screen = QGuiApplication::primaryScreen();
     const QSize size = screen ? screen->size() : QSize(720, 1280);
     const qreal height = size.height() >= size.width() ? qMin(size.height() * 0.38, size.width() * 0.75) : size.height() * 0.5;
-    m_view->resize(size.width(), qRound(height));
+    m_view->resize(size.width(), qRound(height * m_user->keyHeight() / 100));
 }
 
 void ClackpadInputMethod::publishArea()
@@ -108,12 +115,14 @@ void ClackpadInputMethod::show()
     ensureViewCreated();
     if (first) startField();
     m_view->show();
+    m_engine->wake();
     publishArea();
 }
 
 void ClackpadInputMethod::hide()
 {
     if (!m_view) return;
+    m_engine->rest();
     m_view->hide();
     m_host->setScreenRegion(QRegion(), m_view.data());
     m_host->setInputMethodArea(QRegion(), m_view.data());

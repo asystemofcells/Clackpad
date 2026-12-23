@@ -1,208 +1,476 @@
 import QtQuick 2.9
+import Clackpad 1.0
+import "core/Looks.js" as Looks
 
-// The Clackpad app: a page to write on with the Clackpad board under it, and Copy to take the text to any
+// The Clackpad app: pages to write on with the Clackpad board under them, and ways to take the text to any
 // other app. This is what an ordinary Ubuntu Touch install can run; the system-wide keyboard is the plugin.
 Rectangle {
     id: pad
 
     readonly property var host: padHost
+    readonly property var notes: padNotes
+    readonly property var look: Looks.of(clackpadUser.look)
     readonly property alias text: page.text
-    readonly property alias cursor: page.cursorPosition
-    property string cleared: ""
-    property bool ours: false
+    readonly property alias cursor: page.cursor
+    readonly property bool portrait: height >= width
     readonly property real unit: Math.max(16, Math.min(width, height) / 22)
+    property string sheet: ""      // notes, settings, words, snippets, snippet or share; empty on the writing page
+    property var box: page         // the text the board writes into
+    property var snippet: null     // the one being changed
 
-    color: "#0e0e12"
+    color: look.page
     width: 400
     height: 700
+    focus: true
 
-    Component.onCompleted: {
-        page.text = host.saved;
-        page.cursorPosition = page.length;
+    Component.onCompleted: show(notes.text)
+
+    // ---- the text and the engine
+
+    function report() { host.setBefore(box.before()); }
+
+    /// The board now writes into `other`.
+    function writeInto(other, plain) {
+        box = other;
         report();
-        clackpadEngine.startPage();
+        if (plain) clackpadEngine.startPlain(); else clackpadEngine.startPage();
     }
 
-    function selecting() { return page.selectionStart !== page.selectionEnd; }
-
-    function report() { host.setBefore(page.getText(0, selecting() ? page.selectionStart : page.cursorPosition)); }
-
-    /// The caret or the selection moved without the engine.
-    function moved() {
-        if (ours) return;
-        report();
-        clackpadEngine.pageMoved();
-    }
-
-    /// Changes the page for the engine, without telling it that the caret moved by itself.
-    function change(edit) {
-        ours = true;
-        edit();
-        ours = false;
-        report();
-        cleared = "";
-        saveDelay.restart();
-    }
-
-    /// A character outside the basic plane is two units long; a caret in the middle of one would break it.
-    function step(at, by) {
-        var next = Math.max(0, Math.min(page.length, at + by));
-        var c = page.text.charCodeAt(next);
-        return c >= 0xDC00 && c <= 0xDFFF ? Math.max(0, next + (by < 0 ? -1 : 1)) : next;
+    function show(text) {
+        page.put(text);
+        writeInto(page, false);
     }
 
     Connections {
         target: pad.host
-        onInsertRequested: pad.change(function () {
-            if (pad.selecting()) page.remove(page.selectionStart, page.selectionEnd);
-            page.insert(page.cursorPosition, text);
-        })
-        onDeleteRequested: pad.change(function () {
-            if (pad.selecting()) {
-                page.remove(page.selectionStart, page.selectionEnd);
-                Qt.callLater(pad.moved); // the engine took one character off its copy; give it the real text
-                return;
-            }
-            for (var i = 0; i < count; i++) {
-                var end = page.cursorPosition;
-                if (end > 0) page.remove(pad.step(end, -1), end);
-            }
-        })
-        onMoveRequested: {
-            for (var i = 0; i < Math.abs(steps); i++) page.cursorPosition = pad.step(page.cursorPosition, steps < 0 ? -1 : 1);
+        onInsertRequested: {
+            if (text === "\n" && pad.box.oneLine) editor.next();
+            else pad.box.insert(text);
         }
+        onDeleteRequested: pad.box.erase(count)
+        onMoveRequested: pad.box.moveBy(steps)
     }
+
+    // A keyboard that is plugged in types too.
+    Keys.onPressed: {
+        event.accepted = true;
+        if (event.key === Qt.Key_Escape || event.key === Qt.Key_Back) { if (sheet !== "") goBack(); else event.accepted = false; }
+        else if (sheet !== "" && sheet !== "snippet") event.accepted = false;
+        else if (event.modifiers & Qt.ControlModifier) {
+            if (event.key === Qt.Key_C) copy();
+            else if (event.key === Qt.Key_V) paste();
+            else event.accepted = false;
+        }
+        else if (event.key === Qt.Key_Backspace) clackpadEngine.backspace();
+        else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) clackpadEngine.enter();
+        else if (event.key === Qt.Key_Space) clackpadEngine.space();
+        else if (event.key === Qt.Key_Left) clackpadEngine.moveCaret(-1);
+        else if (event.key === Qt.Key_Right) clackpadEngine.moveCaret(1);
+        else if (event.text !== "" && event.text >= " " && event.key !== Qt.Key_Delete) clackpadEngine.typeText(event.text);
+        else event.accepted = false;
+    }
+
+    // ---- keeping it
 
     Timer { id: saveDelay; interval: 400; onTriggered: pad.save() }
 
-    function save() { saveProblem.visible = !host.save(page.text); }
+    function save() {
+        saveDelay.stop();
+        if (!notes.save(page.text)) say("This note could not be saved. Copy it before you close the app.");
+    }
 
     Connections {
         target: Qt.application
-        onStateChanged: if (Qt.application.state !== Qt.ApplicationActive && saveDelay.running) { saveDelay.stop(); pad.save(); }
+        onStateChanged: {
+            if (Qt.application.state === Qt.ApplicationActive) clackpadEngine.wake();
+            else {
+                if (saveDelay.running) pad.save();
+                clackpadEngine.rest();
+            }
+        }
     }
+
+    // ---- what can be done with it
+
+    function copy() {
+        if (box.length === 0) return;
+        host.copy(box.selected !== "" ? box.selected : box.text);
+        say("Copied");
+    }
+
+    function paste() {
+        var clip = host.clipboard();
+        if (clip !== "") clackpadEngine.putText(clip);
+    }
+
+    function openNote(id) {
+        if (saveDelay.running) save();
+        notes.open(id);
+        sheet = "";
+        show(notes.text);
+    }
+
+    function removeNote(id) {
+        var here = id === notes.current;
+        notes.remove(id);
+        if (here) show(notes.text);
+        say("Note deleted", "Undo");
+    }
+
+    function goBack() {
+        if (sheet === "snippet") {
+            sheet = "snippets";
+            writeInto(page, false);
+        } else if (sheet === "words" || sheet === "snippets") sheet = "settings";
+        else sheet = "";
+    }
+
+    function editSnippet(key, text) {
+        snippet = { key: key, text: text };
+        sheet = "snippet";
+        editor.start();
+    }
+
+    /// A short message at the foot of the page, perhaps with a way to take back what it tells.
+    function say(what, undo) {
+        toast.text = what;
+        toast.undo = undo || "";
+        toastTime.interval = what.length > 40 ? 8000 : undo ? 5000 : 1500;
+        toastTime.restart();
+    }
+
+    // ---- the writing page
 
     Row {
         id: bar
-        anchors { left: parent.left; right: parent.right; top: parent.top; margins: pad.unit * 0.5 }
-        height: pad.unit * 2.4
-        spacing: pad.unit * 0.5
-
-        Text {
-            width: parent.width - 3 * (pad.unit * 4.4 + parent.spacing)
-            height: parent.height
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
-            text: "Clackpad"
-            color: "#f2f2f2"
-            font { pixelSize: pad.unit; bold: true }
-        }
+        anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: pad.unit * 0.4; rightMargin: pad.unit * 0.4; topMargin: pad.unit * 0.5 }
+        height: pad.unit * 2.6
 
         Repeater {
-            model: ["copy", "paste", "clear"]
-            delegate: Rectangle {
-                readonly property bool usable: modelData === "paste" || page.length > 0 || (modelData === "clear" && pad.cleared !== "")
+            model: ["notes", "", "paste", "copy", "share", "settings"]
+            delegate: IconButton {
                 objectName: modelData + "Button"
-                width: pad.unit * 4.4
+                width: modelData === "" ? bar.width - 5 * pad.unit * 2.7 : pad.unit * 2.7
                 height: bar.height
-                radius: pad.unit * 0.4
-                color: area.pressed ? "#4b4470" : "#24222e"
-                opacity: usable ? 1 : 0.4
-                Text {
-                    anchors.centerIn: parent
-                    text: modelData === "copy" ? (copied.running ? "Copied" : "Copy") : modelData === "paste" ? "Paste" : pad.cleared !== "" ? "Undo" : "Clear"
-                    color: "#f2f2f2"
-                    font.pixelSize: pad.unit * 0.85
+                size: pad.unit * 1.35
+                enabled: modelData !== "" && (modelData !== "copy" && modelData !== "share" || page.length > 0)
+                name: modelData
+                label: modelData
+                color: pad.look.ink
+                onClicked: {
+                    if (modelData === "copy") pad.copy();
+                    else if (modelData === "paste") pad.paste();
+                    else if (modelData === "share") shareMenu.visible = !shareMenu.visible;
+                    else {
+                        if (saveDelay.running) pad.save();
+                        pad.sheet = modelData;
+                    }
                 }
-                MouseArea { id: area; anchors.fill: parent; enabled: parent.usable; onClicked: pad.press(modelData) }
             }
         }
     }
 
-    Timer { id: copied; interval: 1500 }
-
-    function press(name) {
-        if (name === "copy") {
-            host.copy(page.selectedText !== "" ? page.selectedText : page.text);
-            copied.restart();
-        } else if (name === "paste") {
-            var clip = host.clipboard();
-            if (clip !== "") {
-                host.insertRequested(clip);
-                clackpadEngine.startPage();
-            }
-        } else {
-            var back = cleared, was = page.text;
-            change(function () {
-                page.text = back;
-                page.cursorPosition = page.length;
-            });
-            if (back === "") cleared = was;
-            clackpadEngine.startPage();
+    EditBox {
+        id: page
+        name: "page"
+        look: pad.look
+        unit: pad.unit
+        current: pad.box === page
+        placeholder: "Write here"
+        anchors {
+            top: bar.bottom; bottom: board.top; topMargin: pad.unit * 0.6; bottomMargin: pad.unit * 0.4
+            left: parent.left; right: parent.right
+            leftMargin: Math.max(pad.unit * 1.2, (pad.width - pad.unit * 40) / 2); rightMargin: anchors.leftMargin
         }
-    }
-
-    Flickable {
-        id: scroll
-        anchors { left: parent.left; right: parent.right; top: bar.bottom; bottom: board.top; margins: pad.unit * 0.5 }
-        contentWidth: width
-        contentHeight: Math.max(height, page.height)
-        clip: true
-
-        // Read-only keeps the phone's own keyboard away; every edit comes from the board below.
-        TextEdit {
-            id: page
-            objectName: "page"
-            width: scroll.width
-            height: Math.max(scroll.height, contentHeight)
-            readOnly: true
-            cursorVisible: true
-            selectByMouse: false
-            textFormat: TextEdit.PlainText
-            wrapMode: TextEdit.Wrap
-            color: "#f2f2f2"
-            font.pixelSize: pad.unit * 1.05
-            cursorDelegate: Rectangle { width: Math.max(2, pad.unit * 0.1); color: "#8e7bff" }
-            onCursorPositionChanged: pad.moved()
-            onSelectionStartChanged: pad.moved()
-            onSelectionEndChanged: pad.moved()
-            onCursorRectangleChanged: {
-                if (cursorRectangle.y < scroll.contentY) scroll.contentY = cursorRectangle.y;
-                else if (cursorRectangle.y + cursorRectangle.height > scroll.contentY + scroll.height)
-                    scroll.contentY = cursorRectangle.y + cursorRectangle.height - scroll.height;
-            }
-            MouseArea {
-                anchors.fill: parent
-                onClicked: { page.deselect(); page.cursorPosition = page.positionAt(mouse.x, mouse.y); }
-                onDoubleClicked: { page.cursorPosition = page.positionAt(mouse.x, mouse.y); page.selectWord(); }
-            }
-        }
-
-        Text {
-            visible: page.length === 0
-            width: scroll.width
-            wrapMode: Text.Wrap
-            text: "Write here, then Copy and paste it into any app. What you write stays on this device."
-            color: "#8c889c"
-            font.pixelSize: pad.unit * 1.05
-        }
-    }
-
-    Text {
-        id: saveProblem
-        objectName: "saveProblem"
-        anchors { left: parent.left; right: parent.right; bottom: board.top; margins: pad.unit * 0.5 }
-        visible: false
-        text: "This page could not be saved. Copy it before you close the app."
-        wrapMode: Text.Wrap
-        color: "#ff5c5c"
-        font.pixelSize: pad.unit * 0.85
+        onTapped: shareMenu.visible = false
+        onMoved: if (current) { pad.report(); clackpadEngine.pageMoved(); }
+        onEdited: { pad.report(); saveDelay.restart(); }
     }
 
     KeyboardView {
         id: board
         objectName: "board"
+        inApp: true
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: Math.round(pad.height >= pad.width ? Math.min(pad.height * 0.42, pad.width * 0.75) : pad.height * 0.55)
+        height: Math.round((pad.portrait ? Math.min(pad.height * 0.42, pad.width * 0.75) : pad.height * 0.55) * clackpadUser.keyHeight / 100)
+        onOpenSnippets: pad.sheet = "snippets"
+    }
+
+    Rectangle {
+        id: shareMenu
+        objectName: "shareMenu"
+        visible: false
+        anchors { right: parent.right; top: bar.bottom; rightMargin: pad.unit * 0.8 }
+        width: pad.unit * 9.5
+        height: choices.height + pad.unit
+        radius: pad.unit * 0.7
+        color: pad.look.popup
+        Column {
+            id: choices
+            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
+            Repeater {
+                model: ["Share as text", "Save as a file"]
+                delegate: Item {
+                    objectName: "share_" + index
+                    width: choices.width
+                    height: pad.unit * 2.5
+                    opacity: area.pressed ? 0.6 : 1
+                    Text { anchors { left: parent.left; leftMargin: pad.unit; verticalCenter: parent.verticalCenter } text: modelData; color: pad.look.popupInk; font.pixelSize: Math.round(pad.unit * 0.95) }
+                    MouseArea { id: area; anchors.fill: parent; onClicked: pad.share(index === 1) }
+                }
+            }
+        }
+    }
+
+    // ---- the other pages
+
+    Sheet {
+        objectName: "notesSheet"
+        anchors.fill: parent
+        visible: pad.sheet === "notes"
+        look: pad.look
+        unit: pad.unit
+        title: "Notes"
+        action: "plus"
+        actionLabel: "New note"
+        onBack: pad.goBack()
+        onAct: { pad.notes.create(); pad.sheet = ""; pad.show(""); }
+
+        ListView {
+            id: noteList
+            objectName: "noteList"
+            anchors.fill: parent
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            model: pad.notes.list
+            delegate: Item {
+                objectName: "note_" + index
+                width: noteList.width
+                height: Math.round(pad.unit * 3.9)
+                opacity: area.pressed ? 0.6 : 1
+                Column {
+                    anchors { left: parent.left; right: bin.left; rightMargin: pad.unit * 0.5; verticalCenter: parent.verticalCenter }
+                    spacing: pad.unit * 0.25
+                    Text {
+                        width: parent.width
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        text: modelData.title
+                        color: modelData.id === pad.notes.current ? pad.look.accent : pad.look.ink
+                        font.pixelSize: Math.round(pad.unit * 1.05)
+                    }
+                    Text {
+                        width: parent.width
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        text: modelData.when + (modelData.preview !== "" ? "   " + modelData.preview : "")
+                        color: pad.look.dim
+                        font.pixelSize: Math.round(pad.unit * 0.8)
+                    }
+                }
+                MouseArea { id: area; anchors.fill: parent; onClicked: pad.openNote(modelData.id) }
+                IconButton {
+                    id: bin
+                    objectName: "removeNote_" + index
+                    anchors { right: parent.right; rightMargin: -pad.unit * 0.6; verticalCenter: parent.verticalCenter }
+                    width: pad.unit * 2.6
+                    height: parent.height
+                    size: pad.unit * 1.15
+                    name: "trash"
+                    label: "Delete"
+                    color: pad.look.dim
+                    onClicked: { var id = modelData.id; pad.removeNote(id); }
+                }
+            }
+            Text { anchors.centerIn: parent; visible: noteList.count === 0; text: "No notes yet"; color: pad.look.dim; font.pixelSize: Math.round(pad.unit * 0.95) }
+        }
+    }
+
+    Sheet {
+        objectName: "settingsSheet"
+        anchors.fill: parent
+        visible: pad.sheet === "settings"
+        look: pad.look
+        unit: pad.unit
+        title: "Settings"
+        onBack: pad.goBack()
+        Loader {
+            anchors.fill: parent
+            active: parent.visible
+            sourceComponent: SettingsList { look: pad.look; unit: pad.unit; inApp: true; onOpenWords: pad.sheet = "words"; onOpenSnippets: pad.sheet = "snippets" }
+        }
+    }
+
+    Sheet {
+        objectName: "wordsSheet"
+        anchors.fill: parent
+        visible: pad.sheet === "words"
+        look: pad.look
+        unit: pad.unit
+        title: "Learned words"
+        onBack: pad.goBack()
+        Loader { anchors.fill: parent; active: parent.visible; sourceComponent: WordsList { look: pad.look; unit: pad.unit } }
+    }
+
+    Sheet {
+        objectName: "snippetsSheet"
+        anchors.fill: parent
+        visible: pad.sheet === "snippets"
+        look: pad.look
+        unit: pad.unit
+        title: "Snippets"
+        action: "plus"
+        actionLabel: "New snippet"
+        onBack: pad.goBack()
+        onAct: pad.editSnippet("", "")
+        SnippetsList { anchors.fill: parent; look: pad.look; unit: pad.unit; onPicked: pad.editSnippet(key, text) }
+    }
+
+    Sheet {
+        id: editor
+        objectName: "snippetSheet"
+        anchors { left: parent.left; right: parent.right; top: parent.top; bottom: board.top }
+        visible: pad.sheet === "snippet"
+        look: pad.look
+        unit: pad.unit
+        title: pad.snippet && pad.snippet.key !== "" ? "Snippet" : "New snippet"
+        action: "trash"
+        actionLabel: "Delete"
+        onBack: finish()
+        onAct: {
+            var key = pad.snippet.key;
+            keyBox.put("");
+            textBox.put("");
+            if (key !== "") clackpadUser.removeSnippet(key);
+            pad.goBack();
+        }
+
+        function start() {
+            keyBox.put(pad.snippet.key);
+            textBox.put(pad.snippet.text);
+            pad.writeInto(keyBox, true);
+        }
+        /// Return goes from the shortcut to the text, and from there back to the list.
+        function next() { if (pad.box === keyBox) pad.writeInto(textBox, false); else finish(); }
+        function finish() {
+            var key = keyBox.text, text = textBox.text;
+            if (key.trim() !== "" && text.trim() !== "" && !clackpadUser.saveSnippet(pad.snippet.key, key, text)) {
+                pad.say("A shortcut is one word, without =");
+                return;
+            }
+            pad.goBack();
+        }
+
+        Column {
+            width: parent.width
+            spacing: pad.unit * 0.2
+            EditBox {
+                id: keyBox
+                name: "snippetKey"
+                width: parent.width
+                height: pad.unit * 2.6
+                look: pad.look
+                unit: pad.unit
+                oneLine: true
+                current: pad.box === keyBox
+                placeholder: "/shortcut"
+                onTapped: if (!current) pad.writeInto(keyBox, true)
+                onMoved: if (current) { pad.report(); clackpadEngine.pageMoved(); }
+                onEdited: pad.report()
+            }
+            Rectangle { width: parent.width; height: 1; color: pad.look.line }
+            EditBox {
+                id: textBox
+                name: "snippetText"
+                width: parent.width
+                height: pad.unit * (pad.portrait ? 4 : 2.6)
+                look: pad.look
+                unit: pad.unit
+                oneLine: true
+                current: pad.box === textBox
+                placeholder: "The text it types"
+                onTapped: if (!current) pad.writeInto(textBox, false)
+                onMoved: if (current) { pad.report(); clackpadEngine.pageMoved(); }
+                onEdited: pad.report()
+            }
+            Row {
+                spacing: pad.unit * 1.4
+                Repeater {
+                    model: ["date", "time", "clipboard", "cursor"]
+                    delegate: Text {
+                        objectName: "token_" + modelData
+                        height: pad.unit * 2.2
+                        verticalAlignment: Text.AlignVCenter
+                        text: modelData
+                        color: pad.look.accent
+                        font.pixelSize: Math.round(pad.unit * 0.9)
+                        MouseArea {
+                            anchors { fill: parent; leftMargin: -pad.unit * 0.6; rightMargin: -pad.unit * 0.6 }
+                            onClicked: { if (pad.box !== textBox) pad.writeInto(textBox, false); clackpadEngine.putText("{" + modelData + "}"); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- sharing
+
+    function share(asFile) {
+        shareMenu.visible = false;
+        if (saveDelay.running) save();
+        var text = page.selected !== "" ? page.selected : page.text;
+        var file = asFile ? host.exportFile(text) : "";
+        if (asFile && file.toString() === "") { say("The file could not be written"); return; }
+        sharing.active = false;
+        sharing.setSource("SharePage.qml", { asFile: asFile, text: text, file: file });
+        sharing.active = true;
+        if (sharing.status === Loader.Error) { say("Sharing is not available here"); return; }
+        sheet = "share";
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        visible: pad.sheet === "share"
+        color: pad.look.page
+        Loader { id: sharing; objectName: "sharing"; anchors.fill: parent }
+        Connections { target: sharing.item; ignoreUnknownSignals: true; onDone: pad.sheet = "" }
+    }
+
+    // ---- messages
+
+    Rectangle {
+        id: toast
+        objectName: "toast"
+        property alias text: message.text
+        property alias undo: undoText.text
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: pad.sheet === "" || pad.sheet === "snippet" ? board.top : parent.bottom; bottomMargin: pad.unit * 0.8 }
+        width: Math.min(pad.width - pad.unit * 2, message.implicitWidth + pad.unit * 2.4 + (undo !== "" ? undoText.width + pad.unit * 1.4 : 0))
+        height: message.height + pad.unit * 1.3
+        radius: Math.min(height / 2, pad.unit * 1.3)
+        color: pad.look.popup
+        opacity: toastTime.running ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: 140 } }
+        Text {
+            id: message
+            anchors { left: parent.left; leftMargin: pad.unit * 1.2; right: toast.undo !== "" ? undoText.left : parent.right; rightMargin: pad.unit * 1.2; verticalCenter: parent.verticalCenter }
+            wrapMode: Text.Wrap
+            color: pad.look.popupInk
+            font.pixelSize: Math.round(pad.unit * 0.9)
+        }
+        Text {
+            id: undoText
+            objectName: "undo"
+            anchors { right: parent.right; rightMargin: pad.unit * 1.2; verticalCenter: parent.verticalCenter }
+            visible: text !== ""
+            color: pad.look.popupInk
+            font { pixelSize: Math.round(pad.unit * 0.9); bold: true }
+            MouseArea {
+                anchors { fill: parent; margins: -pad.unit * 0.8 }
+                onClicked: { toastTime.stop(); pad.notes.undoRemove(); pad.show(pad.notes.text); }
+            }
+        }
+        Timer { id: toastTime; interval: 1500 }
     }
 }

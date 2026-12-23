@@ -2,16 +2,10 @@
 
 #include <QClipboard>
 #include <QDir>
-#include <QFile>
-#include <QFileInfo>
 #include <QGuiApplication>
+#include <QRegularExpression>
 #include <QSaveFile>
-
-PadHost::PadHost(const QString &file, QObject *parent) : QObject(parent), m_file(file)
-{
-    QFile in(file);
-    if (in.open(QIODevice::ReadOnly)) m_saved = QString::fromUtf8(in.readAll());
-}
+#include <QTextBoundaryFinder>
 
 bool PadHost::textBefore(QString &text)
 {
@@ -21,15 +15,28 @@ bool PadHost::textBefore(QString &text)
 
 void PadHost::setBefore(const QString &text) { m_before = text; }
 
-bool PadHost::save(const QString &text)
+int PadHost::step(const QString &text, int at, int by) const
 {
-    QDir().mkpath(QFileInfo(m_file).absolutePath());
-    QSaveFile out(m_file); // written beside the old file and swapped in, so a crash cannot empty the page
-    if (!out.open(QIODevice::WriteOnly)) return false;
-    out.write(text.toUtf8());
-    return out.commit();
+    QTextBoundaryFinder finder(QTextBoundaryFinder::Grapheme, text);
+    finder.setPosition(at);
+    const int next = by < 0 ? finder.toPreviousBoundary() : finder.toNextBoundary();
+    return next < 0 ? at : next;
 }
 
 void PadHost::copy(const QString &text) { QGuiApplication::clipboard()->setText(text); }
 
 QString PadHost::clipboard() const { return QGuiApplication::clipboard()->text(); }
+
+QUrl PadHost::exportFile(const QString &text) const
+{
+    QString name = text.trimmed().section(QLatin1Char('\n'), 0, 0).left(40);
+    name = name.replace(QRegularExpression(QStringLiteral("[^\\w -]+"), QRegularExpression::UseUnicodePropertiesOption), QString()).simplified();
+    if (name.isEmpty()) name = QStringLiteral("Clackpad");
+    QDir(m_exports).removeRecursively(); // the last one has been taken by now
+    QDir().mkpath(m_exports);
+    const QString path = QDir(m_exports).filePath(name + QStringLiteral(".txt"));
+    QSaveFile out(path);
+    if (!out.open(QIODevice::WriteOnly)) return QUrl();
+    out.write(text.toUtf8());
+    return out.commit() ? QUrl::fromLocalFile(path) : QUrl();
+}
