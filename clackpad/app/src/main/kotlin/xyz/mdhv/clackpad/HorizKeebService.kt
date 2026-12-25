@@ -6524,7 +6524,8 @@ class HorizKeebService : InputMethodService() {
         val selected = ic.getSelectedText(0)
         val before = if (selected.isNullOrEmpty()) ic.getTextBeforeCursor(JotCapture.FIELD_READ_MAX, 0) else null
         val after = if (selected.isNullOrEmpty()) ic.getTextAfterCursor(JotCapture.FIELD_READ_MAX, 0) else null
-        return ExtGestureContext(false, JotCapture.pickText(selected, before, after), selected?.let { JotCapture.normalize(it.toString()) })
+        return ExtGestureContext(false, JotCapture.pickText(selected, before, after), selected?.let { JotCapture.normalize(it.toString()) },
+            selected?.takeWhile { it.isWhitespace() }?.toString().orEmpty(), selected?.takeLastWhile { it.isWhitespace() }?.toString().orEmpty())
     }
 
     private fun doOpenNotes() {

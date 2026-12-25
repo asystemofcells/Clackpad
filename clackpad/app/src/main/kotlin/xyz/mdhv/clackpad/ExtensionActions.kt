@@ -11,7 +11,8 @@ import java.util.Locale
  * incognito or never-learn field: then NOTHING was read and no extension receives typed text (the same
  * [JotCapture.blocked] rule Jot and Analytics use). Extensions never poll; this exists only for the length of one tap.
  */
-class ExtGestureContext(val blocked: Boolean, val typed: String?, val selection: String?) {
+/** [lead] and [trail] are the spaces trimmed off [selection], put back when a result replaces it so words do not run together. */
+class ExtGestureContext(val blocked: Boolean, val typed: String?, val selection: String?, val lead: String = "", val trail: String = "") {
     companion object {
         val NONE = ExtGestureContext(blocked = false, typed = null, selection = null)
         val BLOCKED = ExtGestureContext(blocked = true, typed = null, selection = null)
@@ -32,7 +33,7 @@ interface ExtActionEnv {
     fun nowMillis(): Long = System.currentTimeMillis()
 }
 
-enum class ExtRefusal { PRIVATE_FIELD, NO_PERMISSION, UNKNOWN_ACTION, NOTHING_TYPED, NO_FOLDER, BAD_URI, TOO_LONG }
+enum class ExtRefusal { PRIVATE_FIELD, NO_PERMISSION, UNKNOWN_ACTION, NOTHING_TYPED, NOTHING_SELECTED, NO_FOLDER, BAD_URI, TOO_LONG }
 
 sealed class ActionResult {
     object Done : ActionResult()
@@ -165,6 +166,8 @@ class ActionRunner(private val env: ExtActionEnv) {
         val typed = if (canRead) gesture.typed.orEmpty() else ""
         val selection = if (canRead) gesture.selection.orEmpty() else ""
         val clip = if ("clipboard" in used && ExtPerm.CLIPBOARD in perms) env.clipboardText().orEmpty() else ""
+        // An action that works on the selection alone has nothing to work on without one: "**{{selection}}**" would type "****".
+        if ("selection" in used && "typed" !in used && selection.isBlank()) return ActionResult.Refused(ExtRefusal.NOTHING_SELECTED)
         if (("typed" in used || "selection" in used) && typed.isBlank() && selection.isBlank()) return ActionResult.Refused(ExtRefusal.NOTHING_TYPED)
 
         val now = Date(env.nowMillis())
@@ -186,7 +189,12 @@ class ActionRunner(private val env: ExtActionEnv) {
 
         return when (spec) {
             is ActionSpec.OpenSettings -> done(env.openSettings(ext.extId))
-            is ActionSpec.InsertText -> text(spec.template, ::resolve)?.let { done(env.insertText(it)) } ?: ActionResult.Refused(ExtRefusal.TOO_LONG)
+            is ActionSpec.InsertText -> {
+                val t = text(spec.template, ::resolve) ?: return ActionResult.Refused(ExtRefusal.TOO_LONG)
+                // Committing "" would delete whatever is selected (an option the user cleared expands to nothing).
+                if (t.isEmpty()) ActionResult.Refused(ExtRefusal.NOTHING_TYPED)
+                else done(env.insertText(if ("selection" in used || "typed" in used) gesture.lead + t + gesture.trail else t))
+            }
             is ActionSpec.Copy -> text(spec.template, ::resolve)?.let { done(env.copy(it)) } ?: ActionResult.Refused(ExtRefusal.TOO_LONG)
             is ActionSpec.Share -> {
                 val body = text(spec.template, ::resolve) ?: return ActionResult.Refused(ExtRefusal.TOO_LONG)
