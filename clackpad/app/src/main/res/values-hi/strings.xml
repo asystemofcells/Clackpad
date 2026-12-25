@@ -910,6 +910,13 @@
     <string name="uc_allowed">%1$s फिर से सुधारा जाएगा</string>
   <string name="s_layers_keymap">लेयर कीमैप</string>
   <string name="s_keymap_imported">लेयर आयात हो गईं और चालू हैं।</string>
+  <string name="s_replace_settings_title">अपनी सेटिंग बदलें?</string>
+  <string name="s_replace_layers_title">अपनी लेयर बदलें?</string>
+  <string name="s_replace_settings_count">इस फ़ाइल में सेटिंग: %1$d</string>
+  <string name="s_replace_layers_count">इस फ़ाइल में लेयर: %1$d</string>
+  <string name="s_replace_includes">शामिल: %1$s</string>
+  <string name="s_replace_message">ये आपकी मौजूदा चीज़ों की जगह ले लेंगी।</string>
+  <string name="s_replace">बदलें</string>
   <string name="keymap_a11y_inert">अनिर्धारित कुंजी</string>
   <string name="keymap_a11y_sym">प्रतीक</string>
   <string name="keymap_a11y_ctrl">कंट्रोल</string>

@@ -14,8 +14,8 @@ TYPING
 • QWERTY in straight columns, sized for thumbs, plus Dvorak and Colemak.
 • Glide typing.
 • A prediction fret across the keyboard, not a cramped strip above it.
-• Autocorrect and deterministic proofreading, where every suggestion can show you
-  the exact rule that produced it.
+• Autocorrect, and a Fix typos button that works by fixed rules, on your phone.
+  Add your own corrections, and list words it must leave alone.
 • Your Vernacular: the keyboard learns the words you actually use, on device.
 • Code mode for brackets, operators and the characters that normally take three taps.
 • A recovery buffer for text you lost, so a mis-tap is not the end of a paragraph.
@@ -24,9 +24,8 @@ CONTROL
 • An optical trackpad and trackball for precise cursor placement and selection.
 • An optional joystick.
 • A floating, resizable mode when the docked layout is in your way.
-• Clipboard history.
+• Clipboard history, which you can turn off.
 • A recently-used emoji tray.
-• Adaptive touch calibration that learns where your thumbs actually land.
 • Haptics tuned per key, and automatic reduced motion in Battery Saver.
 
 BRING YOUR OWN AI, IF YOU WANT ANY

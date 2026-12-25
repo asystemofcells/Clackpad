@@ -18,4 +18,5 @@ track, over the version you have now. The iPhone list is `docs/IOS_DEVICE_CHECKL
 9. **Tap Restore purchase.** A message says what was found.
 10. **Settings > GIFs and Stickers.** Your GIFs and stickers are there; the online search and Tenor key are gone.
 11. **A password field (any login page).** No suggestions, no AI tab, and nothing you typed appears later in suggestions.
+    Then copy a password in your password manager: Clackpad's Clipboard tab does not list it.
 12. **Extensions > Browse.** The two extensions list, with icons, and one installs.

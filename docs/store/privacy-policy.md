@@ -8,7 +8,7 @@
 > `asystemofcells.com/<slug>/privacy`; use that, and if the old one was ever
 > published, redirect it.
 
-**Last updated: 22 December 2026**
+**Last updated: 25 December 2026**
 
 Clackpad is a keyboard for Android (package `xyz.mdhv.clackpad`) and for iPhone and iPad (`com.asoc.clackpad`), made by
 A System of Cells. A keyboard sees everything you type, so this policy is specific about what happens to it.
@@ -60,7 +60,13 @@ and on-device AI models (from Hugging Face, or an address you paste). These fetc
 ## Sensitive fields
 
 The keyboard does not learn from, store, or send anything from fields the app you are using marks as passwords or incognito,
-or from apps you marked "never learn" or "force incognito" in Settings.
+or from apps you marked "force incognito" in Settings.
+
+In apps you marked "never learn", nothing you type is learned or counted. Clipboard history, Text recovery (if you turned it on)
+and the AI actions you tap still work there; "force incognito" turns those off too.
+
+On Android, a copy that another app marks as sensitive, as password managers do, is never kept in clipboard history, and you can
+turn the history off in Settings, under Privacy.
 
 ## Permissions, and why each exists (Android)
 

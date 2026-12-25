@@ -910,6 +910,13 @@
     <string name="uc_allowed">%1$s se volverá a corregir</string>
     <string name="s_layers_keymap">Mapa de capas</string>
     <string name="s_keymap_imported">Capas importadas y activadas.</string>
+    <string name="s_replace_settings_title">¿Reemplazar tus ajustes?</string>
+    <string name="s_replace_layers_title">¿Reemplazar tus capas?</string>
+    <string name="s_replace_settings_count">Ajustes en este archivo: %1$d</string>
+    <string name="s_replace_layers_count">Capas en este archivo: %1$d</string>
+    <string name="s_replace_includes">Incluye: %1$s</string>
+    <string name="s_replace_message">Reemplazan lo que tienes ahora.</string>
+    <string name="s_replace">Reemplazar</string>
     <string name="keymap_a11y_inert">Tecla sin asignar</string>
     <string name="keymap_a11y_sym">Símbolos</string>
     <string name="keymap_a11y_ctrl">Control</string>

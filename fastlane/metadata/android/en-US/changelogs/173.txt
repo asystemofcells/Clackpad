@@ -3,3 +3,4 @@
 • Landscape: both arrows beside the suggestions work. Left opens GIFs, right opens emoji.
 • The Pro page shows Google Play's own price, and Restore tells you what it found.
 • Online GIF search is removed: Google closed the service behind it. Your own GIFs stay.
+• Clipboard history can be turned off.

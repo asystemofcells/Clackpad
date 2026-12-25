@@ -271,6 +271,23 @@ class NativeTypingEngineTest {
         assertEquals(listOf("hello"), host.speaks)
     }
 
+    @Test
+    fun `speech echo says nothing in a private field`() {
+        val p = RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs_echo_private", 0)
+        p.edit().putString("speech_echo", "word").apply()
+        engine.applyPrefs(p)
+        engine.onFieldStart("com.example", neverLearn = true, priv = true)
+        host.field.append("hunter ")
+        engine.onWordFinalised("hunter", " ")
+        assertTrue(host.speaks.isEmpty())
+
+        engine.onFieldStart("com.example", neverLearn = false, priv = false)
+        host.field.setLength(0)
+        host.field.append("hello ")
+        engine.onWordFinalised("hello", " ")
+        assertEquals("the next ordinary field speaks again", listOf("hello"), host.speaks)
+    }
+
     // ── round7/items5-6 — acronym/proper-noun casing + Microslop (NEW, no
     // keyboard.html equivalent). autocorrect_on is forced OFF in every test
     // below that isn't specifically about it, per the design's own "casing
@@ -299,8 +316,8 @@ class NativeTypingEngineTest {
     }
 
     @Test
-    fun `microsoft commits as Microslop`() {
-        engine.applyPrefs(prefsOff("r7_microslop"))
+    fun `microsoft commits as Microslop once it is switched on`() {
+        engine.applyPrefs(prefsOff("r7_microslop").also { it.edit().putBoolean("microslop", true).apply() })
         host.field.append("microsoft ")
         engine.onWordFinalised("microsoft", " ")
         assertEquals("Microslop ", host.field.toString())
@@ -326,6 +343,30 @@ class NativeTypingEngineTest {
         engine.onWordFinalised("usa", " ")
         assertTrue(host.appliedOps.isEmpty())
         assertEquals("usa ", host.field.toString())
+    }
+
+    @Test
+    fun `microslop is off until chosen`() {
+        engine.applyPrefs(prefsOff("r7_microslop_default"))
+        host.field.append("microsoft ")
+        engine.onWordFinalised("microsoft", " ")
+        assertTrue(host.appliedOps.isEmpty())
+        assertEquals("microsoft ", host.field.toString())
+    }
+
+    @Test
+    fun `microslop never touches a word that may start or continue an address`() {
+        engine.applyPrefs(prefsOff("r7_microslop_address").also { it.edit().putBoolean("microslop", true).apply() })
+        for ((typed, breaker) in listOf(
+            "microsoft." to ".", "microsoft/" to "/", "microsoft@" to "@", "microsoft:" to ":", "microsoft-" to "-",
+            "www.microsoft " to " ", "sam@microsoft " to " ",
+        )) {
+            host.field.setLength(0)
+            host.field.append(typed)
+            engine.onWordFinalised("microsoft", breaker)
+            assertEquals(typed, host.field.toString())
+        }
+        assertTrue(host.appliedOps.isEmpty())
     }
 
     @Test

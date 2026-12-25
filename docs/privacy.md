@@ -52,7 +52,13 @@ Some features store data **locally only**, in the keyboard's private storage:
 
 - **Settings** (theme, layout, haptics, language, AI toggles).
 - **Clipboard history** — the last few clips, so you can re-paste them. You can
-  clear these at any time from the clipboard panel.
+  clear these at any time from the clipboard panel, or turn the history off in
+  Settings → Privacy (clips you pinned stay until you unpin or delete them). A
+  copy that another app marks as sensitive, as password managers do, is never
+  kept, and nothing is kept while a password or incognito field, or an app you
+  marked *force incognito*, is focused. An app marked only *never learn* still
+  has clipboard history and the AI actions you tap; nothing you type there is
+  learned or counted.
 - **Snippets** — text shortcuts you create (e.g. `/addr`). Stored locally; never
   synced.
 - **Text recovery** (**off unless you turn it on**) — if you enable it in

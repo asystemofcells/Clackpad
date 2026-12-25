@@ -372,7 +372,7 @@ flagged items render as `••••••••••` in the keyboard's Clipb
 explicitly tapped to reveal (swiping up still inserts them unrevealed — see
 `keyboard.html`'s `buildClipboard()` comment for why that's intentional, not
 a leak); (3) **expiry** — a new Settings → Privacy → **Clipboard** setting
-(`clip_expiry`: Off / 1 Hour / 24 Hours / 7 Days, default 24 Hours) purges
+(`clip_expiry`: Keep until cleared / 1 Hour / 24 Hours / 7 Days / Off, default 24 Hours) purges
 clip-history entries older than the window, enforced on every
 `clipHistory()` read plus opportunistic sweeps at IME creation and on every
 new capture. The on-disk format changed from a flat joined string list to a

@@ -1,13 +1,16 @@
 package xyz.mdhv.clackpad
 
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -19,6 +22,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 
 /**
@@ -175,6 +179,12 @@ class ProSettingsDeepLinkTest {
         val controller = Robolectric.buildActivity(SettingsActivity::class.java,
             Intent(Intent.ACTION_VIEW, uri, app, SettingsActivity::class.java)).setup()
         shadowOf(Looper.getMainLooper()).idle()
+        val prefs = app.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        assertFalse("nothing is applied before the user says so", prefs.contains("key_click"))
+        assertEquals(0, ShadowToast.shownToastCount())
+        (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(prefs.getBoolean("key_click", false))
         assertEquals("Settings restored.", ShadowToast.getTextOfLatestToast())
         assertEquals(1, ShadowToast.shownToastCount())
 
@@ -182,6 +192,44 @@ class ProSettingsDeepLinkTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals("the import must not run again on recreate", 1, ShadowToast.shownToastCount())
+    }
+
+    private fun openFile(name: String, json: String): SharedPreferences {
+        val app = RuntimeEnvironment.getApplication()
+        val prefs = app.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear().putBoolean("tutorial_seen", true).putBoolean("preview_enabled", false)
+            .putString("snippets", "/mine=kept").commit()
+        val uri = android.net.Uri.parse("content://xyz.mdhv.clackpad.test/$name")
+        shadowOf(app.contentResolver).registerInputStream(uri, java.io.ByteArrayInputStream(json.toByteArray()))
+        Robolectric.buildActivity(SettingsActivity::class.java,
+            Intent(Intent.ACTION_VIEW, uri, app, SettingsActivity::class.java)).setup()
+        shadowOf(Looper.getMainLooper()).idle()
+        return prefs
+    }
+
+    @Test
+    fun `an opened settings file says what it holds and Cancel keeps everything as it was`() {
+        val prefs = openFile("other.json",
+            "{\"prefs\":{\"snippets\":{\"t\":\"s\",\"v\":\"/x=y\"},\"key_click\":{\"t\":\"b\",\"v\":true}}}")
+        val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+        val message = dialog.findViewById<TextView>(android.R.id.message).text.toString()
+        assertTrue(message, message.contains("Settings in this file: 2") && message.contains("Snippets"))
+
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("/mine=kept", prefs.getString("snippets", null))
+        assertFalse(prefs.contains("key_click"))
+    }
+
+    @Test
+    fun `an opened layers file waits for Replace too`() {
+        val prefs = openFile("layers.cpkeymap.json",
+            "{\"schema\":\"clackpad-keymap/1\",\"layers\":[{\"id\":\"base\"},{\"id\":\"fn\",\"rows\":[[\"1\",\"tg:fn\"]]}]}")
+        assertFalse(prefs.contains("keymap_v1"))
+        (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(prefs.contains("keymap_v1"))
+        assertTrue(prefs.getBoolean("keymap_on", false))
     }
 
     @Test

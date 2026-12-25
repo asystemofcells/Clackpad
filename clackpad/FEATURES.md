@@ -152,7 +152,7 @@ or one-handed widths. Taps keep each icon's normal action. Three reveal styles:
   the apostrophes; in password and incognito fields, everything
 - **Auto-capitalise** follows what the focused field asks for (sentences, words or characters; a search
   box or an address field asks for none); the Settings switch can only turn it off. It owns the sentence
-  capital and the lone `i`. The acronym table (`usa` → `USA`) and Microslop have switches of their own,
+  capital and the lone `i`. The acronym table (`usa` → `USA`) and Microslop (off until chosen) have switches of their own,
   and a contraction fix (`im` → `I’m`, `i'm` → `I'm`) is not a capitalisation, so it happens either way
 - **Editing inside a word** — with the caret between two letters (a tap into `i|m`, a trackpad drag that
   ends there) the whole word is the unit: the strip echoes and offers the whole token (`I'm`, never the

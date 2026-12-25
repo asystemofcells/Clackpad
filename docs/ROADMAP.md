@@ -4,10 +4,10 @@
 
 The next improvements, in the order they are planned. A box is ticked when the change is in and its checks pass.
 
-- [ ] Backup and restore keeps large layouts, corrections and per app rules whole.
-- [ ] Hardening of clipboard history, with a switch to turn it off.
-- [ ] Hardening of spoken feedback.
-- [ ] Store text and settings list exactly what the keyboard does.
-- [ ] Clearer per app privacy rules, with matching policy text.
-- [ ] A confirmation before a settings file is applied.
-- [ ] Playful word replacements become opt in.
+- [x] Backup and restore keeps large layouts, corrections and per app rules whole.
+- [x] Hardening of clipboard history, with a switch to turn it off.
+- [x] Hardening of spoken feedback.
+- [x] Store text and settings list exactly what the keyboard does.
+- [x] Clearer per app privacy rules, with matching policy text.
+- [x] A confirmation before a settings file is applied.
+- [x] Playful word replacements become opt in.

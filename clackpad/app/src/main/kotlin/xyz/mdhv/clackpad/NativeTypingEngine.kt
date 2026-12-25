@@ -253,7 +253,8 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
     // "usa"->"USA" and "microsoft"->"Microslop", so each gets its own pref
     // rather than being folded under autocorrect_on.
     var fixCasingOn: Boolean = true; private set
-    var microslopOn: Boolean = true; private set
+    // Off until chosen (Setup, or Settings > Typing).
+    var microslopOn: Boolean = false; private set
     private var snippets: List<Snippet> = emptyList()
 
     private var currentPkg: String = ""
@@ -490,7 +491,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         // round7/items5-6 — own prefs, deliberately not gated by
         // autocorrect_on (see the field declarations' own doc).
         fixCasingOn = p.getBoolean("fix_casing", true)
-        microslopOn = p.getBoolean("microslop", true)
+        microslopOn = p.getBoolean("microslop", false)
         snippets = parseSnippets(p.getString("snippets", "") ?: "")
         prefsRef = p
         // applydict-rebuild-every-field — applyPrefs runs on EVERY field
@@ -872,8 +873,9 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
     fun onWordFinalised(word: String, breaker: String) {
         clearPendingChoice(notify = true)
         clearGlideAlternatives(notify = true)   // keyboard.html:7157's own paired clear
-        // speakWordEcho (5263) — gated on speech_echo=="word".
-        if (speechEcho == "word") host.speak(word)
+        // speakWordEcho (5263) — gated on speech_echo=="word", and never in a
+        // private field: what is typed there must not be said out loud.
+        if (speechEcho == "word" && !privateMode) host.speak(word)
         // vernObserve's own gates (6897) map onto neverLearnField (fieldSensitive),
         // not privateMode alone (RISK 7) — but this method also blocks the
         // CORRECTION path on privateMode, which is at least as strict as the
@@ -943,7 +945,10 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
             // round7/item6 — Microslop checked first: it has no eligibility
             // gate at all ("in any casing"), so nothing else should get a
             // chance to touch "microsoft" first.
-            if (casingOk && microslopOn) {
+            // Not when the word may be the start of an address ("microsoft.com",
+            // "microsoft@..."): what follows is not typed yet, so any character
+            // that can continue one leaves it as typed.
+            if (casingOk && microslopOn && breaker.none { it in ADDRESS_CHARS }) {
                 casingRules.microslopFor(word)?.let { fix = it; kind = FixKind.MICROSLOP }
             }
             // round7/item5 — casing table, checked BEFORE the typo-fix path
@@ -1020,6 +1025,9 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
      *  [CasingRules.isEligibleShape]) — a deliberately-cased word is left
      *  alone entirely; MICROSLOP applies verbatim with no shape gate at all. */
     private enum class FixKind { TYPO, CASING, MICROSLOP }
+
+    /** Characters that can carry a word on into a web, e-mail or file address. */
+    private val ADDRESS_CHARS = "./@:-_\\#&=?%+~"
 
     /**
      * Main thread, item F. Guarded by BOTH [epoch] and a re-read of

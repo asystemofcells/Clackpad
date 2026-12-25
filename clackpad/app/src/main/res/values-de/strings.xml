@@ -910,6 +910,13 @@
     <string name="uc_allowed">%1$s wird wieder korrigiert</string>
     <string name="s_layers_keymap">Ebenen-Tastenbelegung</string>
     <string name="s_keymap_imported">Ebenen importiert und eingeschaltet.</string>
+    <string name="s_replace_settings_title">Einstellungen ersetzen?</string>
+    <string name="s_replace_layers_title">Ebenen ersetzen?</string>
+    <string name="s_replace_settings_count">Einstellungen in dieser Datei: %1$d</string>
+    <string name="s_replace_layers_count">Ebenen in dieser Datei: %1$d</string>
+    <string name="s_replace_includes">Enthält: %1$s</string>
+    <string name="s_replace_message">Sie ersetzen deine jetzigen.</string>
+    <string name="s_replace">Ersetzen</string>
     <string name="keymap_a11y_inert">Nicht belegte Taste</string>
     <string name="keymap_a11y_sym">Symbole</string>
     <string name="keymap_a11y_ctrl">Strg</string>

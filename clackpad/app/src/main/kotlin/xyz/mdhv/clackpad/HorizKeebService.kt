@@ -2419,7 +2419,7 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            if (text.isBlank()) return
+            if (text.isBlank() || currentPrivateMode) return   // typed text is never spoken in a private field
             post("speak") {
                 ensureTts()
                 if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "cp_echo")
@@ -5041,7 +5041,8 @@ class HorizKeebService : InputMethodService() {
         override fun speak(text: String) {
             // Same body as AndroidBridge.speak's own post{} block — see that
             // method's doc; fire-and-forget, lazily-created TTS engine.
-            if (text.isBlank()) return
+            // Never in a private field: the engine already does not ask, this is the backstop.
+            if (text.isBlank() || currentPrivateMode) return
             runCatching {
                 ensureTts()
                 if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "cp_echo_native")
@@ -7553,15 +7554,20 @@ class HorizKeebService : InputMethodService() {
     }
 
     /** P2.2 — clip-history retention window from the `clip_expiry` setting
-     *  ("off"/"1h"/"24h"/"7d", default "24h"). `null` means "off" (never
+     *  ("none"/"off"/"1h"/"24h"/"7d", default "24h"; for "none" see
+     *  [clipHistoryOff]). `null` means "off" (never
      *  expire). Any unrecognized stored value falls back to the 24h default
      *  rather than silently disabling expiry. */
-    private fun clipExpiryMillis(): Long? = when (prefs().getString("clip_expiry", "24h")) {
+    private fun clipExpiryMillis(): Long? = when (prefStr(prefs(), "clip_expiry", "24h")) {
         "off" -> null
         "1h"  -> 60L * 60_000L
         "7d"  -> 7L * 24 * 60 * 60_000L
         else  -> 24L * 60 * 60_000L   // "24h" and any unrecognized/legacy value
     }
+
+    /** Settings > Privacy > Clipboard history > Off, stored as "none" ("off" means the EXPIRY is off). Nothing new is kept and
+     *  the next [purgeExpiredClips] drops what is there, except what the user pinned. */
+    private fun clipHistoryOff(): Boolean = prefStr(prefs(), "clip_expiry", "24h") == "none"
 
     /** Physically removes (and persists the removal of) any clip older than
      *  the current expiry window. Called opportunistically — on IME creation,
@@ -7574,8 +7580,7 @@ class HorizKeebService : InputMethodService() {
      *  is that it survives past its would-be expiry, so [ClipItem.pinned]
      *  short-circuits the age check here regardless of how old [at] is. */
     private fun purgeExpiredClips() {
-        val ttl = clipExpiryMillis() ?: return
-        val cutoff = System.currentTimeMillis() - ttl
+        val cutoff = if (clipHistoryOff()) Long.MAX_VALUE else System.currentTimeMillis() - (clipExpiryMillis() ?: return)
         synchronized(clipLock) {
             val before = clipHistory.size
             clipHistory.removeAll { !it.pinned && it.at < cutoff }
@@ -7596,7 +7601,7 @@ class HorizKeebService : InputMethodService() {
         // just happened could equally have come from a totally different app.
         // That's exactly why step 3's content-shape heuristics (ClipSensitivity)
         // exist as a second layer below.
-        if (currentPrivateMode) return
+        if (currentPrivateMode || clipHistoryOff()) return
         val t = text.trim()
         if (t.isEmpty()) return
         // P2.3 — if this exact text is already in the history (possibly
@@ -7615,14 +7620,18 @@ class HorizKeebService : InputMethodService() {
     private fun registerClipListener() {
         val cm = clipManager() ?: return
         // Seed with whatever is on the clipboard right now.
-        cm.primaryClip?.takeIf { it.itemCount > 0 }
-            ?.getItemAt(0)?.coerceToText(this)?.toString()?.let { pushClip(it) }
+        captureClip(cm)
         clipListener = android.content.ClipboardManager.OnPrimaryClipChangedListener {
-            runCatching {
-                clipManager()?.primaryClip?.takeIf { it.itemCount > 0 }
-                    ?.getItemAt(0)?.coerceToText(this)?.toString()?.let { pushClip(it) }
-            }
+            runCatching { clipManager()?.let { captureClip(it) } }
         }.also { cm.addPrimaryClipChangedListener(it) }
+    }
+
+    /** Offers the current clip to the history, unless the app that copied it marked it as sensitive: a password manager's
+     *  copy is never stored, not even masked. */
+    private fun captureClip(cm: android.content.ClipboardManager) {
+        val clip = cm.primaryClip?.takeIf { it.itemCount > 0 } ?: return
+        if (ClipSensitivity.isMarkedSensitive(clip)) return
+        clip.getItemAt(0)?.coerceToText(this)?.toString()?.let { pushClip(it) }
     }
 
     // ──────────────────────────────────────────────
@@ -9668,6 +9677,7 @@ class HorizKeebService : InputMethodService() {
         // where every other setting in this service lands too (there is no
         // OnSharedPreferenceChangeListener anywhere in this file).
         refreshRecoveryTtl()
+        purgeExpiredClips()   // the same for `clip_expiry`: switched off in Settings, gone by the next field
         // Number/phone fields stay on the normal QWERTY — its alt-glyph layer
         // already carries the digits, which the user prefers over the old squished
         // T9-style numpad. (Numpad removed; the layout never auto-switches.)

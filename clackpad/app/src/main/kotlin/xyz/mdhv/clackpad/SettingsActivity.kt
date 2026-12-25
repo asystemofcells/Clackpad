@@ -1157,14 +1157,14 @@ class SettingsActivity : Activity() {
                 toast("Install and start Shizuku first, then tap again. Cursor mode still works inside the text field without it.")
             else ShizukuMouseController.requestPermission()
         },
-        // round7/item6 — Microslop's own opt-out during onboarding, NEW (no
-        // keyboard.html equivalent): defaults ON, writes the SAME "microslop"
+        // round7/item6 — Microslop's own switch during onboarding, NEW (no
+        // keyboard.html equivalent): defaults OFF, writes the SAME "microslop"
         // pref the Typing section's toggle controls (also settable there
         // later). Unlike the rows above, "done" here reflects the PREF
         // itself rather than an external system permission, and the tap
         // toggles it directly rather than opening another screen.
-        checklistRow("Microslop mode (Microsoft → Microslop)", prefs.getBoolean("microslop", true), d) {
-            prefs.edit().putBoolean("microslop", !prefs.getBoolean("microslop", true)).apply()
+        checklistRow("Microslop mode (Microsoft → Microslop)", prefs.getBoolean("microslop", false), d) {
+            prefs.edit().putBoolean("microslop", !prefs.getBoolean("microslop", false)).apply()
             notifyChanged(); reRenderSection()
         }
     )
@@ -2643,8 +2643,10 @@ class SettingsActivity : Activity() {
             Opt("#43A047","Green", swatch = 0xFF43A047.toInt()),
             Opt("#F9A825","Gold", swatch = 0xFFF9A825.toInt())
         ), d, caseInsensitive = true, picker = true))
-        add(floatSlider("Trail length", "glide_len", 0.4f, 2.0f, 0.1f, 1.0f, d,
-            R.drawable.ic_comet, R.drawable.ic_ribbon))
+        // Only the WebView board draws a trail of adjustable length.
+        if (!KbConfig.nativeKeyboardWanted(prefs))
+            add(floatSlider("Trail length", "glide_len", 0.4f, 2.0f, 0.1f, 1.0f, d,
+                R.drawable.ic_comet, R.drawable.ic_ribbon))
 
         fretColorRow = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -4308,7 +4310,7 @@ class SettingsActivity : Activity() {
         // independently of autocorrect_on, so turning typo-autocorrect off
         // must not silently take this with it.
         add(boolCar(getString(R.string.s_fix_acronyms_names), "fix_casing", true, d))
-        add(boolCar("Microsoft → Microslop", "microslop", true, d))
+        add(boolCar("Microsoft → Microslop", "microslop", false, d))
         add(boolCar(getString(R.string.s_auto_close_brackets), "auto_pair", true, d))
         add(boolCar(getString(R.string.s_continue_lists), "list_continue", true, d))
         add(boolCar(getString(R.string.s_auto_indent), "auto_indent", true, d))
@@ -4322,9 +4324,11 @@ class SettingsActivity : Activity() {
         ), d))
 
         add(sectionHeader(getString(R.string.s_spoken_feedback), d))
-        add(carSelect(null, "speech_echo", "off", listOf(
+        // "Character" is the WebView board's; the native board speaks whole words.
+        add(carSelect(null, "speech_echo", "off", listOfNotNull(
             Opt("off",getString(R.string.s_off), seg = getString(R.string.s_off)),
-            Opt("char",getString(R.string.s_character), seg = getString(R.string.s_char)),
+            Opt("char",getString(R.string.s_character), seg = getString(R.string.s_char))
+                .takeUnless { KbConfig.nativeKeyboardWanted(prefs) },
             Opt("word",getString(R.string.s_word), seg = getString(R.string.s_word))
         ), d))
 
@@ -4392,7 +4396,9 @@ class SettingsActivity : Activity() {
         // so these are gone rather than duplicated.
         add(sectionHeader(getString(R.string.s_typing_intelligence), d))
         add(boolCar(getString(R.string.s_local_proofreading), "proofread_on", true, d))
-        add(boolCar(getString(R.string.s_adaptive_touch_calibration), "touch_cal_on", true, d))
+        // Only the WebView board (Advanced > Keyboard Engine) reads this one, so it shows only there.
+        if (!KbConfig.nativeKeyboardWanted(prefs))
+            add(boolCar(getString(R.string.s_adaptive_touch_calibration), "touch_cal_on", true, d))
 
         add(sectionHeader(getString(R.string.s_second_language), d))
         addOpt(langChips(d))
@@ -5919,7 +5925,9 @@ class SettingsActivity : Activity() {
             Opt("off", getString(R.string.s_keep_until_cleared), seg = getString(R.string.s_keep)),
             Opt("1h", getString(R.string.s_1_hour), seg = getString(R.string.s_1h)),
             Opt("24h", getString(R.string.s_24_hours), seg = getString(R.string.s_24h)),
-            Opt("7d", getString(R.string.s_7_days), seg = getString(R.string.s_7d))
+            Opt("7d", getString(R.string.s_7_days), seg = getString(R.string.s_7d)),
+            // The stored value "off" has always meant "expiry off" (Keep until cleared, above), so the real off is "none".
+            Opt("none", getString(R.string.s_off), seg = getString(R.string.s_off), danger = true)
         ), d))
 
         // P8.1 — typed-content recovery. DEFAULT OFF, and that is load-bearing:
@@ -9582,8 +9590,8 @@ class SettingsActivity : Activity() {
      * only needs to stop [configJson] embedding these two keys in what it
      * produces. [applyConfigJsonText] doesn't need a matching guard — an
      * imported/restored `cfg_hist_1` already funnels through that
-     * function's generic (non-`learned_words`/`chin_stickers`/`snippets`)
-     * 4096-char cap, which bounds it regardless.
+     * function's length limit ([ConfigText.take]), which leaves a JSON text
+     * past 4096 characters out.
      */
     private val SNAPSHOT_BOOKKEEPING_PREFS = setOf("cfg_hist_1", "cfg_hist_1_ts", "cfg_hist_2", "cfg_hist_2_ts")
 
@@ -9791,17 +9799,53 @@ class SettingsActivity : Activity() {
             if (text == null) { toast("That file is too large to be a Clackpad config."); return }
             // A standalone layers keymap (docs/KEYMAP.md, `.cpkeymap.json`): stored in its canonical form and switched on.
             KeymapModel.parse(text).takeIf { it.ok }?.let { km ->
-                prefs.edit().putString("keymap_v1", km.canonical).putBoolean("keymap_on", true).apply()
-                toast(getString(R.string.s_keymap_imported))
-                recreate()
+                confirmReplace(getString(R.string.s_replace_layers_title),
+                    listOf(getString(R.string.s_replace_layers_count, km.keymap?.layers?.size ?: 0))) {
+                    prefs.edit().putString("keymap_v1", km.canonical).putBoolean("keymap_on", true).apply()
+                    toast(getString(R.string.s_keymap_imported))
+                    recreate()
+                }
                 return
             }
-            if (!applyConfigJsonText(text)) { toast("Not a Clackpad config."); return }
-            // A config carries the Wordbook too; redraw the home-screen widgets.
-            ClackpadWidgetProvider.refreshAllAsync(this)
-            toast("Settings restored.")
-            recreate()
+            val incoming = org.json.JSONObject(text).optJSONObject("prefs")
+            if (incoming == null) { toast("Not a Clackpad config."); return }
+            val count = incoming.keys().asSequence().count { it !in NON_PORTABLE_PREFS }
+            val parts = REPLACE_PARTS.filter { incoming.has(it.first) }.joinToString(", ") { getString(it.second) }
+            confirmReplace(getString(R.string.s_replace_settings_title), listOfNotNull(
+                getString(R.string.s_replace_settings_count, count),
+                parts.takeIf { it.isNotEmpty() }?.let { getString(R.string.s_replace_includes, it) },
+            )) {
+                try {
+                    if (applyConfigJsonText(text)) {
+                        // A config carries the Wordbook too; redraw the home-screen widgets.
+                        ClackpadWidgetProvider.refreshAllAsync(this)
+                        toast("Settings restored.")
+                        recreate()
+                    } else toast("Not a Clackpad config.")
+                } catch (e: Exception) { toast("Couldn't read that config file.") }
+            }
         } catch (e: Exception) { toast("Couldn't read that config file.") }
+    }
+
+    /** What a settings file can hold that is the user's own work, with the name each has in Settings. */
+    private val REPLACE_PARTS = listOf(
+        "keymap_v1" to R.string.s_layers_keymap,
+        "custom_grid" to R.string.s_custom_grid,
+        "snippets" to R.string.s_snippets,
+        UserCorrections.KEY to R.string.uc_title,
+        "learned_words" to R.string.s_your_vernacular,
+        "app_privacy_rules" to R.string.s_per_app_rules,
+    )
+
+    /** A file can come from any app (the manifest's VIEW filter), so nothing is written until the user has seen what is in
+     *  it and pressed Replace. What they have now goes to version history first. */
+    private fun confirmReplace(title: String, summary: List<String>, onReplace: () -> Unit) {
+        android.app.AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage((summary + getString(R.string.s_replace_message)).joinToString("\n"))
+            .setPositiveButton(R.string.s_replace) { _, _ -> maybeSnapshotHistory(); onReplace() }
+            .setNegativeButton(R.string.s_cancel, null)
+            .show()
     }
 
     /** Parses a configJson()-shaped string (from a file import OR a version-
@@ -9831,6 +9875,7 @@ class SettingsActivity : Activity() {
         // is known yet; those are covered by the read-side helpers.
         val known = runCatching { prefs.all }.getOrDefault(emptyMap())
         var wrongType = 0
+        var tooLong = 0
         for (k in o.keys()) {
             // The actual security boundary — see NON_PORTABLE_PREFS. A config
             // file is untrusted input: it can be hand-edited, or shared by
@@ -9859,19 +9904,10 @@ class SettingsActivity : Activity() {
                 "i" -> e.putInt(k, it.getInt("v"))
                 "f" -> e.putFloat(k, it.getDouble("v").toFloat())
                 "l" -> e.putLong(k, it.getLong("v"))
-                // Imported strings are untrusted: they end up interpolated into
-                // the config JSON pushed at the WebView, so strip control chars
-                // and cap the length. The JSON-shaped stores keep their newlines
-                // out anyway; nothing else legitimately needs them.
+                // Imported strings are untrusted: bounded, and a store is taken whole or not at all (see [ConfigText]).
                 "s" -> {
-                    val raw = it.getString("v")
-                    // "learned_words" cap kept in sync with HorizKeebService.saveLearnedWords's
-                    // 131072 (raised for layer 2's "_pairs" key — see that kdoc) — an import
-                    // capped lower than what a device can actually save would truncate a
-                    // valid exported blob into invalid JSON, silently dropping ALL learned
-                    // vernacular (words AND phrasing) on re-import, not just the overflow.
-                    val cap = if (k == "learned_words") 131072 else if (k == "chin_stickers" || k == "snippets") 65536 else 4096
-                    e.putString(k, raw.replace(Regex("[\\u0000-\\u0008\\u000B-\\u001F]"), "").take(cap))
+                    val value = ConfigText.take(k, it.getString("v"))
+                    if (value == null) tooLong++ else e.putString(k, value)
                 }
             }
         }
@@ -9880,6 +9916,10 @@ class SettingsActivity : Activity() {
         if (wrongType > 0) {
             toast(if (wrongType == 1) "1 setting in this file was ignored (wrong type)."
                   else "$wrongType settings in this file were ignored (wrong type).")
+        }
+        if (tooLong > 0) {
+            toast(if (tooLong == 1) "1 setting in this file was ignored (too long)."
+                  else "$tooLong settings in this file were ignored (too long).")
         }
         return true
     }
