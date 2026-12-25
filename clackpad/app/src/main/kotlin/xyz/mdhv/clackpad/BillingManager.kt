@@ -13,10 +13,12 @@ import com.android.billingclient.api.*
  * already reacts to that flag (drops the chin watermark, unlocks Pro extras).
  *
  * Everything degrades gracefully: if Billing is unavailable (no Play, offline,
- * product not yet live), [priceText] returns null and the UI shows a fallback.
+ * product not on sale), [priceText] stays null, [offerState] says so and the UI offers to try again.
  */
 class BillingManager(
     private val context: Context,
+    /** The price arrived, or Play said it has none: redraw the offer. May be called on any thread. */
+    private val onOfferChanged: () -> Unit = {},
     private val onProChanged: (Boolean) -> Unit
 ) {
     companion object {
@@ -28,9 +30,17 @@ class BillingManager(
     }
 
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    private var productDetails: ProductDetails? = null
-    var priceText: String? = null
+    @Volatile private var productDetails: ProductDetails? = null
+    @Volatile var priceText: String? = null
         private set
+    @Volatile private var offerFailed = false
+    val offerState: ProOffer.State get() = ProOffer.stateFor(priceText, offerFailed)
+
+    private fun offerSettled(price: String?) {
+        priceText = price
+        offerFailed = price.isNullOrBlank()
+        onOfferChanged()
+    }
 
     private val purchaseListener = PurchasesUpdatedListener { result, purchases ->
         if (result.responseCode == BillingClient.BillingResponseCode.OK && purchases != null) {
@@ -45,12 +55,13 @@ class BillingManager(
         .build()
 
     fun start() {
+        if (priceText == null && offerFailed) { offerFailed = false; onOfferChanged() }
         if (client.isReady) { queryProduct(); queryOwned(); return }
         client.startConnection(object : BillingClientStateListener {
             override fun onBillingSetupFinished(result: BillingResult) {
                 if (result.responseCode == BillingClient.BillingResponseCode.OK) {
                     queryProduct(); queryOwned()
-                }
+                } else offerSettled(null)
             }
             override fun onBillingServiceDisconnected() {}
         })
@@ -72,13 +83,13 @@ class BillingManager(
         client.queryProductDetailsAsync(params) { result, productDetailsResult ->
             if (result.responseCode == BillingClient.BillingResponseCode.OK) {
                 productDetails = productDetailsResult.productDetailsList.firstOrNull()
-                priceText = productDetails?.oneTimePurchaseOfferDetails?.formattedPrice
-            }
+                offerSettled(productDetails?.oneTimePurchaseOfferDetails?.formattedPrice)
+            } else offerSettled(null)
         }
     }
 
-    /** Restore a previous purchase (also called on launch). */
-    fun queryOwned() {
+    /** Restore a previous purchase (also called on launch). [onResult] gets (could Play be asked, does the account own Pro). */
+    fun queryOwned(onResult: (Boolean, Boolean) -> Unit = { _, _ -> }) {
         client.queryPurchasesAsync(
             QueryPurchasesParams.newBuilder()
                 .setProductType(BillingClient.ProductType.INAPP).build()
@@ -89,8 +100,9 @@ class BillingManager(
                         it.purchaseState == Purchase.PurchaseState.PURCHASED
                 }
                 purchases.forEach { handlePurchase(it) }
-                if (!owns) { /* leave any local flag as-is; tests may set it manually */ }
-            }
+                // Not owned: leave any local flag as-is; tests may set it manually.
+                onResult(true, owns)
+            } else onResult(false, false)
         }
     }
 

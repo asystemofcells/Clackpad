@@ -1,5 +1,8 @@
 package xyz.mdhv.clackpad
 
+import android.content.ClipData
+import android.os.PersistableBundle
+
 /**
  * Heuristic "does this clipboard text look like a secret?" classifier —
  * CLACKPAD_BUILD_PLAN.md P2.2, step 3.
@@ -31,6 +34,18 @@ package xyz.mdhv.clackpad
  * best-effort "hide this by default" nudge, not a guarantee.
  */
 object ClipSensitivity {
+
+    /** `ClipDescription.EXTRA_IS_SENSITIVE`, by value: the constant is API 33, apps set the same extra on older phones too. */
+    private const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
+
+    /** True when the app that made [clip] marked it as sensitive, as password managers do. Such a copy is never stored. */
+    fun isMarkedSensitive(clip: ClipData?): Boolean =
+        runCatching { clip?.description?.extras?.getBoolean(EXTRA_IS_SENSITIVE, false) == true }.getOrDefault(false)
+
+    /** Marks [clip], a secret Clackpad itself copies, the same way. */
+    fun mark(clip: ClipData): ClipData = clip.apply {
+        description.extras = PersistableBundle().apply { putBoolean(EXTRA_IS_SENSITIVE, true) }
+    }
 
     /** Standard Luhn (mod 10) checksum, used for card-number-shaped digit runs. */
     private fun luhnValid(digits: String): Boolean {

@@ -38,11 +38,11 @@ struct ProView: View {
                     } label: {
                         HStack {
                             Spacer()
-                            Text(pro.state == .purchasing ? "Purchasing…" : "Unlock Pro · \(pro.priceText)").bold()
+                            Text(unlockLabel).bold()
                             Spacer()
                         }
                     }
-                    .disabled(pro.state == .purchasing || pro.product == nil)
+                    .disabled(pro.state == .purchasing || pro.state == .loading)
                     Button("Restore purchase") { Task { await pro.restore() } }
                     if case let .unavailable(why) = pro.state { Text(why).font(.caption).foregroundStyle(Theme.sub) }
                     if let m = pro.message { Text(m).font(.caption).foregroundStyle(Theme.accent) }
@@ -58,5 +58,12 @@ struct ProView: View {
             if highlight != nil { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
         }
         .task { if pro.product == nil { await pro.loadProduct() } }
+    }
+
+    /// `purchase()` asks the App Store again when it has no product, so the button is also the retry.
+    private var unlockLabel: String {
+        if pro.state == .purchasing { return "Purchasing…" }
+        if let price = pro.priceText { return "Unlock Pro · \(price)" }
+        return pro.state == .loading ? "Asking the App Store…" : "Try the App Store again"
     }
 }

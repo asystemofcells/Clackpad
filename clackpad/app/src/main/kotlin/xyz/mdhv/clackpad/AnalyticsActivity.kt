@@ -630,7 +630,9 @@ class AnalyticsActivity : Activity() {
     /** The Storage Access Framework: the user picks where the file goes. */
     internal fun saveFile(name: String, mime: String, bytes: ByteArray) {
         pendingSave = bytes
-        startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE, name), REQ_SAVE)
+        runCatching {
+            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE, name), REQ_SAVE)
+        }.onFailure { pendingSave = null; toast(getString(R.string.s_no_file_picker_available)) }
     }
 
     @Deprecated("Deprecated in Java")

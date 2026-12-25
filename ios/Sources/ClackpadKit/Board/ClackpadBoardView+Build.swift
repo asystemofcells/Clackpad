@@ -20,6 +20,7 @@ extension ClackpadBoardView {
         numpadCells = []
         tiles = []
         rowGeo = nil
+        fretLayoutStale = true
         if landscape { buildLandscapeKeys(); return }
         let g = geo
         let slots: [PortraitKeyPlan.KeySlot]
@@ -181,6 +182,8 @@ extension ClackpadBoardView {
 
     func rebuildStrip() {
         stripItems = []
+        // The query readout owns the band while a search runs (drawSearchStrip).
+        if searching { return }
         let b = stripBand
         guard b.h > 0 else { return }
         func shared(_ n: Int) -> [CGRect] {
@@ -225,6 +228,8 @@ extension ClackpadBoardView {
         }
         let words = state.suggestions
         guard !words.isEmpty else { return }
+        // `replaceStrip`: the frets show these words, so the chips give way.
+        if fretReplacesStrip { return }
         if landscape {
             let n = min(words.count, max(1, Int((b.h - 24) / 90)))
             let r = shared(n)

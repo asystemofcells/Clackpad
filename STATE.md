@@ -4,7 +4,7 @@ Short, accurate index. For anything deeper follow the pointers; this file does n
 
 ## What this is
 
-- Native Android keyboard (IME). App version **4.1.0** (`versionCode` in `clackpad/app/build.gradle.kts`), application id and package `xyz.mdhv.clackpad` (an identifier, deliberately unchanged: see `docs/BRANDING.md`).
+- Native Android keyboard (IME). App version **4.2.0** (`versionCode` in `clackpad/app/build.gradle.kts`), application id and package `xyz.mdhv.clackpad` (an identifier, deliberately unchanged: see `docs/BRANDING.md`).
 - The keyboard is drawn by **native views** (`NativeKeyboardView` portrait, `NativeLandscapeKeyboardView` landscape) driven by `HorizKeebService`. There is **no WebView inside the keyboard**; WebViews exist only on the extension pages screen. The old `keyboard.html` engine is a legacy fallback, not the shipping path.
 - **Home-screen widgets** (`docs/widgets.md`): five App Widgets (Review & Word of the Day, Word of the Day, Due Cards, Leitner Boxes, Look Up), real Wordbook/WordNet data only, hidden by Settings > Privacy > "Widgets: counts only". Pure logic is JVM-tested (`WidgetModelsTest`); **not yet seen on a device**.
 - Everything runs on the device. No telemetry, no accounts. New network calls need a reviewed entry in `scripts/audit_network_calls.sh`.
@@ -19,7 +19,7 @@ Short, accurate index. For anything deeper follow the pointers; this file does n
 | Extensions (format, review, catalog) | `docs/EXTENSIONS.md`, `docs/EXTENSIONS_REVIEW.md`, `docs/EXTENSIONS_CATALOG.md`, `extensions/README.md` |
 | Architecture decisions | `docs/ARCHITECTURE_NOTES.md` |
 | Robustness / kill switches | `docs/ROBUSTNESS.md` |
-| What a human must check on a phone | `docs/MANUAL_TEST_CHECKLIST.md` |
+| What a human must check on a phone | `DEVICE_CHECKS.md` (the 12 for this release), `docs/MANUAL_TEST_CHECKLIST.md` (everything) |
 | Privacy and Play data safety | `docs/privacy.md`, `docs/data-safety.md` |
 | Original product brief | `SCOPE.md` (historical) |
 | Multi-platform porting plan | `docs/PORTING_PLAN.md` (iOS status: section "Status 2026-11-17" at its end) |
@@ -29,17 +29,18 @@ Short, accurate index. For anything deeper follow the pointers; this file does n
 ## Tests
 
 - JS: `npm test` from the repo root (Studio, validators, extension tooling).
-- Android: Gradle from `clackpad/` (see the handoff note's build section). CI: `.github/workflows/ci.yml`.
+- Android: Gradle from `clackpad/` (see the handoff note's build section). CI: `.github/workflows/ci.yml` (lint, the full unit suite, an unsigned release bundle).
 
-## iOS (2026-11-17)
+## iOS (2026-12-22)
 
-Native Swift keyboard extension + container app under `ios/` (core logic in the UIKit-free SPM package `ClackpadCore`). Evidence classes:
-- BUILT-HERE: `cd ios && swift test --disable-sandbox` on Linux Swift 6.0.3, 37 tests, 0 failures; `swiftc -parse` of the extension and app sources (syntax only); `cd host-contract && node --test` 25 pass; `actionlint` clean on `ios.yml`.
-- CI-LANE-WRITTEN: `.github/workflows/ios.yml` (Linux core tests, macOS swift test, xcodegen, simulator build, plist checks, unsigned archive on tags/dispatch). Never run.
-- CODE-ONLY: UIKit extension (`KeyboardExtension/`), SwiftUI container, `project.yml`, privacy manifest. Never compiled with Xcode.
-- NEEDS-DEVICE-VALIDATION: everything about typing in a real host app, memory ceiling, globe key, haptics, iPad layout.
-- Scope is core typing only, and its Autocorrect is a subset of the current Kotlin one (no context-aware contraction policy, noisy-channel candidates, n-gram). Gaps are listed in `ios/README.md`.
-- Bundle ids `com.asoc.clackpad` / `.keyboard` are set in one place (`ios/project.yml`); a NAMES.md row (R11) is an owner follow-up.
+Native Swift keyboard extension, container app and widgets under `ios/`, ported from the Android app feature by feature
+(`ios/docs/PARITY.md`). Evidence:
+- CI: `.github/workflows/ios.yml` runs the core tests on Linux and macOS and builds all three targets for the simulator.
+- Never run on a device or simulator by hand: typing in a real app, memory ceiling, globe key, haptics, iPad layout are in
+  `docs/IOS_DEVICE_CHECKLIST.md`.
+- `.github/workflows/ios-release.yml` (TestFlight) has never run: it needs the owner's Apple Developer account and four secrets.
+- App Review guideline 4.4.1 forbids a keyboard to launch other apps: `URLOpener` opens `clackpad://` links only.
+- Bundle ids `com.asoc.clackpad` / `.keyboard` / `.widgets` are set in one place (`ios/project.yml`).
 
 ## Ubuntu Touch (2026-11-17)
 

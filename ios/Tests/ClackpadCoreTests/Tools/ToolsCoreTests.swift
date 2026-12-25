@@ -534,11 +534,13 @@ final class ToolsMediaTests: XCTestCase {
 
     func testTenor() {
         let p = Prefs(store: InMemoryPrefStore())
-        XCTAssertFalse(TenorSearch.enabled(p))
+        XCTAssertFalse(TenorSearch.enabled(p, serviceAvailable: true))
         p.set("gif_online_enabled", true)
-        XCTAssertFalse(TenorSearch.enabled(p))
+        XCTAssertFalse(TenorSearch.enabled(p, serviceAvailable: true))
         p.set("tenor_key", "k")
-        XCTAssertTrue(TenorSearch.enabled(p))
+        XCTAssertTrue(TenorSearch.enabled(p, serviceAvailable: true))
+        // Google closed the Tenor API on 30 June 2026: whatever was saved, nothing is asked of it.
+        XCTAssertFalse(TenorSearch.enabled(p))
         let u = TenorSearch.searchURL(query: "a b&c", key: "K")!.absoluteString
         XCTAssertTrue(u.hasPrefix("https://tenor.googleapis.com/v2/search?q=a%20b%26c&key=K"))
         let json = """

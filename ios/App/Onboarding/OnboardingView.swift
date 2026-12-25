@@ -155,7 +155,7 @@ struct FullAccessExplainerContent: View {
             bullet("slider.horizontal.3", "Use the settings, themes, notes and words you set up in this app. iOS only shares the App Group storage with keyboards that have Full Access; without it the keyboard uses its defaults.")
             bullet("doc.on.clipboard", "Keep a clipboard history and paste images, GIFs and stickers.")
             bullet("speaker.wave.2", "Play Clackpad's own key sounds.")
-            bullet("network", "Reach the network, but only for things you turn on: online GIF search with your Tenor key, or AI with your own endpoint. Both are off by default.")
+            bullet("network", "Reach the network, but only for AI with your own endpoint, if you set one up. It is off by default.")
             Text("What Clackpad never does").font(.headline)
             Text("iOS warns that a keyboard with Full Access could transmit what you type. Clackpad doesn't: it has no analytics, no tracking and no server of its own, and it learns nothing in password or other private fields. Clackpad collects nothing.")
             Text("To turn it on: Settings › General › Keyboard › Keyboards › Clackpad › Allow Full Access.")

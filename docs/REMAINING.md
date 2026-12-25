@@ -200,19 +200,11 @@ the real P5-commands-as-buttons work is blocked on Phase 5 landing first.
   `lastLedgerEditMs` clock — see `ARCHITECTURE_NOTES.md` §11.7.6). Fixing it
   needs its own change, with its own autocap/suggestion testing.
 
-- **The dead `TYPE_APPLICATION_OVERLAY` path is now definitively dead — delete
-  it in a SEPARATE commit.** P8 chose the tall-IME-window strategy and
-  deliberately left `showOverlay()`, `hideOverlay()` (and all six of its call
-  sites), `landParams()`, `canOverlay()`, `leftStrip`, `rightStrip`,
-  `overlayShown`, and `AndroidManifest.xml`'s `SYSTEM_ALERT_WINDOW`
-  declaration exactly as it found them — untouched, so a reviewer of the P8
-  diff never has to verify a "this deletion is behaviour-preserving"
-  equivalence argument on the single most critical file in the app. With P8
-  landed there is now **no plausible future consumer** of that code. Removing
-  it should also drop the permission from the manifest and revisit
-  `SettingsActivity`'s "Allow display over other apps (optional)" checklist
-  row, `statusLine()`'s "Display-over-apps:" line and `setupSig()`'s
-  `canDrawOverlays` component. Do it on its own, with its own review.
+- ~~**The dead `TYPE_APPLICATION_OVERLAY` path.**~~ Done in 4.2.0: `showOverlay()` and its helpers, the
+  `SYSTEM_ALERT_WINDOW` permission and the setup row that asked for it are gone; `ManifestSecurityTest` keeps them out.
+- **Online GIF search has no provider.** Google closed the Tenor API on 30 June 2026. `RemoteGif.SERVICE_AVAILABLE` hides the
+  feature on Android and `TenorSearch.serviceAvailable` on iOS; picking a replacement (each needs its own key and terms) is
+  the owner's choice.
 - ~~**Pre-existing WebView leak in `populateInputView`.** `c.removeAllViews()`
   drops the previous `mainView` **without calling `.destroy()`** — a
   WebView/renderer-process leak on every rotation and every mode change. This

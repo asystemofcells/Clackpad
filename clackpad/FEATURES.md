@@ -111,7 +111,7 @@ panel), so it lists every tab, scrolls the open one into view, and shows a
 scroll bar; Back, in its foot, is a 44 dp target and returns to typing. To keep
 two lines of suggestions beside the buttons the suggestion text gives way a
 little (never below 0.85×) on a thin board or at a large Suggestion size; on
-the two thinnest Key Height stops (0.8×, 0.85×) the 44 dp buttons keep their
+the two thinnest Key Height stops that existed before the range was widened to 0.6–2.0 (0.8×, 0.85×) the 44 dp buttons keep their
 height and the suggestions drop to one line instead.
 
 **Clear of the silver trims:** every control of the centre console — the
@@ -152,7 +152,7 @@ or one-handed widths. Taps keep each icon's normal action. Three reveal styles:
   the apostrophes; in password and incognito fields, everything
 - **Auto-capitalise** follows what the focused field asks for (sentences, words or characters; a search
   box or an address field asks for none); the Settings switch can only turn it off. It owns the sentence
-  capital and the lone `i`. The acronym table (`usa` → `USA`) and Microslop have switches of their own,
+  capital and the lone `i`. The acronym table (`usa` → `USA`) and Microslop (off until chosen) have switches of their own,
   and a contraction fix (`im` → `I’m`, `i'm` → `I'm`) is not a capitalisation, so it happens either way
 - **Editing inside a word** — with the caret between two letters (a tap into `i|m`, a trackpad drag that
   ends there) the whole word is the unit: the strip echoes and offers the whole token (`I'm`, never the
@@ -431,7 +431,7 @@ The accent key at the left end is **Back** (166 × 175 units, near-square with a
 | Tab | What it does |
 |---|---|
 | **Clipboard** | Coverflow of clip history. Cards overlap with geometric depth falloff (0.70× per position). Tap or swipe up to paste. Swipe down arms a card (it dims and shows a red bin bar); swipe down again, or tap the bar, to forget it; tap the card to call it off. Everything stays on-device. |
-| **GIFs** | Your imported GIFs by default, plus 16 starter GIFs bundled in the app and copied into **My GIFs** on first run (they live below your own, are searchable by title and keyword, and can be deleted like any other; a deleted one never comes back — see `docs/DEFAULT_GIFS.md`). Optional online search via your own free Tenor key — nothing embedded, no request without explicit opt-in. |
+| **GIFs** | Your imported GIFs by default, plus 16 starter GIFs bundled in the app and copied into **My GIFs** on first run (they live below your own, are searchable by title and keyword, and can be deleted like any other; a deleted one never comes back — see `docs/DEFAULT_GIFS.md`). |
 | **Symbols** | Categorised symbol picker |
 | **AI** | Rephrase · Shorten · Formal · Casual · Fix grammar · Translate. Preview then insert. |
 | **Transform** | 17 text operations in three groups — **Case:** UPPERCASE, lowercase, Title Case, camelCase, PascalCase, snake_case, kebab-case, CONSTANT_CASE · **Lines:** trim whitespace, sort, dedupe, join · **Encode/Decode:** URL encode/decode, Base64 encode/decode, JSON pretty-print |
@@ -622,13 +622,16 @@ code is written to keep that true.
 snippets, macros, transforms, voice dictation, handwriting recognition,
 translation, Gemini Nano, local `.task` models, smart action chips, the games.
 
-**Only three things can touch the network, all opt-in and all off by default:**
+**What can touch the network, always on your own tap:**
 
 | Feature | Network use |
 |---|---|
 | Bring-your-own AI | Your API key, your endpoint |
-| Online GIF search | Your own free Tenor key |
 | ML Kit model downloads | One-time fetch of a translation or ink model from Google's model host; everything afterwards is local |
+| On-device AI model downloads | From Hugging Face, or the address you paste |
+| Extensions | Catalog, packages and icons, while you browse them |
+
+Two libraries also talk to Google by themselves: ML Kit's technical metrics (never text) and Play Billing. See `docs/privacy.md`.
 
 The dictionary asset is served to the WebView through an intercepted
 `dict.clackpad.local` host rather than a plain `file://` fetch, which modern

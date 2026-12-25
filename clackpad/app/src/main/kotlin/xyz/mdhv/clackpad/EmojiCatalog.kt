@@ -23,8 +23,7 @@ import org.json.JSONArray
  * + `EmojiCatalog.kt`, registered through `ToolsTabs`/`NativeToolsPanel`, the
  * same machinery every other tools-panel tab already uses). This port instead
  * ships the emoji picker as an ordinary tools-panel TAB: the function row's
- * "emoji" token, which used to fall through to the "coming soon" toast (see
- * `HorizKeebService.nativeComingSoon`'s own doc), now resolves through
+ * "emoji" token resolves through
  * `ToolsTabs.TOKEN_TO_TAB` to this tab exactly like "clip"/"gif"/"ai" already
  * do. The DATA below is still full parity with keyboard.html; only the
  * container it's shown in differs — see [ToolsTabEmoji]'s own doc for the

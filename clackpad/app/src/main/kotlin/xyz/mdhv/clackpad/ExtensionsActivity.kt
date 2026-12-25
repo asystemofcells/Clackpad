@@ -344,8 +344,10 @@ class ExtensionsActivity : Activity() {
             }
             ConfigType.FOLDER -> valueRow(f.label, v?.let { folderName(it) } ?: getString(R.string.ext_folder_unset)) {
                 pendingFolderKey = f.key
-                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
-                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION), REQ_FOLDER)
+                runCatching {
+                    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                        Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION), REQ_FOLDER)
+                }.onFailure { pendingFolderKey = null; Toast.makeText(this, getString(R.string.s_no_file_picker_available), Toast.LENGTH_SHORT).show() }
             }
             else -> LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL

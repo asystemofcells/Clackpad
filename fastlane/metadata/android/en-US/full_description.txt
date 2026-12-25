@@ -1,20 +1,21 @@
 A keyboard built like a physical one. Metallic keycaps with real travel in the
-feel, a split QWERTY laid out for thumbs, a prediction strip across the middle
+feel, an ortholinear grid laid out for thumbs, a prediction strip across the middle
 like a fret, and an optical trackpad for moving the cursor without hunting for it.
 
 WHAT IT REFUSES TO DO
-• Your keystrokes never leave your device. There is no keylogging, no sync, no
-  account and no server of ours to send anything to.
-• No ads, no analytics, no telemetry, no crash reporting.
+• What you type stays on your phone. There is no keylogging, no sync, no account
+  and no server of ours to send anything to. The one exception is text you choose
+  to send to an AI service you set up yourself (below).
+• No ads. No analytics or crash-reporting service.
 • The word list it learns from you is stored on your device and nowhere else.
 • Nothing is uploaded to improve a model, ours or anyone's.
 
 TYPING
-• Split QWERTY sized for thumbs, plus Dvorak and Colemak.
+• QWERTY in straight columns, sized for thumbs, plus Dvorak and Colemak.
 • Glide typing.
 • A prediction fret across the keyboard, not a cramped strip above it.
-• Autocorrect and deterministic proofreading, where every suggestion can show you
-  the exact rule that produced it.
+• Autocorrect, and a Fix typos button that works by fixed rules, on your phone.
+  Add your own corrections, and list words it must leave alone.
 • Your Vernacular: the keyboard learns the words you actually use, on device.
 • Code mode for brackets, operators and the characters that normally take three taps.
 • A recovery buffer for text you lost, so a mis-tap is not the end of a paragraph.
@@ -23,21 +24,23 @@ CONTROL
 • An optical trackpad and trackball for precise cursor placement and selection.
 • An optional joystick.
 • A floating, resizable mode when the docked layout is in your way.
-• Clipboard history.
+• Clipboard history, which you can turn off.
 • A recently-used emoji tray.
-• Adaptive touch calibration that learns where your thumbs actually land.
 • Haptics tuned per key, and automatic reduced motion in Battery Saver.
 
 BRING YOUR OWN AI, IF YOU WANT ANY
 The keyboard works fully without it. If you choose to add your own API key for a
 provider you already use, that provider handles the requests you explicitly make,
-under their privacy policy. Your key is encrypted on device and is sent only to the
-provider it belongs to. There is no default cloud, and nothing routes anywhere
+under their privacy policy. Your key stays on your phone, is left out of backups, and
+is sent only to the address you entered. There is no default cloud, and nothing routes anywhere
 unless you set it up and ask for it.
+
+Translation, handwriting and suggestions run on your phone with Google's ML Kit, which
+sends Google technical measurements about itself, never your text.
 
 ACCESSIBLE COLOUR
 Status is never signalled by colour alone. Every state carries a shape or a label
 too, and the palette is checked against red-green colour vision deficiency.
 
-Clackpad is free to use. A one-time Pro unlock adds the power-user surface, and
-nothing you have already typed or learned is ever held hostage by it.
+Clackpad is free to use. A one-time Pro unlock adds custom colours, chin
+skins, your own key sounds and the AI rewrite tools, and nothing you have already typed or learned is ever held hostage by it.

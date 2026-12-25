@@ -47,6 +47,16 @@ final class ClipTab: ToolsTabBase, ToolsTab {
         }
         search.onTap = { [weak self] in
             guard let self else { return }
+            let handed = self.openHostSearch(.clip, tabId: Self.id, initial: self.query, onQuery: { [weak self] q in
+                guard let self else { return }
+                self.query = q; self.search.query = q; self.reload(keepCenter: false)
+                self.host.setKeyboardSearchResults(self.matches().map(Self.resultLabel))
+            }, onTap: { [weak self] i in
+                guard let self, self.matches().indices.contains(i) else { return }
+                self.paste(self.matches()[i])
+                self.host.vibrate("suggest")
+            })
+            if handed { return }
             self.showKeyboard(initial: self.query, onChange: { [weak self] q in
                 self?.query = q; self?.search.query = q; self?.reload(keepCenter: false)
             })
@@ -62,6 +72,19 @@ final class ClipTab: ToolsTabBase, ToolsTab {
     }
 
     func tabWillDisappear() { revealed.removeAll() }
+
+    /// The clips the current category and query show (the strip's results).
+    private func matches() -> [ClipItem] {
+        ClipFlowMath.filter(ClipFlowMath.filter(all, category: category), search: query)
+    }
+
+    /// A clip as a one-line chip; sensitive clips never print their text into the strip.
+    private static func resultLabel(_ c: ClipItem) -> String {
+        if c.sensitive { return "••••" }
+        let one = c.text.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
+        if one.isEmpty { return "(empty clip)" }
+        return one.count > 40 ? String(one.prefix(39)) + "…" : one
+    }
 
     private func reload(keepCenter: Bool) {
         notice?.removeFromSuperview(); notice = nil

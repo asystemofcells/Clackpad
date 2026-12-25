@@ -33,6 +33,9 @@ settings:
     MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.9"
+    # Apple Developer Team ID for signed builds, read from the environment at `xcodegen generate` time
+    # (an empty value is fine for the unsigned CI builds). Set it with: export CLACKPAD_TEAM_ID=ABCDE12345
+    DEVELOPMENT_TEAM: "${CLACKPAD_TEAM_ID}"
 
 packages:
   ClackpadCore:
@@ -97,6 +100,23 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: $(CLACKPAD_BUNDLE_ID)
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # The mldict script below reads the Android assets outside the target's own files.
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+    postBuildScripts:
+      # Bilingual dictionaries and KanjiVG strokes come from the shared-libraries submodule, where Android takes them from too.
+      # Bundled in place (rsync into the app's resources, never into the repo). Without the submodule the build still works
+      # and the Dictionary screen's other-language tiles say so; ios.yml and ios-release.yml check it out and insist on it.
+      - name: Bundle the other-language dictionaries
+        basedOnDependencyAnalysis: false
+        script: |
+          SRC="${SRCROOT}/../shared-libraries/multilang-dict/assets/mldict"
+          if [ -d "${SRC}" ]; then
+            mkdir -p "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/mldict"
+            rsync -a --delete "${SRC}/" "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/mldict/"
+          else
+            echo "warning: shared-libraries is not checked out; other-language dictionaries are not bundled"
+          fi
     dependencies:
       - package: ClackpadCore
         product: ClackpadCore
@@ -163,6 +183,19 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         PRODUCT_BUNDLE_IDENTIFIER: $(CLACKPAD_BUNDLE_ID).keyboard
         TARGETED_DEVICE_FAMILY: "1,2"
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+    postBuildScripts:
+      # The sticker packs, from the same submodule. "toolz" was withdrawn (DefaultStickers.removedPacks), so it stays out.
+      - name: Bundle the sticker packs
+        basedOnDependencyAnalysis: false
+        script: |
+          SRC="${SRCROOT}/../shared-libraries/stickers/android-assets/default_stickers"
+          if [ -d "${SRC}" ]; then
+            mkdir -p "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/default_stickers"
+            rsync -a --delete --delete-excluded --exclude toolz "${SRC}/" "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/default_stickers/"
+          else
+            echo "warning: shared-libraries is not checked out; the sticker packs are not bundled"
+          fi
     dependencies:
       - package: ClackpadCore
         product: ClackpadCore
@@ -177,6 +210,7 @@ targets:
         excludes:
           - Info.plist
           - ClackpadWidgets.entitlements
+      - path: PrivacyInfo.xcprivacy
       - path: ../clackpad/app/src/main/assets/dict_full_en.txt
         buildPhase: resources
       - path: ../clackpad/app/src/main/assets/defs

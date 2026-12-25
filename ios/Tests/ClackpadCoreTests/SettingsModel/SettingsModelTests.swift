@@ -26,9 +26,9 @@ final class SettingsModelSchemaTests: XCTestCase {
         XCTAssertEqual(def("vernacular_on") as? Bool, true)
         XCTAssertEqual(def("gest_2up") as? String, "volume")
         let androidRanges: [String: ClosedRange<Double>] = [
-            "batt_high": 30...90, "batt_low": 5...40, "cap_size": 0.75...1.15, "chin_h": 36...120, "dbltap_ms": 150...500,
+            "batt_high": 30...90, "batt_low": 5...40, "cap_size": 0.75...1.15, "chin_h": 24...200, "dbltap_ms": 150...500,
             "fret_h": 12...80, "glide_len": 0.4...2.0, "glyph_bright": 0.3...1.0, "hap_del": 0...10, "hap_key": 0...10,
-            "haptics_intensity_int": 0...10, "key_h": 0.8...1.5, "land_split": 0.7...1.3, "longpress_ms": 150...600,
+            "haptics_intensity_int": 0...10, "key_h": 0.6...2.0, "land_split": 0.7...1.3, "longpress_ms": 150...600,
             "pad_accel": 0...1, "pad_bloom_size": 1.5...4.0, "pad_gap_bottom": 0...120, "pad_gap_top": 0...120,
             "pad_sens": 0.4...2.2, "row_gap": 0...60, "sugg_mag": 0...1.6, "sugg_size": 0.8...1.6,
         ]

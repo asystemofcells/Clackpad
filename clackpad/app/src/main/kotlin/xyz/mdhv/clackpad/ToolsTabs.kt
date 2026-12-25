@@ -22,8 +22,8 @@ object ToolsTabs {
 
     /** Register every finished Wave D tab's [ToolsTabFactory]. Safe to call
      *  more than once — a second call is a no-op. A tab id with no
-     *  registered factory (one still being finished by another wave) simply
-     *  keeps showing [NativeToolsPanel]'s "coming soon" placeholder; this
+     *  registered factory simply shows [NativeToolsPanel]'s "isn't available"
+     *  message; this
      *  function does not fail if such a tab's `register()` doesn't compile
      *  or exist yet — each line below is independent. */
     @Synchronized
@@ -57,7 +57,7 @@ object ToolsTabs {
      * id it should [NativeToolsPanel.open]. Returns `null` for a token this
      * mapping doesn't recognise as a tools-panel tab at all (the caller
      * should fall back to whatever it already does for an unknown token —
-     * e.g. the "coming soon" toast — rather than opening the panel).
+     * e.g. an "isn't available" toast — rather than opening the panel).
      *
      * `"tools"` is deliberately NOT resolved here — unlike every other
      * token, it doesn't name a fixed tab: it means "reopen whichever tab was
@@ -66,6 +66,17 @@ object ToolsTabs {
      * for it and you get `null`, exactly like any other unrecognised token.
      */
     fun tabForToken(token: String): String? = TOKEN_TO_TAB[token]
+
+    /**
+     * The landscape console's "‹ T ›" arrows. keyboard.html cycles its strip through text, emoji, stickers and GIF and wraps
+     * round; here the strip itself always shows text, so each arrow opens the neighbour's own tab: › the one after text
+     * (Emoji), ‹ the one before it (GIFs). Null for any other token.
+     */
+    fun landportModeTab(token: String): String? = when (token) {
+        "landport_mode_next" -> ToolsTabEmoji.ID
+        "landport_mode_prev" -> ToolsTabGif.ID
+        else -> null
+    }
 
     /** `token → tab id`, 1:1 for every token that names a fixed tab. Mirrors
      *  `keyboard.html`'s function-row token vocabulary (`clip`, `gif`, `ai`,
@@ -79,7 +90,7 @@ object ToolsTabs {
      *  entry in keyboard.html at all (see [ToolsTabEmoji]'s own class doc for
      *  why): the function-row emoji key's `onToken("emoji")` used to have no
      *  match in this map and fell through to
-     *  `HorizKeebService.nativeComingSoon()` on every tap — this entry is the
+     *  a "coming soon" toast on every tap — this entry is the
      *  fix, opening [ToolsTabEmoji] exactly like every other token here
      *  already opens its own tab. */
     private val TOKEN_TO_TAB: Map<String, String> = mapOf(

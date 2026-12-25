@@ -8,6 +8,8 @@ import ClackpadCore
 extension KeyboardController {
 
     func handle(_ e: BoardEvent) {
+        // Query mode (strip search / quick jot): typed keys edit the query buffer, not the field.
+        if search != nil, handleSearchEvent(e) { return }
         switch e {
         // ── typing ──────────────────────────────────────────────
         case .char(let ch):
@@ -309,10 +311,11 @@ extension KeyboardController {
 
     // MARK: tokens (handleNativeToolsToken / handleNativeToolsTokenLongPress)
 
-    static let tabTokens: Set<String> = ["clip", "emoji", "symbols", "gif", "ai", "xform", "macro", "sticker", "voice",
-                                         "sign", "pwgen", "define", "jot", "vern", "hand", "fn", "recover", "float"]
-
     func token(_ t: String) {
+        // Search tokens only mean something while a search is open (handled before this point); a late one is dropped.
+        if t.hasPrefix("search:") { return }
+        // The edit overlay's caret / delete / note buttons.
+        if t.hasPrefix("edit:") { return editCommand(t) }
         bg.async { [engine] in engine.flushAndSave() }
         switch t {
         case "tools":
@@ -336,12 +339,16 @@ extension KeyboardController {
             proofread()
         case "landport_mode_next":
             openTab("emoji")
+        case "landport_mode_prev":
+            openTab("gif")   // the console's "< mode >" switcher: GIFs before text, Emoji after it (ToolsTabs.landportModeTab)
+        case "blank":
+            break   // a spacer tile
         default:
             if t.hasPrefix("action:") { return smartChipTap(String(t.dropFirst("action:".count))) }
-            if Self.tabTokens.contains(t) || t.hasPrefix("ext.") {
+            if BoardTokens.tabTokens.contains(t) || t.hasPrefix("ext.") {
                 if rootView.toolsVisible && currentTab == t { closeTools() } else { openTab(t) }
             } else {
-                flash("Coming to iOS soon")
+                flash("That tool isn't available here")
             }
         }
     }
@@ -372,22 +379,20 @@ extension KeyboardController {
         }
     }
 
-    // MARK: smart action chips (onSmartChipOpen / onSmartChipCopy / onSmartChipDismiss)
+    // MARK: smart action chips (onSmartChipCopy / onSmartChipDismiss; opening another app is not allowed, see URLOpener)
 
     func smartChipTap(_ label: String) {
         guard let m = smartMatch else { return }
-        switch label {
-        case "Copy":
-            copyToPasteboard(text: m.text)
-            flash("Copied")
-        case "Dismiss":
+        if label == "Dismiss" {
             smartDismissed = m.text
             smartMatch = nil
             refreshChips(); render()
-        default:
-            if let s = SmartActionLinks.url(type: m.type, text: m.text), SmartActionLinks.isSafeURL(s), let url = URL(string: s) {
-                if !URLOpener.open(url, from: viewController) { flash("iOS didn't let the keyboard open that") }
-            }
+        } else if label == SmartActionLinks.copyChip(type: m.type) {
+            copyToPasteboard(text: m.text)
+            smartDismissed = m.text
+            smartMatch = nil
+            refreshChips()
+            flash("Copied")
         }
     }
 

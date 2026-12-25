@@ -180,7 +180,6 @@
     <string name="s_fret_colour">Color de los trastes</string>
     <string name="s_gentle">Suave</string>
     <string name="s_get_set_up">Primeros pasos</string>
-    <string name="s_gifs">GIF</string>
     <string name="s_glide_trail">Estela de deslizamiento</string>
     <string name="s_glide_type">Escritura deslizante</string>
     <string name="s_glow">Brillo</string>
@@ -278,7 +277,6 @@
     <string name="s_nooz_isn_t_installed">Nooz no está instalado.</string>
     <string name="s_nooz_models">Modelos de Nooz</string>
     <string name="s_not_now">Ahora no</string>
-    <string name="s_not_recorded_in_release_builds">No se registra en versiones de lanzamiento.</string>
     <string name="s_notes">Notas</string>
     <string name="s_notes_graph">Gráfico de notas</string>
     <string name="s_nothing_looked_up_yet">Aún no has buscado nada.</string>
@@ -912,6 +910,13 @@
     <string name="uc_allowed">%1$s se volverá a corregir</string>
     <string name="s_layers_keymap">Mapa de capas</string>
     <string name="s_keymap_imported">Capas importadas y activadas.</string>
+    <string name="s_replace_settings_title">¿Reemplazar tus ajustes?</string>
+    <string name="s_replace_layers_title">¿Reemplazar tus capas?</string>
+    <string name="s_replace_settings_count">Ajustes en este archivo: %1$d</string>
+    <string name="s_replace_layers_count">Capas en este archivo: %1$d</string>
+    <string name="s_replace_includes">Incluye: %1$s</string>
+    <string name="s_replace_message">Reemplazan lo que tienes ahora.</string>
+    <string name="s_replace">Reemplazar</string>
     <string name="keymap_a11y_inert">Tecla sin asignar</string>
     <string name="keymap_a11y_sym">Símbolos</string>
     <string name="keymap_a11y_ctrl">Control</string>

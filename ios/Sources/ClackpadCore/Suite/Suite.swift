@@ -224,6 +224,11 @@ public enum LicenceCatalog {
           "https://www.apache.org/licenses/LICENSE-2.0", "licences/android-libs.txt", "Apache License, Version 2.0"),
     ]
 
+    /// Parts of the Android app the iOS app does not contain: it draws its own graph and charts, uses Apple's frameworks for AI
+    /// and translation, runs no downloaded models and types on its own number pad.
+    public static let androidOnly: Set<String> = ["antv-g6", "asoc-viz", "mlkit", "models", "llama-cpp", "android-libs", "keypad-fonts"]
+    public static let ios: [LicenceComponent] = all.filter { !androidOnly.contains($0.id) }
+
     public static func inGroup(_ g: LicenceGroup) -> [LicenceComponent] { all.filter { $0.group == g } }
 
     /// The full required text, trimmed; "" if the asset cannot be read.

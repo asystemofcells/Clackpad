@@ -310,7 +310,7 @@ class SettingsActivity : Activity() {
         // Config was opened. Must run before any UI is built / any pref write.
         maybeSnapshotHistory()
         // Play Billing for the one-time Pro unlock; refreshes the screen on change.
-        billing = BillingManager(this) { _ ->
+        billing = BillingManager(this, onOfferChanged = { runOnUiThread { proOfferRefresh?.invoke() } }) { _ ->
             runOnUiThread { notifyChanged(); if (currentSection == "advanced") showSection("advanced") }
         }.also { runCatching { it.start() } }
         // The docked preview IS the keyboard here - never raise the system IME.
@@ -497,6 +497,8 @@ class SettingsActivity : Activity() {
     private var rootFrame: android.widget.FrameLayout? = null
     private var sectionStrip: View? = null
     private var billing: BillingManager? = null
+    /** Redraws the Unlock button in place when Play answers; set only while the Pro section is on screen. */
+    private var proOfferRefresh: (() -> Unit)? = null
     private var backInvokedCallback: android.window.OnBackInvokedCallback? = null
 
     /** Set in [onCreate] when the crash-recovery screen took over; see there. */
@@ -523,13 +525,13 @@ class SettingsActivity : Activity() {
 
     override fun onPause() { super.onPause() }
 
-    // The IME picker and overlay-permission prompts are dialogs that don't
+    // The IME picker and Shizuku's permission prompt are dialogs that don't
     // trigger onResume, so the checklist ticks would go stale. Re-render when the
     // window regains focus, but only if a setup state actually changed (avoids
     // rebuild flicker on every focus event).
     private var lastSetupSig = ""
     private fun setupSig(): String =
-        "${imeEnabled()}|${imeSelected()}|${AndroidSettings.canDrawOverlays(this)}|" +
+        "${imeEnabled()}|${imeSelected()}|" +
         "${ShizukuMouseController.available() && ShizukuMouseController.hasPermission()}"
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -834,7 +836,6 @@ class SettingsActivity : Activity() {
         SearchEntry("feedback", "Key press popup", null, "bubble preview letter popup show"),
         SearchEntry("gifs", "My GIFs", null, "animations import clips media"),
         SearchEntry("gifs", "My Stickers", "My Stickers", "stickers images import custom stamps"),
-        SearchEntry("gifs", "Search GIFs Online", "Search GIFs Online", "tenor internet web online search gif api key"),
         SearchEntry("ai", "Predictions and smart complete", null, "suggestions next word ai autocomplete sentence"),
         SearchEntry("ai", "Nooz Models", "Nooz Models", "nooz download model catalogue free on device llm gguf qwen gemma phi llama"),
         SearchEntry("ai", "Inline Translation", "Inline Translation", "translate translation language spanish french german on device"),
@@ -1150,33 +1151,28 @@ class SettingsActivity : Activity() {
             if (!imeEnabled()) openInputMethodSettings()
             else (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.showInputMethodPicker()
         },
-        checklistRow("Allow display over other apps (optional)", AndroidSettings.canDrawOverlays(this), d) {
-            runCatching { startActivity(Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
-        },
         checklistRow("Enable system pointer (Shizuku, optional)",
             ShizukuMouseController.available() && ShizukuMouseController.hasPermission(), d) {
             if (!ShizukuMouseController.available())
                 toast("Install and start Shizuku first, then tap again. Cursor mode still works inside the text field without it.")
             else ShizukuMouseController.requestPermission()
         },
-        // round7/item6 — Microslop's own opt-out during onboarding, NEW (no
-        // keyboard.html equivalent): defaults ON, writes the SAME "microslop"
+        // round7/item6 — Microslop's own switch during onboarding, NEW (no
+        // keyboard.html equivalent): defaults OFF, writes the SAME "microslop"
         // pref the Typing section's toggle controls (also settable there
         // later). Unlike the rows above, "done" here reflects the PREF
         // itself rather than an external system permission, and the tap
         // toggles it directly rather than opening another screen.
-        checklistRow("Microslop mode (Microsoft → Microslop)", prefs.getBoolean("microslop", true), d) {
-            prefs.edit().putBoolean("microslop", !prefs.getBoolean("microslop", true)).apply()
+        checklistRow("Microslop mode (Microsoft → Microslop)", prefs.getBoolean("microslop", false), d) {
+            prefs.edit().putBoolean("microslop", !prefs.getBoolean("microslop", false)).apply()
             notifyChanged(); reRenderSection()
         }
     )
 
     private fun statusLine(d: Float): View = TextView(this).apply {
-        val ok = AndroidSettings.canDrawOverlays(this@SettingsActivity)
         val shizuku = ShizukuMouseController.available()
         val shizukuOk = shizuku && ShizukuMouseController.hasPermission()
-        text = "Display-over-apps: " + (if (ok) "granted" else "not granted") +
-            "    ·    Pointer: " + (if (shizukuOk) "ready" else if (shizuku) "installed" else "optional")
+        text = "System pointer: " + (if (shizukuOk) "ready" else if (shizuku) "installed" else "optional")
         textSize = 12f; setTextColor(SUB); setPadding(0, (8*d).toInt(), 0, (4*d).toInt())
     }
 
@@ -1223,7 +1219,7 @@ class SettingsActivity : Activity() {
             setPadding(0, 0, 0, (16*d).toInt())
         }
         box.addView(checklistHeader(getString(R.string.s_get_set_up), d))
-        setupRows(d).take(3).forEach { box.addView(it) }
+        setupRows(d).take(2).forEach { box.addView(it) }
         return box
     }
 
@@ -1295,7 +1291,7 @@ class SettingsActivity : Activity() {
     // A step whose body is THIS sentinel renders the AI setup picker instead of
     // plain copy — same pattern as TOUR_SIZE_STEP.
     private val TOUR_AI_STEP = " ai"
-    // Keyboard size presets written to key_h (the Key Height pref, range 0.8–1.5).
+    // Keyboard size presets written to key_h (the Key Height pref, range 0.6–2.0).
     // Compact suits smaller/"dainty" thumbs; Large is easiest to hit.
     private val SIZE_OPTIONS = listOf(
         Triple("Compact", 0.9f, "for dainty fingers"),
@@ -1479,7 +1475,7 @@ class SettingsActivity : Activity() {
     }
 
     private fun buildKeys(d: Float) {
-        add(floatSlider("Key Height", "key_h", 0.8f, 1.5f, 0.05f, 1.2f, d))
+        add(floatSlider("Key Height", "key_h", 0.6f, 2.0f, 0.05f, 1.2f, d))
         // The sculpted styles (candy/jelly/holo) have no fret bars — for them the
         // meaningful control is the SPACE between the key rows instead.
         if (KbConfig.keyStyle(prefs) in KbConfig.NO_FRET_STYLES)
@@ -1576,9 +1572,7 @@ class SettingsActivity : Activity() {
         ), d))
 
         // P8 — floating keyboard. NOTE this needs NO permission at all (it is a
-        // child view inside the IME's own window, not a system overlay), so the
-        // setup checklist's "Allow display over other apps" row is deliberately
-        // left alone — relabelling it here would be actively misleading.
+        // child view inside the IME's own window, not a system overlay).
         add(sectionHeader(getString(R.string.s_floating_keyboard), d))
         add(boolCar(getString(R.string.s_floating_keyboard), "float_mode", false, d))
         // float_preset is a STRING pref ("0"/"1"/"2") because carSelect reads and
@@ -2649,8 +2643,10 @@ class SettingsActivity : Activity() {
             Opt("#43A047","Green", swatch = 0xFF43A047.toInt()),
             Opt("#F9A825","Gold", swatch = 0xFFF9A825.toInt())
         ), d, caseInsensitive = true, picker = true))
-        add(floatSlider("Trail length", "glide_len", 0.4f, 2.0f, 0.1f, 1.0f, d,
-            R.drawable.ic_comet, R.drawable.ic_ribbon))
+        // Only the WebView board draws a trail of adjustable length.
+        if (!KbConfig.nativeKeyboardWanted(prefs))
+            add(floatSlider("Trail length", "glide_len", 0.4f, 2.0f, 0.1f, 1.0f, d,
+                R.drawable.ic_comet, R.drawable.ic_ribbon))
 
         fretColorRow = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -2828,7 +2824,7 @@ class SettingsActivity : Activity() {
                 prefs.edit().putString("chin_bg", "").apply(); notifyChanged(); reRenderSection()
             })
         }
-        add(intSlider("Chin height", "chin_h", 36, 120, 64, d))
+        add(intSlider("Chin height", "chin_h", 24, 200, 64, d))
 
         add(carSelect(getString(R.string.s_chin_display), "chin_mode", "off", listOf(
             Opt("off",getString(R.string.s_off), seg = getString(R.string.s_off)),
@@ -4314,7 +4310,7 @@ class SettingsActivity : Activity() {
         // independently of autocorrect_on, so turning typo-autocorrect off
         // must not silently take this with it.
         add(boolCar(getString(R.string.s_fix_acronyms_names), "fix_casing", true, d))
-        add(boolCar("Microsoft → Microslop", "microslop", true, d))
+        add(boolCar("Microsoft → Microslop", "microslop", false, d))
         add(boolCar(getString(R.string.s_auto_close_brackets), "auto_pair", true, d))
         add(boolCar(getString(R.string.s_continue_lists), "list_continue", true, d))
         add(boolCar(getString(R.string.s_auto_indent), "auto_indent", true, d))
@@ -4328,9 +4324,11 @@ class SettingsActivity : Activity() {
         ), d))
 
         add(sectionHeader(getString(R.string.s_spoken_feedback), d))
-        add(carSelect(null, "speech_echo", "off", listOf(
+        // "Character" is the WebView board's; the native board speaks whole words.
+        add(carSelect(null, "speech_echo", "off", listOfNotNull(
             Opt("off",getString(R.string.s_off), seg = getString(R.string.s_off)),
-            Opt("char",getString(R.string.s_character), seg = getString(R.string.s_char)),
+            Opt("char",getString(R.string.s_character), seg = getString(R.string.s_char))
+                .takeUnless { KbConfig.nativeKeyboardWanted(prefs) },
             Opt("word",getString(R.string.s_word), seg = getString(R.string.s_word))
         ), d))
 
@@ -4398,7 +4396,9 @@ class SettingsActivity : Activity() {
         // so these are gone rather than duplicated.
         add(sectionHeader(getString(R.string.s_typing_intelligence), d))
         add(boolCar(getString(R.string.s_local_proofreading), "proofread_on", true, d))
-        add(boolCar(getString(R.string.s_adaptive_touch_calibration), "touch_cal_on", true, d))
+        // Only the WebView board (Advanced > Keyboard Engine) reads this one, so it shows only there.
+        if (!KbConfig.nativeKeyboardWanted(prefs))
+            add(boolCar(getString(R.string.s_adaptive_touch_calibration), "touch_cal_on", true, d))
 
         add(sectionHeader(getString(R.string.s_second_language), d))
         addOpt(langChips(d))
@@ -4734,7 +4734,8 @@ class SettingsActivity : Activity() {
         // Optional, off-by-default online GIF search — same "bring your own key,
         // strictly opt-in" shape as BYO-AI below, so the default experience stays
         // fully offline unless the user deliberately turns this on and supplies
-        // their own free Tenor API key (developers.google.com/tenor).
+        // their own key. Hidden while the service behind it is closed (see RemoteGif).
+        if (!RemoteGif.SERVICE_AVAILABLE) return
         add(sectionHeader(getString(R.string.s_search_gifs_online), d))
         addOpt(byoField("Tenor API key", "tenor_key", "paste your key…", true, d))
         add(boolCar(getString(R.string.s_search_gifs_online2), "gif_online_enabled", false, d))
@@ -5924,7 +5925,9 @@ class SettingsActivity : Activity() {
             Opt("off", getString(R.string.s_keep_until_cleared), seg = getString(R.string.s_keep)),
             Opt("1h", getString(R.string.s_1_hour), seg = getString(R.string.s_1h)),
             Opt("24h", getString(R.string.s_24_hours), seg = getString(R.string.s_24h)),
-            Opt("7d", getString(R.string.s_7_days), seg = getString(R.string.s_7d))
+            Opt("7d", getString(R.string.s_7_days), seg = getString(R.string.s_7d)),
+            // The stored value "off" has always meant "expiry off" (Keep until cleared, above), so the real off is "none".
+            Opt("none", getString(R.string.s_off), seg = getString(R.string.s_off), danger = true)
         ), d))
 
         // P8.1 — typed-content recovery. DEFAULT OFF, and that is load-bearing:
@@ -6028,11 +6031,10 @@ class SettingsActivity : Activity() {
      * confirmation dialog, same as e.g. "Remove" on a per-app rule above.
      */
     private fun buildNetworkActivity(d: Float) {
+        // Release builds record nothing, so there the card could only ever say "none logged", which reads as a
+        // statement about what the app did. It belongs to debug builds alone.
+        if (!BuildConfig.CLACKPAD_DEBUG_METRICS) return
         add(sectionHeader(getString(R.string.s_network_activity), d))
-
-        if (!BuildConfig.CLACKPAD_DEBUG_METRICS) {
-            add(hint(getString(R.string.s_not_recorded_in_release_builds), d))
-        }
 
         val events = NetworkAudit.readPersisted(this).sortedByDescending { it.atMs }
         val byoEvents = events.filter { it.site == "RemoteAi.chat" }
@@ -6054,8 +6056,6 @@ class SettingsActivity : Activity() {
         } else {
             modelEvents.take(20).forEach { add(networkEventRow(it, d)) }
         }
-
-        add(sectionHeader(getString(R.string.s_gifs), d))
 
         add(actionButton(getString(R.string.s_clear_log), d) {
             NetworkAudit.clear(this)
@@ -6701,7 +6701,8 @@ class SettingsActivity : Activity() {
         // and Haptics Workbench is WIP (owner-confirmed): it is listed because it
         // is part of what the one-time unlock will include, and flagged because
         // charging for it while it does not exist would be a false claim about a
-        // paid product. Delete the flag — not the line — when it ships.
+        // paid product. Delete the flag — not the line — when it ships. Until then the
+        // purchase page leaves it out: only what the unlock gives today is listed.
         val perks = listOf(
             "Hide the chin watermark, or engrave your own name" to false,
             "Custom chin skins & your own background image" to false,
@@ -6710,7 +6711,7 @@ class SettingsActivity : Activity() {
             "Design and use your own key sound effects and haptics with the Audio Effects and Haptics Workbench" to true,
             "Marble & glowing trackball finishes" to false,
             "On-device AI tools where supported" to false
-        )
+        ).filter { (_, soon) -> !soon }
         add(proFlipCard(d, pro, perks))
 
         if (pro) {
@@ -6735,14 +6736,33 @@ class SettingsActivity : Activity() {
             return
         }
 
-        val price = billing?.priceText ?: "$4.99"
-        add(actionButton("Unlock Clackpad Pro ($price, one-time)", d) {
-            val ok = billing?.launchPurchase(this) ?: false
-            if (!ok) toast("Pro will be purchasable once the app is live on Play. Hang tight!")
-        })
+        fun offer() = billing?.offerState ?: ProOffer.State.UNAVAILABLE
+        val unlock = actionButton("", d) {
+            when (offer()) {
+                ProOffer.State.READY -> if (billing?.launchPurchase(this) != true) toast("Couldn't open Google Play's purchase screen. Try again.")
+                ProOffer.State.UNAVAILABLE -> runCatching { billing?.start() }
+                ProOffer.State.CONNECTING -> {}
+            }
+        } as Button
+        val note = hint("", d) as TextView
+        fun refreshOffer() {
+            val st = offer()
+            unlock.text = ProOffer.button(st, billing?.priceText)
+            unlock.isEnabled = st != ProOffer.State.CONNECTING
+            unlock.alpha = if (unlock.isEnabled) 1f else 0.5f
+            note.text = ProOffer.note(st)
+            note.visibility = if (note.text.isEmpty()) View.GONE else View.VISIBLE
+        }
+        refreshOffer()
+        proOfferRefresh = { if (unlock.isAttachedToWindow) refreshOffer() }
+        add(unlock)
+        add(note)
         add(stepLink(getString(R.string.s_restore_purchase), "", d).apply {
             text = "Restore purchase"
-            setOnClickListener { billing?.queryOwned(); toast("Checking your purchases…") }
+            setOnClickListener {
+                toast("Checking your purchases…")
+                billing?.queryOwned { reached, owned -> runOnUiThread { toast(ProOffer.restoreMessage(reached, owned)) } }
+            }
         })
     }
 
@@ -9570,8 +9590,8 @@ class SettingsActivity : Activity() {
      * only needs to stop [configJson] embedding these two keys in what it
      * produces. [applyConfigJsonText] doesn't need a matching guard — an
      * imported/restored `cfg_hist_1` already funnels through that
-     * function's generic (non-`learned_words`/`chin_stickers`/`snippets`)
-     * 4096-char cap, which bounds it regardless.
+     * function's length limit ([ConfigText.take]), which leaves a JSON text
+     * past 4096 characters out.
      */
     private val SNAPSHOT_BOOKKEEPING_PREFS = setOf("cfg_hist_1", "cfg_hist_1_ts", "cfg_hist_2", "cfg_hist_2_ts")
 
@@ -9779,17 +9799,53 @@ class SettingsActivity : Activity() {
             if (text == null) { toast("That file is too large to be a Clackpad config."); return }
             // A standalone layers keymap (docs/KEYMAP.md, `.cpkeymap.json`): stored in its canonical form and switched on.
             KeymapModel.parse(text).takeIf { it.ok }?.let { km ->
-                prefs.edit().putString("keymap_v1", km.canonical).putBoolean("keymap_on", true).apply()
-                toast(getString(R.string.s_keymap_imported))
-                recreate()
+                confirmReplace(getString(R.string.s_replace_layers_title),
+                    listOf(getString(R.string.s_replace_layers_count, km.keymap?.layers?.size ?: 0))) {
+                    prefs.edit().putString("keymap_v1", km.canonical).putBoolean("keymap_on", true).apply()
+                    toast(getString(R.string.s_keymap_imported))
+                    recreate()
+                }
                 return
             }
-            if (!applyConfigJsonText(text)) { toast("Not a Clackpad config."); return }
-            // A config carries the Wordbook too; redraw the home-screen widgets.
-            ClackpadWidgetProvider.refreshAllAsync(this)
-            toast("Settings restored.")
-            recreate()
+            val incoming = org.json.JSONObject(text).optJSONObject("prefs")
+            if (incoming == null) { toast("Not a Clackpad config."); return }
+            val count = incoming.keys().asSequence().count { it !in NON_PORTABLE_PREFS }
+            val parts = REPLACE_PARTS.filter { incoming.has(it.first) }.joinToString(", ") { getString(it.second) }
+            confirmReplace(getString(R.string.s_replace_settings_title), listOfNotNull(
+                getString(R.string.s_replace_settings_count, count),
+                parts.takeIf { it.isNotEmpty() }?.let { getString(R.string.s_replace_includes, it) },
+            )) {
+                try {
+                    if (applyConfigJsonText(text)) {
+                        // A config carries the Wordbook too; redraw the home-screen widgets.
+                        ClackpadWidgetProvider.refreshAllAsync(this)
+                        toast("Settings restored.")
+                        recreate()
+                    } else toast("Not a Clackpad config.")
+                } catch (e: Exception) { toast("Couldn't read that config file.") }
+            }
         } catch (e: Exception) { toast("Couldn't read that config file.") }
+    }
+
+    /** What a settings file can hold that is the user's own work, with the name each has in Settings. */
+    private val REPLACE_PARTS = listOf(
+        "keymap_v1" to R.string.s_layers_keymap,
+        "custom_grid" to R.string.s_custom_grid,
+        "snippets" to R.string.s_snippets,
+        UserCorrections.KEY to R.string.uc_title,
+        "learned_words" to R.string.s_your_vernacular,
+        "app_privacy_rules" to R.string.s_per_app_rules,
+    )
+
+    /** A file can come from any app (the manifest's VIEW filter), so nothing is written until the user has seen what is in
+     *  it and pressed Replace. What they have now goes to version history first. */
+    private fun confirmReplace(title: String, summary: List<String>, onReplace: () -> Unit) {
+        android.app.AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage((summary + getString(R.string.s_replace_message)).joinToString("\n"))
+            .setPositiveButton(R.string.s_replace) { _, _ -> maybeSnapshotHistory(); onReplace() }
+            .setNegativeButton(R.string.s_cancel, null)
+            .show()
     }
 
     /** Parses a configJson()-shaped string (from a file import OR a version-
@@ -9819,6 +9875,7 @@ class SettingsActivity : Activity() {
         // is known yet; those are covered by the read-side helpers.
         val known = runCatching { prefs.all }.getOrDefault(emptyMap())
         var wrongType = 0
+        var tooLong = 0
         for (k in o.keys()) {
             // The actual security boundary — see NON_PORTABLE_PREFS. A config
             // file is untrusted input: it can be hand-edited, or shared by
@@ -9847,19 +9904,10 @@ class SettingsActivity : Activity() {
                 "i" -> e.putInt(k, it.getInt("v"))
                 "f" -> e.putFloat(k, it.getDouble("v").toFloat())
                 "l" -> e.putLong(k, it.getLong("v"))
-                // Imported strings are untrusted: they end up interpolated into
-                // the config JSON pushed at the WebView, so strip control chars
-                // and cap the length. The JSON-shaped stores keep their newlines
-                // out anyway; nothing else legitimately needs them.
+                // Imported strings are untrusted: bounded, and a store is taken whole or not at all (see [ConfigText]).
                 "s" -> {
-                    val raw = it.getString("v")
-                    // "learned_words" cap kept in sync with HorizKeebService.saveLearnedWords's
-                    // 131072 (raised for layer 2's "_pairs" key — see that kdoc) — an import
-                    // capped lower than what a device can actually save would truncate a
-                    // valid exported blob into invalid JSON, silently dropping ALL learned
-                    // vernacular (words AND phrasing) on re-import, not just the overflow.
-                    val cap = if (k == "learned_words") 131072 else if (k == "chin_stickers" || k == "snippets") 65536 else 4096
-                    e.putString(k, raw.replace(Regex("[\\u0000-\\u0008\\u000B-\\u001F]"), "").take(cap))
+                    val value = ConfigText.take(k, it.getString("v"))
+                    if (value == null) tooLong++ else e.putString(k, value)
                 }
             }
         }
@@ -9868,6 +9916,10 @@ class SettingsActivity : Activity() {
         if (wrongType > 0) {
             toast(if (wrongType == 1) "1 setting in this file was ignored (wrong type)."
                   else "$wrongType settings in this file were ignored (wrong type).")
+        }
+        if (tooLong > 0) {
+            toast(if (tooLong == 1) "1 setting in this file was ignored (too long)."
+                  else "$tooLong settings in this file were ignored (too long).")
         }
         return true
     }
@@ -10716,6 +10768,7 @@ class SettingsActivity : Activity() {
         nativePreview = null
         previewDefineSheet = null
         runCatching { previewPool?.release() }; previewPool = null
+        proOfferRefresh = null
         runCatching { billing?.end() }; billing = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             backInvokedCallback?.let {

@@ -44,6 +44,9 @@ final class ControllerLogicTests: XCTestCase {
         XCTAssertTrue(SmartActionLinks.isSafeURL("tel:123"))
         XCTAssertFalse(SmartActionLinks.isSafeURL("javascript:alert(1)"))
         XCTAssertEqual(SmartActionLinks.appLaunchURLs(phone: "555 1234").count, 5)
+        XCTAssertEqual(SmartActionLinks.copyChip(type: "phone"), "Copy number")
+        XCTAssertEqual(SmartActionLinks.copyChip(type: "email"), "Copy email")
+        XCTAssertNil(SmartActionLinks.copyChip(type: "date"))
     }
 
     // MARK: auto-translate

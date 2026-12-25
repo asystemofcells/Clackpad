@@ -180,7 +180,6 @@
     <string name="s_fret_colour">Steg-Farbe</string>
     <string name="s_gentle">Sanft</string>
     <string name="s_get_set_up">Loslegen</string>
-    <string name="s_gifs">GIFs</string>
     <string name="s_glide_trail">Wischspur</string>
     <string name="s_glide_type">Wischtippen</string>
     <string name="s_glow">Leuchten</string>
@@ -278,7 +277,6 @@
     <string name="s_nooz_isn_t_installed">Nooz ist nicht installiert.</string>
     <string name="s_nooz_models">Nooz-Modelle</string>
     <string name="s_not_now">Jetzt nicht</string>
-    <string name="s_not_recorded_in_release_builds">Wird in Release-Builds nicht aufgezeichnet.</string>
     <string name="s_notes">Notizen</string>
     <string name="s_notes_graph">Notizdiagramm</string>
     <string name="s_nothing_looked_up_yet">Noch nichts nachgeschlagen.</string>
@@ -912,6 +910,13 @@
     <string name="uc_allowed">%1$s wird wieder korrigiert</string>
     <string name="s_layers_keymap">Ebenen-Tastenbelegung</string>
     <string name="s_keymap_imported">Ebenen importiert und eingeschaltet.</string>
+    <string name="s_replace_settings_title">Einstellungen ersetzen?</string>
+    <string name="s_replace_layers_title">Ebenen ersetzen?</string>
+    <string name="s_replace_settings_count">Einstellungen in dieser Datei: %1$d</string>
+    <string name="s_replace_layers_count">Ebenen in dieser Datei: %1$d</string>
+    <string name="s_replace_includes">Enthält: %1$s</string>
+    <string name="s_replace_message">Sie ersetzen deine jetzigen.</string>
+    <string name="s_replace">Ersetzen</string>
     <string name="keymap_a11y_inert">Nicht belegte Taste</string>
     <string name="keymap_a11y_sym">Symbole</string>
     <string name="keymap_a11y_ctrl">Strg</string>

@@ -269,13 +269,18 @@ public enum GifMasonryMath {
 
 /// Optional online GIF search with the user's own Tenor key (`RemoteGif.kt`). Off unless
 /// `gif_online_enabled` is on AND `tenor_key` is set: no request is ever made otherwise.
+///
+/// SWITCHED OFF: Google closed the Tenor API to other apps on 30 June 2026, so every request can only fail.
+/// `serviceAvailable` keeps it out of Settings, the keyboard and the network until another provider is chosen.
 public enum TenorSearch {
+    public static let serviceAvailable = false
+
     public struct Hit: Equatable, Sendable { public let id: String; public let thumbURL: String; public let fullURL: String }
 
     /// `key`: the user's Tenor key (on iOS it lives in the controller's `SecretStore`, so Kit
     /// passes `SecretStore.get("tenor_key")`); nil falls back to the `tenor_key` pref.
-    public static func enabled(_ prefs: Prefs, key: String? = nil) -> Bool {
-        prefs.bool("gif_online_enabled", false) && !(key ?? prefs.string("tenor_key", "")).trimmingCharacters(in: .whitespaces).isEmpty
+    public static func enabled(_ prefs: Prefs, key: String? = nil, serviceAvailable: Bool = TenorSearch.serviceAvailable) -> Bool {
+        serviceAvailable && prefs.bool("gif_online_enabled", false) && !(key ?? prefs.string("tenor_key", "")).trimmingCharacters(in: .whitespaces).isEmpty
     }
 
     public static func searchURL(query: String, key: String) -> URL? {

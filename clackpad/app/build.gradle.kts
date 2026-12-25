@@ -25,8 +25,8 @@ android {
         // overrides — are each handled explicitly; see the P3.2 notes in
         // docs/REMAINING.md and the inset/back wiring in SettingsActivity.
         targetSdk = 36
-        versionCode = 172
-        versionName = "4.1.0"
+        versionCode = 173
+        versionName = "4.2.0"
         // MediaPipe ships native libs for every ABI; real phones are arm only, so
         // drop the x86/x86_64 (emulator) variants to keep the APK ~28 MB smaller.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
@@ -263,6 +263,8 @@ android {
                 // sandboxes from accumulating for the whole run.
                 it.maxHeapSize = "2560m"
                 it.setForkEvery(150L)
+                // CI runs the 5,000+ tests in several workers at once (-PtestForks=3); one at a time is the default.
+                it.maxParallelForks = (project.findProperty("testForks") as String?)?.toIntOrNull() ?: 1
                 // Robolectric's FileDescriptor interceptor reflects into java.io.FileDescriptor.fd when a
                 // ParcelFileDescriptor is closed (ContentResolver.openInputStream on our FileProvider, as in
                 // DefaultGifsFirstRunTest's GIF insert). On JDK 17 that throws InaccessibleObjectException

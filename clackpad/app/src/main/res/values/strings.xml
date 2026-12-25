@@ -326,7 +326,6 @@
     <string name="s_fret_colour">Fret Colour</string>
     <string name="s_gentle">Gentle</string>
     <string name="s_get_set_up">Get set up</string>
-    <string name="s_gifs">GIFs</string>
     <string name="s_glide_trail">Glide Trail</string>
     <string name="s_glide_type">Glide-type</string>
     <string name="s_glow">Glow</string>
@@ -424,7 +423,6 @@
     <string name="s_nooz_isn_t_installed">Nooz isn\'t installed.</string>
     <string name="s_nooz_models">Nooz Models</string>
     <string name="s_not_now">Not now</string>
-    <string name="s_not_recorded_in_release_builds">Not recorded in release builds.</string>
     <string name="s_notes">Notes</string>
     <string name="s_notes_graph">Notes graph</string>
     <string name="s_nothing_looked_up_yet">Nothing looked up yet.</string>
@@ -1062,6 +1060,13 @@
     <string name="uc_allowed">%1$s will be corrected again</string>
     <string name="s_layers_keymap">Layers keymap</string>
     <string name="s_keymap_imported">Layers imported and switched on.</string>
+    <string name="s_replace_settings_title">Replace your settings?</string>
+    <string name="s_replace_layers_title">Replace your layers?</string>
+    <string name="s_replace_settings_count">Settings in this file: %1$d</string>
+    <string name="s_replace_layers_count">Layers in this file: %1$d</string>
+    <string name="s_replace_includes">Includes: %1$s</string>
+    <string name="s_replace_message">They replace the ones you have now.</string>
+    <string name="s_replace">Replace</string>
     <string name="keymap_a11y_inert">Unassigned key</string>
     <string name="keymap_a11y_sym">Symbols</string>
     <string name="keymap_a11y_ctrl">Control</string>

@@ -16,15 +16,22 @@ import java.net.URLEncoder
  * the app, and no request is ever made unless they've explicitly switched the
  * feature on. Local, imported GIFs remain the default and require no network at
  * all — this is strictly an opt-in addition, not a replacement.
+ *
+ * SWITCHED OFF: Google closed the Tenor API to other apps on 30 June 2026 (existing keys stopped working too), so every
+ * request here can only fail. [SERVICE_AVAILABLE] keeps the feature out of Settings, the keyboard and the network until
+ * another provider is chosen; the local GIF library is unaffected.
  */
 object RemoteGif {
+    /** False while there is no service behind the search: hides the settings and makes [enabled] false whatever was saved. */
+    val SERVICE_AVAILABLE: Boolean = false
+
     private val main = Handler(Looper.getMainLooper())
 
     data class Hit(val id: String, val thumbUrl: String, val fullUrl: String)
 
     /** True only when the user has switched online search on AND provided a key. */
     fun enabled(p: SharedPreferences): Boolean =
-        p.getBoolean("gif_online_enabled", false) && SecretPrefs.get(p, "tenor_key").isNotBlank()
+        SERVICE_AVAILABLE && p.getBoolean("gif_online_enabled", false) && SecretPrefs.get(p, "tenor_key").isNotBlank()
 
     fun search(p: SharedPreferences, query: String, onResult: (List<Hit>) -> Unit, onError: (String) -> Unit) {
         val key = SecretPrefs.get(p, "tenor_key").trim()

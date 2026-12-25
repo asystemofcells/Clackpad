@@ -85,8 +85,12 @@ enum FieldInfoBuilder {
 /// made the older `openURL:` a no-op) by selector, never touching `UIApplication.shared`,
 /// which is unavailable to extensions. Returns false when no application object was found.
 /// UNVERIFIED on device; Apple may close this path in any release.
+///
+/// Only Clackpad's own links are opened. App Review guideline 4.4.1 says a keyboard must not launch other apps, so the phone,
+/// mail, maps and calendar chips and an extension's "open link" action, which Android has, copy or explain here instead.
 enum URLOpener {
     static func open(_ url: URL, from responder: UIResponder?) -> Bool {
+        guard url.scheme?.lowercased() == "clackpad" else { return false }
         var r: UIResponder? = responder
         let appClass: AnyClass? = NSClassFromString("UIApplication")
         while let cur = r {

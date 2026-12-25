@@ -372,7 +372,7 @@ flagged items render as `••••••••••` in the keyboard's Clipb
 explicitly tapped to reveal (swiping up still inserts them unrevealed — see
 `keyboard.html`'s `buildClipboard()` comment for why that's intentional, not
 a leak); (3) **expiry** — a new Settings → Privacy → **Clipboard** setting
-(`clip_expiry`: Off / 1 Hour / 24 Hours / 7 Days, default 24 Hours) purges
+(`clip_expiry`: Keep until cleared / 1 Hour / 24 Hours / 7 Days / Off, default 24 Hours) purges
 clip-history entries older than the window, enforced on every
 `clipHistory()` read plus opportunistic sweeps at IME creation and on every
 new capture. The on-disk format changed from a flat joined string list to a
@@ -796,10 +796,9 @@ future Android freeform/desktop-windowing change, could make the two diverge
 laid-out width (`availableWidthPx()`), falling back to DisplayMetrics only
 for the very first build before any layout has happened yet, with a one-shot
 `OnGlobalLayoutListener` correcting the height once the real width is known.
-The overlay-window path (`landParams()`, landscape + `SYSTEM_ALERT_WINDOW`
-permission) and `ShizukuMouseController.setScreen()` deliberately still use
-raw DisplayMetrics — both are keyed to the *physical display*, not this
-window, on purpose (see the code comments at each site).
+`ShizukuMouseController.setScreen()` deliberately still uses raw
+DisplayMetrics — it is keyed to the *physical display*, not this window, on
+purpose (see the code comment there).
 
 1. **Normal portrait**: open the keyboard in a plain full-screen app in
    portrait. Confirm all rows (letters, number row if enabled, trackpad,
@@ -1923,10 +1922,8 @@ For each of the following, confirm **no keyboard fragment remains visible**:
 
 - [ ] Clackpad Config ▸ Floating keyboard toggle and the S/M/L segmented control
       both persist and both drive the keyboard at the next open.
-- [ ] The setup checklist's "Allow display over other apps (optional)" row is
-      **unchanged** and still describes the (unused) overlay permission —
-      floating needs **no permission at all**, so that row must not have been
-      relabelled.
+- [ ] Setup asks for no "display over other apps" permission (removed in 4.2.0);
+      floating needs **no permission at all**.
 - [ ] The Settings **live preview** and the home-screen showcase render normally
       and show **no Float tab** in their tools panel (`PreviewBridge`
       deliberately omits the bridge methods).

@@ -99,6 +99,7 @@ class PredictionBenchKeyboard(private val ctx: Context) : PredictionBenchMetrics
             .putBoolean("inline_calc", false).putBoolean("list_continue", false).putBoolean("auto_indent", false)
             .putBoolean("vernacular_on", false).putBoolean("vernacular_pairs_on", false)
             .putBoolean("ai_predict", false)
+            .putBoolean("microslop", true)   // off by default; the benchmark's recorded settings have it on
             .commit()
     }
 

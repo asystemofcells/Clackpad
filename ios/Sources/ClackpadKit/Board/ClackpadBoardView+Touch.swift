@@ -14,12 +14,20 @@ extension ClackpadBoardView {
     func target(at x: Double, _ y: Double) -> Pointer.Target {
         let p = CGPoint(x: x, y: y)
         if quickPull != nil { return .none }
+        if searching {
+            for r in [searchStripRect, searchResultsRect] where x >= r.left && x < r.right && y >= r.top && y < r.bottom { return .search }
+        }
+        if let r = quickRowRectDU, x >= r.left && x < r.right && y >= r.top && y < r.bottom { return .quick }
         if let r = padRectDU, r.insetBy(dx: -8, dy: -8).contains(p) { return .pad }
         if let r = oneHandRailRect, r.contains(p) { return .rail }
         for (i, k) in numpadCells.enumerated() where k.rect.contains(p) { return .numpad(i) }
         for (i, it) in stripItems.enumerated() where it.rect.contains(p) {
             if case .flash = it.kind { return .none }
             return .strip(i)
+        }
+        if !landscape && !searching {
+            let f = fretTapHit(x, y)
+            if f >= 0 { return .fret(f) }
         }
         if !landscape && y < Double(geo.suggH) { return .none }
         for (i, t) in tiles.enumerated() where cgRect(t.rect).contains(p) { return .tile(i) }
@@ -88,7 +96,12 @@ extension ClackpadBoardView {
         feedGestures(ptr, .down, t)
         if multiActive { ptr.cancelled = true; return }
         switch ptr.target {
-        case .key(let i): keyDown(ptr, i, t)
+        case .key(let i):
+            if !landscape { ptr.flickSeg = fretFlickStart(x, y) }
+            keyDown(ptr, i, t)
+        case .quick: quickDown(ptr, x)
+        case .search: searchDown(ptr, x, y)
+        case .fret(let i): fretPressed = i; emit(.feedback("key")); setNeedsDisplay()
         case .numpad: emit(.feedback("key"))
         case .tile(let i): tileDown(ptr, i)
         case .pad:
@@ -238,6 +251,10 @@ extension ClackpadBoardView {
         case .pad:
             let pv = t.location(in: self)
             handlePad(pad.touchMove(Double(pv.x), Double(pv.y), now: nowMsInt), ptr)
+        case .quick: quickMove(ptr, x, y)
+        case .search: searchMove(ptr, x, y)
+        case .fret:
+            if fretPressed >= 0 && fretTapHit(x, y) != fretPressed { fretPressed = -1; setNeedsDisplay() }
         case .strip(let i):
             if !stripItems[i].rect.insetBy(dx: -20, dy: -30).contains(CGPoint(x: x, y: y)) { pressedStrip = nil; ptr.longWork?.cancel(); setNeedsDisplay() }
         default: break
@@ -349,10 +366,22 @@ extension ClackpadBoardView {
             if case .key(let i) = ptr.target, keys.indices.contains(i), keys[i].role == .shift { shift.up(now: nowMsInt, cancelled: true) }
             if case .key = ptr.target { popup = nil; spaceDrag = nil; if ptr.gliding { fadeTrail() } }
             pressedStrip = nil
+            if case .quick = ptr.target { quickCancel() }
+            if case .search = ptr.target { searchCancel() }
+            if case .fret = ptr.target { fretPressed = -1; setNeedsDisplay() }
             return
         }
         switch ptr.target {
-        case .key(let i): keyUp(ptr, i, x, y)
+        case .quick: quickUp(ptr, x, y)
+        case .search: searchUp(ptr, x, y)
+        case .fret(let i):
+            let was = fretPressed
+            fretPressed = -1
+            setNeedsDisplay()
+            if was == i, fretTapHit(x, y) == i { fretAccept(i) }
+        case .key(let i):
+            if fretFlickFired(ptr, x, y) { popup = nil; spaceDrag = nil; return }
+            keyUp(ptr, i, x, y)
         case .numpad(let i):
             let k = numpadCells[i]
             if k.role == .bksp { emit(.backspace) } else { emit(.char(k.output)) }
@@ -553,7 +582,7 @@ extension ClackpadBoardView {
             case .selectStart: padSelecting = true; emit(.selectStart)
             case .selectDrag(let g, let steps): emit(.selectDrag(granularity: g, direction: steps))
             case .dragEnd: if padSelecting { padSelecting = false; emit(.selectionDragEnd) }
-            case .editRequested: emit(.tokenHeld("pad"))
+            case .editRequested: showEditOverlay()
             case .feedback(let f): emit(.feedback(f))
             case .bloom(let on):
                 padEngaged = on && cfg.padBloom != "off" && !reduceMotion

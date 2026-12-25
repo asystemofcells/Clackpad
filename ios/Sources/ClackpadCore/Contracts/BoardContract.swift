@@ -71,6 +71,11 @@ public struct BoardState: Equatable, Sendable {
     /// Strip search/jot band ("", "jot", "define", "gif", "emoji").
     public var queryMode = ""
     public var queryText = ""
+    /// Text shown in the query strip while `queryText` is empty (defaults to `SearchModeMath.placeholder`).
+    public var queryPlaceholder = ""
+    /// The results row shown where the function row normally is, while `queryMode` is non-empty. A tap on
+    /// result `i` sends `.token("search:pick:<i>")`, the ✕ sends `.token("search:close")`.
+    public var queryResults: [String] = []
     public var vernacularPaused = false
     public var secondLanguage = "off"
     public var macroRecording = false

@@ -43,6 +43,18 @@ public final class KeyboardController {
     var smartDismissed = ""
     var proofreadWouldChange = false
     var flashedUnsupported: Set<String> = []
+    // Strip search (query mode): see KeyboardController+Search.swift.
+    var search: KeyboardSearchSession?
+    var searchCallback: KeyboardSearchCallback?
+    var searchGen = 0
+    /// The tools tab that was open when a tab-owned search began (HorizKeebService.toolsTabBeforeSearch).
+    var toolsTabBeforeSearch: String?
+    /// Bumped whenever the tools panel opens or closes, so a search tap can tell its callback moved the panel.
+    var toolsEpoch = 0
+    var jot: JotSearchMachine?
+    var jotLast: (noteId: String, restoreText: String?)?
+    var jotDismiss: DispatchWorkItem?
+    lazy var defineLookup = DefineLookup(resources: resources)
     private var observers: [NSObjectProtocol] = []
     private var darwinObserving = false
     let bg = DispatchQueue(label: "com.asoc.clackpad.engine", qos: .userInitiated)
@@ -122,6 +134,7 @@ public final class KeyboardController {
     public func viewWillDisappear() {
         pasteboard.stop()
         battery.stop()
+        endSearch()
         closeTools()
         RecoveryBuffer.shared.captureFieldLeave()
         bg.async { [engine] in engine.flushAndSave() }
@@ -171,7 +184,7 @@ public final class KeyboardController {
 
     /// Memory warning: Android onTrimMemory. Drop everything that is rebuilt on demand.
     public func didReceiveMemoryWarning() {
-        if !rootView.toolsVisible { toolsPanel = nil; rootView.dropTools() }
+        if !rootView.toolsVisible, search == nil { toolsPanel = nil; rootView.dropTools() }
         sounds.releaseAll()
         speech.stop()
         bg.async { [engine] in engine.flushAndSave() }
@@ -180,7 +193,9 @@ public final class KeyboardController {
     func updateHeight() {
         guard let vc = viewController else { return }
         let width = vc.view.bounds.width > 0 ? vc.view.bounds.width : (vc.view.window?.bounds.width ?? 0)
-        let screen = vc.view.window?.bounds.size ?? vc.view.bounds.size
+        // The screen, not `window.bounds`: an extension's window can be just the keyboard, which is wider than it is tall
+        // and would read as landscape on an upright phone.
+        let screen = (vc.view.window?.windowScene?.screen ?? UIScreen.main).bounds.size
         rootView.updateHeight(width: width, screen: screen)
     }
 
@@ -190,6 +205,7 @@ public final class KeyboardController {
         guard let vc = viewController else { return }
         let proxy = vc.textDocumentProxy
         let f = FieldInfoBuilder.make(proxy)
+        endSearch()   // a query belongs to the field it was started in (a half-typed jot is filed first)
         RecoveryBuffer.shared.captureFieldLeave()
         RecoveryBuffer.shared.refresh(prefs: prefs)
         RecoveryBuffer.shared.setScope("", isPrivate: f.isPrivate)
@@ -291,8 +307,8 @@ public final class KeyboardController {
         let f = state.field
         if !f.isPrivate {
             if let m = smartMatch, prefs.bool("smart_chips", true), m.text != smartDismissed {
-                chips.append(m.label)
-                if m.type == "phone" || m.type == "email" { chips.append("Copy") }
+                // Copying is all a keyboard may do with it: see URLOpener.
+                if hasFullAccess, let c = SmartActionLinks.copyChip(type: m.type) { chips.append(c) }
             }
             if prefs.bool("ai_complete", false), ProStatus.isUnlocked(prefs), AIService.shared.isSupported(prefs: prefs) {
                 let t = editor.before(500).trimmingCharacters(in: .whitespacesAndNewlines)

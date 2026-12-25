@@ -83,17 +83,11 @@ enum Adapters {
         return Suite(tagline: root["tagline"] as? String, fetched: root["fetched"] as? String, groups: groups, apps: apps)
     }
 
-    /// Licences: assets/licences/ holds one text file per licence (LicencesActivity reads the
-    /// same folder through LicenceCatalog). Listed straight from the bundled folder.
+    /// Licences: the components this app really ships (`LicenceCatalog.ios`), each with its full text.
     struct Licence: Identifiable, Hashable { let id: String, title: String, path: String }
     static func licences() -> [Licence] {
-        let dir = Resources.shared.url("licences")
-        let files = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
-        return files.filter { !$0.hasPrefix(".") }.sorted().map { f in
-            let base = (f as NSString).deletingPathExtension
-            let title = base.replacingOccurrences(of: "_", with: " ").replacingOccurrences(of: "-", with: " ")
-            return Licence(id: f, title: title.prefix(1).uppercased() + title.dropFirst(), path: "licences/" + f)
-        }
+        LicenceCatalog.ios.filter { Resources.shared.exists($0.textAsset) }
+            .map { Licence(id: $0.id, title: "\($0.name) (\($0.tag))", path: $0.textAsset) }
     }
 
     /// Save dictation as a note (NoteStore.shared, Markdown files in AppGroup/notes).

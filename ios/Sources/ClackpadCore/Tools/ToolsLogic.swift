@@ -165,8 +165,8 @@ public enum VoicePrefs {
 
 /// The in-panel search keyboard used by tabs that search (Clipboard, Emoji, GIFs, Stickers,
 /// Dictionary, Macro names, sticker text). Android hands the query to the real board
-/// (`openKeyboardSearch`); `ToolsHost` has no such call on iOS yet, so tabs draw this compact
-/// key grid instead (the pre-round-7 Android design). Rows are pure data.
+/// (`openKeyboardSearch`) and so does iOS now (`ToolsHost.openKeyboardSearch`); this compact key grid is
+/// only the fallback a tab draws when the host has no board to search on. Rows are pure data.
 public enum MiniKeyboard {
     public static let letters: [[String]] = [
         ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],

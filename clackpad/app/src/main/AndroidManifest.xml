@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Full-height landscape side strips are drawn as overlay windows -->
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Haptic feedback on keypress -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Voice typing / dictation (only used when the user taps the mic; prefers
@@ -43,9 +41,6 @@
     <!-- Keyboard-and-mouse devices (desktop-mode windows, Chromebook-class) have no
          touchscreen; without this Play filters the app off them. Phones unaffected. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
-
-    <!-- Phase 2: Shizuku pointer injection needs this -->
-    <!-- <uses-permission android:name="android.permission.INJECT_EVENTS" /> -->
 
     <application
         android:name=".ClackpadApp"

@@ -281,7 +281,7 @@ public enum SettingsSchema {
     ]
 
     static let keys: [SettingSpec] = [
-        SettingSpec("key_h", key: "key_h", .keys, group: nil, "Key Height", .floatSlider(1.2, min: 0.8, max: 1.5, step: 0.05),
+        SettingSpec("key_h", key: "key_h", .keys, group: nil, "Key Height", .floatSlider(1.2, min: 0.6, max: 2.0, step: 0.05),
                     synonyms: "size tall rows bigger keys"),
         SettingSpec("row_gap", key: "row_gap", .keys, group: nil, "Row Spacing", .intSlider(8, min: 0, max: 60, step: 1, unit: nil),
                     visibleWhen: .stringIs("key_style", noFretStyles, def: "soft")),
@@ -466,7 +466,7 @@ public enum SettingsSchema {
                     synonyms: "stickers background image leather carbon marble customise", pro: .customColour),
         SettingSpec("chinImage", key: nil, .appearance, group: "Bottom Chin", "Use a custom image…", .custom("chinImage"),
                     pro: .pro("Your own chin image")),
-        SettingSpec("chin_h", key: "chin_h", .appearance, group: "Bottom Chin", "Chin height", .intSlider(64, min: 36, max: 120, step: 1, unit: nil)),
+        SettingSpec("chin_h", key: "chin_h", .appearance, group: "Bottom Chin", "Chin height", .intSlider(BoardConfig.defaultChinH, min: 24, max: 200, step: 1, unit: nil)),
         SettingSpec("chin_mode", key: "chin_mode", .appearance, group: "Chin Display", "Chin Display", .choice("off", [
             .init("off", "Off"), .init("text", "Text"), .init("marquee", "Marquee"), .init("clock", "Clock"),
             .init("word", "Word"), .init("meter", "Meter"), .init("eq", "EQ")], customColour: false),
@@ -624,13 +624,15 @@ public enum SettingsSchema {
                     synonyms: "audio click typewriter sound effects volume custom wav thock clack"),
     ]
 
+    static let whyNoGifService = "Google closed the Tenor API on 30 June 2026 (TenorSearch.serviceAvailable)."
+
     static let gifs: [SettingSpec] = [
         SettingSpec("myGifs", key: nil, .gifs, group: "My GIFs", "My GIFs", .custom("gifLibrary"), synonyms: "animations import clips media"),
         SettingSpec("myStickers", key: nil, .gifs, group: "My Stickers", "My Stickers", .custom("stickerLibrary"), synonyms: "stickers images import custom stamps"),
         SettingSpec("tenor_key", key: "tenor_key", .gifs, group: "Search GIFs Online", "Tenor API key", .custom("secretField"),
-                    synonyms: "tenor internet web online search gif api key"),
+                    synonyms: "tenor internet web online search gif api key", availability: .hidden(whyNoGifService)),
         SettingSpec("gif_online_enabled", key: "gif_online_enabled", .gifs, group: "Search GIFs Online", "Search GIFs online", .toggle(false),
-                    availability: .needsFullAccess("Online search needs Full Access (network) in the keyboard.")),
+                    availability: .hidden(whyNoGifService)),
     ]
 
     static let ai: [SettingSpec] = [

@@ -1059,7 +1059,7 @@ class PwGenTabView(
     private fun copyToClipboard(text: String) {
         if (text.isEmpty()) return
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-        cm.setPrimaryClip(ClipData.newPlainText("password", text))
+        cm.setPrimaryClip(ClipSensitivity.mark(ClipData.newPlainText("password", text)))
     }
 }
 

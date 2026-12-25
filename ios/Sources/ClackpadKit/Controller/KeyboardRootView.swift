@@ -53,7 +53,7 @@ public final class KeyboardRootView: UIView {
     }
 
     /// Recompute the height for a width / orientation (viewWillAppear, rotation, prefs change).
-    /// `screen` is the containing window's size (UIScreen-free, works in split view / Stage Manager).
+    /// `screen` is the whole screen's size (a keyboard spans it, in split view and Stage Manager too).
     public func updateHeight(width: CGFloat, screen: CGSize) {
         guard width > 0 else { return }
         let landscape = screen.width > screen.height

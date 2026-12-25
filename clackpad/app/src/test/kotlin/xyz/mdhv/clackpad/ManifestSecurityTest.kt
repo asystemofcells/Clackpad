@@ -95,11 +95,19 @@ class ManifestSecurityTest {
             .map { (doc.getElementsByTagName("uses-permission").item(it) as Element).attr("name") }.toSet()
         assertEquals(
             setOf(
-                "android.permission.SYSTEM_ALERT_WINDOW", "android.permission.VIBRATE", "android.permission.RECORD_AUDIO",
+                "android.permission.VIBRATE", "android.permission.RECORD_AUDIO",
                 "android.permission.POST_NOTIFICATIONS", "android.permission.INTERNET",
             ),
             perms,
         )
+    }
+
+    @Test fun `no overlay window is used, so no overlay permission is asked for`() {
+        val src = File("src/main/kotlin/xyz/mdhv/clackpad").walkTopDown().filter { it.extension == "kt" }
+        for (f in src) {
+            val t = f.readText()
+            assertFalse("${f.name} asks for or uses display-over-other-apps", Regex("""canDrawOverlays|ACTION_MANAGE_OVERLAY_PERMISSION|[.]TYPE_APPLICATION_OVERLAY""").containsMatchIn(t))
+        }
     }
 
     @Test fun `queries stays narrow`() {

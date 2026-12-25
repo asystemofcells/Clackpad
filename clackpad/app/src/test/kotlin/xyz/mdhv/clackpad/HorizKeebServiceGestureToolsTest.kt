@@ -46,7 +46,7 @@ class HorizKeebServiceGestureToolsTest {
      *  [HorizKeebService.ensureToolsPanel] does (host + registration), minus
      *  the container reparenting this test has no need of, so
      *  [HorizKeebService.handleNativeToolsToken] has a real panel to open
-     *  instead of falling into [HorizKeebService.nativeComingSoon]. */
+     *  instead of its "isn't available" toast. */
     private fun installToolsPanel(service: HorizKeebService): NativeToolsPanel {
         ToolsTabs.registerAll()
         val toolsHost = getPrivateField(service, "toolsHost") as ToolsHost
@@ -68,5 +68,22 @@ class HorizKeebServiceGestureToolsTest {
             View.VISIBLE,
             panel.visibility,
         )
+    }
+
+    private fun tapToken(service: HorizKeebService, token: String) {
+        val m = HorizKeebService::class.java.getDeclaredMethod("handleNativeToolsToken", String::class.java)
+        m.isAccessible = true
+        m.invoke(service, token)
+    }
+
+    @Test
+    fun `both arrows of the landscape mode switcher open a tab`() {
+        for ((token, tab) in listOf("landport_mode_next" to ToolsTabEmoji.ID, "landport_mode_prev" to ToolsTabGif.ID)) {
+            val service = newService()
+            val panel = installToolsPanel(service)
+            tapToken(service, token)
+            assertEquals("$token must open the panel", View.VISIBLE, panel.visibility)
+            assertEquals(tab, panel.currentTab)
+        }
     }
 }

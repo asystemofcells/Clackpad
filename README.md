@@ -1,12 +1,12 @@
 # Clackpad
 
 > **Constellation** · `state: active` · public · [registry: `Personal-Tracker/CONSTELLATION.md`](https://github.com/mbaliga/Personal-Tracker/blob/main/CONSTELLATION.md)
-> "Clackpad": tactile split-QWERTY Android IME (WebView + Kotlin), trackpad + on-device ML + haptics. Package `xyz.mdhv.clackpad`. **Own design language (unique landing screen), no Hyle dependency.**
+> "Clackpad": tactile ortholinear Android IME (native Kotlin views), trackpad + on-device ML + haptics. Package `xyz.mdhv.clackpad`. **Own design language (unique landing screen), no Hyle dependency.**
 
-A tactile, physical-style split QWERTY keyboard for Android: metallic keycaps,
+A tactile, physical-style ortholinear keyboard for Android: metallic keycaps,
 a signature prediction "fret" strip, an optional joystick and an optical
-trackpad/trackball, implemented as an Android `InputMethodService` backed by a
-WebView.
+trackpad/trackball, implemented as an Android `InputMethodService` drawn by native
+views.
 
 The Android IME app lives in [`clackpad/`](clackpad/), see its
 [README](clackpad/README.md) for architecture and build instructions.
@@ -21,7 +21,7 @@ The Android IME app lives in [`clackpad/`](clackpad/), see its
 - [`docs/widgets.md`](docs/widgets.md) — the five home-screen widgets: sizes,
   data, refresh, taps, privacy, and what only a device can verify.
 - [`docs/PORTING_PLAN.md`](docs/PORTING_PLAN.md) — multi-platform porting plan
-  (a plan only, nothing built): iOS keyboard extension, desktop, Ubuntu Touch, macOS, Windows.
+  (the original plan; iOS and Ubuntu Touch exist since): iOS keyboard extension, desktop, Ubuntu Touch, macOS, Windows.
 
 ## Extensions
 
@@ -50,24 +50,11 @@ with an exported profile, and how it's published
 (`.github/workflows/deploy-studio.yml` + `scripts/build_studio.mjs`) —
 including the still-open question of which public domain serves it.
 
-## Store flavors: `play` + `foss`
+## Store builds
 
-The app builds as two product flavors, same `applicationId`
-(`com.clackpad.ime`), same source everywhere except three files:
-
-- **`play`** — today's app: Play Billing (Clackpad Pro) + ML Kit GenAI/Smart
-  Reply/Digital Ink. Build with `./gradlew assemblePlayDebug` /
-  `bundlePlayRelease`.
-- **`foss`** — for F-Droid and other non-Play stores. No Play Billing, no ML
-  Kit (all Google-proprietary/Play-tied deps dropped from the dependency
-  graph, along with the `com.android.vending.BILLING` manifest permission).
-  Everything else — typing, trackpad, glide, Your Vernacular, BYO-AI, the
-  downloadable local model (MediaPipe) — is identical. Build with
-  `./gradlew assembleFossDebug`.
-
-See [`docs/ARCHITECTURE_NOTES.md` §15](docs/ARCHITECTURE_NOTES.md) for the
-full dependency-by-dependency verdict table and what's honestly *not*
-independently audited for F-Droid inclusion yet.
+One Android variant is built today, with Play Billing (Clackpad Pro) and ML Kit. A second one for F-Droid without either is a
+design only: [`docs/ARCHITECTURE_NOTES.md` §15](docs/ARCHITECTURE_NOTES.md). The iPhone and iPad app is in [`ios/`](ios/), the
+Ubuntu Touch keyboard in [`ubuntu-touch/`](ubuntu-touch/).
 
 ## JS logic tests (headless, no device needed)
 

@@ -100,11 +100,9 @@ fun interface ToolsTabFactory {
  * THIS CLASS DOES NOT KNOW WHAT ANY TAB DOES. Tabs are pluggable: a later
  * wave calls [registerTab] once per tab id with a [ToolsTabFactory], and
  * this panel instantiates + swaps the current tab's view on [open] / a nav
- * tap. An id with no registered factory renders the exact `.cpclip-empty`
- * placeholder text `keyboard.html` shows for a not-yet-built tab: "Coming
- * to the native keyboard soon" — i.e. this class is *also* the thing that
- * makes `HorizKeebService.nativeComingSoon()` obsolete, one tab at a time,
- * as later waves call [registerTab].
+ * tap. An id with no registered factory (in practice: an extension tab that
+ * is gone or failed to build) renders a centred "isn't available" message in
+ * keyboard.html's `.cpclip-empty` style.
  *
  * GEOMETRY: [setGeometry] pushes the same `kbw`/`kbh`/`scale` triple every
  * other native surface uses ([PortraitLayout.KBW]=1637 design-unit width,
@@ -678,13 +676,13 @@ class NativeToolsPanel(
         currentTabId = id
         currentTabView?.let { removeView(it) }
         val factory = registry[id]
-        // An extension's tab is optional: a throw while finding or building it leaves the "coming soon" placeholder, not a dead keyboard.
+        // An extension's tab is optional: a throw while finding or building it leaves the plain "isn't available" message, not a dead keyboard.
         val extView: View? = if (factory == null && id.startsWith(ExtensionRegistry.NAV_PREFIX))
             Containment.guard(Containment.Feature.EXTENSION_TAB, null as View?) {
                 ExtensionRegistry.tab(id)?.let { ExtensionToolsTabView(context, host, TabEnv(), it) }
             } else null
         val view = (extView ?: factory?.create(context, host, TabEnv()))
-            ?: emptyMessageView("Coming to the native keyboard soon")
+            ?: emptyMessageView("This tab isn't available")
         currentTabView = view
         // drawChild clips each child itself; only a bleeding tab needs the
         // framework's own clip-to-bounds off.
