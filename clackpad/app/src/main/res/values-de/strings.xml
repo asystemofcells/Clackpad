@@ -741,6 +741,7 @@
     <string name="ext_msg_failed">Das hat nicht geklappt</string>
     <string name="ext_msg_private">In Passwort- und privaten Feldern aus</string>
     <string name="ext_msg_nothing">Nichts zum Senden getippt</string>
+    <string name="ext_msg_select_first">Zuerst Text auswählen</string>
     <string name="ext_msg_no_folder">Wähle einen Ordner in den Optionen der Erweiterung</string>
     <string name="ext_msg_refused">Für diese Erweiterung nicht erlaubt</string>
     <string name="ext_msg_unavailable">Diese Erweiterung ist nicht verfügbar</string>

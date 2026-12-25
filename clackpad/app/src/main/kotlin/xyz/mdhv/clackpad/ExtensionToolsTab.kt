@@ -154,6 +154,7 @@ class ExtensionToolsTabView(
     private fun refusalText(w: ExtRefusal): Int = when (w) {
         ExtRefusal.PRIVATE_FIELD -> R.string.ext_msg_private
         ExtRefusal.NOTHING_TYPED -> R.string.ext_msg_nothing
+        ExtRefusal.NOTHING_SELECTED -> R.string.ext_msg_select_first
         ExtRefusal.NO_FOLDER -> R.string.ext_msg_no_folder
         else -> R.string.ext_msg_refused
     }

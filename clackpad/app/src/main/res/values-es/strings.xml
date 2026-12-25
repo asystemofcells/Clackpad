@@ -741,6 +741,7 @@
     <string name="ext_msg_failed">No se pudo hacer</string>
     <string name="ext_msg_private">Desactivado en campos privados y de contraseña</string>
     <string name="ext_msg_nothing">No hay nada escrito para enviar</string>
+    <string name="ext_msg_select_first">Primero selecciona un texto</string>
     <string name="ext_msg_no_folder">Elige una carpeta en las opciones de la extensión</string>
     <string name="ext_msg_refused">No permitido para esta extensión</string>
     <string name="ext_msg_unavailable">Esta extensión no está disponible</string>

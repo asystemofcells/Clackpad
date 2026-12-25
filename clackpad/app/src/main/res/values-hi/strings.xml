@@ -741,6 +741,7 @@
     <string name="ext_msg_failed">यह नहीं हो सका</string>
     <string name="ext_msg_private">पासवर्ड और निजी फ़ील्ड में बंद</string>
     <string name="ext_msg_nothing">भेजने के लिए कुछ टाइप नहीं है</string>
+    <string name="ext_msg_select_first">पहले कुछ टेक्स्ट चुनें</string>
     <string name="ext_msg_no_folder">एक्सटेंशन विकल्पों में फ़ोल्डर चुनें</string>
     <string name="ext_msg_refused">इस एक्सटेंशन के लिए अनुमति नहीं</string>
     <string name="ext_msg_unavailable">यह एक्सटेंशन उपलब्ध नहीं है</string>

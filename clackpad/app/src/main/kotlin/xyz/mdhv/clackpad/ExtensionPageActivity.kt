@@ -18,6 +18,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import android.widget.Toast
 import java.util.concurrent.Executors
 
@@ -106,7 +107,11 @@ class ExtensionPageActivity : Activity() {
                 }
             }
         }, "__cpNative")
-        setContentView(w)
+        // Edge-to-edge is mandatory from targetSdk 36 (SystemBarInsets.kt). The frame takes the padding because a WebView ignores
+        // its own; includeIme keeps a field at the bottom of a page above the keyboard.
+        val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK); addView(w) }
+        setContentView(frame)
+        frame.padForSystemBars(includeIme = true)
         w.loadUrl(ExtensionPageSandbox.urlFor(id, page))
     }
 

@@ -238,7 +238,7 @@ Common keys: `id` (unique, `[a-z][A-Za-z0-9_-]{0,31}`), `type`, optional `label`
 - **Option templates**: a `text` option with `"template": true` holds a small template (only `{{title}}`, `{{date}}`, `{{time}}`, `{{datetime}}`, `{{param.x}}`) that is expanded one level wherever `{{config.key}}` uses it, so the user can choose a file-name pattern. It can never reach typed text, the clipboard or other options; invalid values are refused when saved.
 - A long file name keeps its extension, and `[ ] # ^` are replaced like other reserved characters (a vault's links cannot contain them). `{{title}}` also falls back to the first line of the clipboard when only `{{clipboard}}` is used.
 
-A template that uses a variable without the matching permission is **rejected at install**. If the text is empty (`{{typed}}` with nothing typed) the action refuses rather than sending a blank note.
+A template that uses a variable without the matching permission is **rejected at install**. If the text is empty (`{{typed}}` with nothing typed) the action refuses rather than sending a blank note. An action that uses `{{selection}}` and not `{{typed}}` refuses when nothing is selected, and an `insertText` whose result is empty types nothing. Text typed by `insertText` replaces the selection; `{{selection}}` and `{{typed}}` are trimmed, and the trimmed spaces are put back around the result.
 
 ### Escaping rules
 

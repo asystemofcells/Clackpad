@@ -891,6 +891,7 @@
     <string name="ext_msg_failed">Could not do that</string>
     <string name="ext_msg_private">Off in password and private fields</string>
     <string name="ext_msg_nothing">Nothing typed to send</string>
+    <string name="ext_msg_select_first">Select some text first</string>
     <string name="ext_msg_no_folder">Choose a folder in the extension options</string>
     <string name="ext_msg_refused">Not allowed for this extension</string>
     <string name="ext_msg_unavailable">This extension is not available</string>
