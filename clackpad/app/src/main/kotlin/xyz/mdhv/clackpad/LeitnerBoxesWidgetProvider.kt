@@ -90,7 +90,9 @@ class LeitnerBoxesWidgetProvider : ClackpadWidgetBase<List<Wordbook.Entry>>() {
                 for (box in 1..s.topBox.coerceAtMost(BOX_IDS.size)) {
                     val ids = BOX_IDS[box - 1]
                     val count = s.boxCounts[box - 1]
-                    rv.setTextViewText(ids.label, ClackpadWidgets.join(context, context.getString(R.string.widget_box_n, box), interval(context, box)))
+                    // "Box 5 · every 60 days" has no room at a large font; the box's number stays whole.
+                    val name = context.getString(R.string.widget_box_n, box)
+                    rv.setTextViewText(ids.label, if (ClackpadWidgets.largeText(context)) name else ClackpadWidgets.join(context, name, interval(context, box)))
                     rv.setProgressBar(ids.bar, s.total, count, false)
                     rv.setContentDescription(ids.bar, context.resources.getQuantityString(R.plurals.widget_cd_box, s.total, box, count, s.total))
                     rv.setTextViewText(ids.count, count.toString())

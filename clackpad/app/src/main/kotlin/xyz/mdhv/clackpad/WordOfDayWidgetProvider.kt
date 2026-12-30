@@ -73,6 +73,7 @@ class WordOfDayWidgetProvider : ClackpadWidgetBase<WordCard?>() {
             // Two lines and one, or three on its own: what a two-row widget has
             // room for above the buttons, so no line is cut through.
             rv.setInt(R.id.widget_sub, "setMaxLines", if (second == null) 3 else 2)
+            rv.setInt(R.id.widget_sub2, "setMaxLines", 1)
             val related = when {
                 card.also.isNotEmpty() -> context.getString(R.string.widget_also, card.also.joinToString(", "))
                 card.opposite.isNotEmpty() -> context.getString(R.string.widget_opposite, card.opposite.joinToString(", "))

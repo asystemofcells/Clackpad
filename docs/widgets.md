@@ -117,7 +117,7 @@ attributes changed so it resizes (`updatePeriodMillis` 0, a loading `initialLayo
 
   | Widgets | Medium from | Large from | Why |
   |---|---|---|---|
-  | cards | 120 × 114 | 200 × 218 | three lines of meaning and the date; header, senses, related words and two buttons |
+  | cards | 120 × 117 | 200 × 218 | three lines of meaning and the date; header, senses, related words and two buttons |
   | Due Cards | 200 × 130 | 200 × 196 | a row's word next to "due · Box 2"; medium has the "as of" footer |
   | Leitner Boxes | 240 × 120 | 260 × 190 | five ~42dp columns ("Box 5", a 3-digit count); "Box 5 · every 30 days" |
   | Look Up | 240 × 136 | 240 × 200 | three pads with "Wordbook" whole up to ~1.15x, smaller above that; rows that can grow |

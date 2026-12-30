@@ -98,17 +98,19 @@ class DueDeckWidgetProvider : ClackpadWidgetBase<DueDeckWidgetProvider.Deck>() {
 
     private fun small(context: Context, rv: RemoteViews, s: DeckSummary, now: Long) {
         rv.setTextViewText(R.id.deck_value, s.dueCount.toString())
+        val largeText = ClackpadWidgets.largeText(context)
+        val dueNow = context.getString(if (largeText) R.string.widget_deck_state_due else R.string.widget_deck_due_now)
         when {
             s.total == 0 -> {
                 rv.setTextViewText(R.id.deck_unit, context.getString(R.string.widget_deck_cards))
                 rv.setTextViewText(R.id.deck_caption, context.getString(R.string.widget_deck_empty_title))
             }
             s.dueCount > 0 -> {
-                rv.setTextViewText(R.id.deck_unit, context.getString(R.string.widget_deck_due_now))
-                rv.setTextViewText(R.id.deck_caption, context.getString(R.string.widget_deck_tap_review))
+                rv.setTextViewText(R.id.deck_unit, dueNow)
+                rv.setTextViewText(R.id.deck_caption, context.getString(if (largeText) R.string.widget_action_review else R.string.widget_deck_tap_review))
             }
             else -> {
-                rv.setTextViewText(R.id.deck_unit, context.getString(R.string.widget_deck_due_now))
+                rv.setTextViewText(R.id.deck_unit, dueNow)
                 rv.setTextViewText(R.id.deck_caption, nextText(context, s, now))
             }
         }
@@ -116,7 +118,11 @@ class DueDeckWidgetProvider : ClackpadWidgetBase<DueDeckWidgetProvider.Deck>() {
 
     private fun nextText(context: Context, s: DeckSummary, now: Long): String {
         val next = s.nextDueAt ?: return context.getString(R.string.widget_deck_nothing_due)
-        val label = ClackpadWidgets.dueLabel(context, WidgetTime.dueLabel(now, next, ZoneId.systemDefault()), next)
+        val zone = ZoneId.systemDefault()
+        var due = WidgetTime.dueLabel(now, next, zone)
+        // "Next: tomorrow" is wider than two columns at a large font; "Next: Thu" says the same.
+        if (due is DueLabel.Tomorrow && ClackpadWidgets.largeText(context)) due = DueLabel.ThisWeek(WidgetTime.date(next, zone).dayOfWeek)
+        val label = ClackpadWidgets.dueLabel(context, due, next)
         return context.getString(R.string.widget_deck_next, label)
     }
 

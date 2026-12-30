@@ -76,11 +76,11 @@ object WidgetSizing {
     //  - PADS: three pads of ~63 dp of text each, so "Wordbook" (~54 dp at
     //    12sp) fits up to about 1.15x and shrinks to fit above that.
     //  - CARD medium: the word, three lines of its meaning and the date
-    //    (~114 dp); large: a header, the word, three or four lines of senses, the
+    //    (~117 dp); large: a header, the word, three or four lines of senses, the
     //    related words and two buttons (~218 dp).
     //  - LIST and PROGRESS small stack a number, a caption (a bar) and the
     //    widget's name, about 96 dp.
-    val CARD = WidgetBreakpoints(mediumW = 120f, mediumH = 114f, largeW = 200f, largeH = 218f)
+    val CARD = WidgetBreakpoints(mediumW = 120f, mediumH = 117f, largeW = 200f, largeH = 218f)
     val LIST = WidgetBreakpoints(mediumW = 200f, mediumH = 130f, largeW = 200f, largeH = 196f, smallH = 96f)
     val PROGRESS = WidgetBreakpoints(mediumW = 240f, mediumH = 120f, largeW = 260f, largeH = 190f, smallH = 96f)
     val PADS = WidgetBreakpoints(mediumW = 240f, mediumH = 136f, largeW = 240f, largeH = 200f, smallH = MIN, rowW = 190f)
