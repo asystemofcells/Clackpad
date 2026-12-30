@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  card template, medium (about 4x2). The original Clackpad widget layout, kept
-  under its old name: label + meta row, the headword, two lines of body text.
-  Shared by ClackpadWidgetProvider (review face / word-of-the-day face) and
-  WordOfDayWidgetProvider; the providers only swap text. RemoteViews-safe views
-  only (LinearLayout + TextView).
+  card template, medium (2x2, or wider and short). The original Clackpad widget
+  layout, kept under its old name: the headword, up to three lines of body text,
+  then the date or the due count. No label: two columns have no room for one
+  beside the date. Shared by ClackpadWidgetProvider (review face /
+  word-of-the-day face) and WordOfDayWidgetProvider; the providers only swap
+  text. RemoteViews-safe views only (LinearLayout + TextView).
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
@@ -13,39 +14,26 @@
     android:layout_height="match_parent"
     android:orientation="vertical">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <TextView
-            android:id="@+id/widget_label"
-            style="@style/ClackpadWidget.Label"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1" />
-
-        <TextView
-            android:id="@+id/widget_meta"
-            style="@style/ClackpadWidget.Meta"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp" />
-    </LinearLayout>
-
     <TextView
         android:id="@+id/widget_word"
-        style="@style/ClackpadWidget.Headword"
+        style="@style/ClackpadWidget.Headword.Fit"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp" />
+        android:layout_height="wrap_content" />
 
     <TextView
         android:id="@+id/widget_sub"
         style="@style/ClackpadWidget.Body"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:maxLines="2" />
+        android:layout_marginTop="2dp"
+        android:maxLines="3" />
+
+    <TextView
+        android:id="@+id/widget_meta"
+        style="@style/ClackpadWidget.Meta"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:maxLines="2"
+        android:singleLine="false" />
 </LinearLayout>

@@ -59,7 +59,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:maxLines="2"
+            android:maxLines="1"
             android:visibility="gone" />
 
         <TextView
@@ -68,8 +68,6 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:maxLines="2"
-            android:singleLine="false"
             android:visibility="gone" />
     </LinearLayout>
 
@@ -87,6 +85,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:autoSizeMaxTextSize="14sp"
             android:textSize="14sp" />
 
         <TextView
@@ -96,6 +95,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:layout_weight="1"
+            android:autoSizeMaxTextSize="14sp"
             android:textSize="14sp" />
     </LinearLayout>
 </LinearLayout>

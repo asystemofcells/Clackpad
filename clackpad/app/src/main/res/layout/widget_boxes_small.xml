@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- progress template, small (about 2x1): the top box against the whole
-     Wordbook, as words and a bar, one tap target. -->
+     Wordbook, as words and a bar, over the widget's name; one tap target. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     style="@style/ClackpadWidget.Root"
@@ -8,12 +8,6 @@
     android:layout_height="match_parent"
     android:gravity="center_vertical"
     android:orientation="vertical">
-
-    <TextView
-        android:id="@+id/widget_label"
-        style="@style/ClackpadWidget.Label"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content" />
 
     <LinearLayout
         android:id="@+id/boxes_content"
@@ -26,7 +20,6 @@
             style="@style/ClackpadWidget.Headword"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
             android:textSize="18sp" />
 
         <TextView
@@ -50,7 +43,13 @@
         style="@style/ClackpadWidget.Body"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
         android:maxLines="3"
         android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/widget_label"
+        style="@style/ClackpadWidget.Label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp" />
 </LinearLayout>

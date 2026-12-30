@@ -1,7 +1,6 @@
 package xyz.mdhv.clackpad
 
 import android.content.Context
-import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 
@@ -9,9 +8,9 @@ import android.widget.RemoteViews
  * "Word of the Day" (card template): today's word from WordOfDay.pick, always,
  * whether or not a flashcard is due (the original widget swaps to Review then).
  *
- *  - small: label + headword
- *  - medium: + the date it belongs to + its first sense
- *  - large: + a second sense, the "also" words, and Look up / Word graph buttons
+ *  - row and small: headword + "Today's word"
+ *  - medium: headword + its first sense + the date it belongs to
+ *  - large: + the label, a second sense, the "also" words, and Look up / Word graph buttons
  *
  * Dictionary content only: nothing personal, nothing typed. The date printed
  * on medium and large is the "as of" for this card: if the midnight redraw
@@ -28,6 +27,7 @@ class WordOfDayWidgetProvider : ClackpadWidgetBase<WordCard?>() {
 
     companion object {
         fun cardLayout(size: WidgetSize): Int = when (size) {
+            WidgetSize.ROW -> R.layout.widget_row
             WidgetSize.SMALL -> R.layout.widget_card_small
             WidgetSize.MEDIUM -> R.layout.widget_clackpad
             WidgetSize.LARGE -> R.layout.widget_card_large
@@ -38,14 +38,18 @@ class WordOfDayWidgetProvider : ClackpadWidgetBase<WordCard?>() {
          *  widget's word-of-the-day face. */
         fun wordCard(context: Context, widgetId: Int, size: WidgetSize, card: WordCard?, now: Long): RemoteViews {
             val rv = RemoteViews(context.packageName, cardLayout(size))
-            rv.setTextViewText(R.id.widget_label, context.getString(R.string.widget_label_wotd))
+            // Medium is as narrow as two columns and has no label: the word, its
+            // meaning and the date say what it is.
+            if (size != WidgetSize.MEDIUM) {
+                val label = if (ClackpadWidgets.largeText(context)) R.string.widget_label_wotd_short else R.string.widget_label_wotd
+                rv.setTextViewText(R.id.widget_label, context.getString(label))
+            }
+            val wordOnly = size == WidgetSize.ROW || size == WidgetSize.SMALL
             if (card == null) {
-                if (size == WidgetSize.SMALL) {
-                    // Small has no body line, so the headword slot itself says
-                    // what went wrong ("WORD OF THE DAY / Not loaded"), at a
-                    // size that fits the narrowest small widget.
+                if (wordOnly) {
+                    // No body line here, so the headword slot itself says what
+                    // went wrong ("Not loaded / TODAY'S WORD").
                     rv.setTextViewText(R.id.widget_word, context.getString(R.string.widget_wotd_error_short))
-                    rv.setTextViewTextSize(R.id.widget_word, TypedValue.COMPLEX_UNIT_SP, 14f)
                 } else {
                     rv.setTextViewText(R.id.widget_word, context.getString(R.string.widget_wotd_error_title))
                     rv.setTextViewText(R.id.widget_meta, "")
@@ -58,7 +62,7 @@ class WordOfDayWidgetProvider : ClackpadWidgetBase<WordCard?>() {
             rv.setOnClickPendingIntent(
                 android.R.id.background, ClackpadWidgets.tap(context, widgetId, ClackpadWidgets.Tap.LOOK_UP_WORD, card.word)
             )
-            if (size == WidgetSize.SMALL) return rv
+            if (wordOnly) return rv
 
             rv.setTextViewText(R.id.widget_meta, ClackpadWidgets.today(context, now))
             rv.setTextViewText(R.id.widget_sub, card.senses.firstOrNull()?.let { ClackpadWidgets.senseLine(context, it) } ?: "")
@@ -66,6 +70,10 @@ class WordOfDayWidgetProvider : ClackpadWidgetBase<WordCard?>() {
 
             val second = card.senses.getOrNull(1)
             showText(rv, R.id.widget_sub2, second?.let { ClackpadWidgets.senseLine(context, it) })
+            // Two lines and one, or three on its own: what a two-row widget has
+            // room for above the buttons, so no line is cut through.
+            rv.setInt(R.id.widget_sub, "setMaxLines", if (second == null) 3 else 2)
+            rv.setInt(R.id.widget_sub2, "setMaxLines", 1)
             val related = when {
                 card.also.isNotEmpty() -> context.getString(R.string.widget_also, card.also.joinToString(", "))
                 card.opposite.isNotEmpty() -> context.getString(R.string.widget_opposite, card.opposite.joinToString(", "))
@@ -75,7 +83,8 @@ class WordOfDayWidgetProvider : ClackpadWidgetBase<WordCard?>() {
             rv.setViewVisibility(R.id.widget_actions, View.VISIBLE)
             action(context, rv, widgetId, R.id.widget_action1, R.string.widget_action_look_up,
                 context.getString(R.string.widget_cd_look_up_word, card.word), ClackpadWidgets.Tap.LOOK_UP_WORD, card.word)
-            action(context, rv, widgetId, R.id.widget_action2, R.string.widget_action_graph,
+            action(context, rv, widgetId, R.id.widget_action2,
+                if (ClackpadWidgets.largeText(context)) R.string.widget_action_graph_short else R.string.widget_action_graph,
                 context.getString(R.string.widget_cd_graph_word, card.word), ClackpadWidgets.Tap.GRAPH, card.word)
             return rv
         }

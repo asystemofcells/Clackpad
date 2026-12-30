@@ -18,8 +18,8 @@ import android.widget.RemoteViews
  *  2. Otherwise show the word of the day (WordOfDay.kt) with its first gloss,
  *     and tap opens the Dictionary already looked up on that word.
  *
- * Sizes: small is the label and the word; medium adds the due count or date
- * and one line of body; large adds the card's box (review face) or a second
+ * Sizes: row and small are the word and a label; medium is the word, a few
+ * lines of body and the due count or date; large adds the card's box (review face) or a second
  * sense and the related words (word-of-the-day face), plus two buttons. The
  * review face prints an "as of" time on medium and large, since its count can
  * lapse if the boundary redraw is late.
@@ -63,27 +63,32 @@ class ClackpadWidgetProvider : ClackpadWidgetBase<ClackpadWidgetProvider.Faces>(
     private fun reviewCard(context: Context, widgetId: Int, size: WidgetSize, face: ReviewFace, now: Long): RemoteViews {
         val rv = RemoteViews(context.packageName, WordOfDayWidgetProvider.cardLayout(size))
         val label = context.getString(R.string.widget_label_review)
+        val largeText = ClackpadWidgets.largeText(context)
         val count = ClackpadWidgets.dueCount(context, face.dueCount)
         // The prompt only. Showing the gloss here would defeat "try to recall
         // it before you reveal it". A withheld word becomes a plain count.
         rv.setTextViewText(R.id.widget_word, face.word ?: context.getString(R.string.widget_review_withheld))
         rv.setOnClickPendingIntent(android.R.id.background, ClackpadWidgets.tap(context, widgetId, ClackpadWidgets.Tap.REVIEW))
-        if (size == WidgetSize.SMALL) {
-            rv.setTextViewText(R.id.widget_label, ClackpadWidgets.join(context, label, count))
+        if (size == WidgetSize.ROW || size == WidgetSize.SMALL) {
+            rv.setTextViewText(R.id.widget_label, if (largeText) count else ClackpadWidgets.join(context, label, count.replace(' ', '\u00A0')))
             return rv
         }
-        rv.setTextViewText(R.id.widget_label, label)
         rv.setTextViewText(R.id.widget_meta, count)
         val asOf = ClackpadWidgets.asOf(context, now)
         if (size == WidgetSize.MEDIUM) {
-            rv.setTextViewText(R.id.widget_sub, ClackpadWidgets.join(context, context.getString(R.string.widget_review_prompt), asOf))
+            // The prompt alone fills three lines at a large font, so the time joins the count, which has a second one.
+            val prompt = context.getString(R.string.widget_review_prompt)
+            rv.setTextViewText(R.id.widget_sub, if (largeText) prompt else ClackpadWidgets.join(context, prompt, asOf))
+            if (largeText) rv.setTextViewText(R.id.widget_meta, ClackpadWidgets.join(context, count, asOf))
             return rv
         }
+        rv.setTextViewText(R.id.widget_label, label)
         rv.setTextViewText(R.id.widget_sub, context.getString(R.string.widget_review_prompt))
         WordOfDayWidgetProvider.showText(
             rv, R.id.widget_sub2,
             ClackpadWidgets.join(context, context.getString(R.string.widget_review_box, face.box, Wordbook.BOX_COUNT), asOf)
         )
+        rv.setInt(R.id.widget_sub2, "setMaxLines", 2)
         rv.setViewVisibility(R.id.widget_extra, View.GONE)
         rv.setViewVisibility(R.id.widget_actions, View.VISIBLE)
         WordOfDayWidgetProvider.action(context, rv, widgetId, R.id.widget_action1, R.string.widget_action_review,

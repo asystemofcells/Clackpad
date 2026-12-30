@@ -15,20 +15,35 @@ import java.time.ZoneId
  * providers) only turns these values into text.
  */
 
-/** The three layouts every Clackpad widget ships. */
-enum class WidgetSize { SMALL, MEDIUM, LARGE }
+/** The layouts every Clackpad widget ships. ROW is one line of text, for one
+ *  launcher row on a phone held sideways (about 51 dp tall). */
+enum class WidgetSize { ROW, SMALL, MEDIUM, LARGE }
 
 /**
- * Where a widget switches layout, in dp. Large must contain medium in both
- * axes; that nesting is what makes [WidgetSizing.classify] agree with the
+ * Where a widget switches layout, in dp. Each layout's minimum must contain the
+ * one below it in both axes; that nesting is what makes [WidgetSizing.classify] agree with the
  * launcher's own pick on API 31+ (closest layout that fits, else the
- * smallest).
+ * smallest). [smallH] is where the small layout stops fitting and one line
+ * takes over. [rowW] is only raised by Look Up, whose row is a wide search bar
+ * that also serves one portrait row, over a small layout for narrow widgets.
  */
-data class WidgetBreakpoints(val mediumW: Float, val mediumH: Float, val largeW: Float, val largeH: Float) {
+data class WidgetBreakpoints(
+    val mediumW: Float, val mediumH: Float, val largeW: Float, val largeH: Float,
+    val smallH: Float = WidgetSizing.SMALL_H, val rowW: Float = WidgetSizing.MIN,
+) {
     init {
-        require(mediumW > WidgetSizing.SMALL_W && mediumH > WidgetSizing.SMALL_H) { "medium must exceed small" }
+        require(mediumW > WidgetSizing.MIN && mediumH > smallH) { "medium must exceed small" }
+        require(mediumW >= rowW) { "medium must contain the row" }
         require(largeW >= mediumW && largeH >= mediumH) { "large must contain medium" }
         require(largeW > mediumW || largeH > mediumH) { "large must differ from medium" }
+    }
+
+    /** The same breakpoints at a system font size: text grows with it and the
+     *  launcher's cells do not, so the two taller layouts ask for more height
+     *  and a widget steps down a layout instead of cutting a line in half. */
+    fun forFont(fontScale: Float): WidgetBreakpoints {
+        val k = fontScale.coerceIn(1f, 2f)
+        return copy(mediumH = mediumH * k, largeH = largeH * k)
     }
 }
 
@@ -36,10 +51,16 @@ data class WidgetBreakpoints(val mediumW: Float, val mediumH: Float, val largeW:
 data class SizedLayout(val size: WidgetSize, val widthDp: Float, val heightDp: Float)
 
 object WidgetSizing {
-    /** Nominal size of every small layout. The launcher uses the smallest
-     *  entry whenever nothing fits, so this only needs to be below medium. */
-    const val SMALL_W = 40f
-    const val SMALL_H = 40f
+    /** The providers' smallest size in both axes. The launcher uses the smallest
+     *  entry whenever nothing fits. */
+    const val MIN = 40f
+
+    /** What the small card needs at 1x: 24 dp of padding, the word, its label. */
+    const val SMALL_H = 72f
+
+    /** Above this system font size the smallest layouts drop the widget's name
+     *  or use a shorter one, so what is left is whole. */
+    fun isLargeText(fontScale: Float): Boolean = fontScale > 1.15f
 
     // One launcher row is roughly 100 dp tall and a column 65-75 dp wide, so
     // medium starts at "two rows" and large at "three rows, three columns".
@@ -53,17 +74,21 @@ object WidgetSizing {
     //    column gets ~125 dp, enough for "Box 5 · every 30 days" (~111 dp).
     //    Medium is ~120 dp tall (header, counts over names, bar, caption).
     //  - PADS: three pads of ~63 dp of text each, so "Wordbook" (~54 dp at
-    //    12sp) fits up to about 1.15x; heights leave room for the pad rows to
-    //    grow to about 1.3x before anything clips.
-    val CARD = WidgetBreakpoints(mediumW = 120f, mediumH = 110f, largeW = 200f, largeH = 190f)
-    val LIST = WidgetBreakpoints(mediumW = 200f, mediumH = 130f, largeW = 200f, largeH = 190f)
-    val PROGRESS = WidgetBreakpoints(mediumW = 240f, mediumH = 120f, largeW = 260f, largeH = 190f)
-    val PADS = WidgetBreakpoints(mediumW = 240f, mediumH = 136f, largeW = 240f, largeH = 200f)
+    //    12sp) fits up to about 1.15x and shrinks to fit above that.
+    //  - CARD medium: the word, three lines of its meaning and the date
+    //    (~117 dp); large: a header, the word, three or four lines of senses, the
+    //    related words and two buttons (~218 dp).
+    //  - LIST and PROGRESS small stack a number, a caption (a bar) and the
+    //    widget's name, about 96 dp.
+    val CARD = WidgetBreakpoints(mediumW = 120f, mediumH = 117f, largeW = 200f, largeH = 218f)
+    val LIST = WidgetBreakpoints(mediumW = 200f, mediumH = 130f, largeW = 200f, largeH = 196f, smallH = 96f)
+    val PROGRESS = WidgetBreakpoints(mediumW = 240f, mediumH = 120f, largeW = 260f, largeH = 190f, smallH = 96f)
+    val PADS = WidgetBreakpoints(mediumW = 240f, mediumH = 136f, largeW = 240f, largeH = 200f, smallH = MIN, rowW = 190f)
 
-    fun classify(widthDp: Float, heightDp: Float, bp: WidgetBreakpoints): WidgetSize = when {
-        widthDp >= bp.largeW && heightDp >= bp.largeH -> WidgetSize.LARGE
-        widthDp >= bp.mediumW && heightDp >= bp.mediumH -> WidgetSize.MEDIUM
-        else -> WidgetSize.SMALL
+    /** The largest layout that fits, else the smallest there is. */
+    fun classify(widthDp: Float, heightDp: Float, bp: WidgetBreakpoints): WidgetSize {
+        val byArea = layouts(bp).sortedBy { it.widthDp * it.heightDp }
+        return (byArea.lastOrNull { widthDp >= it.widthDp && heightDp >= it.heightDp } ?: byArea.first()).size
     }
 
     /** Below API 31 the launcher reports a size range instead of choosing a
@@ -79,7 +104,8 @@ object WidgetSizing {
     }
 
     fun layouts(bp: WidgetBreakpoints): List<SizedLayout> = listOf(
-        SizedLayout(WidgetSize.SMALL, SMALL_W, SMALL_H),
+        SizedLayout(WidgetSize.ROW, bp.rowW, MIN),
+        SizedLayout(WidgetSize.SMALL, MIN, bp.smallH),
         SizedLayout(WidgetSize.MEDIUM, bp.mediumW, bp.mediumH),
         SizedLayout(WidgetSize.LARGE, bp.largeW, bp.largeH),
     )
