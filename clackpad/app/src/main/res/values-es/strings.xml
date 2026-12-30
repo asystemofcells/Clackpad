@@ -939,8 +939,10 @@
     <string name="widget_loading">Cargando…</string>
     <string name="widget_label_review">Repaso</string>
     <string name="widget_label_wotd">Palabra del día</string>
+    <string name="widget_label_wotd_short">Hoy</string>
     <string name="widget_label_deck">Tarjetas pendientes</string>
     <string name="widget_label_boxes">Cajas de Leitner</string>
+    <string name="widget_label_boxes_short">Cajas</string>
     <string name="widget_as_of">a las %1$s</string>
     <string name="widget_wordbook_error">No se pudo leer tu Wordbook. Toca para abrir el diccionario.</string>
     <plurals name="widget_due_count">
@@ -983,6 +985,7 @@
     <string name="widget_cd_culture">Abrir el juego Clackpad Culture</string>
     <string name="widget_cd_keyboard">Abrir los ajustes del teclado</string>
     <string name="widget_deck_due_now">pendientes ahora</string>
+    <string name="widget_deck_count_due_now">%1$d pendientes ahora</string>
     <string name="widget_deck_cards">tarjetas</string>
     <string name="widget_deck_tap_review">Toca para repasar</string>
     <string name="widget_deck_next">Siguiente: %1$s</string>

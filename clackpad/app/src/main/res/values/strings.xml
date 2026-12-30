@@ -19,9 +19,12 @@
     <!-- Shared states and labels -->
     <string name="widget_loading">Loading…</string>
     <string name="widget_label_review">Review</string>
-    <string name="widget_label_wotd">Word of the day</string>
+    <string name="widget_label_wotd">Today\'s word</string>
+    <!-- At a large system font size. -->
+    <string name="widget_label_wotd_short">Today</string>
     <string name="widget_label_deck">Due cards</string>
     <string name="widget_label_boxes">Leitner boxes</string>
+    <string name="widget_label_boxes_short">Boxes</string>
     <string name="widget_as_of">as of %1$s</string>
     <string name="widget_join" translatable="false">%1$s · %2$s</string>
     <string name="widget_wordbook_error">Couldn\'t read your Wordbook. Tap to open the Dictionary.</string>
@@ -74,6 +77,7 @@
 
     <!-- Due cards (list) -->
     <string name="widget_deck_due_now">due now</string>
+    <string name="widget_deck_count_due_now">%1$d due now</string>
     <string name="widget_deck_cards">cards</string>
     <string name="widget_deck_tap_review">Tap to review</string>
     <string name="widget_deck_next">Next: %1$s</string>

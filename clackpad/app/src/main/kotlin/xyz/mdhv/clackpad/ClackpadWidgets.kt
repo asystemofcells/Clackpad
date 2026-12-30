@@ -167,6 +167,15 @@ object ClackpadWidgets {
 
     // ── text ─────────────────────────────────────────────────────────────────
 
+    fun largeText(context: Context): Boolean = WidgetSizing.isLargeText(context.resources.configuration.fontScale)
+
+    /** One landscape row: the thing itself on the left, what it is on the right. */
+    fun row(context: Context, main: String, label: String): RemoteViews =
+        RemoteViews(context.packageName, R.layout.widget_row).apply {
+            setTextViewText(R.id.widget_word, main)
+            setTextViewText(R.id.widget_label, label)
+        }
+
     fun time(context: Context, millis: Long): String = DateFormat.getTimeFormat(context).format(Date(millis))
 
     fun asOf(context: Context, millis: Long): String = context.getString(R.string.widget_as_of, time(context, millis))
@@ -205,7 +214,7 @@ object ClackpadWidgets {
 
 /**
  * Base for every Clackpad widget provider: reads the data once per pass on a
- * worker thread, builds a small, medium and large RemoteViews, and lets the
+ * worker thread, builds a row, small, medium and large RemoteViews, and lets the
  * launcher pick (API 31+) or picks from the reported size itself (below 31,
  * redrawing on resize). Subclasses only say what their data is and how each
  * size shows it, including the error face when reading failed.
@@ -244,6 +253,7 @@ abstract class ClackpadWidgetBase<T> : AppWidgetProvider() {
     }
 
     private fun views(context: Context, manager: AppWidgetManager, id: Int, data: Result<T>): RemoteViews {
+        val breakpoints = breakpoints.forFont(context.resources.configuration.fontScale)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             return RemoteViews(
                 WidgetSizing.layouts(breakpoints).associate { SizeF(it.widthDp, it.heightDp) to build(context, id, it.size, data) }

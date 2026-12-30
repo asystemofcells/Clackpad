@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- list template, small (about 2x1 / 2x2): collapses to one number, a word
-     and a caption, one tap target. -->
+     and a caption, over the widget's name; one tap target. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     style="@style/ClackpadWidget.Root"
@@ -8,12 +8,6 @@
     android:layout_height="match_parent"
     android:gravity="center_vertical"
     android:orientation="vertical">
-
-    <TextView
-        android:id="@+id/widget_label"
-        style="@style/ClackpadWidget.Label"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -41,4 +35,11 @@
         style="@style/ClackpadWidget.Meta"
         android:layout_width="match_parent"
         android:layout_height="wrap_content" />
+
+    <TextView
+        android:id="@+id/widget_label"
+        style="@style/ClackpadWidget.Label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp" />
 </LinearLayout>

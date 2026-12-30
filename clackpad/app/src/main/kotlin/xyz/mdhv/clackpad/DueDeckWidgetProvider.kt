@@ -1,5 +1,6 @@
 package xyz.mdhv.clackpad
 
+import android.app.PendingIntent
 import android.content.Context
 import android.view.View
 import android.widget.RemoteViews
@@ -8,6 +9,7 @@ import java.time.ZoneId
 /**
  * "Due Cards" (list template): the Wordbook's review queue at a glance.
  *
+ *  - row: how many cards are due now, or when the next one comes up
  *  - small: how many cards are due now, and when the next one comes up
  *  - medium: three rows and an "as of" footer
  *  - large: five rows and a footer with the Wordbook size and an "as of" time
@@ -44,13 +46,20 @@ class DueDeckWidgetProvider : ClackpadWidgetBase<DueDeckWidgetProvider.Deck>() {
         val now = System.currentTimeMillis()
         val summary = WidgetDeck.summary(entries, now)
         val tap = if (summary.dueCount > 0) ClackpadWidgets.Tap.REVIEW else ClackpadWidgets.Tap.WORDBOOK
+        if (size == WidgetSize.ROW) {
+            return row(context, data.isFailure, summary, now, ClackpadWidgets.tap(context, widgetId, tap))
+        }
         val layout = when (size) {
-            WidgetSize.SMALL -> R.layout.widget_deck_small
+            WidgetSize.ROW, WidgetSize.SMALL -> R.layout.widget_deck_small
             WidgetSize.MEDIUM -> R.layout.widget_deck_medium
             WidgetSize.LARGE -> R.layout.widget_deck_large
         }
         val rv = RemoteViews(context.packageName, layout)
         rv.setTextViewText(R.id.widget_label, context.getString(R.string.widget_label_deck))
+        // The number and its words already say what this is; the name is the line that gives way.
+        rv.setViewVisibility(
+            R.id.widget_label, if (size == WidgetSize.SMALL && ClackpadWidgets.largeText(context)) View.GONE else View.VISIBLE
+        )
         rv.setOnClickPendingIntent(android.R.id.background, ClackpadWidgets.tap(context, widgetId, tap))
         when {
             data.isFailure -> error(context, rv, size)
@@ -66,13 +75,25 @@ class DueDeckWidgetProvider : ClackpadWidgetBase<DueDeckWidgetProvider.Deck>() {
         if (size == WidgetSize.SMALL) {
             rv.setTextViewText(R.id.deck_value, "")
             rv.setTextViewText(R.id.deck_unit, "")
-            rv.setTextViewText(R.id.deck_caption, msg)
+            rv.setTextViewText(R.id.deck_caption, context.getString(R.string.widget_wotd_error_short))
             return
         }
-        rv.setTextViewText(R.id.widget_meta, "")
+        rv.setViewVisibility(R.id.widget_meta, View.GONE)
         // Rows are gone by default in the layouts; only the message shows.
         WordOfDayWidgetProvider.showText(rv, R.id.deck_empty, msg)
         rv.setViewVisibility(R.id.deck_footer, View.GONE)
+    }
+
+    private fun row(context: Context, failed: Boolean, s: DeckSummary, now: Long, tap: PendingIntent): RemoteViews {
+        val main = when {
+            failed -> context.getString(R.string.widget_wotd_error_short)
+            s.total == 0 -> context.getString(R.string.widget_deck_empty_title)
+            s.dueCount > 0 -> context.getString(R.string.widget_deck_count_due_now, s.dueCount)
+            else -> nextText(context, s, now)
+        }
+        return ClackpadWidgets.row(context, main, context.getString(R.string.widget_label_deck)).apply {
+            setOnClickPendingIntent(android.R.id.background, tap)
+        }
     }
 
     private fun small(context: Context, rv: RemoteViews, s: DeckSummary, now: Long) {
@@ -105,10 +126,10 @@ class DueDeckWidgetProvider : ClackpadWidgetBase<DueDeckWidgetProvider.Deck>() {
     ) {
         val max = if (size == WidgetSize.LARGE) ROW_IDS.size else MEDIUM_ROWS
         val rows = WidgetDeck.rows(entries, now, max, showWords = !wordsHidden)
-        rv.setTextViewText(
-            R.id.widget_meta,
+        WordOfDayWidgetProvider.showText(
+            rv, R.id.widget_meta,
             when {
-                s.total == 0 -> ""
+                s.total == 0 -> null
                 s.dueCount > 0 -> ClackpadWidgets.dueCount(context, s.dueCount)
                 else -> context.getString(R.string.widget_deck_nothing_due)
             }

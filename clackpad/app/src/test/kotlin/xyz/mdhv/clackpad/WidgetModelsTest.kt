@@ -28,12 +28,31 @@ class WidgetModelsTest {
     // ── sizing ──────────────────────────────────────────────────────────
 
     @Test
-    fun `one launcher row is small for every widget`() {
-        // A 2x1 and a 4x1 widget on a typical phone launcher (portrait).
-        for (bp in allBreakpoints) {
-            assertEquals(WidgetSize.SMALL, WidgetSizing.classify(130f, 102f, bp))
-            assertEquals(WidgetSize.SMALL, WidgetSizing.classify(276f, 102f, bp))
+    fun `one launcher row is small upright and one line on its side`() {
+        // A 2x1 and a 4x1 widget on a typical phone launcher, portrait then landscape,
+        // at every font size: the cells don't grow with the text.
+        for (fontScale in listOf(1f, 1.5f, 2f)) {
+            for (bp in allBreakpoints.map { it.forFont(fontScale) }) {
+                assertEquals(WidgetSize.SMALL, WidgetSizing.classify(130f, 102f, bp))
+                assertEquals(WidgetSize.ROW, WidgetSizing.classify(269f, 51f, bp))
+                assertEquals(WidgetSize.ROW, WidgetSizing.classify(554f, 51f, bp))
+            }
         }
+        // A wide row has room for Look Up's whole search bar; the others stay a small summary.
+        assertEquals(WidgetSize.ROW, WidgetSizing.classify(276f, 102f, WidgetSizing.PADS))
+        for (bp in allBreakpoints - WidgetSizing.PADS) assertEquals(WidgetSize.SMALL, WidgetSizing.classify(276f, 102f, bp))
+    }
+
+    @Test
+    fun `a larger font steps a widget down a layout rather than cutting its text`() {
+        for (bp in allBreakpoints) {
+            assertEquals(WidgetSize.LARGE, WidgetSizing.classify(276f, 220f, bp.forFont(1f)))
+            assertEquals(WidgetSize.MEDIUM, WidgetSizing.classify(276f, 220f, bp.forFont(1.5f)))
+            assertEquals(WidgetSize.LARGE, WidgetSizing.classify(276f, 338f, bp.forFont(1.5f)))
+            assertEquals("a small font changes nothing", bp, bp.forFont(0.85f))
+        }
+        assertTrue(WidgetSizing.isLargeText(1.5f))
+        assertTrue(!WidgetSizing.isLargeText(1f))
     }
 
     @Test
@@ -90,7 +109,7 @@ class WidgetModelsTest {
 
     @Test
     fun `classify agrees with the launcher's own pick at every size`() {
-        for (bp in allBreakpoints) {
+        for (bp in allBreakpoints + allBreakpoints.map { it.forFont(1.5f) }) {
             val layouts = WidgetSizing.layouts(bp)
             var w = 0f
             while (w <= 700f) {
@@ -105,12 +124,14 @@ class WidgetModelsTest {
     }
 
     @Test
-    fun `the size map has one entry per size and small is the smallest`() {
+    fun `the size map has one entry per size and each contains the smaller ones`() {
         for (bp in allBreakpoints) {
             val layouts = WidgetSizing.layouts(bp)
             assertEquals(WidgetSize.values().toList(), layouts.map { it.size })
-            val small = layouts.first()
-            assertTrue(layouts.drop(1).all { it.widthDp > small.widthDp && it.heightDp > small.heightDp })
+            layouts.sortedBy { it.widthDp * it.heightDp }.zipWithNext().forEach { (smaller, larger) ->
+                assertTrue(larger.widthDp >= smaller.widthDp && larger.heightDp >= smaller.heightDp)
+                assertTrue(larger.widthDp > smaller.widthDp || larger.heightDp > smaller.heightDp)
+            }
         }
     }
 

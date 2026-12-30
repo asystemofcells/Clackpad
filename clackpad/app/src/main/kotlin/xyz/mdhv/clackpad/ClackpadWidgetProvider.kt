@@ -18,8 +18,8 @@ import android.widget.RemoteViews
  *  2. Otherwise show the word of the day (WordOfDay.kt) with its first gloss,
  *     and tap opens the Dictionary already looked up on that word.
  *
- * Sizes: small is the label and the word; medium adds the due count or date
- * and one line of body; large adds the card's box (review face) or a second
+ * Sizes: row and small are the word and a label; medium is the word, a few
+ * lines of body and the due count or date; large adds the card's box (review face) or a second
  * sense and the related words (word-of-the-day face), plus two buttons. The
  * review face prints an "as of" time on medium and large, since its count can
  * lapse if the boundary redraw is late.
@@ -68,17 +68,17 @@ class ClackpadWidgetProvider : ClackpadWidgetBase<ClackpadWidgetProvider.Faces>(
         // it before you reveal it". A withheld word becomes a plain count.
         rv.setTextViewText(R.id.widget_word, face.word ?: context.getString(R.string.widget_review_withheld))
         rv.setOnClickPendingIntent(android.R.id.background, ClackpadWidgets.tap(context, widgetId, ClackpadWidgets.Tap.REVIEW))
-        if (size == WidgetSize.SMALL) {
-            rv.setTextViewText(R.id.widget_label, ClackpadWidgets.join(context, label, count))
+        if (size == WidgetSize.ROW || size == WidgetSize.SMALL) {
+            rv.setTextViewText(R.id.widget_label, if (ClackpadWidgets.largeText(context)) count else ClackpadWidgets.join(context, label, count))
             return rv
         }
-        rv.setTextViewText(R.id.widget_label, label)
         rv.setTextViewText(R.id.widget_meta, count)
         val asOf = ClackpadWidgets.asOf(context, now)
         if (size == WidgetSize.MEDIUM) {
             rv.setTextViewText(R.id.widget_sub, ClackpadWidgets.join(context, context.getString(R.string.widget_review_prompt), asOf))
             return rv
         }
+        rv.setTextViewText(R.id.widget_label, label)
         rv.setTextViewText(R.id.widget_sub, context.getString(R.string.widget_review_prompt))
         WordOfDayWidgetProvider.showText(
             rv, R.id.widget_sub2,

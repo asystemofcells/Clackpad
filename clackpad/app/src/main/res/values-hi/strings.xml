@@ -939,8 +939,10 @@
     <string name="widget_loading">लोड हो रहा है…</string>
     <string name="widget_label_review">रिव्यू</string>
     <string name="widget_label_wotd">आज का शब्द</string>
+    <string name="widget_label_wotd_short">आज</string>
     <string name="widget_label_deck">देय कार्ड</string>
     <string name="widget_label_boxes">लाइटनर बॉक्स</string>
+    <string name="widget_label_boxes_short">बॉक्स</string>
     <string name="widget_as_of">%1$s तक</string>
     <string name="widget_wordbook_error">आपकी वर्डबुक पढ़ी नहीं जा सकी। शब्दकोश खोलने के लिए टैप करें।</string>
     <plurals name="widget_due_count">
@@ -983,6 +985,7 @@
     <string name="widget_cd_culture">Clackpad कल्चर गेम खोलें</string>
     <string name="widget_cd_keyboard">कीबोर्ड सेटिंग्स खोलें</string>
     <string name="widget_deck_due_now">अभी देय</string>
+    <string name="widget_deck_count_due_now">%1$d अभी देय</string>
     <string name="widget_deck_cards">कार्ड</string>
     <string name="widget_deck_tap_review">दोहराने के लिए टैप करें</string>
     <string name="widget_deck_next">अगला: %1$s</string>

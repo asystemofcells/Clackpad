@@ -192,7 +192,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:maxLines="3"
+            android:maxLines="5"
             android:visibility="gone" />
     </LinearLayout>
 
@@ -201,5 +201,7 @@
         style="@style/ClackpadWidget.Meta"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp" />
+        android:layout_marginTop="6dp"
+        android:maxLines="2"
+        android:singleLine="false" />
 </LinearLayout>

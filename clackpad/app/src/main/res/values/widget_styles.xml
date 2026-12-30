@@ -3,7 +3,8 @@
      own look: monospace, letter-spaced, upper-case labels in the accent violet
      (the Dictionary screen's header idiom), bold headwords, quiet meta text.
      Sizes stay at or above 12sp for secondary text and 14sp for body text, and
-     every text view ellipsizes so a 1.3-2x font scale clips cleanly. -->
+     every text view ellipsizes or shrinks to fit, so a 1.3-2x font scale clips
+     cleanly. (Shrinking needs maxLines: a singleLine view never sees its width.) -->
 <resources>
     <style name="ClackpadWidget" />
 
@@ -42,6 +43,20 @@
         <item name="android:ellipsize">end</item>
     </style>
 
+    <!-- A headword that gets smaller rather than losing letters. The minimum height
+         keeps room for the full size, so the next, shorter word grows back. -->
+    <style name="ClackpadWidget.Headword.Fit">
+        <item name="android:textSize">20sp</item>
+        <item name="android:singleLine">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:minHeight">27sp</item>
+        <item name="android:gravity">start|center_vertical</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">12sp</item>
+        <item name="android:autoSizeMaxTextSize">20sp</item>
+        <item name="android:autoSizeStepGranularity">1sp</item>
+    </style>
+
     <style name="ClackpadWidget.Value">
         <item name="android:textSize">28sp</item>
         <item name="android:textColor">@color/widget_fg</item>
@@ -78,7 +93,11 @@
         <item name="android:gravity">center</item>
         <item name="android:textSize">12sp</item>
         <item name="android:textColor">@color/widget_fg</item>
-        <item name="android:singleLine">true</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">10sp</item>
+        <item name="android:autoSizeMaxTextSize">12sp</item>
+        <item name="android:autoSizeStepGranularity">1sp</item>
         <item name="android:ellipsize">end</item>
         <item name="android:drawableTint">@color/widget_accent</item>
         <item name="android:drawablePadding">2dp</item>
